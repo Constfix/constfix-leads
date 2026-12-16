@@ -1,0 +1,208 @@
+== diag 20261216-enh2-l at 2026-12-16T04:38:10Z (server time UTC) ==
+
+$ sql: SELECT substr(value,1,10) v, COUNT(*) n FROM kv WHERE key LIKE 'rejudge:1:%' GROUP BY 1
+v	n
+(0 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'rejudge_done%'
+key	value
+(0 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) d FROM events WHERE type='rejudge' ORDER BY id DESC LIMIT 3
+ts	d
+(0 row(s))
+
+$ sql: SELECT f.id, substr(f.name,1,34) name, f.domain, f.segment seg, substr(f.firm_type,1,34) ftype, f.source src, (SELECT value FROM kv WHERE key='rejudge:1:'||f.id) rj, substr(f.fact_quote,1,60) fq FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='email' AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending')) AND (f.segment!='core' OR f.firm_type NOT LIKE '%letting%' AND f.firm_type NOT LIKE '%block%' AND f.firm_type NOT LIKE '%property manag%' AND f.firm_type NOT LIKE '%managing agent%' AND f.firm_type NOT LIKE '%estate manag%' AND f.firm_type NOT LIKE '%landlord%' AND f.firm_type NOT LIKE '%housing%') ORDER BY f.segment, f.firm_type LIMIT 400
+id	name	domain	seg	ftype	src	rj	fq
+3007	FACTORFLOW PROPERTY SERVICES LTD	factorflow.co.uk	core	Scottish property factoring firm	companies_house	None	None
+134	Angell Town RMO	angelltownrmo.org.uk	core	TMO	forms_used	None	Angell Town Resident Management Organisation manages 444 pro
+427	Thomas Christie Almshouse Charity	thomaschristie.com	core	almshouse	forms_used	None	None
+255	Harrison Housing	harrisonhousing.org.uk	core	almshouse	forms_used	None	We took on the management of 11 Units in Herne Hill belongin
+586	John Bowley and Sherwood Almshouse	almshousefolkestone.co.uk	core	almshouse	forms_used	None	John Bowley House has 12 flats arranged over 3 floors with a
+3148	SAM Conveyancing	samconveyancing.co.uk	event_driven	conveyancing firm	brave	None	None
+2960	BRIDGEFAST MANAGEMENT LIMITED	bridgefast.co.uk	event_driven	conveyancing firm	ch_bulk	None	None
+2418	LAUNCH INSURANCE BROKERS LIMITED	launchinsurance.co.uk	event_driven	insurance broker	ch_bulk	None	None
+2420	RUSSO INSURANCE BROKERS LTD	russoinsurance.co.uk	event_driven	insurance broker	ch_bulk	None	None
+2112	ONYX INSURANCE BROKERS LIMITED	onyxinsurance.co.uk	event_driven	insurance broker	ch_bulk	None	None
+476	Ascend Broking Group	ascendbroking.co.uk	event_driven	insurance broker	forms_used	None	We have developed an enviable reputation in both the regiona
+577	Howe Maxted	howemaxted.co.uk	event_driven	insurance broker	forms_used	None	Howe Maxted have been helping business and private clients f
+793	HomeGround Management	homegroundonline.com	event_driven	insurance broker	forms_used	None	HomeGround currently manages a residential property portfoli
+1494	A.S.K. PARTNERS LIMITED	askpartners.co.uk	event_driven	insurance broker	ch_bulk	None	We provide structured real estate capital across the UK, sup
+26	The Standard	standard.co.uk	event_driven	insurance broker	brave	None	None
+1118	Davies (claims - supply chain)	davies-group.com	event_driven	insurance broker	forms_used	None	None
+2576	Fulmar Consulting Limited	fulmar.net	event_driven	loss adjuster	directory:ipla	None	None
+3344	Simon	camfordsutton.com	event_driven	loss adjuster	brave	None	None
+436	UK Property Claims Ltd	ukpropertyclaims.co.uk	event_driven	loss adjuster	forms_used	None	We work with homeowners, landlords, property investors and b
+963	Charles Taylor (General Adjusting 	charlestaylor.com	event_driven	loss adjuster	forms_used	None	Charles Taylor InsureTech established a technology Centre of
+622	Prime Disaster Response	primedr.co.uk	event_driven	loss adjuster	forms_used	None	None
+715	BSN (Beecroft Sons & Nicholson)	bsnlondon.com	event_driven	loss adjuster	forms_used	None	None
+2412	GREEN PARTNERS ADJUSTING LIMITED	greenpartnersadjusting.com	event_driven	loss adjuster	ch_bulk	None	None
+2936	TAYLOR BERLIN LIMITED	taylorberlin.co.uk	event_driven	probate solicitor	companies_house	None	None
+3371	Right to Manage (RTM)/RTM Companie	jonathanlea.net	event_driven	probate solicitor	brave	None	None
+2289	MORGAN REED LIMITED	morganreed.co.uk	event_driven	probate solicitor	companies_house	None	None
+158	Bio Response	bioresponse.co.uk	event_driven	restoration firm	forms_used	None	Bio Response are a professional deep cleaning business with 
+487	Bakers of Danbury (insurance divis	bakersofdanbury.co.uk	event_driven	restoration firm	forms_used	None	None
+798	Humidity Response Ltd	humidityresponse.uk	event_driven	restoration firm	forms_used	None	None
+175	CB Buildings and Claims Ltd	cbbacl.co.uk	event_driven	restoration firm	forms_used	None	None
+1168	Restorations UK	restorations-uk.com	event_driven	restoration firm	forms_used	None	Restorations (UK) have 35 years’ experience in the decontami
+2016	BALDERTON PROPERTY GROUP LIMITED	baldertonproperty.co.uk	finders	EICR testing firm	ch_bulk	None	None
+3356	EICR Electrical Inspection & Testi	wycombe-electrical.com	finders	EICR testing firm	brave	None	None
+2458	GUESTWISE LTD	guestwise.co.uk	finders	EICR testing firm	ch_bulk	None	Guestwise manages short-term and medium-term lets for landlo
+3351	Easy EPC	easyepc.org	finders	EPC assessor	brave	None	None
+2129	GREEN PLANS SURVEYORS LTD	greenplans.co.uk	finders	EPC assessor	ch_bulk	None	None
+2588	GREEN PROPERTY HUB LIMITED	greenpropertyhub.com	finders	EPC assessor	companies_house	None	We prepare project-specific assessments for new homes, conve
+2857	HDR SURVEYS LIMITED	hdrsurveys.co.uk	finders	EPC assessor	ch_bulk	None	None
+2952	PROCESS RISK CONSULTING LIMITED	processriskconsulting.com	finders	EPC assessor	ch_bulk	None	None
+315	Madison Brook (block management)	madisonbrook.com	finders	EPC assessor	forms_used	None	Founded in 2010, Madison Brook spent fifteen years building 
+2272	Optima Compliance Ltd	optima-compliance.com	finders	air, water and fire compliance con	directory:lca	None	None
+1734	Airborne Environmental Consultants	aec.uk	finders	asbestos surveyor	directory:lca	None	None
+3324	All Asbestos Environmental Ltd	allasbestos.co.uk	finders	asbestos surveyor	brave	None	None
+1955	Franks Portlock Consulting Limited	franksportlock.co.uk	finders	asbestos surveyor	directory:lca	None	None
+2030	SABI HOME IMPROVEMENTS LIMITED	sabihomeimprovements.co.uk	finders	asbestos surveyor	ch_bulk	None	None
+2310	CHANTRY & CO SURVEYORS LTD	chantryandco.co.uk	finders	building surveyor	ch_bulk	None	We offer advice across a range of commercial property types,
+1207	PHILIP MARSH COLLINS DEUNG LIMITED	pmcd.co.uk	finders	building surveyor	companies_house	None	None
+779	Harrisons Chartered Surveyors	harrisons.property	finders	building surveyor	forms_used	None	Harrisons are therefore able to offer their clients the full
+884	RMA Surveyors	rmasurveyors.co.uk	finders	building surveyor	forms_used	None	RMA Surveyors provide expert specific defect inspections and
+886	RS Building Surveyors	rsbuildingsurveyors.co.uk	finders	building surveyor	forms_used	None	RS Building Surveyors LTD (2025 Winner: Real Estate & Proper
+2304	A M R SURVEYORS LIMITED	amrsurveyors.co.uk	finders	building surveyor	ch_bulk	None	We have Chartered Surveyors with experience of acting for la
+3236	Stuart Henley & Partners	planningconsent.com	finders	building surveyor	brave	None	None
+536	Eames Limited	eamessurvey.co.uk	finders	building surveyor	forms_used	None	We work with both commercial and residential clients.
+2036	ACCOLAIDE SURVEYORS LIMITED	accolaidesurveyors.com	finders	building surveyor	ch_bulk	None	Accolaide Surveyors Limited are Chartered Building Surveyors
+498	Brittain Hadley	brittainhadley.co.uk	finders	building surveyor	forms_used	None	None
+1901	ANDROMEDA SURVEYORS LIMITED	andromedasurveyors.co.uk	finders	building surveyor	ch_bulk	None	None
+1998	RISE SURVEYORS LTD	risesurveyors.co.uk	finders	building surveyor	ch_bulk	None	We protect properties and support responsible development th
+2099	NEBULA SURVEYORS LTD	nebulasurveyors.co.uk	finders	building surveyor	ch_bulk	None	Nebula Chartered Surveyors is an independent firm based in L
+2120	LAND COMMERCIAL SURVEYORS RESIDENT	landcommercial.co.uk	finders	building surveyor	ch_bulk	None	Land Commercial Surveyors offers one of the widest ranges of
+2428	KEMET ENGINEERING AND SURVEYING LT	kemetengineering.co.uk	finders	building surveyor	ch_bulk	None	Kemet Engineering & Surveying offers expert structural engin
+2444	SQUAREBROOK LIMITED	squarebrook.com	finders	building surveyor	ch_bulk	None	We are a commercial real estate consultancy business, with a
+3241	Surveys & Valuations	hardingsurveyors.co.uk	finders	building surveyor	brave	None	None
+630	REAL Design	realdesign.org.uk	finders	building surveyor	forms_used	None	We have acted as Party Wall Surveyors since 1997.
+2305	BRIGHTER SURVEYORS LIMITED	brightersurveyors.co.uk	finders	building surveyor	ch_bulk	None	None
+2883	R L SURVEYS LIMITED	rlsurveys.co.uk	finders	building surveyor	ch_bulk	None	None
+2943	MARTIN LACEY BUCKLEY LTD	martinlaceybuckley.com	finders	building surveyor	ch_bulk	None	None
+2958	GRYPHON SURVEYS LTD	gryphonsurveys.co.uk	finders	building surveyor	ch_bulk	None	Gryphon Surveys have been providing a comprehensive surveyin
+580	Ingleton Wood	ingletonwood.co.uk	finders	building surveyor	forms_used	None	None
+606	McBains	mcbains.co.uk	finders	building surveyor	forms_used	None	None
+3235	Cosey Homes	coseyhomes.co.uk	finders	building surveyor	brave	None	None
+3237	Sterling Surveyors Ltd	sterlingsurveyors.co.uk	finders	building surveyor	brave	None	None
+2132	REDROBIN SURVEYORS LTD	redrobinsurveyors.co.uk	finders	building surveyor	ch_bulk	None	None
+469	Alpha Browett Taylor	alphaproperty.co.uk	finders	building surveyor	forms_used	None	None
+610	MD Bithrey Chartered Surveyors	mdbcs.co.uk	finders	building surveyor	forms_used	None	None
+758	FB Surveying	fbsurveying.co.uk	finders	building surveyor	forms_used	None	We collaborate closely with commercial property managers and
+1427	H & C SURVEYORS LIMITED	hcsurveyors.co.uk	finders	building surveyor	ch_bulk	None	H & C Surveyors was established in 2014 after parting from a
+1514	CAVENDISH SURVEYING LIMITED	cavendishsurveying.co.uk	finders	building surveyor	ch_bulk	None	None
+1527	CREST SURVEYORS LTD	crestsurveyors.co.uk	finders	building surveyor	ch_bulk	None	None
+1540	BLACKSTONE SURVEYORS LTD	blackstonesurveyors.co.uk	finders	building surveyor	ch_bulk	None	None
+1722	REMVIO LTD	remvio.co.uk	finders	building surveyor	ch_bulk	None	None
+1894	SELKENT SURVEYORS LIMITED	selkentsurveyors.co.uk	finders	building surveyor	companies_house	None	None
+1997	ASSURED SURVEYORS LTD	assuredsurveyors.com	finders	building surveyor	ch_bulk	None	None
+2045	APC SURVEYORS LIMITED	apcsurveyors.co.uk	finders	building surveyor	ch_bulk	None	We provide a range of residential and commercial building an
+2102	LENIO PARTY WALL SURVEYORS LTD	leniopartywall.co.uk	finders	building surveyor	ch_bulk	None	None
+2766	INTERSECT SURVEYS LTD	intersectsurveys.co.uk	finders	building surveyor	ch_bulk	None	None
+488	Barker Associates (insurance team)	barker-associates.co.uk	finders	building surveyor	forms_used	None	None
+568	Hallas & Co	hallasandco.co.uk	finders	building surveyor	forms_used	None	None
+620	Potter Raper	potterraper.co.uk	finders	building surveyor	forms_used	None	None
+1728	OM SURVEYING LTD	omsurveying.co.uk	finders	building surveyor	ch_bulk	None	None
+1811	BRAY ESTATES (PROPERTY MANAGEMENT)	brayestates.co.uk	finders	building surveyor	ch_bulk	None	None
+2047	WESTBROOKE SURVEYORS LIMITED	westbrooke-surveyors.co.uk	finders	building surveyor	ch_bulk	None	Westbrooke Surveyors are a firm of Chartered Building Survey
+2687	PROMISSION LIMITED	promission.co.uk	finders	building surveyor	ch_bulk	None	We at ProMission provide professional advice and solutions t
+2862	WILNA LIMITED	wilna.co.uk	finders	building surveyor	ch_bulk	None	None
+3304	Blakes	blakessurveyors.com	finders	building surveyor	brave	None	None
+1914	DANIEL JAMES SURVEYING LTD	danieljamessurveying.co.uk	finders	building surveyor	ch_bulk	None	None
+2314	HBD SURVEYORS LTD	hbdsurveyors.co.uk	finders	building surveyors	ch_bulk	None	None
+3249	L.D.S. Leak Detection Specialists 	leakdetectionspecialists.co.uk	finders	damp and leak detection firm	brave	None	None
+612	Moisture and Carbon Solutions	moistureandcarbonsolutions.co.uk	finders	damp and leak detection firm	forms_used	None	None
+108	PVS ANALYTICAL LTD	pvs-analytical.co.uk	finders	damp and leak detection firm	companies_house	None	None
+805	Ins Property Claims Ltd	ins-property-claims.co.uk	finders	damp and leak detection firm	forms_used	None	None
+2355	Riverside Environmental Services L	riverside-es.com	finders	damp and mould surveyor	directory:lca	None	Riverside Environmental Services was founded in 2002 with a 
+1669	LEGAL SURVEYORS UK LIMITED	legalsurveyors.co.uk	finders	damp and mould surveyor	companies_house	None	None
+2339	SIRIUS SAFETY MANAGEMENT LIMITED	siriussafety.co.uk	finders	fire risk assessor	ch_bulk	None	None
+640	Safety Consulting Partnership	safeconsult.co.uk	finders	fire risk assessor	forms_used	None	None
+2141	MB FIRE RISK LIMITED	mbfirerisk.co.uk	finders	fire risk assessor	ch_bulk	None	MB Fire Risk will no longer undertake work opportunities wit
+523	Compliance Fire	compliancefire.co.uk	finders	fire risk assessor	forms_used	None	None
+531	DC2 Fire Solutions	dc2fire.co.uk	finders	fire risk assessor	forms_used	None	Over the years, we have worked with a diverse range of clien
+638	SAFE I.S.	safeis.co.uk	finders	fire risk assessor	forms_used	None	None
+679	Worksafe Solutions Consultancy	worksafesolutions.co.uk	finders	fire risk assessor	forms_used	None	Worksafe Solutions has been independently assessed and certi
+2035	GEP SAFETY CONSULTANTS LIMITED	gepsafety.co.uk	finders	fire risk assessor	ch_bulk	None	None
+2484	Facet Technical & Resource Solutio	facettechnical.co.uk	finders	fire risk assessor	directory:fia	None	None
+557	Florian Fire Safety	florianfiresafety.co.uk	finders	fire risk assessor	forms_used	None	None
+3414	Inspectors	flair-environmental.co.uk	finders	fire risk assessor	brave	None	None
+653	Staines Safety Services	stainessafetyservices.co.uk	finders	fire risk assessor	forms_used	None	Staines Safety Services should be nominated for Health and S
+668	Total Fire Solutions London	totalfiresolution.co.uk	finders	fire risk assessor	forms_used	None	We serve a diverse clientele, including commercial buildings
+2048	BRENNAN SAFETY SOLUTIONS LIMITED	brennansafety.co.uk	finders	fire risk assessor	ch_bulk	None	We have around 20 years experience of working in health and 
+2480	Risk Assessment LTD	firerisk.io	finders	fire risk assessor	directory:fia	None	Risk assessment has built a team with experience ranging up 
+2488	Risk Warden Ltd	riskwarden.com	finders	fire risk assessor	directory:fia	None	None
+107	PREVENTAFIRE LTD	preventafire.co.uk	finders	fire risk assessor	companies_house	None	None
+601	London Fire Consultants	londonfireconsultants.co.uk	finders	fire risk assessor	forms_used	None	London Fire Consultants provides fire risk assessments, fire
+1742	Assurity Consulting Limited	assurityconsulting.co.uk	finders	fire risk assessor	directory:lca	None	We run internal events throughout the year that cover everyt
+583	J7 Fire	j7fire.co.uk	finders	fire risk assessor	forms_used	None	J7 works with organisations and people responsible for comme
+3303	Leasehold Management	effefftee.co.uk	finders	fire risk assessor	brave	None	None
+473	Armadillo Safety	armadillo-safety.co.uk	finders	fire risk assessor	forms_used	None	We support businesses and multi-site organisations across th
+1918	CARACARA COMPLIANCE LTD	caracara-compliance.co.uk	finders	fire risk assessor	ch_bulk	None	None
+2055	BAYFOLD FIRE AND CONSULTING LTD	bayfoldfire.co.uk	finders	fire risk assessor	ch_bulk	None	We also carry out fire risk assessments for landlords, Airbn
+3438	All Landlord Certificates Limited	alllandlordcertificates.co.uk	finders	fire risk assessor	brave	None	None
+2479	GF Fire Solutions Ltd	gffiresolutions.co.uk	finders	fire risk assessor	directory:fia	None	None
+474	Artec Fire	artec-fire.com	finders	fire safety consultancy	forms_used	None	None
+514	CHPK Fire Engineering	chpk.co.uk	finders	fire safety consultant	forms_used	None	We support landlords, tenants, and investors with expert tec
+545	FDS Consult UK	fdsconsultuk.com	finders	fire safety consultant	forms_used	None	FDS Consult UK provides fire engineering consultancy service
+669	Totus Digital	totus.digital	finders	fire safety consultant (fire engin	forms_used	None	None
+1803	TOWER COMPLIANCE SERVICES LTD	towercompliance.co.uk	finders	health and safety accreditation co	ch_bulk	None	None
+2350	TSG SAFETY SOLUTIONS LIMITED	tsgsafetysolutions.co.uk	finders	health and safety consultant	ch_bulk	None	Over the years we have gained expertise in many sectors incl
+460	Ablemarsh	ablemarsh.co.uk	finders	health and safety consultant	forms_used	None	We conduct fire risk assessments for businesses, offices, re
+1436	ADDITION COMPLIANCE LIMITED	addcompliance.com	finders	landlord compliance / safety-certi	ch_bulk	None	None
+2800	CSL SURVEYS LIMITED	cslsurveys.com	finders	measured building and topographica	ch_bulk	None	None
+2075	Legionella Consultancy Services Lt	lcsltduk.com	finders	water hygiene / Legionella assesso	directory:lca	None	Legionella consultancy services including risk assessments, 
+2186	Legionella Control International L	legionellacontrol.com	finders	water hygiene / Legionella assesso	directory:lca	None	None
+262	HMO Letting Agent	hmolettingagent.co.uk	operators	HMO manager	forms_used	None	None
+646	Sensor Fire	sensorfire.co.uk	operators	HMO manager	forms_used	None	None
+2744	AMAS HMOS LTD.	amashouseshares.com	operators	HMO manager	ch_bulk	None	None
+3061	PINE & SOTHERBY ESTATES LIMITED	pinesotherbyestates.co.uk	operators	HMO manager	companies_house	None	None
+2218	MOORFIELD GROUP LIMITED	moorfield.com	operators	PBSA operator	companies_house	None	Moorfield Audley Real Estate Fund (‘MAREF’) raised with a fo
+2269	ENWAY PARTNERS LIMITED	enwaypartners.com	operators	PBSA operator	ch_bulk	None	None
+652	Stace	stace.co.uk	operators	PBSA operator	forms_used	None	None
+2590	GREENPLACE PARTNERS LTD	greenplacepartners.com	operators	PBSA operator	companies_house	None	None
+3278	Complete Water Care	completewatercare.co.uk	operators	care home	brave	None	None
+2142	WILDLY NEW FOREST LTD	wildlynewforest.co.uk	operators	holiday cottage / serviced accommo	ch_bulk	None	We are thrilled to now have a lot more cottages all around t
+883	Ridge and Partners	ridge.co.uk	operators	independent school	forms_used	None	Since 1946, we've been the kind of consultancy clients come 
+57	Rock One Group Holdings Ltd	nicheservicedapartments.co.uk	operators	serviced accommodation operator	brave	None	None
+50	AJ Premier Property	ajpremierproperty.co.uk	operators	serviced accommodation operator	brave	None	We are expanding and welcome enquiries from landlords in oth
+2180	OCCUPAID LTD	occupaid.co.uk	operators	serviced accommodation operator	ch_bulk	None	None
+48	Comfy Workers	comfyworkers.com	operators	serviced accommodation operator	brave	None	Comfy Workers has been operating for six years and has suppo
+1939	SOUTH EAST SLEEPERS LTD	southeastsleepers.co.uk	operators	serviced accommodation operator	ch_bulk	None	None
+2293	HAMPSTEAD APARTMENTS LTD	hampsteadapartments.co.uk	operators	serviced accommodation operator	companies_house	None	Hampstead Apartments is a London rental agency specialising 
+2903	QUADT SERVICED APARTMENTS LTD	quadtservicedapartments.co.uk	operators	serviced accommodation operator	ch_bulk	None	None
+2921	STAYS ACCOMMODATION LIMITED	staysaccommodation.co.uk	operators	serviced accommodation operator	ch_bulk	None	Stays Accommodation looks after a small collection of homes 
+1944	LR PRIME STAYS LTD	lrprimestaysltd.co.uk	operators	serviced accommodation operator	ch_bulk	None	None
+2353	ELEVATE LIVING ESTATES LTD	elevatelivingestates.com	operators	serviced accommodation operator	ch_bulk	None	Elevate Living Estates specialize in offering high-quality s
+2606	AURELIA LIVING LTD	aurelialiving.uk	operators	serviced accommodation operator	ch_bulk	None	None
+2737	NOTTING HILL APARTMENTS LIMITED	nottinghillapartments.com	operators	serviced accommodation operator	ch_bulk	None	Notting Hill Apartments is a London rental agency specialisi
+(162 row(s))
+
+$ leadbot checker.rejudge --report --limit 3000 --examples 50
+Re-judge dry run (version 1): 601 verified firms nobody has contacted; 0 have no pages in the crawl cache (the job fetches those politely); the current rules would drop 14.
+
+By rule: finance_only 5, firm_type 4, not_property 3, abroad 2
+By reason:
+     5  not a firm type that hires contractors (finance / investment / advisory only)
+     3  not a firm type that hires contractors (inventory clerk / referencing / relocation)
+     2  removals firm: another trade, not a lead
+     1  works abroad ('in portugal'): outside our area
+     1  not a firm type that hires contractors (property sourcing / investment deals)
+     1  works abroad ('in dubai'): outside our area
+     1  cleaning company: another trade, not a firm that hires repair contractors
+
+Examples (14):
+  abroad                 PORTUGAL HOLIDAY LETTINGS LTD  portugalholidaylettings.com  [letting agent that manages property]: works abroad ('in portugal'): outside our area
+  finance_only           A.S.K. PARTNERS LIMITED  askpartners.co.uk  [insurance broker]: not a firm type that hires contractors (finance / investment / advisory only)
+  not_property           SAFEX SERVICES LTD  safexservices.co.uk  [PBSA operator]: removals firm: another trade, not a lead
+  firm_type:inventory    INVENTORY INSIGHT LIMITED  inventoryinsight.co.uk  [letting agent that manages property]: not a firm type that hires contractors (inventory clerk / referencing / relocation)
+  not_property           REMVIO LTD  remvio.co.uk  [building surveyor]: removals firm: another trade, not a lead
+  finance_only           ESION MANAGEMENT LIMITED  esion.com  [property / block management (SIC 68320)]: not a firm type that hires contractors (finance / investment / advisory only)
+  firm_type:sourcing     ONE FOUR TEN PROPERTY SOLUTIONS LTD  onefourten.co.uk  [letting agent that manages property]: not a firm type that hires contractors (property sourcing / investment deals)
+  firm_type:inventory    KWEENZ INVENTORY LTD  kweenz-inventory.co.uk  [letting agent that manages property]: not a firm type that hires contractors (inventory clerk / referencing / relocation)
+  firm_type:inventory    JV PROPERTY SERVICES LIMITED  jvpropertyservices.co.uk  [letting agent that manages property]: not a firm type that hires contractors (inventory clerk / referencing / relocation)
+  finance_only           OVAL REAL ESTATE LIMITED  ovalrealestate.com  [property / block management (SIC 68320)]: not a firm type that hires contractors (finance / investment / advisory only)
+  finance_only           GOVELN LTD  goveln.com  [property / block management (SIC 68320)]: not a firm type that hires contractors (finance / investment / advisory only)
+  abroad                 TIME HOMES REAL ESTATE LIMITED  timehomesrealestate.com  [property management firm]: works abroad ('in dubai'): outside our area
+  not_property           YORK STREET HOMES LTD  yorkstreethomes.com  [property management firm]: cleaning company: another trade, not a firm that hires repair contractors
+  finance_only           Prime London  primelondonresidential.com  [letting agent that manages property]: not a firm type that hires contractors (finance / investment / advisory only)
