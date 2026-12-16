@@ -28,3 +28,4 @@
 2026-12-16T14:40:33Z {"tag": "release-20261216-1836", "result": "deployed", "title": "Safer attempts ceiling, faster lookups, more agency names, honest form proof"}
 2026-12-16T15:23:30Z {"tag": "release-20261216-1919", "result": "deployed", "title": "7-day form rotation, safety exclusions, first-call AI, better email order source, new sources built off"}
 2026-12-16T16:38:15Z {"tag": "release-20261216-2035", "result": "deployed", "title": "Safety before the 17 Dec emails, forms fixes, OSM off, outcome tracking"}
+2026-12-16T17:21:54Z {"tag": "release-20261216-2117", "result": "deployed", "title": "Release 5: review fixes, 14-day big-manager email gap, Claude-search pilot, interested-reply alert"}
