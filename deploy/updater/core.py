@@ -237,6 +237,9 @@ MODULES: dict[str, dict] = {
     # B6 (R3 card A): what each source is worth per shared budget unit; weights / shares it would set (read-only)
     "finder.value": {"pos": set(), "flags": {"--report": None}},
     "finder.claude_sites": {"pos": set(), "flags": {"--measure": None, "--days": _int(1, 120)}},  # BLOCKB (read-only)
+    # BLOCKB (R2 round 7 card A): contractor lane dry-run count - one snapshot part / summary / a <=50 website sample;
+    # nothing stored in the database, nobody contacted
+    "finder.sub_count": {"pos": set(), "flags": {"--part": _int(0, 20), "--summary": None, "--sample": _int(1, 50)}},
     "checker.segment_rescue": {"pos": set(), "flags": {"--limit": _int(1, 2000)}},   # IMP1: dry run only (no --apply)
     # read-only live parse of one directory config (no URL argument: the config's own start URLs; nothing stored)
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
