@@ -26,12 +26,13 @@ import dns.resolver
 import httpx
 
 from ..virtual_offices import is_virtual_office
-from .store import homepage, name_tokens, site_blocked
+from .store import homepage, name_tokens, registrable, site_blocked
 
 # London and the towns within about an hour, as postcode areas (Ray / agent 6).
 OUR_AREAS = {"E", "EC", "N", "NW", "SE", "SW", "W", "WC", "BR", "CR", "DA", "EN", "HA", "IG", "KT", "RM", "SM",
              "TW", "UB", "WD", "AL", "CM", "SS", "ME", "TN", "GU", "RH", "SL", "HP", "LU", "SG", "RG"}
 UK_POSTCODE = re.compile(r"\b([A-Z]{1,2})[0-9][A-Z0-9]? ?[0-9][ABD-HJLNP-UW-Z]{2}\b")
+_UK_POSTCODE_I = re.compile(UK_POSTCODE.pattern, re.I)      # proof_of's text is lower case
 DEADLINE_S = 8.0           # whole lookup for one company
 DNS_LIFETIME_S = 2.0
 FETCH_TIMEOUT_S = 4.0
@@ -341,7 +342,6 @@ def r6_hold(pf: str | None, domain: str | None, name: str) -> list[str]:
 # the read-only measure - finder.guess_sample's 'slug' pass - and a 20-site spot-check show no wrong match).
 SECTOR_WORDS = {"lettings", "letting", "lets", "properties", "property", "estates", "estate", "management",
                 "living", "homes", "residential", "block", "blocks", "realty", "rentals", "housing", "apartments"}
-_PC = re.compile(r"\b([A-Z]{1,2})\d[A-Z\d]?\s*\d[A-Z]{2}\b")
 _LANDLINE = re.compile(r"(?:\+44\s?\(?0?\)?\s?|\b0)20[\s-]?\d{4}[\s-]?\d{4}\b")
 _CO_NO = re.compile(r"(?i)(?:company|registration|registered|reg\.?)\s*(?:no\.?|number|num\.?)?\s*[:.]?\s*"
                     r"((?:SC|OC|NI)?\d{6,8})\b")
@@ -353,11 +353,36 @@ NOT_A_RIVAL = re.compile(r"(?i)wix|wordpress|squarespace|godaddy|rightmove|zoopl
                          r"digital|media|web|studio|agency|marketing|seo|hosting")
 
 
+# LEAD3 (F1 spot-check, diag lead3-r-13): GET LIVING GROUP (MIDDLEWOOD LOCKS) HOLDCO, GET LIVING (BIRMINGHAM) A & B and
+# ANGLE PROPERTY (BATTERSEA PROJECT MANAGEMENT) were matched to their GROUP's site once the bracket was dropped.
+HOLDING_CO = re.compile(r"(?i)\b(?:hold\s?co|holdings?|prop\s?co|op\s?co|bid\s?co|top\s?co|mid\s?co|nominees?|spv|"
+                        r"trustees?)\b|\(no\.?\s*\d+\)|(?:^|\s)[a-z]\s*&\s*[a-z](?:\s|$)")
+_BRACKET_OK = {"uk", "gb", "london", "england", "britain", "great", "the"}
+
+
+def short_form(raw: str) -> str | None:
+    """The name without its qualifier, only where that is safe: the part before ' - ' (SKR PROPERTIES - LETTINGS AND
+    MANAGEMENT), or before a bracket that only names a place ('(UK)', '(LONDON)') with nothing after it. A bracket
+    naming a project or entity ('(MIDDLEWOOD LOCKS) HOLDCO', '(TF)') is part of the name."""
+    dash = re.split(r"\s[-\u2013]\s", raw)
+    if len(dash) > 1 and "(" not in dash[0]:
+        return dash[0]
+    m = re.match(r"^(.*?)\s*\(([^)]*)\)\s*$", raw.strip())
+    if m and m.group(1).strip():
+        words = name_tokens(m.group(2))
+        if words and all(w in _BRACKET_OK or w in PLACES for w in words):
+            return m.group(1)
+    return None
+
+
 def slug_forms(name: str) -> list[tuple[str, list[str]]]:
-    """(folded label, its words) the firm's own domain could be: the full name, and its part before ' - ' / '('."""
+    """(folded label, its words) the firm's own domain could be: the full name, and its safe short form
+    (short_form). Never for holding / project companies (HOLDING_CO): their name alone never proves a group site."""
     out = []
-    raw = LEGAL.sub(" ", name or "")
-    for part in dict.fromkeys([raw, re.split(r"\s[-\u2013]\s|\(", raw)[0]]):
+    if HOLDING_CO.search(LEGAL.sub(" ", name or "")):
+        return out
+    raw = " ".join(LEGAL.sub(" ", name or "").split())
+    for part in dict.fromkeys([p for p in (raw, short_form(raw)) if p]):
         toks = [t for t in name_tokens(part) if t]
         if len(toks) >= 2 and SECTOR_WORDS & set(toks):
             for words in (toks, [t for t in toks if t != "and"]):
@@ -389,7 +414,7 @@ def slug_evidence(texts) -> dict:
     """What the pages show that a person judging an F1 match needs (R1 round 8 spot-check): postcodes, a London
     landline, company numbers and legal lines. Trace only (read-only measuring); nothing is stored."""
     plain = [_text(t) or "" for t in texts if t]
-    pcs = sorted({m.group(0).upper() for t in plain for m in _PC.finditer(t.upper())})
+    pcs = sorted({m.group(0) for t in plain for m in UK_POSTCODE.finditer(t)})
     return {"postcodes": pcs[:6], "landline": any(_LANDLINE.search(t) for t in plain),
             "company_numbers": sorted({m.group(1) for t in plain for m in _CO_NO.finditer(t)})[:4],
             "legal_lines": [" ".join(t[lm.start(): lm.start() + 120].split())
@@ -408,7 +433,7 @@ def slug_proof(texts, name: str, company_no: str | None, domain: str | None) -> 
     if not any(want in f or want2 in f for f in flat):
         return "no page names the firm in full"
     plain = [_text(t) or "" for t in texts if t]
-    if not any(m.group(1) in OUR_AREAS for t in plain for m in _PC.finditer(t.upper())) and \
+    if not any(m.group(1) in OUR_AREAS for t in plain for m in UK_POSTCODE.finditer(t)) and \
             not any(_LANDLINE.search(t) for t in plain):
         return "no postcode of ours / London landline on the site"
     mine = (company_no or "").strip().upper().lstrip("0")
@@ -726,8 +751,11 @@ def proof_of(html: str, name: str, company_no: str | None, postcode: str | None,
     words = " " + " ".join(words.split()) + " "
     clean = " ".join(re.sub(r"[^a-z0-9 ]", " ", LEGAL.sub(" ", name).lower().replace("&", " and ")).split())
     distinct = [t for t in name_tokens(clean) if t not in GENERIC]
+    # LEAD3: the registered postcode must be one of the page's visible postcodes (strict UK pattern), not any run of
+    # characters that happens to contain it
     if postcode and distinct and not is_virtual_office(postcode) and \
-            re.sub(r"\s", "", postcode.lower()) in re.sub(r"\s", "", text):
+            re.sub(r"\s", "", postcode.lower()) in {re.sub(r"\s", "", m.group(0).lower())
+                                                    for m in _UK_POSTCODE_I.finditer(text)}:
         ok = any(f" {t} " in words for t in distinct) if strict else all(f" {t} " in words for t in distinct)
         return "postcode" if ok else None
     if strict:
@@ -914,6 +942,39 @@ def _mentions_name(html: str, name: str, domain: str = "") -> bool:
     return bool(distinct) and any(f" {t} " in words for t in distinct)
 
 
+# LEAD3 16 Dec (lead, after the relook / F1 measures: LAUDERDALE PROPERTY MANAGEMENT -> a Fort Lauderdale firm via a
+# redirect, OAK & STONE LIVING -> oakandstoneliving.ca, EXECUTIVE HOMES -> an Oklahoma builder, GET LIVING holding
+# companies -> the group site): a site is only taken when it is a UK firm's own site.
+# - a final domain on a foreign country code (.ca, .com.au, .ie, .de ...) is never taken;
+# - a page whose visible phones / addresses are all non-UK (US / Canadian / +country numbers, US state + ZIP) and
+#   shows no UK postcode or UK number is taken only with the company number on it;
+# - a candidate that redirects to a DIFFERENT registrable domain is taken only when that final site proves the firm
+#   itself (company number, or registered postcode + name words) - never on the name alone.
+UK_TLDS = {"uk", "london", "scot", "wales", "cymru", "co", "io", "me", "gg", "je", "im"}   # 2-letter ones used as
+_UK_PHONE = re.compile(r"(?:\+44\s?\(?0?\)?\s?|\b0)\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b")      # generic or UK
+_FOREIGN_PHONE = re.compile(r"\+(?!44)\d{1,3}[\s.-]?\(?\d{1,4}\)?[\s.-]?\d{2,4}[\s.-]?\d{3,4}\b|"
+                            r"\(\d{3}\)\s?\d{3}[-.\s]\d{4}\b|\b[2-9]\d{2}[-.]\d{3}[-.]\d{4}\b")
+_US_ZIP = re.compile(r"\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|"
+                     r"NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY),?\s+\d{5}(?:-\d{4})?\b")
+_CA_POSTCODE = re.compile(r"\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\s?\d[ABCEGHJ-NPRSTV-Z]\d\b")
+HARD_PROOFS = ("company_no", "postcode")
+
+
+def foreign_tld(domain: str | None) -> bool:
+    """A final domain on another country's code (.ca, .com.au, .ie ...): not a UK firm's own site."""
+    last = (domain or "").lower().rstrip(".").rsplit(".", 1)[-1]
+    return len(last) == 2 and last not in UK_TLDS
+
+
+def non_uk_page(html: str | None) -> bool:
+    """The page's visible text shows only non-UK contact details (foreign phones / US state + ZIP / Canadian postcode)
+    and no UK postcode or UK phone number."""
+    text = _text(html or "")
+    if UK_POSTCODE.search(text) or _UK_PHONE.search(text):
+        return False
+    return bool(_FOREIGN_PHONE.search(text) or _US_ZIP.search(text) or _CA_POSTCODE.search(text))
+
+
 def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = None, postcode: str | None = None,
           deadline_s: float = DEADLINE_S, alt_names: tuple[str, ...] | list[str] = (),
           cache: LookupCache | None = None, candidates_for=None, trace: list | None = None,
@@ -987,8 +1048,23 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
         if site_blocked(final_dom):
             note({"step": "fetch", "dom": d, "result": f"goes to a blocked site ({final_dom})"})
             continue
+        if foreign_tld(final_dom):                     # LEAD3: another country's site (oakandstoneliving.ca)
+            note({"step": "fetch", "dom": d, "result": f"not a UK site ({final_dom})"})
+            continue
+        redirected = registrable(final_dom) != registrable(d.removeprefix("www."))
+        nonuk = non_uk_page(page.text)
+
+        def allowed(pf, where="the home page"):     # LEAD3: redirects / non-UK pages need a hard proof
+            if pf and nonuk and pf != "company_no":
+                note({"step": "fetch", "dom": d, "result": f"non-UK contact details only, '{pf}' not enough "
+                                                           f"({where})"})
+                return None
+            if pf and redirected and pf not in HARD_PROOFS:
+                note({"step": "fetch", "dom": d, "result": f"redirects to {final_dom}: '{pf}' not enough ({where})"})
+                return None
+            return pf
         from_alt = d in alt_doms                       # this domain only came from a previous name
-        pf = proof_of(page.text, name, company_no, postcode, domain=d, strict=True if from_alt else None)
+        pf = allowed(proof_of(page.text, name, company_no, postcode, domain=d, strict=True if from_alt else None))
         held = r6_hold(pf, final_dom, name)  # LEAD3 R6: another business at the same registered office?
         if held:                                       # (the company number on its contact page still proves it)
             note({"step": "fetch", "dom": d, "result": f"postcode proof held: '{held[0]}' in {final_dom} (R6)"})
@@ -1001,14 +1077,15 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
         if pf:
             return Guess(final, tried, time.monotonic() - t0, "previous name, proved" if from_alt else "names the firm",
                          site_hints(page.text), pf)
-        pf = next((x for a in alts if (x := proof_of(page.text, a, company_no, postcode, domain=d, strict=True))), None)
+        pf = allowed(next((x for a in alts if (x := proof_of(page.text, a, company_no, postcode, domain=d,
+                                                             strict=True))), None))
         if pf and not r6_hold(pf, final_dom, name):
             return Guess(final, tried, time.monotonic() - t0, "previous name, proved", site_hints(page.text), pf)
         # The homepage shows the name but not the proof (plain names need the company number or registered
         # postcode): small firms often print those only on the contact/about page or its footer. One or two
         # extra fetches, only for a homepage that already shows a distinctive word of the name.
         if (company_no or postcode) and any(_mentions_name(page.text, n, d) for n in (name, *alts)):
-            pf = officer_proof(page.text, name, ops(), d)
+            pf = allowed(officer_proof(page.text, name, ops(), d))
             if pf and r6_hold(pf, final_dom, name):
                 pf = None
             if pf:
@@ -1027,13 +1104,14 @@ def guess(client: httpx.Client, ua: str, name: str, company_no: str | None = Non
                                                                        strict=True))), None) if sub_ok else None
                 if not pf and sub_ok:
                     pf = officer_proof(sub.text, name, ops(), d)
+                pf = allowed(pf, path)
                 if pf and r6_hold(pf, final_dom, name):
                     note({"step": "fetch", "dom": d, "result": f"postcode proof on {path} held (R6)"})
                     break
                 if pf:
                     return Guess(final, tried, time.monotonic() - t0, f"proof on {path}", site_hints(page.text), pf)
             # LEAD3 F1: the strict 'full-name domain' proof (slug: Companies House 'exactly one company' check)
-            if slug is not None and not from_alt and slug_match(final_dom, name):
+            if slug is not None and not from_alt and not redirected and not nonuk and slug_match(final_dom, name):
                 why = slug_proof([page.text, *subs], name, company_no, final_dom)
                 if why is None and slug(name, company_no):
                     note({"step": "fetch", "dom": d, "result": "full-name domain (slug)",
