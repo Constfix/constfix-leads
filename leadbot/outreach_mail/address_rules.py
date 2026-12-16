@@ -148,11 +148,31 @@ def bounced_twin(db, email: str) -> str | None:
     return None
 
 
+_NAME_STOP = {"property", "properties", "management", "managing", "block", "blocks", "estate", "estates", "london",
+              "lettings", "letting", "homes", "residential", "services", "group", "limited", "ltd", "llp", "and", "the",
+              "agents", "agency", "partners", "company", "co", "uk", "real", "asset", "assets", "housing", "lets"}
+
+
+def same_name(firm_name: str | None, dom: str, source_url: str | None = None) -> bool:
+    """The address's domain is the firm's own renamed site, not another company's: the page we found it on is on that
+    domain AND the domain carries a distinctive word of the firm's name (16 Dec: Rushbrook & Rathbone -> rushbrook.co,
+    Canonbury Management -> canonbury.management, Watsons Letting -> watsonslb.co.uk; Robson Property Management ->
+    cbgapm.com stays held)."""
+    from urllib.parse import urlparse
+    src = (urlparse(source_url or "").hostname or "").lower().removeprefix("www.")
+    if not src or not (src == dom or src.endswith("." + dom)):
+        return False
+    label = twin_key(dom)
+    words = [w for w in re.split(r"[^a-z0-9]+", (firm_name or "").lower()) if len(w) >= 5 and w not in _NAME_STOP]
+    return any(w in label for w in words)
+
+
 def _firm(ctx, c, firm):
     if firm is not None:
         return firm
     try:
-        return ctx.db.one("SELECT id, domain, website, checked_at, status FROM firms WHERE id=?", (_get(c, "firm_id"),))
+        return ctx.db.one("SELECT id, name, domain, website, checked_at, status FROM firms WHERE id=?",
+                          (_get(c, "firm_id"),))
     except Exception:                                            # noqa: BLE001
         return None
 
@@ -180,7 +200,8 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
             return f"not seen on their website in the last {days} days"
     f = _firm(ctx, c, firm)
     fdom = (_get(f, "domain", "") if f is not None else "").lower()
-    if fdom and dom != fdom and not dom.endswith("." + fdom) and twin_key(dom) != twin_key(fdom):
+    if fdom and dom != fdom and not dom.endswith("." + fdom) and twin_key(dom) != twin_key(fdom) \
+            and not same_name(_get(f, "name", "") if f is not None else "", dom, _get(c, "source_url", "")):
         return f"address at another domain than the firm's ({dom}, firm {fdom}: site moved / redirects)"
     twin = bounced_twin(ctx.db, email)
     if twin:
