@@ -29,7 +29,7 @@ SOURCE_BASE = {"forms_used": 0.9, "osm": 0.45, "directory": 0.4, "ch_bulk": 0.35
                                    # (B6 / R3 card C: 0.35 -> 0.45, block kind ~2.5 positives per 100)
                "agent_relink": 0.55,   # LEAD3: lost managing agents of 3+ residents' block companies (agent_relink.py)
                                        # (B6 / R3 card C: 0.45 -> 0.55)
-               "rmc_agent": 0.55,  # R3 round 3 card B: agents of 2+ agent-run block companies (rmc_self.agent_firms)
+               "rmc_agent": 0.6,   # R3 round 3 card B (above agent_relink 0.55): agents of 2+ agent-run block companies (rmc_self.agent_firms)
                "claude_ws": 0.35}      # LEAD3: Claude web search (claude_search.py): pre-filtered independents
 FORM_PLUGINS = ("cf7", "wpforms", "gravity", "elementor_form")
 
