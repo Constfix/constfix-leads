@@ -221,6 +221,16 @@ def candidates(name: str) -> list[str]:
 FILLER = {"management", "managing", "services", "solutions", "group", "company", "uk", "co", "of", "holdings"}
 WIDE_TLDS = (".co.uk", ".com", ".uk", ".london", ".net")
 WIDE_MAX = 30
+WIDE_FETCHES, WIDE_DEADLINE_S = 5, 12.0
+WIDE_DEFAULT = True         # tunables finder.guess_wide overrides (false = today's 13 shapes, 3 fetches, 8 s)
+
+
+def wide_on(ctx) -> bool:
+    try:
+        v = (ctx.tunables.get("finder", default={}) or {}).get("guess_wide")
+    except Exception:                  # noqa: BLE001
+        v = None
+    return WIDE_DEFAULT if v is None else bool(v)
 
 
 def candidates_wide(name: str) -> list[str]:
@@ -609,6 +619,10 @@ def guess_many(ctx, items: list[tuple], workers: int = 8, candidates_for=None) -
     from ..http import USER_AGENT
     if not items:
         return []
+    extra: dict = {}
+    if candidates_for is None and wide_on(ctx):          # BUG1 16 Dec: wider domain shapes (same proof rules)
+        candidates_for = candidates_wide
+        extra = {"max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE_S}
 
     cache = None
     try:
@@ -622,7 +636,7 @@ def guess_many(ctx, items: list[tuple], workers: int = 8, candidates_for=None) -
         try:
             return guess(ctx.fetcher.client, USER_AGENT, it[0], it[1], it[2],
                          alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=cache,
-                         **({"candidates_for": candidates_for} if candidates_for else {}))
+                         **({"candidates_for": candidates_for} if candidates_for else {}), **extra)
         except Exception as e:          # noqa: BLE001 - one odd site never stops the other lookups (ENH1)
             return Guess(None, 0, 0.0, f"lookup error ({type(e).__name__})")
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as pool:

@@ -71,3 +71,18 @@ def test_allowlisted_with_safe_options_only():
     for bad in ("leadbot finder.guess_sample --n 500\n", "leadbot finder.guess_sample --sic 1\n"):
         with pytest.raises(core.RequestRejected):
             core.parse_request(bad)
+
+
+def test_the_finder_uses_wide_shapes_unless_switched_off(ctx, monkeypatch):
+    seen = []
+
+    def fake(client, ua, name, no, pc, alt_names=(), cache=None, candidates_for=None, max_fetches=3,
+             deadline_s=8.0, **kw):
+        seen.append((candidates_for, max_fetches, deadline_s))
+        return guess.Guess(None, 0, 0.0, "x")
+    monkeypatch.setattr(guess, "guess", fake)
+    guess.guess_many(ctx, [("ACME LETTINGS LTD", None, None)])
+    assert seen[-1] == (guess.candidates_wide, guess.WIDE_FETCHES, guess.WIDE_DEADLINE_S)
+    ctx.tunables.set(["finder", "guess_wide"], False, "test")
+    guess.guess_many(ctx, [("ACME LETTINGS LTD", None, None)])
+    assert seen[-1] == (None, 3, 8.0)

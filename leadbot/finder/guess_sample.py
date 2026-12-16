@@ -22,7 +22,6 @@ from pathlib import Path
 
 from . import guess as G
 
-WIDE_FETCHES, WIDE_DEADLINE = 5, 12.0
 
 
 def sample(db, sic: str, n: int, seed: int) -> list[dict]:
@@ -64,7 +63,7 @@ def run(db, client, ua: str, sic: str = "68320", n: int = 50, seed: int = 1, wor
         alts = tuple(json.loads(r["prev_names"]) if r.get("prev_names") else ())
         out = {}
         for mode, kw in (("before", {}), ("after", {"candidates_for": G.candidates_wide,
-                                                     "max_fetches": WIDE_FETCHES, "deadline_s": WIDE_DEADLINE})):
+                                                     "max_fetches": G.WIDE_FETCHES, "deadline_s": G.WIDE_DEADLINE_S})):
             tr: list = []
             try:
                 g = (look or G.guess)(client, ua, r["name"], r["company_no"], r["postcode"], alt_names=alts,
