@@ -366,9 +366,9 @@ def terms_lines(fetcher) -> list[str]:
 
 def robots_lines(fetcher) -> tuple[bool, list[str]]:
     """(data host allows the index files to our user agent, lines)."""
-    import urllib.robotparser
 
     from ..http import USER_AGENT
+    from ..robots import Robots
     out, ok = ["robots.txt (our user agent)"], True
     for base, paths in (("https://data.commoncrawl.org", [cluster_url("CC-MAIN-2026-01"),
                                                           shard_url("CC-MAIN-2026-01", "cdx-00000.gz")]),
@@ -381,7 +381,7 @@ def robots_lines(fetcher) -> tuple[bool, list[str]]:
             status, body = 0, ""
             out.append(f"  {base}: robots.txt not readable ({type(e).__name__}) -> treated as allowed")
         if status == 200:
-            rp = urllib.robotparser.RobotFileParser()
+            rp = Robots()
             rp.parse(body.splitlines())
             verdicts = {p: rp.can_fetch(USER_AGENT, p) for p in paths}
             rules = [ln.strip() for ln in body.splitlines() if ln.strip() and not ln.strip().startswith("#")][:6]

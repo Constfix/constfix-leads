@@ -241,6 +241,9 @@ MODULES: dict[str, dict] = {
     # ENH2: read-only - agents' portals in Common Crawl's PUBLISHED index files (data.commoncrawl.org byte ranges of
     # cluster.idx + the few index blocks for *.fixflo.com / *.dwellant.com; terms passages + robots.txt printed; a
     # small sample of portal landing pages + agents' home pages for the area estimate; throw-away cache, no writes)
+    # ENH2: read-only - may the bot read a member directory's public listing? robots.txt rules + verdicts, the site's
+    # terms passages, the listing as served (no JavaScript, nothing clicked), at most one allowed page-2 GET, sitemaps
+    "tools.sitepolicy": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--sitemaps": _int(0, 10)}},
     "finder.cc_files": {"pos": set(), "flags": {"--report": None, "--portal": _choice("fixflo", "dwellant", "all"),
                                                 "--sample": _int(0, 40), "--crawl": CRAWL}},
     "forms.prefilter": {"pos": set(), "flags": {"--report": None}},     # agent 10: learned form success rates

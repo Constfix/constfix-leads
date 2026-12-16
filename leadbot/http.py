@@ -8,13 +8,14 @@ import hashlib
 import json
 import os
 import time
-import urllib.robotparser
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
 import httpx
+
+from .robots import Robots  # ENH2: RFC 9309 rules ('*', '$', longest match), also on Python 3.12
 
 # Honest bot identity. The contact part comes from the environment (set on the server).
 USER_AGENT = "ConstFixLeadBot/1.0 (+{})".format(os.environ.get("LEADBOT_UA_CONTACT", "constfix.co.uk"))
@@ -50,7 +51,7 @@ class PoliteFetcher:
         self.per_host_delay = per_host_delay
         self.cache_seconds = cache_days * 86400
         self._last: dict[str, float] = {}
-        self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
+        self._robots: dict[str, Robots | None] = {}
         self.client = client or httpx.Client(
             headers={"User-Agent": USER_AGENT, "Accept-Language": "en-GB,en;q=0.8"},
             follow_redirects=True, timeout=20.0,
@@ -61,7 +62,7 @@ class PoliteFetcher:
         p = urlparse(url)
         base = f"{p.scheme}://{p.netloc}"
         if base not in self._robots:
-            rp: urllib.robotparser.RobotFileParser | None = urllib.robotparser.RobotFileParser()
+            rp: Robots | None = Robots()
             try:
                 r = self.client.get(base + "/robots.txt")
                 if r.status_code == 200:

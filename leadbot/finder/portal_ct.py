@@ -26,12 +26,12 @@ import argparse
 import json
 import sys
 import tempfile
-import urllib.robotparser
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 from ..portal_hosts import agent_sub, host_of
+from ..robots import Robots
 
 DOMAINS = {"fixflo": "fixflo.com", "dwellant": "dwellant.com"}
 CRT = "https://crt.sh/?q=%25.{dom}&output=json&deduplicate=Y"
@@ -190,7 +190,7 @@ def robots_lines(cx) -> list[str]:
         if r.status_code != 200:
             out.append(f"  {label}: no robots.txt (HTTP {r.status_code}) -> allowed")
             continue
-        rp = urllib.robotparser.RobotFileParser()
+        rp = Robots()
         rp.parse(r.text.splitlines())
         rules = [ln.strip() for ln in r.text.splitlines() if ln.strip() and not ln.strip().startswith("#")][:6]
         out.append(f"  {label}: {'ALLOWED' if rp.can_fetch(USER_AGENT, url) else 'DISALLOWED'} for {url}  "

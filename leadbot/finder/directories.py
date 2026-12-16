@@ -189,6 +189,9 @@ DIRECTORIES = [
     # The unfiltered listing shows 12 cards in HTML, the rest via a JS "Load more"; profiles /company/<slug>.html are
     # static (address, phone, website link whose text is the URL; email obfuscated). Without an allowed paginated
     # listing this yields almost nothing: keep off unless a live check finds an allowed endpoint. Never use searchQuery.
+    # ENH2 16 Dec: server check (read-only): leadbot tools.sitepolicy --source propertymark (robots rules + verdicts,
+    # terms passages, listing as served, page-2 check, sitemaps). NB the bot read '/*?searchQuery=' as allowed until
+    # leadbot/robots.py (Python 3.12's robotparser ignores '*'); it never ran with this config on, so nothing was read.
     {"name": "propertymark", "enabled": False, "render": False, "segment": "core",
      "firm_type": "letting agent (Propertymark member)", "areas": None,
      "start_urls": ["https://www.propertymark.co.uk/find-an-expert.html"],
