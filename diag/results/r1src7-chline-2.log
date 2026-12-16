@@ -1,0 +1,77 @@
+== diag r1src7-chline-2 at 2026-12-16T15:06:59Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.created_at, m.variant, m.personal_line, a.blocks, a.done_at, f.name FROM messages m JOIN ch_agents a ON a.firm_id = m.firm_id JOIN firms f ON f.id = m.firm_id WHERE a.blocks >= 3 ORDER BY m.created_at
+id	created_at	variant	personal_line	blocks	done_at	name
+15	2026-12-15 14:26:54	form-approved-3	0	8	2026-12-15 19:52:04	Hallmark Property Management
+24	2026-12-15 14:33:33	form-approved-2	0	10	2026-12-15 19:52:04	JSG BLOCK MANAGEMENT LTD
+48	2026-12-15 14:44:41	form-approved-1	0	8	2026-12-15 19:52:04	Hallmark Property Management
+51	2026-12-15 14:46:36	B	0	4	2026-12-15 19:52:04	RISE4 LTD
+81	2026-12-15 15:03:14	form-approved-1	0	10	2026-12-15 19:52:04	JSG BLOCK MANAGEMENT LTD
+268	2026-12-15 21:31:39	form-approved-6	0	4	2026-12-15 19:52:04	WOODWARD PROPERTY MANAGEMENT LIMITED
+478	2026-12-16 00:00:15	form-pro-2	0	4	2026-12-15 19:52:04	WOODWARD PROPERTY MANAGEMENT LIMITED
+740	2026-12-16 08:02:24	bm-A	1	32	2026-12-15 19:52:04	CRAIG SHEEHAN LIMITED
+741	2026-12-16 08:11:26	bm-B	1	6	2026-12-16 00:24:19	ENGEL JACOBS LIMITED
+741	2026-12-16 08:11:26	bm-B	1	6	2026-12-16 01:09:51	ENGEL JACOBS LIMITED
+761	2026-12-16 10:05:17	A	0	4	2026-12-16 01:09:51	Keeleys Lettings Ltd
+824	2026-12-16 13:45:56	form-pro-1	0	3	2026-12-15 19:52:04	Fowler & Spenceley Property Management
+(12 row(s))
+
+$ sql: SELECT min(created_at) FROM messages WHERE personal_line = 1
+min(created_at)
+2026-12-16 08:02:24
+(1 row(s))
+
+$ sql: SELECT count(*), sum(f.company_no IS NOT NULL) FROM ch_agents a LEFT JOIN firms f ON f.id = a.firm_id WHERE a.blocks >= 3
+count(*)	sum(f.company_no IS NOT NULL)
+293	42
+(1 row(s))
+
+$ sql: SELECT count(DISTINCT f.id) FROM firms f JOIN ch_agents a ON a.firm_id IS NULL AND a.blocks >= 3 AND a.key = lower(f.name) WHERE f.status IN ('verified', 'contacted')
+count(DISTINCT f.id)
+0
+(1 row(s))
+
+$ sql: SELECT state, count(*), sum(site IS NOT NULL) FROM ch_agents WHERE blocks >= 3 GROUP BY 1
+state	count(*)	sum(site IS NOT NULL)
+done	215	8
+merged	4	0
+stale	74	5
+(3 row(s))
+
+$ sql: SELECT source, count(*), sum(status IN ('verified', 'contacted', 'replied')), sum(channel = 'form' AND status IN ('verified', 'contacted', 'replied')) FROM firms WHERE source IN ('rmc_self', 'ch_bulk', 'companies_house', 'ico', 'rsh', 'award') GROUP BY 1
+source	count(*)	sum(status IN ('verified', 'contacted', 'replied'))	sum(channel = 'form' AND status IN ('verified', 'contacted', 'replied'))
+award	8	0	0
+ch_bulk	1137	611	256
+companies_house	800	319	130
+ico	46	20	6
+rmc_self	8	5	1
+rsh	8	1	1
+(6 row(s))
+
+$ sql: SELECT sic, count(*) AS rows_n, sum(site IS NOT NULL) AS sites FROM ch_bulk WHERE incorporated LIKE '__/__/2026' OR incorporated LIKE '__/__/2025' GROUP BY 1 ORDER BY 2 DESC LIMIT 8
+sic	rows_n	sites
+68320	4117	205
+68201	1764	27
+68209	963	26
+74909	294	37
+68310	196	20
+98000	141	8
+71200	68	9
+71129	63	7
+(8 row(s))
+
+$ sql: SELECT f.firm_type, count(*), sum(f.status IN ('verified', 'contacted', 'replied')), sum(f.channel = 'form' AND f.status IN ('verified', 'contacted', 'replied')) FROM firms f WHERE f.source = 'ch_bulk' GROUP BY 1 ORDER BY 2 DESC LIMIT 12
+firm_type	count(*)	sum(f.status IN ('verified', 'contacted', 'replied'))	sum(f.channel = 'form' AND f.status IN ('verified', 'contacted', 'replied'))
+property / block management (SIC 68320)	341	84	23
+letting agent that manages property	195	176	73
+property management firm	133	123	61
+building surveyor	67	65	24
+housing association (SIC 68201)	63	0	0
+fire / H&S / surveying consultancy (SIC 74909)	38	0	0
+serviced accommodation operator	35	32	16
+letting operator (SIC 68209)	29	0	0
+letting agent with management (SIC 68310)	25	0	0
+fire risk assessor	19	18	11
+managing agent (c/o on an RMC's registered office)	16	0	0
+block manager	15	15	6
+(12 row(s))

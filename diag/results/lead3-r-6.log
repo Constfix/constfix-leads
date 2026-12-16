@@ -1,0 +1,1104 @@
+== diag lead3-r-6 at 2026-12-16T15:06:59Z (server time UTC) ==
+
+$ sql: SELECT id, name, domain, company_no, source, status, channel FROM firms WHERE status IN ('verified','contacted','found','checking') AND source IN ('ch_bulk','companies_house','ico','rsh','rmc_self','agent_relink','safeagent','new_companies') ORDER BY id LIMIT 500
+id	name	domain	company_no	source	status	channel
+107	PREVENTAFIRE LTD	preventafire.co.uk	07055232	companies_house	verified	email
+108	PVS ANALYTICAL LTD	pvs-analytical.co.uk	16506000	companies_house	verified	email
+111	COSYHOME CONSULTING LTD	cosyhomeconsulting.com	14125614	companies_house	contacted	email
+1196	BTU (INSTALLATION & MAINTENANCE) LIMITED	btu-group.com	01561231	companies_house	verified	email
+1203	PROFOUNDLINK LIMITED	profoundlink.com	09227925	companies_house	contacted	form
+1205	PROPERTY DYNAMICS CONSULTANCY LTD	propertydynamicsconsultancy.co.uk	06947952	companies_house	verified	none
+1207	PHILIP MARSH COLLINS DEUNG LIMITED	pmcd.co.uk	04868927	companies_house	verified	email
+1223	DREAM SUPPORT SOLUTIONS LTD	dreamsupportsolutions.com	14374965	companies_house	verified	form
+1243	OCCUPLAY RENTALS LTD	occuplayrentals.co.uk	16439602	companies_house	verified	email
+1245	ALPINE PROPERTY SEARCH LIMITED	alpinepropertysearch.com	10532575	companies_house	contacted	form
+1249	DML PROPERTY SERVICES LTD	dmlpropertyservices.com	11042416	companies_house	verified	none
+1257	MILLAR PROPERTY CONSULTANTS LIMITED	millarpropertyconsultants.com	04628731	companies_house	contacted	form
+1263	HOUSINGBRITAIN LIMITED	housingbritain.com	05102346	companies_house	verified	form
+1264	DS BRIDGE LTD	dsbridge.uk	16261166	companies_house	contacted	form
+1268	SUGAR’S PROPERTY LTD	sugarsproperty.co.uk	14023394	companies_house	contacted	form
+1271	ATCO ESTATES LIMITED	atcoestates.co.uk	07909906	companies_house	contacted	email
+1276	RAPID DWELLINGS LTD	rapiddwellings.co.uk	11068916	companies_house	verified	none
+1277	RADDAF LTD	raddaf.co.uk	14506578	companies_house	verified	none
+1278	MAXWELLS ESTATES LIMITED	maxwellsestates.com	06619890	companies_house	verified	email
+1279	ASTBERRYS PROPERTY SERVICES LIMITED	astberrys.co.uk	06615689	companies_house	verified	email
+1281	ESTAMA LTD	estama.co.uk	06610868	companies_house	contacted	email
+1282	LONDON REAL ESTATE OFFICE LTD.	londonrealestateoffice.co.uk	06745120	companies_house	verified	none
+1301	BROOK GREEN ESTATE AGENTS LIMITED	brookgreenestate.co.uk	00764718	ch_bulk	verified	none
+1302	CRAIG SHEEHAN LIMITED	craigsheehan.co.uk	04589020	ch_bulk	contacted	email
+1303	WOODWARD PROPERTY MANAGEMENT LIMITED	woodward.co.uk	02836910	ch_bulk	verified	none
+1304	PINEFLAT LTD	pineflat.co.uk	03949557	ch_bulk	verified	email
+1308	CONGREVE HORNER LLP	congrevehorner.com	OC411649	ch_bulk	contacted	form
+1309	HARTSWOOD PROPERTY MANAGEMENT LIMITED	hartswoodproperty.co.uk	02019506	ch_bulk	verified	email
+1311	LONDONWIDE ESTATES LIMITED	londonwideestates.com	02347351	ch_bulk	contacted	form
+1312	RISE4 LTD	rise4.co.uk	15540914	ch_bulk	contacted	email
+1313	QUAY CROFT ESTATES	quaycroft.co.uk	06063254	ch_bulk	contacted	form
+1316	BRITISH LAND PROPERTY MANAGEMENT LIMITED	britishland.com	02893197	ch_bulk	verified	email
+1318	WOODLANDS ESTATES LIMITED	woodlandsestates.com	07020999	ch_bulk	contacted	form
+1321	ALL SEASONS LETTINGS LIMITED	allseasonslettings.co.uk	07396879	ch_bulk	contacted	form
+1322	BEVERLEY CUMMIN LETTINGS LIMITED	beverleycummin.co.uk	04121197	ch_bulk	verified	none
+1323	CITY LETTINGS LIMITED	city-lettings.co.uk	11954952	ch_bulk	verified	email
+1326	WORKPLACE FIRE & SAFETY LTD.	wfs.uk.com	04289684	ch_bulk	verified	form
+1327	HOMELINK RESIDENTIAL LIMITED	homelink.co.uk	04370970	ch_bulk	contacted	email
+1328	CASTLE RESIDENTIAL LIMITED	castleresidential.co.uk	04418103	ch_bulk	contacted	form
+1331	LONGSTAR ESTATES LIMITED	longstarestates.co.uk	04723763	ch_bulk	contacted	form
+1332	EURO STARS HOUSING & ACCOMMODATION LIMITED	eurostars.co.uk	04799670	ch_bulk	contacted	form
+1336	PRIVACON PROPERTY MANAGEMENT LIMITED	privaconproperty.co.uk	05427230	ch_bulk	contacted	email
+1337	STADIUM RESIDENTIAL LTD	stadiumresidential.com	05655847	ch_bulk	verified	form
+1338	LIGHTHOUSE LETTINGS LIMITED	lighthouselettings.com	05729618	ch_bulk	contacted	email
+1340	DUNSIN SURVEYORS LIMITED	dunsinsurveyors.co.uk	05779975	ch_bulk	contacted	form
+1342	JAMIESON STONE LLP	jamiesonstone.com	OC374552	ch_bulk	verified	email
+1343	ORACLE WELBECK PARTNERS LIMITED	oraclewelbeckpartners.com	05829576	ch_bulk	contacted	form
+1344	FAST PROPERTY MANAGEMENT LIMITED	fastpm.co.uk	05948405	ch_bulk	contacted	form
+1346	VIEW LETTINGS LTD	viewlettings.com	06190995	ch_bulk	contacted	email
+1347	GREATGLEN ESTATES LTD	greatglenestates.co.uk	06443718	ch_bulk	verified	email
+1348	PARKMEAD ESTATES LTD	parkmeadestates.co.uk	06452435	ch_bulk	verified	none
+1349	ARC PARTNERS (UK) LIMITED	arcpartners.co.uk	06499836	ch_bulk	contacted	email
+1351	WILSON BARCA LLP	wilsonbarca.com	OC312483	ch_bulk	contacted	email
+1353	PPR ESTATES LIMITED	pprestates.com	06796760	ch_bulk	verified	email
+1355	BRENTVIEW ESTATES LIMITED	brentviewestates.co.uk	07009811	ch_bulk	verified	email
+1356	SAJI PROPERTY SERVICES LIMITED	sajiproperty.com	07102991	ch_bulk	contacted	email
+1360	HAMAR PROPERTY SERVICES LIMITED	hamarproperty.co.uk	07512091	ch_bulk	contacted	form
+1361	SET SQUARE SURVEYORS LIMITED	setsquaresurveyors.co.uk	07546406	ch_bulk	contacted	email
+1404	TOP LANDLORD LTD	toplandlord.co.uk	17337963	companies_house	contacted	form
+1405	RIVER LETTINGS LTD	riverlettings.com	07768259	ch_bulk	verified	none
+1406	THOMAS MICHAEL (RESIDENTIAL) LIMITED	thomasmichael.co.uk	07816434	ch_bulk	contacted	email
+1407	OAK HOUSING LIMITED	oakhousing.org	07830210	ch_bulk	contacted	email
+1408	CRESTHALL PROPERTY MANAGEMENT LIMITED	cresthall.co.uk	07999180	ch_bulk	contacted	form
+1411	DAGENHAM ESTATES LIMITED	dagenhamestates.co.uk	12610580	ch_bulk	contacted	form
+1413	PARKWOOD ESTATES LTD	parkwoodestates.co.uk	08139829	ch_bulk	contacted	email
+1414	SEAL HOUSING LIMITED	sealhousing.com	08205550	ch_bulk	contacted	email
+1415	IN BETWEEN LETS LIMITED	inbetweenlets.co.uk	08213245	ch_bulk	contacted	form
+1416	CITY LINK PROPERTY MANAGEMENT LTD	citylinkproperty.co.uk	08219202	ch_bulk	contacted	form
+1417	LEDRA LETTINGS LIMITED	ledralettings.co.uk	08238273	ch_bulk	verified	none
+1421	QUICK LETTINGS LTD	quick-lettings.co.uk	08558645	ch_bulk	verified	email
+1425	NOOR FIRE ENGINEERING LTD	noorfire.co.uk	08899258	ch_bulk	contacted	form
+1427	H & C SURVEYORS LIMITED	hcsurveyors.co.uk	08915471	ch_bulk	verified	email
+1428	METROCAPITAL LETTINGS LIMITED	metrocapitallettings.co.uk	08989981	ch_bulk	verified	none
+1429	BROMPTON BLOCK MANAGEMENT	bromptonblockmanagement.co.uk	09865269	ch_bulk	verified	email
+1430	LESTER DOMINIC ESTATE MANAGEMENT LTD	lesterdominic.com	09222697	ch_bulk	contacted	email
+1431	HOBARTS PROPERTY MANAGEMENT LIMITED	hobartsproperty.co.uk	09054196	ch_bulk	contacted	email
+1432	RBW ESTATES LIMITED	rbwestates.co.uk	09299334	ch_bulk	verified	email
+1434	LIVING LONDON PROPERTY MANAGEMENT LTD	livinglondon.com	09386976	ch_bulk	verified	form
+1435	HH SALES & LETTINGS LTD	hhsaleslettings.com	09465003	ch_bulk	contacted	form
+1436	ADDITION COMPLIANCE LIMITED	addcompliance.com	09519285	ch_bulk	verified	email
+1438	PDF ESTATES LTD	pdfestates.com	09925128	ch_bulk	contacted	email
+1475	RHODES WATKINS LIMITED	rhodeswatkins.co.uk	05600827	companies_house	verified	email
+1476	MAIN HOMES LTD	mainhomes.co.uk	14322040	companies_house	contacted	form
+1477	JUNAID MAROOF LTD	junaidmaroof.com	11389078	companies_house	contacted	form
+1481	FML ESTATES LTD	fmlestates.co.uk	10118218	companies_house	verified	email
+1482	RIGHTBRIDGE LTD	rightbridge.co.uk	16900387	companies_house	contacted	none
+1483	REPUTEX PROPERTY SOLUTIONS LTD	reputex.co.uk	17366151	companies_house	contacted	email
+1484	KAZ RESIDENTIALS LTD	kazresidentials.com	15080501	companies_house	contacted	email
+1485	HIKMAH STAYS LTD	hikmahstays.co.uk	17591225	companies_house	contacted	form
+1486	MATTHEW ESTATES LIMITED	matthewestates.co.uk	09928666	ch_bulk	contacted	form
+1488	TH3 SURVEYORS LIMITED	th3surveyors.com	10113851	ch_bulk	contacted	email
+1492	NISAN ESTATES LTD	nisanestates.co.uk	10259506	ch_bulk	verified	email
+1493	CRISTOL CLEAR LIVING LTD	cristolclearliving.com	10310009	ch_bulk	verified	none
+1497	JFB LETTINGS LIMITED	jfblettings.co.uk	10498486	ch_bulk	contacted	form
+1500	BELPARK ESTATES LTD	belparkestates.co.uk	10617801	ch_bulk	verified	email
+1502	NEW AGE LETTINGS LIMITED	newagelettings.co.uk	10750725	ch_bulk	contacted	email
+1507	CURA SURVEYS LIMITED	curasurveys.co.uk	11166352	ch_bulk	verified	form
+1512	AURIS LETTINGS LTD	aurislettings.com	11356833	ch_bulk	verified	email
+1513	SAGE HOUSING GROUP LIMITED	sagehomes.co.uk	11415740	ch_bulk	contacted	form
+1514	CAVENDISH SURVEYING LIMITED	cavendishsurveying.co.uk	11428370	ch_bulk	verified	email
+1515	YOUR APARTMENT NORTH LONDON LTD	yourapartment.co.uk	11485202	ch_bulk	contacted	form
+1516	A1 HOUSING CIC	a1-housing.co.uk	11536174	ch_bulk	verified	email
+1518	BOOK A LOCAL SURVEYOR LTD	bookalocalsurveyor.com	11569704	ch_bulk	verified	none
+1520	BSC LETTING LTD	bscletting.co.uk	11810486	ch_bulk	contacted	form
+1527	CREST SURVEYORS LTD	crestsurveyors.co.uk	12166378	ch_bulk	verified	email
+1528	SC PROPERTY MANAGEMENT SERVICES LTD	scpropertymanagementservices.com	12195527	ch_bulk	contacted	email
+1530	EASTSIDE LETTINGS LIMITED	eastsidelettings.co.uk	12342550	ch_bulk	contacted	form
+1538	FLINT HOUSING LIMITED	flint-housing.co.uk	12630477	ch_bulk	contacted	email
+1539	MUSA ESTATES LTD	musaestates.com	12687255	ch_bulk	verified	email
+1540	BLACKSTONE SURVEYORS LTD	blackstonesurveyors.co.uk	12758953	ch_bulk	verified	email
+1548	CHOICE DSS LETTINGS LTD	choicedss.com	13143033	ch_bulk	verified	email
+1549	BELLS COMMERCIAL LIMITED	bellssurveyors.co.uk	02683193	ch_bulk	contacted	email
+1552	GOLDLAND SURVEYORS LTD	goldlandsurveyors.co.uk	13327280	ch_bulk	verified	form
+1554	SMARTLET ESTATES LTD	smartletestates.co.uk	13332490	ch_bulk	contacted	form
+1557	HYPERION HOUSING LIMITED	hyperionhousing.com	13747299	ch_bulk	contacted	form
+1560	CROWN HOME BUYING AND LETTING LTD	chbl.uk	13848710	ch_bulk	contacted	email
+1561	HMO FUTURE SOLUTIONS LTD	hmofuturesolutions.co.uk	13868589	ch_bulk	contacted	form
+1562	LEASEHOLD SERVICES LTD	zerodown.lease	13972245	ch_bulk	contacted	email
+1563	FAST LET ESTATES LTD	fastletestates.co.uk	14107997	ch_bulk	verified	none
+1570	V&M LETTINGS LTD	vmlettings.uk	14743787	ch_bulk	verified	email
+1576	RIGLEY ESTATES LIMITED	rigleyestates.co.uk	10321819	companies_house	contacted	form
+1577	CHASE RESIDENTIAL LIMITED	chaseresidential.co.uk	10325659	companies_house	contacted	form
+1579	SANTIEN PROPERTY MANAGEMENT & LETTINGS LTD	santienpm.co.uk	15808789	ch_bulk	contacted	form
+1580	TURKIYE ESTATES LTD	turkiyeestates.co.uk	16406377	ch_bulk	contacted	form
+1582	HCS PROPERTY MANAGEMENT LTD	hcspropertymanagement.com	17278393	ch_bulk	verified	none
+1583	SAMSON HOUSING GROUP LTD	samsonhousing.org.uk	16366986	ch_bulk	contacted	none
+1584	HAVENWAY LETTINGS LTD	havenwaylettings.co.uk	16642577	ch_bulk	verified	email
+1585	SOL LEONE PROPERTY MANAGEMENT LTD	solleoneproperty.co.uk	17252771	ch_bulk	contacted	form
+1586	PITT PROPERTY MANAGEMENT LTD	pittpropertymanagement.co.uk	17260360	ch_bulk	verified	email
+1587	HORTON HOMES LETTINGS LTD	hortonhomeslettings.co.uk	17383690	ch_bulk	verified	none
+1588	VELLUM ESTATES LTD	vellumestates.co.uk	17599123	ch_bulk	contacted	form
+1591	S2F PROPERTY SERVICES LTD	s2fpropertyservices.com	16213741	ch_bulk	contacted	form
+1594	PRIME LONDON LETTINGS UK LTD	primelondonlettings.com	15571741	ch_bulk	verified	email
+1595	CRESTGROVE LENNOX ESTATE MANAGEMENT LTD	crestgrovelennox.co.uk	17246472	ch_bulk	verified	none
+1596	AVENTRA LETTINGS LTD	aventralettings.com	17324324	ch_bulk	verified	none
+1597	NOBLE SURVEYORS LTD	noblesurveyors.co.uk	15445930	ch_bulk	contacted	form
+1598	LEGACY SURVEYORS LIMITED	legacysurveyors.co.uk	07622300	ch_bulk	contacted	form
+1600	STERLING GUARDIANS PROPERTY MANAGEMENT LTD	sterlingguardians.com	16137797	ch_bulk	verified	email
+1602	GILBERT LETTINGS LTD	gilbertlettings.co.uk	17153639	ch_bulk	verified	email
+1603	LETOPTION PROPERTY MANAGEMENT LTD	letoption.co.uk	17310781	ch_bulk	verified	none
+1605	AXIOM ESTATE MANAGEMENT LIMITED	axiomestatemanagement.co.uk	17561165	ch_bulk	contacted	form
+1606	HUGS PROPERTY SERVICES LTD	hugsproperty.co.uk	16571034	ch_bulk	contacted	form
+1611	WARWICK LETS LTD	warwicklets.com	17488349	ch_bulk	contacted	form
+1613	ALBION 1707 PROPERTY PARTNERS LTD	albion1707.co.uk	17546057	ch_bulk	verified	email
+1615	HUDSON & BROWN RESIDENTIAL LTD	hudsonbrownresidential.com	16045920	ch_bulk	verified	email
+1618	FOUR KEY ASSET AND BLOCK MANAGEMENT LTD	fourkey.co.uk	17150831	ch_bulk	contacted	form
+1620	BEAUFIELD PROPERTY MANAGEMENT LIMITED	beaufieldproperty.com	15900519	ch_bulk	contacted	form
+1622	SEARSON PROPERTY SERVICES LTD	searsonpropertyservices.co.uk	16580128	ch_bulk	contacted	form
+1624	SAGE SAFETY SERVICES LTD	sagesafetyservices.com	16386930	ch_bulk	contacted	form
+1625	VERO SAFETY SOLUTIONS LTD	verosafetysolutions.com	17288869	ch_bulk	verified	none
+1627	TRANSITION LAND PARTNERS LIMITED	transitionlandpartners.com	16661253	ch_bulk	contacted	form
+1628	BDR PARTNERS LIMITED	bdrpartners.co.uk	17130808	ch_bulk	verified	email
+1629	CHASTAIN PROPERTY SERVICES LTD	chastainproperty.com	17204931	ch_bulk	verified	email
+1631	PRIME ZONE ESTATES LTD	primezoneestates.co.uk	16930268	ch_bulk	contacted	form
+1632	HOFFMAN PROPERTY MANAGEMENT LTD	hoffmanpropertymanagement.co.uk	16936450	ch_bulk	verified	email
+1635	ALEXANDER GEORGE ESTATES LTD	alexandergeorgeestates.co.uk	16174643	ch_bulk	verified	email
+1638	EVERTRUST PROPERTY MANAGEMENT LIMITED	evertrustpropertymanagement.co.uk	15757106	ch_bulk	contacted	form
+1640	RESIDENTFIRST PROPERTY MANAGEMENT LTD	residentfirstproperty.co.uk	17053156	ch_bulk	verified	none
+1642	HORIZON OAK ESTATES LTD	horizonoakestates.co.uk	17590674	ch_bulk	contacted	form
+1654	HILLS CONSORTIUM LIMITED	hillsconsortium.com	05618521	companies_house	contacted	form
+1656	NESTCARER PROPERTY LIMITED	nestcarer.com	13668389	companies_house	verified	email
+1660	LOCATION SQUARE LTD	locationsquare.com	15163776	companies_house	contacted	form
+1666	ESTATES' INN LTD	estatesinn.co.uk	13602555	companies_house	contacted	form
+1668	ALEXANDER PROPERTY MANAGEMENT LIMITED	alexanderproperty.co.uk	02479043	companies_house	verified	email
+1669	LEGAL SURVEYORS UK LIMITED	legalsurveyors.co.uk	11648863	companies_house	verified	email
+1671	AITKEN & SPENCE LIMITED	aitkenspence.co.uk	09013486	companies_house	verified	email
+1675	FIRE SAFE LINE LTD	firesafeline.com	16706635	ch_bulk	verified	email
+1678	BOWDEN BRADLEY PROPERTY MANAGEMENT LTD	bowdenbradley.co.uk	15363505	ch_bulk	verified	email
+1679	PROPERTY EAGLE LETTINGS LTD	pe-homes.co.uk	15551842	ch_bulk	contacted	form
+1681	KHAIRA LETTINGS LTD	khairalettings.co.uk	16258194	ch_bulk	contacted	form
+1684	ASTONVALE PROPERTY MANAGEMENT GROUP LTD	astonvaleproperty.com	17422323	ch_bulk	contacted	form
+1691	COUNTRYSIDE ESTATES (LETTINGS) LTD	countrysideestates.co.uk	16019630	ch_bulk	verified	email
+1694	PARAN ESTATES LIMITED	paranestates.co.uk	16883258	ch_bulk	verified	email
+1696	SKYLINE NEXUS PROPERTY MANAGEMENT LTD	skylinenexus.co.uk	16922388	ch_bulk	verified	none
+1698	GO FORWARD PROPERTY MANAGEMENT LTD	goforwardpm.co.uk	17198904	ch_bulk	contacted	form
+1700	BLUEGATE ESTATES LTD	bluegateestates.co.uk	17237042	ch_bulk	verified	form
+1702	BOLEYN PROPERTY MANAGEMENT LIMITED	boleynpm.co.uk	17498426	ch_bulk	verified	email
+1703	KEEL LETTINGS LTD	keellettings.com	17137711	ch_bulk	contacted	form
+1706	ATHREO LTD	athreo.com	15416459	ch_bulk	contacted	form
+1707	SANCTA LUX SOLUTIONS LTD	sanctaluxsolutions.co.uk	15464060	ch_bulk	verified	email
+1709	H&T EXPERTS LIMITED	htexperts.uk	16219808	ch_bulk	contacted	form
+1711	JUNTOS OFFICES LIMITED	juntosoffices.com	16466348	ch_bulk	contacted	form
+1713	HOWES WILLIAMS LTD	howeswilliams.com	16662738	ch_bulk	contacted	form
+1714	CHARM LIVING (OPCO) LIMITED	charmliving.co.uk	16740402	ch_bulk	contacted	email
+1715	LOCKRENT11 LTD	lockrent11.co.uk	16805404	ch_bulk	verified	none
+1716	ASHBOURNE PROJECTS LTD	ashbourneprojects.com	16810743	ch_bulk	verified	email
+1718	MAYFAIR GRAND RESIDENCES LTD	mayfairgrandresidences.com	17055698	ch_bulk	contacted	form
+1721	STONEWELLCO LTD	stonewellco.com	17133441	ch_bulk	contacted	form
+1723	AVENOR STAYS LTD	avenorstays.com	17198693	ch_bulk	verified	form
+1726	PEACEFUL SUITES LTD	peacefulsuites.com	17333374	ch_bulk	contacted	form
+1728	OM SURVEYING LTD	omsurveying.co.uk	17465445	ch_bulk	verified	email
+1754	L&V ASSOCIATES LIMITED	lvassociates.co.uk	12557522	companies_house	verified	none
+1755	LEESDEL LIMITED	leesdel.co.uk	01505671	companies_house	verified	email
+1756	MOSTYN MANAGEMENT LIMITED	mostynmanagement.co.uk	02269473	companies_house	contacted	form
+1758	ST PAUL'S COURT LIMITED	stpaulscourt.co.uk	01513010	companies_house	verified	email
+1760	DORCHESTER ESTATES LIMITED	dorchesterestates.co.uk	02260743	companies_house	verified	none
+1762	KANIE’S NEST LTD	kaniesnest.co.uk	17597774	ch_bulk	contacted	form
+1766	TUX ESTATES LTD	tuxestates.com	15790520	ch_bulk	verified	email
+1769	PLUM LETTINGS LIMITED	plumlettings.com	02551660	ch_bulk	verified	email
+1770	ANGEL LETTINGS LTD	angellettings.co.uk	03955696	ch_bulk	verified	none
+1772	OCTAGON LETTINGS LIMITED	octagonlettings.co.uk	05296253	ch_bulk	verified	email
+1774	BARRATT SALES AND LETTINGS LIMITED	barrattsaleslettings.com	07944278	ch_bulk	contacted	form
+1776	GRAYS PROPERTY MANAGEMENT LIMITED	graysproperty.co.uk	08898099	ch_bulk	verified	email
+1777	AADS PROPERTY MANAGEMENT LTD	aadspropertymanagement.com	09641378	ch_bulk	verified	email
+1778	MARBELLA LETTINGS LTD	marbellalettings.com	10594088	ch_bulk	contacted	form
+1779	WESTWOOD LEBER LETTINGS LTD	westwoodleber.co.uk	11022613	ch_bulk	contacted	form
+1780	MD LETTINGS LTD	mdlettings.com	11133317	ch_bulk	verified	form
+1781	SN LETTINGS LTD	snlettings.co.uk	12632929	ch_bulk	contacted	form
+1782	PRIME MOVE LETTINGS LTD	primemoveltd.co.uk	12757974	ch_bulk	contacted	form
+1783	KNIGHT EDMONDS LETTINGS LTD	knightedmonds.co.uk	12891098	ch_bulk	verified	email
+1787	GIRIK LETTINGS LTD	giriklettings.com	14871533	ch_bulk	contacted	form
+1788	DOME PROPERTY MANAGEMENT LIMITED	domeproperty.co.uk	14997500	ch_bulk	verified	none
+1792	SF HOUSING SOLUTIONS LTD	sfhousingsolutions.co.uk	17348325	ch_bulk	verified	email
+1793	OPUS BLOCK MANAGEMENT LTD	opusblockmanagement.co.uk	17620937	ch_bulk	contacted	form
+1794	NC SAFETY SOLUTIONS LTD	ncsafetysolutions.co.uk	17452020	ch_bulk	verified	none
+1795	MAKING MOVES RESIDENTIAL LIMITED	makingmoveslondon.co.uk	16184618	ch_bulk	verified	none
+1797	SPENCER SURVEYS LIMITED	spencersurveys.co.uk	16037306	ch_bulk	contacted	form
+1798	FERN BUILDING SURVEYORS LIMITED	fernbuildingsurveyors.com	15862345	ch_bulk	verified	none
+1799	KA FIRE SAFETY SOLUTIONS LTD	kafiresafetysolutions.co.uk	16942994	ch_bulk	contacted	form
+1800	LEIGHTON SURVEYORS LTD	leightonsurveyors.com	17222313	ch_bulk	verified	email
+1801	APEX SAFETY CONSULTANTS LTD	apexsafetyconsultants.co.uk	17516475	ch_bulk	contacted	form
+1802	FLAMX FIRE LTD	flamxfire.co.uk	15788497	ch_bulk	contacted	form
+1803	TOWER COMPLIANCE SERVICES LTD	towercompliance.co.uk	16608219	ch_bulk	verified	email
+1804	HAWK PROPERTY SURVEYS LTD	hawkpropertysurveys.co.uk	16802350	ch_bulk	contacted	form
+1807	KENT RESIDENTIAL LETTINGS LIMITED	kentresidential.co.uk	02533623	ch_bulk	verified	email
+1808	PARK ESTATES PROPERTY SERVICES LIMITED	parkestates.co.uk	02758656	ch_bulk	verified	none
+1809	CROWSTONE ESTATES LIMITED	crowstoneestates.com	02859602	ch_bulk	verified	email
+1811	BRAY ESTATES (PROPERTY MANAGEMENT) LIMITED	brayestates.co.uk	03294276	ch_bulk	verified	email
+1812	MAYES ESTATES LIMITED	mayes.co.uk	03312940	ch_bulk	verified	email
+1814	FINCHLEA ESTATES LIMITED	finchleaestates.com	03750422	ch_bulk	verified	email
+1829	DRAKESFIELD MANAGEMENT LIMITED	drakesfield.co.uk	03631397	companies_house	contacted	form
+1832	FRASER CRE LIMITED	fraserrealestate.co.uk	02842090	companies_house	contacted	email
+1836	NORTHSTONE ESTATES LTD	northstoneestates.com	16731514	companies_house	contacted	form
+1841	CARINGTON ESTATES LIMITED	carington.co.uk	05377568	ch_bulk	contacted	email
+1842	WOODLAND PROPERTY MANAGEMENT LTD	woodlandltd.co.uk	05413265	ch_bulk	contacted	form
+1844	SIMON MILLER & COMPANY LETTINGS LIMITED	simonmiller.co.uk	06654440	ch_bulk	verified	email
+1845	HILLVIEW PARK ESTATES LIMITED	hillview.co.uk	06669825	ch_bulk	verified	email
+1846	CARLEAN PROPERTY MANAGEMENT LIMITED	carlean.co.uk	06874681	ch_bulk	verified	email
+1848	ROBERT FELLS PROPERTY MANAGEMENT LIMITED	robertfellspropertymanagement.co.uk	07558318	ch_bulk	verified	email
+1849	REGENCY LETTINGS & PROPERTY MANAGEMENT LIMITED	rlpm.co.uk	07581663	ch_bulk	verified	none
+1850	CHANTRIES AND PEWLEYS LETTINGS & PROPERTY MANAGEMENT LTD	chantriesandpewleys.com	07825191	ch_bulk	contacted	form
+1853	CHARTWELL LETTINGS LIMITED	chartwelllettings.co.uk	08394499	ch_bulk	verified	none
+1856	VISIONS PROPERTY MANAGEMENT LIMITED	visionspropertymanagement.co.uk	09403313	ch_bulk	contacted	form
+1859	FALCON ESTATES (AYLESBURY) LTD.	falcontaxis.co.uk	09638150	ch_bulk	verified	email
+1861	STAR LANE PROPERTY MANAGEMENT LTD	ellistransport.co.uk	10361399	ch_bulk	verified	none
+1862	CHRISTINE'S PROPERTY MANAGEMENT LIMITED	christinespropertymanagement.co.uk	10629385	ch_bulk	verified	email
+1863	HASSLE FREE LETTINGS LIMITED	hasslefreelettings.co.uk	10746355	ch_bulk	contacted	form
+1864	SANCTUARY LETTINGS & MANAGEMENT LTD	sanctuarylettings.co.uk	10774081	ch_bulk	contacted	form
+1866	S J SMITH LETTINGS LTD	sjsmithlettings.co.uk	11002195	ch_bulk	verified	email
+1869	MOVE LETTINGS LTD	movelettings.co.uk	11749778	ch_bulk	verified	email
+1886	GASCOYNE ESTATES LIMITED	gascoynelondon.co.uk	04513499	companies_house	verified	email
+1889	CROMWOOD LTD	cromwood.co.uk	04512289	companies_house	verified	none
+1892	BRECKER GROSSMITH LIMITED	breckergrossmith.co.uk	04387179	companies_house	verified	none
+1893	PEGASUS BUILDING SURVEYS LIMITED	pegasusbuildingsurveys.co.uk	16179405	companies_house	contacted	form
+1894	SELKENT SURVEYORS LIMITED	selkentsurveyors.co.uk	11529226	companies_house	verified	email
+1895	SHIVRAKSHA LIMITED	shivraksha.co.uk	13377520	companies_house	contacted	form
+1897	MANHIB LIMITED	manhib.co.uk	11172282	companies_house	contacted	form
+1900	RENOVA ESTATES LTD	renovaltd.co.uk	15346017	ch_bulk	verified	none
+1901	ANDROMEDA SURVEYORS LIMITED	andromedasurveyors.co.uk	15261986	ch_bulk	verified	email
+1904	STEPPING STONES LETTING LTD	steppingstonesletting.com	07108264	ch_bulk	contacted	form
+1905	EVC PROPERTY MANAGEMENT LTD	evcpropertymanagement.co.uk	12369614	ch_bulk	verified	email
+1912	CLEARKEY PROPERTY SERVICES LTD	clearkeyproperty.co.uk	17004197	ch_bulk	contacted	form
+1914	DANIEL JAMES SURVEYING LTD	danieljamessurveying.co.uk	17446684	ch_bulk	verified	email
+1915	DOGAN PROPERTY COMPLIANCE LTD	doganpropertycompliance.com	17525074	ch_bulk	verified	form
+1918	CARACARA COMPLIANCE LTD	caracara-compliance.co.uk	17618893	ch_bulk	verified	email
+1923	RNH PARTNERS LTD	rnhpartners.com	17479491	ch_bulk	verified	none
+1924	MAPLE ESTATE & LETTING AGENTS LIMITED	mapleestate.co.uk	04096364	ch_bulk	verified	none
+1925	LETTING GUYS LTD	lettingguys.co.uk	08755641	ch_bulk	verified	email
+1926	DIRECT RESIDENTIAL LTD	vhhomes.co.uk	04935936	ch_bulk	contacted	form
+1928	GEO PROPERTY SERVICES LTD	geoproperty.co.uk	14220170	ch_bulk	contacted	form
+1929	SE LONDON AERIAL SURVEY LTD	selondonaerialsurvey.co.uk	16955712	ch_bulk	contacted	form
+1932	STALWARTH LTD	stalwarth.com	16362685	ch_bulk	verified	email
+1933	CORPORATE GUARDIANS LTD	corporateguardians.co.uk	16369748	ch_bulk	contacted	form
+1935	TABLE RENT LIMITED	tablerent.uk	16554480	ch_bulk	contacted	form
+1936	KSRB LTD	ksrbltd.co.uk	16923775	ch_bulk	contacted	form
+1937	PROPERTYVISUALS360 LTD	propertyvisuals360.com	16939864	ch_bulk	verified	none
+1938	MC ROSE SOLUTIONS LTD	mcrosesolutions.co.uk	17087933	ch_bulk	verified	none
+1939	SOUTH EAST SLEEPERS LTD	southeastsleepers.co.uk	17224437	ch_bulk	verified	email
+1942	MERIDIAN STAY MANAGEMENT LTD	meridianstaymanagement.co.uk	17354201	ch_bulk	contacted	form
+1943	ESTATEMINDERS LTD	estateminders.co.uk	17414591	ch_bulk	contacted	form
+1944	LR PRIME STAYS LTD	lrprimestaysltd.co.uk	17497121	ch_bulk	verified	email
+1945	VELOSTAYS LTD	velostays.co.uk	17506127	ch_bulk	contacted	form
+1948	CERTANLY LTD	certanly.co.uk	17530688	ch_bulk	contacted	form
+1949	MIGHTY LION RENTALS LTD	mightylionrentals.co.uk	17548302	ch_bulk	contacted	form
+1965	GORDON LINDSAY ASSOCIATES LTD	gordonlindsayassociates.com	06256228	companies_house	contacted	form
+1966	NORTHAM CLOVER LIMITED	northamclover.com	06303148	companies_house	verified	email
+1967	KINGS ACCOMMODATION LIMITED	kingsaccommodation.co.uk	06419529	companies_house	contacted	email
+1968	QUEENSBRAY LTD	queensbray.co.uk	06296362	companies_house	verified	email
+1969	EXILARCH DOCK LIMITED	exilarchdock.com	06455969	companies_house	verified	none
+1970	PENHAM LIMITED	penham.co.uk	06439365	companies_house	verified	email
+1971	ANDERSONS ESTATES LTD	andersonsestates.co.uk	04919957	companies_house	contacted	form
+1972	OREGA (MANAGEMENT) LIMITED	orega.com	04913409	companies_house	contacted	email
+1973	LIFE'S 2 SHORT LIMITED	lifes2short.co.uk	04990698	companies_house	verified	email
+1974	RAG SUPPORT LTD.	ragsupport.co.uk	04786462	companies_house	verified	email
+1975	F1RST MOVE LIMITED	f1rstmove.co.uk	07341777	companies_house	verified	email
+1977	WRENMORE ESTATES LTD	wrenmoreestates.co.uk	17568271	companies_house	contacted	none
+1979	CROWN LETS 4U LTD	crownlets4u.co.uk	09488977	ch_bulk	verified	none
+1980	LAURENT RESIDENTIAL LIMITED	laurentresidential.co.uk	03649554	ch_bulk	verified	none
+1982	NOBLE RESIDENTIAL LIMITED	nobleresidential.co.uk	11498453	ch_bulk	contacted	form
+1983	ADN RESIDENTIAL LTD	adnresidential.co.uk	15852798	ch_bulk	verified	email
+1990	EVERGREEN RESIDENTIAL PROPERTY SERVICES LIMITED	evergreenresidential.co.uk	06055818	ch_bulk	verified	email
+1991	MODE LETTING LIMITED	modeletting.co.uk	07322818	ch_bulk	contacted	form
+1992	FRAME BOUND SURVEYS LTD	frameboundsurveys.co.uk	15761328	ch_bulk	verified	form
+1994	CORNERSTONE PROPERTY SURVEYING LTD	cornerstonepropertysurveying.co.uk	17305065	ch_bulk	contacted	form
+1996	YOUR NEIGHBOURHOOD SURVEYOR LIMITED	yourneighbourhoodsurveyor.co.uk	16254047	ch_bulk	contacted	form
+1997	ASSURED SURVEYORS LTD	assuredsurveyors.com	16581202	ch_bulk	verified	email
+1998	RISE SURVEYORS LTD	risesurveyors.co.uk	16952443	ch_bulk	verified	email
+2000	BARTRAM LETTINGS LIMITED	bartramlettings.co.uk	13843871	ch_bulk	contacted	none
+2002	GROOMS FIRE SAFETY LTD	groomsfiresafety.co.uk	16655867	ch_bulk	contacted	form
+2003	KRIS LEAK DETECTION LTD	krisleakdetection.co.uk	16838908	ch_bulk	verified	form
+2004	SN ESTATE SOLUTIONS LTD	snestatesolutions.co.uk	16097356	ch_bulk	contacted	form
+2006	OVEN DISTRICT LTD	ovendistrict.co.uk	16387079	ch_bulk	verified	email
+2008	PRIME LIVING RESIDENTIAL LTD	primelivingresidential.com	17007245	ch_bulk	contacted	form
+2010	SHAKER LONDON LTD	shakerlondon.co.uk	17109088	ch_bulk	verified	email
+2011	HAMMOND ROW PROPERTY LTD	hammondrow.com	17137608	ch_bulk	contacted	form
+2012	REAL CREDO LTD	realcredo.com	17165561	ch_bulk	verified	email
+2016	BALDERTON PROPERTY GROUP LIMITED	baldertonproperty.co.uk	17344616	ch_bulk	verified	email
+2019	ELITE LETTING AND SERVICES LTD	eliteletting.co.uk	15539657	ch_bulk	contacted	form
+2026	SOUTH DOWNS BUILDING SURVEYS LTD	southdownsbuildingsurveys.com	15318103	ch_bulk	contacted	form
+2027	OCEAN RESIDENTIAL LTD	oceanresidential.com	05882949	ch_bulk	contacted	form
+2029	BE KIND LIVING LTD	bekindliving.org.uk	17172552	ch_bulk	verified	form
+2030	SABI HOME IMPROVEMENTS LIMITED	sabihomeimprovements.co.uk	16192076	ch_bulk	verified	email
+2032	PRIME-M LTD	prime-m.co.uk	16778047	ch_bulk	verified	email
+2033	HOSTAIR LTD	hostair.co.uk	16816109	ch_bulk	contacted	form
+2034	HOUSE OF HAVRE LIMITED	houseofhavre.com	17487132	ch_bulk	contacted	form
+2035	GEP SAFETY CONSULTANTS LIMITED	gepsafety.co.uk	06093935	ch_bulk	verified	email
+2036	ACCOLAIDE SURVEYORS LIMITED	accolaidesurveyors.com	07744971	ch_bulk	verified	email
+2037	PWS SURVEYORS LIMITED	pwssurveyors.co.uk	07748232	ch_bulk	verified	none
+2039	PROTEC FIRE SAFETY LTD	protecfiresafety.co.uk	08521742	ch_bulk	verified	none
+2040	ASTRO SAFETY SOLUTIONS LTD	astrosafetyltd.co.uk	10876898	ch_bulk	contacted	form
+2042	ANDERSON SURVEYING AND PROJECT MANAGEMENT LIMITED	andersonsurveying.co.uk	15396467	ch_bulk	verified	none
+2043	ICARUS PROPERTY MANAGEMENT LTD	icarusproperty.co.uk	15321501	ch_bulk	contacted	form
+2045	APC SURVEYORS LIMITED	apcsurveyors.co.uk	06918268	ch_bulk	verified	email
+2047	WESTBROOKE SURVEYORS LIMITED	westbrooke-surveyors.co.uk	09296977	ch_bulk	contacted	form
+2048	BRENNAN SAFETY SOLUTIONS LIMITED	brennansafety.co.uk	09953453	ch_bulk	verified	email
+2049	WANDERLAND PROPERTY MANAGEMENT LTD	wanderlandpropertymanagement.co.uk	14416761	ch_bulk	verified	email
+2050	NORVEX PROPERTY MANAGEMENT LTD	norvexproperty.com	15020643	ch_bulk	contacted	form
+2052	UNIT3D PROPERTY PARTNERS LTD	unit3dpropertypartners.com	17271933	ch_bulk	verified	none
+2055	BAYFOLD FIRE AND CONSULTING LTD	bayfoldfire.co.uk	04478969	ch_bulk	verified	email
+2056	IRONCLAD FIRE PROTECTION LIMITED	ironcladfire.co.uk	16854806	ch_bulk	contacted	form
+2058	SAFETYVAULT SOLUTIONS LTD	safetyvaultsolutions.co.uk	17298447	ch_bulk	verified	email
+2060	PRIORITY FIRE SERVICES LTD	priorityfireservices.co.uk	17505096	ch_bulk	contacted	form
+2077	LIFESTYLESATHOME LTD	lifestylesathome.co.uk	07844371	companies_house	contacted	form
+2078	NEW REALITY PROPERTY LIMITED	newrealityproperty.com	07767449	companies_house	contacted	form
+2084	HAVELOCK REAL ESTATE LTD.	havelockrealestate.co.uk	07878826	companies_house	verified	email
+2085	ANGLE PROPERTY LIMITED	angleproperty.co.uk	07496872	companies_house	verified	email
+2090	AVENMOR PROPERTY LIMITED	avenmorproperty.com	02674494	companies_house	verified	email
+2091	REAL ESTATE CONSULTANCY LIMITED	realestateconsultancy.co.uk	05792870	companies_house	verified	email
+2092	ECCORD LIMITED	eccord.com	06006478	companies_house	contacted	form
+2096	OLIVER JAMES SURVEYORS LTD	oliverjamessurveyors.com	15457088	ch_bulk	contacted	form
+2097	BERKSHIRE SAFETY CONSULTANTS LTD	berkshiresafetyconsultants.com	15476123	ch_bulk	contacted	form
+2099	NEBULA SURVEYORS LTD	nebulasurveyors.co.uk	16342390	ch_bulk	verified	email
+2101	MARS FIRE ENGINEERING LIMITED	marsfireengineering.com	16652368	ch_bulk	contacted	form
+2102	LENIO PARTY WALL SURVEYORS LTD	leniopartywall.co.uk	17099802	ch_bulk	verified	email
+2105	WILSON TRUE HEALTH AND SAFETY LTD	wilsontrue.co.uk	16952163	ch_bulk	contacted	form
+2106	AAP SURVEYORS LTD	aapsurveyors.com	17336428	ch_bulk	verified	none
+2108	DIJAZ SAFETY SERVICES LIMITED	dijazsafetyservices.com	17420390	ch_bulk	contacted	form
+2109	INDUSTRIAL ROOF SURVEYORS LTD	industrialroofsurveyors.co.uk	17575992	ch_bulk	contacted	form
+2110	LLOYD BOLAM INSURANCE BROKERS LTD	lloydbolam.co.uk	01329408	ch_bulk	verified	none
+2112	ONYX INSURANCE BROKERS LIMITED	onyxinsurance.co.uk	07839702	ch_bulk	verified	email
+2115	SAMPAS SURVEYORS LTD	sampassurveyors.co.uk	10606562	ch_bulk	verified	none
+2116	CORAL SURVEYORS LTD	coralsurveyors.com	12629281	ch_bulk	contacted	form
+2120	LAND COMMERCIAL SURVEYORS RESIDENTIAL LTD	landcommercial.co.uk	14268121	ch_bulk	verified	email
+2121	AMK SAFETY CONSULTANCY LIMITED	amksafetyconsultancy.co.uk	14740576	ch_bulk	verified	none
+2122	ARBERY SURVEYORS LTD	arberysurveyors.co.uk	15024638	ch_bulk	verified	none
+2123	ACA SURVEYORS LTD	acasurveyors.co.uk	15397200	ch_bulk	contacted	form
+2124	SOUTH SURVEYORS LTD	southsurveyors.co.uk	15432333	ch_bulk	contacted	form
+2126	MARSHALL LAURENCE SURVEYORS LTD	marshalllaurencesurveyors.com	15466189	ch_bulk	contacted	form
+2129	GREEN PLANS SURVEYORS LTD	greenplans.co.uk	16353358	ch_bulk	verified	email
+2132	REDROBIN SURVEYORS LTD	redrobinsurveyors.co.uk	16796739	ch_bulk	verified	email
+2133	NATIONAL BUILDING CONSULTANTS LTD	nationalbuildingconsultants.co.uk	17210352	ch_bulk	verified	none
+2138	GET INVENTORY LTD	getinventory.co.uk	16937582	ch_bulk	verified	email
+2139	EXPAND STAYS LTD	expandstays.com	17568953	ch_bulk	contacted	form
+2141	MB FIRE RISK LIMITED	mbfirerisk.co.uk	11126297	ch_bulk	verified	email
+2142	WILDLY NEW FOREST LTD	wildlynewforest.co.uk	15819827	ch_bulk	verified	email
+2143	TAYLOR WILLIAMS HOME PARTNERSHIPS LIMITED	taylorwilliams.co.uk	15885417	ch_bulk	contacted	form
+2146	HEART OF LONDON HOMES LTD	heartoflondon.homes	16714489	ch_bulk	verified	email
+2147	OPENLETT LIMITED	openlett.com	17150054	ch_bulk	verified	email
+2149	QUAYSTAYS LTD	quaystays.co.uk	17585594	ch_bulk	contacted	form
+2151	ANGELFIELD PROPERTY SERVICES LTD	angelfieldpropertyservices.co.uk	08934624	ch_bulk	verified	email
+2156	PLUTO 2024 LIMITED	pluto2024.co.uk	15594967	ch_bulk	verified	email
+2158	HOSTED BY SLEEPOVER LTD	hostedbysleepover.co.uk	16204349	ch_bulk	verified	none
+2159	PULAT LTD	pulat.co.uk	16428335	ch_bulk	verified	none
+2160	LORDS COVER LTD	lordscover.co.uk	16576957	ch_bulk	verified	none
+2163	ELEPHANT LANDS LIMITED	elephantlands.co.uk	16838419	ch_bulk	contacted	form
+2164	VISTA HIVE LTD	vistahive.co.uk	16860519	ch_bulk	verified	email
+2165	EDEMORA LTD	edemora.co.uk	16917172	ch_bulk	verified	email
+2166	BUILT ASSURE COMPLIANCE MANAGEMENT LTD	builtassure.co.uk	16919793	ch_bulk	verified	none
+2168	LETTINGOPS LTD	lettingops.co.uk	17021264	ch_bulk	verified	email
+2172	SPHEDX GLOBAL LIMITED	sphedxglobal.co.uk	17108998	ch_bulk	verified	email
+2173	ROBTEE SERVICES LIMITED	robteeservices.co.uk	17128089	ch_bulk	contacted	form
+2175	BUILDCO-AI LTD	buildco-ai.co.uk	17235740	ch_bulk	verified	email
+2176	SIGMABRIDGE LTD	sigmabridge.co.uk	17281823	ch_bulk	verified	email
+2177	EVERGREEN TRADE SOLUTION LTD	evergreentradesolution.com	17286064	ch_bulk	verified	none
+2178	BELWARK LIMITED	belwark.com	17291636	ch_bulk	verified	email
+2180	OCCUPAID LTD	occupaid.co.uk	17344054	ch_bulk	verified	email
+2183	KEY STANDARD PROPERTY LTD	keystandardproperty.co.uk	17465571	ch_bulk	contacted	form
+2184	TEHILLAH HOMES LTD	tehillahhomes.co.uk	17472288	ch_bulk	verified	none
+2201	HUXLEY ESTATES LIMITED	huxleyestates.co.uk	10388377	companies_house	verified	email
+2202	AVERY REAL ESTATE LTD	averyre.com	10306882	companies_house	verified	email
+2203	HRS PROPERTY SOLUTIONS LTD	hrspropertysolutions.com	10039246	companies_house	verified	email
+2204	ALLISON LODGE LIMITED	allisonlodge.co.uk	03236049	companies_house	verified	none
+2205	FRAME PROPERTY LIMITED	frameproperty.com	08335881	companies_house	verified	email
+2206	GALLEYWALL MANAGEMENT LTD	galleywall.cola.org.uk	07916250	companies_house	verified	email
+2207	TALBIE'S LTD	talbies.co.uk	07925936	companies_house	verified	email
+2208	HUWAYLAN (UK) LIMITED	huwaylan.com	08123740	companies_house	verified	email
+2210	ROOMS MADE EASY LTD	roomsmadeeasy.co.uk	08154797	companies_house	verified	form
+2213	AEON PROPERTY MANAGEMENT LIMITED	aeonproperty.co.uk	17146989	companies_house	contacted	form
+2215	APRIROSE LIMITED	aprirose.com	02135425	companies_house	verified	email
+2217	FLETCHER KING SERVICES LIMITED	fletcherking.co.uk	01140727	companies_house	verified	email
+2218	MOORFIELD GROUP LIMITED	moorfield.com	01766196	companies_house	verified	email
+2220	MATCHESPROPERTY LTD	matchesproperty.com	12852534	companies_house	verified	email
+2222	CHURCHILL REAL ESTATE LIMITED	churchillrealestate.co.uk	14500979	companies_house	verified	email
+2226	M-L PROPERTY CONSULTING LTD	mlpropertyconsulting.co.uk	17511251	ch_bulk	verified	email
+2227	CALMKEEP LTD	calmkeep.co.uk	17585427	ch_bulk	verified	form
+2228	CHANDLERS PROPERTY SOLUTIONS LIMITED	chandlersproperty.co.uk	17612412	ch_bulk	contacted	form
+2229	PRIMEX PROPERTY LIMITED	primex-property.co.uk	16849781	ch_bulk	contacted	form
+2236	VAUXHALL CROSS ISLAND LIMITED	vauxhallcrossisland.com	16600574	ch_bulk	contacted	form
+2237	ASTRAGRID LTD	astragrid.uk	16991014	ch_bulk	contacted	form
+2239	DIRECTDSS LTD	directdss.co.uk	17147341	ch_bulk	verified	email
+2240	YOURSTAYINN LTD	yourstayinn.com	17597839	ch_bulk	contacted	form
+2244	MR LEAK LTD	mrleak.co.uk	17554266	ch_bulk	verified	none
+2246	YOUR CITY PROPERTY LTD	yourcityproperty.com	07219108	ch_bulk	verified	email
+2247	MCQUEEN APARTMENTS LTD	mcqueenapartments.com	09873141	ch_bulk	verified	none
+2249	DALHAM MANAGEMENT LIMITED	dalham.co.uk	12071454	ch_bulk	contacted	form
+2250	PRESTIGE VILLAS LIMITED	prestigevillas.co.uk	09867162	ch_bulk	verified	email
+2251	D2D ASSOCIATES LIMITED	d2dassociates.co.uk	12507599	ch_bulk	verified	none
+2252	LETBUDGET LIMITED	letbudget.com	12589337	ch_bulk	contacted	form
+2253	EXTOL PROPERTY CONSULT LTD	extolpropertyconsult.com	12673567	ch_bulk	contacted	form
+2254	SEEASA LIMITED	seeasa.uk	12726211	ch_bulk	verified	none
+2255	ESSENTIAL VOIDS LTD	essentialvoids.com	13963172	ch_bulk	contacted	form
+2257	LEXBI LTD	lexbi.co.uk	14311317	ch_bulk	contacted	form
+2258	CORTADO PROPERTY LTD	cortadoproperty.co.uk	14407783	ch_bulk	verified	none
+2265	FAIRVIEW SURVEYORS LTD	fairviewsurveyors.co.uk	17069071	ch_bulk	verified	none
+2267	ATLANTIS GLOBAL FM LTD	atlantisglobalfmltd.co.uk	15991665	ch_bulk	verified	email
+2269	ENWAY PARTNERS LIMITED	enwaypartners.com	17580208	ch_bulk	verified	email
+2284	LONDON GILD LIMITED	londongild.co.uk	13607338	companies_house	verified	email
+2286	KOSHER SHORTSTAY LIMITED	koshershortstay.uk	13809133	companies_house	contacted	form
+2288	CORDROSE MANAGEMENT LIMITED	cordrose.co.uk	05314335	companies_house	verified	email
+2289	MORGAN REED LIMITED	morganreed.co.uk	05319745	companies_house	verified	email
+2291	YB ASSOCIATES LTD	ybassociates.co.uk	05069189	companies_house	contacted	form
+2293	HAMPSTEAD APARTMENTS LTD	hampsteadapartments.co.uk	10663000	companies_house	verified	email
+2295	EVENINGS ESTATE AGENTS LIMITED	eveningsestate.com	11004991	companies_house	contacted	form
+2297	HAY HILL PROPERTY SERVICES LTD.	hayhillpropertyservices.com	10968738	companies_house	contacted	form
+2298	ALIGN PARTNERS LTD	alignpartners.co.uk	11579689	companies_house	verified	email
+2300	LIGHT INTERVENTION LIMITED	lightintervention.com	06819359	companies_house	verified	email
+2302	RAINSTONE HAVEN LTD	rainstonehaven.co.uk	14865945	companies_house	verified	email
+2304	A M R SURVEYORS LIMITED	amrsurveyors.co.uk	08848363	ch_bulk	verified	email
+2305	BRIGHTER SURVEYORS LIMITED	brightersurveyors.co.uk	13029212	ch_bulk	verified	email
+2306	AU CONSULTANCY SURVEYORS LIMITED	auconsultancy.co.uk	15200273	ch_bulk	contacted	form
+2307	ABLE SURVEYORS LIMITED	ablesurveyors.com	09323417	ch_bulk	contacted	form
+2308	SURREY SURVEYORS LTD	surreysurveyors.co.uk	13143211	ch_bulk	contacted	form
+2310	CHANTRY & CO SURVEYORS LTD	chantryandco.co.uk	12173577	ch_bulk	verified	email
+2313	NATIONAL HOME SURVEYORS LTD	nationalhomesurveyors.co.uk	14953439	ch_bulk	verified	none
+2314	HBD SURVEYORS LTD	hbdsurveyors.co.uk	08483341	ch_bulk	verified	email
+2317	ROUSE PROPERTY SERVICES LIMITED	rousepropertyservices.co.uk	06767019	ch_bulk	verified	email
+2319	BUILDING MANAGEMENT LONDON LTD	buildingmanagementlondon.com	11718322	ch_bulk	verified	email
+2320	PARTY WALLS SURVEYORS LTD	partywallssurveyors.co.uk	11482004	ch_bulk	contacted	form
+2321	STRUCTURAL INTEGRITY SURVEY LTD	structuralintegritysurvey.co.uk	17098964	ch_bulk	contacted	form
+2322	JONAS PARTNERS LIMITED	jonaspartners.co.uk	08649183	ch_bulk	verified	email
+2326	ARDER ENGINEERING AND SURVEYING LTD	arderengineering.co.uk	17003142	ch_bulk	contacted	form
+2328	JAKES PROPERTY SERVICES LIMITED	jakesproperty.co.uk	05979872	ch_bulk	verified	email
+2331	CARDIAC SAFETY CONSULTANTS LTD	cardiacsafetyconsultants.com	06509505	ch_bulk	contacted	form
+2332	RAMSAY SAFETY SOLUTIONS LIMITED	ramsaysafetysolutions.co.uk	07578893	ch_bulk	verified	none
+2333	RSA SAFETY MANAGEMENT LTD	rsa-safety-management.co.uk	09366942	ch_bulk	contacted	form
+2334	MATTHEW CATTELL SURVEYOR LTD	matthewcattell.co.uk	13608884	ch_bulk	contacted	form
+2336	ANP FIRE ASSESSMENT LTD	anpfire.co.uk	16699819	ch_bulk	contacted	form
+2337	NATIONWIDE VEHICLE CLAIMS LTD	nationwidevehicleclaims.co.uk	17475072	ch_bulk	contacted	form
+2339	SIRIUS SAFETY MANAGEMENT LIMITED	siriussafety.co.uk	06368834	ch_bulk	verified	email
+2340	LOAF DUNSTABLE LTD	loafdunstable.co.uk	16215805	ch_bulk	verified	email
+2341	KWI PROPERTY LTD	kwiproperty.co.uk	17164325	ch_bulk	contacted	form
+2342	TILLIOT LIMITED	tilliot.co.uk	15813218	ch_bulk	contacted	form
+2343	WINNSERVE LIMITED	winnserve.co.uk	16259491	ch_bulk	contacted	form
+2347	SOLUM ESTATES LTD	solumestates.com	10617533	ch_bulk	verified	email
+2349	IAN MARLOW SAFETY SERVICES LTD	ianmarlowsafetyservices.co.uk	10756863	ch_bulk	contacted	form
+2350	TSG SAFETY SOLUTIONS LIMITED	tsgsafetysolutions.co.uk	11811849	ch_bulk	verified	email
+2352	FULLCIRCLE CLAIMS SOLUTIONS LIMITED	fullcircleclaims.co.uk	12134395	ch_bulk	contacted	form
+2353	ELEVATE LIVING ESTATES LTD	elevatelivingestates.com	15391939	ch_bulk	verified	email
+2354	NEXUMREAL LTD	nexumreal.com	15423689	ch_bulk	verified	email
+2367	O'SHEA ESTATES LIMITED	osheaestates.co.uk	16116080	companies_house	contacted	form
+2368	BANK & BRIDGE LIMITED	bank-bridge.co.uk	15805689	companies_house	verified	none
+2370	KARE ESTATES LTD	kareestates.co.uk	15820678	companies_house	contacted	form
+2371	ARDENT RE LIMITED	ardentre.co.uk	16160393	ch_bulk	verified	email
+2374	LEAWAY SERVICES LTD	leawayservices.com	09857042	ch_bulk	contacted	form
+2375	SKY-LINK MANAGEMENT LTD	skylinkmanagement.com	12957856	ch_bulk	verified	none
+2376	REGAL FIELD LIMITED	regalfield.co.uk	13242303	ch_bulk	contacted	form
+2377	APMD LTD	apmdltd.co.uk	13542575	ch_bulk	contacted	none
+2379	ARK RESIDENTIAL LETTING LTD	arkresidential.co.uk	04611728	ch_bulk	contacted	form
+2383	PRESENCE & CO. ESTATE AGENTS LIMITED	presence.uk	14354087	ch_bulk	contacted	form
+2384	ELEV8 PROPERTY SERVICES LTD	elev8property.co.uk	14749104	ch_bulk	verified	none
+2385	KEY PATH LETTINGS LTD	keypathlettings.com	16402639	ch_bulk	verified	none
+2386	TAMEER ESTATES LTD	tameer.co.uk	15021997	ch_bulk	contacted	form
+2396	NETTA QUARTERS LTD	nettaquarters.co.uk	16672642	companies_house	contacted	form
+2400	MAYFAIR ATRIUM LIMITED	mayfairatrium.com	13505902	companies_house	verified	none
+2401	OVERSEASMED LTD	overseasmed.co.uk	13618629	companies_house	contacted	form
+2404	CHESHAM PROPERTY LONDON LTD	cheshamproperty.com	13139579	companies_house	verified	none
+2406	BLACK STANNILAND LIMITED	blackstanniland.com	07401740	companies_house	verified	email
+2409	STADIUM SUPPORT SERVICES LIMITED	stadiumsupportservices.co.uk	05272405	companies_house	contacted	form
+2412	GREEN PARTNERS ADJUSTING LIMITED	greenpartnersadjusting.com	16364002	ch_bulk	verified	email
+2417	INSURANCE CLAIMS PROFESSIONALS LTD	insuranceclaimsprofessionals.com	08169092	ch_bulk	verified	none
+(500 row(s), capped at 500)
+
+$ sql: SELECT id, name, domain, company_no, source, status, channel FROM firms WHERE status IN ('verified','contacted','found','checking') AND source IN ('ch_bulk','companies_house','ico','rsh','rmc_self','agent_relink','safeagent','new_companies') ORDER BY id LIMIT 500 OFFSET 500
+id	name	domain	company_no	source	status	channel
+2418	LAUNCH INSURANCE BROKERS LIMITED	launchinsurance.co.uk	09238542	ch_bulk	verified	email
+2420	RUSSO INSURANCE BROKERS LTD	russoinsurance.co.uk	10048048	ch_bulk	verified	email
+2421	CRESCENT LIVING SOLUTIONS LTD	crescentlivingsolutions.com	16672594	ch_bulk	contacted	form
+2422	PROPERA LIVING LTD	properaliving.co.uk	16938856	ch_bulk	contacted	form
+2424	BRIAN PAUL LIMITED	brianpaul.co.uk	03536450	ch_bulk	verified	email
+2427	VESTA HOME SEARCH LTD	vestahomesearch.com	15412862	ch_bulk	verified	email
+2428	KEMET ENGINEERING AND SURVEYING LTD	kemetengineering.co.uk	15259696	ch_bulk	verified	email
+2429	SOFINITY LIVING LTD	sofinityliving.co.uk	16326034	ch_bulk	contacted	form
+2430	A2B LIVING LTD	a2bliving.co.uk	16440435	ch_bulk	contacted	form
+2431	PRESTIGE SHARED LIVING LTD	prestigesharedliving.co.uk	17087298	ch_bulk	contacted	form
+2432	LETWELL LIVING LTD	letwellliving.com	17574660	ch_bulk	verified	email
+2442	NEWFLEX LIMITED	newflex.com	05432553	ch_bulk	verified	email
+2443	BESMOVE LTD	thepropertyai.co.uk	08361274	ch_bulk	verified	email
+2444	SQUAREBROOK LIMITED	squarebrook.com	08815352	ch_bulk	verified	email
+2445	CLIPPER RESIDENTIAL LTD	clipperresidential.com	11480987	ch_bulk	verified	email
+2447	ABSOLUTE MANAGEMENT LIMITED	absolutemanagement.co.uk	12508205	ch_bulk	verified	email
+2452	TSK RESOURCES LTD	tskresources.co.uk	13686075	ch_bulk	contacted	form
+2454	METERZ LTD	meterz.co.uk	14726552	ch_bulk	contacted	form
+2458	GUESTWISE LTD	guestwise.co.uk	15235445	ch_bulk	verified	email
+2459	CITY GUARDIANS LTD	cityguardians.co.uk	15339532	ch_bulk	contacted	form
+2460	MADLEE LTD	madlee.co.uk	15459055	ch_bulk	verified	email
+2461	PROPERTY ADMINISTRATORS LTD	propertyadministrators.co.uk	17146052	ch_bulk	contacted	form
+2463	ASHLEY KING LIMITED	ashleyking.co.uk	04934997	ch_bulk	verified	email
+2464	FINDLEY'S OF COODEN LIMITED	findleysofcooden.com	11596575	ch_bulk	verified	none
+2466	GROUND CONTROL LIMITED	ground-control.co.uk	01795094	ch_bulk	verified	email
+2467	BESURE HOUSING LTD	besurehousing.co.uk	16677882	ch_bulk	contacted	form
+2492	ORBRO LTD	orbro.uk	10616484	companies_house	verified	none
+2493	AINSLEY WILMOT LTD	ainsleywilmot.co.uk	09045121	companies_house	verified	form
+2495	PROVANTAGE PROPERTY SOLUTIONS LTD	provantagepropertysolutions.com	09313258	companies_house	verified	none
+2498	LANDMARK CONCEPTS LIMITED	landmark-concepts.co.uk	06695496	ch_bulk	contacted	email
+2499	SOGNANDO LTD	sognando.co.uk	07111464	ch_bulk	contacted	form
+2500	WARNERHEATH LIMITED	warnerheath.com	08722850	ch_bulk	verified	email
+2504	CITY RELAY LIMITED	cityrelay.com	09487093	ch_bulk	verified	email
+2507	DAVIES DANIEL LTD	daviesdaniel.com	10878074	ch_bulk	contacted	form
+2508	VINCENT'S YARD LTD	vincentsyard.co.uk	11738490	ch_bulk	contacted	form
+2510	KNOWLEMORE LIMITED	knowlemore.com	12527122	ch_bulk	contacted	form
+2512	KATE MARKS PROPERTY LTD	katemarksproperty.co.uk	13233818	ch_bulk	verified	email
+2514	ARYZE MANAGEMENT LTD	aryzemanagement.com	14000953	ch_bulk	contacted	form
+2515	REWORKS LONDON LTD	reworkslondon.com	14493469	ch_bulk	verified	none
+2516	LUX INFINITY HOMES LTD	luxinfinityhomes.co.uk	14691089	ch_bulk	contacted	form
+2517	WEST UNIVERSE LTD	westuniverse.co.uk	14888451	ch_bulk	verified	email
+2518	CW BASES LTD	cwbases.com	14915496	ch_bulk	verified	none
+2519	EXTRA MILE PROPERTY LTD	extramileproperty.co.uk	10422292	ch_bulk	contacted	form
+2520	MCKAY PROPERTY SOLUTIONS LTD	mckaypropertysolutions.co.uk	12926793	ch_bulk	contacted	form
+2524	AURIKA HOLIDAY HOMES LTD	aurikaholidayhomes.com	16421163	ch_bulk	contacted	form
+2525	ACM MERIDIAN PROPERTY LTD	acmmeridianproperty.co.uk	17097651	ch_bulk	contacted	form
+2534	PANEK&PUGLESI LIMITED	panekpuglesi.co.uk	15670265	companies_house	contacted	form
+2535	NESTLORD ESTATES LTD	nestlordestates.com	16151408	companies_house	verified	email
+2537	VAMOSI SERVICES LTD	vamosi-services.co.uk	15543968	companies_house	verified	email
+2538	EASY ART HOMES LTD	easyarthomes.com	15630555	companies_house	verified	none
+2540	BERKLEYS ESTATE AGENTS LIMITED	berkleys.co.uk	16021220	companies_house	verified	form
+2541	M1LLION ESTATES LIMITED	m1llionestates.com	15781173	companies_house	verified	none
+2542	SAVVY ANCHOR LTD	savvyanchor.co.uk	15793860	companies_house	verified	email
+2544	NESTLET LONDON LTD	nestlet.co.uk	16070282	companies_house	contacted	none
+2545	BELVE ESTATE AGENTS LTD	belve.co.uk	15525233	companies_house	contacted	form
+2546	STRONGBRIDGE LIMITED	strongbridge.uk	15722218	companies_house	contacted	form
+2548	STRATIS HOMES LIMITED	stratishomes.co.uk	09864363	companies_house	verified	none
+2549	LMA PROPERTY LTD	lmaproperty.com	09607415	companies_house	contacted	form
+2555	NEMEK REAL ESTATE LTD	nemekrealestate.co.uk	17229575	companies_house	contacted	form
+2556	NRI GLOBAL SERVICES LTD	nriglobalservices.com	17419961	companies_house	verified	form
+2557	SIVA ESTATES LTD	sivaestates.co.uk	11206134	companies_house	verified	email
+2558	AZAD AYUB LIMITED	azadayub.co.uk	03038383	companies_house	contacted	form
+2560	R CHARLES PROPERTY LETTINGS LTD	rcharlesproperty.com	15443780	ch_bulk	verified	email
+2561	REDWOOD PROPERTY LETTINGS LTD	redwoodpropertylettings.co.uk	16832250	ch_bulk	contacted	form
+2562	BAOWA LETTINGS LTD	baowa.co.uk	17302569	ch_bulk	contacted	form
+2563	VELMONT LETTINGS LTD	velmontlettings.co.uk	17339298	ch_bulk	verified	email
+2564	SCENIC LETTINGS LTD	sceniclettings.co.uk	17494095	ch_bulk	verified	email
+2580	KLM REAL ESTATE LTD	klmrealestate.co.uk	12619544	companies_house	contacted	form
+2581	MX HOUSING LTD	mxestates.co.uk	13267511	companies_house	verified	email
+2582	AVENDICI LTD	avendici.com	13328889	companies_house	verified	email
+2583	CITY OF SERVICES LTD	cityofservices.co.uk	13388295	companies_house	contacted	form
+2586	ZUBAR REAL ESTATE LTD	zubarrealestate.com	13661185	companies_house	contacted	form
+2587	PROPERTY GIFT AG LTD	propertygiftag.co.uk	13821135	companies_house	contacted	form
+2588	GREEN PROPERTY HUB LIMITED	greenpropertyhub.com	13424711	companies_house	verified	email
+2589	THIS IS PROJEKT LIMITED	thisisprojekt.com	11250489	companies_house	contacted	form
+2590	GREENPLACE PARTNERS LTD	greenplacepartners.com	11602875	companies_house	verified	email
+2591	AZZURRA HOMES LTD	azzurrahomes.uk	11702630	companies_house	contacted	form
+2592	CLIVEDALE SERVICES LIMITED	clivedale.com	11543510	companies_house	verified	email
+2594	TILA COMMERCIAL LIMITED	tilacommercial.com	11509710	companies_house	contacted	form
+2595	CREATE REAL ESTATE SERVICES LIMITED	createrealestate.co.uk	11481176	companies_house	verified	email
+2596	OUTSOURCED ACC LIMITED	outsourcedacc.co.uk	09208723	companies_house	verified	email
+2598	OLIVE PARTNERS LIMITED	olivepartners.co.uk	12894321	companies_house	contacted	form
+2601	INSPECTION EXPERTS LTD	inspectionexperts.co.uk	12823867	companies_house	contacted	form
+2603	DWELCROFT PROPERTY LTD	dwelcroft.com	17447122	companies_house	contacted	form
+2605	DREAM SERVICED STAYS LTD	dreamservicedstays.com	16253108	ch_bulk	contacted	form
+2606	AURELIA LIVING LTD	aurelialiving.uk	16699923	ch_bulk	verified	email
+2607	SUPERA LIVING LIMITED	superaliving.co.uk	16987702	ch_bulk	verified	none
+2608	PELELLA LIVING LTD	pelella-living.co.uk	17093608	ch_bulk	verified	email
+2609	NOMA LIVING CONCIERGE LTD	nomalivingconcierge.co.uk	17523207	ch_bulk	verified	none
+2610	LORNIK PROPERTY SERVICES LTD	lornik.co.uk	05573342	ch_bulk	verified	none
+2611	NOBLE PRESTIGE APARTMENTS LTD	nobleprestigeapartments.co.uk	15925885	ch_bulk	contacted	form
+2612	NU LIVING LTD	nu-living.co.uk	17529557	ch_bulk	contacted	form
+2614	MAYFAIR LIVING COLLECTION LIMITED	mayfairlivingcollection.co.uk	17467012	ch_bulk	verified	none
+2617	STAYWISE SOLUTIONS LTD	staywisesolutions.co.uk	16791691	ch_bulk	verified	email
+2620	MASTER COHOST LTD	mastercohost.com	17431974	ch_bulk	contacted	form
+2621	FEAT FACTORY LTD	featfactory.com	16254218	ch_bulk	contacted	form
+2622	INFRANEXUS LIMITED	infranexus.co.uk	17208381	ch_bulk	contacted	form
+2627	INNOVA LETTINGS LIMITED	innovalettings.com	10190281	ch_bulk	contacted	form
+2633	HEXEDES GROUP LTD	hexedes.com	13571371	companies_house	verified	email
+2634	NETA ESTATES LTD	netaestates.co.uk	13677933	companies_house	verified	none
+2637	MANZELL LIMITED	manzell.com	15786190	companies_house	verified	email
+2640	ASPIRE REALTY GROUP LTD	aspirerealty.co.uk	16098502	companies_house	contacted	form
+2642	RICE RESI LTD	riceresi.com	16057346	companies_house	verified	email
+2646	FAST TO LET LTD	fasttolet.com	11709687	companies_house	contacted	none
+2648	IMPERIAL EDGE LTD	imperialedge.co.uk	17063366	companies_house	verified	email
+2649	JAKE CHARLES PROPERTY LTD	jakecharlesproperty.com	13445938	companies_house	verified	email
+2652	BLUE DELPHI LTD	bluedelphi.com	14642800	companies_house	verified	none
+2654	ABBEY MEWS ESTATES LTD	abbeymewsestates.co.uk	17158332	companies_house	contacted	form
+2655	ELITE STONE HOMES LTD	elitestonehomes.co.uk	17149348	companies_house	contacted	form
+2657	OLIVE BRICKS LTD	olivebricks.co.uk	15321042	companies_house	verified	email
+2658	BRINPAT MANAGEMENT LTD	brinpat.com	09193708	companies_house	contacted	form
+2662	TN LETTINGS LTD	tnlettings.co.uk	12701139	ch_bulk	verified	email
+2664	FINEPOINT LETTINGS LTD	finepointltd.co.uk	13863894	ch_bulk	verified	none
+2666	AO HOME LETTINGS LTD	aohomelettings.co.uk	14650330	ch_bulk	verified	none
+2667	HAWA LETTINGS LTD	hawalettings.co.uk	14931352	ch_bulk	contacted	form
+2671	DINGLIS MANAGEMENT LIMITED	dinglis.com	04039999	ch_bulk	verified	none
+2672	ALEX MARKS LIMITED	alexmarks.co.uk	07071445	ch_bulk	contacted	form
+2676	PROPVESTMENT LTD	propvestment.com	10067343	ch_bulk	verified	email
+2678	QUILLO LTD	quillo.co.uk	12029559	ch_bulk	contacted	form
+2680	HOUSECURE LIMITED	housecure.co.uk	12593624	ch_bulk	verified	none
+2681	A G RICHARDS LTD	agrichards.co.uk	14364560	ch_bulk	verified	none
+2682	SPECIFI VA LTD	specifiva.com	14606202	ch_bulk	contacted	form
+2684	LBS HOMES LTD	lbshomes.co.uk	14848658	ch_bulk	verified	none
+2685	ZORBA PROPERTY SOLUTIONS LTD	zorbapropertysolutions.co.uk	15020170	ch_bulk	contacted	form
+2687	PROMISSION LIMITED	promission.co.uk	04129620	ch_bulk	verified	email
+2688	COUNTY ESTATE PUBS LIMITED	countyestatepubs.co.uk	06465836	ch_bulk	verified	none
+2689	XLB PROPERTY LIMITED	xlbproperty.com	06836946	ch_bulk	verified	email
+2696	SEEKER ESTATES LTD	seekerestates.com	15310020	companies_house	contacted	form
+2699	TWENTY20 ESTATES LTD	twenty20estates.co.uk	12445879	companies_house	verified	email
+2702	PRISTINELUX SOLUTIONS LTD	pristineluxsolutions.co.uk	15358030	companies_house	contacted	form
+2706	GLAD STAY LIMITED	gladstay.co.uk	08655795	companies_house	contacted	form
+2707	EMLAK PROPERTY LTD	emlakproperty.co.uk	08641018	companies_house	verified	email
+2710	SANDCO PROPERTY MANAGEMENT LTD	sandcoproperty.com	08421914	companies_house	contacted	form
+2712	FORDGATE MANAGEMENT LIMITED	fordgate.com	08589915	companies_house	verified	email
+2713	CITYWALK ESTATES LIMITED	citywalkestates.com	08785450	companies_house	contacted	form
+2724	RICHMOND HMO LIMITED	richmondhmo.co.uk	14388579	ch_bulk	contacted	form
+2725	THAMES WATER PROPERTY SERVICES LIMITED	thameswater.co.uk	02606112	ch_bulk	verified	email
+2726	BARNES COMMON LIMITED	barnescommon.org.uk	08348124	ch_bulk	verified	email
+2727	NESTEGG RENTALS LIMITED	nesteggrentals.com	09488490	ch_bulk	verified	none
+2729	KINGS HILL MANAGEMENT LTD	kingshillmanagement.com	13724109	ch_bulk	verified	none
+2731	FIRECARE 999 LTD	firecare999.com	05913066	ch_bulk	contacted	form
+2733	GILMOORA HOUSE LIMITED	gilmoorahouse.com	07012664	ch_bulk	verified	email
+2735	EATON PROPERTY CONSULTANTS LIMITED	eatonpremier.com	07655488	ch_bulk	contacted	form
+2737	NOTTING HILL APARTMENTS LIMITED	nottinghillapartments.com	09398698	ch_bulk	verified	email
+2739	PLATFORM LIFE LIMITED	platform.life	09922265	ch_bulk	verified	none
+2741	EMBASSLAN LIMITED	embasslan.com	10037750	ch_bulk	verified	none
+2742	LLANA HOMES LTD	llanahomes.co.uk	10656813	ch_bulk	contacted	form
+2743	AVANTON LIMITED	avanton.co.uk	10815538	ch_bulk	contacted	form
+2744	AMAS HMOS LTD.	amashouseshares.com	10992934	ch_bulk	verified	email
+2745	BURSTONE UK LIMITED	burstone.com	11117943	ch_bulk	verified	form
+2746	FERVID HOMES LIMITED	fervid.co.uk	11981758	ch_bulk	verified	none
+2748	LYSARA LIMITED	lysara.com	12367869	ch_bulk	verified	email
+2750	MAYFAIR PRIVATE MANAGEMENT LIMITED	mayfairprivatemanagement.com	14321480	ch_bulk	contacted	form
+2752	ZEDWELL GREENWICH LTD	zedwellhotels.com	14799305	ch_bulk	contacted	form
+2753	RENUVENTURES LTD	renuventures.co.uk	14932967	ch_bulk	contacted	form
+2754	SHARED BILLING LIMITED	sharedbilling.com	14964211	ch_bulk	verified	email
+2755	DOVER RESIDENCES LIMITED	doverresidences.co.uk	15206182	ch_bulk	contacted	form
+2759	DAVID CROWN MANAGEMENT SERVICES LIMITED	davidcrown.co.uk	04819296	ch_bulk	verified	email
+2761	UACT GUARDIANS CIC	uactguardians.org.uk	17434102	ch_bulk	verified	email
+2762	GCS COMPLIANCE LTD	gcscompliance.co.uk	03400365	ch_bulk	verified	none
+2766	INTERSECT SURVEYS LTD	intersectsurveys.co.uk	09671466	ch_bulk	verified	email
+2769	RUTLAND MANAGEMENT LIMITED	rutland.co.uk	02387812	ch_bulk	verified	email
+2770	STEDMAN BLOWER LIMITED	stedmanblower.uk	03722908	ch_bulk	verified	email
+2771	ARONCORP LIMITED	aroncorp.co.uk	04006438	ch_bulk	contacted	form
+2773	HYBRENSYS LIMITED	hybrensys.com	08626651	ch_bulk	verified	email
+2774	LASCH LIMITED	lasch.co.uk	10633592	ch_bulk	contacted	form
+2775	ASSURED LIVING SOLUTIONS LIMITED	assuredlivingsolutions.com	14040478	ch_bulk	contacted	form
+2776	ESTHERLETS LIMITED	estherlets.co.uk	15327090	ch_bulk	verified	email
+2782	REXTONS PROPERTY LTD	rextons.co.uk	17016506	companies_house	contacted	form
+2783	LANTERN ESTATES LTD	lanternestates.co.uk	17252849	companies_house	verified	email
+2785	A-STAR ESTATES & PROPERTIES LTD	astarestates.co.uk	10290903	companies_house	verified	email
+2789	KARLIN ASSOCIATES LIMITED	karlinassociates.com	11038062	ch_bulk	verified	email
+2790	APEX AIRSPACE HOLDCO LIMITED	apexairspace.co.uk	11759679	ch_bulk	verified	none
+2791	NEWMART MANAGEMENT LTD	newmartmanagement.com	12032071	ch_bulk	contacted	form
+2792	CITY CARERS LTD	citycarers.com	12272166	ch_bulk	contacted	form
+2793	WREN & CO RESIDENTIAL LTD	wrenresidential.com	13837600	ch_bulk	verified	none
+2800	CSL SURVEYS LIMITED	cslsurveys.com	02692476	ch_bulk	verified	email
+2803	VAARON LIMITED	vaaron.com	12239074	ch_bulk	verified	email
+2805	SMITH LACHTER LIMITED	smithlachter.com	04655047	ch_bulk	contacted	form
+2807	HOME OF HMOS LTD	homeofhmos.co.uk	17007707	ch_bulk	contacted	form
+2808	AIR LEAKAGE TESTING LIMITED	airleakagetesting.co.uk	04368485	ch_bulk	verified	form
+2809	A B A SURVEYING LIMITED	abasurveying.co.uk	04729663	ch_bulk	contacted	form
+2813	ODYSSEY STAYS LTD	odysseystays.co.uk	17436607	ch_bulk	contacted	form
+2819	HENDERSON PROPERTY MANAGEMENT SOLUTIONS LTD	hendersonproperty.co.uk	11469247	ch_bulk	contacted	form
+2821	HARRPS LTD	harrps.co.uk	09975466	ch_bulk	contacted	form
+2823	LIMA SURVEYS LTD	limasurveys.co.uk	13556609	ch_bulk	contacted	form
+2826	REDBRIDGE FIRE LTD	redbridgefire.com	14327583	ch_bulk	contacted	form
+2827	RANDALLS PROPERTY AGENTS LIMITED	randallspropertyagents.co.uk	06204179	ch_bulk	contacted	form
+2829	BRENROSE PROPERTY LIMITED	brenroseproperty.co.uk	12656956	ch_bulk	verified	none
+2830	LETTOLOGY LIMITED	lettology.co.uk	13882470	ch_bulk	verified	none
+2837	REXSTONE LTD	rexstone.com	11468244	companies_house	contacted	form
+2840	TULIP REAL ESTATE LONDON LTD	tuliprealestate.co.uk	11590152	companies_house	verified	none
+2842	HANSPAL ESTATES LTD	hanspalestates.co.uk	15276053	companies_house	verified	email
+2844	SH PROPERTY CONSULTANCY LIMITED	shpropertyconsultancy.co.uk	16003550	companies_house	verified	none
+2845	RIZELLE LTD	rizelle.co.uk	16229492	companies_house	verified	email
+2857	HDR SURVEYS LIMITED	hdrsurveys.co.uk	11785750	ch_bulk	verified	email
+2858	WM. NAGLE & COMPANY LIMITED	wmnagle.co.uk	01411625	ch_bulk	verified	email
+2859	STONECHESTER LIMITED	stonechester.co.uk	03234093	ch_bulk	verified	email
+2860	FAYBROOK LTD	faybrook.com	09414643	ch_bulk	contacted	form
+2861	EDELWEISS LONDON LIMITED	edelweisslondon.com	10103819	ch_bulk	contacted	form
+2862	WILNA LIMITED	wilna.co.uk	12414158	ch_bulk	verified	email
+2863	ADARA HOMES LIMITED	adarahomes.co.uk	13134848	ch_bulk	verified	none
+2864	PROSPERITY PROPERTY RELOCATIONS LIMITED	prosperityrelocations.co.uk	14065653	ch_bulk	verified	none
+2865	J.B. SURVEYING LIMITED	jbsurveyingltd.co.uk	04932591	ch_bulk	contacted	form
+2868	BEST RESIDENTIAL LIMITED	bestresidential.co.uk	05465405	ch_bulk	verified	email
+2869	EMMERSON PAGE LIMITED	emmersonpage.co.uk	08732584	ch_bulk	verified	email
+2873	MOUNTBATTEN HOUSE (SERVICED OFFICES) LIMITED	mountbattenhouse.co.uk	03366235	ch_bulk	verified	email
+2875	ASHBURY AND BLOOM LTD	ashburybloom.com	04353656	ch_bulk	verified	none
+2878	PROPERTY 00001 LIMITED	property00001.co.uk	14780190	ch_bulk	contacted	form
+2879	GORAN GATES (UK) LTD	gorangates.co.uk	07622256	ch_bulk	contacted	form
+2883	R L SURVEYS LIMITED	rlsurveys.co.uk	07706617	ch_bulk	verified	email
+2887	MAYBURY ESTATES LTD	mayburyestates.co.uk	14493884	companies_house	verified	email
+2890	PRIME FINDERS LIMITED	primefinders.co.uk	12248858	companies_house	verified	email
+2891	THE AMBITIOUS HOMES LTD	ambitioushomes.co.uk	12926609	companies_house	contacted	form
+2895	PREMIUM HOME MANAGEMENT LTD	premiumhomemanagement.co.uk	14526928	companies_house	verified	none
+2899	CARTER & REEVES LIMITED	carterreeves.co.uk	12730404	companies_house	verified	email
+2903	QUADT SERVICED APARTMENTS LTD	quadtservicedapartments.co.uk	08594085	ch_bulk	verified	email
+2906	ADDRESS ESTATE AGENTS LIMITED	addressestateagents.co.uk	06244970	ch_bulk	verified	email
+2912	NIMBUS (AEROPARK) MANAGEMENT LIMITED	nimbusaeropark.co.uk	05901389	ch_bulk	verified	none
+2916	KIRKWOOD MCLEAN PROJECTS LIMITED	kirkwoodmcleanprojects.com	12941967	ch_bulk	verified	email
+2919	FORMIAL UK LTD	formial.co.uk	15522680	ch_bulk	contacted	form
+2921	STAYS ACCOMMODATION LIMITED	staysaccommodation.co.uk	16039258	ch_bulk	verified	email
+2923	DE SILVA EMPIRE LIMITED	desilvaempire.co.uk	10224456	ch_bulk	verified	email
+2924	MIDI HIDEAWAYS LIMITED	midihideaways.com	04956942	ch_bulk	verified	none
+2926	BOX FRESH LIVING LIMITED	boxfreshliving.com	12159919	ch_bulk	verified	none
+2929	AD INTERIM LIMITED	adinterim.co.uk	03874150	ch_bulk	verified	email
+2930	SMART SPACE PROPERTY SOLUTIONS LIMITED	smartspaceproperty.co.uk	08045880	ch_bulk	verified	email
+2931	ECO PROFESSIONALS LIMITED	ecoprofessionals.co.uk	11873604	ch_bulk	verified	none
+2936	TAYLOR BERLIN LIMITED	taylorberlin.co.uk	16592135	companies_house	verified	email
+2937	LIBERTY BLACK LTD	liberty-black.co.uk	12367879	companies_house	contacted	form
+2938	SILWOODS LIMITED	silwoods.co.uk	10819018	companies_house	contacted	form
+2941	SOUTH DOWNS REAL ESTATE LIMITED	nyetimber.com	05360623	ch_bulk	verified	email
+2942	OXFORD ALPHA LIMITED	oxfordalpha.com	07018142	ch_bulk	verified	email
+2943	MARTIN LACEY BUCKLEY LTD	martinlaceybuckley.com	08169876	ch_bulk	verified	email
+2944	SHIPLEY BRIDGE RENTALS LIMITED	shipleybridge.co.uk	09895244	ch_bulk	contacted	form
+2945	RED RIVER PROPERTY LIMITED	redriverproperty.co.uk	12547042	ch_bulk	contacted	form
+2946	SALESIFY LTD	salesify.london	15517488	ch_bulk	verified	email
+2950	KEY2HANDPROPERTY LTD	key2handproperty.co.uk	13419647	ch_bulk	contacted	form
+2952	PROCESS RISK CONSULTING LIMITED	processriskconsulting.com	12355865	ch_bulk	verified	email
+2954	K N D SURVEYS LIMITED	kndsurveys.com	03957839	ch_bulk	verified	none
+2955	R S FIRE PROTECTION UK LTD	rsfireprotectioncouk.kinsta.cloud	04028649	ch_bulk	contacted	form
+2956	RIDGEWAY SURVEYS LIMITED	ridgewaysurveys.com	07929600	ch_bulk	contacted	form
+2957	DAC SURVEYS LTD	dacsurveys.co.uk	08082330	ch_bulk	verified	none
+2958	GRYPHON SURVEYS LTD	gryphonsurveys.co.uk	02279073	ch_bulk	verified	email
+2959	MDA PROPERTY SOLUTIONS LTD	mdaproperty.co.uk	16691391	ch_bulk	verified	none
+2960	BRIDGEFAST MANAGEMENT LIMITED	bridgefast.co.uk	03049870	ch_bulk	verified	email
+2961	REAL ESTATE ASSOCIATES LIMITED	realestateassociates.co.uk	04550372	ch_bulk	verified	email
+2963	VIEWBER LIMITED	viewber.co.uk	10069752	ch_bulk	verified	email
+2965	CROWES PROPERTY SURVEYS LTD	crowespropertysurveys.com	11456715	ch_bulk	verified	none
+2968	JAPAN SERVICES RENT LTD	japanservices.co.uk	05456158	ch_bulk	verified	email
+2970	M BRAY PROPERTY LTD	mbrayproperty.co.uk	11011320	ch_bulk	contacted	form
+2972	HAYES CLOSE PROPERTY LIMITED	hayescloseproperty.co.uk	12080535	ch_bulk	verified	email
+2973	DEMONEY MANAGEMENT LIMITED	demoney.co.uk	06824282	ch_bulk	verified	email
+2974	SHELDON BISHOP LIMITED	sheldonbishop.com	06865461	ch_bulk	verified	email
+2978	EASTCOTE HERITAGE PALACE LIMITED	eastcoteheritagepalace.co.uk	16585732	companies_house	verified	none
+2980	TARA HOMES LTD	tara-homes.co.uk	12298396	companies_house	verified	none
+2981	EXPERT ESTATE AGENTS LTD	expertestateagents.co.uk	13430652	companies_house	verified	none
+2986	TURTLE SHELLS LIMITED	turtleshells.co.uk	08454896	ch_bulk	verified	email
+2988	PREMISES OPERATIONS LTD	helloowl.co.uk	09411215	ch_bulk	contacted	form
+2989	BOOBOO PLANT HIRE LIMITED	boobooplanthire.co.uk	10115978	ch_bulk	verified	email
+2995	AJMS HOMES LIMITED	ajmshomes.com	14895708	ch_bulk	contacted	form
+2996	HOMES LR LTD	homeslr.co.uk	08342574	ch_bulk	verified	email
+2999	RHYTHMIC PROPERTY RELOCATION LTD	rhythmicproperty.co.uk	14038060	ch_bulk	contacted	form
+3000	REDWOOD RESIDENCES LTD	redwoodresidences.com	15102647	ch_bulk	contacted	form
+3001	YES OUI SI LTD	yesouisi.co.uk	03437283	ch_bulk	contacted	none
+3002	OLETTI SERVICES LTD	oletti.co.uk	15054440	ch_bulk	contacted	none
+3004	WALLAKERS LIMITED	wallakers.com	02748237	ch_bulk	verified	none
+3007	FACTORFLOW PROPERTY SERVICES LTD	factorflow.co.uk	17443105	companies_house	verified	email
+3008	MICHAEL SEVILLA REAL ESTATE LIMITED	michaelsevilla.co.uk	16377681	companies_house	verified	none
+3009	NEVI HOMES LTD	nevihomes.co.uk	16287031	companies_house	verified	email
+3010	RENTWELL LIMITED	rentwell.uk	16231147	companies_house	verified	email
+3014	THIRZIE HULL LTD	thirziehull.com	09181770	companies_house	verified	email
+3016	NORBURY PROPERTY SERVICES LIMITED	norburypropertyservices.com	08898386	companies_house	contacted	form
+3018	KEYSTAGE C.I.C.	keystagecic.co.uk	07515282	ch_bulk	verified	none
+3019	FELAMENT LIMITED	felament.co.uk	15169960	ch_bulk	contacted	form
+3023	PLATINUM 1ST LIMITED	platinum1st.co.uk	15301739	companies_house	contacted	form
+3027	TEMPSTAY LTD	tempstay.co.uk	12594232	companies_house	contacted	form
+3030	IMPERIUM HOUSING SOLUTIONS LTD	imperiumhousing.com	16251614	companies_house	verified	none
+3034	MASON & VALE PROPERTY LIMITED	masonandvale.co.uk	16704577	companies_house	verified	email
+3038	CLOUD RESIDENTIAL LTD	cloudresidential.com	08643085	companies_house	verified	none
+3039	DOMINION LIMITED	dominion.london	04037970	companies_house	verified	email
+3040	GRANT & PARTNERS LIMITED	grantmillswood.com	03996566	companies_house	contacted	form
+3041	CORE LETTINGS LTD	corelettings.co.uk	12355456	companies_house	contacted	form
+3042	FAIRCROFT ESTATES LIMITED	faircroftestates.co.uk	06779786	companies_house	contacted	email
+3044	INFUSION HOMES LIMITED	infusionhomes.co.uk	09817283	companies_house	verified	email
+3046	STARTS LONDON LIMITED	startslondon.co.uk	11770522	companies_house	verified	form
+3050	PHOENIX PROPERTY INTERNATIONAL LTD	phoenixpropertyinternational.co.uk	11834038	companies_house	contacted	form
+3051	WHITE SAGE PROPERTY GROUP LTD	whitesageproperty.com	12240101	companies_house	contacted	form
+3053	G PEERS PROPERTY LTD	gpeersproperty.com	12487683	companies_house	contacted	form
+3056	YORKSHA PROPERTY LTD	yorkshaproperty.co.uk	12705002	companies_house	contacted	form
+3057	SIMPLY PROPERTY CARE LTD	simplypropertycare.com	12829596	companies_house	contacted	form
+3059	VITO LIVING ESTATES LTD	vitolivingestates.co.uk	12817057	companies_house	verified	none
+3061	PINE & SOTHERBY ESTATES LIMITED	pinesotherbyestates.co.uk	11124459	companies_house	verified	email
+3062	ANISEED PROPERTY MANAGEMENT LTD	aniseedproperty.co.uk	10922735	companies_house	verified	email
+3068	PINK HOUSE PROPERTY LTD	pinkhouseproperty.co.uk	14737142	companies_house	verified	email
+3069	ASARE ESTATES LTD	asareestates.co.uk	14781879	companies_house	contacted	form
+3070	GIGI ESTATES LTD	gigiestates.co.uk	15009034	companies_house	verified	none
+3074	CLIFTON PROPERTY PARTNERS LTD	cliftonpp.com	11762690	companies_house	contacted	form
+3086	PERFECT STAY MANAGEMENT LTD	perfectstaymanagement.com	15843915	companies_house	verified	none
+3092	ECOLION HOUSING LTD	ecolionhousing.co.uk	12694108	companies_house	contacted	form
+3093	SOLE MOVE LIMITED	solemove.co.uk	12416031	companies_house	verified	none
+3094	EVCLUX LTD	dsi.app	13101403	companies_house	verified	form
+3096	MAYFAIR PROPERTY SERVICES LDN LTD	mayfairpropertyservicesldn.com	17343298	ico	verified	form
+3098	WIXAMS HOLIDAYS LETS LTD	wixamsholidaylets.com	17634905	ico	verified	none
+3099	LEXADON PROPERTY MANAGEMENT LIMITED	lexadon.co.uk	13725537	ico	contacted	form
+3100	DEX PROPERTY MANAGEMENT LIMITED	dexpropertymanagement.co.uk	07050482	ico	verified	email
+3103	GMS ESTATES LIMITED	gms-estates.co.uk	00210378	ico	verified	email
+3105	BSG PROPERTY SERVICES LIMITED	bsgpropertyservices.co.uk	02501499	ico	verified	none
+3109	KEATING ESTATES LIMITED	keatingestates.com	04304903	ico	contacted	email
+3110	LOROMAH ESTATES LIMITED	loromah.co.uk	00581350	ico	verified	email
+3111	KPG ESTATE AGENTS LTD	kpgestateagents.co.uk	16543600	companies_house	contacted	form
+3112	URBAN BRIX PROPERTY LTD	urbanbrixproperty.co.uk	16456210	companies_house	contacted	form
+3116	AWG PROPERTY MANAGEMENT LTD	awgproperty.com	17310385	companies_house	verified	email
+3119	SAPPHIRE CAY LIMITED	sapphirecay.co.uk	17373414	companies_house	contacted	form
+3126	PAK PROPERTY GUARDIAN LTD	pakpropertyguardian.com	15540919	companies_house	contacted	form
+3130	AIRMICASA LTD	airmicasa.co.uk	15613213	companies_house	contacted	form
+3132	URBAN NEST ESTATES LTD	urbannestestates.co.uk	15818476	companies_house	verified	none
+3133	INFINITY ESTATES MANAGEMENT LTD	infinityestatesuk.com	16312559	companies_house	verified	email
+3134	WINSOR REAL ESTATE LTD	winsorreal.com	16114188	companies_house	verified	none
+3380	SLAND PROPERTY MANAGEMENT LTD	slandpm.co.uk	14179712	companies_house	verified	none
+3381	MACHIN LANE LTD	machin-lane.co.uk	14730091	companies_house	verified	email
+3390	AUSTIN BAKER LIMITED	austinbaker.co.uk	10335993	companies_house	verified	email
+3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	12539750	ch_bulk	contacted	email
+3500	STANDARD PROPERTY MANAGEMENT LTD	standardproperty.co.uk	17445705	companies_house	contacted	form
+3507	KLARKEY HOMES LTD	klarkeyhomes.co.uk	14565314	companies_house	contacted	form
+3512	CRESVIA PROPERTY LIMITED	cresviaproperty.co.uk	17479285	companies_house	verified	none
+3513	KS PROPERTY PARTNERS LTD	kspropertypartners.co.uk	17297752	companies_house	contacted	form
+3515	YIELDBASE LTD	yieldbase.co.uk	17292188	companies_house	verified	none
+3522	CUBE IN ESTATE LTD	cubeinestate.co.uk	15989977	companies_house	verified	email
+3524	RENHOLT LIMITED	renholt.co.uk	17631654	companies_house	contacted	form
+3525	BH TRUE STAY PROPERTY LTD	bhtruestay.co.uk	17024829	companies_house	verified	email
+3530	GLENHAVEN HOUSING SOLUTIONS LTD	glenhavenhousing.com	17290459	companies_house	verified	email
+3531	CRESTPOINT MANAGEMENT LTD	crestpointmanagement.co.uk	17263336	companies_house	verified	none
+3532	ZALMI AGENCY LTD	zalmiagency.co.uk	17319550	companies_house	contacted	form
+3534	OZ STAYS LTD	ozstays.co.uk	17417777	companies_house	verified	none
+3535	FENIXOS LTD	fenixos.co.uk	17442833	companies_house	contacted	form
+3538	COLLECTIVE PROPERTY PARTNERS LTD	collectivepropertypartners.co.uk	17591311	companies_house	verified	none
+3539	LETNEX LTD	letnex.co.uk	17609034	companies_house	verified	email
+3540	GEM-F PROPERTY SERVICES LTD	gemfproperty.co.uk	17544174	companies_house	contacted	form
+3545	SMART HOME PROPERTY SERVICES LTD	smarthomepropertyservices.com	17216998	companies_house	contacted	form
+3546	SWIFT VIEW PROPERTY SERVICES LTD	swiftviewpropertyservices.co.uk	17165667	companies_house	contacted	form
+3547	RRS ESTATES LIMITED	rrsestates.co.uk	17221682	companies_house	contacted	form
+3550	BLUE ANCHOR PROPERTY LTD	blueanchorproperty.uk	17292721	companies_house	contacted	form
+3551	JOYHOMES LTD	joyhomeslondon.co.uk	17295546	companies_house	verified	email
+3552	WYNNE ESTATES LIMITED	wynneestates.com	17349975	companies_house	verified	none
+3553	LETFORGOOD LTD	letforgood.com	17350890	companies_house	contacted	form
+3555	MK LUX STAYS LTD	mkluxstays.com	17011988	companies_house	verified	none
+3558	LEVANT PROPERTY HUB LTD	levantpropertyhub.co.uk	17475136	companies_house	verified	email
+3560	RESADORE LTD	resadore.com	17356288	companies_house	verified	form
+3561	LETTING PARTNERS LTD.	lettingpartners.co.uk	17436005	companies_house	contacted	form
+3562	GLORIANNA ESTATES LTD	gloriannaestates.co.uk	17243553	companies_house	contacted	form
+3565	GCS REGAL STAYS LTD	gcsregalstays.co.uk	17527632	companies_house	verified	none
+3566	ORANGE SPROUT ESTATE LTD	orangesproutestate.com	17554369	companies_house	contacted	form
+3567	T-CUBE PROPERTY SERVICES LTD	tcubeproperty.co.uk	17549601	companies_house	verified	email
+3569	LETELIER LIMITED	letelier.co.uk	17245942	companies_house	contacted	form
+3573	HMO PROPERTY SERVICES LTD	mylondonlets.co.uk	08551555	ico	verified	none
+3576	ACT PROPERTY SERVICES LTD	actproperty.co.uk	07461403	ico	verified	email
+3579	URBANPOINT PROPERTY MANAGEMENT LIMITED	urbanpoint.co.uk	02451588	ico	contacted	form
+3580	ABLE & YOUNG LIMITED	ableyoung.co.uk	05895720	companies_house	contacted	form
+3582	CONSTELLAR LIMITED	constellar.co.uk	11772807	companies_house	verified	email
+3587	LONDON PROPERTY BROKER LTD	londonpb.com	12065664	companies_house	contacted	form
+3588	SMITH & ERICSSON LIMITED	smithericsson.com	12297484	companies_house	verified	email
+3589	HOME TO HOST LTD	hometohost.com	12184608	companies_house	verified	none
+3594	HOMEQUARTERS HQ LTD	homequartershq.com	16444568	companies_house	contacted	form
+3595	YOUR OTHER PLACE LTD	yourotherplace.com	16720021	companies_house	verified	email
+3597	ALEXANDRIA HAMILTON LIMITED	alexandriahamilton.co.uk	16936042	companies_house	verified	none
+3600	MORE HOMES NEEDED LTD	morehomesneeded.co.uk	16643545	companies_house	verified	email
+3601	ALTRUA HOUSING LIMITED	altruahousing.co.uk	16911106	companies_house	verified	none
+3603	WESTMIN LIMITED	westmin.co.uk	16880697	companies_house	contacted	form
+3604	SN EDITION LTD	snedition.co.uk	16371118	companies_house	verified	form
+3605	GATE TO SOLUTIONS LTD	gatetosolutions.co.uk	16894334	companies_house	verified	none
+3610	LC PRIME LONDON LTD	lcprimelondon.co.uk	14535615	companies_house	verified	email
+3611	MYEST LTD	myest.co.uk	14313203	companies_house	contacted	form
+3616	HOMESTRIDE LTD	homestride.co.uk	14015002	companies_house	verified	none
+3618	RENTIGO LTD	rentigo.co.uk	11746681	companies_house	verified	none
+3621	PARKING PARTNERS ( MANAGEMENT SERVICES) LTD	parking-partners.co.uk	04651578	companies_house	verified	email
+3622	COVERA HOUSING LIMITED	coverahousing.co.uk	17252477	companies_house	verified	form
+3624	GLENCOE PROPERTY LTD	glencoeproperty.co.uk	14483735	companies_house	verified	email
+3626	GIGATT1 LTD	gigatt1.com	14080613	companies_house	contacted	form
+3627	ZETA PROPERTY GROUP LTD	zeta-property.com	13873374	companies_house	verified	none
+3629	PERREN PROPERTY LIMITED	perrenproperty.co.uk	09460781	companies_house	verified	email
+3632	INCEO ASSET MANAGEMENT LIMITED	inceoassetmanagement.co.uk	17305468	ch_bulk	contacted	form
+3635	ALCHEMY ASSET MANAGEMENT LIMITED	alchemyam.co.uk	08101539	ch_bulk	contacted	email
+3636	JACOB LI PROPERTIES LTD	jacobliproperties.co.uk	16788321	ch_bulk	verified	none
+3637	SOLYN PROPERTIES LTD	solynproperties.com	16900424	ch_bulk	verified	email
+3642	GOLDMOVE PROPERTIES LIMITED	goldmoveproperties.co.uk	15573031	ch_bulk	verified	form
+3645	MOMENTUM ASSET MANAGEMENT LIMITED	momentumassetmanagement.co.uk	05261089	ch_bulk	contacted	form
+3646	HIGH RAISE ASSET MANAGEMENT LTD	highraise.co.uk	16655314	ch_bulk	contacted	form
+3647	APOLLO SUN PROPERTIES LIMITED	apollosun.co.uk	07523503	ch_bulk	contacted	form
+3652	DOMEVIEW PROPERTIES LIMITED	domeviewproperties.com	06773917	ch_bulk	verified	email
+3656	STRIVING PROPERTIES LTD.	strivingproperties.com	13797659	ch_bulk	verified	email
+3657	TAGRIS PROPERTIES LTD.	gatoffproperties.co.uk	15050558	ch_bulk	verified	email
+3658	ONYX KEY PROPERTIES LTD	onyxkeyproperties.co.uk	17349517	ch_bulk	verified	email
+3660	EJ STEWART PROPERTIES LIMITED	ejstewartproperties.co.uk	11206286	ch_bulk	verified	form
+3661	MILLAH PROPERTIES LTD	millahproperties.co.uk	12705772	ch_bulk	contacted	form
+3662	FIDES PROPERTIES LIMITED	fidesproperties.com	07186511	ch_bulk	verified	email
+3663	J KING PROPERTIES LIMITED	jkingproperties.co.uk	10590264	ch_bulk	contacted	form
+3664	CHANNEL ASSET MANAGEMENT LTD	channelassetmanagement.co.uk	09422029	ch_bulk	verified	email
+3665	RYANNISH PROPERTIES LIMITED	ryannishproperties.com	12491590	ch_bulk	contacted	form
+3667	WOODS PROPERTIES LIMITED	woodsproperties.co.uk	07494517	ch_bulk	verified	email
+3668	WEMBLEY PROPERTIES LIMITED	wembleyproperties.net	08436658	ch_bulk	verified	email
+3670	SM & SONS PROPERTIES LTD	smsonsproperties.com	16553422	ch_bulk	verified	form
+3671	ISLANDBRIDGE PROPERTIES LIMITED	islandbridgeproperties.com	06851787	ch_bulk	verified	email
+3672	QUAIL PROPERTIES LIMITED	quailproperties.co.uk	08729477	ch_bulk	verified	email
+3680	ROBINSONS SURVEYORS LIMITED	robinsons-surveyors.com	10257161	companies_house	verified	email
+3686	MILLHOUSE LIMITED	millhouseltd.co.uk	07013294	companies_house	verified	email
+3687	VIRIDIS REAL ESTATE UK LIMITED	viridisrealestate.com	06932012	companies_house	contacted	form
+3688	PEVONA LTD	pevonaltd.co.uk	06910226	companies_house	contacted	form
+3689	KJO ALLIANCE LTD	kjoalliance.com	06809635	companies_house	verified	email
+3690	PURE REALTY LIMITED	purerealty.co.uk	07080510	companies_house	contacted	form
+3699	ANTHONY LEWIS PROPERTY SERVICES LTD	anthonylewisproperty.co.uk	16934051	companies_house	contacted	form
+3700	FARRIS KNIGHT LTD	farrisknight.com	10329449	companies_house	verified	form
+3702	FENIX PROPERTY SERVICES LIMITED	fenixps.co.uk	10813831	companies_house	verified	email
+3703	ASSETROVE LTD	assetrove.co.uk	13924372	companies_house	verified	email
+3704	RIVERMARK PROPERTY LTD	rivermarkproperty.com	17076568	companies_house	contacted	form
+3705	YOGI ESTATE AGENTS LTD	yogiestateagents.co.uk	13730030	companies_house	verified	email
+3706	EMPATHY HOUSING MANAGEMENT LIMITED	empathyhousing.com	15527761	companies_house	verified	email
+3709	QUINN PREMIER PROPERTIES LTD	quinnpremierproperties.com	15931003	companies_house	verified	email
+3710	TOWN STAY MANAGEMENT LTD	townstaymanagement.co.uk	17179370	companies_house	verified	email
+3711	GODDEN PROPERTY MANAGEMENT LTD	goddenpropertymanagement.co.uk	17543099	companies_house	contacted	form
+3713	BRANDED BRICKS LTD	brandedbricks.co.uk	12459247	companies_house	verified	none
+3715	SHELADIYA PROPERTIES LIMITED	sheladiya.com	11578982	companies_house	contacted	form
+3726	REKA PROPERTY MANAGEMENT LIMITED	rekaproperty.co.uk	05590944	ico	contacted	form
+3728	HYPERION PROPERTY MANAGEMENT LIMITED	hyperionproperty.co.uk	09626921	ico	verified	none
+3729	ALIX PROPERTY MANAGEMENT LTD	alixproperty.co.uk	10496783	ico	verified	form
+3731	EVERYTHING LETTINGS LIMITED	everything-lettings.co.uk	08187636	ico	verified	email
+3736	ION PROPERTY MANAGEMENT LIMITED	ionpropertymanagement.co.uk	06411627	ico	verified	email
+3738	CEDARCREST PROPERTIES LTD	cedarcrestproperties.co.uk	16041052	companies_house	contacted	form
+3739	JOY OLIVER LTD	joyoliver.co.uk	16728508	companies_house	contacted	form
+3740	STEELE ANDREWS ESTATES LTD	steeleandrews.com	12817053	companies_house	verified	none
+3741	STEP4PROPERTY LTD	step4property.co.uk	12717020	companies_house	verified	form
+3742	BARDENS ESTATES LIMITED	bardensestates.co.uk	10119063	companies_house	verified	email
+3745	WAYSON HOMES LIMITED	waysonhomes.com	17616705	companies_house	contacted	form
+3746	TRENDYBLOCKS LIMITED	trendyblocks.com	12127216	companies_house	verified	email
+3747	FEAL PROPERTY LTD	fealproperty.co.uk	14845585	companies_house	verified	none
+3748	TRI PROPERTY FUSION LTD	tripropertyfusion.com	16721301	companies_house	verified	email
+3751	SUENO SIGHTS LIMITED	suenosights.co.uk	15648325	companies_house	verified	email
+3758	BERON HOMES UK LTD	beronhomes.co.uk	17438098	companies_house	contacted	form
+3760	MARTYN RUSSELL PROPERTY SERVICES LIMITED	martynrussell.co.uk	06970031	companies_house	verified	email
+3762	EDWARDS HOUSING LIMITED	edwardshousing.co.uk	15651903	companies_house	verified	email
+3765	Retail Trust	retailtrust.org.uk	04254201	rsh	verified	form
+3766	BARNES PROPERTY GROUP LIMITED	idyproperty.co.uk	14329120	companies_house	contacted	form
+3770	CHARIBEK PROPERTY LIMITED	charibekproperty.com	17329976	companies_house	verified	none
+3924	FREDERECK SAGE PROPERTY MANAGEMENT LTD	frederecksage.co.uk	06333533	ico	verified	email
+3927	SLE MANAGEMENT LTD	smartlinkestates.com	13796705	ico	verified	form
+3928	SOLA PROPERTY MANAGEMENT LIMITED	solaproperty.co.uk	10430622	ico	verified	email
+3930	NEIL WISE (LETTINGS) LTD	ensumbrown.com	12407730	ico	verified	none
+4038	HAYGARTH PLACE RESIDENTS ASSOCIATION LIMITED	haygarthplace.com	01460726	rmc_self	contacted	form
+4039	PLYMOUTH WHARF RESIDENTS ASSOCIATION LIMITED	plymouthwharf.com	01952589	rmc_self	verified	email
+4040	HAVEN GREEN COURT LIMITED	havengreencourt.co.uk	03182814	rmc_self	verified	none
+4250	THE SALT HOUSE LONDON (FREEHOLD) LTD	salthouselondon.com	07572708	rmc_self	verified	email
+4251	WILLIAMS CLOSE LIMITED	williamsclose.com	10543123	rmc_self	verified	email
+(452 row(s))
+
+$ sql: SELECT id, name, domain, company_no, source, status, channel FROM firms WHERE status IN ('verified','contacted','found','checking') AND source IN ('ch_bulk','companies_house','ico','rsh','rmc_self','agent_relink','safeagent','new_companies') ORDER BY id LIMIT 500 OFFSET 1000
+id	name	domain	company_no	source	status	channel
+(0 row(s))
+
+$ sql: SELECT id, name, domain, company_no, source, status, channel FROM firms WHERE status IN ('verified','contacted','found','checking') AND source IN ('ch_bulk','companies_house','ico','rsh','rmc_self','agent_relink','safeagent','new_companies') ORDER BY id LIMIT 500 OFFSET 1500
+id	name	domain	company_no	source	status	channel
+(0 row(s))
+
+$ sql: SELECT id, name, domain, status, source FROM firms WHERE domain LIKE '%kinsta%' OR domain LIKE '%wpengine%' OR domain LIKE '%netlify%' OR domain LIKE '%herokuapp%' OR domain LIKE '%vercel.app%' OR domain LIKE '%pages.dev%' OR domain LIKE '%wixsite%' OR domain LIKE 'staging.%' OR domain LIKE 'dev.%' OR domain LIKE '%azurewebsites%' OR domain LIKE '%cloudwaysapps%' OR domain LIKE '%github.io%' OR domain LIKE '%webflow.io%' OR domain LIKE '%squarespace.com%' OR domain LIKE '%wordpress.com%' LIMIT 100
+id	name	domain	status	source
+2413	FLYRIGHT CLAIMS LTD	guileless-biscuit-9c1b24.netlify.app	rejected	ch_bulk
+2955	R S FIRE PROTECTION UK LTD	rsfireprotectioncouk.kinsta.cloud	contacted	ch_bulk
+(2 row(s))
+
+$ sql: SELECT b.company_no, b.prev_names FROM ch_bulk b JOIN firms f ON f.company_no=b.company_no WHERE b.prev_names IS NOT NULL AND f.status IN ('verified','contacted','found','checking') LIMIT 500
+company_no	prev_names
+05380782	["KENSINGTON FLATS LIMITED"]
+06838655	["SORTGLADE LTD"]
+15909676	["TONY ALAN BROMLEY LIMITED"]
+02161874	["IMPERIAL ESTATE AGENTS LIMITED"]
+06268297	["MCLAUGHLIN HOOK PROPERTY MANAGEMENT LIMITED"]
+07366354	["MAKNA CARTA PROPERTY LIMITED"]
+09395477	["LORDS PROPERTY LETTINGS AND SALES LTD"]
+05839146	["TNG LETTINGS LIMITED"]
+06678720	["M D BITHREY CHARTERED SURVEYORS LTD"]
+09875964	["XCHANGE SALES & LETTING LTD"]
+02287769	["HARRISONS PROPERTY SERVICES LIMITED"]
+15344570	["THE STONE  MANAGEMENT LTD"]
+07607431	["BLOCMAN LTD"]
+05022004	["PROPERTY INITIATIVES LIMITED"]
+06356762	["KILWORTH ESTATES LIMITED"]
+07310532	["LUXE PFS LIMITED", "PEACH FOODS LTD"]
+08642677	["STRAWBERRY STAR LETTINGS AND SALES LIMITED", "STRAWBERRY STAR LETTINGS AND SALES LIMITED LIMITED", "STRAWBERRY LETTINGS AND MANAGEMENT LTD"]
+12212262	["SINGH DEVELOPMENTS & CONSULTING LIMITED"]
+11042416	["DML BUILDING LTD"]
+11068916	["IBUYWHOLESALE LIMITED"]
+07396879	["NTM LTD"]
+04799670	["EURO STARS LETTING LIMITED"]
+05729618	["ASTERBLOOM LIMITED"]
+05829576	["ORACLE (WELBECK) LIMITED"]
+06796760	["PROPERTY PORTFOLIO RESCUE LIMITED"]
+07546406	["KONTAKT WHOLESALE LIMITED"]
+04629805	["TERVEN LIMITED"]
+07768259	["RIVER SALES & LETTINGS LTD"]
+08899258	["NOOR CONSTRUCTION CONSULTANTS LTD"]
+10259506	["NISSAN ESTATES LTD"]
+10617801	["BELLPARK ESTATES LTD"]
+12630477	["WRSS HOUSING LIMITED"]
+05618521	["HILLS PROPERTY CONSORTIUM LIMITED"]
+16219808	["JPI FINANCE SOLUTIONS LTD"]
+07944278	["BARRATT LETTINGS & PROPERTY MANAGEMENT LTD", "BARRATT PROPERTY MANAGEMENT & LETTINGS LIMITED"]
+17348325	["SF&CO PROPERTY SOLUTIONS LTD"]
+02842090	["FRASER PORTFOLIO LIMITED"]
+07825191	["CHANTRIES LETTINGS AND PROPERTY MANAGEMENT LIMITED"]
+08394499	["CHARTWELL LETTING LTD"]
+09638150	["FALCON ESTATE INVESTMENTS LTD"]
+10774081	["KEITH IAN LETTINGS (CHESHUNT) LIMITED"]
+11749778	["KW MOVE LIMITED", "TAYLOR BENN MANAGEMENT LIMITED"]
+04513499	["GASCOYNE CECIL ESTATES LIMITED"]
+17414591	["D-ALPHA INVESTMENTS LTD"]
+06670440	["PERSONAL PROPERTY MANAGEMENT LTD"]
+04913409	["OREGA CHERTSEY LIMITED"]
+16655867	["GROOM FIRE SAFTEY LTD"]
+15539657	["MEENUTRADERS LIMITED"]
+15020643	["GJ03 LIMITED"]
+17271933	["BEDROCK PROPERTY PARTNERS LTD"]
+07767449	["REAL INVESTMENT MANAGEMENT LIMITED"]
+07878826	["HAVELOCK REAL ESTATES LTD.", "CALVERTON TRADING LTD"]
+02674494	["SALES & LETTINGS LIMITED"]
+07839702	["IFA SOLUTIONS LTD"]
+15432333	["ETTIENNE & JENNINGS LOGISTICS LTD"]
+16576957	["ONEWAY FINANCIAL LTD"]
+16860519	["SECURELEAD LABS LTD"]
+10306882	["ALLINGTON REAL ESTATE LTD"]
+08335881	["FRAME DEVELOPMENTS LIMITED", "FORM PROJECTS LIMITED", "ELM MEWS LIMITED"]
+14500979	["GORETO LIMITED"]
+14865945	["VAMOS MANAGEMENT LTD", "VAMOS INVESTMENTS LTD"]
+14953439	["EQUITAS SURVEYING LTD", "HOME SURVEYS SPECIALIST LTD"]
+08649183	["K-JO LONDON LIMITED"]
+13608884	["MATTHEW CATTELL LTD"]
+13542575	["AQMD LTD"]
+14354087	["IPM RESIDENTIAL AND COMMERCIAL LETTINGS LIMITED", "IPM LETTINGS LIMITED"]
+13618629	["UZUN CONSULTANCY LTD"]
+05272405	["CLEAN A COVER LIMITED"]
+10048048	["RUSSO BROKERS LTD"]
+05432553	["NEWFLEX WORKSPACE LIMITED", "CITIBASE LIMITED", "CITYBASE LIMITED"]
+08361274	["DOAPLAN LIMITED"]
+15235445	["PERFECT PLASTER LTD"]
+12926793	["P & M PROPERTY SOLUTIONS LTD"]
+13388295	["FLAME HOUSE RSTAURANT LTD", "FOOD SERVICE T/A FLAME FLAME GRILL & DESERT UK LTD"]
+11602875	["GPP ONE LIMITED"]
+16253108	["OPUS STAYS LTD"]
+05573342	["GLO & GO LIMITED"]
+15020170	["JAEZ MANAGEMENT LTD"]
+06465836	["RCP PROJECTS LIMITED"]
+06836946	["XL2 PROPERTY LIMITED"]
+07109394	["WINCHESTER WHITE ESTATE AGENTS LTD"]
+08348124	["FRIENDS OF BARNES COMMON", "BARNES COMMON MANAGEMENT COMPANY"]
+07655488	["EATON PREMIER LIMITED"]
+10992934	["BELLA GREECO LTD"]
+11117943	["URBAN REAL ESTATE PARTNERS LIMITED"]
+12367869	["INFINIUM LOGISTICS SOLUTIONS UK LIMITED", "INFINIUM LOGISTICS SOLUTIONS LIMITED"]
+14799305	["BRITANNIA HEIGHTS LTD"]
+14040478	["360 HMO ROOMS LTD", "360 ROOMS LTD"]
+16229492	["AMEENAH ESTATES LIMITED"]
+10103819	["VEYRON PROPERTY LIMITED", "VEYRON 100 LIMITED"]
+13134848	["MAGNETIC PROPERTIES LIMITED"]
+04353656	["GLOBAL INNOVATIONS EUROPE LIMITED"]
+12926609	["A&Z ASSOCIATES LTD"]
+08594085	["QUADT RECRUITMENT & SERVICES LTD", "QUADT APARTMENTS LIMITED", "QUADT RECRUITMENT & SERVICES LIMITED"]
+11873604	["ONCALL CLEARANCE LTD"]
+12367879	["LIBERTY SILVER LTD", "AST GREEN TRADING CO LTD"]
+05360623	["NYETIMBER LIMITED"]
+07018142	["CASSINI CAPITAL LIMITED"]
+05456158	["RENT (EALING) LIMITED"]
+08454896	["7DAYS2EXCHANGE LIMITED"]
+09411215	["HELLO OWL LTD", "OWL SEARCH ESTATES LTD"]
+08342574	["VALEDA STUDIO LTD", "UNIQUE MARKETING SERVICE LTD"]
+14038060	["RHYTHMIC PROPERTY LTD"]
+03437283	["YES OUI CI LTD", "THE REALLY USEFUL BILLING COMPANY LTD."]
+07515282	["KEYSTAGE PROPERTIES LIMITED", "CATAPILAR KIDS SHOES LIMITED"]
+11839157	["ATTEWELL & HARDWICKE LTD"]
+08779895	["STONE RESIDENTIAL LIMITED"]
+04048450	["THEORI INVESTMENTS LIMITED"]
+07377458	["ABBY WATERS CONTRACTORS LIMITED"]
+12736612	["SONNY PROPERTY INVESTMENTS LIMITED"]
+13873374	["ZETA PROPERTY MANAGEMENT LIMITED"]
+05261089	["NHB INVESTMENTS LIMITED"]
+13797659	["POTUS PROPERTIES LTD.", "STRIVINGPROPERTIES LTD"]
+15050558	["GATOFF PROPERTIES LIMITED"]
+12705772	["MILLAH INVESTMENTS LTD"]
+10590264	["JK PROPERTY MANAGEMENT LIMITED"]
+06932012	["VIRIDIS REAL ESTATE SERVICES LIMITED", "GREEN PROPERTY MANAGEMENT SERVICES LIMITED"]
+10200336	["CP MANAGEMENT HOLDINGS LTD"]
+07527867	["GOFFS OAK HOUSE LIMITED"]
+05713440	["C21 ESTATES LIMITED", "ASHTON & KAYSEEN LIMITED"]
+10115150	["UDL ESTATE MANAGEMENT LTD"]
+09585756	["SIGNAL HOUSE MANAGEMENT CO LIMITED"]
+05390649	["BARRETT PROPERTY MANAGEMENT LIMITED"]
+04122390	["DEVERE LTD"]
+13729338	["BROWNS RESIDENTIAL ESTATE AGENTS SALES LTD"]
+(125 row(s))
