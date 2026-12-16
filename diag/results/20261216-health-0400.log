@@ -1,0 +1,48 @@
+== diag 20261216-health-0400 at 2026-12-16T04:04:37Z (server time UTC) ==
+
+$ sql: SELECT ts, substr(data,1,200) d FROM events WHERE type='job_failed' AND ts >= datetime('now','-2 hours') ORDER BY id DESC LIMIT 10
+ts	d
+(0 row(s))
+
+$ sql: SELECT strftime('%H', created_at) h, status, COALESCE(proof_level,'-') p, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= datetime('now','-3 hours') GROUP BY 1,2,3 ORDER BY 1
+h	status	p	n
+01	blocked	-	3
+01	failed	failed	46
+01	sent	email	5
+01	sent	page	17
+01	sent	server	14
+01	sent	unconfirmed	5
+02	failed	failed	4
+02	sent	page	2
+03	failed	failed	2
+03	sent	page	2
+03	sent	server	1
+04	sent	server	1
+(12 row(s))
+
+$ sql: SELECT strftime('%H', ts) h, COUNT(*) n FROM events WHERE type IN ('found','firm_found') AND ts >= datetime('now','-4 hours') GROUP BY 1 ORDER BY 1
+h	n
+00	304
+01	17
+02	3
+03	7
+04	7
+(5 row(s))
+
+$ sql: SELECT status, channel, COUNT(*) n FROM firms WHERE status IN ('verified','checking','found') GROUP BY 1,2 ORDER BY n DESC LIMIT 12
+status	channel	n
+verified	email	727
+verified	none	194
+verified	form	185
+verified	ray	17
+checking	None	2
+verified	assist	1
+(6 row(s))
+
+$ sql: SELECT type, COUNT(*) n FROM events WHERE ts >= datetime('now','-1 hours') AND type IN ('rejected','verified','form_sent','form_failed','form_plain_retry_queued','rejudge_drop','captcha_queue_closed','form_by_hand_closed') GROUP BY 1
+type	n
+form_failed	2
+form_sent	4
+rejected	57
+verified	8
+(4 row(s))

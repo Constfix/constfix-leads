@@ -1,0 +1,113 @@
+== diag 20261216-enh2-f at 2026-12-16T04:04:37Z (server time UTC) ==
+
+$ sql: SELECT status, COALESCE(channel,'-') ch, COUNT(*) n FROM firms WHERE status IN ('verified','contacted') GROUP BY 1,2 ORDER BY 1,3 DESC
+status	ch	n
+contacted	form	344
+contacted	email	32
+contacted	ray	11
+verified	email	727
+verified	none	194
+verified	form	185
+verified	ray	17
+verified	assist	1
+(8 row(s))
+
+$ sql: SELECT q.kind, q.status, COUNT(*) n, COUNT(DISTINCT q.firm_id) firms FROM ray_queue q WHERE q.kind IN ('form_by_hand','captcha_form') GROUP BY 1,2
+kind	status	n	firms
+captcha_form	dismissed	1	1
+form_by_hand	dismissed	29	29
+form_by_hand	done	12	12
+(3 row(s))
+
+$ sql: SELECT substr(json_extract(q.detail,'$.why'),1,70) why, f.status, f.channel, COUNT(*) n FROM ray_queue q JOIN firms f ON f.id=q.firm_id WHERE q.kind='form_by_hand' GROUP BY 1,2,3 ORDER BY n DESC LIMIT 40
+why	status	channel	n
+their firewall / form service turned the bot away	contacted	ray	6
+the site's own email is broken – they never got it (Contact Form 7: ma	verified	ray	5
+their firewall turned the form away (HTTP 403)	verified	none	5
+their firewall turned the form away (HTTP 403)	contacted	ray	4
+their website's email is broken	verified	none	3
+the site's server refused it (Contact Form 7, HTTP 404)  the site's se	verified	ray	2
+this form only opens an email program; nothing goes to their server	verified	none	2
+error or validation message: 'Message could not be sent. PHPMailer Err	dup	ray	1
+error or validation message: 'Server Error 404 Page Not Found This pag	verified	ray	1
+error shown: generic:Message could not be sent. Error: SMTP Error: Cou	verified	ray	1
+error shown: generic:Something went wrong. Please try again or email u	verified	ray	1
+the contact form only opens an email app (mailto)	verified	ray	1
+the site said no: 'Email sending is not configured.'  the site said no	verified	ray	1
+the site said no: 'Sorry, your request could not be sent. Please email	verified	ray	1
+the site's server refused it (HTTP 404)  the site's server refused it 	verified	ray	1
+the site's server refused it (HTTP 409)  the site's server refused it 	verified	ray	1
+the site's server refused it (HTTP 410)  the site's server refused it 	verified	ray	1
+their firewall / form service turned the bot away	contacted	email	1
+their website's email is broken	contacted	ray	1
+this form only opens an email program; nothing goes to their server	dup	none	1
+this form only opens an email program; nothing goes to their server	verified	ray	1
+(21 row(s))
+
+$ sql: SELECT f.status, f.channel, COUNT(DISTINCT f.id) n FROM ray_queue q JOIN firms f ON f.id=q.firm_id WHERE q.kind='captcha_form' GROUP BY 1,2
+status	channel	n
+rejected	ray	1
+(1 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.to') to_, substr(json_extract(e.data,'$.why'),1,60) why, COUNT(DISTINCT e.firm_id) firms FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_rerouted' AND f.status='verified' AND f.channel='none' GROUP BY 1,2 ORDER BY firms DESC LIMIT 30
+to_	why	firms
+none	their firewall turned the form away (HTTP 403)	8
+hand	their firewall turned the form away (HTTP 403)	5
+none	this form only opens an email program; nothing goes to their	4
+hand	their website's email is broken	3
+hand	this form only opens an email program; nothing goes to their	2
+none	refused again on a fresh page ('An error occurred when submi	2
+none	their website's email is broken	2
+none	refused again on a fresh page ('Something went wrong. Please	1
+none	refused again on a fresh page (HTTP 404: rest_no_route)	1
+none	their site errored twice (HTTP 500)	1
+(10 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) last FROM events WHERE type IN ('form_by_hand_closed','captcha_queue_closed','form_mailto_to_email','form_rerouted','form_plain_retry_queued','form_minimal_retry_queued','form_requeued_fixed','requeue_fixed_auto','form_by_hand_off') GROUP BY type
+type	n	last
+captcha_queue_closed	3	2026-12-16 02:54:15
+form_by_hand_closed	1	2026-12-16 00:53:41
+form_by_hand_off	3	2026-12-16 01:54:05
+form_plain_retry_queued	14	2026-12-16 01:54:05
+form_requeued_fixed	148	2026-12-15 23:58:28
+form_rerouted	44	2026-12-16 02:01:49
+requeue_fixed_auto	2	2026-12-15 23:58:28
+(7 row(s))
+
+$ sql: SELECT json_extract(f.form_notes,'$.captcha') cap, json_extract(f.form_notes,'$.mailto') mailto, json_extract(f.form_notes,'$.usable') usable, (f.form_url IS NULL) nourl, COUNT(*) n FROM firms f WHERE f.status='verified' AND f.channel='none' GROUP BY 1,2,3,4 ORDER BY n DESC LIMIT 20
+cap	mailto	usable	nourl	n
+1	None	0	0	62
+0	None	1	0	39
+0	None	0	0	31
+None	None	None	0	27
+1	None	1	0	18
+0	None	None	0	13
+None	None	None	1	3
+1	None	None	0	1
+(8 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(EXISTS (SELECT 1 FROM contacts c WHERE c.firm_id=f.id AND c.dead=0 AND c.mx_ok=1 AND c.published_on_own_site=1 AND c.email NOT GLOB '[0-9]*' AND NOT EXISTS (SELECT 1 FROM suppression s WHERE s.kind='email' AND s.value=lower(c.email)))) with_addr FROM firms f WHERE f.status='verified' AND f.channel='none'
+n	with_addr
+194	130
+(1 row(s))
+
+$ sql: SELECT substr(json_extract(f.form_notes,'$.form_problem'),1,70) prob, (f.form_url IS NULL) nourl, COUNT(*) n FROM firms f WHERE f.status='verified' AND f.channel='form' AND (f.form_url IS NULL OR json_extract(f.form_notes,'$.usable')=0) GROUP BY 1,2 ORDER BY n DESC LIMIT 30
+prob	nourl	n
+None	0	1
+(1 row(s))
+
+$ sql: SELECT substr(json_extract(f.form_notes,'$.form_problem'),1,70) prob, COUNT(*) n FROM firms f WHERE f.status='verified' AND f.channel='none' AND json_extract(f.form_notes,'$.form_problem') IS NOT NULL GROUP BY 1 ORDER BY n DESC LIMIT 40
+prob	n
+their firewall turned the form away (HTTP 403)	7
+this form only opens an email program; nothing goes to their server	6
+their website's email is broken	5
+refused again on a fresh page ('An error occurred when submitting the 	2
+their site errored twice (HTTP 500)	1
+refused again on a fresh page (HTTP 404: rest_no_route)	1
+refused again on a fresh page ('Something went wrong. Please try again	1
+(7 row(s))
+
+$ sql: SELECT substr(f.reject_reason,1,40) rr, COUNT(*) n FROM firms f WHERE f.status='verified' AND f.channel='none' GROUP BY 1 ORDER BY n DESC LIMIT 5
+rr	n
+None	194
+(1 row(s))
