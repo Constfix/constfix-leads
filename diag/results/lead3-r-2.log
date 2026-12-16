@@ -1,0 +1,444 @@
+== diag lead3-r-2 at 2026-12-16T14:21:16Z (server time UTC) ==
+
+$ sql: SELECT name, status, source, segment FROM firms WHERE status IN ('verified','contacted','replied') AND (upper(name) LIKE '%PROPERTY MANAGEMENT%' OR upper(name) LIKE '%SURVEY%' OR upper(name) LIKE '%LETTING%' OR upper(name) LIKE '%BLOCK MANAGEMENT%' OR upper(name) LIKE '%ESTATE AGENT%') ORDER BY id DESC LIMIT 500
+name	status	source	segment
+De Vere Letting Bureau Ltd	verified	directory:safeagent	core
+Harris and Wood Letting Services	verified	directory:tpo	core
+City Locations Block Management	verified	directory:tpo	core
+Barrett Estate and Letting Agents Ltd	verified	directory:tpo	core
+Christopher Pallet Lettings	verified	directory:tpo	core
+Montagues Property Management	contacted	directory:tpo	core
+Maldon Lettings Ltd	contacted	directory:safeagent	core
+Colombs Estate Agents	contacted	directory:safeagent	core
+Paragon Estate Agents Limited	verified	directory:safeagent	core
+JR Estate Agents Limited	verified	directory:safeagent	core
+John Grants Estate Agents Ltd	verified	directory:safeagent	core
+Completion Sales and Lettings Ltd	verified	directory:safeagent	core
+SAMAS Property Management	verified	directory:tpo	core
+Fowler & Spenceley Property Management	contacted	directory:tpo	core
+C & C Property Management Ltd	verified	directory:tpo	finders
+NEIL WISE (LETTINGS) LTD	verified	ico	core
+SOLA PROPERTY MANAGEMENT LIMITED	verified	ico	core
+FREDERECK SAGE PROPERTY MANAGEMENT LTD	verified	ico	core
+D&G Lettings Ltd	verified	directory:tpo	core
+Hestia Lettings and Management	verified	directory:tpo	core
+Churchill Lettings Ltd	verified	directory:safeagent	core
+Spicerhaart Residential Letting Ltd	verified	directory:safeagent	core
+Sacha Scott Estate & Letting Agents	verified	directory:tpo	core
+Hobbs Parker Estate Agents	verified	directory:rics	core
+MBR Property Management	verified	directory:tpo	core
+Finesse Property Management	contacted	directory:tpo	core
+Orbit Property Management Ltd	verified	directory:tpo	core
+Michael Usher Sales & Lettings	verified	directory:tpo	core
+Hillyards Lettings	verified	directory:tpo	core
+Accord Sales & Lettings	verified	directory:tpo	core
+London & Kent Surveyors	contacted	directory:rics	finders
+Selmans Lettings Ltd	verified	directory:tpo	core
+Ashdown Lettings & Property Management Ltd	verified	directory:safeagent	core
+Eden Lettings and Sales Ltd	verified	directory:safeagent	core
+ION PROPERTY MANAGEMENT LIMITED	verified	ico	core
+EVERYTHING LETTINGS LIMITED	verified	ico	core
+ALIX PROPERTY MANAGEMENT LTD	verified	ico	core
+HYPERION PROPERTY MANAGEMENT LIMITED	verified	ico	core
+REKA PROPERTY MANAGEMENT LIMITED	contacted	ico	core
+GODDEN PROPERTY MANAGEMENT LTD	contacted	companies_house	core
+YOGI ESTATE AGENTS LTD	verified	companies_house	core
+ROBINSONS SURVEYORS LIMITED	verified	companies_house	finders
+URBANPOINT PROPERTY MANAGEMENT LIMITED	contacted	ico	finders
+LETTING PARTNERS LTD.	contacted	companies_house	core
+STANDARD PROPERTY MANAGEMENT LTD	contacted	companies_house	core
+Stack & Bonner (Lettings) Limited	verified	directory:tpo	core
+Hopson Property Management Ltd	verified	directory:tpo	core
+M & M Properties Sales & Lettings	verified	directory:tpo	core
+Thirteen Property Management	verified	directory:tpo	core
+Robson Property Management	verified	directory:tpo	core
+1st Call Sales & Lettings	verified	directory:tpo	core
+James Bailey Sales & Lettings	contacted	directory:tpo	core
+Black Velvet Property Management Ltd	verified	directory:tpo	core
+SRB Property Management	verified	directory:tpo	core
+Blake Property Management North Ltd.	verified	directory:tpo	core
+HJC Lettings Ltd	contacted	directory:tpo	core
+Rochester Lettings	verified	directory:tpo	core
+Nicholas Estate Agents And NEA Lettings	verified	directory:tpo	core
+SLAND PROPERTY MANAGEMENT LTD	verified	companies_house	core
+The Letting Agency	verified	directory:tpo	core
+Surveys & Valuations	verified	brave	finders
+Sterling Surveyors Ltd	verified	brave	finders
+The Personal Agent Lettings & Management Ltd	verified	directory:tpo	core
+AWG PROPERTY MANAGEMENT LTD	verified	companies_house	core
+KPG ESTATE AGENTS LTD	contacted	companies_house	core
+DEX PROPERTY MANAGEMENT LIMITED	verified	ico	core
+LEXADON PROPERTY MANAGEMENT LIMITED	contacted	ico	core
+ANISEED PROPERTY MANAGEMENT LTD	verified	companies_house	core
+CORE LETTINGS LTD	contacted	companies_house	core
+EXPERT ESTATE AGENTS LTD	verified	companies_house	core
+CROWES PROPERTY SURVEYS LTD	verified	ch_bulk	finders
+GRYPHON SURVEYS LTD	verified	ch_bulk	finders
+DAC SURVEYS LTD	verified	ch_bulk	finders
+RIDGEWAY SURVEYS LIMITED	contacted	ch_bulk	finders
+K N D SURVEYS LIMITED	verified	ch_bulk	finders
+ADDRESS ESTATE AGENTS LIMITED	verified	ch_bulk	core
+R L SURVEYS LIMITED	verified	ch_bulk	finders
+J.B. SURVEYING LIMITED	contacted	ch_bulk	finders
+HDR SURVEYS LIMITED	verified	ch_bulk	finders
+LIMA SURVEYS LTD	contacted	ch_bulk	finders
+HENDERSON PROPERTY MANAGEMENT SOLUTIONS LTD	contacted	ch_bulk	core
+A B A SURVEYING LIMITED	contacted	ch_bulk	finders
+CSL SURVEYS LIMITED	verified	ch_bulk	finders
+INTERSECT SURVEYS LTD	verified	ch_bulk	finders
+SANDCO PROPERTY MANAGEMENT LTD	contacted	companies_house	core
+Winchester White Letting Agents Ltd	verified	directory:tpo	core
+Watsons Letting Agents	verified	directory:tpo	core
+HAWA LETTINGS LTD	contacted	ch_bulk	core
+AO HOME LETTINGS LTD	verified	ch_bulk	core
+FINEPOINT LETTINGS LTD	verified	ch_bulk	core
+TN LETTINGS LTD	verified	ch_bulk	core
+Mayhew Estates Lettings Limited	verified	directory:tpo	core
+INNOVA LETTINGS LIMITED	contacted	ch_bulk	core
+IDM Property Management LLP	verified	directory:tpo	core
+DEFOE LETTINGS LIMITED	replied	ch_bulk	core
+SCENIC LETTINGS LTD	verified	ch_bulk	core
+VELMONT LETTINGS LTD	verified	ch_bulk	core
+BAOWA LETTINGS LTD	contacted	ch_bulk	core
+REDWOOD PROPERTY LETTINGS LTD	contacted	ch_bulk	core
+R CHARLES PROPERTY LETTINGS LTD	verified	ch_bulk	core
+BELVE ESTATE AGENTS LTD	contacted	companies_house	core
+BERKLEYS ESTATE AGENTS LIMITED	verified	companies_house	core
+Bright Fox Lettings & Property Management	contacted	directory:tpo	core
+Keeleys Lettings Ltd	contacted	directory:tpo	core
+KEMET ENGINEERING AND SURVEYING LTD	verified	ch_bulk	finders
+Reading Estate Agent Ltd	verified	directory:tpo	core
+KEY PATH LETTINGS LTD	verified	ch_bulk	core
+PRESENCE & CO. ESTATE AGENTS LIMITED	contacted	ch_bulk	core
+ARK RESIDENTIAL LETTING LTD	contacted	ch_bulk	core
+MATTHEW CATTELL SURVEYOR LTD	contacted	ch_bulk	finders
+ARDER ENGINEERING AND SURVEYING LTD	contacted	ch_bulk	finders
+STRUCTURAL INTEGRITY SURVEY LTD	contacted	ch_bulk	finders
+PARTY WALLS SURVEYORS LTD	contacted	ch_bulk	finders
+HBD SURVEYORS LTD	verified	ch_bulk	finders
+NATIONAL HOME SURVEYORS LTD	verified	ch_bulk	core
+CHANTRY & CO SURVEYORS LTD	verified	ch_bulk	finders
+SURREY SURVEYORS LTD	contacted	ch_bulk	finders
+ABLE SURVEYORS LIMITED	contacted	ch_bulk	finders
+AU CONSULTANCY SURVEYORS LIMITED	contacted	ch_bulk	core
+BRIGHTER SURVEYORS LIMITED	verified	ch_bulk	finders
+A M R SURVEYORS LIMITED	verified	ch_bulk	finders
+EVENINGS ESTATE AGENTS LIMITED	contacted	companies_house	core
+FAIRVIEW SURVEYORS LTD	verified	ch_bulk	finders
+AEON PROPERTY MANAGEMENT LIMITED	contacted	companies_house	core
+LETTINGOPS LTD	verified	ch_bulk	core
+REDROBIN SURVEYORS LTD	verified	ch_bulk	finders
+GREEN PLANS SURVEYORS LTD	verified	ch_bulk	finders
+MARSHALL LAURENCE SURVEYORS LTD	contacted	ch_bulk	finders
+SOUTH SURVEYORS LTD	contacted	ch_bulk	finders
+ACA SURVEYORS LTD	contacted	ch_bulk	finders
+ARBERY SURVEYORS LTD	verified	ch_bulk	finders
+LAND COMMERCIAL SURVEYORS RESIDENTIAL LTD	verified	ch_bulk	finders
+CORAL SURVEYORS LTD	contacted	ch_bulk	finders
+SAMPAS SURVEYORS LTD	verified	ch_bulk	finders
+INDUSTRIAL ROOF SURVEYORS LTD	contacted	ch_bulk	finders
+AAP SURVEYORS LTD	verified	ch_bulk	finders
+LENIO PARTY WALL SURVEYORS LTD	verified	ch_bulk	finders
+NEBULA SURVEYORS LTD	verified	ch_bulk	finders
+OLIVER JAMES SURVEYORS LTD	contacted	ch_bulk	finders
+Rose Lettings	verified	directory:tpo	core
+Fortis Lettings	verified	directory:tpo	core
+NORVEX PROPERTY MANAGEMENT LTD	contacted	ch_bulk	core
+WANDERLAND PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+WESTBROOKE SURVEYORS LIMITED	contacted	ch_bulk	finders
+APC SURVEYORS LIMITED	verified	ch_bulk	finders
+ICARUS PROPERTY MANAGEMENT LTD	contacted	ch_bulk	core
+ANDERSON SURVEYING AND PROJECT MANAGEMENT LIMITED	verified	ch_bulk	finders
+PWS SURVEYORS LIMITED	verified	ch_bulk	finders
+ACCOLAIDE SURVEYORS LIMITED	verified	ch_bulk	finders
+SOUTH DOWNS BUILDING SURVEYS LTD	contacted	ch_bulk	finders
+ELITE LETTING AND SERVICES LTD	contacted	ch_bulk	core
+BARTRAM LETTINGS LIMITED	contacted	ch_bulk	core
+RISE SURVEYORS LTD	verified	ch_bulk	finders
+ASSURED SURVEYORS LTD	verified	ch_bulk	finders
+YOUR NEIGHBOURHOOD SURVEYOR LIMITED	contacted	ch_bulk	finders
+CORNERSTONE PROPERTY SURVEYING LTD	contacted	ch_bulk	event_driven
+FRAME BOUND SURVEYS LTD	verified	ch_bulk	finders
+MODE LETTING LIMITED	contacted	ch_bulk	core
+West Surrey Lettings	contacted	directory:tpo	core
+SE LONDON AERIAL SURVEY LTD	contacted	ch_bulk	finders
+LETTING GUYS LTD	verified	ch_bulk	core
+MAPLE ESTATE & LETTING AGENTS LIMITED	verified	ch_bulk	core
+DANIEL JAMES SURVEYING LTD	verified	ch_bulk	finders
+EVC PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+STEPPING STONES LETTING LTD	contacted	ch_bulk	core
+ANDROMEDA SURVEYORS LIMITED	verified	ch_bulk	finders
+SELKENT SURVEYORS LIMITED	verified	companies_house	finders
+PEGASUS BUILDING SURVEYS LIMITED	contacted	companies_house	finders
+MOVE LETTINGS LTD	verified	ch_bulk	core
+S J SMITH LETTINGS LTD	verified	ch_bulk	core
+SANCTUARY LETTINGS & MANAGEMENT LTD	contacted	ch_bulk	core
+HASSLE FREE LETTINGS LIMITED	contacted	ch_bulk	core
+CHRISTINE'S PROPERTY MANAGEMENT LIMITED	verified	ch_bulk	core
+STAR LANE PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+VISIONS PROPERTY MANAGEMENT LIMITED	contacted	ch_bulk	core
+CHARTWELL LETTINGS LIMITED	verified	ch_bulk	core
+CHANTRIES AND PEWLEYS LETTINGS & PROPERTY MANAGEMENT LTD	contacted	ch_bulk	core
+REGENCY LETTINGS & PROPERTY MANAGEMENT LIMITED	verified	ch_bulk	core
+ROBERT FELLS PROPERTY MANAGEMENT LIMITED	verified	ch_bulk	core
+CARLEAN PROPERTY MANAGEMENT LIMITED	verified	ch_bulk	core
+SIMON MILLER & COMPANY LETTINGS LIMITED	verified	ch_bulk	core
+WOODLAND PROPERTY MANAGEMENT LTD	contacted	ch_bulk	core
+Swan Property Management	verified	directory:tpo	core
+Streetwise Lettings	verified	directory:tpo	core
+BRAY ESTATES (PROPERTY MANAGEMENT) LIMITED	verified	ch_bulk	finders
+KENT RESIDENTIAL LETTINGS LIMITED	verified	ch_bulk	core
+HAWK PROPERTY SURVEYS LTD	contacted	ch_bulk	finders
+LEIGHTON SURVEYORS LTD	verified	ch_bulk	finders
+FERN BUILDING SURVEYORS LIMITED	verified	ch_bulk	finders
+SPENCER SURVEYS LIMITED	contacted	ch_bulk	finders
+OPUS BLOCK MANAGEMENT LTD	contacted	ch_bulk	core
+DOME PROPERTY MANAGEMENT LIMITED	verified	ch_bulk	core
+GIRIK LETTINGS LTD	contacted	ch_bulk	core
+KNIGHT EDMONDS LETTINGS LTD	verified	ch_bulk	core
+PRIME MOVE LETTINGS LTD	contacted	ch_bulk	core
+SN LETTINGS LTD	contacted	ch_bulk	core
+MD LETTINGS LTD	verified	ch_bulk	core
+WESTWOOD LEBER LETTINGS LTD	contacted	ch_bulk	core
+MARBELLA LETTINGS LTD	contacted	ch_bulk	core
+AADS PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+GRAYS PROPERTY MANAGEMENT LIMITED	verified	ch_bulk	core
+BARRATT SALES AND LETTINGS LIMITED	contacted	ch_bulk	core
+OCTAGON LETTINGS LIMITED	verified	ch_bulk	core
+ANGEL LETTINGS LTD	verified	ch_bulk	core
+PLUM LETTINGS LIMITED	verified	ch_bulk	core
+OM SURVEYING LTD	verified	ch_bulk	finders
+KEEL LETTINGS LTD	contacted	ch_bulk	core
+BOLEYN PROPERTY MANAGEMENT LIMITED	verified	ch_bulk	core
+GO FORWARD PROPERTY MANAGEMENT LTD	contacted	ch_bulk	core
+SKYLINE NEXUS PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+COUNTRYSIDE ESTATES (LETTINGS) LTD	verified	ch_bulk	core
+ASTONVALE PROPERTY MANAGEMENT GROUP LTD	contacted	ch_bulk	core
+KHAIRA LETTINGS LTD	contacted	ch_bulk	core
+PROPERTY EAGLE LETTINGS LTD	contacted	ch_bulk	core
+BOWDEN BRADLEY PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+LEGAL SURVEYORS UK LIMITED	verified	companies_house	finders
+ALEXANDER PROPERTY MANAGEMENT LIMITED	verified	companies_house	core
+STAYZEN PROPERTY MANAGEMENT LTD	replied	ch_bulk	core
+RESIDENTFIRST PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+EVERTRUST PROPERTY MANAGEMENT LIMITED	contacted	ch_bulk	core
+HOFFMAN PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+BEAUFIELD PROPERTY MANAGEMENT LIMITED	contacted	ch_bulk	core
+FOUR KEY ASSET AND BLOCK MANAGEMENT LTD	contacted	ch_bulk	core
+LETOPTION PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+GILBERT LETTINGS LTD	verified	ch_bulk	core
+STERLING GUARDIANS PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+LEGACY SURVEYORS LIMITED	contacted	ch_bulk	finders
+NOBLE SURVEYORS LTD	contacted	ch_bulk	finders
+AVENTRA LETTINGS LTD	verified	ch_bulk	core
+PRIME LONDON LETTINGS UK LTD	verified	ch_bulk	core
+HORTON HOMES LETTINGS LTD	verified	ch_bulk	core
+PITT PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+SOL LEONE PROPERTY MANAGEMENT LTD	contacted	ch_bulk	core
+HAVENWAY LETTINGS LTD	verified	ch_bulk	core
+HCS PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+SANTIEN PROPERTY MANAGEMENT & LETTINGS LTD	contacted	ch_bulk	core
+V&M LETTINGS LTD	verified	ch_bulk	core
+CROWN HOME BUYING AND LETTING LTD	contacted	ch_bulk	core
+GOLDLAND SURVEYORS LTD	verified	ch_bulk	finders
+CHOICE DSS LETTINGS LTD	verified	ch_bulk	core
+BLACKSTONE SURVEYORS LTD	verified	ch_bulk	finders
+EASTSIDE LETTINGS LIMITED	contacted	ch_bulk	core
+SC PROPERTY MANAGEMENT SERVICES LTD	contacted	ch_bulk	core
+CREST SURVEYORS LTD	verified	ch_bulk	finders
+BSC LETTING LTD	contacted	ch_bulk	core
+BOOK A LOCAL SURVEYOR LTD	verified	ch_bulk	finders
+CAVENDISH SURVEYING LIMITED	verified	ch_bulk	finders
+AURIS LETTINGS LTD	verified	ch_bulk	core
+CURA SURVEYS LIMITED	verified	ch_bulk	finders
+NEW AGE LETTINGS LIMITED	contacted	ch_bulk	core
+JFB LETTINGS LIMITED	contacted	ch_bulk	core
+TH3 SURVEYORS LIMITED	contacted	ch_bulk	finders
+Hunters Estate & Property Management Ltd	contacted	directory:tpi	core
+Glide Property Management	contacted	directory:tpi	core
+HH SALES & LETTINGS LTD	contacted	ch_bulk	core
+LIVING LONDON PROPERTY MANAGEMENT LTD	verified	ch_bulk	core
+HOBARTS PROPERTY MANAGEMENT LIMITED	contacted	ch_bulk	core
+BROMPTON BLOCK MANAGEMENT	verified	ch_bulk	core
+METROCAPITAL LETTINGS LIMITED	verified	ch_bulk	core
+H & C SURVEYORS LIMITED	verified	ch_bulk	finders
+QUICK LETTINGS LTD	verified	ch_bulk	core
+LEDRA LETTINGS LIMITED	verified	ch_bulk	core
+CITY LINK PROPERTY MANAGEMENT LTD	contacted	ch_bulk	core
+CRESTHALL PROPERTY MANAGEMENT LIMITED	contacted	ch_bulk	core
+RIVER LETTINGS LTD	verified	ch_bulk	core
+Eastbourne Lettings Limited	contacted	directory:tpi	core
+Red Rock Estate & Property Management Ltd	verified	directory:tpi	core
+Premier Block Management Ltd	verified	directory:tpi	core
+SET SQUARE SURVEYORS LIMITED	contacted	ch_bulk	finders
+VIEW LETTINGS LTD	contacted	ch_bulk	core
+FAST PROPERTY MANAGEMENT LIMITED	contacted	ch_bulk	core
+DUNSIN SURVEYORS LIMITED	contacted	ch_bulk	finders
+LIGHTHOUSE LETTINGS LIMITED	contacted	ch_bulk	core
+PRIVACON PROPERTY MANAGEMENT LIMITED	contacted	ch_bulk	core
+CITY LETTINGS LIMITED	verified	ch_bulk	core
+BEVERLEY CUMMIN LETTINGS LIMITED	verified	ch_bulk	core
+ALL SEASONS LETTINGS LIMITED	contacted	ch_bulk	core
+BRITISH LAND PROPERTY MANAGEMENT LIMITED	verified	ch_bulk	core
+HARTSWOOD PROPERTY MANAGEMENT LIMITED	verified	ch_bulk	core
+WOODWARD PROPERTY MANAGEMENT LIMITED	verified	ch_bulk	core
+BROOK GREEN ESTATE AGENTS LIMITED	verified	ch_bulk	core
+Westbridge Block Management	contacted	forms_used	core
+TLS Lettings	contacted	forms_used	core
+SHPM London (Stella Hockley Property Management)	verified	forms_used	core
+Lamberts Chartered Surveyors	verified	forms_used	core
+Howard Block Management	contacted	forms_used	core
+Heaven Estate Agent	verified	forms_used	core
+Hallmark Property Management	contacted	forms_used	core
+Eaves Property Management Services	verified	forms_used	core
+D&S Property Management	contacted	forms_used	core
+Southall Estate Agents	verified	forms_used	core
+Languard Property Management	verified	forms_used	core
+Knights Lettings	contacted	forms_used	core
+JDM Estate Agents	verified	forms_used	core
+James Estate Agents	verified	forms_used	core
+J Property Management	verified	forms_used	core
+Griffin Group (block management arm)	contacted	forms_used	core
+Cleaver Property Management	verified	forms_used	core
+Castles Estate Agents	contacted	forms_used	core
+Callaways Estate Agents (Block & Estate Management)	verified	forms_used	core
+Aspect Property Management	contacted	forms_used	core
+Westbourne Block Management	verified	forms_used	core
+We Are Lettings	verified	forms_used	core
+TW Property (TW Block Management)	verified	forms_used	core
+Seventy7 Block Management	verified	forms_used	core
+SCOPE Chartered Building Surveyors	verified	forms_used	finders
+S. R. Wood & Son (Property Management)	verified	forms_used	core
+RS Building Surveyors	verified	forms_used	finders
+Robert Vincent Estate Agents	verified	forms_used	core
+RMA Surveyors	verified	forms_used	finders
+Porters Estate Agents Balham	verified	forms_used	core
+Pembroke Property Management	verified	forms_used	core
+Paul Simon Estate Agents	verified	forms_used	core
+OS Lettings	verified	forms_used	core
+Oak & Acre Estate Agents	verified	forms_used	core
+North Kent Property Management (NKPM)	verified	forms_used	core
+MX Lettings	verified	forms_used	core
+MSR Surveying	verified	forms_used	finders
+McCartney Sales & Lettings	verified	forms_used	core
+Marble Sales and Lettings	verified	forms_used	core
+Love Property Management	verified	forms_used	core
+Kent Property Management	verified	forms_used	core
+IV Property Management	verified	forms_used	core
+Harrisons Chartered Surveyors	verified	forms_used	finders
+Hamiltons Sales and Lettings	verified	forms_used	core
+Grapevine Residential Lettings	verified	forms_used	core
+FB Surveying	verified	forms_used	finders
+Cornerstone Property Management	verified	forms_used	core
+BLR Property Management	verified	forms_used	core
+Alexanders Estate Agents	verified	forms_used	core
+Sapphire Property Management	verified	forms_used	core
+MD Bithrey Chartered Surveyors	verified	forms_used	finders
+Huxley Surveyors	verified	forms_used	finders
+Hane Estate Agents	verified	forms_used	core
+Abbey Estate Agents	verified	forms_used	core
+VX Block Management	verified	forms_used	core
+Virtus Property Management	verified	forms_used	core
+Verulam Surveyors	verified	forms_used	finders
+Sussex Block Management	verified	forms_used	core
+Space Estates (Rumball Sedgwick Block Management)	verified	forms_used	core
+SouthEast Block Management	verified	forms_used	core
+RDSE Property Management	verified	forms_used	core
+Qbit Property Management	verified	forms_used	core
+Proactive Block Management (PBM Limited)	verified	forms_used	core
+Pensar Property Management	verified	forms_used	core
+Oak Block Management	verified	forms_used	core
+NOVO Property Management	verified	forms_used	core
+My Home Lettings & Sales (My Home UK)	verified	forms_used	core
+Madison Brook (block management)	verified	forms_used	finders
+Livin Estate Agents	verified	forms_used	core
+Latymers Estate Agents	verified	forms_used	core
+Joclar Property Management	verified	forms_used	core
+Jo & Co Property Management	verified	forms_used	core
+JH Property Management	verified	forms_used	core
+HMO Letting Agent	verified	forms_used	operators
+Cromwells Estate Agents	verified	forms_used	core
+Cockburn Estate Agents	verified	forms_used	core
+Charles Russell Estate Agents	verified	forms_used	core
+Blue Horizon Property Management	verified	forms_used	core
+B2B Property Management (B2BPM)	verified	forms_used	core
+Atlas Property Management Services	verified	forms_used	core
+Acquire Estate Agents	verified	forms_used	core
+Letting Agents and Property Management Chelsea SW3	contacted	brave	core
+(363 row(s))
+
+$ sql: SELECT id, name, domain, source, segment, firm_type, checked_at, reject_reason FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-7 days') AND (reject_reason LIKE '%competes with us%' OR reject_reason LIKE 'fire-protection installer%' OR reject_reason LIKE 'fire-alarm%' OR reject_reason LIKE 'cleaning company%') ORDER BY checked_at DESC LIMIT 120
+id	name	domain	source	segment	firm_type	checked_at	reject_reason
+3915	Mentor Services (Stevenage) Limited	mentorservicesltd.co.uk	directory:tpo	core	agent (TPO member)	2026-12-16 13:22:47	repair contractor that competes with us
+3533	SOMUKPROPERTY LIMITED	somukproperty.com	companies_house	core	property / block management (SIC 68320)	2026-12-16 04:59:43	repair contractor that competes with us
+1412	PARAMOUNT PROPERTY SERVICES LIMITED	paramountpropertyservices.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-16 02:31:47	repair contractor that competes with us
+2530	South East Fire Protection Ltd	sefpltd.co.uk	directory:fia	finders	fire risk assessment company (FIA member)	2026-12-16 01:54:19	fire-protection installer: does the same work as us (competitor)
+2135	BLUE SKY PROPERTY SERVICES LTD	blueskypropertyservices.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-16 01:52:07	repair contractor that competes with us
+2346	POLITE PROPERTY SERVICES LTD	politepropertyservices.com	ch_bulk	core	property / block management (SIC 68320)	2026-12-16 01:52:06	repair contractor that competes with us
+2179	NINEAXIS LTD	nineaxis.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-16 01:51:20	repair contractor that competes with us
+2822	PRIME HOME SERVICES LIMITED	primehomeservices.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-16 01:33:23	repair contractor that competes with us
+2380	LILYPAD PROPERTY SERVICES LIMITED	lilypadpropertyservices.com	ch_bulk	core	property / block management (SIC 68320)	2026-12-16 01:33:15	repair contractor that competes with us
+3439	Trusted Providers of Fire Safety Systems	richmondfire.co.uk	brave	finders	fire safety consultants	2026-12-16 00:32:01	fire-protection installer: does the same work as us (competitor)
+3431	Surrey Fire & Safety	surreyfire.co.uk	brave	finders	fire safety consultants	2026-12-16 00:31:34	fire-protection installer: does the same work as us (competitor)
+3432	Jackson Fire & Security	jacksonfire.co.uk	brave	finders	fire safety consultants	2026-12-16 00:31:30	fire-alarm / sprinkler / security installer: another trade, not a lead
+3419	Alarm Installation (RM17)	firealarmz.uk	brave	finders	fire door inspection	2026-12-16 00:31:23	fire-alarm / sprinkler / security installer: another trade, not a lead
+3422	Passive Fire Inspections	fireinspections.ifigroup.co.uk	brave	finders	fire door inspection	2026-12-16 00:31:17	fire-protection installer: does the same work as us (competitor)
+3417	Fire Services Central Ltd	fire.uk.net	brave	finders	fire door inspection	2026-12-16 00:30:27	fire-protection installer: does the same work as us (competitor)
+3415	Enclose	enclosefire.co.uk	brave	finders	fire door inspection	2026-12-16 00:30:20	fire-protection installer: does the same work as us (competitor)
+3416	Blake Fire & Security Systems	blakefire-security.co.uk	brave	finders	fire door inspection	2026-12-16 00:30:17	fire-alarm / sprinkler / security installer: another trade, not a lead
+3354	EICR Certificates in Beaconsfield	firstlightelectrical.co.uk	brave	finders	EICR testing company	2026-12-16 00:22:52	repair contractor that competes with us
+516	Churchill Group	churchillservices.com	forms_used	None	None	2026-12-16 00:20:58	repair contractor that competes with us
+3179	ESI: Fire Safety	esielectrical.co.uk	brave	finders	fire risk assessment company	2026-12-16 00:15:28	fire-alarm / sprinkler / security installer: another trade, not a lead
+3159	From £250+VAT	dcsecurity.co.uk	brave	finders	fire door inspection	2026-12-16 00:14:46	fire-protection installer: does the same work as us (competitor)
+3158	Artius Fire Protection	artiusfp.co.uk	brave	finders	fire door inspection	2026-12-16 00:14:44	fire-protection installer: does the same work as us (competitor)
+3156	Certified Surveys & Repairs	kingsfire.co.uk	brave	finders	fire door inspection	2026-12-16 00:14:37	fire-protection installer: does the same work as us (competitor)
+3200	MNM Property Services, maintenance provider in London and South East	mnm-properties.co.uk	brave	core	residential property management	2026-12-16 00:06:29	repair contractor that competes with us
+1226	NEST28 LIMITED	nest28.co.uk	companies_house	core	property management (SIC 68320)	2026-12-15 23:51:43	repair contractor that competes with us
+1220	GLEN DOUGLAS LIMITED	glendouglas.co.uk	companies_house	core	property management (SIC 68320)	2026-12-15 23:50:46	repair contractor that competes with us
+2089	H LILLEY PROPERTY COMPANY LIMITED	hlilleyelectricalandplumbing.co.uk	companies_house	core	property / block management (SIC 68320)	2026-12-15 23:45:58	repair contractor that competes with us
+1910	FIRE PROTECTION INSPECTIONS LTD	fpi-uk.com	ch_bulk	finders	testing / inspection (SIC 71200)	2026-12-15 23:44:52	fire-protection installer: does the same work as us (competitor)
+2966	SOUTHERN FIRE DOOR SERVICES LTD	southernfiredoorservices.co.uk	ch_bulk	finders	fire / H&S / surveying consultancy (SIC 74909)	2026-12-15 23:42:59	fire-protection installer: does the same work as us (competitor)
+2197	KARRADA PROPERTY LIMITED	karrada.com	companies_house	core	property / block management (SIC 68320)	2026-12-15 23:33:12	repair contractor that competes with us
+2344	HASASH LTD	hasash.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 23:31:46	repair contractor that competes with us
+1506	ALLIANCE PROPERTY SERVICES LTD	alliancepropertyservices.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 23:31:26	repair contractor that competes with us
+2013	LIVETASK LTD	livetask.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 23:28:33	repair contractor that competes with us
+2907	MMI PROPERTY CARE LIMITED	mmipropertycare.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 23:24:41	repair contractor that competes with us
+664	The Fire Safety Company	firesafetycompany.uk	forms_used	None	None	2026-12-15 23:22:53	fire-protection installer: does the same work as us (competitor)
+2403	A LA CLAUDE MANAGEMENT SERVICES LTD	alaclaude.co.uk	companies_house	core	property / block management (SIC 68320)	2026-12-15 23:06:04	repair contractor that competes with us
+2933	RIVERS PROPERTY SERVICES LTD	riverspropertyservices.com	companies_house	core	property / block management (SIC 68320)	2026-12-15 21:46:35	repair contractor that competes with us
+3012	YORK STREET HOMES LTD	yorkstreethomes.com	companies_house	core	property management firm	2026-12-15 21:45:36	cleaning company: another trade, not a firm that hires repair contractors
+1988	DATUM FIRE SYSTEMS LTD	datumfire.co.uk	ch_bulk	operators	care home	2026-12-15 21:44:12	fire-alarm / sprinkler / security installer: another trade, not a lead
+1868	WOODHALL ESTATE MANAGEMENT LIMITED	woodhallestate.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 21:35:44	repair contractor that competes with us
+2900	GOOD ON GORDON LTD	goodongordon.co.uk	companies_house	core	property / block management (SIC 68320)	2026-12-15 21:26:21	repair contractor that competes with us
+2872	CLARITY PFM LIMITED	claritypfm.com	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 21:19:48	repair contractor that competes with us
+2917	ALPHAIN LTD	alphain.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 21:13:05	repair contractor that competes with us
+2846	PRIME FACILITIES MANAGEMENT LTD	prime-fm.com	companies_house	core	property / block management (SIC 68320)	2026-12-15 20:51:58	repair contractor that competes with us
+2522	FLADGATE LLP	fladgate.com	ch_bulk	core	managing agent (c/o on an RMC's registered office)	2026-12-15 18:49:31	repair contractor that competes with us
+2481	AJ Fire & Security Ltd	ajfire.co.uk	directory:fia	finders	fire risk assessor	2026-12-15 18:36:21	fire-protection installer: does the same work as us (competitor)
+2441	Water Environmental Treatment Limited	wet-services.com	directory:lca	finders	legionella / water hygiene risk assessor (LCA member)	2026-12-15 18:28:55	repair contractor that competes with us
+66	Bathroom Showrooms in Walthamstow	walthamforest.org.uk	brave	sellers	bathroom supplier	2026-12-15 18:01:57	repair contractor that competes with us
+16	Bathrooms Redbridge	redbridge.org.uk	brave	sellers	bathroom supplier	2026-12-15 17:59:25	repair contractor that competes with us
+8	BSL Construction	bsl-construction.co.uk	brave	sellers	bathroom supplier	2026-12-15 17:59:13	repair contractor that competes with us
+2365	Total Water Compliance	totalwater.co.uk	directory:lca	finders	legionella / water hygiene risk assessor (LCA member)	2026-12-15 17:57:35	repair contractor that competes with us
+2356	Rock Compliance Limited	rockcompliance.co.uk	directory:lca	finders	legionella / water hygiene risk assessor (LCA member)	2026-12-15 17:56:52	repair contractor that competes with us
+2195	Midland Commercial Environmental Services Limited	mcesuk.com	directory:lca	finders	legionella / water hygiene risk assessor (LCA member)	2026-12-15 17:11:57	repair contractor that competes with us
+2161	DALYAN ROSE LIMITED	dalyanrose.com	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 17:10:10	repair contractor that competes with us
+2148	KENSHILL LTD	kenshill.com	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 17:08:26	repair contractor that competes with us
+2088	RAISA PROPERTY LIMITED	raisaproperty.co.uk	companies_house	core	housing association (SIC 68201)	2026-12-15 16:59:21	repair contractor that competes with us
+2057	FIREFM GROUP LTD	firefm.uk	ch_bulk	finders	fire risk assessor	2026-12-15 16:51:16	fire-protection installer: does the same work as us (competitor)
+2020	VCG PROPERTY SERVICES LTD	vcgpropertyservices.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 16:49:21	repair contractor that competes with us
+2014	AAM PROPERTY BRIDGE LTD	aampropertybridge.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 16:49:15	repair contractor that competes with us
+2015	URBANSITE FACILITIES LIMITED	urbansitefacilities.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 16:49:11	repair contractor that competes with us
+1963	Healthy Buildings Ireland Limited (Trading as HBE)	hberm.com	directory:lca	finders	legionella / water hygiene risk assessor (LCA member)	2026-12-15 16:36:35	repair contractor that competes with us
+1791	CTN PROPERTY SERVICES LTD	ctnpropertyservices.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 15:53:20	repair contractor that competes with us
+1664	PROPERTY SORTERS LTD	propertysorters.co.uk	companies_house	core	property / block management (SIC 68320)	2026-12-15 15:19:09	repair contractor that competes with us
+1663	PREMIER PROPERTY SERVICES LTD	premierpropertyservices.co.uk	companies_house	core	property / block management (SIC 68320)	2026-12-15 15:19:07	repair contractor that competes with us
+1341	HABRO PROPERTY MANAGEMENT LIMITED	habro.co.uk	ch_bulk	core	property / block management (SIC 68320)	2026-12-15 14:36:19	repair contractor that competes with us
+916	TLC Projects (TLC/LWH Ltd)	tlcprojects.uk	forms_used	None	None	2026-12-15 14:09:56	repair contractor that competes with us
+91	MACK SERVICES LIMITED	macksheat.com	companies_house	core	facilities management (SIC 81100)	2026-12-15 12:07:04	repair contractor that competes with us
+(67 row(s))
+
+$ sql: SELECT COUNT(*) FROM firms WHERE status='rejected' AND reject_reason LIKE '%competes with us%'
+COUNT(*)
+47
+(1 row(s))

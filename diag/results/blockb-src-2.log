@@ -1,0 +1,59 @@
+== diag blockb-src-2 at 2026-12-16T14:21:16Z (server time UTC) ==
+
+$ sql: SELECT id, firm_id, category, from_addr, subject, length(snippet) len, substr(snippet,1,900) snip FROM replies WHERE id IN (49,50,48,42)
+id	firm_id	category	from_addr	subject	len	snip
+42	3549	other	atif@makgudltd.co.uk	Re: MAK GUD - repairs and maintenance cover	17	Thanks and noted.
+48	2740	other	visitorsupport@royalparks.org.uk	RE: Contact Us - General - Other CRM:0839015	500	Dear Ray Tsatiashvili,
+
+
+
+Thank you for contacting The Royal Parks.
+
+All commercial activity within The Royal Parks is awarded via a competitive procurement process. The successful bidder is then awarded a contract for the set contract period.  More information regarding this can be found at Procure
+49	4046	stop	website@yasmeenresidential.com	Yasmeen Residential: Get In Touch	500	WPForms 
+ @media(prefers-color-scheme: light){.header-wrapper.dark-mode{display:none !important}}@media(prefers-color-scheme: dark){.header-wrapper.dark-mode{display:table-row !important}.header-wrapper.dark-mode+.light-mode{display:none !important}}@media only screen and (max-width: 599px){.wpforms
+50	4019	stop	joe@ajestateltd.com	The message was sent successfully.	500	The message was sent successfully. 
+                             
+                         
+                         
+                             
+                        
+                                 
+                                 
+                                     
+                     
+(4 row(s))
+
+$ sql: SELECT kind, value, reason, source, created_at FROM suppression WHERE source IN ('reply','approved') ORDER BY id DESC LIMIT 20
+kind	value	reason	source	created_at
+email	joe@ajestateltd.com	asked us to stop	reply	2026-12-16 14:17:53
+name	aj estate agent ltd	asked us to stop	reply	2026-12-16 14:17:53
+domain	ajestateltd.com	asked us to stop	reply	2026-12-16 14:17:53
+email	website@yasmeenresidential.com	asked us to stop	reply	2026-12-16 14:17:50
+name	yasmeen residential	asked us to stop	reply	2026-12-16 14:17:50
+domain	yasmeenresidential.com	asked us to stop	reply	2026-12-16 14:17:50
+email	accounts@longbowproperty.london	asked us to stop	reply	2026-12-16 13:07:09
+name	longbow property limited	asked us to stop	reply	2026-12-16 13:07:09
+domain	longbowproperty.london	asked us to stop	reply	2026-12-16 13:07:09
+email	info@payinless.co.uk	asked us to stop	reply	2026-12-16 08:45:15
+name	payinless property management limited	asked us to stop	reply	2026-12-16 08:45:15
+domain	payinlesspm.co.uk	asked us to stop	reply	2026-12-16 08:45:15
+email	rochelle@lathamsmith.co.uk	asked us to stop	reply	2026-12-16 07:55:39
+name	latham smith ltd	asked us to stop	reply	2026-12-16 07:55:39
+domain	lathamsmith.co.uk	asked us to stop	reply	2026-12-16 07:55:39
+email	bradley@courtneygreen.co.uk	asked us to stop	reply	2026-12-15 15:37:37
+name	courtney green block & estate management	asked us to stop	reply	2026-12-15 15:37:37
+domain	courtneygreen.co.uk	asked us to stop	reply	2026-12-15 15:37:37
+(18 row(s))
+
+$ sql: SELECT id, name, status, channel, reject_reason FROM firms WHERE id IN (4019,4046,2290,1789,2987,1392,3254,771)
+id	name	status	channel	reject_reason
+771	Great Portland Property Group	verified	email	None
+1392	Courtney Green Block & Estate Management	dnc	email	None
+1789	PAYINLESS PROPERTY MANAGEMENT LIMITED	dnc	form	None
+2290	LONGBOW PROPERTY LIMITED	dnc	form	None
+2987	LATHAM SMITH LTD	dnc	form	None
+3254	Damp & Mould Solutions UK	replied	form	None
+4019	AJ Estate Agent Ltd	dnc	form	None
+4046	Yasmeen Residential	dnc	form	None
+(8 row(s))
