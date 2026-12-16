@@ -574,6 +574,7 @@ class ClientGuard:
                     continue
                 phrases.add(v)
                 phrases.add(" ".join(t for t in v.split() if t != "and"))           # '&'/'and' optional
+                phrases.add(rules.fold_name(v))                                     # BLOCKB R1: plural / singular
                 dist = [t for t in v.split() if t not in rules.GENERIC_WORDS and t != "and"]
                 words = tuple(dict.fromkeys(t for t in dist if len(t) >= 3))    # 'J J Homes' has no such words
                 if len(words) >= 2:
@@ -594,8 +595,8 @@ class ClientGuard:
         n = rules.norm_name(name)
         if not n:
             return None
-        hay = f" {n} "
-        toks = set(n.split())
+        hay = f" {n} | {rules.fold_name(n)} "               # BLOCKB R1: the folded name too ('LMV Properties')
+        toks = set(n.split()) | set(rules.fold_name(n).split())
         cands = set().union(*(self.index.get(t, set()) for t in toks)) if toks else set()
         for i in sorted(cands):
             e = self.entries[i]
@@ -606,7 +607,7 @@ class ClientGuard:
             for ini in e["initials"]:
                 # initials alone are weak evidence: they count only with a property word in the name
                 # ('R&R Block Management' yes; 'R&R Ltd', 'ABC Gone' no). Known domains are on the exclude list.
-                if f" {ini} " in hay and toks & PROPERTY_WORDS:
+                if f" {ini} " in f" {n} " and toks & PROPERTY_WORDS:   # the name as written (not the folded one)
                     return e["label"], f"initials '{ini.upper()}'"
         return None
 
@@ -629,7 +630,7 @@ class ClientGuard:
 
 def guard_names(ctx) -> list[str]:
     from .importer import NEVER_COLD_NAMES
-    names = [r["value"] for r in ctx.db.all("SELECT value FROM suppression WHERE kind='name'")]
+    names = [r["value"] for r in ctx.db.all("SELECT value FROM suppression WHERE kind='name' AND cleared IS NULL")]
     return [*NEVER_COLD_NAMES, *names]
 
 
@@ -714,7 +715,7 @@ def client_guard(ctx, pages: int | None = None, source: str | None = None) -> di
         if no:
             numbers.setdefault(no, "a guarded firm")
     phones: dict[str, str] = {}
-    for r in db.all("SELECT value FROM suppression WHERE kind='phone'"):
+    for r in db.all("SELECT value FROM suppression WHERE kind='phone' AND cleared IS NULL"):
         p = norm_phone(r["value"])
         if p:
             phones[p] = "a do-not-contact number"

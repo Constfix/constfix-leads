@@ -6,6 +6,7 @@ verified email firms by score. One tick sends at most what is due by now (tunabl
 """
 from __future__ import annotations
 
+import logging
 import smtplib
 from datetime import timedelta
 
@@ -15,6 +16,8 @@ from .common import (STATUS_RE, all_mailboxes, alert_once, build_email, bump, co
                      in_window, is_spam_block, now_uk, pick_contact, sales_address, sentlike, smtp_error_parts,
                      smtp_send, today, utc_str)
 from .writer import write_message
+
+log = logging.getLogger(__name__)
 
 
 def gate(ctx, firm_id: int, kind: str) -> tuple[bool, str]:
@@ -92,6 +95,7 @@ def deliver(ctx, mb, mid: int, to_email: str, contact_id: int | None = None) -> 
 # (segment, closeness, evidence; capped at 1). Unscored potential counts as 0.5. Ordering only: same groups, caps,
 # window, gates and wording; big managers stay biggest first.
 EMAIL_RANK = "(COALESCE(f.potential, 0.5) * MIN(COALESCE(f.check_score, f.score, 0), 1.0))"
+FIT_POOL = 3000            # first-email firms read for the client_fit order (live pool 16 Dec: 542)
 
 
 def candidates(ctx, limit: int) -> list[tuple[int, str]]:
@@ -118,15 +122,25 @@ def candidates(ctx, limit: int) -> list[tuple[int, str]]:
         "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain AND (h.contacted_on>? OR h.replied=1)) "
         f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ({ph})) "
         f"AND {not_blocked_today} ORDER BY {EMAIL_RANK} DESC, f.id LIMIT ?", (cutoff_day, *st, day0, limit))
-    big = _big_managers_due(ctx, st, day0, limit)
+    pool = max(limit, FIT_POOL)          # BLOCKB P1: the whole first-email pool is ordered by client_fit, not its top
+    big = _big_managers_due(ctx, st, day0, pool)
     new = ctx.db.all(
         "SELECT f.id FROM firms f WHERE f.status='verified' AND f.channel='email' "
         "AND COALESCE(f.source,'')!='seed_prospects' "
         "AND NOT EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain) "
         f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.status IN ({ph})) "
-        f"AND {not_blocked_today} ORDER BY {EMAIL_RANK} DESC, f.id LIMIT ?", (*st, day0, limit))
+        f"AND {not_blocked_today} ORDER BY {EMAIL_RANK} DESC, f.id LIMIT ?", (*st, day0, pool))
+    # BLOCKB P1 (research R2 round 2 Q1): the big managers / Fixflo-Dwellant users and the new firms are ONE list in
+    # client_fit order (closeness to Ray's paying clients), then the old rank; the big group still sends, just not
+    # blindly first. Follow-ups and Ray's December form firms keep their own place in front.
+    try:
+        from .client_fit import order
+        first = order(ctx, list(dict.fromkeys([r["id"] for r in big] + [r["id"] for r in new])))
+    except Exception as e:     # noqa: BLE001 - the order is extra: never stops sending (old order, logged)
+        log.warning("client_fit order: %s", e)
+        first = list(dict.fromkeys([r["id"] for r in big] + [r["id"] for r in new]))
     out, seen = [], set()
-    for rows, kind in ((followups, "followup"), (big, "first"), (forms_used, "followup"), (new, "first")):
+    for rows, kind in ((followups, "followup"), (forms_used, "followup"), ([{"id": i} for i in first], "first")):
         for r in rows:
             if r["id"] not in seen:
                 seen.add(r["id"])
@@ -137,16 +151,15 @@ def candidates(ctx, limit: int) -> list[tuple[int, str]]:
 def _big_managers_due(ctx, st: tuple, day0: str, limit: int) -> list:
     """IMP4 (Ray 16 Dec): big block managers (firms.big_blocks >= email.big_manager_min_blocks) and Fixflo / Dwellant
     users (firm_portals; Ray 03:34) in the email lane that have had no email from us yet, biggest first. A firm we (or Ray, Dec forms) reached by form gets its first email
-    once the 14-day form rotation gap has passed (send_gate checks it again)."""
+    forms.big_manager_email_gap_days (14) after the last form (send_gate checks it again)."""
     try:
-        from leadbot.checker.big_managers import lane_portals, min_blocks
+        from leadbot.checker.big_managers import email_gap_days, lane_portals, min_blocks
         have = {r["name"] for r in ctx.db.all("PRAGMA table_info(firms)")}
         if "big_blocks" not in have:
             return []
         portals = lane_portals(ctx) or ("-",)      # Ray 03:34: Fixflo / Dwellant users too (after the big managers)
         pp = ",".join("?" * len(portals))
-        rot = int((ctx.limits.get("forms", default={}) or {}).get("rotation_days", 14))
-        cutoff_day = (today(ctx) - timedelta(days=rot)).isoformat()
+        cutoff_day = (today(ctx) - timedelta(days=email_gap_days(ctx))).isoformat()   # not rotation_days (lead 16 Dec)
         ph = ",".join("?" * len(st))
         # big_blocks NULL (in the email lane before it was recorded): the firm's own Companies House count (BUG2 16 Dec)
         has_ch = bool(ctx.db.one("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ch_agents'"))

@@ -34,7 +34,8 @@ POSITIVE = tuple(POSITIVE_REPLIES) + ("approved",)
 OPTOUT = ("stop", "complaint")
 OPTOUT_WEIGHT = 0.5
 PRIOR_SENDS = 40          # shrink each source's reply rate towards the overall rate, as if it had 40 more sends
-MIN_HUMAN = 5             # POSITIVE person replies overall before any source weight is used
+MIN_HUMAN = 10            # POSITIVE replies overall before any source weight is used (P3 spec: MIN_POSITIVE 10)
+MIN_POSITIVE = MIN_HUMAN
 MIN_ACCEPTED = 15         # accepted sends in a group before it gets its own weight
 MAX_TILT = 0.12           # most a weight can move a found firm's check priority
 REFRESH_MIN = 60
@@ -55,7 +56,8 @@ def group_keys(source: str | None, keyword: str | None = None) -> list[str]:
 
 
 def _blank() -> dict:
-    return {k: 0 for k in ("found", "checked", "leads", "sent", "accepted", "acks", "human", "positive", "optout")}
+    return {k: 0 for k in ("found", "checked", "leads", "sent", "accepted", "acks", "human", "positive", "optout",
+                           "won")}
 
 
 _BOOKED = re.compile(r"(?i)\b(?:valuation|viewing|appointment|booking|meeting|visit|call ?back)\b.{0,40}?\b(?:booked|"
@@ -63,11 +65,8 @@ _BOOKED = re.compile(r"(?i)\b(?:valuation|viewing|appointment|booking|meeting|vi
                      r"ref|number)\b|\byour (?:valuation|viewing|appointment|booking) (?:is|has been|on)\b")
 
 
-_REPLY_PREFIX = re.compile(r"(?i)^\s*(?:re|aw|sv|antw|fw|fwd)\s*:")
 # A site's copy of the form we filled in (live 16 Dec 14:17: Yasmeen Residential's 'WPForms' notification and AJ
-# Estate Agent's 'The message was sent successfully.' were stored as 'stop'), not a reply typed by a person.
-_FORM_COPY = re.compile(r"(?i)\bwpforms\b|\b(?:message|enquiry|inquiry|form|submission|request)\s+(?:was|has been)\s+"
-                        r"(?:sent|submitted)\b|\bsent successfully\b|\bnew (?:form )?(?:entry|submission)\b")
+# Estate Agent's 'The message was sent successfully.' were stored as 'stop'): replies.form_copy, the one rule.
 
 
 def automated(r) -> bool:
@@ -83,7 +82,7 @@ def automated(r) -> bool:
         return True
     if R.approved_us(snip):                    # 'you have been added to our approved contractor list': a person's act
         return False
-    if not _REPLY_PREFIX.match(subj) and _FORM_COPY.search(f"{subj}\n{snip}"):
+    if R.form_copy(subj, snip):                 # the same rule replies.py uses on arrival
         return True
     return bool(R.ACK_SUBJ.search(subj) or R.AUTO_BODY.search(snip) or _BOOKED.search(f"{subj}\n{snip}"))
 
@@ -132,6 +131,23 @@ def funnel(ctx, days: int = 30) -> dict[str, dict]:
             else:
                 continue                       # bounce / out of office / newsletter: no reply at all
             flags.setdefault(r["firm_id"], set()).update(kinds)
+        # BLOCKB P3: the outcomes table (lead_outcomes: Ray's inbox answers, Fixflo jobs, the bot's replies) for the
+        # same firms - positive = job / approved / positive, 'won' = job / approved; stops count as opt-outs
+        try:
+            ids = list(firms)
+            for i in range(0, len(ids), 500):
+                part = ids[i:i + 500]
+                for o in db.all(f"SELECT f.id fid, o.kind FROM lead_outcomes o JOIN firms f ON f.domain=o.domain "
+                                f"WHERE f.id IN ({','.join('?' * len(part))})", part):
+                    k = flags.setdefault(o["fid"], set())
+                    if o["kind"] in ("job", "approved", "positive"):
+                        k |= {"human", "positive"} | ({"won"} if o["kind"] in ("job", "approved") else set())
+                    elif o["kind"] in ("stop", "complaint"):
+                        k |= {"human", "optout"}
+                    elif o["kind"] == "neutral":
+                        k.add("human")
+        except Exception:                      # noqa: BLE001 - no lead_outcomes table yet
+            pass
         for fid, kinds in flags.items():
             f = firms[fid]
             for field in kinds:

@@ -77,14 +77,18 @@ def test_grey_zone_form_cleared_is_sent_unconfirmed(live, site, browser):
     assert fid in [r["id"] for r in S.rotation_due(live, 10)]
 
 
-def test_nothing_happens_fails_then_retries_once_then_gives_up_clearly(live, site, browser):
+def test_nothing_happens_fails_then_retries_once_then_gives_up_clearly(live, site, browser, monkeypatch):
     fid = add_firm(live, site, "patterns.html?p=grey_nothing", key="grey2")
     assert _run(live, browser)["failed"] == 1
     assert "form is unchanged" in _msg(live, fid)["blocked_reason"]
     assert live.db.scalar("SELECT channel FROM firms WHERE id=?", (fid,)) == "form"
     assert _run(live, browser)["failed"] == 0                                           # not twice in one day
     live.now = lambda: TUESDAY_10AM + timedelta(days=1)
-    assert _run(live, browser)["failed"] == 1                                           # the one retry
+    # CONV1 retry gate: the same page with the same code does the same - no retry until a release fixes the class
+    assert _run(live, browser)["failed"] == 0
+    from leadbot.forms import retry_gate as RG
+    monkeypatch.setitem(RG.FIX_MARK, "send_did_nothing", "2026-12-17-fix")
+    assert _run(live, browser)["failed"] == 1                                           # the one retry (fixed code)
     f = live.db.one("SELECT channel FROM firms WHERE id=?", (fid,))
     assert f["channel"] == "none"
     why = json.loads(live.db.one("SELECT data FROM events WHERE type='form_given_up' AND firm_id=?", (fid,))["data"])

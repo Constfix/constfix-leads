@@ -233,6 +233,7 @@ MODULES: dict[str, dict] = {
     "checker.email_cleanup": {"pos": set(), "flags": {}},
     "supply": {"pos": set(), "flags": {"--report": None, "--loosened": None}},   # --loosened: read-only list
     "finder.source_score": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 120)}},  # IMP1 (read-only)
+    "finder.claude_sites": {"pos": set(), "flags": {"--measure": None, "--days": _int(1, 120)}},  # BLOCKB (read-only)
     "checker.segment_rescue": {"pos": set(), "flags": {"--limit": _int(1, 2000)}},   # IMP1: dry run only (no --apply)
     # read-only live parse of one directory config (no URL argument: the config's own start URLs; nothing stored)
     "tools.dircheck": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--pages": _int(1, 3),
@@ -284,6 +285,7 @@ MODULES: dict[str, dict] = {
     # to fix our-side failures from the real page, not a guessed one. READ-ONLY like formfind: loads the form page the
     # way the forms lane does (robots.txt, honest user agent), types / ticks / sends nothing, stores nothing.
     "forms.outline": {"pos": set(), "flags": {"--message": _int(1, 99_999_999)}},
+    "forms.retry_gate": {"pos": set(), "flags": {"--report": None}},    # CONV1: retries held back (read-only)
     # SUPPLY1 16 Dec: email-lane firms looked at again with today's form finder. --report reads counts only; --sample
     # loads up to 30 waiting firms' pages like the checker does (robots.txt, honest user agent), stores nothing.
     # (No --undo / --apply here.)
@@ -318,6 +320,10 @@ MODULES: dict[str, dict] = {
     "finder.charities": {"pos": set(), "flags": {"--report": None, "--measure": None}},
     # BLOCKB 16 Dec: Co-operatives UK housing co-ops - report, or the read-only measure (the CSV to a temp folder)
     "finder.coops": {"pos": set(), "flags": {"--report": None, "--measure": None}},
+    # BLOCKB 16 Dec: CQC care directory - report, or the read-only measure (the ODS to a temp folder, counts)
+    "finder.cqc": {"pos": set(), "flags": {"--report": None, "--measure": None}},
+    # BLOCKB P3 16 Dec: automatic outcomes (lead_outcomes) - read-only report
+    "lead_outcomes": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 365)}},
     # IMP6 16 Dec: SafeAgent - report, or the read-only probe (robots, the terms' lines on automated use, one search)
     "finder.safeagent": {"pos": set(), "flags": {"--report": None, "--probe": None}},
     # SOURCE1 16 Dec: member-search registers (Property Redress Scheme, client money protection schemes) - report, or
@@ -332,6 +338,13 @@ MODULES: dict[str, dict] = {
     # rows, company holders / managers (company names only); throw-away files, nothing stored
     "finder.licensing": {"pos": set(), "flags": {"--probe": None, "--report": None, "--files": _int(0, 12),
                                                  "--councils": None}},
+    # B4 16 Dec: council business-rates (NNDR) lists - read-only probe: catalogue searches + each London borough's own
+    # site (sitemaps -> business-rates data / FOI pages, their re-use / 'not for marketing' sentences, files linked),
+    # inside up to --files CSV / XLSX files: columns, company ratepayers only (counts, company names), nothing stored.
+    # --part 1..3 = a third of the boroughs per run (each under the 10-minute limit); --council = one borough.
+    # Barnet and Camden are never read. --report: what the (OFF) source loaded and why rows were left (read-only).
+    "finder.rates": {"pos": set(), "flags": {"--probe": None, "--report": None, "--files": _int(0, 12),
+                                             "--part": _int(1, 3), "--council": WORD}},
     # IMP6 16 Dec: would the society / regulator registration-number proof confirm the housing providers still 'not
     # confirmed corporate'? Crawl cache only, read-only Companies House look-ups (at most --ch-max)
     "checker.society": {"pos": set(), "flags": {"--housing": None, "--limit": _int(1, 200), "--ch-max": _int(0, 100)}},

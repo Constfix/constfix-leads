@@ -459,7 +459,7 @@ def test_yield_report_measures_the_source(ctx):
 
 
 # ---------------------------------------------------------------- once-over for providers rejected before B11
-def test_housing_providers_rejected_before_b11_are_checked_once_more(ctx, tmp_path):
+def test_housing_providers_rejected_before_b11_are_checked_once_more(ctx, tmp_path, monkeypatch):
     """Coordinator 16 Dec: housing associations / co-ops / almshouses rejected 'not confirmed corporate' before the
     B11 checker fix (live 06:13 UTC) go back to the checker once - same LOOSENED mechanism (best first, caps),
     logged with what they were, reversible for firms nobody has contacted since."""
@@ -467,6 +467,8 @@ def test_housing_providers_rejected_before_b11_are_checked_once_more(ctx, tmp_pa
     from leadbot import supply as S
     from leadbot.context import UK
     ctx.now = lambda: datetime(2026, 12, 16, 9, 0, tzinfo=UK)
+    # this entry's own scope; BLOCKB's 'pecr_all_16dec' (every PECR reject once) has its own tests
+    monkeypatch.setattr(S, "LOOSENED", tuple(x for x in S.LOOSENED if x["name"] != "pecr_all_16dec"))
 
     def put(name, reason="not confirmed corporate (PECR)", checked="2026-12-15 21:06:43", score=1.0, ftype=None,
             source="forms_used"):

@@ -2,6 +2,7 @@
 postcodes and the contact form. Uses ctx.fetcher (robots.txt, per-host delay, cache)."""
 from __future__ import annotations
 
+import html as _html
 import re
 from dataclasses import dataclass, field
 from urllib.parse import unquote, unquote_plus, urljoin, urlparse
@@ -43,7 +44,14 @@ BLOCK_TAGS = ["p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", 
               "dd", "dt", "figcaption", "form", "label", "option", "button"]
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 # plain-text addresses need a clean left edge (start, space or punctuation other than address characters)
-EMAIL_TEXT_RE = re.compile(r"(?<![A-Za-z0-9._%+-])([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})")
+# BLOCKB 16 Dec (R2 round 4: 'troudgreen@davidandrew.co.uk' stored for the Stroud Green branch): an address in page
+# text must start where a word starts - at the start, after a space or after punctuation that ends a word - never in
+# the middle of a word, after an HTML entity ('&#115;troudgreen@') or a backslash escape ('\nstroudgreen@'). Such a
+# match is dropped (text_emails), never cut down to the part that happened to look like an address.
+EMAIL_LEFT = "\\s\u200b\u200c\u200d\u2060\ufeff()\\[\\]{}<>\"'\u2018\u2019\u201c\u201d\u00ab\u00bb:,;|*\u2022\u00b7/\u2013\u2014"
+EMAIL_TEXT_RE = re.compile(r"(?<![^" + EMAIL_LEFT + r"])([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*"
+                           r"\.[A-Za-z]{2,})")
+_ENTITY_BEFORE = re.compile(r"&#?[0-9A-Za-z]{1,10};$")
 PHONE_RE = re.compile(r"(?:\+44\s?(?:\(0\)\s?)?|\b0)\d(?:[\s-]?\d){8,9}\b")
 POSTCODE_RE = re.compile(r"\b([A-Z]{1,2}\d[A-Z\d]?)\s?(\d[A-Z]{2})\b")
 CO_NO_RE = re.compile(
@@ -531,10 +539,11 @@ def _parse(site: Site, url: str, html: str, kind: str) -> SitePage:
     # enquiries@x.co.uk</span>' can't become '2300enquiries@x.co.uk' (bounces, 15 Dec), and 'No. 08123456</span>
     # <span>VAT' / 'SE1 7PB</span><span>Tel' still end on a word boundary (missed company numbers / postcodes)
     scan = " ".join(soup.get_text(" ").split())
-    deob = re.sub(r"\s*[\[(]\s*at\s*[\])]\s*", "@", scan, flags=re.I)
+    deob = re.sub(r"\s*[\[(]\s*at\s*[\])]\s*", "@", _unescape_text(scan), flags=re.I)
     deob = re.sub(r"\s*[\[(]\s*dot\s*[\])]\s*", ".", deob, flags=re.I)
     for e in text_emails(deob):
-        _add_email(site, e, url, "text")
+        if not split_word(html, e):           # '<span>S</span>troudgreen@': the rest of a word, not an address
+            _add_email(site, e, url, "text")
     hay = scan if fixflags.ON["sep_text"] else text
     for m in PHONE_RE.finditer(hay):
         p = norm_phone(m.group(0))
@@ -737,12 +746,65 @@ _GLUE_TAIL = re.compile(r"^(?P<keep>.*?\.(?:co\.uk|org\.uk|ltd\.uk|plc\.uk|me\.u
                         r"(?P<glue>[A-Z][A-Za-z]*|tel|t|phone|fax|mob|mobile|call|web|www|office|address)$")
 
 
+def _unescape_text(text: str) -> str:
+    """Entities left in page text after one HTML decoding ('&#115;troudgreen@': a page that escaped them twice) and
+    literal script escapes ('\\n', '\\/') - so an address reads whole, or not at all."""
+    t = _html.unescape(text or "") if "&" in (text or "") else (text or "")
+    return re.sub(r"\\[nrt]", " ", t.replace("\\/", "/")) if "\\" in t else t
+
+
+_INLINE = r"(?:span|b|strong|em|i|u|font|small|big|sup|sub|a|abbr|mark|s|strike|code|label|cite|q|tt|var|ins|del)"
+
+
+def split_word(raw_html: str | None, email: str) -> bool:
+    """The page text puts a space between elements, so a word whose first letter sits in its own inline element
+    ('<span class=dropcap>S</span>troudgreen@...') reads as 'S troudgreen@'. True when, in the page source, a letter
+    runs straight into the address's first part across inline tags only (no space): the address is not whole."""
+    local = (email or "").split("@")[0]
+    if not raw_html or not local:
+        return False
+    tags = rf"(?:</?{_INLINE}\b[^>]*>)"
+    return bool(re.search(rf"[A-Za-z]{tags}+{re.escape(local)}{tags}*@", raw_html, re.I))
+
+
+def page_emails(html_text: str) -> set[str]:
+    """Every address the crawl reads from one page (mailto / form mailto, Cloudflare, page text), lower case - the
+    same rules as the crawl, for re-checking a stored address against the cached page (checker.email_cleanup)."""
+    soup = BeautifulSoup(html_text or "", "lxml")
+    site = Site(domain="")
+    for f in soup.find_all("form", action=True):
+        act = (f.get("action") or "").strip()
+        if act.lower().startswith("mailto:"):
+            for addr in unquote(act[7:].split("?")[0]).split(","):
+                _add_email(site, addr, "", "mailto")
+    for a in soup.find_all("a", href=True):
+        href = a["href"].strip()
+        if href.lower().startswith("mailto:"):
+            for addr in unquote(href[7:].split("?")[0]).split(","):
+                _add_email(site, addr, "", "mailto")
+        elif "email-protection#" in href:
+            _add_email(site, cf_decode(href.split("#", 1)[1]), "", "cloudflare")
+    for el in soup.select("[data-cfemail]"):
+        dec = cf_decode(el["data-cfemail"])
+        el.replace_with(dec)
+        _add_email(site, dec, "", "cloudflare")
+    scan = " ".join(soup.get_text(" ").split())
+    deob = re.sub(r"\s*[\[(]\s*at\s*[\])]\s*", "@", _unescape_text(scan), flags=re.I)
+    deob = re.sub(r"\s*[\[(]\s*dot\s*[\])]\s*", ".", deob, flags=re.I)
+    for e in text_emails(deob):
+        if not split_word(html_text, e):
+            _add_email(site, e, "", "text")
+    return set(site.emails)
+
+
 def text_emails(text: str) -> list[str]:
     """Addresses written in page text. Repairs the two ways page text glues words onto an address:
     a phone number in front ('...2300enquiries@x.co.uk' -> 'enquiries@x.co.uk', only for common role addresses)
     and a label behind ('info@x.co.ukTel' -> 'info@x.co.uk'). Anything still odd is left to rules.email_problem."""
     out: list[str] = []
     for m in EMAIL_TEXT_RE.finditer(text):
+        if _ENTITY_BEFORE.search(text[max(0, m.start() - 12):m.start()]):
+            continue                          # '&#115;troudgreen@': the first letter is in the entity - not whole
         e = m.group(1).strip(".")
         local, _, dom = e.partition("@")
         g = _GLUE_TAIL.match(dom)
@@ -763,7 +825,7 @@ def text_emails(text: str) -> list[str]:
 
 
 def _add_email(site: Site, email: str, url: str, kind: str = "text") -> None:
-    e = email.strip().strip(".,;:!?()<>[]'\"").lower()
+    e = _html.unescape(email or "").strip().strip(".,;:!?()<>[]'\"").lower()   # 'mailto:&#115;troudgreen@' whole
     if not (EMAIL_RE.fullmatch(e) and not e.endswith(SKIP_EXT) and len(e) <= 80):
         return
     published = kind in ("mailto", "cloudflare")

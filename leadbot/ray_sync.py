@@ -335,8 +335,13 @@ def _inbox_message(ctx, raw: bytes, own: set[str], bot_ids: set[str], today: str
         # Its name, reply-to domain and portal are marked as an existing client (never cold-pitched).
         try:
             from .finder.portal_sources import mark_client_from_fixflo_email
-            mark_client_from_fixflo_email(db, msg, own)
+            marked = mark_client_from_fixflo_email(db, msg, own)
             out["fixflo_client"] = out.get("fixflo_client", 0) + 1
+            try:                                    # BLOCKB P3: a job from that agency (lead_outcomes)
+                from .lead_outcomes import from_fixflo
+                from_fixflo(db, msg, marked or {})
+            except Exception:                       # noqa: BLE001
+                pass
         except Exception as e:                      # a bad notice must never stop the sync
             import logging
             logging.getLogger("leadbot").warning("fixflo client mark failed: %s", type(e).__name__)
@@ -377,6 +382,12 @@ def _inbox_message(ctx, raw: bytes, own: set[str], bot_ids: set[str], today: str
         out["suppressed"].append(_stop(db, from_addr, dom, v))
     if dom in FREEMAIL:
         return                                       # no firm domain to record
+    try:                                             # BLOCKB P3: the answer as an outcome (keyword rules, no AI, never
+        from .lead_outcomes import from_inbox        # text; only from a domain we contacted first)
+        from_inbox(db, message_id=str(msg.get("Message-ID", "")), domain=dom, subject=subject, clean=clean,
+                   is_reply=is_reply, day=day or today)
+    except Exception:                                # noqa: BLE001 - never stops the sync
+        pass
     doms = {dom}
     reg = registrable(dom)
     if reg != dom and reg not in FREEMAIL and reg not in own:
@@ -436,6 +447,11 @@ def run_inbox(ctx, M=None, max_messages: int | None = None) -> dict:
             db.kv_set("ray_inbox:uidvalidity", validity)
         db.kv_set("ray_inbox:ok_at", datetime.now(timezone.utc).isoformat())
         out["last_uid"] = done_upto
+        try:                                           # BLOCKB P3: the one-off outcomes backfill, a step a run
+            from .lead_outcomes import backfill_inbox
+            out["outcomes_backfill"] = backfill_inbox(ctx, M)
+        except Exception as e:                         # noqa: BLE001 - never stops the sync
+            db.log_event("lead_outcomes_backfill_error", source="sales", data={"error": type(e).__name__})
         new = sorted(set(out["suppressed"]))
         out["suppressed"] = len(new)
         db.log_event("ray_inbox", source="sales", data={**out, "examples": new[:10]})

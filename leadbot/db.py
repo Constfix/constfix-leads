@@ -501,6 +501,10 @@ class DB:
         for col in ("name_key", "name_key2"):
             if col not in have:
                 self.execute(f"ALTER TABLE contact_history ADD COLUMN {col} TEXT")
+        # BLOCKB 16 Dec: suppression.cleared - a reversible mark (never a deletion) that a row was set by mistake (a
+        # site's copy of our own form read as 'stop'); NULL = in force. A later real suppression clears the mark again.
+        if "cleared" not in {r["name"] for r in self.all("PRAGMA table_info(suppression)")}:
+            self.execute("ALTER TABLE suppression ADD COLUMN cleared TEXT")
         # replies.from_domain: a generated column, so 'mail from @their-domain' is an index lookup, not LIKE '%@x'
         have = {r["name"] for r in self.all("PRAGMA table_xinfo(replies)")}
         if "from_domain" not in have:
@@ -697,8 +701,9 @@ class DB:
         value = value.strip().lower() if kind != "phone" else "".join(ch for ch in value if ch.isdigit())
         if kind == "domain":
             value = norm_domain(value) or value
-        self.execute(
-            "INSERT OR IGNORE INTO suppression(kind, value, reason, source) VALUES (?,?,?,?)",
+        self.execute(                      # a row cleared by mistake earlier is in force again (new reason / source)
+            "INSERT INTO suppression(kind, value, reason, source) VALUES (?,?,?,?) ON CONFLICT(kind, value) DO UPDATE "
+            "SET cleared=NULL, reason=excluded.reason, source=excluded.source WHERE suppression.cleared IS NOT NULL",
             (kind, value, reason, source),
         )
 
@@ -712,9 +717,10 @@ class DB:
             v = "".join(ch for ch in v if ch.isdigit())
             if v.startswith("0"):          # UK national -> international form as stored (44...)
                 alt = "44" + v[1:]
-                if self.one("SELECT 1 FROM suppression WHERE kind='phone' AND value IN (?,?)", (v, alt)):
+                if self.one("SELECT 1 FROM suppression WHERE kind='phone' AND value IN (?,?) AND cleared IS NULL",
+                            (v, alt)):
                     return True
-        return self.one("SELECT 1 FROM suppression WHERE kind=? AND value=?", (kind, v)) is not None
+        return self.one("SELECT 1 FROM suppression WHERE kind=? AND value=? AND cleared IS NULL", (kind, v)) is not None
 
     def queue_for_ray(self, kind: str, title: str, detail: str | None = None, url: str | None = None,
                       firm_id: int | None = None) -> int:

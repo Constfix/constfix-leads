@@ -112,7 +112,8 @@ UNTICKED_JS = r"""
     if (!c.getAttribute('data-lb')) c.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
   return Array.from(f.querySelectorAll('input[type=checkbox]')).filter(c => !c.checked && c.getAttribute('data-lb'))
     .map(c => ({i: c.getAttribute('data-lb'),
-                label: (txt(c.labels && c.labels[0]) || txt(c.closest('label')) || txt(c.parentElement) || c.name || '').slice(0, 200)}));
+                label: (txt(c.labels && c.labels[0]) || txt(c.closest('label')) || txt(c.closest('.wpcf7-list-item')) ||
+                        txt(c.parentElement) || c.name || '').slice(0, 200)}));
 }
 """
 
@@ -372,6 +373,88 @@ def tick_privacy(page, form: dict, st: dict) -> str | None:
             st.setdefault("auto", []).append({"label": b["label"][:60], "as": "ticked (required consent)"})
             return b["label"][:60]
     return None
+
+
+# CONV1 (R2 round 2, live #523 nriglobalservices, Contact Form 7): the consent box LOOKED ticked (a styled stand-in)
+# while the real required <input type=checkbox> stayed unticked - CF7 then said 'Please fill out this field.' under it
+# and its label (a sibling span, not a <label>) was never read, so no fix after the error either. Before Send: every
+# REAL required tick box still unticked - required / aria-required, a CF7 acceptance box, a CF7 required group with
+# nothing ticked - with the words a person reads next to it.
+REAL_REQUIRED_JS = r"""
+(formIndex) => {
+  const f = document.querySelector('[data-lbf="' + formIndex + '"]'); if (!f) return [];
+  const txt = el => ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim();
+  const labelOf = c => {
+    let t = txt(c.labels && c.labels[0]) || txt(c.closest('label'));
+    const li = c.closest('.wpcf7-list-item, .form-check, .checkbox, li');
+    if (!t && li) t = txt(li.querySelector('.wpcf7-list-item-label, .form-check-label, label')) || txt(li);
+    for (let a = c.parentElement, k = 0; !t && a && a !== f && k < 4; a = a.parentElement, k++)
+      if (a.querySelectorAll('input[type=checkbox]').length === 1) t = txt(a);
+    return (t || c.getAttribute('aria-label') || c.name || '').slice(0, 200);
+  };
+  const out = [];
+  for (const c of f.querySelectorAll('input[type=checkbox]')) {
+    if (c.checked || c.disabled) continue;
+    const wrap = c.closest('.wpcf7-acceptance:not(.optional), .wpcf7-validates-as-required');
+    if (wrap && Array.from(wrap.querySelectorAll('input[type=checkbox]')).some(x => x.checked)) continue;
+    const req = c.required || c.getAttribute('aria-required') === 'true' || !!wrap ||
+                !!(c.validity && c.validity.valueMissing);
+    if (!req) continue;
+    if (!c.getAttribute('data-lb')) c.setAttribute('data-lb', 'n' + (window.__lbNew = (window.__lbNew || 0) + 1));
+    out.push({i: c.getAttribute('data-lb'), label: labelOf(c), name: c.name || ''});
+  }
+  return out.slice(0, 8);
+}
+"""
+FORCE_TICK_JS = ("e => { if (!e.checked) { e.checked = true; for (const t of ['input', 'change'])"
+                 " e.dispatchEvent(new Event(t, {bubbles: true})); } return e.checked; }")
+
+
+def tick_real_required(page, form: dict, st: dict) -> list[str]:
+    """Right before Send (and after their error): a REAL required tick box still unticked is ticked when it is a
+    consent / privacy statement we may tick (Ray: required consent and privacy boxes are ticked; marketing only when
+    the form requires it - this box is required; never a legal declaration, never an 'I am a ...' box, never on a
+    sign-up / account / payment form). The box itself is clicked as a person would; when their styled stand-in keeps
+    the click from reaching it, it is set ticked directly. -> the labels ticked."""
+    if st.get("signup"):
+        return []
+    kinds = ({"privacy"} if st.get("allow_tick") is True else set()) | ({"consent"} if st.get("consents") else set())
+    if st.get("req_marketing"):
+        kinds |= {"marketing"}
+    if not kinds:
+        return []
+    from .inspect import tick_kind
+    try:
+        boxes = page.frames[form["frame"]].evaluate(REAL_REQUIRED_JS, form["index"]) or []
+    except Exception:
+        return []
+    out = []
+    for b in boxes:
+        kind = tick_kind(b["label"])
+        if kind not in kinds:
+            continue
+        loc = page.frames[form["frame"]].locator(f'[data-lb="{b["i"]}"]').first
+        ok = False
+        for how in ("check", "click", "set"):
+            try:
+                if how == "check":
+                    loc.check(timeout=2500)
+                elif how == "click":
+                    loc.evaluate("e => { if (!e.checked) { const l = (e.labels && e.labels[0]) || e.closest('label');"
+                                 " if (l) l.click(); if (!e.checked) e.click(); } }")
+                else:
+                    loc.evaluate(FORCE_TICK_JS)
+                ok = bool(loc.evaluate("e => e.checked"))
+            except Exception:
+                ok = False
+            if ok:
+                break
+        if not ok:
+            continue
+        out.append(b["label"][:60])
+        st.setdefault("auto", []).append({"label": b["label"][:60], "as": "ticked (required "
+                                          + ("marketing" if kind == "marketing" else "consent") + ")"})
+    return out
 
 
 # unticked boxes a person can see (the box or its label): a hidden box is never ticked for the marketing rule
@@ -899,6 +982,9 @@ def no_honest_ticks(bad: list[dict], st: dict) -> list[str]:
 def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
     """The site showed an error after the click (nothing accepted). One honest fix we can make, or None."""
     from . import fieldfmt as F
+    real = tick_real_required(page, form, st)  # CONV1: a real required consent box their stand-in left unticked
+    if real:
+        return "ticked " + ", ".join(f"'{x}'" for x in real[:2])
     errs = F.field_errors(page, form)          # INV1: the flagged box itself, in its next allowed format, first
     fx = F.refit(page, form, st, errs) if errs else []
     if fx:
@@ -925,6 +1011,11 @@ def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
     filled = fill_empty(page, form, st)       # e.g. 'All fields are required': answer the boxes we left empty
     filled += answer_groups(page, form, st, error_words, every=boxes_flagged)   # BUG2: a flagged tick-box question
     filled += answer_placeholders(page, form, st)
+    try:                                       # CONV1: a styled list still on its placeholder ('Please select an
+        from . import widgets as WG            # interest' after Send, live mu-property / khp.me)
+        filled += [a["label"] for a in WG.answer_custom(page, form, st)]
+    except Exception:
+        pass
     if filled:
         return "answered: " + ", ".join(filled[:4])
     return None

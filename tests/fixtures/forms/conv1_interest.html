@@ -1,0 +1,58 @@
+<!doctype html><html><head><title>Contact - estate agent</title>
+<style>
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+.pop { position: absolute; z-index: 10; background: #fff; border: 1px solid #ccc; }
+.pop button { display: block; width: 100%; text-align: left; }
+.wrap { position: relative; }
+</style></head><body>
+<!-- CONV1, live 16 Dec mu-property.com / khp.me 'Please select an interest' (read with forms.outline #808 / #812): the
+     'I'm interested in...' question is a plain <button aria-haspopup="listbox"> with no name; on click it draws its
+     options as plain <button>s in a <div> (no role, no 'option' / 'menu' class). A 1px native <select> with no name
+     beside it shows its first option ('Buying a property'), so no list looks unanswered. Their script refuses Send
+     with 'Please select an interest' until one is chosen in the drawn list. ?v=noelse: no 'Something else' option
+     (every option says we buy / sell / rent / let a property of our own: never answered). -->
+<h2>Get In Touch</h2>
+<form id="f">
+  <p><input name="fullName" placeholder="Full name"></p>
+  <p><input name="emailAddress" type="email" placeholder="Email address"></p>
+  <p><input name="telephone" placeholder="Telephone"></p>
+  <div class="wrap">
+    <button type="button" id="dd" aria-haspopup="listbox" aria-expanded="false">I'm interested in...</button>
+    <select class="sr" aria-hidden="true" tabindex="-1" id="native"></select>
+    <div class="pop" id="pop" style="display:none"></div>
+  </div>
+  <p class="err" id="err" style="display:none;color:red"></p>
+  <p><textarea name="message" placeholder="Message..."></textarea></p>
+  <button type="submit">Send Message</button>
+</form>
+<p id="ok" style="display:none">Thank you, we will be in touch.</p>
+<script>
+const v = new URLSearchParams(location.search).get('v') || 'else';
+const opts = ['Buying a property', 'Selling my property', 'Renting a property', 'Letting my property'];
+if (v !== 'noelse') opts.push('Something else');
+let interest = '';
+const dd = document.getElementById('dd'), pop = document.getElementById('pop'), nat = document.getElementById('native');
+for (const o of opts) {
+  const x = document.createElement('option'); x.textContent = o; nat.appendChild(x);
+}
+dd.addEventListener('click', () => {
+  pop.innerHTML = '';
+  for (const o of opts) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = o;
+    b.addEventListener('click', () => { interest = o; dd.textContent = o; pop.style.display = 'none'; nat.value = o; });
+    pop.appendChild(b);
+  }
+  pop.style.display = '';
+  dd.setAttribute('aria-expanded', 'true');
+});
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = document.getElementById('err');
+  if (!interest) { err.className = 'err error'; err.textContent = 'Please select an interest'; err.style.display = ''; return; }
+  const body = new URLSearchParams(new FormData(e.target)); body.set('interest', interest);
+  await fetch('/api/enquiry', {method: 'POST', body});
+  document.getElementById('f').style.display = 'none';
+  document.getElementById('ok').style.display = '';
+});
+</script>
+</body></html>

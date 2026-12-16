@@ -171,7 +171,7 @@ def _week(d: date, today: date) -> str:
 
 def waiting(ctx, today: date | None = None) -> list[str]:
     """Verified / contacted firms by what they wait on and when they can be contacted again (send-gate rules)."""
-    from .big_managers import lane
+    from .big_managers import email_gap_days, lane
     from .gate import RAY_CHANNEL, bot_touches, touches
     db = ctx.db
     today = today or ctx.now().date()
@@ -212,7 +212,7 @@ def waiting(ctx, today: date | None = None) -> list[str]:
             groups[f"email: Ray emailed them -> +{gap} days"].append(last[0] + timedelta(days=gap))
         elif not any(c == "email" for _, c in bot):        # forms only (the bot's or Ray's December forms)
             big = bool(lane(ctx, f))
-            wait = rot if big else gap
+            wait = email_gap_days(ctx) if big else gap
             label = "big manager / Fixflo-Dwellant user" if big else "ordinary firm"
             src = _source(db, f, last)
             groups[f"email ({label}): last touch {src} -> +{wait} days"].append(last[0] + timedelta(days=wait))

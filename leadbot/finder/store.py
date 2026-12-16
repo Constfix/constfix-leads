@@ -141,9 +141,11 @@ class Store:
     # Discovery runs every 30 minutes, so paid sources also have a daily cap that spreads the monthly free
     # allowance (Places 1,000, Brave ~1,000) over the month. Tunable: finder.<kind>_per_run / _per_day.
     # Companies House allows 600 requests / 5 minutes; Overpass asks for light, occasional use.
-    DEFAULT_CAPS = {"brave": 40, "places": 25, "ch_requests": 120, "directory_pages": 30, "osm_queries": 1}
+    DEFAULT_CAPS = {"brave": 40, "places": 25, "ch_requests": 120, "directory_pages": 30, "osm_queries": 1,
+                    "mojeek": 40}           # B4: Mojeek (OFF) has Brave's caps
     # directory_pages: 600/day (agent 6: TPO's second pass alone is ~5,500 profiles); per-host politeness unchanged.
-    DEFAULT_DAILY = {"brave": 60, "places": 40, "ch_requests": 2500, "directory_pages": 600, "osm_queries": 80}
+    DEFAULT_DAILY = {"brave": 60, "places": 40, "ch_requests": 2500, "directory_pages": 600, "osm_queries": 80,
+                     "mojeek": 60}
 
     def __init__(self, ctx):
         self.ctx, self.db = ctx, ctx.db
@@ -154,7 +156,7 @@ class Store:
         self.used = {k: 0 for k in self.caps}
         self.dead: set[str] = set()      # sources that failed/blocked/ran out this run
         self.bad_names: list[tuple] = []
-        for r in self.db.all("SELECT value FROM suppression WHERE kind='name'"):
+        for r in self.db.all("SELECT value FROM suppression WHERE kind='name' AND cleared IS NULL"):
             for part in re.split(r"[()/]", r["value"]):
                 toks = name_tokens(part)
                 if set(toks) - _GENERIC:

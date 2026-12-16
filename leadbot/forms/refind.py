@@ -22,6 +22,14 @@ How: inspect_form - the polite browser look the checker uses (robots.txt, honest
 one site at a time, its own watchdog); nothing is typed, ticked or pressed.
 Caps (config/limits.yaml forms.refind): enabled, per_day 40, per_run 8; job 'refind' every 30 minutes (check lane).
 
+BLOCKB task 12 (research R1 round 5, R1 / R2): the email lane holds 261 verified firms whose crawl found NO form URL
+at check time (form_notes empty) and 34 whose form page showed no usable form; the browser look found a usable form for
+8 of 36 'no form' firms (22%). Ray (15 Dec): 'form' whenever there is a usable form without a CAPTCHA. Each such
+firm (verified, never contacted, channel 'email') gets the same ONE look, at most email_per_day (80) a day,
+email_per_run (6) a run; a usable general enquiry form -> channel 'form' (event form_refound, from 'email'); anything
+else -> it stays on email. Never: big block managers / Fixflo / Dwellant users (Ray's email rule), a CAPTCHA or any
+other never-mark in its notes, a domain on the exclude lists.
+
 Read-only report (diagnostics allowlist):  python -m leadbot.forms.refind --report
 """
 from __future__ import annotations
@@ -53,6 +61,14 @@ LAST_SKIP = ("SELECT json_extract(e.data,'$.reason') FROM events e WHERE e.firm_
 CANDIDATES = (f"SELECT f.*, ({LAST_SKIP}) AS last_skip FROM firms f WHERE f.status='verified' AND f.channel='none' "
               "AND f.website IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id) ORDER BY f.score IS NULL, "
               "f.score DESC, f.id")
+# BLOCKB task 12: email-lane firms whose check found no form (no notes) or a form page with no usable form
+EMAIL_CANDIDATES = ("SELECT f.*, NULL AS last_skip FROM firms f WHERE f.status='verified' AND f.channel='email' "
+                    "AND f.website IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id) "
+                    "AND (f.form_notes IS NULL OR f.form_notes='' OR COALESCE(json_extract(f.form_notes, '$.has_form'), 0) "
+                    "IN (0, 'false')) ORDER BY f.score IS NULL, f.score DESC, f.id")
+EMAIL_PER_DAY = 80
+EMAIL_PER_RUN = 6
+EMAIL_DAY_KEY = "refind_email_day:"
 
 
 def _cfg(ctx) -> dict:
@@ -80,10 +96,26 @@ def _notes(row) -> dict:
         return {}
 
 
+# CONV1 (R1 round 5 R3): the ONLY CAPTCHA evidence was Google's reCAPTCHA script loaded on the page, used by no form
+# there ('page:reCAPTCHA script, no other form on the page uses it', '... loaded in the browser ...'). The browser
+# look now tells a script nothing uses (no reCAPTCHA client) from a CAPTCHA (forms/captcha.py), so these get the one
+# look too; a CAPTCHA in or bound to the form, a widget, a badge, a token, another vendor never does.
+SCRIPT_ONLY = re.compile(r"^page:reCAPTCHA (?:script|loaded in the browser)\b[^,]*(?:, no other form on the page uses it)?$")
+
+
+def captcha_script_only(notes: dict) -> bool:
+    sig = [str(x) for x in notes.get("captcha_signals") or []]
+    return bool(sig) and all(SCRIPT_ONLY.match(x) for x in sig) and not notes.get("human_check") and \
+        not notes.get("captcha_refused") and not any(notes.get(k) for k in NEVER_NOTES if k not in ("captcha",))
+
+
 def group(row) -> str:
-    """Why a channel-'none' firm is there, in the report's words: no_form | captcha | refused | broken | wrong_form |
-    mailto | other. Only 'no_form' is ever looked at again."""
+    """Why a channel-'none' firm is there, in the report's words: no_form | captcha_unused | captcha | refused | broken |
+    wrong_form | mailto | other. Only 'no_form' and 'captcha_unused' are ever looked at again."""
     notes, why = _notes(row), str(row["last_skip"] or "")
+    if notes.get("captcha") and captcha_script_only(notes) and (
+            not why.strip() or re.fullmatch(r"captcha form \(we only use forms without a CAPTCHA\)", why.strip(), re.I)):
+        return "captcha_unused"                  # skipped only for that script (never refused by their site)
     if notes.get("captcha") or re.search(r"captcha", why, re.I):
         return "captcha"
     if notes.get("browser_blocked") or notes.get("blocked") or NEVER_REASON.search(why):
@@ -111,10 +143,34 @@ def candidates(ctx, limit: int) -> list:
     for r in ctx.db.all(CANDIDATES, (KV,)):
         if len(out) >= limit:
             break
-        if group(r) != "no_form" or rules.suppressed_domain(ctx.db, r["domain"], r["website"]):
+        if group(r) not in ("no_form", "captcha_unused") or rules.suppressed_domain(ctx.db, r["domain"], r["website"]):
             continue
         out.append(r)
     return out
+
+
+def email_candidates(ctx, limit: int) -> list:
+    """Email-lane firms with no form found at check time - never Ray's big managers / portal users, never a firm
+    whose notes carry a CAPTCHA, a refusal, a broken / wrong-purpose / email-program form or 'no sales approaches'."""
+    from leadbot.checker import big_managers, rules
+    out = []
+    for r in ctx.db.all(EMAIL_CANDIDATES, (KV,)):
+        if len(out) >= limit:
+            break
+        notes = _notes(r)
+        if any(notes.get(k) for k in NEVER_NOTES) or rules.suppressed_domain(ctx.db, r["domain"], r["website"]):
+            continue
+        try:
+            if big_managers.lane(ctx, r):
+                continue                                         # Ray: such leads get emails
+        except Exception:                                        # noqa: BLE001
+            pass
+        out.append(r)
+    return out
+
+
+def email_done_today(ctx) -> int:
+    return int(ctx.db.kv_get(EMAIL_DAY_KEY + ctx.now().date().isoformat(), "0") or 0)
 
 
 def usable(notes: dict) -> bool:
@@ -128,11 +184,11 @@ def usable(notes: dict) -> bool:
     return usable_form({**notes, "inspected": True}) and notes.get("form_kind", "general") in ("general", None)
 
 
-def look(ctx, row, inspect=None) -> dict:
+def look(ctx, row, inspect=None, from_channel: str = "none") -> dict:
     """One firm: the improved finder's look, and the firm back on the form route if it now shows a usable form."""
     fid = row["id"]
     ctx.db.kv_set(KV + str(fid), ctx.now().date().isoformat())          # once per firm, even if this look fails
-    key = DAY_KEY + ctx.now().date().isoformat()
+    key = (EMAIL_DAY_KEY if from_channel == "email" else DAY_KEY) + ctx.now().date().isoformat()
     ctx.db.kv_set(key, str(int(ctx.db.kv_get(key, "0") or 0) + 1))
     if inspect is None:
         from .inspect import inspect_form as inspect
@@ -143,10 +199,11 @@ def look(ctx, row, inspect=None) -> dict:
     notes = notes if isinstance(notes, dict) else {}
     if usable(notes):
         cur = ctx.db.execute("UPDATE firms SET channel='form', form_url=?, updated_at=datetime('now') WHERE id=? "
-                             "AND status='verified' AND channel='none'", (notes["form_url"], fid))
+                             "AND status='verified' AND channel=?", (notes["form_url"], fid, from_channel))
         if cur.rowcount:
             ctx.db.log_event(EVENT_FOUND, fid, "forms", {"form_url": notes["form_url"][:200], "was": row["last_skip"],
-                                                         "via_hint": bool(notes.get("via_hint"))})
+                                                         "via_hint": bool(notes.get("via_hint")),
+                                                         "from": from_channel})
             try:                                                 # agent 10's check-time filter, as the checker does
                 from . import prefilter
                 prefilter.after_verify(ctx, fid)
@@ -156,8 +213,8 @@ def look(ctx, row, inspect=None) -> dict:
         return {"outcome": "moved"}                              # changed while we looked: theirs wins
     outcome = "down" if notes.get("transient") or notes.get("blocked") else \
         "unusable" if notes.get("has_form") else "none"
-    ctx.db.log_event(EVENT_LOOK, fid, "forms", {"outcome": outcome, "reason": str(notes.get("reason") or
-                                                                                   notes.get("wrong_form") or "")[:90],
+    ctx.db.log_event(EVENT_LOOK, fid, "forms", {"outcome": outcome, "from": from_channel,
+                                                "reason": str(notes.get("reason") or notes.get("wrong_form") or "")[:90],
                                                 "pages": list(notes.get("pages") or [])[:4],
                                                 "seen": list(notes.get("seen") or [])[:4]})
     return {"outcome": outcome}
@@ -169,17 +226,24 @@ def run(ctx, limit: int | None = None, budget_s: float = BUDGET_S, inspect=None)
         return out
     room = min(_int(ctx, "per_run", PER_RUN) if limit is None else int(limit),
                _int(ctx, "per_day", PER_DAY) - done_today(ctx))
-    if room <= 0:
-        return out
     t0 = time.monotonic()
-    for row in candidates(ctx, room):
+    for row in (candidates(ctx, room) if room > 0 else []):
         if getattr(ctx, "paused", False) or time.monotonic() - t0 > budget_s:
             break
         res = look(ctx, row, inspect)
         out["looked"] += 1
         out[res["outcome"]] = out.get(res["outcome"], 0) + 1
+    # BLOCKB task 12: then the email-lane firms with no form found at check time, on their own polite cap
+    room_e = min(_int(ctx, "email_per_run", EMAIL_PER_RUN) if limit is None else int(limit),
+                 _int(ctx, "email_per_day", EMAIL_PER_DAY) - email_done_today(ctx))
+    for row in (email_candidates(ctx, room_e) if room_e > 0 else []):
+        if getattr(ctx, "paused", False) or time.monotonic() - t0 > budget_s:
+            break
+        res = look(ctx, row, inspect, from_channel="email")
+        out["email_looked"] = out.get("email_looked", 0) + 1
+        out[f"email_{res['outcome']}"] = out.get(f"email_{res['outcome']}", 0) + 1
     out["seconds"] = round(time.monotonic() - t0, 1)
-    if out["looked"]:
+    if out["looked"] or out.get("email_looked"):
         ctx.db.log_event("refind_run", source="forms", data=out)
     return out
 
@@ -194,7 +258,7 @@ def report(db, per_day: int = PER_DAY) -> str:
         for r in rows:
             g = group(r)
             by[g] = by.get(g, 0) + 1
-        order = ("no_form", "captcha", "refused", "broken", "wrong_form", "mailto", "other")
+        order = ("no_form", "captcha_unused", "captcha", "refused", "broken", "wrong_form", "mailto", "other")
         lines.append(f"Verified on 'none' now: {len(rows)} - " + " · ".join(f"{g} {by[g]}" for g in order if by.get(g)))
         lines.append("Only 'no_form' (no form seen / site too slow) is looked at again; CAPTCHA, refused (firewall / "
                      "bot check), broken, wrong-purpose and email-program forms stay skipped.")
@@ -211,6 +275,15 @@ def report(db, per_day: int = PER_DAY) -> str:
                      f"e.type='{EVENT_FOUND}' GROUP BY f.status, f.channel ORDER BY n DESC")
         if now:
             lines.append("Found ones now: " + " · ".join(f"{r['status']}/{r['channel']} {r['n']}" for r in now))
+        em = db.all(EMAIL_CANDIDATES.replace("SELECT f.*, NULL AS last_skip", "SELECT f.id, f.form_notes"),
+                    (KV,))
+        e_found = db.scalar(f"SELECT COUNT(DISTINCT firm_id) FROM events WHERE type='{EVENT_FOUND}' AND "
+                            "json_extract(data,'$.from')='email'", default=0) or 0
+        e_looked = db.scalar(f"SELECT COUNT(DISTINCT firm_id) FROM events WHERE type IN ('{EVENT_FOUND}','{EVENT_LOOK}') "
+                             "AND json_extract(data,'$.from')='email'", default=0) or 0
+        lines.append(f"Email lane, no form found at check time (BLOCKB): still to look at {len(em)} (before the big-"
+                     f"manager / Fixflo filter) · looked at {e_looked} · usable form found {e_found} "
+                     f"(at most {EMAIL_PER_DAY} a day)")
     except Exception as e:                                       # noqa: BLE001 - read-only: never fails
         lines.append(f"(report unavailable: {type(e).__name__})")
     return "\n".join(lines)

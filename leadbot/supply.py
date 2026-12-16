@@ -89,14 +89,24 @@ LOOSENED = (
      "since": "2026-12-16 02:55:00",          # 'Let's connect' links, home page after a dead contact page, Google /
      "reasons": ("no usable form without CAPTCHA, no email",),   # Microsoft / Pipedrive embeds, one-line message
      "where": "NO_FORM_FOUND"},               # boxes, contact boxes without a <form>). Live 16 Dec: 74 firms with
-)                                             # no form found (or only a wrong-purpose one) before them.
+                                              # no form found (or only a wrong-purpose one) before them.
+    {"name": "pecr_all_16dec",                # BLOCKB F2 (research R1 round 3): 68 of the last 400 PECR rejects pass
+     "since": None,                           # the corporate check now (CH 14/94, bulk 23/82, Brave 12/60 ...; 16 Dec
+     "reasons": ("not confirmed corporate (PECR)",),   # proofs since: society numbers, legal pages, name+postcode),
+     "where": "PECR_ALL"},                    # but 'false_rejects_15dec' covers only rejects before 15 Dec 18:44 and
+)                                             # the 740 live ones are all later. Every one before this release, once.
 # Extra SQL an entry can name ('where') and a Python test ('match'): which firms of those reasons the loosened
 # rule is about. HOUSING: not the Companies House register firms ('X Housing Ltd' companies: their proof is the
 # register, which the B11 fix doesn't touch). NO_FORM_FOUND: not the CAPTCHA forms (Ray: never) nor the sites that
 # say 'no sales approaches' - the finder fixes don't change those.
 WHERE = {"HOUSING": "COALESCE(f.source,'') NOT IN ('ch_bulk','companies_house')",
          "NO_FORM_FOUND": "f.reject_reason NOT LIKE '%form has a CAPTCHA%' AND f.reject_reason NOT LIKE '%no sales "
-                          "approaches%'"}
+                          "approaches%'",
+         # F2: not the two sources that had 0 of 90 pass (Ray's past form firms, SafeAgent), not the 'retry later' /
+         # no-key ones (requeue_retryable has those), and once per firm whatever entry re-checked it before
+         "PECR_ALL": "COALESCE(f.source,'') NOT IN ('forms_used','directory:safeagent') AND f.reject_reason NOT LIKE "
+                     "'%retry later' AND f.reject_reason NOT LIKE '%no Companies House key%' AND NOT EXISTS (SELECT 1 "
+                     "FROM kv k2 WHERE k2.key='supply_recheck:'||f.id)"}
 HOUSING_NAME = re.compile(r"(?i)housing|alms-?houses?|\bco-?op(?:erative)?s?\b|cooperative|charit|"
                           r"\bhomes? trust\b|registered provider|social housing")
 

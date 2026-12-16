@@ -212,6 +212,11 @@ def job_bulk_load(ctx):
 def job_recheck(ctx):
     from .checker.check import requeue_retryable
     requeue_retryable(ctx)
+    try:                                    # BLOCKB R8: firms verified on the SIC code alone, checked once more
+        from .checker.records import requeue_sic_only
+        requeue_sic_only(ctx)
+    except Exception as e:                  # noqa: BLE001 - never stops the other re-checks
+        log.warning("sic-only re-check: %s", e)
     from .finder.second_chance import second_chance
     second_chance(ctx)
     from .checker.recheck import hourly     # CAPTCHA form leads off the form queue; bad facts re-picked
@@ -646,6 +651,19 @@ def _licensing_urgent(ctx) -> bool:
     return pending(ctx)
 
 
+def job_rates(ctx):
+    """B4 (16 Dec): council business-rates lists -> company ratepayers with property names, rated in our area ->
+    Companies House (active corporate) -> finder with the rated office postcode as proof -> checker. OFF until a person
+    lists a council's file after reading its terms: limits finder.rates.files."""
+    from .finder.rates import run
+    run(ctx)
+
+
+def _rates_urgent(ctx) -> bool:
+    from .finder.rates import pending
+    return pending(ctx)
+
+
 def job_charities(ctx):
     """BLOCKB (16 Dec): Charity Commission register extract -> housing charities that are bodies corporate (CIOs,
     charitable companies) in our area with a website -> the checker. OFF until the lead has read the read-only
@@ -669,6 +687,34 @@ def job_coops(ctx):
 
 def _coops_urgent(ctx) -> bool:
     from .finder.coops import pending
+    return pending(ctx)
+
+
+def job_cqc(ctx):
+    """BLOCKB task 14: CQC care directory (OGL, 'uses CQC information') -> independent care-home operators (companies,
+    1-9 homes, our area, own website) -> the checker. OFF until the lead has read the read-only measure and Ray has
+    decided: tunables finder.cqc.enabled."""
+    from .finder.cqc import run
+    run(ctx)
+
+
+def job_claude_sites(ctx):
+    """BLOCKB (lead 16 Dec): Claude web-search website finder for register rows with no site. OFF until Ray's cap
+    (limits finder.claude_sites.monthly_cap_usd, 0 = off) is set; paced per hour; its own spend line."""
+    from .finder.claude_sites import run
+    run(ctx)
+
+
+def _claude_sites_on(ctx) -> bool:
+    try:
+        from .finder.claude_sites import enabled
+        return enabled(ctx)
+    except Exception:          # noqa: BLE001
+        return False
+
+
+def _cqc_urgent(ctx) -> bool:
+    from .finder.cqc import pending
     return pending(ctx)
 
 
@@ -761,6 +807,11 @@ def job_hygiene(ctx):
         quarantine_glued(ctx)
     except Exception as e:
         log.warning("quarantine_glued failed: %s", type(e).__name__)
+    try:            # BLOCKB 16 Dec: addresses read from a page without their first letter ('troudgreen@')
+        from .checker.email_cleanup import recheck_cut
+        recheck_cut(ctx)
+    except Exception as e:
+        log.warning("recheck_cut failed: %s", type(e).__name__)
     try:
         from .checker.rescue import startup as rescue_daily      # agent 13 re-run: next daily batch, if any left
         rescue_daily(ctx)
@@ -865,12 +916,18 @@ def jobs(ctx=None) -> list[Job]:
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: off until switched on
         Job("licensing", job_licensing, every=timedelta(hours=12), lane="find", urgent=_licensing_urgent,
             urgent_every=timedelta(hours=2)),                                    # SOURCE1: off until switched on
+        Job("rates", job_rates, every=timedelta(hours=12), lane="find", urgent=_rates_urgent,
+            urgent_every=timedelta(hours=2)),                                    # B4: off until a file is listed
         Job("rsh", job_rsh, every=timedelta(hours=12), lane="find", urgent=_rsh_urgent,
             urgent_every=timedelta(hours=2)),
         Job("charities", job_charities, every=timedelta(hours=12), lane="find", urgent=_charities_urgent,
             urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
         Job("coops", job_coops, every=timedelta(hours=12), lane="find", urgent=_coops_urgent,
             urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
+        Job("cqc", job_cqc, every=timedelta(hours=12), lane="find", urgent=_cqc_urgent,
+            urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
+        Job("claude_sites", job_claude_sites, every=timedelta(minutes=10), lane="find",
+            when=_claude_sites_on),                                              # BLOCKB: off (cap 0) until Ray's budget
         Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find", urgent=_safeagent_urgent,
             urgent_every=timedelta(minutes=30)),                                 # SOURCE1: while work is left
         Job("rmc_self", job_rmc_self, every=timedelta(hours=1), lane="find"),     # BLOCK1: switch + daily cap

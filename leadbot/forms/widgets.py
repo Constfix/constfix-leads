@@ -101,6 +101,38 @@ OPTIONS_JS = r"""
 }
 """
 
+# CONV1 (live 16 Dec mu-property / khp.me 'Please select an interest', read with forms.outline): the 'I'm interested
+# in...' list is a plain <button> that draws its options as plain buttons / divs (no role, no 'option' / 'menu' class),
+# so no list was found and the question stayed unanswered. Before the click every element showing is marked; after it,
+# the elements that appeared - the biggest group of short texts side by side - are its options.
+PRE_JS = r"""() => { let n = 0;
+  for (const e of document.querySelectorAll('li, [role=option], button, a, div, span, label, p')) {
+    if (e.getClientRects().length) { e.setAttribute('data-lbpre', '1'); n++; } if (n > 8000) break; }
+  return n; }"""
+NEW_ITEMS_JS = r"""
+(k) => {
+  const el = document.querySelector('[data-lbdd="' + k + '"]'); if (!el) return [];
+  const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+  const vis = e => { if (!e || !e.isConnected || !e.getClientRects().length) return false; const s = getComputedStyle(e);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  const cands = Array.from(document.querySelectorAll('li, [role=option], button, a, div, span, label, p'))
+    .filter(e => !e.hasAttribute('data-lbpre') && !el.contains(e) && !e.contains(el) && vis(e));
+  const set = new Set(cands);
+  const leaf = cands.filter(e => !Array.from(e.querySelectorAll('*')).some(c => set.has(c) && clean(c.innerText)));
+  const groups = new Map();
+  for (const e of leaf) {
+    const t = clean(e.innerText || e.textContent); if (!t || t.length > 80) continue;
+    let p = e.parentElement;
+    for (let u = 0; u < 2 && p && p.children.length === 1; u++) p = p.parentElement;
+    if (!groups.has(p)) groups.set(p, []); groups.get(p).push(e);
+  }
+  let best = []; for (const g of groups.values()) if (g.length > best.length) best = g;
+  if (best.length < 2) return [];
+  return best.slice(0, 80).map((o, j) => { o.setAttribute('data-lbo', 'x' + j);
+    return {v: 'x' + j, t: clean(o.innerText || o.textContent)}; });
+}
+"""
+
 STATE_JS = r"""
 ([k, backing]) => {
   const el = document.querySelector('[data-lbdd="' + k + '"]');
@@ -146,6 +178,10 @@ def options(page, form: dict, k: int) -> list[dict]:
     except Exception:
         pass
     try:
+        fr.evaluate(PRE_JS)                    # what shows before the click (CONV1: lists drawn as plain buttons)
+    except Exception:
+        pass
+    try:
         loc.click(timeout=3000)
     except Exception:
         try:
@@ -154,7 +190,7 @@ def options(page, form: dict, k: int) -> list[dict]:
             return []
     page.wait_for_timeout(400)
     try:
-        return fr.evaluate(OPTIONS_JS, k) or []
+        return fr.evaluate(OPTIONS_JS, k) or fr.evaluate(NEW_ITEMS_JS, k) or []
     except Exception:
         return []
 
@@ -188,7 +224,9 @@ def answer_custom(page, form: dict, st: dict, plan: list[dict] | None = None) ->
     answered_backing: set[str] = set()
     for d in find(page, form):
         back = str(d.get("backing") or "")
-        if d.get("skip") or (d.get("back_value") and d.get("back_tag") == "select") or not _is_placeholder(d):
+        # CONV1 (live mu-property / khp.me): a 1px native <select> beside the list shows its FIRST option by default, so
+        # 'the box behind it has a value' is no answer while the list itself still shows its placeholder
+        if d.get("skip") or not _is_placeholder(d):
             if back and d.get("back_value"):
                 answered_backing.add(back)
             continue

@@ -1,0 +1,2 @@
+sql: SELECT f.id, f.name, f.status, f.channel, f.postcode, COUNT(*) AS blocks_here FROM firms f JOIN ch_bulk b ON b.sic = '98000' AND b.postcode = f.postcode AND b.care_of LIKE f.name || '%' WHERE f.status IN ('verified', 'contacted') AND f.postcode IS NOT NULL AND f.postcode != '' AND NOT EXISTS (SELECT 1 FROM ch_agents a WHERE a.firm_id = f.id) GROUP BY f.id HAVING COUNT(*) >= 3 ORDER BY blocks_here DESC LIMIT 25
+sql: SELECT key, label, blocks, state, firm_id FROM ch_agents WHERE key LIKE 'fowler%'

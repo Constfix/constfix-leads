@@ -138,6 +138,7 @@ class PageCaptcha:
     invisible_mode: bool = False
     cf7_v3: bool = False
     gf_v3: bool = False
+    live_rc_clients: int | None = None    # live DOM only: reCAPTCHA clients the page has made (widgets / v3 badge)
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -402,7 +403,7 @@ def analyse_page(html_or_soup, own_domains=None, page_url: str = "", live_global
         f = _form_of(el)
         if f is not None and id(f) in pa.in_form:
             pa.in_form[id(f)].append(ev)
-        elif ev.hint in ("script", "call", "global", "badge", "token"):
+        elif ev.hint in ("script", "script_explicit", "call", "global", "badge", "token"):
             pa.loose.append(ev)
         elif el is not None and _in_consent(el):
             pa.consent.add(ev.family)
@@ -424,7 +425,10 @@ def analyse_page(html_or_soup, own_domains=None, page_url: str = "", live_global
                     if "gravityformsrecaptcha" in low:
                         pa.gf_v3 = True
                 held = " (waits for cookie consent)" if (s.get("type") or "").lower() == "text/plain" else ""
-                add(Ev(fam, "script", f"{FAMILY_LABEL[fam]} script{held}"), s)
+                # CONV1: 'render=explicit' / an onload callback = the site draws it itself, maybe only later (on
+                # focus, on Send): never taken for 'nothing uses it' (decide)
+                explicit = fam == "recaptcha" and bool(re.search(r"[?&](?:render=explicit|onload=)", src, re.I))
+                add(Ev(fam, "script_explicit" if explicit else "script", f"{FAMILY_LABEL[fam]} script{held}"), s)
             continue
         body = s.string or s.get_text() or ""
         if not body or (s.get("type") or "").lower() in ("application/ld+json",):
@@ -590,6 +594,15 @@ def decide(pa: PageCaptcha, form: Tag | None) -> dict:
             continue                          # explained: it belongs to another form
         amb.append(Ev(e.family, e.hint, f"{e.desc}, no other form on the page uses it"))
         have.add(e.family)
+    if amb and not ours and pa.live_rc_clients == 0 and \
+            all(e.family == "recaptcha" and e.hint in ("script", "global") for e in amb):
+        # CONV1 (R1 round 5 R3, ~68 firms parked as 'reCAPTCHA script, no other form on the page uses it'): in the
+        # LIVE page the script is only loaded - nothing calls it, draws it, adds its token field or badge, and Google's
+        # own registry holds no reCAPTCHA client: it protects nothing on this page, so it isn't our form's CAPTCHA.
+        # Anything more (a call, a widget, a badge, a token, an explicit / onload render the site may do later,
+        # another vendor) stays a CAPTCHA, as before.
+        elsewhere.append("reCAPTCHA script loaded, but nothing on this page uses it (no reCAPTCHA client)")
+        amb = []
     for fam, labs in sorted(others.items()):
         if fam not in {e.family for e in ours + amb}:
             elsewhere.append(f"{FAMILY_LABEL.get(fam, fam)} belongs to {', '.join(labs[:2])}")
@@ -663,7 +676,12 @@ SERIALIZE_JS = r"""
   for (const k of ['grecaptcha', '___grecaptcha_cfg', 'hcaptcha', 'turnstile', 'friendlyChallenge', 'mtcaptcha',
                    'mtcaptchaConfig', 'ArkoseEnforcement', 'arkoseLabsClientApi', 'initGeetest'])
     try { if (w[k]) globals.push(k); } catch (e) {}
-  return { html, url: location.href, globals };
+  let rc = null;                         // CONV1: reCAPTCHA clients Google's script has made on this page
+  // only once Google's script has really run (a script held back or not loaded yet tells us nothing: stays a CAPTCHA)
+  try { const cfg = w.___grecaptcha_cfg; rc = (cfg && w.grecaptcha) ? Object.keys(cfg.clients || {}).length : null; } catch (e) {}
+  if (rc !== null && document.querySelector('.grecaptcha-badge, textarea[name="g-recaptcha-response"], iframe[src*="recaptcha"]'))
+    rc = Math.max(rc, 1);
+  return { html, url: location.href, globals, rc };
 }
 """
 
@@ -677,6 +695,8 @@ def classify_live(page, form: dict) -> dict:
     soup = BeautifulSoup(r.get("html") or "", "lxml")
     f = soup.find(attrs={"data-lbcap": "1"})        # a <form>, or a contact widget's container (IMP6)
     pa = analyse_page(soup, {_host(r.get("url") or "")}, r.get("url") or "", r.get("globals") or [])
+    rc = r.get("rc")
+    pa.live_rc_clients = int(rc) if isinstance(rc, (int, float)) else None
     return decide(pa, f)
 
 

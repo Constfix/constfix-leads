@@ -1,0 +1,17 @@
+<!doctype html><html><head><title>Contact</title></head><body><h2>Contact us</h2>
+<!-- CONV1 (R1 round 5 R11, live 15 Dec winnserve, asareestates, sagesafetyservices ... x10): a required data-processing
+     consent whose label carries a stray token: 'I hereby agree <app-password?> be stored and processed for the purpose
+     of establishing contact. I am aware that I can revoke my consent at any time.*' - skipped then as 'required fields
+     we can't fill honestly'. ?v=okay: 'YES, I AM OKAY WITH THIS' (kingshillmanagement). -->
+<form id="f" action="/api/enquiry" method="post">
+  <p><label for="n">Name *</label><input id="n" name="name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <p><input type="checkbox" id="c" name="consent" value="1" required>
+     <label for="c" id="cl">I hereby agree &lt;app-password?&gt; be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*</label></p>
+  <button type="submit">Send</button>
+</form>
+<script>
+if (new URLSearchParams(location.search).get('v') === 'okay') document.getElementById('cl').textContent = 'YES, I AM OKAY WITH THIS';
+</script>
+</body></html>
