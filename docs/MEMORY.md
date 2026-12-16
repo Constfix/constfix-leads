@@ -226,7 +226,10 @@ Lead decisions:
   ('Hello, this is Maria from ConstFix, calling for ...'); every other firm hears 'ConstFix's virtual assistant' once
   in the opening. An answerer who plainly doesn't know ConstFix/Maria is told she is ConstFix's virtual assistant.
   Ray asked for no disclosure at all (22:20-22:41) and the lead declined: owner consent alone doesn't cover the
-  receptionist who answers. TPO and RICS directories OFF for good (their terms), 16 Dec, R1 round 13.
+  receptionist who answers. Then (23:12-23:14) Ray sent the 159-firm list with 'Agreed internally: do not mention AI
+  during calls' and confirmed the firms agreed by a group poll: those firms are team-briefed (source 'group poll,
+  confirmed by Ray', 16 Dec 2026). The always-rules above still apply on every call.
+  TPO and RICS directories OFF for good (their terms), 16 Dec, R1 round 13.
 - **OpenStreetMap source OFF:** overpass-api.de robots.txt disallows the API path (release 2035).
 - **Tribunal decisions** (First-tier Tribunal, Property Chamber) are not used as a source: reputational.
 - **Supply-chain / subcontractor application forms** are not filled by the bot (section 4: ask Ray first).
