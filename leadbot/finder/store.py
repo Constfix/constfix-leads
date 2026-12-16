@@ -93,8 +93,21 @@ def staging_host(domain: str | None) -> bool:
     return bool(STAGING_LABEL.search(d.split(".")[0]))
 
 
+# REVIEW1 N8 (16 Dec): the sites of the directories whose terms forbid reading them (directories.TERMS_OFF: TPO,
+# RICS) are never a firm's website and are never fetched - live #3404 'RICS Find a Surveyor' had ricsfirms.com
+TERMS_OFF_HOSTS = ("tpos.co.uk", "ricsfirms.com", "rics.org")
+
+
+def terms_off_host(domain: str | None) -> bool:
+    d = (domain or "").lower().strip(".")
+    d = d[4:] if d.startswith("www.") else d
+    return any(d == h or d.endswith("." + h) for h in TERMS_OFF_HOSTS)
+
+
 def site_blocked(domain: str | None) -> bool:
     if not domain or "." not in domain:
+        return True
+    if terms_off_host(domain):
         return True
     if domain.endswith(BLOCKED_SUFFIXES) or staging_host(domain):
         return True

@@ -141,6 +141,9 @@ def _check(ctx, firm, ev: dict) -> dict:
     domain = firm["domain"] or norm_domain(firm["website"])
     if not domain:
         raise Reject("no website")
+    from ..finder.store import terms_off_host
+    if terms_off_host(domain) or terms_off_host(norm_domain(firm["website"] or "")):
+        raise Reject("its website is a directory whose terms forbid reading it (TPO / RICS) - not fetched")
     hit = rules.suppressed_domain(db, domain, firm["website"])
     if hit:
         raise Reject(f"suppressed domain {hit} (exclude/DNC list)")

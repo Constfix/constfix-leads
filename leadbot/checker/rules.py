@@ -1151,6 +1151,32 @@ tyler valerie vanessa victoria vincent violet wayne wendy wesley william winston
 brent angel kenton langley harlow leyton richmond
 """.split())                 # REVIEW1 S2: brent / angel / kenton / langley / harlow / leyton / richmond are first names too
 
+# REVIEW1 N5: common UK surnames - a one-word mailbox that is one of them (hayes@, walton@, sutton@) may be a
+# director's surname, so the director rule checks it like a name whatever the place lists say (first names and
+# surnames win over places).
+SURNAMES = frozenset("""
+smith jones williams taylor brown davies evans wilson thomas johnson roberts robinson thompson wright walker white
+edwards hughes green hall lewis harris clarke patel jackson wood turner martin cooper hill ward morris moore clark
+lee king baker harrison morgan allen james scott phillips watson davis parker price bennett young griffiths mitchell
+kelly cook carter richardson bailey collins bell shaw murphy miller cox richards khan marshall anderson simpson ellis
+adams singh begum wilkinson foster chapman powell webb rogers gray mason ali hunt hussain campbell matthews owen
+palmer holmes mills barnes knight lloyd butler russell barker fisher stevens jenkins murray dixon harvey graham
+pearson ahmed fletcher walsh kaur gibson howard andrews stewart elliott reynolds saunders payne fox ford pearce day
+brooks west lawrence cole atkinson bradley spencer gill dawson ball burton o'brien watts rose booth perry ryan grant
+wells armstrong francis rees hayes hart hudson newman barrett webster hunter gregory carr lowe page marsh riley dunn
+woods parsons berry stone reid holland hawkins harding porter robertson newton oliver reed kennedy williamson bird
+gardner shah dean lane cooke bates henderson parry burgess bishop walton burns nicholson shepherd ross cross long
+freeman warren nicholls hamilton byrne sutton mcdonald yates hodgson robson curtis hopkins o'connor harper coleman
+watkins moss mccarthy chambers o'neill griffin sharp hardy wheeler potter osborne johnston gordon doyle wallace
+george jordan hutchinson rowe burke may pritchard gilbert willis higgins read miles stevenson stephenson hammond
+arnold buckley walters hewitt barber nelson slater austin sullivan whitehead mann frost lambert stephens blake akhtar
+lynch goodwin barton woodward thomson cunningham quinn barnett baxter bibi clayton nash greenwood jennings holt
+kemp poole gallagher bond stokes tucker davidson fowler heath norman middleton lawson banks french stanley jarvis
+gibbs ferguson hayward carroll douglas dickinson todd barlow peters lucas knowles hartley miah simmons morton
+alexander field morrison norris townsend preston hancock thornton baldwin burrows briggs storey pike holloway
+bedford crawley windsor ashford kingston richmond hampton lancaster chester lincoln milton norton ashley hastings
+""".replace("'", "").split())
+
 # Our area's districts and towns (Ray's 'London and about an hour around it') read as branch / place mailboxes, so a
 # branch inbox never needs a Companies House call (R3 round 5: wendover@, gideapark@, blackstock@, eastcote@,
 # marshalswick@, abbots@ were held or switched for 'officers can't be checked'). Never a first name: FORENAMES win.
