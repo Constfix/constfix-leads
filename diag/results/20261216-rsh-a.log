@@ -1,0 +1,204 @@
+== diag 20261216-rsh-a at 2026-12-16T02:48:17Z (server time UTC) ==
+
+$ sql: SELECT company_type, company_status, COUNT(*) n FROM firms WHERE company_type LIKE '%societ%' OR company_type LIKE '%provident%' OR company_type LIKE '%charit%' OR company_type LIKE '%charter%' GROUP BY 1,2 ORDER BY n DESC
+company_type	company_status	n
+registered-society	active	17
+registered-society-non-jurisdictional	active	4
+charitable-incorporated-organisation	active	1
+(3 row(s))
+
+$ sql: SELECT category, COUNT(*) n FROM ch_bulk WHERE category NOT LIKE 'Private Limited%' GROUP BY category ORDER BY n DESC LIMIT 20
+category	n
+PRI/LTD BY GUAR/NSC (Private, limited by guarantee, no share capital)	2113
+Community Interest Company	90
+PRI/LBG/NSC (Private, Limited by guarantee, no share capital, use of 'Limited' exemption)	35
+ltd	25
+Public Limited Company	13
+Private Unlimited Company	9
+private-limited-guarant-nsc	2
+(7 row(s))
+
+$ sql: SELECT company_no, name, category, postcode FROM ch_bulk WHERE company_no LIKE 'IP%' OR company_no LIKE 'RS%' OR company_no LIKE 'CE%' LIMIT 12
+company_no	name	category	postcode
+(0 row(s))
+
+$ sql: SELECT source, status, COUNT(*) n FROM firms WHERE name LIKE '%housing%' OR name LIKE '%almshouse%' OR name LIKE '%co-operative%' OR name LIKE '%cooperative%' OR firm_type LIKE '%housing association%' GROUP BY 1,2 ORDER BY n DESC LIMIT 40
+source	status	n
+ch_bulk	rejected	74
+forms_used	rejected	44
+companies_house	rejected	29
+forms_used	verified	29
+ch_bulk	contacted	16
+ch_bulk	verified	8
+brave	rejected	5
+companies_house	verified	4
+companies_house	contacted	3
+directory:lca	contacted	2
+brave	verified	1
+companies_house	dup	1
+directory:fia	contacted	1
+directory:tpi	rejected	1
+directory:tpo	verified	1
+member_list:arco	rejected	1
+(16 row(s))
+
+$ sql: SELECT substr(reject_reason,1,80) r, COUNT(*) n FROM firms WHERE (name LIKE '%housing%' OR name LIKE '%almshouse%' OR name LIKE '%co-operative%' OR firm_type LIKE '%housing association%') AND status='rejected' GROUP BY r ORDER BY n DESC LIMIT 20
+r	n
+not confirmed corporate (PECR)	61
+no target segment fit (site doesn't show a target type)	43
+site unreachable or blocks bots (blocked)	9
+segment check failed (AI error), retry later	6
+not a firm type that hires contractors (property sourcing / investment deals)	6
+outside area (London and the towns within about an hour of it)	4
+no usable form without CAPTCHA, no email	4
+council / large housing association: supplier portal only, listed for Ray	3
+area unknown	3
+site unreachable or blocks bots (ConnectTimeout)	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha	2
+suppressed name 'st pancras almshouses' (exclude/DNC/client list)	1
+sole trader / ordinary partnership (PECR)	1
+site unreachable or blocks bots (ConnectError)	1
+site isn't in English (its pages are in another language)	1
+segment 'sellers' is switched off	1
+repair contractor that competes with us	1
+not a firm type that hires contractors (sales-only estate agent)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser)	1
+looks inactive: files dormant accounts at Companies House (not trading)	1
+(20 row(s))
+
+$ sql: SELECT id, name, domain, status, substr(reject_reason,1,50) r, company_type, company_no FROM firms WHERE source='forms_used' AND (name LIKE '%housing%' OR name LIKE '%homes%' OR name LIKE '%trust%' OR name LIKE '%almshouse%' OR firm_type LIKE '%housing%' OR domain LIKE '%housing%' OR domain LIKE '%.org.uk') LIMIT 50
+id	name	domain	status	r	company_type	company_no
+123	Agudas Israel Housing Association (AIHA)	aiha.org.uk	rejected	site unreachable or blocks bots (blocked)	None	None
+133	Andrew Windsor Almshouses	andrewwindsoralmshouses.co.uk	rejected	not confirmed corporate (PECR)	None	None
+151	Bancroft TMC	bancrofttmc.org.uk	rejected	site unreachable or blocks bots (blocked)	None	None
+199	Croydon Almshouse Charities	croydonalmshouses.org.uk	rejected	not confirmed corporate (PECR)	None	None
+217	ELM Group	elmgroup.org.uk	rejected	suppressed name 'elm group' (exclude/DNC/client li	None	None
+223	Everbrook Housing Co-operative	everbrook.org	rejected	not confirmed corporate (PECR)	None	None
+228	Fairhazel Housing Co-operative	fairhazel.org.uk	rejected	site unreachable or blocks bots (blocked)	None	None
+245	Gravesend Churches Housing Association (GCHA)	gcha.org.uk	rejected	not confirmed corporate (PECR)	None	None
+246	Greater London Supported Accommodation (GLSA CIC)	glsa.org.uk	rejected	not confirmed corporate (PECR)	None	None
+266	Homes of Heaven	homesofheaven.co.uk	rejected	suppressed name 'homes of heaven' (exclude/DNC/cli	None	None
+276	Isleworth & Hounslow Charity	iahcharity.org.uk	rejected	site unreachable or blocks bots (ConnectError)	None	None
+281	Jesus Hospital Charity	jesushospitalcharity.org.uk	rejected	not confirmed corporate (PECR)	None	None
+327	Moat Homes	moat.co.uk	rejected	site unreachable or blocks bots (blocked)	None	None
+357	Prestige Homes UK	prestigehomesuk.com	rejected	not confirmed corporate (PECR)	None	None
+390	Sackville College	sackvillecollege.org.uk	rejected	not confirmed corporate (PECR)	None	None
+395	Sevenoaks Almshouse Charity	sevenoaksalmshouses.org	rejected	not confirmed corporate (PECR)	None	None
+398	Simba Housing Association	simbaha.org.uk	rejected	site unreachable or blocks bots (blocked)	None	None
+412	St Pancras Almshouses	stpancrasalmshouses.org	rejected	suppressed name 'st pancras almshouses' (exclude/D	None	None
+417	Stoll	stoll.org.uk	rejected	not confirmed corporate (PECR)	None	None
+421	Thames Reach	thamesreach.org.uk	rejected	not confirmed corporate (PECR)	None	None
+422	Thatcham Parochial Charities	thatchamcharities.org.uk	rejected	not confirmed corporate (PECR)	None	None
+428	Thomas Hickman's Charity (Almshouses)	thomashickmancharity.co.uk	rejected	not confirmed corporate (PECR)	None	None
+446	Walthamstow and Chingford Almshouse Charity	wcac.org.uk	rejected	not confirmed corporate (PECR)	None	None
+449	Wilfrid East London Housing Co-operative	wilfrid-east.org	rejected	not confirmed corporate (PECR)	None	None
+470	Amersham Almshouses	amershamalmshouses.org.uk	rejected	not confirmed corporate (PECR)	None	None
+491	Bedfordshire Supported Housing	bedssupportedhousing.co.uk	rejected	site unreachable or blocks bots (blocked)	None	None
+505	Canterbury Almshouses	canterburyalmshouse.org	rejected	not confirmed corporate (PECR)	None	None
+595	LBB Chartered Surveyors	lbb.org.uk	rejected	not confirmed corporate (PECR)	None	None
+605	Major Housing Association	majorhousingassociation.uk	rejected	not confirmed corporate (PECR)	None	None
+696	Ash-Shahada Housing Association	ash-shahada.org	rejected	not confirmed corporate (PECR)	None	None
+701	B3Living	b3living.org.uk	rejected	suppressed domain b3living.org.uk (exclude/DNC lis	None	None
+711	bpha	bpha.org.uk	rejected	council / large housing association: supplier port	None	None
+717	Central & Cecil (C&C)	ccht.org.uk	rejected	not confirmed corporate (PECR)	None	None
+718	Centrepoint	centrepoint.org.uk	rejected	no usable form without CAPTCHA, no email (form has	None	None
+732	Cyron Housing Co-operative	cyron.co.uk	rejected	not confirmed corporate (PECR)	None	None
+745	Dulwich Almshouse Charity	dulwichalmshousecharity.org.uk	rejected	not confirmed corporate (PECR)	None	None
+750	Easy Housing Association (EasyHA)	easyha.org	rejected	outside area (London and the towns within about an	None	None
+755	English Rural Housing Association	englishrural.org.uk	rejected	not confirmed corporate (PECR)	None	None
+763	Fox Grove Homes	foxgrovehomes.com	rejected	not confirmed corporate (PECR)	None	None
+769	Grand Union Housing Co-operative	grandunion.coop	rejected	no usable form without CAPTCHA, no email (form has	None	None
+781	Hastoe Housing Association	hastoe.com	rejected	site unreachable or blocks bots (blocked)	None	None
+788	Hibbert Almshouse Charity	hibbertalms.org.uk	rejected	site unreachable or blocks bots (ConnectTimeout)	None	None
+794	Homes & Co	homesandco.com	rejected	not confirmed corporate (PECR)	None	None
+802	IDS (Industrial Dwellings Society)	ids.org.uk	rejected	site unreachable or blocks bots (blocked)	None	None
+804	Innisfree Housing Association	innisfree.org.uk	rejected	not confirmed corporate (PECR)	None	None
+811	John Whitgift Foundation (Whitgift Care / Whitgift Almshouses)	johnwhitgiftfoundation.org	rejected	not confirmed corporate (PECR)	None	None
+829	Lyss Homes	lysshomes.co.uk	rejected	suppressed name 'lyss homes' (exclude/DNC/client l	None	None
+844	mhs homes	mhs.org.uk	rejected	site unreachable or blocks bots (blocked)	None	None
+849	New Hope	newhope.org.uk	rejected	segment check failed (AI error), retry later	None	None
+850	Newbury Church and Almshouse Charity	newburyalmshouses.com	rejected	not confirmed corporate (PECR)	None	None
+(50 row(s))
+
+$ sql: SELECT COUNT(*) n, COUNT(DISTINCT domain) d FROM contact_history WHERE firm_name LIKE '%housing%' OR firm_name LIKE '%almshouse%' OR firm_name LIKE '%co-operative%' OR domain LIKE '%housing%'
+n	d
+97	93
+(1 row(s))
+
+$ sql: SELECT firm_name, domain, channel, contacted_on, source FROM contact_history WHERE firm_name LIKE '%housing%' OR firm_name LIKE '%almshouse%' OR firm_name LIKE '%co-operative%' OR domain LIKE '%housing%' ORDER BY contacted_on DESC LIMIT 40
+firm_name	domain	channel	contacted_on	source
+None	amshousinggroup.com	email_ray	2026-12-14	ray_sent
+None	apexhousingsolutions.co.uk	email_ray	2026-12-14	ray_sent
+None	cityboroughhousing.co.uk	email_ray	2026-12-14	ray_sent
+None	housingbritain.com	email_ray	2026-12-14	ray_sent
+None	firststophousing.co.uk	email_ray	2026-12-14	ray_sent
+Housing Placements (Essex & London Property Management Group)	None	whatsapp	2026-12-12	whatsapp_log:sent
+Housing Placements (Essex & London Property Management Group)	None	whatsapp	2026-12-12	whatsapp_log:auto_reply
+None	hornchurchhousingtrust.org.uk	email_ray	2026-12-11	ray_sent
+Kingston Churches Housing Association (KCHA)	kcha.org.uk	form	2026-12-10	forms_used:worked_not_sent
+Pinnocks Charity (St Thomas's Almshouses)	pinnocks.org	form	2026-12-10	forms_used:worked_not_sent
+Housing Solutions	housingsolutions.co.uk	form	2026-12-10	forms_used:worked_not_sent
+Clarion Housing Group	clarionhg.com	form	2026-12-10	forms_used:worked_not_sent
+Hyde Housing	hyde-housing.co.uk	form	2026-12-10	forms_used:worked_not_sent
+Metropolitan Thames Valley Housing (MTVH)	mtvh.co.uk	form	2026-12-10	forms_used:worked_not_sent
+PA Housing	pahousing.co.uk	form	2026-12-10	forms_used:worked_not_sent
+Southern Housing	southernhousing.org.uk	form	2026-12-10	forms_used:worked_not_sent
+The Riverside Group (incl. former One Housing)	riverside.org.uk	form	2026-12-10	forms_used:worked_not_sent
+Town & Country Housing (TCH)	tch.org.uk	form	2026-12-10	forms_used:worked_not_sent
+Wandle Housing Association	wandle.com	form	2026-12-10	forms_used:worked_not_sent
+Agudas Israel Housing Association (AIHA)	aiha.org.uk	form	2026-12-09	forms_used:sent
+Andrew Windsor Almshouses	andrewwindsoralmshouses.co.uk	form	2026-12-09	forms_used:sent
+Battersea Tenants Co-operative	batterseatenants.org	form	2026-12-09	forms_used:sent
+CDS Co-operatives	cds.coop	form	2026-12-09	forms_used:sent
+Christian Action (Enfield) Housing Association	christianaction.org.uk	form	2026-12-09	forms_used:sent
+Croydon Almshouse Charities	croydonalmshouses.org.uk	form	2026-12-09	forms_used:sent
+EHSL Supported Housing	ehsl-uk.com	form	2026-12-09	forms_used:sent
+Everbrook Housing Co-operative	everbrook.org	form	2026-12-09	forms_used:sent
+Evolve Housing + Support	evolvehousing.org.uk	form	2026-12-09	forms_used:sent
+Ewart Road Housing Co-operative	ewartroadhousing.org.uk	form	2026-12-09	forms_used:sent
+Fairhazel Housing Co-operative	fairhazel.org.uk	form	2026-12-09	forms_used:sent
+Gravesend Churches Housing Association (GCHA)	gcha.org.uk	form	2026-12-09	forms_used:sent
+Harrison Housing	harrisonhousing.org.uk	form	2026-12-09	forms_used:sent
+Islington Community Housing Co-operative	ichc.org.uk	form	2026-12-09	forms_used:sent
+Mary Seacole Housing Association	maryseacoleha.com	form	2026-12-09	forms_used:sent
+MB Housing Management	mbhousing.uk	form	2026-12-09	forms_used:sent
+Penge Churches Housing Association (PCHA)	pengechurchesha.org.uk	form	2026-12-09	forms_used:sent
+Sevenoaks Almshouse Charity	sevenoaksalmshouses.org	form	2026-12-09	forms_used:sent
+Shenehom Housing Association	shenehom.org.uk	form	2026-12-09	forms_used:sent
+Simba Housing Association	simbaha.org.uk	form	2026-12-09	forms_used:sent
+St Ignatius Housing Association	stignatius.org.uk	form	2026-12-09	forms_used:sent
+(40 row(s))
+
+$ sql: SELECT substr(reject_reason,1,90) r, COUNT(*) n FROM firms WHERE reject_reason LIKE 'not confirmed corporate%' AND (name LIKE '%housing%' OR name LIKE '%almshouse%' OR name LIKE '%society%' OR name LIKE '%charit%' OR name LIKE '%trust%' OR name LIKE '%co-operative%') GROUP BY r ORDER BY n DESC LIMIT 12
+r	n
+not confirmed corporate (PECR)	51
+(1 row(s))
+
+$ sql: SELECT id, name, domain, source, substr(reject_reason,1,70) r FROM firms WHERE reject_reason LIKE 'not confirmed corporate%' AND (name LIKE '%housing%' OR name LIKE '%almshouse%' OR name LIKE '%co-operative%') ORDER BY id DESC LIMIT 25
+id	name	domain	source	r
+3060	EXECUTIVE HOUSING LIMITED	executivehousing.com	companies_house	not confirmed corporate (PECR)
+2918	TRANSITION HOUSING	transitionhousing.org	ch_bulk	not confirmed corporate (PECR)
+2897	LUTON HOUSING LTD	lutonhousing.co.uk	companies_house	not confirmed corporate (PECR)
+2893	MAYFIELD HOUSING LTD	mayfieldhousing.com	companies_house	not confirmed corporate (PECR)
+2854	Tonic Housing Association Limited	tonichousing.org.uk	member_list:arco	not confirmed corporate (PECR)
+2469	HAVENSHIELD HOUSING LIMITED	havenshieldhousing.co.uk	ch_bulk	not confirmed corporate (PECR)
+2468	HMO SUPPORT HOUSING LIMITED	hmosupporthousing.co.uk	ch_bulk	not confirmed corporate (PECR)
+2285	B2 HOUSING SOLUTIONS LIMITED	b2housingsolutions.co.uk	companies_house	not confirmed corporate (PECR)
+1921	KEYSTONE HOUSING LTD	keystonehousing.co.uk	ch_bulk	not confirmed corporate (PECR)
+1838	US HOUSING LTD	davishousing.com	companies_house	not confirmed corporate (PECR)
+1686	THRIVE HOUSING SOLUTIONS LTD	thrivehousingsolutions.com	ch_bulk	not confirmed corporate (PECR)
+1670	LOCAL COMMUNITY HOUSING CIC	localcommunityhousing.org	companies_house	not confirmed corporate (PECR)
+1623	AURORA HOUSING LTD	aurorahousing.com	ch_bulk	not confirmed corporate (PECR)
+1607	HARRINGTON HOUSING LTD	harringtonhousing.com	ch_bulk	not confirmed corporate (PECR)
+1592	HOUSING PROVIDERS LIMITED	housingproviders.com	ch_bulk	not confirmed corporate (PECR)
+1590	ALTRIX HOUSING SOLUTIONS LIMITED	altrixhousingsolutions.com	ch_bulk	not confirmed corporate (PECR)
+1565	THAMES HOUSING MANAGEMENT LTD	thameshousingmanagement.co.uk	ch_bulk	not confirmed corporate (PECR)
+1551	DSS HOUSING LIMITED	dsshousing.co.uk	ch_bulk	not confirmed corporate (PECR)
+1529	DIGNITY HOUSING LTD	dignityhousing.co.uk	ch_bulk	not confirmed corporate (PECR)
+1310	PINNACLE HOUSING LIMITED	pinnaclehousing.com	ch_bulk	not confirmed corporate (PECR)
+1134	Hexagon Housing Association	hexagon.org.uk	forms_used	not confirmed corporate (PECR)
+1105	Carey Gardens Co-operative	careygardenscoop.co.uk	forms_used	not confirmed corporate (PECR)
+929	West Kent Housing Association	westkent.org	forms_used	not confirmed corporate (PECR)
+852	North Camden Housing Co-operative (NCHC)	nchc.org.uk	forms_used	not confirmed corporate (PECR)
+850	Newbury Church and Almshouse Charity	newburyalmshouses.com	forms_used	not confirmed corporate (PECR)
+(25 row(s))

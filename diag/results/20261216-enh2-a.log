@@ -1,0 +1,198 @@
+== diag 20261216-enh2-a at 2026-12-16T02:48:16Z (server time UTC) ==
+
+$ version
+release-20261216-0625 5d5ecc00c373
+
+$ sql: SELECT portal, how, COUNT(*) n FROM firm_portals GROUP BY portal, how ORDER BY n DESC
+portal	how	n
+fixflo	cache	39
+fixflo	site+cache	18
+dwellant	cache	7
+dwellant	site+cache	2
+(4 row(s))
+
+$ sql: SELECT p.portal, substr(p.url,1,90) url, f.status, COALESCE(f.channel,'-') ch FROM firm_portals p JOIN firms f ON f.id=p.firm_id ORDER BY p.portal, p.url
+portal	url	status	ch
+dwellant	http://veritapropertygroup.dwellant.com	verified	email
+dwellant	https://aspect-secure.dwellant.com/Account/LogOn	rejected	-
+dwellant	https://boydens-secure.dwellant.com/Account/SignInOrRegister?ReturnUrl=	verified	email
+dwellant	https://engeljacobs-secure.dwellant.com/Account/SignInOrRegister?ReturnUrl=	verified	email
+dwellant	https://heritagepropertyservices-secure.dwellant.com/Org/222303/ReportProblem	verified	email
+dwellant	https://hillcrestestatesmanagement-secure.dwellant.com/Org/222298/ReportProblem/ReportProb	verified	none
+dwellant	https://primefacilities-secure.dwellant.com/Account/LogOn	rejected	-
+dwellant	https://propertypartners-secure.dwellant.com/Account/LogOn	verified	email
+dwellant	https://secure.dwellant.com/Account/SignInOrRegister?ReturnUrl=	verified	email
+fixflo	http://bridges.fixflo.com	rejected	-
+fixflo	http://napier.fixflo.com	rejected	-
+fixflo	https://1stavenue.fixflo.com/Auth/HomeIssueCreate	verified	email
+fixflo	https://accommodate.fixflo.com/issuereport/CreateIssue	verified	email
+fixflo	https://anthea-lettings.fixflo.com/	rejected	form
+fixflo	https://bloc.fixflo.com/	rejected	-
+fixflo	https://brookings.fixflo.com/	verified	email
+fixflo	https://butlins.fixflo.com	rejected	-
+fixflo	https://caringtonestates.fixflo.com	verified	email
+fixflo	https://castles.fixflo.com/Auth/HomeIssueCreate	verified	email
+fixflo	https://charmliving.fixflo.com/issuereport/CreateIssue	verified	email
+fixflo	https://crownhome.fixflo.com/	verified	email
+fixflo	https://david-james.fixflo.com/Auth/HomeIssueCreate	rejected	-
+fixflo	https://denfords.fixflo.com	rejected	-
+fixflo	https://expertestateagents.fixflo.com/issuereport/CreateIssue	verified	none
+fixflo	https://faircroftestates.fixflo.com/Auth/HomeIssueCreate	contacted	email
+fixflo	https://frostspm.fixflo.com/issuereport/CreateIssue	rejected	-
+fixflo	https://glidepropertymanagement.fixflo.com/issuereport/CreateIssue	verified	email
+fixflo	https://glsa.fixflo.com/Auth/HomeIssueCreate	rejected	-
+fixflo	https://goodfellows.fixflo.com/Auth/HomeIssueCreate#FFBMK	verified	email
+fixflo	https://gravity.fixflo.com	verified	email
+fixflo	https://griffin.fixflo.com/Auth/HomeIssueCreate	verified	email
+fixflo	https://harsun.fixflo.com/	verified	email
+fixflo	https://hawes.fixflo.com/issuereport/CreateIssue	rejected	-
+fixflo	https://homecareestates.fixflo.com/Auth/HomeIssueCreate	rejected	-
+fixflo	https://horton-garton.fixflo.com/Auth/HomeIssueCreate	verified	email
+fixflo	https://jjproperties.fixflo.com/issuereport/CreateIssue	rejected	-
+fixflo	https://keating-estates.fixflo.com/	verified	email
+fixflo	https://kingsaccommodation.fixflo.com	verified	email
+fixflo	https://kingsgroup.fixflo.com/Auth/HomeIssueCreate	rejected	-
+fixflo	https://knightslettings.fixflo.com/issuereport/CreateIssue	verified	email
+fixflo	https://kubie-gold.fixflo.com/issuereport/CreateIssue	verified	email
+fixflo	https://kurtisilford.fixflo.com/issuereport/CreateIssue	rejected	-
+fixflo	https://leaders.fixflo.com/issuereport/CreateIssue	dup	none
+fixflo	https://lifeboat.fixflo.com	dup	email
+fixflo	https://maple-estate-agents.fixflo.com/Auth/HomeIssueCreate	verified	none
+fixflo	https://maxwells.fixflo.com/Auth/HomeIssueCreate	verified	email
+fixflo	https://mbhousing.fixflo.com/	verified	email
+fixflo	https://mypropertylettings.fixflo.com/issuereport/CreateIssue	rejected	-
+fixflo	https://nicholasestateagents.fixflo.com	verified	email
+fixflo	https://patricia-shepherd.fixflo.com/issuereport/CreateIssue	rejected	-
+fixflo	https://pbm.fixflo.com	verified	email
+fixflo	https://pmms.fixflo.com/	verified	email
+fixflo	https://pollardmachin.fixflo.com/issuereport/CreateIssue	verified	email
+fixflo	https://portico.fixflo.com/issuereport/CreateIssue	verified	form
+fixflo	https://portlandestateagents.fixflo.com/issuereport/CreateIssue	rejected	-
+fixflo	https://regionsestates.fixflo.com	verified	email
+fixflo	https://rentmyhome.fixflo.com	rejected	-
+fixflo	https://rose.fixflo.com	verified	email
+fixflo	https://scservices.fixflo.com	contacted	email
+fixflo	https://spencer-munson.fixflo.com/	rejected	-
+fixflo	https://streetsaheadheadoffice.fixflo.com/issuereport/CreateIssue	rejected	-
+fixflo	https://tls-lettings.fixflo.com/Auth/HomeIssueCreate	contacted	email
+fixflo	https://tradingplacesproperty.fixflo.com/Auth/HomeIssueCreate	verified	email
+fixflo	https://trinityestates.fixflo.com/Auth/HomeIssueCreate	rejected	-
+fixflo	https://woodlandsestates.fixflo.com/	contacted	form
+fixflo	https://zenithmanagement.fixflo.com/	rejected	-
+(66 row(s))
+
+$ sql: SELECT ts, provider, units, note FROM spend WHERE note LIKE 'portal%' ORDER BY ts DESC LIMIT 10
+ts	provider	units	note
+(0 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:brave:2026-12-1%' ORDER BY key
+key	value
+finder_used:brave:2026-12-15	60
+finder_used:brave:2026-12-16	58
+(2 row(s))
+
+$ sql: SELECT ts, source, substr(data,1,160) d FROM events WHERE type='source_error' AND (source LIKE 'portal%' OR source='brave') ORDER BY id DESC LIMIT 10
+ts	source	d
+(0 row(s))
+
+$ sql: SELECT id, ts, substr(data,1,400) d FROM events WHERE type='portal_users' ORDER BY id DESC LIMIT 4
+id	ts	d
+13725	2026-12-16 01:21:19	{"ct": 0, "ct_source": "certspotter", "search": 0, "new": 0, "looked": 0, "added": 0, "tagged": 0, "skipped": 0, "retry": 0, "commoncrawl": {"requests": 1, "subs": 0, "new": 0, "crawls_done": 0}, "cache": {"files": 13109, "links": 293, "tagged": 46}, "warc": {"firms": 0, "records": 0, "tagged": 0}, 
+8762	2026-12-15 21:20:36	{"ct": 0, "ct_source": "certspotter", "search": 0, "new": 0, "looked": 0, "added": 0, "tagged": 0, "skipped": 0, "retry": 0}
+(2 row(s))
+
+$ sql: SELECT substr(created_at,1,10) day, status, COUNT(*) n FROM messages WHERE channel='email' AND created_at >= datetime('now','-4 days') GROUP BY 1,2 ORDER BY 1,2
+day	status	n
+2026-12-15	blocked	8
+2026-12-15	drafted	3
+2026-12-15	dry_run	2
+2026-12-15	sent	32
+(4 row(s))
+
+$ sql: SELECT COUNT(DISTINCT f.id) n FROM firms f JOIN firm_portals p ON p.firm_id=f.id WHERE f.status IN ('verified','contacted') AND f.channel='email' AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.channel='email' AND x.status IN ('sent','sending','dry_run','queued'))
+n
+35
+(1 row(s))
+
+$ sql: SELECT f.id, substr(f.name,1,36) name, f.domain, f.status, f.channel, COALESCE(f.big_blocks,0) bb, (SELECT COUNT(*) FROM contacts c WHERE c.firm_id=f.id) contacts, (SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain) hist, (SELECT group_concat(DISTINCT m.channel||':'||m.status) FROM messages m WHERE m.firm_id=f.id) msgs FROM firms f JOIN firm_portals p ON p.firm_id=f.id WHERE f.status IN ('verified','contacted') ORDER BY f.channel, f.id
+id	name	domain	status	channel	bb	contacts	hist	msgs
+118	Accommodate Management	accommodateuk.com	verified	email	0	2	2026-12-10	None
+243	Goodfellows	goodfellows.co.uk	verified	email	0	12	2026-12-08	None
+298	Kubie Gold	kubie-gold.co.uk	verified	email	0	7	2026-12-14	None
+323	MB Housing Management	mbhousing.uk	verified	email	0	1	2026-12-09	None
+371	RDSE Property Management	rdsepropertymanagement.co.uk	verified	email	0	1	2026-12-08	None
+387	Rose & Co Estates	roseandcoestates.co.uk	verified	email	0	1	2026-12-10	None
+500	Brookings	brookings.co.uk	verified	email	0	1	2026-12-09	None
+571	Harsun & Co	harsun.co.uk	verified	email	0	1	2026-12-14	None
+576	Horton and Garton	hortonandgarton.co.uk	verified	email	0	4	2026-12-08	None
+670	Trading Places	tradingplacesproperty.com	verified	email	0	1	2026-12-09	None
+682	1st Avenue	1stavenue.co.uk	verified	email	0	2	2026-12-10	None
+710	Boydens	boydens.co.uk	verified	email	0	6	2026-12-09	None
+869	Pollard Machin	pollardmachin.co.uk	verified	email	0	10	2026-12-10	None
+875	Property Partners Management	propertypartners.co.uk	verified	email	0	1	2026-12-09	None
+962	Castles Estate Agents	castles.london	verified	email	0	28	2026-12-08	None
+990	Griffin Group (block management arm)	griffingroup.co.uk	verified	email	0	2	2026-12-08	None
+998	Heritage Management	heritage-management.co.uk	verified	email	0	1	2026-12-08	None
+1015	Knights Lettings	knights-lettings.co.uk	verified	email	0	1	2026-12-10	None
+1064	Regions Estates	regionsestates.com	verified	email	0	1	2026-12-08	None
+1127	Gravity Estates	gravity-estates.com	verified	email	0	1	2026-12-08	None
+1163	PMMS Ltd	pmms.org.uk	verified	email	0	1	2026-12-08	None
+1188	TLS Lettings	tlslettings.co.uk	contacted	email	0	3	2026-12-08	form:dry_run,form:sent
+1191	Verita Property Group	veritapropertygroup.com	verified	email	0	1	2026-12-09	None
+1278	MAXWELLS ESTATES LIMITED	maxwellsestates.com	verified	email	0	1	None	None
+1363	Premier Block Management Ltd	pbm-property.com	verified	email	0	2	None	None
+1440	Glide Property Management	glidepm.co.uk	verified	email	0	1	None	None
+1528	SC PROPERTY MANAGEMENT SERVICES LTD	scpropertymanagementservices.com	contacted	email	0	4	None	form:sent
+1560	CROWN HOME BUYING AND LETTING LTD	chbl.uk	verified	email	0	1	None	None
+1714	CHARM LIVING (OPCO) LIMITED	charmliving.co.uk	verified	email	0	1	None	None
+1841	CARINGTON ESTATES LIMITED	carington.co.uk	verified	email	0	1	None	None
+1967	KINGS ACCOMMODATION LIMITED	kingsaccommodation.co.uk	verified	email	0	1	None	None
+3042	FAIRCROFT ESTATES LIMITED	faircroftestates.co.uk	contacted	email	0	1	None	form:failed,form:sent
+3109	KEATING ESTATES LIMITED	keatingestates.com	verified	email	0	5	None	None
+3382	Nicholas Estate Agents And NEA Letti	nicholas1882.co.uk	verified	email	0	4	None	None
+3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	verified	email	6	3	None	None
+356	Portico	portico.com	verified	form	0	0	2026-12-08	None
+1318	WOODLANDS ESTATES LIMITED	woodlandsestates.com	contacted	form	0	0	None	form:sent
+1445	Hillcrest Estate Management Limited	hillcrestestates.co.uk	verified	none	0	0	None	None
+1924	MAPLE ESTATE & LETTING AGENTS LIMITE	mapleestate.co.uk	verified	none	0	11	None	None
+2981	EXPERT ESTATE AGENTS LTD	expertestateagents.co.uk	verified	none	0	4	None	form:failed
+(40 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) last FROM events WHERE type LIKE 'big_manager%' OR type LIKE 'portal_user%' GROUP BY type
+type	n	last
+big_manager_to_email	1	2026-12-16 01:24:03
+portal_user_no_address	4	2026-12-16 01:24:03
+portal_user_to_email	8	2026-12-16 01:24:03
+portal_users	2	2026-12-16 01:21:19
+(4 row(s))
+
+$ leadbot finder.portal_users --report --sources
+Agents using a repair portal (Fixflo / Dwellant)
+Fixflo portals found: 3 (client 3)
+  client 3
+  skipped/retry: existing client: sends ConstFix jobs via Fixflo (sales@ inbox) (3)
+Tagged firms: fixflo via cache 39, fixflo via site+cache 18, dwellant via cache 7, dwellant via site+cache 2
+  by status: verified 36 · rejected 24 · contacted 4 · dup 2
+  forms sent to tagged firms (30 days): 4
+  ENGEL JACOBS LIMITED (engeljacobs.co.uk): dwellant, site+cache
+  Frost's Estate Agents (frosts.co.uk): fixflo, site+cache
+  Home (bloc-pm.co.uk): fixflo, site+cache
+  J J Properties (jjpropertieslondon.co.uk): fixflo, site+cache
+  Rent My Home (rentmyhome.co.uk): fixflo, site+cache
+  Nicholas Estate Agents And NEA Lettings (nicholas1882.co.uk): fixflo, site+cache
+  CROWN HOME BUYING AND LETTING LTD (chbl.uk): fixflo, cache
+  FAIRCROFT ESTATES LIMITED (faircroftestates.co.uk): fixflo, site+cache
+Per source (live counts)
+  portals client: client 3
+  tagged via cache: 46
+  tagged via site+cache: 20
+  Common Crawl: crawls read 0
+  Common Crawl backing off until 2026-12-16T07:20:42+00:00
+  WARC look-ups done: 0
+  cache back-scan up to file time 1797383934.2266655
+  requeued (rejected for segment only): 0
+  job ads: last read never, employers seen 0
+  existing clients marked from Fixflo emails: 1
+
+$ logs leadbot --since 8h --tail 60 --grep email lane|portal|crt.sh|certspotter|commoncrawl
+
