@@ -1,0 +1,22 @@
+== diag 20261216-settings-a at 2026-12-16T01:23:31Z (server time UTC) ==
+
+$ sql: SELECT * FROM app_settings
+key	value	updated_at	by
+big_manager_blocks	15	2026-12-16 01:09:10	Richard Milly (6908597865)
+ai_cap	300.0	2026-12-16 01:09:26	Richard Milly (6908597865)
+forms_attempts	2000	2026-12-16 01:16:09	Richard Milly (6908597865)
+(3 row(s))
+
+$ sql: SELECT * FROM app_settings_log ORDER BY rowid DESC LIMIT 15
+id	ts	key	old	new	old_raw	new_raw	by	note	undo_of	undone_by
+3	2026-12-16 01:16:09	forms_attempts	900	2000	None	2000	Richard Milly (6908597865)		None	None
+2	2026-12-16 01:09:26	ai_cap	50.0	300.0	None	300.0	Richard Milly (6908597865)		None	None
+1	2026-12-16 01:09:10	big_manager_blocks	20	15	None	15	Richard Milly (6908597865)		None	None
+(3 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,200) d FROM events WHERE type LIKE '%setting%' AND ts >= datetime('now','-3 hours') ORDER BY id DESC LIMIT 15
+ts	type	d
+2026-12-16 01:16:09	app_setting	{"key": "forms_attempts", "old": 900, "new": 2000, "by": "Richard Milly (6908597865)", "log_id": 3, "note": ""}
+2026-12-16 01:09:26	app_setting	{"key": "ai_cap", "old": 50.0, "new": 300.0, "by": "Richard Milly (6908597865)", "log_id": 2, "note": ""}
+2026-12-16 01:09:10	app_setting	{"key": "big_manager_blocks", "old": 20, "new": 15, "by": "Richard Milly (6908597865)", "log_id": 1, "note": ""}
+(3 row(s))

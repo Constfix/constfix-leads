@@ -1,0 +1,2375 @@
+== diag 20261216-enh1-f at 2026-12-16T01:20:41Z (server time UTC) ==
+
+$ sql: SELECT e.firm_id, e.type, substr(e.data,1,2500) d FROM events e WHERE e.firm_id IN (1633, 3050) AND e.type='verified' ORDER BY e.id DESC LIMIT 2
+firm_id	type	d
+1633	verified	{"pages": ["https://atlascapitalpartners.co.uk/", "https://atlascapitalpartners.co.uk/team"], "phones": [], "segment": "event_driven", "finder_segment": "core", "segment_score": 2, "competitor_score": 0, "postcodes": ["EC3V 0EH", "WC2H 9JQ"], "closeness": 1.0, "corporate_evidence": {"companies_house
+3050	verified	{"pages": ["https://www.phoenixpropertyinternational.co.uk/", "https://www.phoenixpropertyinternational.co.uk/contact", "https://www.phoenixpropertyinternational.co.uk/team", "https://www.phoenixpropertyinternational.co.uk/lettings", "https://www.phoenixpropertyinternational.co.uk/inventory-services
+(2 row(s))
+
+$ sql: SELECT f.id, f.source, substr(f.name,1,40) name, f.domain, b.sic, json_extract(e.data,'$.segment_by') sb, substr(json_extract(e.data,'$.pages'),1,160) pages FROM firms f JOIN events e ON e.id=(SELECT MAX(id) FROM events WHERE firm_id=f.id AND type='rejected') LEFT JOIN ch_bulk b ON b.company_no=f.company_no WHERE f.status='rejected' AND f.reject_reason LIKE 'no target segment fit%' AND f.checked_at >= datetime('now','-7 days') AND b.sic IN ('68201','68209','68100','68320','68310') ORDER BY b.sic, f.id DESC LIMIT 120
+id	source	name	domain	sic	sb	pages
+3079	companies_house	EMPAKT HOMES LTD	empakt.com	68201	None	["https://empakt.com/","https://empakt.com/contact","https://empakt.com/about","https://empakt.com/practices/adapt","https://empakt.com/practices/expert-service
+2998	ch_bulk	ATOKO LTD	atoko.co.uk	68201	ai: none	["https://www.atoko.co.uk/"]
+2997	ch_bulk	M88 SERVICES LIMITED	m88services.co.uk	68201	ai: none	["https://m88services.co.uk/"]
+2994	ch_bulk	RENT IT OUT LTD	rentitout.com	68201	ai: none	["https://rentitout.com/"]
+2985	ch_bulk	NYRVANA LTD	nyrvana.co.uk	68201	ai: none	["https://nyrvana.co.uk/","https://nyrvana.co.uk/contact/"]
+2927	ch_bulk	ETTS CARE SOLUTIONS LTD	ettscaresolutions.com	68201	ai: none	["https://www.ettscaresolutions.com/","https://www.ettscaresolutions.com/contact/","https://www.ettscaresolutions.com/about-us/","https://www.ettscaresolutions.
+2911	ch_bulk	THE KANDEL ESTATE LTD	kandelgroup.co.uk	68201	ai: none	["https://www.kandelgroup.co.uk/","https://www.kandelgroup.co.uk/contact","https://www.kandelgroup.co.uk/about-us","https://www.kandelgroup.co.uk/members"]
+2910	ch_bulk	TERRA FIRMA GLOBAL LTD	terrafirmaglobal.com	68201	ai: none	["https://terrafirmaglobal.com/","https://terrafirmaglobal.com/contact","https://terrafirmaglobal.com/about","https://terrafirmaglobal.com/life"]
+2904	ch_bulk	DAMYNS HALL AERODROME LIMITED	damynshall.co.uk	68201	ai: none	["https://damynshall.co.uk/","https://damynshall.co.uk/contact-us","https://damynshall.co.uk/about-us"]
+2902	ch_bulk	HEARTHSTONE ESTATES LIMITED	hearthstoneestates.com	68201	ai: none	["https://www.hearthstoneestates.com/","https://www.hearthstoneestates.com/view/community-management-contacts.aspx","https://www.hearthstoneestates.com/forms/co
+2888	companies_house	DRICH HOMES LTD	drich-homes.co.uk	68201	ai: none	["https://drich-homes.co.uk/","https://drich-homes.co.uk/contact","https://drich-homes.co.uk/about","https://drich-homes.co.uk/services"]
+2885	ch_bulk	HOUSING SERVICES CIC	housingservices.com	68201	ai: none	["https://www.housingservices.com/","https://www.housingservices.com/contact/","https://www.housingservices.com/about/","https://www.housingservices.com/find-ho
+2825	ch_bulk	CYRUS ESTATES LIMITED	cyrusestates.com	68201	ai: none	["https://cyrusestates.com/","https://cyrusestates.com/contact.html","https://cyrusestates.com/about.html","https://cyrusestates.com/services.html"]
+2814	ch_bulk	SACKVILLE PARTNERS LTD	sackvillepartners.com	68201	ai: none	["http://sackvillepartners.com/","http://sackvillepartners.com/contact.html"]
+2768	ch_bulk	CAPITOL PARTNERS LTD	capitolpartners.com	68201	ai: none	["https://capitolpartners.com/","https://capitolpartners.com/contact.htm","https://capitolpartners.com/team.htm"]
+2602	companies_house	POMEDELBART LTD	pomedelbart.co.uk	68201	ai: none	["https://www.pomedelbart.co.uk/","https://www.pomedelbart.co.uk/contact/"]
+2552	companies_house	GOLDEN TOUCH PROPERTY LIMITED	goldentouchproperty.com	68201	ai: none	["https://goldentouchproperty.com/"]
+2523	ch_bulk	ECO BEACH CITY LTD	ecobeachcity.com	68201	ai: none	["https://ecobeachcity.com/","https://ecobeachcity.com/contact","https://ecobeachcity.com/ourstory","https://ecobeachcity.com/sumba","https://ecobeachcity.com/g
+2405	companies_house	TREASUREWELLS SERVICES LTD	treasurewells.co.uk	68201	ai: none	["https://treasurewells.co.uk/","https://treasurewells.co.uk/contact-us/","https://treasurewells.co.uk/about-us/","https://treasurewells.co.uk/our-services/"]
+2287	companies_house	COLEMAN BROS. (CHESHUNT) LIMITED	colemanbros.co.uk	68201	ai: none	["https://colemanbros.co.uk/","https://colemanbros.co.uk/contact-us","https://colemanbros.co.uk/about-us"]
+2083	companies_house	MAIDEN MARC ASSOCIATES LIMITED	maidenmarc.co.uk	68201	ai: none	["http://www.maidenmarc.co.uk/","http://www.maidenmarc.co.uk/contact/"]
+1830	companies_house	MARBIN ESTATES LTD	marbin.co.uk	68201	None	["https://marbin.co.uk/","https://marbin.co.uk/contact/","https://marbin.co.uk/business/"]
+1753	companies_house	ST LEONARDS HOUSE LTD	stleonardshouse.com	68201	None	["https://stleonardshouse.com/"]
+1747	companies_house	ESSEX PROPERTY SERVICES LTD	essex-property-services.co.uk	68201	ai: none	["https://essex-property-services.co.uk/","https://essex-property-services.co.uk/about.html"]
+1687	ch_bulk	TERRA CAPITAL PARTNERS LTD	terracapitalpartners.com	68201	ai: none	["http://terracapitalpartners.com/","http://terracapitalpartners.com/aboutTerra.php","http://terracapitalpartners.com/milde.php"]
+1673	companies_house	SF YOUTH CENTRE LTD	sfyouthcentre.org.uk	68201	ai: none	["https://sfyouthcentre.org.uk/","https://sfyouthcentre.org.uk/contact","https://sfyouthcentre.org.uk/about","https://sfyouthcentre.org.uk/team"]
+1672	companies_house	SUMAN BROS (WHOLESALE) LIMITED	sumanbros.com	68201	None	["https://www.sumanbros.com/","https://www.sumanbros.com/contact-us"]
+1659	companies_house	UKPROPERTY4U LTD	ukproperty4u.com	68201	None	["https://www.ukproperty4u.com/","https://www.ukproperty4u.com/contact/","https://www.ukproperty4u.com/about/","https://www.ukproperty4u.com/our-services/"]
+1647	ch_bulk	GET ESTATES LTD	getestates.com	68201	ai: none	["https://getestates.com/","https://getestates.com/nl/contact/","https://getestates.com/en/get-more/","https://getestates.com/nl/get-more/"]
+1621	ch_bulk	STONEBROOK PARTNERS LTD	stonebrookpartners.com	68201	ai: none	["https://www.stonebrookpartners.com/"]
+1599	ch_bulk	FAIRMONT ESTATES LIMITED	fairmontestates.com	68201	ai: none	["https://fairmontestates.com/","https://fairmontestates.com/CONTACTUS.asp"]
+1566	ch_bulk	EMINENT HOUSING LTD	eminenthousing.com	68201	ai: none	["https://eminenthousing.com/"]
+1544	ch_bulk	DUNE ESTATES LTD	duneestates.com	68201	None	["https://duneestates.com/","https://duneestates.com/contact/","https://duneestates.com/about/","https://duneestates.com/oman/","https://duneestates.com/dubai/"
+1543	ch_bulk	LEON ESTATES LTD	leonestates.com	68201	None	["http://leonestates.com/","http://leonestates.com/contact-us"]
+1542	ch_bulk	RADIANT HOUSING LIMITED	radianthousing.co.uk	68201	None	["https://radianthousing.co.uk/","https://radianthousing.co.uk/contact-us","https://radianthousing.co.uk/about-us"]
+1537	ch_bulk	WEST MIDS HOUSING SERVICES LTD	westmidshousing.co.uk	68201	None	["https://www.westmidshousing.co.uk/","https://www.westmidshousing.co.uk/login?next=%2Fcontact-us","https://www.westmidshousing.co.uk/login?next=%2Fabout-us"]
+1498	ch_bulk	VIRTUAL REALTY LTD	virtualrealty.com	68201	None	["https://virtualrealty.com/"]
+1478	companies_house	ANJALI REAL ESTATE LTD	anjalirealestate.com	68201	ai: none	["https://anjalirealestate.com/","https://anjalirealestate.com/contact","https://anjalirealestate.com/about"]
+1474	companies_house	VIRAT ESTATES LIMITED	viratestates.com	68201	ai: none	["https://www.viratestates.com/","https://www.viratestates.com/contact/","https://www.viratestates.com/about-us/"]
+1422	ch_bulk	MANRAJ ESTATES LTD	manrajestates.co.uk	68201	ai: none	["https://manrajestates.co.uk/","https://manrajestates.co.uk/contact/"]
+1400	companies_house	OSLIEN LTD	oslien.com	68201	None	["https://www.oslien.com/"]
+1262	companies_house	HOMEBUDS LIMITED	homebuds.com	68201	None	["http://homebuds.com/","http://homebuds.com/About.aspx?aid=202","http://homebuds.com/About.aspx?aid=201"]
+1241	companies_house	BLACBRIDGE LTD	blacbridge.com	68201	None	["https://blacbridge.com/","https://blacbridge.com/contact.html","https://blacbridge.com/articles/clay-grass-and-hard-courts-what-changes-and-what-to-do-about-i
+1239	companies_house	PERQUIN LTD	perquin.com	68201	ai: none	["https://perquin.com/","https://perquin.com/contact-us","https://perquin.com/about-us"]
+1224	companies_house	MORE ESTATES LTD	moreestates.com	68201	ai: none	["https://www.moreestates.com/","https://www.moreestates.com/tos"]
+1214	companies_house	MOSAIC HOUSE LTD	mosaichouse.com	68201	ai: none	["https://www.mosaichouse.com/en/"]
+1209	companies_house	DAVID BROWNE LIMITED	davidbrowne.com	68201	ai: none	["https://www.davidbrowne.com/"]
+2613	ch_bulk	RESOLUTION LETTINGS LIMITED	resolutionltd.co.uk	68209	ai: none	["https://www.resolutionltd.co.uk/","https://www.resolutionltd.co.uk/contact-us","https://www.resolutionltd.co.uk/about-us"]
+1989	ch_bulk	BUTLER RESIDENTIAL LIMITED	butlerresidential.co.uk	68310	ai: none	["https://butlerresidential.co.uk/","https://butlerresidential.co.uk/contact-us","https://butlerresidential.co.uk/about-us","https://butlerresidential.co.uk/tea
+1685	ch_bulk	CLAY ESTATES RESIDENTIAL LTD	clayestates.co.uk	68310	ai: none	["https://www.clayestates.co.uk/","https://www.clayestates.co.uk/valuation.html","https://www.clayestates.co.uk/index.html"]
+2492	companies_house	ORBRO LTD	orbro.uk	68320	None	["http://orbro.uk/","http://orbro.uk/contact.html","http://orbro.uk/about.html"]
+1812	ch_bulk	MAYES ESTATES LIMITED	mayes.co.uk	68320	None	["http://mayes.co.uk/"]
+1810	ch_bulk	AMBO ESTATES LIMITED	amboestates.com	68320	None	["http://amboestates.com/"]
+1759	companies_house	TWO AVENUE ROAD LIMITED	twoavenueroad.com	68320	None	["https://www.twoavenueroad.com/"]
+1757	companies_house	NIPPON CLUB LIMITED	nipponclub.co.uk	68320	None	["https://nipponclub.co.uk/","https://nipponclub.co.uk/contact/index.html","https://nipponclub.co.uk/information/about.html"]
+1751	companies_house	ISLE OF CATS LIMITED	islecats.com	68320	None	["https://islecats.com/","https://islecats.com/contact-us","https://islecats.com/about-us"]
+1589	ch_bulk	SRI BALAJI ESTATES LIMITED	sribalajiestates.com	68320	None	["https://sribalajiestates.com/","https://sribalajiestates.com/contact/","https://sribalajiestates.com/about/","https://sribalajiestates.com/services/"]
+1569	ch_bulk	KLX REAL ESTATE PARTNERS LTD	klx-rep.com	68320	None	["https://klx-rep.com/","https://klx-rep.com/about-us"]
+1553	ch_bulk	DEDA PROPERTY SERVICES LTD	dedaps.co.uk	68320	None	["https://www.dedaps.co.uk/","https://www.dedaps.co.uk/contact","https://www.dedaps.co.uk/about","https://www.dedaps.co.uk/services"]
+1531	ch_bulk	LAVOY ESTATES LTD	lavoyestates.co.uk	68320	None	["https://www.lavoyestates.co.uk/","https://www.lavoyestates.co.uk/contact-us","https://www.lavoyestates.co.uk/about-us"]
+1523	ch_bulk	RIVERVIEW ESTATES LTD	riverviewestates.com	68320	None	["https://riverviewestates.com/"]
+1492	ch_bulk	NISAN ESTATES LTD	nisanestates.co.uk	68320	None	["https://nisanestates.co.uk/","https://nisanestates.co.uk/contact-us","https://nisanestates.co.uk/about-us"]
+1432	ch_bulk	RBW ESTATES LIMITED	rbwestates.co.uk	68320	None	["https://rbwestates.co.uk/"]
+1412	ch_bulk	PARAMOUNT PROPERTY SERVICES LIMITED	paramountpropertyservices.co.uk	68320	None	["https://paramountpropertyservices.co.uk/","https://paramountpropertyservices.co.uk/services"]
+1359	ch_bulk	SPRING ESTATES LTD	springestates.co.uk	68320	None	["https://springestates.co.uk/","https://springestates.co.uk/contact-us","https://springestates.co.uk/agency/spring-estates"]
+1329	ch_bulk	J D PARTNERS LIMITED	jdpartners.com	68320	None	["https://jdpartners.com/","https://jdpartners.com/contact-jd-partners.html","https://jdpartners.com/about-jd-partners.html","https://jdpartners.com/jd-partners
+1316	ch_bulk	BRITISH LAND PROPERTY MANAGEMENT LIMITED	britishland.com	68320	None	["https://www.britishland.com/","https://www.britishland.com/investors/investor-relations-contacts/","https://www.britishland.com/media-contacts/","https://www.
+1275	companies_house	MARVELLOUS MUSHROOMS LIMITED	marvellous-mushrooms.co.uk	68320	None	["https://marvellous-mushrooms.co.uk/","https://marvellous-mushrooms.co.uk/contact","https://marvellous-mushrooms.co.uk/about"]
+1250	companies_house	SIGNATURE MARK LTD	signaturemark.co.uk	68320	None	["https://signaturemark.co.uk/","https://signaturemark.co.uk/personalise/","https://signaturemark.co.uk/about/"]
+1248	companies_house	JENSCO LTD	jensco.com	68320	None	["https://www.jensco.com/","https://www.jensco.com/info.html"]
+1243	companies_house	OCCUPLAY RENTALS LTD	occuplayrentals.co.uk	68320	None	["https://occuplayrentals.co.uk/"]
+1240	companies_house	BARWICK PROPERTY LIMITED	barwickproperty.co.uk	68320	None	["https://barwickproperty.co.uk/"]
+(72 row(s))
+
+$ leadbot tools.reject_sample --reason segment --n 260 --hours 168
+254 firms rejected 'segment' in the last 168 h; showing the latest 254. Companies House: off (--ch to look up)
+    254  no target segment fit (site doesn't show a target type)
+
+#1 BRAMAR LTD  bramar.co.uk  source=companies_house  checked 2026-12-16 00:26:19
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'bramar ltd – window cleaners & hard surface treatment, shrewsbury'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.bramar.co.uk/residential/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#2 PARK PLACE SERVICES LIMITED  parkplaceservices.co.uk  source=companies_house  checked 2026-12-16 00:25:43
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'park place services limited - corporatewear, workwear and other services'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#3 POINT CLEANING LTD  pointcleaning.co.uk  source=companies_house  checked 2026-12-16 00:25:33
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact, about  | with the fixes: home, contact, contact, about, services
+   home title/meta/h1: 'home - point cleaning ltd home direct line: [phone] point cleaning ltd commercial cleaners in guildford'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.pointcleaning.co.uk/services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#4 AK BUSINESS SOLUTIONS LIMITED  ak-business-solutions.co.uk  source=companies_house  checked 2026-12-16 00:25:32
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'ak business solutions | websites & meta ads for uk small businesses we build bespoke websites and run meta ads for small uk businesses. liv…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://ak-business-solutions.co.uk/services (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#5 RBS CONTRACTS LTD  rbscontracts.com  source=companies_house  checked 2026-12-16 00:25:31
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'rbs contracts - home rbs contracts'
+   segment words: sellers: flooring supplier (title/meta/h1 0, pages 1); competitor words score 2
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.rbscontracts.com/healthcare (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#6 RINGCROFT FARM LIMITED  ringcroftfarm.com  source=companies_house  checked 2026-12-16 00:25:24
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'sports | ringcroft farm | england my site ringcroft farm'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.ringcroftfarm.com/services-1 (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#7 POXY JOBS LIMITED  poxyjobs.com  source=companies_house  checked 2026-12-16 00:25:04
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services, services
+   home title/meta/h1: 'handyman services in sevenoaks & kent | <app-password?> – trusted handyman services in kent. reliable repairs, installs & maintenance. …'
+   segment words: competitor words score 14
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://poxyjobs.com/our-services/, https://poxyjobs.com/our-services/flat-pack-furniture-assem…, https://poxyjobs.com/our-services/blocked-sinks-drains/, https://poxyjobs.com/our-services/decorating/ (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#8 KENT HOME HELP LTD  kenthomehelpltd.co.uk  source=companies_house  checked 2026-12-16 00:24:59
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'specialist support for independent living kent home help ltd provides specialist support to assist you in living independently in your own …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#9 Caridon Young Living  caridonyoungliving.co.uk  source=forms_used  checked 2026-12-16 00:20:42
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about  | with the fixes: home, about, services, services
+   home title/meta/h1: 'home | caridon young living: supported accommodation explore caridon young living's residential homes and supported accommodation for child…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.caridonyoungliving.co.uk/blank-7, https://www.caridonyoungliving.co.uk/blank-2 (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#10 Dyno-Rod in Woking  dyno.com  source=brave  checked 2026-12-16 00:19:45
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'dyno-rod local drains & plumbing experts | fixed-price | 24/7 from blocked drains to burst pipes, our local expert engineers are here to he…'
+   segment words: competitor words score 8
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.dyno.com/services/fogtrap (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#11 ESPLANADE ESTATES LTD  esplanadeestates.com  source=companies_house  checked 2026-12-16 00:14:38
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'home | esplanade estates esplanade estates - buying, selling, renting properties across europe. affordable, well located, beautifully desig…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#12 Turnover & managers  pappers.co.uk  source=brave  checked 2026-12-16 00:14:32
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about
+   home title/meta/h1: 'pappers united kingdom: all information about british companies all companies with their balance sheets, articles of association, turnover,…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#13 New Job Today  new-job-today.co.uk  source=brave  checked 2026-12-16 00:13:33
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'new job today - new job today new job today from iliffe media, bringing you thousands of local jobs new job today new job today from iliffe…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.new-job-today.co.uk/sector/banking-financial-se…, https://www.new-job-today.co.uk/sector/call-centre-customer… (0 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#14 Talents  talents.studysmarter.co.uk  source=brave  checked 2026-12-16 00:13:26
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'talents by studysmarter – student jobs, internships & degrees – studysmarter all-in-one lernapp discover jobs, internships, degrees & caree…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#15 GOV.UK  find-and-update.company-information.service.gov.uk:443  source=brave  checked 2026-12-16 00:13:21
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'search the register - find and update company information - gov.uk free company information from companies house including registered offic…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#16 15140099  gbcomp.p-o.co.uk  source=brave  checked 2026-12-16 00:11:41
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'companies in great britain companies in great britain privacy consent'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#17 Lease Plans London  leaseplans-london.co.uk  source=brave  checked 2026-12-16 00:10:48
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services
+   home title/meta/h1: 'london lease plan | land registry compliant from £99 london lease plan specialists for flats, commercial units, lease extensions and transf…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.leaseplans-london.co.uk/residential-lease-plans… (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#18 Cloud Security Wiki  secwiki.cloud  source=brave  checked 2026-12-16 00:10:40
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services, services
+   home title/meta/h1: 'cloud security wiki | cloud security wiki a repository of all kinds of cloud security knowledge, curated by withsecure's cloud security con…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.secwiki.cloud/aws/, https://www.secwiki.cloud/saas/methodology (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#19 SW6 Asset Management Limited  swsix.co.uk  source=brave  checked 2026-12-16 00:10:35
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'home sw6 asset management limited protect your biggest asset: you'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#20 GeeksforGeeks  geeksforgeeks.org  source=brave  checked 2026-12-16 00:10:21
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'geeksforgeeks | your all-in-one learning portal your all-in-one learning portal. it contains well written, well thought and well explained …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.geeksforgeeks.org/courses/Java-backend-live/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#21 Blocks  blocks.cloud  source=brave  checked 2026-12-16 00:10:21
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'blocks - aws cost optimization cut your aws bill by 20%. blocks blocks — 20% aws cloud savings, guaranteed by blocks'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#22 GitHub  github.com  source=brave  checked 2026-12-16 00:10:16
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'github · change is constant. github keeps you ahead. · github · github join the world's most widely adopted, ai-powered developer platform …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://github.com/solutions/industry/financial-services, https://github.com/services, https://docs.github.com/site-policy/github-terms/github-ter… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#23 Amazon EBS storage  simplyblock.io  source=brave  checked 2026-12-16 00:10:11
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services
+   home title/meta/h1: 'software-defined storage for red hat® openshift® and kubernetes | simplyblock software-defined storage for red hat® openshift® and kubernet…'
+   segment words: event_driven: restoration firm (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://simplyblock.io/by-industry/logistics-warehousing/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#24 ELSARO LTD  elsaro.co.uk  source=companies_house  checked 2026-12-16 00:09:28
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'elsaro | advanced ai technology & innovation for africa elsaro ltd is a uk-registered, africa-focused ai technology and innovation company …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#25 One Westminster  onewestminster.org.uk  source=brave  checked 2026-12-16 00:07:30
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'one westminster - charity and volunteering work in london’s westminster communities | one westminster one westminster is a registered chari…'
+   segment words: core: housing association (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#26 Marylebone Asset Management Limited  maryleboneproperties.com  source=directory:rics  checked 2026-12-16 00:07:23
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'home marylebone is an independent investment and asset management business specialising in the property sector. marylebone properties maryl…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#27 Companies based in postcode SE10  datalog.co.uk  source=brave  checked 2026-12-16 00:06:12
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact  | with the fixes: home, contact, services, services
+   home title/meta/h1: 'company check uk, american, canadian, irish, jersey, australian, hong kong, taiwanese, malaysian, indian, singaporean and usa companies dat…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: http://www.datalog.co.uk/browse/detail.php/CompanyNumber/US…, http://www.datalog.co.uk/browse/detail.php/CompanyNumber/02…, http://www.datalog.co.uk/browse/detail.php/CompanyNumber/09… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#28 SE10  localpropertygroup.co.uk  source=brave  checked 2026-12-16 00:05:57
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'construction & maintenance london | local property group construction, refurbishment and property maintenance in london and essex. extensio…'
+   segment words: competitor words score 3
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#29 Best Agencies  bestagencies.co.uk  source=brave  checked 2026-12-16 00:05:42
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'best agencies — reviews & guides of top uk agencies, brands & services discover the best agencies, brands and services in the uk. useful, a…'
+   segment words: operators: care home (title/meta/h1 0, pages 1); competitor words score 4
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.bestagencies.co.uk/category/services, https://www.bestagencies.co.uk/category/food, https://www.bestagencies.co.uk/category/lifestyle, https://www.bestagencies.co.uk/top-10-best-payroll-service-… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#30 AAVAN PROPERTY LTD  aavanproperty.com  source=companies_house  checked 2026-12-16 00:01:37
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'aavan property aavan property finds sites for nursery, food-to-go, retail, care and supported living operators across london and the south …'
+   segment words: operators: care home (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#31 VIBGYOR REAL ESTATE LIMITED  vibgyorrealestate.com  source=companies_house  checked 2026-12-16 00:01:22
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'home - vibgyor vibgyor'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#32 REIT PROPERTY LIMITED  reitproperty.co.uk  source=companies_house  checked 2026-12-16 00:01:13
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'reit property the royal york hotel units 1,2 and 3 commercial city center property investment'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#33 ISBMETRICS LTD  isbmetrics.co.uk  source=companies_house  checked 2026-12-15 23:57:51
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'isbmetrics — applied quantum technologies consultancy for healthcare isbmetrics ltd is an applied quantum technologies consultancy for heal…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#34 INPREA GROUP LTD  inprea.com  source=companies_house  checked 2026-12-15 23:54:28
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'inprea - international business company international trading company deals with real estate trading, consulting services, purchase and sal…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#35 LA PROPERTY PARTNERS LTD  lapropertypartners.com  source=companies_house  checked 2026-12-15 23:54:26
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact, about
+   home title/meta/h1: 'we buy houses fast for cash - la property partners la property partners is #1 rated home buyer in america. you never have to worry about th…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#36 PROPERTIVE LIMITED  propertive.co.uk  source=companies_house  checked 2026-12-15 23:51:49
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'home propertive propertive'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#37 MORE ESTATES LTD  moreestates.com  source=companies_house  checked 2026-12-15 23:51:46
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services
+   home title/meta/h1: 'more estates: napa & solano county real estate experts looking to buy or sell in napa or solano county? our experienced real estate agents …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.moreestates.com/tos (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#38 M.B. LIFT SERVICES LTD.  tracxn.com  source=companies_house  checked 2026-12-15 23:51:11
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact  | with the fixes: home, contact, services
+   home title/meta/h1: 'technology & data for venture capital, corp dev, investment banks | tracxn join 850+ venture capitalists, private equity firms, investment …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://tracxn.com/d/sectors/ai-as-a-service/__V1T4jijRzmTM… (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#39 IFAMILY LIMITED  ifamily.co.uk  source=companies_house  checked 2026-12-15 23:50:39
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'wordpress website design • ifamily web design ltd • recent client site sells rose toys with great success we make wordpress websites using …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#40 PACIFIKA INTERNATIONAL LIMITED  pacifikainternational.com  source=companies_house  checked 2026-12-15 23:50:38
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'pacifika international limited - casual gaming & full-stack ai micro-drama studio inspiring joy with play, reimagining drama with aigc .'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#41 MOSAIC HOUSE LTD  mosaichouse.com  source=companies_house  checked 2026-12-15 23:50:33
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'mosaic house design hotel mosaic house design hotel is a four-star design hotel in central prague, offering contemporary rooms, rooftop pen…'
+   segment words: competitor words score 1
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.mosaichouse.com/en/ (0 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#42 TOR POWER LIMITED  torpower.com  source=companies_house  checked 2026-12-15 23:50:30
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'tor power - professional, experienced & financially strong | investment and development company tor power is a property investment and deve…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#43 MUNCHMIN LTD  munchmin.com  source=companies_house  checked 2026-12-15 23:50:24
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about  | with the fixes: home, about, services
+   home title/meta/h1: 'munchmin pets - dog boarding & dog sitting bromley discover premier dog walking, pet sitting, dog boarding, and quality pet supplies at mun…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.munchmin.com/contact-us/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#44 DAVID BROWNE LIMITED  davidbrowne.com  source=companies_house  checked 2026-12-15 23:50:18
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'david browne personal website of david browne davidbrowne.com'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#45 MANRIN LIMITED  manrin.com  source=companies_house  checked 2026-12-15 23:50:07
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'manrin kobayashi 小林万倫 tumblr'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#46 RSU CONSULTING LIMITED  rsuconsulting.com  source=companies_house  checked 2026-12-15 23:50:06
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, about
+   home title/meta/h1: 'home are you telling your professional story with energy, passion and results?'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#47 PRIMSTONE CONSULTING LIMITED  primstone.com  source=companies_house  checked 2026-12-15 23:49:59
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'primstone electronics - home discover the services of primstone electronics, letchworth garden city'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.primstone.com/service/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#48 GALGO (U.K.) LIMITED  galgo.co.uk  source=companies_house  checked 2026-12-15 23:49:59
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'galgo | official chemetrics representative for uk & ireland chemetrics is a world leading manufacturer of innovative, colourimetric water a…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#49 Johns&Co: London Estate Agents  johnsand.co  source=brave  checked 2026-12-15 23:49:49
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact2, contact2, about
+   home title/meta/h1: 'johns&co: london estate agents your local property experts. with 8 offices in central london and 2 across asia, johns&co is a leading londo…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#50 LMS Retirement Living Limited  castleviewwindsor.co.uk  source=member_list:arco  checked 2026-12-15 23:49:46
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'retirement village in windsor, berkshire | castle view a friendly retirement community for over 55s in the heart of windsor, berkshire. apa…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#51 Water Management Society Limited  wmsoc.org.uk  source=directory:lca  checked 2026-12-15 23:49:44
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, contact_link, contact_link
+   home title/meta/h1: 'the water management society - wmsoc independent practical and technical training solutions for individuals and companies within the water …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#52 DYNAMIC METRICS LIMITED  dynamicmetrics.com  source=companies_house  checked 2026-12-15 23:49:43
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'gaitsmart | mobility for life improve your mobility and balance with gaitsmart. our clinically proven, personalised gait analysis system he…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#53 M.S.B. Hygiene Ltd  msbhygiene.com  source=directory:lca  checked 2026-12-15 23:48:54
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact  | with the fixes: home, contact, services
+   home title/meta/h1: 'm.s.b. hygiene ltd – water treatment and commissioning specialist … with over 20 years of experience in the industry'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.msbhygiene.com/services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#54 One Environmental Ltd  one-environmental.co.uk  source=directory:lca  checked 2026-12-15 23:48:47
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   home title/meta/h1: 'home - one environmental ltd we provide your one stop shop for key compliance & mechanical services; covering ppm, reactive & project works…'
+   segment words: finders: drainage CCTV firm (title/meta/h1 0, pages 1); sellers: flooring supplier (title/meta/h1 0, pages 1); competitor words score 3
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://one-environmental.co.uk/our-services/, https://one-environmental.co.uk/service-delivery/ (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#55 HORIZON PATHWAY SUPPORTED LIVING LTD  horizonpathwaysupportedliving.co.uk  source=ch_bulk  checked 2026-12-15 23:48:41
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about  | with the fixes: home, about, services
+   home title/meta/h1: 'home | horizon supported living horizon supported li discover horizon pathway: a children's sanctuary'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.horizonpathwaysupportedliving.co.uk/our-services (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#56 RESOLUTION LETTINGS LIMITED  resolutionltd.co.uk  source=ch_bulk  checked 2026-12-15 23:48:32
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'home property renovation and maintenance experts'
+   segment words: competitor words score 4
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#57 WETHINK COMPLIANCE LTD  wethinkcompliance.com  source=ch_bulk  checked 2026-12-15 23:48:00
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about
+   home title/meta/h1: 'wethink compliance electrical & communication product compliance people'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#58 CABIN CREW SAFETY LIMITED  cabincrewsafety.aero  source=ch_bulk  checked 2026-12-15 23:47:57
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'aircraft safety equipment and reference training equipment for aviation flying or training, we supply a comprehensive range of aircraft cab…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#59 GAJ SURVEYS LIMITED  gajsurveys.co.uk  source=ch_bulk  checked 2026-12-15 23:47:56
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'home page gaj surveys ltd gary a jackson frics mae'
+   segment words: finders: building surveyor (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.gajsurveys.co.uk/services (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#60 GREENWICH FIRE SOLUTIONS (UK) LIMITED  greenwichfiresolutions.co.uk  source=ch_bulk  checked 2026-12-15 23:47:56
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, contact_link, contact_link
+   home title/meta/h1: 'greenwich fire solutions uk ltd - home welcome to greenwich fire solutions'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#61 ATOKO LTD  atoko.co.uk  source=ch_bulk  checked 2026-12-15 23:47:54
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'atoko ltd (electronics) - atoko atoko ltd (electronics) - atoko atoko ltd (electronics) atoko'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#62 AIR SAFETY MATTERS LIMITED  airsafetymatters.co.uk  source=ch_bulk  checked 2026-12-15 23:47:53
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services
+   home title/meta/h1: 'air safety matters - aviation consultancy, flight training and flight examining - uk and worldwide we offer consultancy and advice on aviat…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://airsafetymatters.co.uk/aviation-consultancy (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#63 M88 SERVICES LIMITED  m88services.co.uk  source=ch_bulk  checked 2026-12-15 23:47:52
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'm88 services limited | security, facilities management & building maintenance in london uk-registered security, facilities management and p…'
+   segment words: competitor words score 14
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#64 THE KANDEL ESTATE LTD  kandelgroup.co.uk  source=ch_bulk  checked 2026-12-15 23:47:41
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'the kandel group the kandel group is an independent british-nepali led selective investment firm with a core focus on the global education …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#65 TERRA FIRMA GLOBAL LTD  terrafirmaglobal.com  source=ch_bulk  checked 2026-12-15 23:47:41
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'regenerative capital & real estate advisory | terra firma global terra firma global partners with landowners, operators and capital partner…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#66 DAMYNS HALL AERODROME LIMITED  damynshall.co.uk  source=ch_bulk  checked 2026-12-15 23:47:40
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'damyns hall'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#67 HEARTHSTONE ESTATES LIMITED  hearthstoneestates.com  source=ch_bulk  checked 2026-12-15 23:47:39
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact
+   home title/meta/h1: 'welcome to hearthstone estates | home page welcome to hearthstone estates'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#68 CYRUS ESTATES LIMITED  cyrusestates.com  source=ch_bulk  checked 2026-12-15 23:47:39
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'cyrus estates | zanzibar property investment, design & development cyrus estates integrates every stage of the zanzibar investment lifecycl…'
+   segment words: core: property management firm (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://cyrusestates.com/services.html (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#69 COGNIZANT RISK SOLUTIONS LIMITED  cognizantrisk.com  source=ch_bulk  checked 2026-12-15 23:47:39
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'cognizant risk – ai-native cyber security advisory independent, senior-led cyber security risk and transformation advisory. supporting boar…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#70 CAPITOL PARTNERS LTD  capitolpartners.com  source=ch_bulk  checked 2026-12-15 23:47:37
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'capitol partners - home fireworks splice html'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#71 KTC INSPECTION AND ENGINEERING LTD  ktcinspection.co.uk  source=ch_bulk  checked 2026-12-15 23:47:37
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact  | with the fixes: home, contact, services, services
+   home title/meta/h1: 'ktc inspection and engineering ltd ktc inspection and engineering ltd our mission'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://ktcinspection.co.uk/services, https://ktcinspection.co.uk/expediting-services (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#72 GARVEY SURVEYORS LIMITED  garvey-surveyors.co.uk  source=ch_bulk  checked 2026-12-15 23:47:19
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'garvey-surveyors.co.uk garvey-surveyors.co.uk'
+   segment words: competitor words score 4
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#73 RENT IT OUT LTD  rentitout.com  source=ch_bulk  checked 2026-12-15 23:46:38
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'rentitout.com - rent it out rentitout.com - rent it out'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#74 SACKVILLE PARTNERS LTD  sackvillepartners.com  source=ch_bulk  checked 2026-12-15 23:46:28
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'sackville partners sackville partners � a boutique advisor, offering expert advice to financial institutions'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#75 BPH SURVEYORS LIMITED  bphsurveyors.co.uk  source=ch_bulk  checked 2026-12-15 23:46:25
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'quantity surveyors in surrey & london | bph surveyors director-led quantity surveying, cost management and contractor commercial support fr…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.bphsurveyors.co.uk/client-services (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#76 GLOBAL PROPERTY CONSULTING LIMITED  globalpropertyconsulting.com  source=companies_house  checked 2026-12-15 23:46:19
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: ':: global property consulting ::'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#77 COLEMAN BROS. (CHESHUNT) LIMITED  colemanbros.co.uk  source=companies_house  checked 2026-12-15 23:46:17
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'coleman bros coleman bros are wholesale suppliers to the decorating trade, supplying a range of sundries and wallpapers for over 60 years. …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#78 OXFORD MATCH LTD  oxfordmatch.com  source=companies_house  checked 2026-12-15 23:46:08
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'home'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#79 MAIDEN MARC ASSOCIATES LIMITED  maidenmarc.co.uk  source=companies_house  checked 2026-12-15 23:45:51
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'maiden marc advisory - home'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#80 ECO BEACH CITY LTD  ecobeachcity.com  source=ch_bulk  checked 2026-12-15 23:45:09
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'beach homes in sumba, one hour from bali · eco beach city a beach town in sumba, one hour from bali. 24 homes built. beach cabin €64,950 al…'
+   segment words: competitor words score 2
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://ecobeachcity.com/guides/leasehold-vs-freehold-indon…, https://ecobeachcity.com/tools/bali-leasehold-due-diligence…, https://ecobeachcity.com/tools/bali-leasehold-cost-per-year… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#81 H2O Environmental Services Ltd  h2oenvironmental.co.uk  source=directory:lca  checked 2026-12-15 23:45:08
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'h2o environmental services, redditch, worcestershire. h2o environmental services ltd are water treatment specialists based in redditch, wor…'
+   segment words: competitor words score 2
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://h2oenvironmental.co.uk/services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#82 LIMINAL RISK CONSULTING LTD  liminalriskconsulting.com  source=ch_bulk  checked 2026-12-15 23:45:01
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'liminal risk consulting risk, culture and assurance advisory for organisations. liminal risk consulting'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#83 Eurofins Water Hygiene Testing UK Limited  eurofins.co.uk  source=directory:lca  checked 2026-12-15 23:45:01
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about, about  | with the fixes: home, about, about, services, services
+   home title/meta/h1: 'eurofins united kingdom | analytical testing & laboratory services eurofins is a leading provider of analytical testing services, supportin…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.eurofins.com/en-uk/biopharma-services/, https://www.eurofins.com/en-uk/biopharma-services/biopharma…, https://www.eurofins.com/en-uk/biopharma-services/medical-d…, https://www.eurofins.com/en-uk/biopharma-services/cdmo/ (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#84 VEHICLE RISK BUREAU LTD  vehicleriskbureau.co.uk  source=ch_bulk  checked 2026-12-15 23:44:53
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'vehicle risk bureau — know your car's risk. fix it before it's stolen. free vehicle security check for land rover and range rover owners. f…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#85 SOLAS COMPLIANCE LTD  solascompliance.com  source=ch_bulk  checked 2026-12-15 23:44:48
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'solas compliance | the ai-powered marketing compliance platform solas embeds compliance directly into the marketing workflow, helping regul…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#86 Eurofins Water Hygiene Testing Limited - Belfast Site  eurofins.com  source=directory:lca  checked 2026-12-15 23:44:48
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'eurofins | global analytical testing & laboratory services leader eurofins is a leading provider of analytical testing services, supporting…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.eurofins.com/en/biopharma-services/, https://www.eurofins.com/en/biopharma-services/biopharma-pr…, https://www.eurofins.com/en/biopharma-services/medical-devi…, https://www.eurofins.com/en/biopharma-services/cdmo/ (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#87 Chesterfield WT Consultants Ltd  cwt-consultants.co.uk  source=directory:lca  checked 2026-12-15 23:44:25
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'chesterfield wt consultants chesterfield wt consultants chesterfield are consultants offering unbiased independent advice. we offer experti…'
+   segment words: competitor words score 1
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.cwt-consultants.co.uk/services/services.html, https://www.cwt-consultants.co.uk/services/waterqualityqali…, https://www.cwt-consultants.co.uk/services/endoscopesurveyi…, https://www.cwt-consultants.co.uk/services/page/legionellac… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#88 OMNIA HOUSING LTD  omniahousing.com  source=companies_house  checked 2026-12-15 23:43:17
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'omnia housing omnia housing residential care redefined residential care redefined'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#89 JAMES COWPER KRESTON AUDIT LLP  jamescowperkreston.co.uk  source=companies_house  checked 2026-12-15 23:43:08
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'james cowper kreston, accountants and business advisers what sets us apart from the rest of the uk's top accountants and business advisers?…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.jamescowperkreston.co.uk/james-cowper-kreston-s…, https://www.jamescowperkreston.co.uk/services/payroll/, https://www.jamescowperkreston.co.uk/services/business-tax/, https://www.jamescowperkreston.co.uk/global-mobility-tax-se… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#90 TIGRIS FAMILY OFFICE LIMITED  tigrisfamilyoffice.com  source=companies_house  checked 2026-12-15 23:43:06
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'tigris family office where family interacts with eastern and western cultures.'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#91 LUXAFAR LTD  luxafar.com  source=companies_house  checked 2026-12-15 23:43:06
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about, about
+   home title/meta/h1: 're-defining luxury - luxafar luxafar curates plans that cater perfectly to this mindset, as they provide the freedom to explore and experie…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#92 LOOKINGFORCARPARK LTD  lookingforcarpark.com  source=companies_house  checked 2026-12-15 23:43:00
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'pre-book parking in london and boston | lookingforcarpark pre-book parking at waterloo, victoria, brixton, belgravia, oxford circus, acton …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#93 POMEDELBART LTD  pomedelbart.co.uk  source=companies_house  checked 2026-12-15 23:42:57
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'pomedelbart | pomedelbart'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#94 ROLLSTONE LIMITED  rollstone.co.uk  source=companies_house  checked 2026-12-15 23:42:56
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'rollstone'
+   segment words: operators: HMO manager (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#95 PFAS RISK INTELLIGENCE LTD  pfasriskintelligence.co.uk  source=ch_bulk  checked 2026-12-15 23:42:53
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'pfas risk intelligence — pfas-specific intelligence for land and development decisions pfas-specific intelligence for land and development …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#96 SHADY OAK ESTATES LIMITED  shadyoakestates.com  source=companies_house  checked 2026-12-15 23:42:22
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'shady oak estates shady oak estates montgomery texas 77316 deed restricted community'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#97 JAYS PROPERTY SERVICES LTD  jayspropertyservices.com  source=companies_house  checked 2026-12-15 23:42:21
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'jays property services llc | junk removal, yard cleanup & property services | groton, ct jays property services llc: family-owned local exp…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#98 PROCESS SAFETY MATTERS LIMITED  processsafetymatters.com  source=ch_bulk  checked 2026-12-15 23:42:15
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'home - process safety matters process safety matters welcome to process safety matters'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#99 OAKVILLE REALTY LTD  oakvillerealty.com  source=companies_house  checked 2026-12-15 23:42:13
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'oakville realty ltd. brokerage oakville realty ltd. specializes in the exciting real estate opportunities that oakville and the surrounding…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#100 HOUSING BEST LTD  housingbest.com  source=companies_house  checked 2026-12-15 23:42:12
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services
+   home title/meta/h1: 'housing best.,jsc'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://housingbest.com/home.html (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#101 SMITH COLEY RETAIL PROPERTY LIMITED  smithcoleyretail.co.uk  source=companies_house  checked 2026-12-15 23:42:10
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services
+   home title/meta/h1: 'smith coley retail property'
+   segment words: finders: building surveyor (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: http://smithcoleyretail.co.uk/services.html (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#102 KAPUR ESTATES LTD  kapurestates.com  source=companies_house  checked 2026-12-15 23:42:03
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   home title/meta/h1: ''
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://kapurestates.com/services/m3m, https://kapurestates.com/services/max, https://kapurestates.com/services/kalpataru, https://kapurestates.com/services/county (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#103 RELIANCE CAPITAL PARTNERS LIMITED  reliancecapitalpartners.com  source=companies_house  checked 2026-12-15 23:42:00
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'reliance capital partners ... - welcome'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#104 BAMOTRA ESTATES LTD  bamotra.com  source=companies_house  checked 2026-12-15 23:41:59
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about  | with the fixes: home, about, services
+   home title/meta/h1: 'welcome to bamotra estates'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: http://www.bamotra.com/services.html (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#105 PASSY PARTNERS LTD  passypartners.com  source=companies_house  checked 2026-12-15 23:41:53
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services
+   home title/meta/h1: 'passy partners: real estate finance | london london boutique arranging bridge loans and development finance for prime real estate across eu…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://passypartners.com/financing (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#106 VANTAGE INTEGRITY INSPECTIONS LTD  vantageintegrity.co.uk  source=ch_bulk  checked 2026-12-15 23:41:37
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services, services
+   home title/meta/h1: 'vii_ltd we provide independent infrastructure inspection services for energy, gas, fuel, and utility projects across the uk. my work suppor…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://vantageintegrity.co.uk/services/pipeline-integrity-…, https://vantageintegrity.co.uk/services/ultrasonic-testing-…, https://vantageintegrity.co.uk/services/weld-inspection-ser…, https://vantageintegrity.co.uk/services/pipeline-coating-in… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#107 ETTS CARE SOLUTIONS LTD  ettscaresolutions.com  source=ch_bulk  checked 2026-12-15 23:40:41
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'etts care solutions ltd – care solutions with excellence, compassion and integrity'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#108 Elementar UK Ltd  elementar.com  source=award  checked 2026-12-15 23:38:58
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact, about, about, contact_link, contact_link  | with the fixes: home, contact, contact, about, about, contact_link, contact_link, services, services
+   home title/meta/h1: 'excellence in elements: the experts in elemental analysis - elementar we offer dedicated instruments and comprehensive support for chnos el…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.elementar.com/en-gb/gmp-service, https://www.elementar.com/en-gb/services-support, https://www.elementar.com/en-gb/services-support/consumable…, https://www.elementar.com/en-gb/services-support/telephone-… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#109 B Braun Medical Ltd  bbraun.co.uk  source=award  checked 2026-12-15 23:38:53
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact, about, about, contact_link, contact_link  | with the fixes: home, contact, contact, about, about, contact_link, contact_link, services, services
+   home title/meta/h1: 'b. braun: a leading medical technology company b. braun offers medical equipment as well as health care solutions across a wide range of ap…'
+   segment words: operators: care home (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.bbraun.co.uk/en/products-and-solutions/solution…, https://www.bbraun.co.uk/en/patient-care/services.html, https://www.bbraun.co.uk/en/patient-care/services/home-care…, https://www.bbraun.co.uk/en/patient-care/services/hip-knee-… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#110 Oak Medical Services Ltd  oakmedicalservices.co.uk  source=award  checked 2026-12-15 23:38:35
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'oak medical services ltd'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://oakmedicalservices.co.uk/services.php (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#111 Link Orthopaedics UK Ltd  link-ortho.com  source=award  checked 2026-12-15 23:38:33
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact, about, about, contact_link, contact_link  | with the fixes: home, contact, contact, about, about, contact_link, contact_link, about, about
+   home title/meta/h1: 'link - trust. innovation. progress. trust. innovation. progress.'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#112 Softcat Ltd  softcat.com  source=award  checked 2026-12-15 23:38:31
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact, about, about, contact_link, contact_link  | with the fixes: home, contact, contact, about, about, contact_link, contact_link, services, services
+   home title/meta/h1: 'the it company for it infrastructure services | softcat it infrastructure services from an it company with a 98% customer satisfaction scor…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.softcat.com/solutions, https://www.softcat.com/softcat-services, https://www.softcat.com/multinational, https://www.softcat.com/public-sector (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#113 Eden Medical (UK) Limited  edenmedical.co.uk  source=award  checked 2026-12-15 23:38:12
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   home title/meta/h1: 'home | eden medical'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.edenmedical.co.uk/services, https://www.edenmedical.co.uk/Services/equipment-service-an…, https://www.edenmedical.co.uk/Services/3PL (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#114 DE SOUTTER MEDICAL  de-soutter.com  source=award  checked 2026-12-15 23:38:08
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'home de soutter medical | desoutter medical welcome to the world’s leading manufacturer of powered orthopaedic instruments'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#115 ESSEX PROPERTY SERVICES LTD  essex-property-services.co.uk  source=companies_house  checked 2026-12-15 23:37:37
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about
+   home title/meta/h1: 'essex property services | roofing & property maintenance in essex family‑run roofing & property maintenance across southend, leigh‑on‑sea, …'
+   segment words: competitor words score 11
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#116 TERRA CAPITAL PARTNERS LTD  terracapitalpartners.com  source=ch_bulk  checked 2026-12-15 23:36:57
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about, about
+   home title/meta/h1: 'home | mezzanine loan | preferred equity | terra capital partners list of news on terra capital partners'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#117 DE VERE ESTATES LTD  devere.co.uk  source=companies_house  checked 2026-12-15 23:36:53
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about, about
+   home title/meta/h1: 'de vere hotels - modern country estates de vere hotels combine landmark, historic buildings with modern conferencing facilities – tailor-ma…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#118 CLAY ESTATES RESIDENTIAL LTD  clayestates.co.uk  source=ch_bulk  checked 2026-12-15 23:36:50
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'estate agents in dartford, bexley, bexleyheath & sidcup | clay estates independent, boutique estate agents covering dartford, bexley, bexle…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#119 SF YOUTH CENTRE LTD  sfyouthcentre.org.uk  source=companies_house  checked 2026-12-15 23:36:49
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'home -- sy youth centre sfyouthcenter play a vital role in the lives of nigerians, both at a community level, state and national level. sfy…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#120 STONEBROOK PARTNERS LTD  stonebrookpartners.com  source=ch_bulk  checked 2026-12-15 23:36:44
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'stonebrook stonebrook partners'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#121 G JONES PROPERTY LTD  gjonesproperty.com  source=companies_house  checked 2026-12-15 23:36:31
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'g jones property — your property. expertly found. your property. expertly found.'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#122 FAIRMONT ESTATES LIMITED  fairmontestates.com  source=ch_bulk  checked 2026-12-15 23:36:29
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'fairmont estates condominium timeshares & rentals condominium timeshares and rentals located on fairmont hot springs golf course in montana…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#123 AVENUE PARTNERS EUROPE LTD  avenuepartnerseurope.com  source=companies_house  checked 2026-12-15 23:36:20
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'avenue partners europe limited'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#124 DRICH HOMES LTD  drich-homes.co.uk  source=companies_house  checked 2026-12-15 23:36:13
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'drich homes | home page official wesbsite of drich homes, top real estate developers in abuja nigeria'
+   segment words: core: property management firm (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://drich-homes.co.uk/services.html (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#125 TWENTY EIGHT REALTY LTD  twentyeightrealtyco.com  source=companies_house  checked 2026-12-15 23:36:11
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about
+   home title/meta/h1: 'twenty eight realty co. — chicago suburbs real estate find your perfect home in the chicago suburbs with twenty eight realty co. — your tru…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#126 BUNYADI REAL ESTATE LIMITED  bunyadirealestate.com  source=companies_house  checked 2026-12-15 23:34:55
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services, services
+   home title/meta/h1: 'bunyadi real estate — building foundations for your future bunyadi real estate — residential, commercial, and business properties built on …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://bunyadirealestate.com/en/properties/active-business…, https://bunyadirealestate.com/en/properties/whole-building, https://bunyadirealestate.com/en/properties/2-bedroom-flat, https://bunyadirealestate.com/en/properties/flat-for-sale (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#127 RBA PROPERTY CONSULTANCY LTD  rbapropertyconsultancy.com  source=companies_house  checked 2026-12-15 23:34:50
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact  | with the fixes: home, contact, services
+   home title/meta/h1: 'home - rba home rba rba property consultancy'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://rbapropertyconsultancy.com/services_1.html (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#128 NYRVANA LTD  nyrvana.co.uk  source=ch_bulk  checked 2026-12-15 23:33:21
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'the lodge kennels – home of nyrvana working line german shepherd dogs the lodge kennels – home of nyrvana working line german shepherd dogs'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#129 WOKING GOLF CLUB ESTATES LIMITED  wokinggolfclub.co.uk  source=ico  checked 2026-12-15 23:32:59
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'woking golf club surrey's oldest heathland coursethe home of strategic golf course status the club the club visit us visit us membership me…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#130 PENDULUM SUPPORTED LIVING LTD  pendulumsupportedliving.co.uk  source=ch_bulk  checked 2026-12-15 23:31:55
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'page not found – pendulum supported living oops! that page can’t be found.'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://pendulumsupportedliving.co.uk/our-services, https://pendulumsupportedliving.co.uk/our-services/referrals (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#131 SCRIPTEX PROPERTY SERVICES LTD  scriptexhomes.co.uk  source=ico  checked 2026-12-15 23:31:44
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about, about
+   home title/meta/h1: 'sell your house fast for cash | 14–28 day completion | scriptex homes facing repossession, arrears or debt? scriptex homes buys houses for …'
+   segment words: event_driven: probate solicitor (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#132 ADD A LEVEL LIMITED  spcindustrial.com  source=companies_house  checked 2026-12-15 23:31:37
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   home title/meta/h1: 'spc industrial | work platforms, shelving, dunnage & more spc's easy-to-assemble plastic products meet ergonomic, storage, assembly and mob…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://spcindustrial.com/services/design-services/, https://spcindustrial.com/services/consulting-ordering/, https://spcindustrial.com/services/product-faq/, https://spcindustrial.com/services/ (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#133 EMINENT HOUSING LTD  eminenthousing.com  source=ch_bulk  checked 2026-12-15 23:31:36
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'eminent housing – elevating living standards. blog'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#134 MANRAJ ESTATES LTD  manrajestates.co.uk  source=ch_bulk  checked 2026-12-15 23:31:25
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'manraj estates your trusted guide in property investment'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#135 KEEVA PROPERTY LIMITED  keevaproperty.co.uk  source=companies_house  checked 2026-12-15 23:31:24
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'home - keeva property keeva property'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#136 Seekers  seekersparkhomes.co.uk  source=osm  checked 2026-12-15 23:31:21
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about
+   home title/meta/h1: 'park homes for sale, seekers are the uk’s number 1'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#137 Mera Real Estate  merarealestate.co.uk  source=osm  checked 2026-12-15 23:31:20
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'mera real estate – london based multidisciplinary property developer'
+   segment words: core: letting agent that manages property (title/meta/h1 0, pages 1); finders: building surveyor (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#138 LOHGARH LTD  lohgarh.com  source=companies_house  checked 2026-12-15 23:31:19
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact, about, about  | with the fixes: home, contact, contact, about, about, services, services
+   home title/meta/h1: 'lohgarh – discover lohgarh: epic fort gallery'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: http://lohgarh.com/services/halimi-raj-of-guru-nanak-patsha…, http://lohgarh.com/services/lohgarh-zone-52-advance-forts/, http://lohgarh.com/services/sadhaura-another-kabha/, http://lohgarh.com/services/thanesar-gateway-to-lohgarh/ (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#139 PERQUIN LTD  perquin.com  source=companies_house  checked 2026-12-15 23:31:16
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'pagina niet gevonden – barbara perquin barbara perquin die pagina kon niet gevonden worden'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#140 ENIGMA HOUSING LIMITED  enigmahousing.co.uk  source=companies_house  checked 2026-12-15 23:30:32
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'enigma housing – property development a commitment to innovation and sustainability'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#141 CANDOUR RISK LTD  candourrisk.com  source=ch_bulk  checked 2026-12-15 23:30:26
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'internal audit and risk management consultancy for ngos and charities candour risk offers top-tier risk management and internal audit consu…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#142 HAMILTON COOPERS LIMITED  hamiltoncoopers.co.uk  source=companies_house  checked 2026-12-15 23:30:08
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'accountants in maidstone & bexleyheath | hamilton coopers chartered accountants in maidstone and bexleyheath for tax, audit, bookkeeping, p…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.hamiltoncoopers.co.uk/services/, https://www.hamiltoncoopers.co.uk/services/start-ups/, https://www.hamiltoncoopers.co.uk/services/bookkeeping/, https://www.hamiltoncoopers.co.uk/services/audit-assurance/ (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#143 GREEN SOURCE SOLUTIONS LTD  greensourcesolutions.co.uk  source=companies_house  checked 2026-12-15 23:30:08
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services
+   home title/meta/h1: 'green source solutions – g green source solutions'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://greensourcesolutions.co.uk/security-service-level-a… (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#144 AASHRAM LTD  aashram.com  source=companies_house  checked 2026-12-15 23:30:07
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'aashram aashram publishes learning apps for iphone and ipad. stumpy's adventure picnic teaches ages 2 to 5 letters, shapes, numbers, spelli…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#145 RH REALTY PARTNERS LTD  rhrealtypartners.com  source=companies_house  checked 2026-12-15 23:29:57
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'home | rh realty partners rh realty partners, llc is a real estate investment firm focusing on value-add real estate opportunities in the m…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#146 A2Z PROPERTY SERVICES LIMITED  a2zpropertyservices.com  source=companies_house  checked 2026-12-15 23:29:08
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'a2z property services llc | professional property services and management in palm beach, fl'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#147 GET ESTATES LTD  getestates.com  source=ch_bulk  checked 2026-12-15 23:28:56
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact  | with the fixes: home, contact, services, services
+   home title/meta/h1: 'welkom bij get estates! uw makelaar aan de costa del sol met 25 jaar lokale ervaring en een persoonlijke dienstverlening helpen we u graag …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://getestates.com/en/get-more/, https://getestates.com/nl/get-more/ (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#148 GOLDEN TOUCH PROPERTY LIMITED  goldentouchproperty.com  source=companies_house  checked 2026-12-15 23:28:55
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'golden touch property services llc golden touch property services llc about golden touch property services llc'
+   segment words: core: property management firm (title/meta/h1 0, pages 1); event_driven: restoration firm (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#149 ANJALI REAL ESTATE LTD  anjalirealestate.com  source=companies_house  checked 2026-12-15 23:28:52
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'anjali remme | vancouver, wa real estate agent looking for your dream home in washington? look no further! anjali remme specializes in wash…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#150 BEST NEST HOMES LTD  bestnesthomes.com  source=companies_house  checked 2026-12-15 23:28:48
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'best nest homes – built for strength, design for comfort. build your dream florida home and adu'
+   segment words: competitor words score 5
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#151 STERLING KESTREL PROPERTY GROUP LTD  sterlingkestrelproperty.co.uk  source=companies_house  checked 2026-12-15 23:28:40
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'sterling kestrel property group rent to buy – a path towards home ownership'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#152 MARINE FIRE SAFETY LIMITED  marinefiresafety.co.uk  source=ch_bulk  checked 2026-12-15 23:28:38
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact  | with the fixes: home, contact, services, services
+   home title/meta/h1: 'home - marine fire safety marine fire safety liferaft hire -- iso & solas now approved'
+   segment words: competitor words score 1
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://marinefiresafety.co.uk/products/fire-safety_equipme…, https://marinefiresafety.co.uk/marine1fire-suppression/, https://marinefiresafety.co.uk/marine-fire_safety1testimoni… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#153 BUTLER RESIDENTIAL LIMITED  butlerresidential.co.uk  source=ch_bulk  checked 2026-12-15 23:28:38
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'estate agents in stevenage & surrounding areas | butler residential butler residential property sales, new homes & land, estate agents cove…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#154 HOUSING SERVICES CIC  housingservices.com  source=ch_bulk  checked 2026-12-15 23:28:10
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   home title/meta/h1: 'homepage - collegiate housing services collegiate housing services student housing'
+   segment words: core: property management firm (title/meta/h1 0, pages 1); competitor words score 1
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.housingservices.com/find-housing/, https://www.housingservices.com/collegiate-housing-services/, https://housingservices.com/generic-independent-housing/, https://www.housingservices.com/terms-conditions (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#155 GLOBAL COMPLIANCE CONSULTANTS LTD  globalcomplianceconsultants.com  source=ch_bulk  checked 2026-12-15 23:27:13
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   home title/meta/h1: 'compliance consultants uk | iso & care consultancy | gcc uk compliance consultants supporting iso certification, care provider registration…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://globalcomplianceconsultants.com/business-compliance…, https://globalcomplianceconsultants.com/it-services-2/, https://globalcomplianceconsultants.com/domiciliary-care-pr…, https://globalcomplianceconsultants.com/contact/ (3 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#156 BUMERANG LTD  bumerang.co.uk  source=companies_house  checked 2026-12-15 23:27:01
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'bumerang ltd | sweets, snacks & children’s products bumerang ltd supplies a diverse range of sweets, snacks and children’s products, with a…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.bumerang.co.uk/services/, https://www.bumerang.co.uk/services/haribo/, https://www.bumerang.co.uk/services/candys/, https://www.bumerang.co.uk/services/toys/ (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#157 REGENTS PARTNERS LTD  regentsparkadvisors.com  source=companies_house  checked 2026-12-15 23:27:00
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'home - regents park advisors regents park advisors non-linear investment strategies'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#158 TREASUREWELLS SERVICES LTD  treasurewells.co.uk  source=companies_house  checked 2026-12-15 23:26:57
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'treasurewells'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://treasurewells.co.uk/our-services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#159 NEXX ESTATE LTD  nexxestate.co.uk  source=companies_house  checked 2026-12-15 23:26:52
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'homepage - nexxestate explore a diverse range of residential and commercial properties for sale and rent across the united kingdom. find yo…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#160 CITY MAX INTERNATIONAL LTD  citymaxinternational.com  source=companies_house  checked 2026-12-15 23:26:48
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about  | with the fixes: home, about, about, services, services
+   home title/meta/h1: 'city max international ltd – global energy & commodity trading solutions city max international ltd'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://citymaxinternational.com/services/, https://citymaxinternational.com/service/supplier-buyer-net…, https://citymaxinternational.com/service/contract-structuri…, https://citymaxinternational.com/service/market-analysis-ri… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#161 VIRAT ESTATES LIMITED  viratestates.com  source=companies_house  checked 2026-12-15 23:26:46
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'virat estates – varanasi'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#162 OPUSDAWN STRATEGIC LTD  opusdawnstrategic.co.uk  source=companies_house  checked 2026-12-15 23:26:46
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'we source property deals built for roi | opusdawn strategic we source property investment deals you won’t find anywhere else — off-market, …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#163 NEDRICKTINKER LIMITED  nedricktinker.co.uk  source=companies_house  checked 2026-12-15 23:26:45
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'home 3 - nedricktinker nedricktinker'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#164 PARTNERS 4 PRODUCTION LIMITED  partners4production.com  source=companies_house  checked 2026-12-15 23:26:01
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'partners 4 production.. – production space for tv and film'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#165 ACE PARTNERS LTD  acepartners.co.uk  source=companies_house  checked 2026-12-15 23:26:01
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'ace partners – pharmaceutical, medical device & biotechnology global recruitment'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#166 MAPLE GROVE ESTATES LTD  maplegroveestates.com  source=companies_house  checked 2026-12-15 23:26:00
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'maple grove estates yorkton our fully-serviced lakeside lots allow for secure, spacious living with ample parks, private sandy beach and al…'
+   segment words: competitor words score 2
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#167 MRS BITE LTD  mrsbite.com  source=companies_house  checked 2026-12-15 23:26:00
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'mrsbite master a new language – anytime, anywhere!'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://mrsbite.com/terms-of-service/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#168 AQUA PUBLIS LIMITED  aquapublis.com  source=companies_house  checked 2026-12-15 23:26:00
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services
+   home title/meta/h1: 'aqua & mll group – unique brands – happy customers'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://aquapublis.com/services, https://aquapublis.com/services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#169 BIG BRIDGE PORTAL LIMITED  bigbridgeportal.com  source=companies_house  checked 2026-12-15 23:25:57
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   home title/meta/h1: 'home | big bridge portal l.l.c. big bridge portal l.l.c.'
+   segment words: competitor words score 5
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://bigbridgeportal.com/shop/, https://bigbridgeportal.com/product-category/all-services/, https://bigbridgeportal.com/product-category/furniture-clea…, https://bigbridgeportal.com/product-category/general-cleani… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#170 MY FUTURE LEGACY LTD  myfuturelegacy.com  source=companies_house  checked 2026-12-15 23:25:56
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'legacy letters: say what matters before it’s too late write heartfelt legacy letters to the people you love. guided prompts, templates and …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#171 PRIME FOOD SAFETY SOLUTIONS LTD  primefoodsafetysolutions.co.uk  source=ch_bulk  checked 2026-12-15 23:25:55
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   home title/meta/h1: 'home - prime food safety solutions ltd protect consumers reduce risk and ensure food safety for all. meet standards comply with legal, cust…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://primefoodsafetysolutions.co.uk/services/, https://primefoodsafetysolutions.co.uk/service/haccp-consul…, https://primefoodsafetysolutions.co.uk/service/food-safety-…, https://primefoodsafetysolutions.co.uk/service/food-safety-… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#172 ZENITH SURVEYORS LTD  zenithsurveyors.co.uk  source=ch_bulk  checked 2026-12-15 23:25:53
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   home title/meta/h1: 'zenith surveyors'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://zenithsurveyors.co.uk/services/service-one/, https://zenithsurveyors.co.uk/services/service-two/, https://zenithsurveyors.co.uk/services/service-three/, https://zenithsurveyors.co.uk/services/service-four/ (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#173 TEAM ONE HOMES LIMITED  ottawaishome.com  source=companies_house  checked 2026-12-15 23:25:51
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'adam mills realty team – ottawa and manotick real estate agents adam mills realty team'
+   segment words: core: property management firm (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#174 FELIX REALTY LIMITED  felixrealty.com  source=companies_house  checked 2026-12-15 23:25:32
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'felix realty'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#175 TALL TIMBERS PROPERTY PROFESSIONALS LTD  talltimberspropertyprofessionals.com  source=companies_house  checked 2026-12-15 23:25:23
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about, about  | with the fixes: home, about, about, services
+   home title/meta/h1: 'tall timbers property professionals | property maintenance professional property maintenance services across hampshire, berkshire, and surr…'
+   segment words: core: property management firm (title/meta/h1 0, pages 1); finders: damp and leak detection firm (title/meta/h1 0, pages 1); competitor words score 14
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://talltimberspropertyprofessionals.com/services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#176 KNIGHTSBRIDGE AVENUES (UK) LIMITED  knightsbridgeavenues.com  source=companies_house  checked 2026-12-15 23:25:22
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about
+   home title/meta/h1: 'knightsbridgeavenues – knightsbridgeavenues welcome to knightsbridge avenues (u) ltd diamond court'
+   segment words: core: property management firm (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#177 The Fountayne Group  thefountaynegroup.co.uk  source=forms_used  checked 2026-12-15 23:24:27
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: ''
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#178 Dawnchurch Properties  liveandletlive.com  source=forms_used  checked 2026-12-15 23:24:21
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'live and let live | montefiore einstein center for transplantation become a living organ donor with a national leader in transplant. see ou…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#179 Hoxtons  hoxtons.co.uk  source=forms_used  checked 2026-12-15 23:24:20
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: ''
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#180 BALAJI ESTATES LTD  shribalajiestates.com  source=companies_house  checked 2026-12-15 23:24:19
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about, about
+   home title/meta/h1: 'home page - shribalajiestates shribalajiestates'
+   segment words: competitor words score 1
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#181 Eagerstates  eagerstates.co.uk  source=forms_used  checked 2026-12-15 23:24:13
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: ''
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#182 Trigon  trigonltd.co.uk  source=forms_used  checked 2026-12-15 23:24:12
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact  | with the fixes: home, contact, services, services
+   home title/meta/h1: 'quantity surveyors newbury & berkshire | trigon ltd independent quantity surveyors and project managers in newbury, covering berkshire, ham…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.trigonltd.co.uk/quantity-surveying-newbury, https://www.trigonltd.co.uk/construction-project-management… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#183 Connor Prince  connorprince.co.uk  source=forms_used  checked 2026-12-15 23:24:10
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'connor prince connor prince'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#184 HESTIA'S ESTATE AGENTS LTD  hestias.co.uk  source=companies_house  checked 2026-12-15 23:20:16
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'hestia's – south east london estate agency who we are neighbourhoods'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#185 EMPAKT HOMES LTD  empakt.com  source=companies_house  checked 2026-12-15 23:16:12
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'empakt | together, to get there your partner for impact your partner for impact .'
+   segment words: competitor words score 3
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://empakt.com/practices/service-management, https://empakt.com/practices/expert-services (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#186 TASKRS LIMITED  taskrs.co.uk  source=companies_house  checked 2026-12-15 23:12:28
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, services
+   home title/meta/h1: 'taskrs cleaning services london | domestic, deep & end of tenancy cleaners taskrs cleaning services — trusted, fully insured cleaners acros…'
+   segment words: competitor words score 8
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.taskrs.co.uk/services/regular-domestic-cleaning, https://www.taskrs.co.uk/services/deep-cleaning, https://www.taskrs.co.uk/services/after-builders-cleaning, https://www.taskrs.co.uk/services/medical-office-cleaning (3 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#187 MAINFRAME REAL ESTATE LTD  mainframere.com  source=companies_house  checked 2026-12-15 23:10:02
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact  | with the fixes: home, contact, services
+   home title/meta/h1: 'mainframe real estate: homes for sale, property listings, agents mainframe real estate is an independent brokerage serving central florida,…'
+   segment words: competitor words score 1
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://mainframere.com/terms-of-service/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#188 MILL VALLEY REAL ESTATE LTD  millvalleyrealestate.com  source=companies_house  checked 2026-12-15 23:08:51
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'mill valley real estate by jacob zimmerman @ compass mill valley homes for sale - find your dream home in marin county in one of the most b…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#189 SJ BIRCH & CO LTD  sjbirch.co.uk  source=companies_house  checked 2026-12-15 23:08:45
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'sj birch & co. – personal tailored residential searches & consultacy personal tailored residential search consultancy'
+   segment words: core: property management firm (title/meta/h1 0, pages 1); competitor words score 1
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#190 ADAM SLEE PROPERTY LTD  adamslee.co.uk  source=companies_house  checked 2026-12-15 23:07:33
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'adam slee | property investor and educator adam slee is a uk property investor and lead educator at property school with progressive proper…'
+   segment words: event_driven: probate solicitor (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#191 HC Legionella Ltd  hclegionella.co.uk  source=directory:lca  checked 2026-12-15 23:06:15
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services, about
+   home title/meta/h1: 'home - hc legionella ltd - managing through to resolution welcome to hc legionella specialists in legionella control and water hygiene to t…'
+   segment words: competitor words score 5
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.hclegionella.co.uk/services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#192 RBW ESTATES LIMITED  rbwestates.co.uk  source=ch_bulk  checked 2026-12-15 23:06:08
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'rbw estates: luxury hospitality and residential development, london rbw estates is a london based property developer of luxury hotels, well…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#193 ORBRO LTD  orbro.uk  source=companies_house  checked 2026-12-15 23:06:05
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'orbro - ai-powered it solutions & consulting ai-powered solutions for tomorrow's challenges'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#194 RAY ESTATES LTD  rayestates.com  source=companies_house  checked 2026-12-15 23:06:04
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'ريع — منصة حجوزات الفنادق والشاليهات هناك العديد من الاختلافات في مقاطع لوريم إيبسوم المتاحة، ولكن الأغلبية عانت موقع حجوزات فاخر باسمك ونط…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#195 PARAMOUNT PROPERTY SERVICES LIMITED  paramountpropertyservices.co.uk  source=ch_bulk  checked 2026-12-15 23:05:59
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services
+   home title/meta/h1: 'property maintenance services in shropshire | paramount reliable property maintenance services across shropshire. from planned upkeep to em…'
+   segment words: competitor words score 14
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://paramountpropertyservices.co.uk/services (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#196 JUDGE SYKES FRIXOU LIMITED  jsf-law.co.uk  source=ch_bulk  checked 2026-12-15 23:05:58
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'judge sykes frixou solicitors | london judge sykes frixou is a london law firm offering clear, experienced counsel across family, employmen…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#197 OSLIEN LTD  oslien.com  source=companies_house  checked 2026-12-15 23:05:57
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'www.oslien.com oslien'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#198 MARY O'SULLIVAN  maryosullivan.com  source=ch_bulk  checked 2026-12-15 23:05:54
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'recovery from child ptsd | mary o'sullivan | ontario lazarus heart is about recovery <app-password?> story provides a unique view of po…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#199 HOUSING DIRECT LTD  housingdirect.co.uk  source=companies_house  checked 2026-12-15 23:05:49
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'housing direct – coming soon a new home for housing direct is on its way. a new home for housing direct is on its way.'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#200 SPRING ESTATES LTD  springestates.co.uk  source=ch_bulk  checked 2026-12-15 23:05:46
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'spring estates spring estates'
+   segment words: core: property management firm (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#201 J D PARTNERS LIMITED  jdpartners.com  source=ch_bulk  checked 2026-12-15 23:05:45
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'j.d. partners your description j.d. partners'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://jdpartners.com/jd-partners-services.html (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#202 BRITISH LAND PROPERTY MANAGEMENT LIMITED  britishland.com  source=ch_bulk  checked 2026-12-15 23:05:43
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact, about, about, contact_link  | with the fixes: home, contact, contact, about, about, contact_link, services
+   home title/meta/h1: 'british land discover british land, a premier real estate investment and development company in the uk. explore our diverse portfolio of of…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.britishland.com/alert-service/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#203 SEAGATE LTD  seagate.com  source=companies_house  checked 2026-12-15 23:05:43
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, about
+   home title/meta/h1: 'leaders in mass-capacity storage | seagate us seagate is a leader in mass-capacity data storage. we’ve delivered more than four billion ter…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.seagate.com/support/data-recovery-services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#204 MARVELLOUS MUSHROOMS LIMITED  marvellous-mushrooms.co.uk  source=companies_house  checked 2026-12-15 23:05:41
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'mushroom grow kits - easy home cultivation | marvellous mushrooms we are a small business who hand make mushroom grow kits and want to enco…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#205 LEO FOX LTD  leofox.uk  source=companies_house  checked 2026-12-15 23:05:40
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'leo fox'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#206 DREAMS DELIGHT LTD  dreamsdelight.co.uk  source=companies_house  checked 2026-12-15 23:05:38
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'dreams delight cafe and restaurant | cafe takeaway in pitt terrace | order food online dreams delight cafe and restaurant is your go-to for…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#207 WINDERS OF WEST YORKSHIRE LTD  windersofwestyorkshire.co.uk  source=companies_house  checked 2026-12-15 23:05:07
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'commercial property buyer in yorkshire | winders a direct buyer of commercial and mixed-use property across yorkshire, focused on underused…'
+   segment words: core: property management firm (title/meta/h1 0, pages 1); operators: HMO manager (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#208 HOMEBUDS LIMITED  homebuds.com  source=companies_house  checked 2026-12-15 23:04:59
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: ''
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#209 STONEBROOK ESTATES LTD  stonebrookestates.co.uk  source=companies_house  checked 2026-12-15 23:04:58
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about  | with the fixes: home, about, services
+   home title/meta/h1: 'stonebrook estates — independent residential sales in worcestershire stonebrook estates is an independent residential sales agency serving …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://stonebrookestates.co.uk/services.html (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#210 OCCUPLAY RENTALS LTD  occuplayrentals.co.uk  source=companies_house  checked 2026-12-15 23:04:58
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'occ 2 temp occ 2 occuplay rentals ltd'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#211 SOHAM COLLECTIVE LIMITED  sohamcollective.com  source=companies_house  checked 2026-12-15 23:04:57
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact, about, about
+   home title/meta/h1: 'soham collective · tools for a calmer, more conscious life. soham collective pty ltd is the australian parent company of soham inner calm, …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#212 SIGNATURE MARK LTD  signaturemark.co.uk  source=companies_house  checked 2026-12-15 23:04:56
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'signature mark | african print textiles, totes and wall art handmade african wax print totes, personalised embroidered bags and fabric wall…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#213 BARWICK PROPERTY LIMITED  barwickproperty.co.uk  source=companies_house  checked 2026-12-15 23:04:56
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'barwick property development'
+   segment words: operators: HMO manager (title/meta/h1 0, pages 1)
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#214 JENSCO LTD  jensco.com  source=companies_house  checked 2026-12-15 23:04:55
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about
+   home title/meta/h1: 'the kitchen drawer by jensco.com featured products'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#215 FIRST FLIGHT LTD  firstflight.co.uk  source=companies_house  checked 2026-12-15 23:04:47
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'hot air balloon rides | bristol, bath and somerset | first flight we run a professional hot air balloon company in bristol, bath and somers…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#216 BLACBRIDGE LTD  blacbridge.com  source=companies_house  checked 2026-12-15 23:04:47
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services
+   home title/meta/h1: 'blacbridge — technique, training and tactics for people who actually play. tennis coaching guides, drills, fitness plans, racquet and strin…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://blacbridge.com/terms.html (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#217 NALVEL LIMITED  nalvel.com  source=companies_house  checked 2026-12-15 23:04:41
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'nalvel — login nalvel unified login portal. sign in to access billing or logistics dashboards.'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#218 CJD PROPERTY LTD  cjdproperty.com  source=companies_house  checked 2026-12-15 23:04:40
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'cjd property sophisticated land and property acquisition consultancy specializing in strategic south london development sites. cjd property…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#219 BLACKSTONE COMPLIANCE LTD  blackstonecompliance.com  source=companies_house  checked 2026-12-15 23:04:39
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about  | with the fixes: home, about, services, services
+   home title/meta/h1: 'sanctions | blackstone compliance services blackstone provides financial institutions, the maritime industry, and law firms with expert san…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.blackstonecompliance.com/services-2, https://www.blackstonecompliance.com/services-3 (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#220 NJC ENTERPRISES LIMITED  njcenterprises.com  source=companies_house  checked 2026-12-15 23:04:24
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'njc enterprises | la expertise. global execution. njc enterprises is a los angeles-based strategic partner for global brands and agencies, …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#221 FENLEYS LTD  fenleys.co.uk  source=companies_house  checked 2026-12-15 23:04:09
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'fenleys - chartered accountants & registered auditors accountant, chartered accountant, registered auditor, tax and business advisor, watfo…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#222 NEXT LEVEL OPERATIONS LTD  nextleveloperations.co.uk  source=companies_house  checked 2026-12-15 23:03:05
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'next level operations • office office dashboard'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#223 LEVY SPECIAL PROJECTS LIMITED  levyspecialprojects.co.uk  source=companies_house  checked 2026-12-15 22:51:56
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'levy special projects limited levy special projects limited levy special projects limited smart commercial consultancy'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#224 MAYES ESTATES LIMITED  mayes.co.uk  source=ch_bulk  checked 2026-12-15 22:51:55
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'mayes instuments demec mechanical strain gauges'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#225 AMBO ESTATES LIMITED  amboestates.com  source=ch_bulk  checked 2026-12-15 22:51:54
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'ambo estates - home sustainable property projects in london and cornwall'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#226 VFIXING LIMITED  vfixing.co.uk  source=companies_house  checked 2026-12-15 22:51:51
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home  | with the fixes: home, services
+   home title/meta/h1: 'vfixing vfixing is a flexible, innovative and results-oriented developer of residential and commercial property, based in romford. your com…'
+   segment words: competitor words score 1
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.vfixing.co.uk/our-services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#227 MARBIN ESTATES LTD  marbin.co.uk  source=companies_house  checked 2026-12-15 22:51:46
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'marbin marbin is a private, rules-based system for shariah-compliant equities, and the shariah screening, data and white-label investing be…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#228 DORCHESTER ESTATES LIMITED  dorchesterestates.co.uk  source=companies_house  checked 2026-12-15 22:51:44
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'dorchester estates - a boutique real estate company at dorchester estates we are always on the look for the next investment. we manage and …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#229 TWO AVENUE ROAD LIMITED  twoavenueroad.com  source=companies_house  checked 2026-12-15 22:51:44
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'yorkville rental living | two avenue road'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#230 NIPPON CLUB LIMITED  nipponclub.co.uk  source=companies_house  checked 2026-12-15 22:51:41
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: '日本クラブ nippon club 日本クラブとは？'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#231 SAFE HAVEN ESTATES LTD  safehavenestates.com  source=companies_house  checked 2026-12-15 22:51:39
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'tropical safe havens - self-sufficient, secure, tropical safe haven estates prime agricultural land, beachfront villas, coral reef islands,…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#232 ST LEONARDS HOUSE LTD  stleonardshouse.com  source=companies_house  checked 2026-12-15 22:50:59
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'stleonardshouse.com is for sale - premium domain stleonardshouse.com - a great premium domain available for sale. domainmarket.com - claim …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#233 L&V ASSOCIATES LIMITED  lvassociates.co.uk  source=companies_house  checked 2026-12-15 22:50:53
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact  | with the fixes: home, contact, services
+   home title/meta/h1: 'l&v - accountancy, bookkepping, tax a modern accountancy firm that provides bookkeeping as well as statutory reporting outsourcing for both…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://lvassociates.co.uk/accountancy-services (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#234 ISLE OF CATS LIMITED  islecats.com  source=companies_house  checked 2026-12-15 22:50:49
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'the legend of the isle of cats - by austin allran a man haunted by a murder journeys to a desert island to escape, and there he finds the t…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#235 KSB REAL ESTATES LIMITED  ksbrealestates.com  source=companies_house  checked 2026-12-15 22:50:49
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'ksb estates ksb real estates is a premier property consultancy specializing in procurement for government bodies, embassies, and high-ranki…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://ksbrealestates.com/Services (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#236 PROPERTY SALE GURU LTD  propertysaleguru.com  source=companies_house  checked 2026-12-15 22:50:48
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'property sale guru'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://propertysaleguru.com/categories.html (0 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#237 SUMAN BROS (WHOLESALE) LIMITED  sumanbros.com  source=companies_house  checked 2026-12-15 22:50:48
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'wholesale stationery & packaging uk | suman brothers uk wholesale stationery, packaging and mailing supplies since 1967. 2,500+ lines, no m…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#238 JRS FINANCIAL LTD  jrsfinancial.co.uk  source=companies_house  checked 2026-12-15 22:50:47
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'jrs financial | chartered certified accountant in chelmsford proactive, personal accountancy and tax advice for individuals, sole traders a…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#239 LADDER LADS LTD  ladderlads.co.uk  source=companies_house  checked 2026-12-15 22:50:46
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, contact, about  | with the fixes: home, contact, contact, about, services, services
+   home title/meta/h1: 'home | ladder lads home | ladder lads we turn ideas into remarkable spaces, no matter the project size or budget. ladder lads supports you …'
+   segment words: competitor words score 5
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: http://www.ladderlads.co.uk/services/builders, http://www.ladderlads.co.uk/services/house-renovation, http://www.ladderlads.co.uk/services/architects, http://www.ladderlads.co.uk/services/loft-conversion (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#240 UKPROPERTY4U LTD  ukproperty4u.com  source=companies_house  checked 2026-12-15 22:50:41
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'uk property 4 u | uk property investment for financial freedom create financial freedom through smart uk property investment with the exper…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.ukproperty4u.com/our-services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#241 SRI BALAJI ESTATES LIMITED  sribalajiestates.com  source=ch_bulk  checked 2026-12-15 22:50:40
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'sri balaji estates | dtcp approved open plots & real estate in khammam explore sri balaji estates in khammam, telangana for dtcp-approved o…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://sribalajiestates.com/services/ (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#242 KLX REAL ESTATE PARTNERS LTD  klx-rep.com  source=ch_bulk  checked 2026-12-15 22:50:39
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, about
+   home title/meta/h1: 'klx rep - global experience, sustainable performance.'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#243 DEDA PROPERTY SERVICES LTD  dedaps.co.uk  source=ch_bulk  checked 2026-12-15 22:50:34
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'deda - property renovation and maintenance in london we are a renovation company specialising in small to medium sized residential projects…'
+   segment words: competitor words score 1
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://www.dedaps.co.uk/services.html (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#244 DUNE ESTATES LTD  duneestates.com  source=ch_bulk  checked 2026-12-15 22:50:32
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services, services
+   home title/meta/h1: 'off-plan property in dubai, abu dhabi & oman | dune estates independent research for international buyers: project reviews, area reports an…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://duneestates.com/dubai/, https://duneestates.com/oman/, https://duneestates.com/guides/dubai-off-plan-property-buyi…, https://duneestates.com/guides/dubai-property-fees-taxes-bu… (2 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#245 RIVERVIEW ESTATES LTD  riverviewestates.com  source=ch_bulk  checked 2026-12-15 22:50:28
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'riverview estates - luxury homes and townhomes nestled on the delaware river riverview estates - luxury homes and townhomes nestled on the …'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#246 LEON ESTATES LTD  leonestates.com  source=ch_bulk  checked 2026-12-15 22:50:25
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact
+   home title/meta/h1: 'leon estates open real estate cms - description welcome!'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#247 RADIANT HOUSING LIMITED  radianthousing.co.uk  source=ch_bulk  checked 2026-12-15 22:50:23
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'radiant housing — supported accommodation & 24/7 care radiant housing provides safe supported accommodation and personalised 24/7 care that…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#248 WEST MIDS HOUSING SERVICES LTD  westmidshousing.co.uk  source=ch_bulk  checked 2026-12-15 22:50:21
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'supported accommodation in birmingham | west mids housing services safe, furnished supported accommodation across birmingham with a dedicat…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#249 LAVOY ESTATES LTD  lavoyestates.co.uk  source=ch_bulk  checked 2026-12-15 22:50:19
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'lavoy estates ltd prime london homes and brand-new dubai residences. discreet sales and buyer search in central london, and introductions t…'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#250 FORTUNE 7 LIMITED  fortune7.co.uk  source=companies_house  checked 2026-12-15 22:50:16
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   home title/meta/h1: 'fortune 7 fortune 7 fortune 7 prime developments with our expert guidance'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: https://fortune7.co.uk/services (1 cached)
+   with the fixes: stops at 'segment' (score 0)
+
+#251 VIRTUAL REALTY LTD  virtualrealty.com  source=ch_bulk  checked 2026-12-15 22:49:36
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'virtual realty ® - residential & commercial properties virtual realty - residential and commercial properties.'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#252 NISAN ESTATES LTD  nisanestates.co.uk  source=ch_bulk  checked 2026-12-15 22:47:55
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'nisan estates | contact contact nisan estates ltd by phone, whatsapp or email. nisan estates'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#253 PARC ESTATES LTD  parcestates.com  source=companies_house  checked 2026-12-15 22:47:54
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home
+   home title/meta/h1: 'parc estates - mohali'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+#254 NEW LOOK INTERNATIONAL LIMITED  newlookinternational.com  source=companies_house  checked 2026-12-15 22:47:43
+   reason: no target segment fit (site doesn't show a target type)
+   pages read: home, contact, about
+   home title/meta/h1: 'welcome to new look international academy new look international academy our courses'
+   segment words: none of the target wordings
+   segment: before none (score 0, needs 2) | now none (score 0)
+   'what we do' links on the home page: none
+   with the fixes: stops at 'segment' (score 0)
+
+With the fixes, these firms would stop at: segment 254
