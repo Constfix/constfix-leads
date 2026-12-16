@@ -161,7 +161,9 @@ DIRECTORIES = [
     # store.add (dedupe + the checker's corporate check). LIVE CHECKED 15 Dec (step 23): dircheck --profile tpo on
     # springbok-properties-ltd gave Springbok Properties Ltd / http://www.springbokproperties.co.uk / M32 0RS /
     # 09045757 / dropped: profile_keep (sales only), exactly as expected -> enabled.
-    {"name": "tpo", "enabled": True, "render": False, "segment": "core", "firm_type": "agent (TPO member)",
+    # OFF 16 Dec 2026 (lead, R1 round 13): TPO's copyright notice forbids copying, downloading or storing its
+    # content for other purposes without prior written permission. Back on only with TPO's written yes.
+    {"name": "tpo", "enabled": False, "render": False, "segment": "core", "firm_type": "agent (TPO member)",
      "areas": None, "sitemap": True,
      "start_urls": ["https://www.tpos.co.uk/businesses-sitemap.xml" if n == 1 else
                     f"https://www.tpos.co.uk/businesses-sitemap{n}.xml" for n in range(39, 0, -1)],
@@ -319,7 +321,9 @@ DIRECTORIES = [
     # management (segment core) or building-surveying work (segment finders), UK postcode in our areas, a website
     # (link, else the free name -> domain guess). In a 770-URL slice of the sitemap ~14% of slugs had management
     # words. LIVE CHECK after deploy: `leadbot tools.dircheck --source rics --pages 1 --profiles 12`.
-    {"name": "rics", "enabled": True, "render": False, "segment": "core",
+    # OFF 16 Dec 2026 (lead, R1 round 13): ricsfirms.com's terms (the rics.org terms) ban text/data mining, web
+    # scraping and bots. Firms already found stay (nothing deleted); the directory is never read again.
+    {"name": "rics", "enabled": False, "render": False, "segment": "core",
      "firm_type": "RICS-regulated firm", "areas": None, "sitemap": True,
      "start_urls": ["https://www.ricsfirms.com/sitemap/offices/"],
      "profile": r"^/office/\d+/[^/]+$", "scope": None, "slug_areas": "boroughs+towns",
