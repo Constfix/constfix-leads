@@ -1,0 +1,59 @@
+== diag 20261216-bug2-a at 2026-12-16T00:28:56Z (server time UTC) ==
+
+$ version
+release-20261216-0419 92b1e9bff069
+
+$ sql: SELECT substr(created_at,1,13) AS hr, status, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= '2026-12-15 21:00' AND status IN ('sent','failed','blocked','sending') GROUP BY hr, status ORDER BY hr, status
+hr	status	n
+2026-12-15 21	blocked	3
+2026-12-15 21	failed	29
+2026-12-15 21	sent	70
+2026-12-15 22	blocked	5
+2026-12-15 22	failed	33
+2026-12-15 22	sent	54
+2026-12-15 23	blocked	1
+2026-12-15 23	failed	26
+2026-12-15 23	sent	34
+2026-12-16 00	blocked	3
+2026-12-16 00	failed	13
+2026-12-16 00	sending	1
+2026-12-16 00	sent	40
+(13 row(s))
+
+$ sql: SELECT CASE WHEN blocked_reason LIKE 'no confirmation and the form is unchanged%' THEN substr(blocked_reason,1,110) WHEN blocked_reason LIKE 'their page never sent it%' THEN 'grey stayed grey, nothing sent' WHEN blocked_reason LIKE 'nothing was sent%' THEN substr(blocked_reason,1,60) WHEN blocked_reason LIKE 'sent_unconfirmed%' THEN 'UNCONF ' || substr(blocked_reason,19,50) ELSE substr(COALESCE(blocked_reason,'(ok)'),1,70) END AS why, status, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= '2026-12-16 00:00' AND status IN ('sent','failed','blocked') GROUP BY why, status ORDER BY n DESC LIMIT 60
+why	status	n
+(ok)	sent	23
+sent by hand by Ray	sent	12
+their site's firewall turned the form away (HTTP 403) – we never try t	failed	4
+UNCONF result unknown (time limit hit (site hung))	sent	3
+error or validation message: 'Please select an interest'	failed	2
+no box for our message on this form	blocked	2
+UNCONF their form sent our message in the web address (a 	sent	1
+UNCONF we pressed Send and our message left for their ser	sent	1
+error or validation message: 'Sorry some network error occured. Please	failed	1
+error or validation message: 'Sorry, that did not send. Please try aga	failed	1
+no confirmation and the form is unchanged	failed	1
+no confirmation and the form is unchanged (nothing was sent to their site)	failed	1
+not sent: TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Ca	blocked	1
+nothing was sent: their page went to another page, but no re	failed	1
+the site said a field was wrong (Contact Form 7: validation_failed)	failed	1
+their website's email is broken, so the message never reached them – p	failed	1
+(16 row(s))
+
+$ sql: SELECT m.id, substr(m.created_at,12,5) AS at, f.domain, m.mailbox AS url, m.status, m.proof_level, substr(COALESCE(m.blocked_reason,''),1,160) AS why, substr(COALESCE(m.proof_net,''),1,160) AS net, m.full_shot_path FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= '2026-12-16 00:00' AND m.status='failed' ORDER BY m.id DESC LIMIT 80
+id	at	domain	url	status	proof_level	why	net	full_shot_path
+529	00:24	mcrosesolutions.co.uk	https://mcrosesolutions.co.uk/	failed	failed	nothing was sent: their page went to another page, but no request left the browser		/data/screenshots/forms/2026-12-16/1938-mcrosesolutions.co.uk-after.png
+526	00:22	regalestate.co.uk	https://www.regalestate.co.uk/contact/	failed	failed	error or validation message: 'Please select an interest'		/data/screenshots/forms/2026-12-16/3194-regalestate.co.uk-after.png
+523	00:21	nriglobalservices.com	https://nriglobalservices.com/	failed	failed	the site said a field was wrong (Contact Form 7: validation_failed)	the site said a field was wrong (Contact Form 7: validation_failed)	/data/screenshots/forms/2026-12-16/2556-nriglobalservices.com-after.png
+515	00:16	calmkeep.co.uk	https://calmkeep.co.uk/business	failed	failed	error or validation message: 'Sorry, that did not send. Please try again or email us.'		/data/screenshots/forms/2026-12-16/2227-calmkeep.co.uk-after.png
+513	00:15	crownlets4u.co.uk	https://www.crownlets4u.co.uk/contact-us	failed	failed	error or validation message: 'Sorry some network error occured. Please try again later.'	the site took the form (HTTP 200)	/data/screenshots/forms/2026-12-16/1979-crownlets4u.co.uk-after.png
+508	00:12	berkleys.co.uk	https://berkleys.co.uk/contact/	failed	failed	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	LiteSpeed 403: server rule (ModSecurity / .htaccess / bot rule) "403 Forbidden"	/data/screenshots/forms/2026-12-16/2540-berkleys.co.uk-after.png
+502	00:07	dreamsupportsolutions.com	https://dreamsupportsolutions.com/contact/	failed	failed	no confirmation and the form is unchanged (nothing was sent to their site)		/data/screenshots/forms/2026-12-16/1223-dreamsupportsolutions.com-after.png
+498	00:06	apmdltd.co.uk	https://www.apmdltd.co.uk/contact-us/	failed	failed	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	apache 403: plain 403	/data/screenshots/forms/2026-12-16/2377-apmdltd.co.uk-after.png
+488	00:04	ktresidential.co.uk	https://ktresidential.co.uk/contact/	failed	failed	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	Cloudflare 403: blocked	None
+487	00:03	rightbridge.co.uk	https://rightbridge.co.uk/contact/	failed	failed	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	Cloudflare 403: blocked	None
+483	00:02	housecure.co.uk	https://housecure.co.uk/contact/us	failed	failed	no confirmation and the form is unchanged		/data/screenshots/forms/2026-12-16/2680-housecure.co.uk-after.png
+480	00:00	samsonhousing.org.uk	https://samsonhousing.org.uk/contact	failed	failed	their website's email is broken, so the message never reached them – put on your 'send by hand' list (their address: info@samsonhousing.org.uk)	the site said no: 'user.email or user.mobile is required'	/data/screenshots/forms/2026-12-16/1583-samsonhousing.org.uk-after.png
+478	00:00	woodward.co.uk	https://www.woodward.co.uk/contact/	failed	failed	error or validation message: 'Please select an interest'		/data/screenshots/forms/2026-12-16/1303-woodward.co.uk-after.png
+(13 row(s))

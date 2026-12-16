@@ -1,0 +1,483 @@
+== diag 20261216-bug1-a at 2026-12-16T00:28:56Z (server time UTC) ==
+
+$ version
+release-20261216-0419 92b1e9bff069
+
+$ sql: SELECT m.id, f.domain, COALESCE(m.sent_at,m.created_at) t, m.status, m.proof_level pl, m.track_state ts, m.accept_by ab, m.provider pv, m.proof_text ptext, m.proof_net pnet, substr(m.blocked_reason,1,200) reason FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status IN ('sent','failed','sending') ORDER BY m.id DESC LIMIT 170
+id	domain	t	status	pl	ts	ab	pv	ptext	pnet	reason
+534	kareestates.co.uk	2026-12-16 00:28:31	sent	page	None	None	None	Your request has been sent and will be processed shortly.	the page took the form (HTTP 200)	None
+533	bank-bridge.co.uk	2026-12-16 00:28:06	sending	None	None	None	None	None	None	None
+532	astragrid.uk	2026-12-16 00:27:33	sent	unconfirmed	None	None	None	None	None	sent_unconfirmed: their form sent our message in the web address (a GET form) - no confirmation
+530	norvexproperty.com	2026-12-16 00:25:51	sent	unconfirmed	None	None	None	None	None	sent_unconfirmed: result unknown (time limit hit (site hung))
+529	mcrosesolutions.co.uk	2026-12-16 00:24:58	failed	failed	None	None	None	None	None	nothing was sent: their page went to another page, but no request left the browser
+528	toplandlord.co.uk	2026-12-16 00:24:08	sent	server	None	None	None	Thanks, your enquiry has been sent. We’ll be in touch soon.	form service: accepted (HTTP 200)	None
+527	ksrbltd.co.uk	2026-12-16 00:23:23	sent	unconfirmed	None	None	None	None	None	sent_unconfirmed: result unknown (time limit hit (site hung))
+526	regalestate.co.uk	2026-12-16 00:22:54	failed	failed	None	None	None	None	None	error or validation message: 'Please select an interest'
+525	pristineluxsolutions.co.uk	2026-12-16 00:22:13	sent	page	None	None	None	Thank you! We will get back to you as soon as possible.	WordPress form: HTTP 200	None
+524	abbeymewsestates.co.uk	2026-12-16 00:21:55	sent	server	None	None	None	Thank you for your enquiry. We will be in touch shortly.	server said OK (HTTP 200)	None
+523	nriglobalservices.com	2026-12-16 00:21:06	failed	failed	None	None	None	None	the site said a field was wrong (Contact Form 7: validation_failed)	the site said a field was wrong (Contact Form 7: validation_failed)
+522	aspirerealty.co.uk	2026-12-16 00:20:46	sent	server	None	None	None	Your submission was successful.	Elementor: success	None
+521	nemekrealestate.co.uk	2026-12-16 00:20:02	sent	server	None	None	None	Thank you for your enquiry. We'll be in touch within one business day.	server said OK (HTTP 200)	None
+520	aryzemanagement.com	2026-12-16 00:19:13	sent	server	None	None	None	Thank You for Your Enquiry	server said OK (HTTP 200)	None
+519	mckaypropertysolutions.co.uk	2026-12-16 00:18:57	sent	server	None	None	None	Thank you. Your enquiry has been sent.	server said OK (HTTP 200)	None
+518	besurehousing.co.uk	2026-12-16 00:18:06	sent	server	None	None	None	✓ Message sent successfully. Thank you for contacting Besure Housing.	form service: accepted (HTTP 200)	None
+517	sofinityliving.co.uk	2026-12-16 00:18:03	sent	page	None	None	None	Thank you. Your enquiry has been sent to Sofinity Living.	the site took the form (HTTP 200)	None
+515	calmkeep.co.uk	2026-12-16 00:16:48	failed	failed	None	None	None	None	None	error or validation message: 'Sorry, that did not send. Please try again or email us.'
+514	priorityfireservices.co.uk	2026-12-16 00:16:51	sent	server	None	None	None	We'll be in touch shortly with a fixed price and available dates.	server said OK (HTTP 200)	None
+513	crownlets4u.co.uk	2026-12-16 00:15:53	failed	failed	None	None	None	None	the site took the form (HTTP 200)	error or validation message: 'Sorry some network error occured. Please try again later.'
+512	mightylionrentals.co.uk	2026-12-16 00:15:47	sent	server	None	None	None	Your submission was successful.	Elementor: success	None
+511	snlettings.co.uk	2026-12-16 00:14:57	sent	server	None	None	None	Thank you — your enquiry has been sent to the SN Lettings team.	form service: accepted (HTTP 200)	None
+510	sanctuarylettings.co.uk	2026-12-16 00:14:30	sent	page	None	None	None	Thank you, your email has been sent and a member of the team will be in touch so	the site took the form (HTTP 200)	None
+509	hillsconsortium.com	2026-12-16 00:14:03	sent	page	None	None	None	Thank you, your enquiry has been sent. We will be in touch shortly.	the page took the form (HTTP 302 → /contact/)	None
+508	berkleys.co.uk	2026-12-16 00:12:29	failed	failed	rejected	None	Gravity Forms	None	LiteSpeed 403: server rule (ModSecurity / .htaccess / bot rule) "403 Forbidden"	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+507	searsonpropertyservices.co.uk	2026-12-16 00:12:10	sent	page	accepted	page_text	WordPress (other plugin)	Message was successfully sent	WordPress form: HTTP 200	None
+506	avanton.co.uk	2026-12-16 00:11:34	sent	server	accepted	server	Contact Form 7	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	None
+505	vellumestates.co.uk	2026-12-16 00:10:31	sent	email	accepted	email	None	Thank you — your enquiry has been received.	email: notify.vellumestates.co.uk 'We have received your enquiry | Vellum Estates'; the site took the form (HTTP 202); the site took the form (HTTP 200)	None
+504	hamarproperty.co.uk	2026-12-16 00:09:44	sent	unconfirmed	unknown	None	None	None	None	sent_unconfirmed: result unknown (time limit hit (site hung))
+503	oraclewelbeckpartners.com	2026-12-16 00:09:26	sent	server	accepted	server	Gravity Forms	Dear Ray Tsatiashvili Thank you for contacting us! We will get in touch with you	the page took the form (HTTP 200)	None
+502	dreamsupportsolutions.com	2026-12-16 00:07:33	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged (nothing was sent to their site)
+501	propertygiftag.co.uk	2026-12-16 00:08:21	sent	unconfirmed	submitted	None	Fluent Forms	None	None	sent_unconfirmed: we pressed Send and our message left for their server, which hadn't answered after 50 s
+500	apmdltd.co.uk	2026-12-16 00:06:50	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+499	faircroftestates.co.uk	2026-12-16 00:06:26	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+498	apmdltd.co.uk	2026-12-16 00:06:25	failed	failed	rejected	None	Contact Form 7	None	apache 403: plain 403	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+497	ktresidential.co.uk	2026-12-16 00:06:25	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+496	strongbridge.uk	2026-12-16 00:06:32	sent	page	accepted	page_text	WordPress (other plugin)	Thanks for contacting us	the site took the form (HTTP 200)	None
+495	wrenmoreestates.co.uk	2026-12-16 00:06:15	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+494	yesouisi.co.uk	2026-12-16 00:06:12	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+493	bartramlettings.co.uk	2026-12-16 00:06:09	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+492	oletti.co.uk	2026-12-16 00:06:05	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+491	fasttolet.com	2026-12-16 00:06:03	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+490	rightbridge.co.uk	2026-12-16 00:06:00	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+489	nestlet.co.uk	2026-12-16 00:05:57	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+488	ktresidential.co.uk	2026-12-16 00:04:01	failed	failed	rejected	None	Contact Form 7	None	Cloudflare 403: blocked	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+487	rightbridge.co.uk	2026-12-16 00:03:53	failed	failed	rejected	None	Contact Form 7	None	Cloudflare 403: blocked	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+486	samsonhousing.org.uk	2026-12-16 00:03:19	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+485	manage-my-property.co.uk	2026-12-16 00:03:17	sent	unconfirmed	submitted	None	None	None	None	sent by hand by Ray
+484	junaidmaroof.com	2026-12-16 00:02:56	sent	server	accepted	server	Elementor	Your submission was successful.	Elementor: success	None
+483	housecure.co.uk	2026-12-16 00:02:18	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+482	seekerestates.com	2026-12-16 00:01:50	sent	server	accepted	server	None	Thank you — we'll be in touch within one working day.	form service: accepted (HTTP 200)	None
+481	westwoodleber.co.uk	2026-12-16 00:01:30	sent	page	accepted	page_text	None	Thank you for your request. We will be in contact with you shortly.	the site took the form (HTTP 200)	None
+480	samsonhousing.org.uk	2026-12-16 00:00:29	failed	failed	rejected	None	None	None	the site said no: 'user.email or user.mobile is required'	their website's email is broken, so the message never reached them – put on your 'send by hand' list (their address: info@samsonhousing.org.uk)
+478	woodward.co.uk	2026-12-16 00:00:15	failed	failed	rejected	None	None	None	None	error or validation message: 'Please select an interest'
+477	horizonoakestates.co.uk	2026-12-15 23:59:31	sent	server	accepted	server	None	Thank you for your enquiry. We will be in touch within one working day.	server said OK (HTTP 200)	None
+476	keellettings.com	2026-12-15 23:59:27	sent	page	accepted	redirect	None	Thank you!	the page took the form (HTTP 200)	None
+475	manage-my-property.co.uk	2026-12-15 23:58:33	failed	failed	rejected	None	Contact Form 7	None	apache 403: plain 403 "403 Access Forbidden"	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list
+474	expertestateagents.co.uk	2026-12-15 23:58:32	failed	failed	rejected	None	None	None	None	error or validation message: 'Please select an interest'
+473	sapphirecay.co.uk	2026-12-15 23:56:23	sent	page	accepted	page_text	None	Thank you. Sapphire Cay has received your enquiry. Your reference is A8B48FAD. The team will review your enquiry and contact you.	None	None
+472	allisonlodge.co.uk	2026-12-15 23:50:50	failed	failed	rejected	None	None	None	the page took the form (HTTP 200)	error or validation message: 'A PHP Error was encountered Severity: Warning Message: mail()'
+471	nomalivingconcierge.co.uk	2026-12-15 23:49:34	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+470	koshershortstay.uk	2026-12-15 23:49:33	sent	page	accepted	page_text	None	Thank you — your enquiry is with us.	the site took the form (HTTP 200)	None
+469	nationwidevehicleclaims.co.uk	2026-12-15 23:49:17	sent	server	accepted	server	None	Thanks — we’re on it.	server said OK (HTTP 200)	None
+468	prestigesharedliving.co.uk	2026-12-15 23:48:30	sent	page	accepted	page_text	None	Thank you!	the page took the form (HTTP 200)	None
+467	ybassociates.co.uk	2026-12-15 23:48:46	sent	page	accepted	page_text	None	Thank you! Your message has been sent. We will get in touch with you as soon as possible.	the site took the form (HTTP 200)	None
+466	crescentlivingsolutions.com	2026-12-15 23:47:59	sent	page	accepted	page_text	None	Thank you!	the site took the form (HTTP 201)	None
+465	overseasmed.co.uk	2026-12-15 23:47:42	sent	page	accepted	page_text	None	Your message has been received.	the site took the form (HTTP 201)	None
+464	selondonaerialsurvey.co.uk	2026-12-15 23:47:06	sent	server	accepted	server	Formspree	Thanks!	Formspree: accepted (HTTP 302); Formspree: accepted (HTTP 200)	None
+463	newrealityproperty.com	2026-12-15 23:46:53	sent	server	accepted	server	None	Thank you! Your submission has been received!	None	None
+462	lifestylesathome.co.uk	2026-12-15 23:46:07	sent	page	accepted	page_text	None	Thank you for your enquiry	the page took the form (HTTP 200)	None
+461	flamxfire.co.uk	2026-12-15 23:46:19	sent	page	accepted	page_text	None	Thank you for contacting us! We will get in touch as soon as possible.	None	None
+460	kpgestateagents.co.uk	2026-12-15 23:45:31	sent	email	accepted	email	None	THANK YOU	email: kpgestateagents.co.uk 'We’ve received your message'; the site took the form (HTTP 200)	None
+459	bsgpropertyservices.co.uk	2026-12-15 23:44:38	failed	failed	rejected	None	None	None	the page took the form (HTTP 200)	error or validation message: 'be submitted due to the problems detailed below. Please correct these problems and try again. NAME: '
+458	letbudget.com	2026-12-15 23:44:43	sent	server	accepted	server	None	Thank you — we'll be in touch within one business day.	server said OK (HTTP 200)	None
+457	regalfield.co.uk	2026-12-15 23:44:33	sent	page	accepted	page_text	None	Thank you for your interest in Regal Field, your message has been sent and a member of our team will contact you shortly.	the site took the form (HTTP 200)	None
+456	brinpat.com	2026-12-15 23:43:51	sent	page	accepted	page_text	None	Thank you!	None	None
+455	lexbi.co.uk	2026-12-15 23:43:05	sent	page	accepted	page_text	None	Thank You!	None	None
+454	lexadon.co.uk	2026-12-15 23:41:52	failed	failed	rejected	None	None	None	the page took the form (HTTP 200)	error or validation message: 'Contact NAME EMAIL ADDRESS MOBILE NUMBER SUBJECT Please Select Please Select Property Tenant Please '
+453	aroncorp.co.uk	2026-12-15 23:42:17	sent	email	accepted	email	None	Thank you	email: aroncorp.co.uk 'We ve received your enquiry — AronCorp'; the site took the form (HTTP 200)	None
+452	meterz.co.uk	2026-12-15 23:41:49	sent	unconfirmed	submitted	None	None	None	None	sent_unconfirmed: form disappeared, no confirmation and no error
+451	lysara.com	2026-12-15 23:40:57	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+450	burstone.com	2026-12-15 23:40:06	failed	failed	populated	None	None	None	None	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+449	housecure.co.uk	2026-12-15 23:39:27	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+448	mcrosesolutions.co.uk	2026-12-15 23:39:17	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+447	athreo.com	2026-12-15 23:39:15	sent	page	accepted	page_text	None	Your inquiry is with us. Thank you for contacting ATHREO. We’ll review your oper	the site took the form (HTTP 200)	None
+446	juntosoffices.com	2026-12-15 23:38:28	sent	page	accepted	page_text	HubSpot	Thanks — we'll be in touch. Usually within the working day. Don’t like emails? S	None	None
+445	transitionlandpartners.com	2026-12-15 23:38:47	sent	page	accepted	redirect	None	Thank you	None	None
+444	midihideaways.com	2026-12-15 23:36:47	failed	failed	rejected	None	None	None	None	error or validation message: 'Internal Server Error The server encountered an internal error or misco'
+443	oletti.co.uk	2026-12-15 23:36:27	failed	failed	rejected	None	None	None	form service refused it (HTTP 403)	form service refused it (HTTP 403)
+442	shipleybridge.co.uk	2026-12-15 23:37:17	sent	unconfirmed	submitted	None	None	None	the page took the form (HTTP 302 → index.php)	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → index.php))
+441	edelweisslondon.com	2026-12-15 23:35:59	sent	page	accepted	page_text	None	Thank you! We are processing you application	None	None
+440	adarahomes.co.uk	2026-12-15 23:35:08	failed	failed	rejected	None	None	None	the site said no: 'There was an error sending your message. Please try again or'	the site said no: 'There was an error sending your message. Please try again or'
+439	hrinternational.co.uk	2026-12-15 23:35:03	failed	failed	rejected	None	None	None	the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'
+438	wixamsholidaylets.com	2026-12-15 23:33:57	failed	failed	rejected	None	None	None	None	error or validation message: 'Please tick the box to confirm you will send your certificates and insurance.'
+437	snestatesolutions.co.uk	2026-12-15 23:33:54	sent	page	accepted	redirect	None	Thank you. Your enquiry is with us.	the page took the form (HTTP 200)	None
+436	perfectstaymanagement.com	2026-12-15 23:31:54	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+435	vauxhallcrossisland.com	2026-12-15 23:32:27	sent	server	accepted	server	WPForms	Thanks for contacting us! We will be in touch with you shortly.	WPForms: success	None
+434	elephantlands.co.uk	2026-12-15 23:31:40	sent	server	accepted	server	Elementor	Your submission was successful.	Elementor: success	None
+433	turkiyeestates.co.uk	2026-12-15 23:31:50	sent	unconfirmed	submitted	None	WordPress (other plugin)	None	WordPress form: HTTP 200	sent_unconfirmed: the site's server took it (WordPress form: HTTP 200) but showed no thank-you
+432	ecolionhousing.co.uk	2026-12-15 23:30:34	sent	page	accepted	page_text	None	Success!	the site's server refused it (HTTP 405)	None
+431	redriverproperty.co.uk	2026-12-15 23:30:50	sent	page	accepted	page_text	WordPress (other plugin)	Thank you, we will get back to you as soon as possible.	the site took the form (HTTP 200)	None
+430	wfs.uk.com	2026-12-15 23:29:16	failed	failed	populated	None	WPForms	None	None	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')
+429	evergreentradesolution.com	2026-12-15 23:29:09	failed	failed	rejected	None	WordPress (other plugin)	None	the site's server refused it (HTTP 410)	the site's server refused it (HTTP 410)
+428	tilliot.co.uk	2026-12-15 23:29:13	sent	server	accepted	server	HubSpot	Thank you for your message! You'll hear from us soon.	HubSpot: accepted (HTTP 200)	None
+427	stratishomes.co.uk	2026-12-15 23:27:51	failed	failed	rejected	None	Contact Form 7	None	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	the site's own email is broken – they never got it (Contact Form 7: mail_failed)
+426	embasslan.com	2026-12-15 23:27:44	failed	failed	rejected	None	Contact Form 7	None	the site's server refused it (Contact Form 7, HTTP 404)	the site's server refused it (Contact Form 7, HTTP 404)
+425	infranexus.co.uk	2026-12-15 23:27:35	sent	server	accepted	server	WordPress (other plugin)	Thanks! We will be in touch soon.	server said OK (HTTP 200)	None
+424	rightbridge.co.uk	2026-12-15 23:27:07	failed	failed	rejected	None	Contact Form 7	None	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)
+423	avanton.co.uk	2026-12-15 23:26:48	failed	failed	rejected	None	Contact Form 7	None	the site said a field was wrong (Contact Form 7: validation_failed)	the site said a field was wrong (Contact Form 7: validation_failed)
+422	yesouisi.co.uk	2026-12-15 23:25:31	failed	failed	rejected	None	Contact Form 7	None	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)
+421	nimbusaeropark.co.uk	2026-12-15 23:25:27	failed	failed	rejected	None	Contact Form 7	None	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	the site's own email is broken – they never got it (Contact Form 7: mail_failed)
+420	ashburybloom.com	2026-12-15 23:25:27	failed	failed	rejected	None	Contact Form 7	None	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)
+419	jeffreynicholas.co.uk	2026-12-15 23:24:54	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+417	cliftonpp.com	2026-12-15 23:11:28	sent	page	accepted	page_text	None	Thank you, your message has been sent.	the page took the form (HTTP 200)	None
+416	simplypropertycare.com	2026-12-15 22:54:10	sent	page	accepted	page_text	WordPress (other plugin)	Thanks for contacting us	the site took the form (HTTP 200)	None
+415	vitolivingestates.co.uk	2026-12-15 22:53:55	failed	failed	rejected	None	Jotform	None	None	error or validation message: 'This field is required.'
+414	yorkshaproperty.co.uk	2026-12-15 22:53:20	sent	server	accepted	server	Elementor	You message has been sent. Thank you!	Elementor: success	None
+413	gpeersproperty.com	2026-12-15 22:52:31	sent	email	accepted	email	None	GOT IT. WE'LL BE IN TOUCH.	email: info.gpeersproperty.com 'We ve got your details, Tsatiashvili'; server said OK (HTTP 200)	None
+412	hanssonhousing.co.uk	2026-12-15 22:51:37	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+411	whitesageproperty.com	2026-12-15 22:51:41	sent	server	accepted	server	Contact Form 7	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	None
+410	hyperionhousing.com	2026-12-15 22:50:54	sent	server	accepted	server	None	Thank you! Your submission has been received!	None	None
+409	phoenixpropertyinternational.co.uk	2026-12-15 22:51:01	sent	unconfirmed	submitted	None	None	None	None	sent_unconfirmed: left the form page, no confirmation and no error
+408	faircroftestates.co.uk	2026-12-15 22:38:11	failed	failed	rejected	None	WordPress (other plugin)	None	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)
+407	corelettings.co.uk	2026-12-15 22:38:20	sent	page	accepted	page_text	WordPress (other plugin)	Thanks for contacting us	the site took the form (HTTP 200)	None
+406	grantmillswood.com	2026-12-15 22:37:31	sent	page	accepted	redirect	None	Thank You	the page took the form (HTTP 302 → /get-in-touch/thank-you/)	None
+405	dsbridge.uk	2026-12-15 22:37:37	sent	server	accepted	server	WordPress (other plugin)	Thank You	server said OK (HTTP 200)	None
+403	leawayservices.com	2026-12-15 22:36:49	sent	server	accepted	server	None	None	form service: accepted (HTTP 200)	None
+402	keystandardproperty.co.uk	2026-12-15 22:36:43	sent	server	accepted	server	Formspree	Thank you — your enquiry has been sent. We will be in touch shortly.	Formspree: accepted (HTTP 200)	None
+401	pwwaterhygieneltd.co.uk	2026-12-15 22:35:55	sent	server	accepted	server	Contact Form 7	Thank you for your message. It has been sent.	Contact Form 7: mail_sent	None
+400	primezoneestates.co.uk	2026-12-15 22:34:40	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+399	stgeorgespark.co.uk	2026-12-15 22:34:32	failed	failed	rejected	None	None	None	the site took the form (HTTP 200)	error or validation message: 'Contact Us Sorry, but you have not yet filled in all of the required fields: It appears you are not '; left empty: Address, Postcode, We just need to check that you
+397	mastercohost.com	2026-12-15 22:34:38	sent	server	accepted	server	None	Thank you, that is with us	server said OK (HTTP 200)	None
+396	azzurrahomes.uk	2026-12-15 22:34:20	sent	unconfirmed	submitted	None	None	None	the site took the form (HTTP 200)	sent_unconfirmed: the site's server took it (the site took the form (HTTP 200)) but showed no thank-you
+395	datumfire.co.uk	2026-12-15 22:32:02	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+394	tuxestates.com	2026-12-15 22:31:49	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+393	mayfairgrandresidences.com	2026-12-15 22:31:47	sent	page	accepted	page_text	None	Thank you. Your note has reached us and we will reply soon.	None	None
+392	fullcircleclaims.co.uk	2026-12-15 22:31:59	sent	unconfirmed	submitted	None	None	None	the page took the form (HTTP 302 → /)	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → /))
+391	maintainsafety.co.uk	2026-12-15 22:30:14	failed	failed	rejected	None	None	None	None	error or validation message: 'Network error. Please try again or call us.'
+390	southdownsbuildingsurveys.com	2026-12-15 22:30:43	sent	page	accepted	page_text	None	Thank you for filling out the form. Your response has been recorded.	the site took the form (HTTP 200)	None
+389	hcspropertymanagement.com	2026-12-15 22:29:34	failed	failed	rejected	None	None	None	None	error or validation message: 'We couldn’t send your message. Please try again or call us directly.'
+388	cardiacsafetyconsultants.com	2026-12-15 22:29:55	sent	page	accepted	page_text	None	Thank you.	the page took the form (HTTP 200)	None
+387	industrialroofsurveyors.co.uk	2026-12-15 22:29:26	sent	page	accepted	page_text	None	Thank you. Your enquiry has been submitted. If your enquiry is urgent, please call 0333 772 4959.	the site took the form (HTTP 200)	None
+386	yourneighbourhoodsurveyor.co.uk	2026-12-15 22:29:06	sent	page	accepted	redirect	None	Thank You	None	None
+385	ironcladfire.co.uk	2026-12-15 22:28:19	sent	server	accepted	server	Formspree	Thanks!	Formspree: accepted (HTTP 302); Formspree: accepted (HTTP 200)	None
+384	arderengineering.co.uk	2026-12-15 22:28:14	sent	unconfirmed	unknown	None	None	None	None	sent_unconfirmed: result unknown (TimeoutError: Locator.dispatch_event: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lbsend]").first
+)
+382	legacysurveyors.co.uk	2026-12-15 22:27:28	sent	page	accepted	redirect	None	Thank you	the page took the form (HTTP 302 → /thank-you)	None
+381	ridgewaysurveys.com	2026-12-15 22:27:21	sent	page	accepted	page_text	None	Thank you, we have received your message. We aim to reply to all messages the same or next business day.	the site took the form (HTTP 200)	None
+380	limasurveys.co.uk	2026-12-15 22:26:41	sent	email	accepted	email	None	Thank you for your enquiry!	email: site.eastwaymedia.com 'Lima Surveys Ltd - Your enquiry'; 	None
+379	fairviewsurveyors.co.uk	2026-12-15 22:25:48	failed	failed	rejected	None	None	None	None	error or validation message: 'Verification Please confirm you're human.'
+378	andersonsurveying.co.uk	2026-12-15 22:25:46	failed	failed	rejected	None	None	None	None	error or validation message: 'Verification Please confirm you're human.'
+377	fernbuildingsurveyors.com	2026-12-15 22:25:01	failed	failed	populated	None	None	None	None	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:
+376	assuredlivingsolutions.com	2026-12-15 22:25:40	sent	server	accepted	server	None	Thank you, your message has been sent.	server said OK (HTTP 200)	None
+375	innovalettings.com	2026-12-15 22:24:54	sent	page	accepted	redirect	None	One of the team will review your message and get back to you shortly	the page took the form (HTTP 302 → /thanks.html)	None
+374	payinlesspm.co.uk	2026-12-15 22:24:55	sent	page	accepted	page_text	None	Thank you for contacting us	None	None
+373	platinum1st.co.uk	2026-12-15 22:24:07	sent	server	accepted	server	None	Thank you for your enquiry.	server said OK (HTTP 200)	None
+372	firecare999.com	2026-12-15 22:24:06	sent	server	accepted	server	Formspree	None	Formspree: accepted (HTTP 200)	None
+371	matthewcattell.co.uk	2026-12-15 22:23:19	sent	page	accepted	redirect	None	Thank you for your enquiry	the page took the form (HTTP 302 → /thankyou)	None
+370	nationalbuildingconsultants.co.uk	2026-12-15 22:22:27	failed	failed	populated	None	None	None	None	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+369	marshalllaurencesurveyors.com	2026-12-15 22:22:23	sent	email	accepted	email	None	Thanks, we've got your enquiry.	email: marshalllaurencesurveyors.com 'Thanks for your enquiry | Marshall & Laurence'; server said OK (HTTP 200)	None
+368	safetyvaultsolutions.co.uk	2026-12-15 22:21:33	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+367	protecfiresafety.co.uk	2026-12-15 22:20:54	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged
+366	certanly.co.uk	2026-12-15 22:21:29	sent	page	accepted	page_text	None	Message sent successfully	None	None
+365	locationsquare.com	2026-12-15 22:20:38	sent	server	accepted	server	None	Message sent	server said OK (HTTP 201)	None
+364	noblesurveyors.co.uk	2026-12-15 22:19:50	sent	page	accepted	page_text	None	Thank you for your message	None	None
+363	noorfire.co.uk	2026-12-15 22:19:06	failed	failed	no_effect	None	None	None	None	no confirmation and the form is unchanged; left empty: Leave this field empty
+362	alpinepropertysearch.com	2026-12-15 22:19:03	sent	page	accepted	redirect	None	Thank you for contacting us	the site took the form (HTTP 200)	None
+361	thisisprojekt.com	2026-12-15 22:18:14	sent	page	accepted	page_text	None	Thank you!	None	None
+360	eveningsestate.com	2026-12-15 22:18:00	sent	unconfirmed	unknown	None	None	None	None	sent_unconfirmed: result unknown (time limit hit (site hung))
+359	selfcheckins.com	2026-12-15 22:16:20	failed	failed	rejected	None	None	None	the site's server refused it (HTTP 500)	the site's server refused it (HTTP 500)
+358	pcm.co.com	2026-12-15 22:17:14	sent	unconfirmed	submitted	None	None	None	the page took the form (HTTP 200); the site's server refused it (HTTP 404)	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))
+(170 row(s))
+
+$ sql: SELECT e.id eid, e.ts, e.type, json_extract(e.data,'$.message_id') mid, json_extract(e.data,'$.proof') p, json_extract(e.data,'$.submitted') sub, substr(json_extract(e.data,'$.detail'),1,220) d, substr(json_extract(e.data,'$.net'),1,200) net, json_extract(e.data,'$.send_button') btn FROM events e WHERE e.type IN ('form_sent','form_sent_unconfirmed','form_failed','form_error','form_result_unknown') ORDER BY e.id DESC LIMIT 200
+eid	ts	type	mid	p	sub	d	net	btn
+12986	2026-12-16 00:28:31	form_sent	534	page	1	success message seen	the page took the form (HTTP 200)	{"found":true,"text":"SEND REQUEST","inside":true,"count":3,"aspnet":false}
+12945	2026-12-16 00:27:34	form_sent_unconfirmed	532	unconfirmed	1	their form sent our message in the web address (a GET form) - no confirmation		{"found":true,"text":"SEND INQUIRY","inside":true,"count":1,"aspnet":false}
+12931	2026-12-16 00:27:16	form_sent_unconfirmed	530	None	None	result unknown: time limit hit (site hung)	None	None
+12930	2026-12-16 00:27:16	form_error	None	None	None	None	None	None
+12926	2026-12-16 00:26:57	form_error	None	None	None	None	None	None
+12913	2026-12-16 00:25:41	form_failed	529	failed	1	nothing was sent: their page went to another page, but no request left the browser		{"found":true,"text":"WhatsApp quote","inside":true,"count":2,"aspnet":false}
+12874	2026-12-16 00:24:48	form_sent_unconfirmed	527	None	None	result unknown: time limit hit (site hung)	None	None
+12873	2026-12-16 00:24:48	form_error	None	None	None	None	None	None
+12859	2026-12-16 00:24:09	form_sent	528	server	1	server accepted (form service: accepted (HTTP 200))	form service: accepted (HTTP 200)	{"found":true,"text":"Send enquiry \u2192","inside":true,"count":3,"aspnet":false}
+12825	2026-12-16 00:23:02	form_failed	526	failed	1	error or validation message: 'Please select an interest'		{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}
+12808	2026-12-16 00:22:14	form_sent	525	page	1	confirmation shown: generic:Thank you! We will get back to you as soon as possible.	WordPress form: HTTP 200	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+12804	2026-12-16 00:21:55	form_sent	524	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"SEND ENQUIRY","inside":true,"count":1,"aspnet":false}
+12787	2026-12-16 00:21:10	form_failed	523	failed	1	the site said a field was wrong (Contact Form 7: validation_failed)	the site said a field was wrong (Contact Form 7: validation_failed)	{"found":true,"text":"Submit Now","inside":true,"count":1,"aspnet":false}
+12766	2026-12-16 00:20:47	form_sent	522	server	1	confirmation shown: elementor:Your submission was successful.	Elementor: success	{"found":true,"text":"SEND ENQUIRY","inside":true,"count":1,"aspnet":false}
+12735	2026-12-16 00:20:02	form_sent	521	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Send Enquiry","inside":true,"count":1,"aspnet":false}
+12711	2026-12-16 00:19:13	form_sent	520	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Submit Enquiry","inside":true,"count":1,"aspnet":false}
+12708	2026-12-16 00:18:58	form_sent	519	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"SEND ENQUIRY","inside":true,"count":4,"aspnet":false}
+12695	2026-12-16 00:18:06	form_sent	518	server	1	server accepted (form service: accepted (HTTP 200))	form service: accepted (HTTP 200)	{"found":true,"text":"Send Message \u2197","inside":true,"count":2,"aspnet":false}
+12692	2026-12-16 00:18:03	form_sent	517	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Send my enquiry","inside":true,"count":3,"aspnet":false}
+12663	2026-12-16 00:16:55	form_failed	515	failed	1	error or validation message: 'Sorry, that did not send. Please try again or email us.'		{"found":true,"text":"Send my enquiry","inside":true,"count":1,"aspnet":false}
+12657	2026-12-16 00:16:51	form_sent	514	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Send Enquiry","inside":true,"count":1,"aspnet":false}
+12644	2026-12-16 00:15:55	form_failed	513	failed	1	error or validation message: 'Sorry some network error occured. Please try again later.'	the site took the form (HTTP 200)	{"found":true,"text":"submit","inside":true,"count":1,"aspnet":false}
+12636	2026-12-16 00:15:48	form_sent	512	server	1	confirmation shown: elementor:Your submission was successful.	Elementor: success	{"found":true,"text":"Request My Free Consultation","inside":true,"count":1,"aspnet":false}
+12612	2026-12-16 00:14:58	form_sent	511	server	1	server accepted (form service: accepted (HTTP 200))	form service: accepted (HTTP 200)	{"found":true,"text":"SEND MY ENQUIRY","inside":true,"count":3,"aspnet":false}
+12597	2026-12-16 00:14:31	form_sent	510	page	1	confirmation shown: generic:Thank you, your email has been sent and a member of the team will be in touch so	the site took the form (HTTP 200)	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}
+12593	2026-12-16 00:14:26	form_error	None	None	None	None	None	None
+12589	2026-12-16 00:14:04	form_sent	509	page	1	redirected to /contact/?sent=1	the page took the form (HTTP 302 → /contact/)	{"found":true,"text":"Request a free viewing","inside":true,"count":1,"aspnet":false}
+12566	2026-12-16 00:13:06	form_failed	508	failed	1	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	LiteSpeed 403: server rule (ModSecurity / .htaccess / bot rule) "403 Forbidden"	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+12543	2026-12-16 00:12:11	form_sent	507	page	1	confirmation shown: generic:Message was successfully sent	WordPress form: HTTP 200	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+12537	2026-12-16 00:11:35	form_sent	506	server	1	confirmation shown: cf7:mailsent	Contact Form 7: mail_sent	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+12514	2026-12-16 00:11:09	form_sent_unconfirmed	504	None	None	result unknown: time limit hit (site hung)	None	None
+12513	2026-12-16 00:11:09	form_error	None	None	None	None	None	None
+12500	2026-12-16 00:10:31	form_sent	505	page	1	success message seen	the site took the form (HTTP 202); the site took the form (HTTP 200)	{"found":true,"text":"SEND ENQUIRY","inside":true,"count":1,"aspnet":false}
+12473	2026-12-16 00:09:26	form_sent	503	server	1	confirmation shown: gravity:Dear Ray Tsatiashvili Thank you for contacting us! We will get in touch with you	the page took the form (HTTP 200)	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}
+12467	2026-12-16 00:08:45	form_failed	502	failed	1	no confirmation and the form is unchanged (nothing was sent to their site)		{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+12462	2026-12-16 00:08:22	form_sent_unconfirmed	501	unconfirmed	1	we pressed Send and our message left for their server, which hadn't answered after 50 s		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+12426	2026-12-16 00:06:33	form_sent	496	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"SUBMIT","inside":true,"count":1,"aspnet":false}
+12422	2026-12-16 00:06:29	form_failed	498	failed	1	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	apache 403: plain 403	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+12385	2026-12-16 00:05:27	form_failed	488	failed	1	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	Cloudflare 403: blocked	{"found":true,"text":"Contact us","inside":true,"count":1,"aspnet":false}
+12377	2026-12-16 00:05:19	form_failed	487	failed	1	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	Cloudflare 403: blocked	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}
+12118	2026-12-16 00:02:58	form_failed	483	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}
+12114	2026-12-16 00:02:57	form_sent	484	server	1	confirmation shown: elementor:Your submission was successful.	Elementor: success	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+12096	2026-12-16 00:01:50	form_sent	482	server	1	server accepted (form service: accepted (HTTP 200))	form service: accepted (HTTP 200)	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}
+12085	2026-12-16 00:01:31	form_sent	481	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+12070	2026-12-16 00:00:42	form_failed	480	failed	1	their website's email is broken, so the message never reached them – put on your 'send by hand' list (their address: info@samsonhousing.org.uk)	the site said no: 'user.email or user.mobile is required'	{"found":true,"text":"Submit enquiry","inside":true,"count":1,"aspnet":false}
+12052	2026-12-16 00:00:21	form_failed	478	failed	1	error or validation message: 'Please select an interest'		{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}
+12041	2026-12-15 23:59:32	form_sent	477	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Send Enquiry","inside":true,"count":1,"aspnet":false}
+12039	2026-12-15 23:59:27	form_sent	476	page	1	redirected to /success	the page took the form (HTTP 200)	{"found":true,"text":"Submit enquiry","inside":true,"count":2,"aspnet":false}
+12032	2026-12-15 23:58:38	form_failed	474	failed	1	error or validation message: 'Please select an interest'		{"found":true,"text":"Send Message","inside":true,"count":3,"aspnet":false}
+12028	2026-12-15 23:58:35	form_failed	475	failed	1	their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by hand' list	apache 403: plain 403 "403 Access Forbidden"	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11856	2026-12-15 23:56:23	form_sent	473	page	1	success message seen		{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+11819	2026-12-15 23:50:51	form_failed	472	failed	1	error or validation message: 'A PHP Error was encountered Severity: Warning Message: mail()'	the page took the form (HTTP 200)	{"found":true,"text":"","inside":true,"count":1,"aspnet":false}
+11816	2026-12-15 23:50:49	form_failed	471	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"SEND REQUEST","inside":true,"count":1,"aspnet":false}
+11812	2026-12-15 23:50:48	form_error	None	None	None	None	None	None
+11776	2026-12-15 23:49:33	form_sent	470	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+11774	2026-12-15 23:49:18	form_sent	469	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Request a callback","inside":true,"count":1,"aspnet":false}
+11745	2026-12-15 23:48:47	form_sent	467	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11718	2026-12-15 23:48:31	form_sent	468	page	1	success message seen	the page took the form (HTTP 200)	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+11714	2026-12-15 23:48:00	form_sent	466	page	1	success message seen	the site took the form (HTTP 201)	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}
+11697	2026-12-15 23:47:43	form_sent	465	page	1	success message seen	the site took the form (HTTP 201)	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}
+11676	2026-12-15 23:47:06	form_sent	464	server	1	server accepted (Formspree: accepted (HTTP 302))	Formspree: accepted (HTTP 302); Formspree: accepted (HTTP 200)	{"found":true,"text":"Send Enquiry","inside":true,"count":1,"aspnet":false}
+11674	2026-12-15 23:46:54	form_sent	463	server	1	confirmation shown: webflow:Thank you! Your submission has been received!		{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+11656	2026-12-15 23:46:19	form_sent	461	page	1	success message seen		{"found":true,"text":"SUBMIT","inside":true,"count":1,"aspnet":false}
+11642	2026-12-15 23:46:08	form_sent	462	page	1	success message seen	the page took the form (HTTP 200)	{"found":true,"text":"submit","inside":true,"count":1,"aspnet":false}
+11626	2026-12-15 23:45:31	form_sent	460	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"SEND ENQUIRY","inside":true,"count":1,"aspnet":false}
+11624	2026-12-15 23:45:21	form_failed	459	failed	1	error or validation message: 'be submitted due to the problems detailed below. Please correct these problems and try again. NAME: '	the page took the form (HTTP 200)	{"found":true,"text":"SUBMIT","inside":true,"count":1,"aspnet":false}
+11589	2026-12-15 23:44:45	form_sent	458	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Send Enquiry","inside":true,"count":1,"aspnet":false}
+11584	2026-12-15 23:44:34	form_sent	457	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Contact Us","inside":true,"count":1,"aspnet":false}
+11562	2026-12-15 23:43:51	form_sent	456	page	1	success message seen		{"found":true,"text":"Submit Proposal","inside":true,"count":1,"aspnet":false}
+11557	2026-12-15 23:43:40	form_failed	454	failed	1	error or validation message: 'Contact NAME EMAIL ADDRESS MOBILE NUMBER SUBJECT Please Select Please Select Property Tenant Please '	the page took the form (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11527	2026-12-15 23:43:06	form_sent	455	page	1	success message seen		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11503	2026-12-15 23:42:18	form_sent	453	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+11484	2026-12-15 23:41:49	form_sent_unconfirmed	452	unconfirmed	1	form disappeared, no confirmation and no error		{"found":true,"text":"Contact Us","inside":true,"count":1,"aspnet":false}
+11470	2026-12-15 23:41:32	form_failed	451	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+11454	2026-12-15 23:40:51	form_failed	450	failed	0	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11443	2026-12-15 23:40:34	form_failed	448	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"WhatsApp quote","inside":true,"count":2,"aspnet":false}
+11419	2026-12-15 23:40:04	form_failed	449	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}
+11407	2026-12-15 23:39:16	form_sent	447	page	1	confirmation shown: generic:Your inquiry is with us. Thank you for contacting ATHREO. We’ll review your oper	the site took the form (HTTP 200)	{"found":true,"text":"Submit audit request","inside":true,"count":2,"aspnet":false}
+11390	2026-12-15 23:38:52	form_sent	445	page	1	redirected to /success		{"found":true,"text":"Start the Conversation","inside":true,"count":1,"aspnet":false}
+11382	2026-12-15 23:38:31	form_sent	446	page	1	confirmation shown: generic:Thanks — we'll be in touch. Usually within the working day. Don’t like emails? S		{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+11359	2026-12-15 23:37:34	form_failed	444	failed	1	error or validation message: 'Internal Server Error The server encountered an internal error or misco'		{"found":true,"text":"Submit Form","inside":true,"count":12,"aspnet":false}
+11355	2026-12-15 23:37:18	form_sent_unconfirmed	442	unconfirmed	1	left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → index.php))	the page took the form (HTTP 302 → index.php)	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}
+11338	2026-12-15 23:36:46	form_failed	443	failed	1	form service refused it (HTTP 403)	form service refused it (HTTP 403)	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+11313	2026-12-15 23:36:00	form_sent	441	page	1	success message seen		{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+11311	2026-12-15 23:35:56	form_failed	440	failed	1	the site said no: 'There was an error sending your message. Please try again or'	the site said no: 'There was an error sending your message. Please try again or'	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}
+11296	2026-12-15 23:35:14	form_failed	438	failed	1	error or validation message: 'Please tick the box to confirm you will send your certificates and insurance.'		{"found":true,"text":"Send my details","inside":true,"count":1,"aspnet":false}
+11286	2026-12-15 23:35:07	form_failed	439	failed	1	the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}
+11256	2026-12-15 23:34:28	form_error	None	None	None	None	None	None
+11244	2026-12-15 23:33:55	form_sent	437	page	1	redirected to /thank-you	the page took the form (HTTP 200)	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+11207	2026-12-15 23:33:09	form_failed	436	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+11190	2026-12-15 23:32:27	form_sent	435	server	1	confirmation shown: wpforms:Thanks for contacting us! We will be in touch with you shortly.	WPForms: success	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11170	2026-12-15 23:31:51	form_sent_unconfirmed	433	unconfirmed	1	the site's server took it (WordPress form: HTTP 200) but showed no thank-you	WordPress form: HTTP 200	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11161	2026-12-15 23:31:40	form_sent	434	server	1	confirmation shown: elementor:Your submission was successful.	Elementor: success	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11134	2026-12-15 23:30:50	form_sent	431	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11119	2026-12-15 23:30:35	form_sent	432	page	1	success message seen	the site's server refused it (HTTP 405)	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}
+11094	2026-12-15 23:30:03	form_failed	429	failed	1	the site's server refused it (HTTP 410)	the site's server refused it (HTTP 410)	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}
+11090	2026-12-15 23:30:00	form_failed	430	failed	0	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')		{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}
+11077	2026-12-15 23:29:13	form_sent	428	server	1	confirmation shown: hubspot:Thank you for your message! You'll hear from us soon.	HubSpot: accepted (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11050	2026-12-15 23:28:36	form_failed	427	failed	1	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+11040	2026-12-15 23:28:27	form_failed	426	failed	1	the site's server refused it (Contact Form 7, HTTP 404)	the site's server refused it (Contact Form 7, HTTP 404)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11025	2026-12-15 23:27:48	form_failed	424	failed	1	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}
+11021	2026-12-15 23:27:35	form_sent	425	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+11000	2026-12-15 23:27:02	form_failed	423	failed	1	the site said a field was wrong (Contact Form 7: validation_failed)	the site said a field was wrong (Contact Form 7: validation_failed)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10983	2026-12-15 23:26:45	form_failed	422	failed	1	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+10973	2026-12-15 23:26:13	form_failed	421	failed	1	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	the site's own email is broken – they never got it (Contact Form 7: mail_failed)	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}
+10940	2026-12-15 23:25:29	form_failed	420	failed	1	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10937	2026-12-15 23:25:26	form_failed	419	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10786	2026-12-15 23:11:29	form_sent	417	page	1	success message seen	the page took the form (HTTP 200)	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}
+10678	2026-12-15 22:54:12	form_sent	416	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10676	2026-12-15 22:53:57	form_failed	415	failed	1	error or validation message: 'This field is required.'		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10669	2026-12-15 22:53:21	form_sent	414	server	1	confirmation shown: elementor:You message has been sent. Thank you!	Elementor: success	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+10663	2026-12-15 22:52:32	form_sent	413	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"GET MY CASH OFFER","inside":true,"count":1,"aspnet":false}
+10661	2026-12-15 22:52:21	form_failed	412	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+10645	2026-12-15 22:51:41	form_sent	411	server	1	confirmation shown: cf7:sent	Contact Form 7: mail_sent	{"found":true,"text":"Submit Email","inside":true,"count":1,"aspnet":false}
+10633	2026-12-15 22:51:01	form_sent_unconfirmed	409	unconfirmed	1	left the form page, no confirmation and no error		{"found":true,"text":"SEND ENQUIRY","inside":true,"count":1,"aspnet":false}
+10630	2026-12-15 22:50:54	form_sent	410	server	1	confirmation shown: webflow:Thank you! Your submission has been received!		{"found":true,"text":"Submit Enquiry","inside":true,"count":1,"aspnet":false}
+10590	2026-12-15 22:48:56	form_error	None	None	None	None	None	None
+10511	2026-12-15 22:38:55	form_failed	408	failed	1	the site's server refused it (HTTP 403)	the site's server refused it (HTTP 403)	{"found":true,"text":"SUBMIT","inside":true,"count":1,"aspnet":false}
+10507	2026-12-15 22:38:20	form_sent	407	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10501	2026-12-15 22:37:38	form_sent	405	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"SUBMIT","inside":true,"count":1,"aspnet":false}
+10498	2026-12-15 22:37:31	form_sent	406	page	1	redirected to /get-in-touch/thank-you/	the page took the form (HTTP 302 → /get-in-touch/thank-you/)	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+10483	2026-12-15 22:36:51	form_sent	403	server	1	server accepted (form service: accepted (HTTP 200))	form service: accepted (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10481	2026-12-15 22:36:43	form_sent	402	server	1	server accepted (Formspree: accepted (HTTP 200))	Formspree: accepted (HTTP 200)	{"found":true,"text":"Send enquiry","inside":true,"count":2,"aspnet":false}
+10479	2026-12-15 22:35:59	form_failed	400	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Get My Property Assessment \u2192","inside":true,"count":1,"aspnet":false}
+10473	2026-12-15 22:35:55	form_sent	401	server	1	confirmation shown: cf7:sent	Contact Form 7: mail_sent	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10470	2026-12-15 22:35:08	form_failed	399	failed	1	error or validation message: 'Contact Us Sorry, but you have not yet filled in all of the required fields: It appears you are not '; left empty: Address, Postcode, We just need to check that you	the site took the form (HTTP 200)	{"found":true,"text":"Send Details","inside":true,"count":1,"aspnet":true}
+10466	2026-12-15 22:34:38	form_sent	397	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+10460	2026-12-15 22:34:27	form_error	None	None	None	None	None	None
+10458	2026-12-15 22:34:20	form_sent_unconfirmed	396	unconfirmed	1	the site's server took it (the site took the form (HTTP 200)) but showed no thank-you	the site took the form (HTTP 200)	{"found":true,"text":"Send request","inside":true,"count":1,"aspnet":false}
+10456	2026-12-15 22:33:48	form_failed	395	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Request a quote","inside":true,"count":1,"aspnet":false}
+10450	2026-12-15 22:33:05	form_failed	394	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Prepare my enquiry","inside":true,"count":1,"aspnet":false}
+10444	2026-12-15 22:31:59	form_sent_unconfirmed	392	unconfirmed	1	left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → /))	the page took the form (HTTP 302 → /)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10441	2026-12-15 22:31:48	form_sent	393	page	1	success message seen		{"found":true,"text":"Send your note","inside":true,"count":4,"aspnet":false}
+10430	2026-12-15 22:30:58	form_failed	391	failed	1	error or validation message: 'Network error. Please try again or call us.'		{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}
+10424	2026-12-15 22:30:43	form_sent	390	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10421	2026-12-15 22:30:13	form_failed	389	failed	1	error or validation message: 'We couldn’t send your message. Please try again or call us directly.'		{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}
+10414	2026-12-15 22:29:55	form_sent	388	page	1	success message seen	the page took the form (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10408	2026-12-15 22:29:27	form_sent	387	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Send enquiry \u2197","inside":true,"count":1,"aspnet":false}
+10405	2026-12-15 22:29:06	form_sent	386	page	1	redirected to /thank-you		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10403	2026-12-15 22:28:40	form_sent_unconfirmed	384	None	None	result unknown: TimeoutError: Locator.dispatch_event: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lbsend]").first
+	None	None
+10402	2026-12-15 22:28:40	form_error	None	None	None	None	None	None
+10400	2026-12-15 22:28:19	form_sent	385	server	1	server accepted (Formspree: accepted (HTTP 302))	Formspree: accepted (HTTP 302); Formspree: accepted (HTTP 200)	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}
+10389	2026-12-15 22:27:28	form_sent	382	page	1	redirected to /thank-you	the page took the form (HTTP 302 → /thank-you)	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}
+10387	2026-12-15 22:27:22	form_sent	381	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"CONTACT US","inside":true,"count":1,"aspnet":false}
+10381	2026-12-15 22:26:42	form_sent	380	page	1	success message seen		{"found":true,"text":"Submit your enquiry","inside":true,"count":1,"aspnet":false}
+10379	2026-12-15 22:26:32	form_failed	378	failed	1	error or validation message: 'Verification Please confirm you're human.'		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10364	2026-12-15 22:25:55	form_failed	379	failed	1	error or validation message: 'Verification Please confirm you're human.'		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10361	2026-12-15 22:25:43	form_failed	377	failed	0	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:		{"found":false,"text":null,"inside":null,"count":0,"aspnet":null}
+10357	2026-12-15 22:25:41	form_sent	376	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+10320	2026-12-15 22:24:56	form_sent	374	page	1	success message seen		{"found":true,"text":"Submit Your Inquiry","inside":true,"count":1,"aspnet":false}
+10318	2026-12-15 22:24:54	form_sent	375	page	1	redirected to /thanks.html	the page took the form (HTTP 302 → /thanks.html)	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+10309	2026-12-15 22:24:08	form_sent	372	server	1	server accepted (Formspree: accepted (HTTP 200))	Formspree: accepted (HTTP 200)	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+10307	2026-12-15 22:24:08	form_sent	373	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Send enquiry \u27f6","inside":true,"count":1,"aspnet":false}
+10304	2026-12-15 22:23:20	form_sent	371	page	1	redirected to /thankyou?token=<redacted>	the page took the form (HTTP 302 → /thankyou)	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+10302	2026-12-15 22:23:18	form_failed	368	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Prepare enquiry email","inside":true,"count":1,"aspnet":false}
+10299	2026-12-15 22:23:15	form_failed	370	failed	0	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)		{"found":true,"text":"Send via WhatsApp","inside":true,"count":2,"aspnet":false}
+10291	2026-12-15 22:22:24	form_sent	369	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Send request","inside":true,"count":1,"aspnet":false}
+10285	2026-12-15 22:21:37	form_failed	367	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Prepare email enquiry \u2192","inside":true,"count":1,"aspnet":false}
+10279	2026-12-15 22:21:29	form_sent	366	page	1	success message seen		{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}
+10276	2026-12-15 22:20:39	form_sent	365	server	1	server accepted (server said OK (HTTP 201))	server said OK (HTTP 201)	{"found":true,"text":"Send message","inside":true,"count":2,"aspnet":false}
+10274	2026-12-15 22:20:21	form_failed	363	failed	1	no confirmation and the form is unchanged; left empty: Leave this field empty		{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+10269	2026-12-15 22:19:51	form_sent	364	page	1	success message seen		{"found":true,"text":"GET A QUOTE","inside":true,"count":1,"aspnet":false}
+10261	2026-12-15 22:19:05	form_sent	362	page	1	redirected to /contact/?enquiry=success	the site took the form (HTTP 200)	{"found":true,"text":"SEND ENQUIRY","inside":true,"count":1,"aspnet":false}
+10260	2026-12-15 22:19:05	form_sent_unconfirmed	360	None	None	result unknown: time limit hit (site hung)	None	None
+10259	2026-12-15 22:19:05	form_error	None	None	None	None	None	None
+10247	2026-12-15 22:18:15	form_sent	361	page	1	success message seen		{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+10243	2026-12-15 22:17:29	form_failed	359	failed	1	the site's server refused it (HTTP 500)	the site's server refused it (HTTP 500)	{"found":true,"text":"Submit form","inside":true,"count":1,"aspnet":false}
+10240	2026-12-15 22:17:14	form_sent_unconfirmed	358	unconfirmed	1	left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	the page took the form (HTTP 200); the site's server refused it (HTTP 404)	{"found":true,"text":"SUBMIT","inside":true,"count":1,"aspnet":false}
+10236	2026-12-15 22:16:13	form_sent	357	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"SUBMIT","inside":true,"count":1,"aspnet":false}
+10234	2026-12-15 22:15:57	form_failed	355	failed	1	error or validation message: 'Verification Please confirm you're human.'		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10230	2026-12-15 22:15:25	form_failed	356	failed	1	error shown: generic:Email configuration is incomplete. Please contact the site administrator.	the page took the form (HTTP 200)	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}
+10224	2026-12-15 22:15:20	form_error	None	None	None	None	None	None
+10221	2026-12-15 22:15:07	form_sent	353	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Send enquiry \u2197","inside":true,"count":4,"aspnet":false}
+10217	2026-12-15 22:14:33	form_sent	352	server	1	server accepted (server said OK (HTTP 200))	server said OK (HTTP 200)	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}
+10215	2026-12-15 22:14:21	form_sent	351	page	1	confirmation shown: generic:× Thank you for contacting us	the site took the form (HTTP 200)	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}
+10196	2026-12-15 22:13:43	form_sent	350	page	1	confirmation shown: generic:Thank you. Your enquiry has been received.	the site took the form (HTTP 200)	{"found":true,"text":"Send Enquiry","inside":true,"count":1,"aspnet":false}
+10193	2026-12-15 22:13:33	form_failed	349	failed	1	error or validation message: 'Verification Please confirm you're human.'		{"found":true,"text":"Submit","inside":true,"count":2,"aspnet":false}
+10168	2026-12-15 22:12:52	form_failed	348	failed	1	error shown: generic:Error! There was an error sending your message. Server Error 403 Forbidden You d	the site's server refused it (HTTP 403)	{"found":true,"text":"Submit","inside":true,"count":8,"aspnet":false}
+10159	2026-12-15 22:12:42	form_sent	347	page	1	success message seen	the page took the form (HTTP 200)	{"found":true,"text":"SEND","inside":true,"count":1,"aspnet":false}
+10147	2026-12-15 22:12:03	form_failed	346	failed	1	error or validation message: 'Server Error 404 Page Not Found This page either doesn't exist'	the site's server refused it (HTTP 404)	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}
+10143	2026-12-15 22:11:56	form_sent	345	page	1	success message seen	the page took the form (HTTP 200)	{"found":true,"text":"Get In Touch Now!","inside":true,"count":1,"aspnet":false}
+10133	2026-12-15 22:11:17	form_sent_unconfirmed	343	unconfirmed	1	left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	the page took the form (HTTP 200)	{"found":true,"text":"SEND ENQUIRY","inside":true,"count":1,"aspnet":false}
+10126	2026-12-15 22:10:58	form_failed	344	failed	1	the site's server refused it (Contact Form 7, HTTP 403)	the site's server refused it (Contact Form 7, HTTP 403)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10115	2026-12-15 22:10:11	form_failed	342	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Prepare email enquiry","inside":true,"count":1,"aspnet":false}
+10111	2026-12-15 22:10:00	form_sent_unconfirmed	341	None	None	result unknown: time limit hit (site hung)	None	None
+10110	2026-12-15 22:10:00	form_error	None	None	None	None	None	None
+10090	2026-12-15 22:08:23	form_sent	340	page	1	redirected to /contactus-thank-you	the site took the form (HTTP 200)	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10087	2026-12-15 22:08:09	form_failed	339	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+10079	2026-12-15 22:07:36	form_sent	338	page	1	success message seen	the site took the form (HTTP 200)	{"found":true,"text":"Send quote request","inside":true,"count":1,"aspnet":false}
+10066	2026-12-15 22:06:52	form_failed	336	failed	1	error or validation message: 'Verification Please confirm you're human.'		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+10062	2026-12-15 22:06:49	form_failed	337	failed	1	the site said no: 'Email sending is not configured.'	the site said no: 'Email sending is not configured.'	{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+10053	2026-12-15 22:06:40	form_error	None	None	None	None	None	None
+10037	2026-12-15 22:06:00	form_failed	334	failed	1	no confirmation and the form is unchanged		{"found":true,"text":"Send enquiry","inside":true,"count":1,"aspnet":false}
+10026	2026-12-15 22:05:10	form_sent	335	page	1	success message seen		{"found":true,"text":"Submit Form","inside":true,"count":1,"aspnet":false}
+10005	2026-12-15 22:04:22	form_failed	331	failed	1	error or validation message: 'Message could not be sent. PHPMailer Error: SMTP Error: Could not authenticate.'	the site took the form (HTTP 200)	{"found":true,"text":"SUBMIT","inside":true,"count":1,"aspnet":false}
+9997	2026-12-15 22:04:13	form_failed	333	failed	1	error or validation message: 'Verification Please confirm you're human.'		{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}
+9991	2026-12-15 22:04:01	form_error	None	None	None	None	None	None
+9984	2026-12-15 22:03:31	form_failed	330	failed	1	error or validation message: 'This field is required'		{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}
+9976	2026-12-15 22:03:18	form_failed	329	failed	1	the site's server refused it (HTTP 404)	the site's server refused it (HTTP 404)	{"found":true,"text":"Click to send this form","inside":true,"count":1,"aspnet":false}
+9952	2026-12-15 22:02:44	form_sent_unconfirmed	327	unconfirmed	1	form disappeared, no confirmation and no error; the site's server took it (the site took the form (HTTP 200))	the site took the form (HTTP 200)	{"found":true,"text":"17:00","inside":true,"count":27,"aspnet":false}
+(200 row(s))
+
+$ sql: SELECT m.id, f.domain, m.created_at, m.sent_at, m.status, m.track_state, m.accept_by, substr(m.blocked_reason,1,160) reason, m.screenshot_path FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='sent' AND m.proof_level IS NULL ORDER BY m.id DESC LIMIT 80
+id	domain	created_at	sent_at	status	track_state	accept_by	reason	screenshot_path
+(0 row(s))
+
+$ sql: SELECT substr(COALESCE(m.sent_at,m.created_at),1,13) hr, m.status, COALESCE(m.proof_level,'NULL') pl, COUNT(*) n FROM messages m WHERE m.channel='form' AND m.status IN ('sent','failed','sending') AND m.created_at >= '2026-12-15 12:00:00' GROUP BY hr, m.status, pl ORDER BY hr DESC, m.status, pl
+hr	status	pl	n
+2026-12-16 00	failed	failed	13
+2026-12-16 00	sending	NULL	1
+2026-12-16 00	sent	email	1
+2026-12-16 00	sent	page	8
+2026-12-16 00	sent	server	14
+2026-12-16 00	sent	unconfirmed	17
+2026-12-15 23	failed	failed	26
+2026-12-15 23	sent	email	2
+2026-12-15 23	sent	page	20
+2026-12-15 23	sent	server	9
+2026-12-15 23	sent	unconfirmed	3
+2026-12-15 22	failed	failed	33
+2026-12-15 22	sent	email	4
+2026-12-15 22	sent	page	27
+2026-12-15 22	sent	server	16
+2026-12-15 22	sent	unconfirmed	8
+2026-12-15 21	failed	failed	29
+2026-12-15 21	sent	email	3
+2026-12-15 21	sent	page	23
+2026-12-15 21	sent	server	36
+2026-12-15 21	sent	unconfirmed	7
+2026-12-15 20	failed	failed	1
+2026-12-15 20	sent	email	1
+2026-12-15 20	sent	page	4
+2026-12-15 20	sent	server	6
+2026-12-15 20	sent	unconfirmed	1
+2026-12-15 19	failed	failed	8
+2026-12-15 19	sent	page	9
+2026-12-15 19	sent	server	7
+2026-12-15 19	sent	unconfirmed	2
+2026-12-15 18	failed	failed	6
+2026-12-15 18	sent	email	1
+2026-12-15 18	sent	page	5
+2026-12-15 18	sent	server	6
+2026-12-15 17	failed	failed	3
+2026-12-15 17	sent	email	2
+2026-12-15 17	sent	page	3
+2026-12-15 17	sent	server	2
+2026-12-15 17	sent	unconfirmed	1
+2026-12-15 16	failed	NULL	3
+2026-12-15 16	failed	failed	3
+2026-12-15 16	sent	email	2
+2026-12-15 16	sent	page	6
+2026-12-15 16	sent	server	5
+2026-12-15 16	sent	unconfirmed	2
+2026-12-15 15	failed	NULL	10
+2026-12-15 15	sent	email	1
+2026-12-15 15	sent	page	9
+2026-12-15 15	sent	server	5
+2026-12-15 15	sent	unconfirmed	2
+2026-12-15 14	failed	NULL	1
+2026-12-15 14	sent	page	9
+2026-12-15 14	sent	server	3
+2026-12-15 14	sent	unconfirmed	4
+(54 row(s))
+
+$ sql: SELECT m.id, f.domain, m.status, m.proof_level pl, COALESCE(m.sent_at,m.created_at) t, r.id rid, r.category, r.received_at, substr(r.from_addr,1,60) frm, substr(r.subject,1,80) subj, r.message_id rmid FROM messages m JOIN firms f ON f.id=m.firm_id JOIN replies r ON r.firm_id=m.firm_id AND r.received_at >= COALESCE(m.sent_at,m.created_at) AND r.received_at <= datetime(COALESCE(m.sent_at,m.created_at),'+3 days') WHERE m.channel='form' AND m.status IN ('sent','failed') AND m.created_at >= '2026-12-14 00:00:00' ORDER BY m.id DESC LIMIT 200
+id	domain	status	pl	t	rid	category	received_at	frm	subj	rmid
+505	vellumestates.co.uk	sent	email	2026-12-16 00:10:31	22	autoack	2026-12-16 00:10:59	noreply@notify.vellumestates.co.uk	We have received your enquiry | Vellum Estates	505
+460	kpgestateagents.co.uk	sent	email	2026-12-15 23:45:31	21	autoack	2026-12-15 23:50:35	admin@kpgestateagents.co.uk	We’ve received your message	460
+453	aroncorp.co.uk	sent	email	2026-12-15 23:42:17	20	autoack	2026-12-15 23:50:35	enquiries@aroncorp.co.uk	We've received your enquiry — AronCorp	453
+413	gpeersproperty.com	sent	email	2026-12-15 22:52:31	19	autoack	2026-12-15 23:00:16	mail@info.gpeersproperty.com	We've got your details, Tsatiashvili	413
+380	limasurveys.co.uk	sent	email	2026-12-15 22:26:41	18	autoack	2026-12-15 22:30:10	limasurveysltd@site.eastwaymedia.com	Lima Surveys Ltd - Your enquiry	380
+369	marshalllaurencesurveyors.com	sent	email	2026-12-15 22:22:23	17	autoack	2026-12-15 22:30:10	info@marshalllaurencesurveyors.com	Thanks for your enquiry | Marshall & Laurence	369
+327	defoelettings.com	sent	email	2026-12-15 22:02:43	16	other	2026-12-15 22:09:47	info@defoelettings.com	Valuation confirmed — Wednesday 16 December at 17:00	327
+315	vincentsyard.co.uk	sent	email	2026-12-15 21:56:24	15	autoack	2026-12-15 21:59:45	hello@plan9.co.uk	Thanks, we've got your message | Vincent's Yard	315
+292	htexperts.uk	sent	email	2026-12-15 21:42:31	14	autoack	2026-12-15 21:49:43	services@htexperts.uk	Security Enquiry Confirmation - H&T Experts Operational Desk	292
+241	silwoods.co.uk	sent	email	2026-12-15 21:21:04	13	autoack	2026-12-15 21:29:39	no-reply@silwoods.co.uk	Thank you for your enquiry Ray	241
+212	royalparks.org.uk	sent	email	2026-12-15 20:22:39	12	autoack	2026-12-15 20:28:42	noreply+4f0349e146d3c68a@formstack.com	We Have Received Your Contact Us Submission	212
+172	panekpuglesi.co.uk	sent	email	2026-12-15 18:55:37	11	autoack	2026-12-15 18:58:21	info@panekpuglesi.co.uk	Your Enquiry Has Been Received - Panek & Puglesi	172
+142	oliverjamessurveyors.com	sent	email	2026-12-15 17:06:10	9	autoack	2026-12-15 17:07:59	noreply@notify.oliverjamessurveyors.com	Acknowledgement of your survey enquiry	142
+141	eccord.com	sent	email	2026-12-15 17:03:31	10	autoack	2026-12-15 18:18:04	enquire@eccord.com	Thank you for your contact request	141
+131	houseofhavre.com	sent	email	2026-12-15 16:56:55	8	autoack	2026-12-15 16:57:58	hello@houseofhavre.com	We've received your message	131
+125	mostynmanagement.co.uk	sent	email	2026-12-15 16:49:41	7	autoack	2026-12-15 16:57:57	newmessage@my-webform.com	Submission Confirmation 	125
+94	stayzenpm.co.uk	sent	email	2026-12-15 15:20:45	6	interested	2026-12-15 16:07:42	info@stayzenpm.co.uk	Re: Contractor Services	94
+(17 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,280) FROM events WHERE type LIKE 'form_proof%' OR type LIKE 'proof%' OR type IN ('form_confirmed_by_email','forms_tracking_refresh') ORDER BY id DESC LIMIT 30
+ts	type	substr(data,1,280)
+2026-12-16 00:14:00	forms_tracking_refresh	{"since": "2026-12-09 00:14:00", "track_state:skipped": 17, "ack_expect:no": 173, "ack_state:n/a": 164, "messages": 451, "track_state:attempted": 25, "track_state:submitted": 39, "ack_expect:unknown": 188, "ack_state:waiting": 261, "track_state:accepted": 234, "accept_by:page_tex
+2026-12-15 23:58:58	forms_tracking_refresh	{"since": "2026-12-08 23:58:58", "track_state:skipped": 17, "ack_expect:no": 164, "ack_state:n/a": 155, "messages": 418, "track_state:attempted": 24, "track_state:submitted": 26, "ack_expect:unknown": 170, "ack_state:waiting": 238, "track_state:accepted": 224, "accept_by:page_tex
+2026-12-15 23:43:34	forms_tracking_refresh	{"since": "2026-12-08 23:43:34", "track_state:skipped": 17, "ack_expect:no": 158, "ack_state:n/a": 149, "messages": 398, "track_state:attempted": 24, "track_state:submitted": 26, "ack_expect:unknown": 157, "ack_state:waiting": 226, "track_state:accepted": 209, "accept_by:page_tex
+2026-12-15 23:28:28	forms_tracking_refresh	{"since": "2026-12-08 23:28:28", "track_state:skipped": 17, "ack_expect:no": 145, "ack_state:n/a": 137, "messages": 369, "track_state:attempted": 24, "track_state:submitted": 23, "ack_expect:unknown": 147, "ack_state:waiting": 210, "track_state:accepted": 197, "accept_by:page_tex
+2026-12-15 23:13:18	forms_tracking_refresh	{"since": "2026-12-08 23:13:17", "track_state:skipped": 17, "ack_expect:no": 137, "ack_state:n/a": 130, "messages": 360, "track_state:attempted": 23, "track_state:submitted": 23, "ack_expect:unknown": 147, "ack_state:waiting": 209, "track_state:accepted": 196, "accept_by:page_tex
+2026-12-15 22:58:15	forms_tracking_refresh	{"since": "2026-12-08 22:58:15", "track_state:skipped": 17, "ack_expect:no": 137, "ack_state:n/a": 130, "messages": 359, "track_state:attempted": 23, "track_state:submitted": 23, "ack_expect:unknown": 146, "ack_state:waiting": 209, "track_state:accepted": 195, "accept_by:page_tex
+2026-12-15 22:43:15	forms_tracking_refresh	{"since": "2026-12-08 22:43:15", "track_state:skipped": 17, "ack_expect:no": 135, "ack_state:n/a": 128, "messages": 351, "track_state:attempted": 23, "track_state:submitted": 22, "ack_expect:unknown": 143, "ack_state:waiting": 203, "track_state:accepted": 190, "accept_by:page_tex
+2026-12-15 22:28:09	forms_tracking_refresh	{"since": "2026-12-09 00:00:00", "track_state:skipped": 17, "ack_expect:no": 126, "ack_state:n/a": 119, "messages": 326, "track_state:attempted": 21, "track_state:submitted": 20, "ack_expect:unknown": 132, "ack_state:waiting": 189, "proof_level_backfilled": 41, "track_state:accep
+(8 row(s))
