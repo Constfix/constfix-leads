@@ -153,6 +153,7 @@ def test_rows_stored_outside_the_whitelist_never_reach_the_config(ctx):
 
 
 # ------------------------------------------------------------------ (3) applied to the running bot
+@pytest.mark.email_live          # the 16 Dec email settings are live (conftest keeps older tests on the 15 Dec ones)
 def test_override_applies_to_the_running_config_and_the_dashboard(api, web, ctx):
     from leadbot.forms.caps import forms_cap_today
     base_target = ctx.limits.base("forms", "start_per_day")
