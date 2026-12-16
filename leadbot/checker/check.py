@@ -591,9 +591,9 @@ def _corporate(ctx, firm, site, domain: str) -> dict:
     has_key = bool(ctx.settings.companies_house_key)
     if (reg := corpname.from_register(ctx, firm, site)):    # register firm + number/postcode on its site (agent 12)
         return {**out, **reg}
-    from ..finder.rsh import rsh_proof                      # IMP6: a registered provider of social housing whose
-    if (reg := rsh_proof(ctx, firm, site)):                 # site shows its regulator number; corporate form from
-        return {**out, **reg}                               # the regulator's list (a plain 'Charity' never counts)
+    from . import society                                   # IMP6 (coordinator 16 Dec): a society / HA / co-op's
+    if (reg := society.prove(ctx, firm, site)):             # own registration number on its site (FCA society no.
+        return {**out, **reg}                               # at Companies House, or the regulator's list) + name
     # Directory listings (agent 3): the directory gave the company number; one Companies House look-up confirms it
     if firm["company_no"] and (firm["source"] or "").startswith("directory:") and has_key and not site.company_numbers:
         try:

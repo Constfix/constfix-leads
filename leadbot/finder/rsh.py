@@ -706,40 +706,11 @@ def numbers_on(text: str) -> list[tuple[str, str]]:
     return out
 
 
-def _named(row, firm, text_words: str) -> bool:
-    """The provider is this firm: same name, or every distinctive word of the provider's name on the site."""
-    if firm["name"] and (norm(re.sub(r"\([^)]*\)", " ", firm["name"])) == row["name_norm"]
-                         or (soft_key(firm["name"]) and soft_key(firm["name"]) == soft_key(row["name"]))):
-        return True
-    words = [w for w in soft_key(row["name"]).split() if len(w) >= 3]
-    return bool(words) and all(f" {w} " in text_words for w in words)
-
-
 def rsh_proof(ctx, firm, site) -> dict | None:
-    """check._corporate: the site shows a regulator registration number next to the regulator's name, the list holds
-    that number for a provider with this firm's name (or the firm came from the list), and the regulator's corporate
-    form is a body corporate (registered society, company, charitable company, CIO ...) -> corporate. A plain
-    'Charity' never counts this way (the usual checks decide). Nothing here without the list loaded (job 'rsh')."""
-    if not _table(ctx.db):
-        return None
-    text = " ".join((site.text or "", getattr(site, "scan", "") or ""))
-    found = numbers_on(text)
-    if not found:
-        return None
-    words = " " + " ".join(re.sub(r"[^a-z0-9 ]", " ", text.lower().replace("&", " and ")).split()) + " "
-    for no, quote in found:
-        row = ctx.db.one("SELECT * FROM rsh_providers WHERE reg_no=?", (no,))
-        if row is None:
-            continue
-        if row["firm_id"] != firm["id"] and not _named(row, firm, words):
-            continue                                     # another provider's number (a partner, a client)
-        typ = corporate_type(row["corporate_form"])
-        if typ is None:
-            return None
-        return {"company_type": typ, "company_status": "active", "strong": True,
-                "evidence": {"register": "Regulator of Social Housing list of registered providers", "rsh_no": no,
-                             "provider": row["name"], "corporate_form": row["corporate_form"], "quote": quote}}
-    return None
+    """The regulator-number proof (checker/society.py rules 2-3): number next to the regulator's name, a row of the
+    list with exactly this name, a corporate form that is a body corporate."""
+    from ..checker import society
+    return society.rsh_number_proof(ctx, firm, site)
 
 
 # ---------------------------------------------------------------- read-only report + measurement

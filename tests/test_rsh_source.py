@@ -268,12 +268,19 @@ def test_society_numbers():
     assert guess.proof_of(html, "EVERBROOK HOUSING CO-OPERATIVE LIMITED", "IP23456R", None) == "company_no"
 
 
-def test_society_statements():
-    yes = ["Registered with the Financial Conduct Authority No. 23590R", "We are a community benefit society",
-           "FCA Reg. No: IP 28120R", "a registered society under the Co-operative and Community Benefit Societies Act"]
-    no = ["FCA registration number 612345", "Authorised by the FCA, FRN 612345. Registered in England 08123456",
-          "Regulated by the FCA. 1234R is our ref"]
-    assert all(SOCIETY_RE.search(t) for t in yes) and not any(SOCIETY_RE.search(t) for t in no)
+def test_society_numbers_on_a_page():
+    """Coordinator 16 Dec: the society's own registration number ties it to the official record."""
+    from leadbot.checker.society import society_numbers as sn
+    assert [n for n, _ in sn("Registered Society No. 12345R")] == ["IP12345R"]
+    assert [n for n, _ in sn("Co-operative and Community Benefit Society 7654")] == ["RS007654", "IP07654R"]
+    assert [n for n, _ in sn("FCA Reg. No: IP 28120R")] == ["IP28120R"]
+    assert [n for n, _ in sn("Registered with the Financial Conduct Authority No. 23590R")] == ["IP23590R"]
+    assert sn("A Charitable Community Benefit Society with Reg No. 17107R Registered Provider")[0][0] == "IP17107R"
+    assert sn("registered under the Co-operative and Community Benefit Societies Act 2014") == []      # a year
+    assert sn("Authorised by the FCA, FRN 612345") == [] and sn("FCA number 612345") == []          # not a society
+    # a statement alone no longer proves anything (it must be the number, checked at Companies House)
+    assert not SOCIETY_RE.search("We are a community benefit society")
+    assert not SOCIETY_RE.search("Registered with the Financial Conduct Authority No. 23590R")
 
 
 def test_coop_spellings_match():
@@ -293,7 +300,7 @@ def test_regulator_numbers_on_a_page():
     assert rsh.numbers_on("Registered with The Homes and Community Agency No. LH 0870. Copyright 2021")[0][0] == "LH0870"
     cds = ("A Charitable Community Benefit Society with Reg No. 17107R Registered Provider of Social Housing Reg No "
            "LH0170 VAT No: 372 5329 48")
-    assert rsh.numbers_on(cds)[0][0] == "LH0170" and SOCIETY_RE.search(cds)
+    assert rsh.numbers_on(cds)[0][0] == "LH0170"
     assert rsh.numbers_on("Since 2014 we have been a registered provider of social housing") == []
 
 
@@ -314,6 +321,8 @@ def test_rsh_proof_needs_the_number_the_name_and_a_corporate_form(ctx, tmp_path)
     assert res["company_type"] == "registered-society" and res["evidence"]["rsh_no"] == "L4567"
     other = SimpleNamespace(text="We manage homes for a partner (Regulator of Social Housing number L4567).", scan="")
     assert rsh.rsh_proof(ctx, {"id": 5, "name": "Acme Lettings"}, other) is None   # another provider's number
+    near = SimpleNamespace(text="Everbrook Homes. Regulator of Social Housing number L4567.", scan="")
+    assert rsh.rsh_proof(ctx, {"id": 7, "name": "Everbrook Homes"}, near) is None  # not the exact name
     alms = SimpleNamespace(text="Dulwich Almshouse Charity - Regulator of Social Housing registration A0999", scan="")
     assert rsh.rsh_proof(ctx, {"id": 6, "name": "Dulwich Almshouse Charity"}, alms) is None   # plain charity
 
@@ -342,11 +351,47 @@ def ha_site(web, footer, dom=DOM, **kw):  # noqa: F811
     web["search"] = []                                       # Companies House: no exact name match
 
 
-def test_checker_society_with_fca_number_is_corporate(ctx, web):  # noqa: F811
+SOC = {"company_number": "IP23456R", "company_name": "EVERBROOK HOUSING CO-OPERATIVE LIMITED", "company_status": "active",
+       "type": "registered-society-non-jurisdictional"}          # Companies House holds no address for societies
+
+
+def test_checker_society_number_checked_at_companies_house(ctx, web):  # noqa: F811
     ha_site(web, "Everbrook Housing Co-operative Limited is registered with the Financial Conduct Authority No. 23456R.")
+    web["ch"]["IP23456R"] = SOC
     fid = add(ctx, name="Everbrook Housing Co-operative", dom=DOM)
     assert check_firm(ctx, fid) == "verified", row(ctx, fid)["reject_reason"]
-    assert row(ctx, fid)["company_type"] == "registered-society"
+    f = row(ctx, fid)
+    assert (f["company_type"], f["company_no"], f["is_corporate"]) == ("registered-society-non-jurisdictional",
+                                                                        "IP23456R", 1)
+    assert event(ctx, fid, "verified")["corporate_evidence"]["society_no"] == "IP23456R"
+
+
+def test_checker_society_number_of_another_body_is_not_proof(ctx, web):  # noqa: F811
+    """Fails on the B11 code (it took the FCA number as a statement without asking whose number it is)."""
+    ha_site(web, "Everbrook Housing Co-operative Limited is registered with the Financial Conduct Authority No. 23456R.")
+    web["ch"]["IP23456R"] = {**SOC, "company_name": "SOMEWHERE ELSE HOUSING SOCIETY LIMITED"}
+    fid = add(ctx, name="Everbrook Housing Co-operative", dom=DOM)
+    assert check_firm(ctx, fid) == "rejected" and row(ctx, fid)["reject_reason"].startswith(NOT_CORPORATE)
+
+
+def test_checker_society_without_a_number_stays_not_confirmed(ctx, web):  # noqa: F811
+    ha_site(web, "(c) 2026 Everbrook Housing Co-operative. All rights reserved.")
+    web["ch"]["IP23456R"] = SOC
+    fid = add(ctx, name="Everbrook Housing Co-operative", dom=DOM)
+    assert check_firm(ctx, fid) == "rejected" and row(ctx, fid)["reject_reason"].startswith(NOT_CORPORATE)
+
+
+def test_checker_cio_with_charity_number_only_when_the_list_says_registered_provider(ctx, web, tmp_path):  # noqa: F811
+    """Fails on old code: a CIO showing only its charity number was 'not confirmed corporate'."""
+    _load(ctx, tmp_path)
+    ha_site(web, "Fenwick Community Homes. Registered charity no. 1123456.", dom="fenwickhomes.org.uk",
+            name="Fenwick Community Homes")
+    fid = add(ctx, name="Fenwick Community Homes", dom="fenwickhomes.org.uk")
+    assert check_firm(ctx, fid) == "verified", row(ctx, fid)["reject_reason"]
+    assert row(ctx, fid)["company_type"] == "charitable-incorporated-organisation"
+    ha_site(web, "Hollyhock Homes. Registered charity no. 1123457.", dom="hollyhock.org.uk", name="Hollyhock Homes")
+    other = add(ctx, name="Hollyhock Homes", dom="hollyhock.org.uk")             # not on the regulator's list
+    assert check_firm(ctx, other) == "rejected" and row(ctx, other)["reject_reason"].startswith(NOT_CORPORATE)
 
 
 def test_checker_regulator_number_with_the_list_is_corporate(ctx, web, tmp_path):  # noqa: F811
@@ -495,3 +540,38 @@ def test_job_runs_every_2h_until_the_list_is_loaded_and_drained(ctx, tmp_path):
     ctx.db.kv_set("job_last:rsh", (now - timedelta(hours=1)).isoformat())
     ctx.db.execute("UPDATE rsh_providers SET state='new'")
     assert not job.due(ctx)                                                       # never more often than 2 h
+
+
+def test_society_proof_dry_run_tool(ctx, tmp_path, capsys):
+    """The read-only measure on the crawl cache (diag): which housing rejects the number proof would confirm."""
+    import hashlib
+    import importlib.util
+    import sys
+    from pathlib import Path
+    from leadbot.checker import society
+    from leadbot.http import Page
+    _load(ctx, tmp_path)
+    ctx.db.execute("INSERT INTO firms(name, domain, website, source, status, reject_reason) VALUES "
+                   "('Everbrook Housing Co-operative', 'everbrook.org.uk', 'https://everbrook.org.uk/', 'forms_used', "
+                   "'rejected', 'not confirmed corporate (PECR)'), ('Acme Lettings', 'acme.co.uk', 'https://acme.co.uk/', "
+                   "'forms_used', 'rejected', 'not confirmed corporate (PECR)')")
+    assert [r["name"] for r in society.housing_rejects(ctx.db, 10)] == ["Everbrook Housing Co-operative"]
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    html = ha_home("Registered with the Regulator of Social Housing, number L4567.")
+    for url in ("https://everbrook.org.uk/", "https://everbrook.org.uk"):
+        p = cache / (hashlib.sha256(url.encode()).hexdigest() + ".json")
+        p.write_text(json.dumps(Page(url, url, 200, html).__dict__))
+    db_path = ctx.settings.db_path if hasattr(ctx.settings, "db_path") else None
+    if db_path is None:
+        pytest.skip("no db path on this test context")
+    ctx.db.conn.commit()
+    assert society.main(["--housing", "--db", str(db_path), "--cache", str(cache), "--ch-max", "0"]) == 0
+    out = capsys.readouterr().out
+    assert "CONFIRMED: regulator registration number on the site (registered-society)" in out
+    assert "1 of 1 would be confirmed" in out
+    spec = importlib.util.spec_from_file_location("upd_core_soc", Path(__file__).parents[1] / "deploy/updater/core.py")
+    core = importlib.util.module_from_spec(spec)
+    sys.modules["upd_core_soc"] = core
+    spec.loader.exec_module(core)
+    assert core.parse_request("leadbot checker.society --housing --limit 60 --ch-max 60\n")
