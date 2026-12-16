@@ -70,7 +70,7 @@ def test_only_a_valuations_inbox_holds_the_firm_from_email(ctx):
     fid = firm(ctx, "mylako.com")
     val = contact(ctx, fid, "valuations@mylako.com", first="Valuations", generic=0)
     why = A.static_hold(ctx, val)
-    assert why and "valuations / sales / new-homes / careers" in why
+    assert why and "valuations / sales / new-homes" in why
     assert contact_sendable(ctx, val) is False
     assert pick_contact(ctx, fid) is None                                  # held: no repairs pitch to valuations@
     info = contact(ctx, fid, "info@mylako.com")
@@ -142,3 +142,25 @@ def test_job_wired_and_report_allowlisted(ctx):
     assert core.parse_request("leadbot checker.contact_names --report --examples 30\n")
     with pytest.raises(core.RequestRejected):
         core.parse_request("leadbot checker.contact_names --undo\n")
+
+
+def test_viewings_and_other_booking_desks_are_role_inboxes(ctx):
+    """Lead 16 Dec (R2): #4032 Circle Residential was picked with viewings@circleresidential.com for 17 Dec's first 20
+    cold emails. viewings / bookings / appointments / tenants / applicants / lettings-applications / invoices / billing
+    inboxes: never a first name, rank last, held from cold email when they are all a firm has."""
+    for e in ("viewings@circleresidential.com", "bookings@acme.co.uk", "appointments@acme.co.uk",
+              "lettings-applications@acme.co.uk", "tenants@acme.co.uk", "applicants@acme.co.uk",
+              "lettings.viewings@acme.co.uk", "info.bookings@acme.co.uk", "invoices@acme.co.uk", "billing@acme.co.uk",
+              "valuation@acme.co.uk", "recruitment@acme.co.uk"):
+        assert rules.wrong_department(e), e
+        assert rules.person_first_name(e.split("@")[0].split(".")[0].split("-")[0].capitalize(), e) is None, e
+    fid = firm(ctx, "circleresidential.com", "Circle Residential Ltd")
+    view = contact(ctx, fid, "viewings@circleresidential.com", first="Viewings", generic=0)
+    assert contact_rank(view) == 4 and "viewings" in (A.static_hold(ctx, view) or "")
+    assert pick_contact(ctx, fid) is None                                   # the only inbox: held, firm waits
+    book = contact(ctx, fid, "bookings@circleresidential.com")
+    branch = contact(ctx, fid, "hampstead@circleresidential.com", generic=0)
+    assert A.static_hold(ctx, book) and A.static_hold(ctx, branch) is None  # bookings@ is not the firm's main door
+    office = contact(ctx, fid, "office@circleresidential.com")
+    assert pick_contact(ctx, fid, for_send=False)["email"] == "office@circleresidential.com"
+    assert contact_rank(office) < contact_rank(branch) < contact_rank(book)

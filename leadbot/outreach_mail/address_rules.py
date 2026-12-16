@@ -17,8 +17,9 @@ Rules (switch: limits email.address_rules.enabled; all pre-send, nothing sent to
    1. a role address with phone digits glued on (2300enquiries@, 1462420201enquiries@) - never, mailto or not;
    2. a malformed mail domain ('info@www.example.co.uk'); a mailbox that is never the right door for a repairs
       enquiry (investor.relations@, press@ / features@, security@, an office abroad like dubai@, the 'imfo@' typo);
-      B4: a valuations / sales / new-homes / careers / accounts inbox (rules.wrong_department; R2 round 5 #335 Mylako
-      valuations@) - a firm with only such an inbox waits for a general / management address (hold_wrong_department);
+      B4: a valuations / sales / new-homes / viewings / bookings / tenants / applicants / careers / accounts inbox
+      (rules.wrong_department; R2 round 5 #335 Mylako valuations@, #4032 Circle Residential viewings@) - a firm with
+      only such an inbox waits for a general / management address (hold_wrong_department);
    3. published on the firm's OWN website (source own_site) - Ray's lists / imports only when the crawl found the
       address on the site too; a paid checker's 'good' still counts when one is set up;
    4. seen on that site within seen_days (90; contacts.seen_at, refreshed by every crawl that finds it again);
@@ -206,8 +207,8 @@ def static_hold(ctx, c, firm=None, now: datetime | None = None, no_retry: set[st
     if WRONG_DOOR.match(local):
         return "not a mailbox for a property enquiry (investors / press / IT security / an office abroad / typo)"
     if conf.get("hold_wrong_department", True) and _wrong_department(email):
-        return ("a valuations / sales / new-homes / careers / accounts inbox: not the door for a repairs pitch "
-                "(held until a general or management address is found)")
+        return ("a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the "
+                "door for a repairs pitch (held until a general or management address is found)")
     if dom in FREE_MAIL:
         return "a free personal mailbox (gmail / hotmail ...): an individual, not the firm (PECR)"
     if _get(c, "verify_status") != "good":                       # a paid checker's 'good' still counts
@@ -280,7 +281,7 @@ def _main_address(ctx, firm_id, contact_id, dom: str) -> str | None:
         e = str(r["email"] or "").lower()
         lp, _, d = e.partition("@")
         if r["id"] != contact_id and ROLE.match(lp) and (d == dom or d.endswith("." + dom) or twin_key(d) == twin_key(dom)) \
-                and not ctx.db.is_suppressed("email", e):
+                and not ctx.db.is_suppressed("email", e) and not _wrong_department(e):   # B4: bookings@ is no main door
             return e
     return None
 

@@ -1094,14 +1094,23 @@ NOT_A_NAME = GENERIC_LOCAL | ROLE_WORDS | PLACE_WORDS | {
     "viewings", "valuer", "valuers", "lettingsmanager", "office1", "office2"}
 # B4 16 Dec (R2 round 5, #335 Mylako: its only address valuations@ was stored with first name 'Valuations' and ranked as
 # a named person -> a repairs pitch into a valuations inbox). Departments that are never the door for a repairs /
-# maintenance pitch: valuations, sales, new homes, careers / jobs / HR, marketing, mortgages, auctions, accounts /
-# finance. Their inboxes rank below every other address and are held from cold email (outreach_mail/address_rules);
+# maintenance pitch: valuations, sales, new homes, viewings / bookings / appointments, tenants / applicants /
+# applications, careers / jobs / HR, marketing, mortgages, auctions, accounts / invoices / billing / finance. Their inboxes rank below every other address and are held from cold email (outreach_mail/address_rules);
 # none of these words is ever a first name.
 WRONG_DEPT = {"valuations", "valuation", "valuer", "valuers", "valuationsteam", "lettingsvaluations", "salesvaluations",
               "sales", "salesteam", "salesdept", "newhomes", "newhome", "newbuild", "newbuilds", "careers", "career",
               "jobs", "recruitment", "recruiting", "vacancies", "hr", "marketing", "mortgages", "mortgage",
               "financialservices", "auctions", "auction", "accounts", "accountsdept", "finance", "invoices", "payments",
-              "payroll", "billing"}
+              "payroll", "billing",
+              # lead 16 Dec (R2: #4032 Circle Residential picked with viewings@ for 17 Dec's first 20 emails)
+              "viewings", "viewing", "bookings", "booking", "appointments", "appointment", "tenants", "tenant",
+              "applicants", "applicant", "applications", "application", "lettingsapplications", "lettingsapplicants",
+              "tenantapplications", "invoice", "accountspayable", "purchaseledger"}
+# a department word that marks the inbox whatever else it says (lettings.viewings@, info.bookings@, tenants.help@)
+STRONG_DEPT = {"viewings", "viewing", "bookings", "booking", "appointments", "appointment", "tenants", "tenant",
+               "applicants", "applicant", "applications", "application", "careers", "career", "jobs", "recruitment",
+               "recruiting", "vacancies", "valuations", "valuation", "invoices", "invoice", "billing", "payroll",
+               "newhomes"}
 # a word that makes a shared inbox a fair door even next to a department word (sales.lettings@, accounts.info@)
 GOOD_DOOR = {"info", "enquiries", "enquiry", "office", "hello", "contact", "general", "maintenance", "repairs",
              "management", "pm", "block", "blockmanagement", "propertymanagement", "property", "properties", "lettings",
@@ -1118,7 +1127,7 @@ def wrong_department(email: str | None) -> bool:
     toks = [t for t in toks if t]
     if not toks:
         return False
-    if "".join(toks) in WRONG_DEPT:
+    if "".join(toks) in WRONG_DEPT or any(t in STRONG_DEPT for t in toks):
         return True
     return toks[0] in WRONG_DEPT and not any(t in GOOD_DOOR for t in toks)
 
