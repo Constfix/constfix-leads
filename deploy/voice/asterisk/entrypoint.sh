@@ -5,7 +5,7 @@ set -eu
 SECRETS=/run/constfix/secrets.env
 for k in SIP_SERVER SIP_USER SIP_PASSWORD SIP_CALLER_ID ASTERISK_ARI_PASSWORD; do
   v=$(grep -E "^${k}=" "$SECRETS" 2>/dev/null | head -1 | cut -d= -f2- || true)
-  if [ -z "$v" ]; then echo "AI calls: $k missing on the Settings page - Asterisk not started" >&2; sleep 3600; exit 1; fi
+  if [ -z "$v" ]; then echo "AI calls: $k missing on the Settings page - Asterisk not started" >&2; sleep 300; exit 1; fi
   export "$k=$v"
 done
 case "$SIP_CALLER_ID" in *2081448113*) echo "AI calls: 020 8144 8113 is never used" >&2; sleep 3600; exit 1;; esac

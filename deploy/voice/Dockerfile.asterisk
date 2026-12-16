@@ -1,8 +1,9 @@
-# B4 16 Dec: Asterisk for AI calls on Ray's switchboard line (registers like a desk phone). Started ONLY with
-# `docker compose --profile voice up -d --build`. Needs Asterisk 22.5+ / 20.15+ (WebSocket channel driver,
+# B4 16 Dec: Asterisk for AI calls on Ray's line (registers like a desk phone). Built and started by the server updater
+# ONLY while the deployed config/limits.yaml has voice.enabled true (reconcile_voice); stopped when it is false. Needs Asterisk 22.5+ / 20.15+ (WebSocket channel driver,
 # chan_websocket) - check the base image's version on the first test call. Credentials are read at start from
 # data-run/secrets.env (Ray's Settings page), never baked into the image.
 ARG ASTERISK_BASE=andrius/asterisk:22
 FROM ${ASTERISK_BASE}
+LABEL com.constfix.voice=1
 COPY deploy/voice/asterisk/entrypoint.sh /usr/local/bin/constfix-entrypoint.sh
 ENTRYPOINT ["/bin/sh", "/usr/local/bin/constfix-entrypoint.sh"]
