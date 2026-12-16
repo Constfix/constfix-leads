@@ -1,0 +1,326 @@
+== diag r2-quality-b1 at 2026-12-16T13:55:12Z (server time UTC) ==
+
+$ sql: SELECT r.id, r.category, r.received_at, f.name, f.source, substr(f.keyword,1,25) kw, f.firm_type, f.company_no, (SELECT incorporated FROM ch_bulk c WHERE c.company_no=f.company_no) inc, f.potential, substr(r.snippet,1,60) FROM replies r JOIN firms f ON f.id=r.firm_id WHERE r.category NOT IN ('bounce','ooo','newsletter') ORDER BY r.category, r.received_at
+id	category	received_at	name	source	kw	firm_type	company_no	inc	potential	substr(r.snippet,1,60)
+7	autoack	2026-12-15 16:57:57	MOSTYN MANAGEMENT LIMITED	companies_house	sic:68320 London ~pre1990	property management firm	02269473	None	0.575	[re-classified: acknowledgement (score 5)] Name: 
+ Ray 
+ 
+ 
+
+8	autoack	2026-12-15 16:57:58	HOUSE OF HAVRE LIMITED	ch_bulk	bulk:68320 SE	property management firm	17487132	29/09/2026	0.575	[acknowledgement (score 6)] Hello Ray,
+
+ Thank you for getti
+9	autoack	2026-12-15 17:07:59	OLIVER JAMES SURVEYORS LTD	ch_bulk	bulk:74902 WC	building surveyor	15457088	31/01/2024	0.575	[auto-submitted] Dear Ray,
+
+Thank you for your enquiry. We w
+10	autoack	2026-12-15 18:18:04	ECCORD LIMITED	companies_house	sic:68320 London ~2006	letting agent that manages property	06006478	None	0.746	[acknowledgement (score 4)] Thank you for your contact reque
+11	autoack	2026-12-15 18:58:21	PANEK&PUGLESI LIMITED	companies_house	sic:68320 London ~2024	letting agent that manages property	15670265	None	0.575	[acknowledgement (score 5)] Hello,
+
+ Thank you for contactin
+12	autoack	2026-12-15 20:28:42	THE ROYAL PARKS LIMITED	ch_bulk	bulk:68320 W	restoration firm	10016100	19/02/2016	0.575	[no-reply sender] Dear Ray Tsatiashvili
+
+Thank you for conta
+13	autoack	2026-12-15 21:29:39	SILWOODS LIMITED	companies_house	sic:68320 Borehamwood	letting agent that manages property	10819018	None	0.545	[no-reply sender] Thank you for your enquiry Ray 
+	 
+	 
+		He
+14	autoack	2026-12-15 21:49:43	H&T EXPERTS LIMITED	ch_bulk	bulk:68320 WC	housing association	16219808	30/01/2025	0.575	[acknowledgement (score 6)] Dear Ray,
+
+Thank you for contact
+15	autoack	2026-12-15 21:59:45	VINCENT'S YARD LTD	ch_bulk	bulk:68320 SW	letting agent that manages property	11738490	21/12/2018	0.575	[acknowledgement (score 5)] Thanks, Ray
+
+We've got your mess
+17	autoack	2026-12-15 22:30:10	MARSHALL LAURENCE SURVEYORS LTD	ch_bulk	bulk:71122 BR	building surveyor	15466189	05/02/2024	0.575	[acknowledgement (score 7)] Hi Ray,
+
+Thanks for getting in t
+18	autoack	2026-12-15 22:30:10	LIMA SURVEYS LTD	ch_bulk	bulk:74909 SS	building surveyor	13556609	09/08/2021	0.545	[acknowledgement (score 5)] <!DOCTYPE html>
+<html lang="en" 
+19	autoack	2026-12-15 23:00:16	G PEERS PROPERTY LTD	companies_house	sic:68320 London ~2020	probate solicitor	12487683	None	0.775	[list mail acknowledging the form] The quickest way to get y
+20	autoack	2026-12-15 23:50:35	ARONCORP LIMITED	ch_bulk	bulk:68320 GU	property / block management (SIC 68320)	04006438	02/06/2000	0.6	[acknowledgement (score 5)] Dear Ray,
+
+Thank you for your en
+21	autoack	2026-12-15 23:50:35	KPG ESTATE AGENTS LTD	companies_house	sic:68320 London ~2025	letting agent that manages property	16543600	None	0.62	[acknowledgement (score 5)] Hi Ray Tsatiashvili,
+
+
+Thank you
+22	autoack	2026-12-16 00:10:59	VELLUM ESTATES LTD	ch_bulk	bulk:68320 WC	property management firm	17599123	24/11/2026	0.575	[auto-submitted] VELLUM ESTATES
+
+
+THANK YOU FOR YOUR ENQUIRY
+23	autoack	2026-12-16 01:01:12	MATTHEW ESTATES LIMITED	ch_bulk	bulk:68320 E	block manager	09928666	23/12/2015	0.575	[no-reply sender] MATTHEW ESTATES
+
+Block Management Speciali
+24	autoack	2026-12-16 01:11:13	ROBTEE SERVICES LIMITED	ch_bulk	bulk:68320 EC	letting agent that manages property	17128089	31/03/2026	0.575	[acknowledgement (score 5)] Robtee Cleaning Services 
+     
+
+25	autoack	2026-12-16 01:21:13	Damp & Mould Solutions UK	brave	leak detection company Wo	damp and mould surveyor	16687136	None	0.57	[acknowledgement (score 4)] [image: Damp and Mould Solutions
+26	autoack	2026-12-16 01:21:14	NOOR FIRE ENGINEERING LTD	ch_bulk	bulk:74909 E	fire risk assessor	08899258	18/02/2014	0.575	[acknowledgement (score 3)] Dear Ray,
+
+Thank you for your en
+28	autoack	2026-12-16 01:31:16	HIKMAH STAYS LTD	companies_house	sic:68320 Ilford	property management firm	17591225	19/11/2026	0.575	[acknowledgement (score 6)] We have received your enquiry 
+ 
+29	autoack	2026-12-16 01:51:35	CITY CARERS LTD	ch_bulk	bulk:68320 NW	care home	12272166	21/10/2019	0.525	[no-reply sender] City Carers – Contact us
+
+
+
+
+
+
+
+Full nameR
+30	autoack	2026-12-16 05:03:22	FENIXOS LTD	companies_house	sic:68320 London ~2026	letting agent that manages property	17442833	None	0.57	[acknowledgement (score 5)] Thank you for getting in touch.
+
+31	autoack	2026-12-16 05:13:24	SMART HOME PROPERTY SERVICES LTD	companies_house	sic:68320 London ~2026	managing agent	17216998	None	0.51	[acknowledgement (score 4)] Your message has been successful
+32	autoack	2026-12-16 05:33:27	LETTING PARTNERS LTD.	companies_house	sic:68320 London ~2026	letting agent that manages property	17436005	None	0.57	[no-reply sender] Hi Ray Tsatiashvili,
+
+Thank you for gettin
+33	autoack	2026-12-16 05:33:28	GLORIANNA ESTATES LTD	companies_house	sic:68320 London ~2026	property management firm	17243553	None	0.57	[acknowledgement (score 6)] Thank you for getting in touch w
+36	autoack	2026-12-16 08:55:36	Glide Property Management	directory:tpi	https://www.tpi.org.uk/tp	property management firm	07551391	03/03/2011	0.895	[auto-submitted] Thank you for contacting Glide Property Man
+37	autoack	2026-12-16 09:05:20	CHARM LIVING (OPCO) LIMITED	ch_bulk	bulk:68320 WC	property management firm	16740402	24/09/2025	0.895	[auto-submitted] Thank you for contacting Charm Living.
+
+You
+38	autoack	2026-12-16 09:15:23	Griffin Group (block management arm)	forms_used	None	block manager	10660879	09/03/2017	0.65	[auto-submitted] Thank you for your email.
+We acknowledge re
+39	autoack	2026-12-16 09:45:40	Knights Lettings	forms_used	None	letting agent that manages property	07390908	29/09/2010	0.62	[auto-submitted] Thank you for your email, we will respond a
+43	autoack	2026-12-16 10:56:17	RIVERMARK PROPERTY LTD	companies_house	sic:68320 Harrow	letting agent that manages property	17076568	None	0.57	[acknowledgement (score 5)] Hello Ray Tsatiashvili,
+
+Thank y
+44	autoack	2026-12-16 11:26:49	GEM-F PROPERTY SERVICES LTD	companies_house	sic:68320 London ~2026	property management firm	17544174	None	0.57	[acknowledgement (score 6)] We have received your enquiry 
+ 
+45	autoack	2026-12-16 12:16:41	BERON HOMES UK LTD	companies_house	sic:68320 Reading	short-stay serviced accommodation operator	17438098	None	0.54	[acknowledgement (score 3)] Thank you, Ray. We have your mes
+46	autoack	2026-12-16 12:57:05	FOUR KEY ASSET AND BLOCK MANAGEMENT LTD	ch_bulk	bulk:68310 N	block manager	17150831	11/04/2026	0.525	[acknowledgement (score 4)] Four Key
+
+Where Strategy Unlocks
+6	interested	2026-12-15 16:07:42	STAYZEN PROPERTY MANAGEMENT LTD	ch_bulk	bulk:68320 EC	property management firm	17469833	21/09/2026	None	Hi Ray,
+
+Thanks for reaching out.
+
+We're currently working o
+27	job	2026-12-16 01:31:16	Damp & Mould Solutions UK	brave	leak detection company Wo	damp and mould surveyor	16687136	None	0.57	Hi Ray,
+
+Thank you for getting in touch. We are a damp and m
+16	other	2026-12-15 22:09:47	DEFOE LETTINGS LIMITED	ch_bulk	bulk:68209 RM	letting agent that manages property	17634351	14/12/2026	None	Your valuation is booked
+
+Hi Ray,
+
+Here are the details. We'
+42	other	2026-12-16 10:56:17	MAK GUD LIMITED	companies_house	sic:68320 London ~2026	property management firm	17366913	None	0.632	Thanks and noted.
+48	other	2026-12-16 13:27:24	THE ROYAL PARKS LIMITED	ch_bulk	bulk:68320 W	restoration firm	10016100	19/02/2016	0.575	Dear Ray Tsatiashvili,
+
+
+
+Thank you for contacting The Royal
+41	price	2026-12-16 10:46:14	Damp & Mould Solutions UK	brave	leak detection company Wo	damp and mould surveyor	16687136	None	0.57	Hi Ray,
+
+Thank you for your prompt response and your quote. 
+5	stop	2026-12-15 15:37:37	Courtney Green Block & Estate Management	directory:tpi	https://www.tpi.org.uk/tp	letting agent that manages property	06982015	None	None	No thanks.
+
+Kind regards
+Bradley Smith
+
+Senior Property Mana
+34	stop	2026-12-16 07:55:39	LATHAM SMITH LTD	ch_bulk	bulk:68320 WD	letting agent that manages property	09362781	19/12/2014	0.495	No thanks
+
+Sent from Gmail Mobile
+35	stop	2026-12-16 08:45:15	PAYINLESS PROPERTY MANAGEMENT LIMITED	ch_bulk	bulk:68310 HP	property management firm	15281805	13/11/2023	0.495	Hi Ray, 
+
+ 
+
+No Thanks
+
+All the best!
+
+ 
+
+
+
+This email and a
+47	stop	2026-12-16 13:07:09	LONGBOW PROPERTY LIMITED	companies_house	sic:68320 London ~2004	letting agent that manages property	05017146	16/01/2004	0.525	No thanks. 
+
+Kind regards
+ 
+This transmission is confidentia
+(43 row(s))
+
+$ sql: WITH t AS (SELECT firm_id, MAX(CASE WHEN status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed') THEN 1 ELSE 0 END) acc FROM messages WHERE channel='form' AND status IN ('sent','failed') AND sent_at IS NOT NULL AND COALESCE(variant,'') NOT IN ('assist','by_hand') GROUP BY firm_id) SELECT CASE WHEN c.incorporated IS NULL THEN 'z?' WHEN CAST(substr(c.incorporated,7,4) AS INT)>=2025 THEN 'a2025+' WHEN CAST(substr(c.incorporated,7,4) AS INT)>=2022 THEN 'b2022-24' WHEN CAST(substr(c.incorporated,7,4) AS INT)>=2017 THEN 'c2017-21' WHEN CAST(substr(c.incorporated,7,4) AS INT)>=2007 THEN 'd2007-16' ELSE 'e<2007' END age, COUNT(*) clicked, SUM(t.acc) acc, SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=t.firm_id AND r.category='autoack')) acks, SUM(EXISTS(SELECT 1 FROM replies r WHERE r.firm_id=t.firm_id AND r.category NOT IN ('bounce','ooo','autoack','newsletter'))) human FROM t JOIN firms f ON f.id=t.firm_id LEFT JOIN ch_bulk c ON c.company_no=f.company_no GROUP BY 1 ORDER BY 1
+age	clicked	acc	acks	human
+a2025+	94	83	6	2
+b2022-24	51	42	2	1
+c2017-21	57	53	3	0
+d2007-16	48	42	3	2
+e<2007	31	27	1	1
+z?	142	124	14	1
+(6 row(s))
+
+$ sql: SELECT CASE WHEN c.incorporated IS NULL THEN 'z?' WHEN CAST(substr(c.incorporated,7,4) AS INT)>=2025 THEN 'a2025+' WHEN CAST(substr(c.incorporated,7,4) AS INT)>=2022 THEN 'b2022-24' WHEN CAST(substr(c.incorporated,7,4) AS INT)>=2017 THEN 'c2017-21' WHEN CAST(substr(c.incorporated,7,4) AS INT)>=2007 THEN 'd2007-16' ELSE 'e<2007' END age, COUNT(*) checked, SUM(f.status IN ('verified','contacted','replied')) good, SUM(f.status IN ('verified','contacted','replied') AND f.channel='form') formready, SUM(f.reject_reason LIKE 'not confirmed corporate%') pecr, SUM(f.reject_reason LIKE 'site unreach%') unreach, SUM(f.reject_reason LIKE 'no target segment%') noseg FROM firms f JOIN ch_bulk c ON c.company_no=f.company_no WHERE f.status NOT IN ('found','checking') GROUP BY 1 ORDER BY 1
+age	checked	good	formready	pecr	unreach	noseg
+a2025+	376	207	101	87	0	21
+b2022-24	266	129	59	56	3	14
+c2017-21	300	163	68	54	4	26
+d2007-16	403	251	67	46	12	10
+e<2007	212	132	38	24	11	6
+(5 row(s))
+
+$ sql: SELECT substr(c.postcode,1,2) pa, COUNT(*) checked, SUM(f.status IN ('verified','contacted','replied') AND f.channel='form') formready, SUM(f.status IN ('verified','contacted','replied') AND f.channel='email') emailready FROM firms f JOIN ch_bulk c ON c.company_no=f.company_no WHERE f.status NOT IN ('found','checking') GROUP BY 1 HAVING COUNT(*)>=15 ORDER BY 3*1.0/COUNT(*) DESC
+pa	checked	formready	emailready
+UB	17	3	3
+WD	21	3	7
+SG	21	1	7
+CR	21	6	6
+BR	21	4	10
+TW	25	5	8
+RM	27	7	6
+HP	27	5	6
+DA	27	6	10
+SL	28	3	7
+LU	29	8	6
+EN	29	5	6
+SS	31	7	9
+RH	34	10	7
+CM	35	5	11
+RG	36	7	10
+ME	37	5	14
+TN	38	7	7
+GU	38	11	7
+KT	40	10	13
+HA	42	4	11
+SE	50	10	14
+IG	56	15	14
+NW	60	12	21
+E1	80	24	13
+SW	90	19	28
+N1	96	22	22
+WC	112	28	19
+W1	116	25	37
+EC	145	27	39
+(30 row(s))
+
+$ sql: SELECT COUNT(*) firms, SUM(n=1) one_try, SUM(first_ok) first_ok, SUM(any_ok) any_ok FROM (SELECT f.id, COUNT(m.id) n, MAX(m.status='sent' AND COALESCE(m.blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(m.proof_level,'') NOT IN ('unconfirmed','failed')) any_ok, (SELECT m2.status='sent' FROM messages m2 WHERE m2.firm_id=f.id AND m2.channel='form' AND m2.status IN ('sent','failed') ORDER BY m2.id LIMIT 1) first_ok FROM firms f JOIN messages m ON m.firm_id=f.id AND m.channel='form' AND m.status IN ('sent','failed') WHERE f.form_pred BETWEEN 0.55 AND 0.65 GROUP BY f.id)
+firms	one_try	first_ok	any_ok
+76	27	6	6
+(1 row(s))
+
+$ sql: SELECT f.name, f.domain, f.status, f.channel, f.form_pred, substr(f.form_pred_why,1,45), (SELECT substr(blocked_reason,1,50) FROM messages m WHERE m.firm_id=f.id AND m.channel='form' ORDER BY m.id DESC LIMIT 1) last_why FROM firms f WHERE f.form_pred BETWEEN 0.55 AND 0.65 AND EXISTS(SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND m.status='failed') LIMIT 25
+name	domain	status	channel	form_pred	substr(f.form_pred_why,1,45)	last_why
+Letting Agents and Property Management Chelsea SW3	manage-my-property.co.uk	contacted	none	0.58	posts:own: 160/276 accepted	sent by hand by Ray
+Blakeney Leigh	blakeneyleigh.co.uk	verified	none	0.58	posts:own: 160/276 accepted	their form refused it again on a freshly loaded pa
+Jeffrey Nicholas	jeffreynicholas.co.uk	verified	none	0.554	tool:custom: 83/150 accepted	no confirmation and the form is unchanged (nothing
+WORKPLACE FIRE & SAFETY LTD.	wfs.uk.com	verified	form	0.58	posts:own: 160/276 accepted	browser validation stopped the form
+APARTMENTS4ALL LIMITED	apartments4all.co.uk	dup	none	0.554	tool:custom: 83/150 accepted	no confirmation and the form is unchanged
+PARKMEAD ESTATES LTD	parkmeadestates.co.uk	verified	none	0.58	posts:own: 160/276 accepted	their form refused it again on a freshly loaded pa
+JSG BLOCK MANAGEMENT LTD	jsgblockmanagement.co.uk	rejected	form	0.58	posts:own: 160/276 accepted	no confirmation and the form is unchanged
+METROCAPITAL LETTINGS LIMITED	metrocapitallettings.co.uk	verified	none	0.58	posts:own: 160/276 accepted	their site's firewall turned the form away (HTTP 4
+RIGHTBRIDGE LTD	rightbridge.co.uk	contacted	none	0.58	posts:own: 160/276 accepted	sent by hand by Ray
+TA APARTMENTS LIMITED	taapartments.co.uk	rejected	form	0.58	posts:own: 160/276 accepted	the site's server refused it (HTTP 403)
+HANSSON HOUSING LTD	hanssonhousing.co.uk	rejected	form	0.554	tool:custom: 83/150 accepted	no confirmation and the form is unchanged
+HCS PROPERTY MANAGEMENT LTD	hcspropertymanagement.com	verified	none	0.554	tool:custom: 83/150 accepted	error or validation message: 'We couldn’t send you
+SAMSON HOUSING GROUP LTD	samsonhousing.org.uk	contacted	none	0.554	tool:custom: 83/150 accepted	sent by hand by Ray
+CRESTGROVE LENNOX ESTATE MANAGEMENT LTD	crestgrovelennox.co.uk	verified	none	0.554	tool:custom: 83/150 accepted	no confirmation and the form is unchanged
+TUX ESTATES LTD	tuxestates.com	verified	email	0.554	tool:custom: 83/150 accepted	no confirmation and the form is unchanged
+REGENCY LETTINGS & PROPERTY MANAGEMENT LIMITED	rlpm.co.uk	verified	none	0.554	tool:custom: 83/150 accepted	the site said no: 'reCAPTCHA verification failed'
+KT Residential Ltd	ktresidential.co.uk	contacted	none	0.58	posts:own: 160/276 accepted	sent by hand by Ray
+BRECKER GROSSMITH LIMITED	breckergrossmith.co.uk	verified	none	0.554	tool:custom: 83/150 accepted	error or validation message: 'Please select a topi
+RENOVA ESTATES LTD	renovaltd.co.uk	verified	none	0.554	tool:custom: 83/150 accepted	error shown: generic:Email configuration is incomp
+MC ROSE SOLUTIONS LTD	mcrosesolutions.co.uk	verified	none	0.554	tool:custom: 83/150 accepted	nothing was sent: their page went to another page,
+WRENMORE ESTATES LTD	wrenmoreestates.co.uk	contacted	none	0.571	overall rate	sent by hand by Ray
+CROWN LETS 4U LTD	crownlets4u.co.uk	verified	none	0.571	overall rate	error or validation message: 'Sorry some network e
+DATUM FIRE SYSTEMS LTD	datumfire.co.uk	rejected	form	0.554	tool:custom: 83/150 accepted	no confirmation and the form is unchanged
+BARTRAM LETTINGS LIMITED	bartramlettings.co.uk	contacted	none	0.58	posts:own: 160/276 accepted	sent by hand by Ray
+PROTEC FIRE SAFETY LTD	protecfiresafety.co.uk	verified	none	0.571	overall rate	no confirmation and the form is unchanged
+(25 row(s))
+
+$ sql: SELECT id, name, domain, status, channel, source, substr(reject_reason,1,40) FROM firms WHERE lower(name) LIKE '%martin & co%' OR lower(name) LIKE '%martin and co%' OR lower(name) LIKE '%belvoir%' OR lower(name) LIKE '%winkworth%' OR lower(name) LIKE '%ewemove%' OR lower(name) LIKE '%cj hole%' OR lower(name) LIKE '%northwood%' OR lower(name) LIKE '%leaders%' OR domain LIKE '%martinco%' OR domain LIKE '%belvoir%' OR domain LIKE '%winkworth%' OR domain LIKE '%ewemove%' OR domain LIKE '%northwood%' LIMIT 40
+id	name	domain	status	channel	source	substr(reject_reason,1,40)
+37	Leaders	leaders.co.uk	dup	none	brave	duplicate of firm 356 (same company numb
+430	Townsends (Northwood)	townsendsweb.co.uk	rejected	None	forms_used	suppressed domain townsendsweb.co.uk (ex
+947	Ashley Martin & Co	ashleymartinandco.com	rejected	None	forms_used	site unreachable or blocks bots (Connect
+1463	Martin & Co	martinco.com	rejected	None	directory:tpi	site unreachable or blocks bots (blocked
+2392	Ewemove (Finchley) Ltd	ewemove.com	rejected	None	directory:tpo	big chain ('170 branches')
+3222	Belvoir	belvoir.co.uk	rejected	None	brave	site unreachable or blocks bots (blocked
+(6 row(s))
+
+$ sql: SELECT kind, value, substr(reason,1,40) FROM suppression WHERE value LIKE '%martin%' OR value LIKE '%belvoir%' OR value LIKE '%winkworth%' OR value LIKE '%property franchise%' OR value LIKE '%ewemove%' OR value LIKE '%hunters%' OR value LIKE '%leaders%' OR value LIKE '%lrg%' LIMIT 30
+kind	value	substr(reason,1,40)
+domain	hunters.com	exclude list (clients, groups, competito
+name	abc estates (aldermartin baines & cuthbert)	exclude list
+name	principia estate & asset management (lrg)	exclude list
+(3 row(s))
+
+$ sql: SELECT substr(reject_reason,1,45) rr, COUNT(*), MIN(created_at), MAX(created_at) FROM firms WHERE reject_reason LIKE '%compet%' OR reject_reason LIKE '%installer%' OR reject_reason LIKE '%contractor network%' OR reject_reason LIKE '%same work%' GROUP BY 1 ORDER BY 2 DESC
+rr	COUNT(*)	MIN(created_at)	MAX(created_at)
+repair contractor that competes with us	47	2026-12-15 11:33:41	2026-12-16 13:20:30
+fire-protection installer: does the same work	14	2026-12-15 12:38:06	2026-12-16 00:27:38
+contractor network: registrations only (never	6	2026-12-15 20:51:42	2026-12-16 08:56:44
+fire-alarm / sprinkler / security installer: 	5	2026-12-15 16:45:27	2026-12-16 00:27:38
+(4 row(s))
+
+$ sql: SELECT name, domain, source, firm_type, substr(reject_reason,1,50) FROM firms WHERE reject_reason LIKE '%competes%' ORDER BY id DESC LIMIT 30
+name	domain	source	firm_type	substr(reject_reason,1,50)
+Mentor Services (Stevenage) Limited	mentorservicesltd.co.uk	directory:tpo	agent (TPO member)	repair contractor that competes with us
+SOMUKPROPERTY LIMITED	somukproperty.com	companies_house	property / block management (SIC 68320)	repair contractor that competes with us
+EICR Certificates in Beaconsfield	firstlightelectrical.co.uk	brave	EICR testing company	repair contractor that competes with us
+MNM Property Services, maintenance provider in London and South East	mnm-properties.co.uk	brave	residential property management	repair contractor that competes with us
+RIVERS PROPERTY SERVICES LTD	riverspropertyservices.com	companies_house	property / block management (SIC 68320)	repair contractor that competes with us
+ALPHAIN LTD	alphain.uk	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+MMI PROPERTY CARE LIMITED	mmipropertycare.co.uk	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+GOOD ON GORDON LTD	goodongordon.co.uk	companies_house	property / block management (SIC 68320)	repair contractor that competes with us
+CLARITY PFM LIMITED	claritypfm.com	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+PRIME FACILITIES MANAGEMENT LTD	prime-fm.com	companies_house	property / block management (SIC 68320)	repair contractor that competes with us
+PRIME HOME SERVICES LIMITED	primehomeservices.co.uk	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+FLADGATE LLP	fladgate.com	ch_bulk	managing agent (c/o on an RMC's registered office)	repair contractor that competes with us
+Water Environmental Treatment Limited	wet-services.com	directory:lca	legionella / water hygiene risk assessor (LCA member)	repair contractor that competes with us
+A LA CLAUDE MANAGEMENT SERVICES LTD	alaclaude.co.uk	companies_house	property / block management (SIC 68320)	repair contractor that competes with us
+LILYPAD PROPERTY SERVICES LIMITED	lilypadpropertyservices.com	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+Total Water Compliance	totalwater.co.uk	directory:lca	legionella / water hygiene risk assessor (LCA member)	repair contractor that competes with us
+Rock Compliance Limited	rockcompliance.co.uk	directory:lca	legionella / water hygiene risk assessor (LCA member)	repair contractor that competes with us
+POLITE PROPERTY SERVICES LTD	politepropertyservices.com	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+HASASH LTD	hasash.co.uk	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+KARRADA PROPERTY LIMITED	karrada.com	companies_house	property / block management (SIC 68320)	repair contractor that competes with us
+Midland Commercial Environmental Services Limited	mcesuk.com	directory:lca	legionella / water hygiene risk assessor (LCA member)	repair contractor that competes with us
+NINEAXIS LTD	nineaxis.co.uk	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+DALYAN ROSE LIMITED	dalyanrose.com	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+KENSHILL LTD	kenshill.com	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+BLUE SKY PROPERTY SERVICES LTD	blueskypropertyservices.co.uk	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+H LILLEY PROPERTY COMPANY LIMITED	hlilleyelectricalandplumbing.co.uk	companies_house	property / block management (SIC 68320)	repair contractor that competes with us
+RAISA PROPERTY LIMITED	raisaproperty.co.uk	companies_house	housing association (SIC 68201)	repair contractor that competes with us
+VCG PROPERTY SERVICES LTD	vcgpropertyservices.co.uk	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+URBANSITE FACILITIES LIMITED	urbansitefacilities.co.uk	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+AAM PROPERTY BRIDGE LTD	aampropertybridge.co.uk	ch_bulk	property / block management (SIC 68320)	repair contractor that competes with us
+(30 row(s))
+
+$ sql: SELECT f.source, COUNT(*) n, SUM(f.potential>=0.7) strong, SUM(f.potential<0.5) weak, ROUND(AVG(f.potential),3) avgp FROM firms f WHERE f.status IN ('verified','contacted','replied') GROUP BY 1 HAVING COUNT(*)>=8 ORDER BY 5 DESC
+source	n	strong	weak	avgp
+directory:safeagent	70	3	2	0.586
+ico	20	1	0	0.586
+brave	69	4	3	0.579
+directory:tpo	88	6	7	0.574
+directory:tpi	18	3	8	0.57
+forms_used	515	29	78	0.556
+companies_house	319	5	9	0.555
+ch_bulk	609	13	85	0.543
+directory:lca	14	0	7	0.511
+(9 row(s))
+
+$ sql: SELECT strftime('%w', sent_at) dow, COUNT(DISTINCT firm_id) firms, SUM(status='sent' AND COALESCE(blocked_reason,'') NOT LIKE 'sent_unconfirmed%' AND COALESCE(proof_level,'') NOT IN ('unconfirmed','failed')) acc FROM messages WHERE channel='form' AND status IN ('sent','failed') AND sent_at IS NOT NULL GROUP BY 1
+dow	firms	acc
+2	256	225
+3	179	146
+(2 row(s))
+
+$ sql: SELECT COUNT(*) waiting_form, SUM(potential>=0.7) strong, SUM(potential<0.5) weak FROM firms WHERE status='verified' AND channel='form'
+waiting_form	strong	weak
+215	6	35
+(1 row(s))
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 13:55 (UK)
+Today: 146/1000 forms · firms tried 352 · real sends per firm tried 0.41
+Ready now: 1 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 990.8/h (6 workers) · actual 13/h (last 3 h) · 10.08 h of window left
+Checker: 12 waiting (limit 6480) · 133.7 checked/h · +20 form-ready/h · form-ready rate 16.0%
+Finder last 3 h: directories 255, companies_house 54, ico 21, rmc_self 3, rsh 1
+Accepted by the sites today: 146 of 146 real sends · accept rate 100% (today)
+Forecast: 229/1000 (capacity 9987, from supply 83), ~229 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 14:28 · bulk widened yes
+Last run 13:48: short of firms - did: finder sped up, more bulk-file groups
