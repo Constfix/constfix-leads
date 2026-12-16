@@ -101,4 +101,6 @@ def test_report_says_how_many_are_new_to_us(setup):
 def test_run_calls_the_pass_and_priority_base():
     import inspect
     assert "agent_firms(ctx, store" in inspect.getsource(rmc_self.run)
-    assert priority.SOURCE_BASE["rmc_agent"] == 0.55 > priority.SOURCE_BASE["agent_relink"]
+    # B6 merge note (release 6): R3 card C also raised agent_relink (lost agents of 3+ block companies) to 0.55 - the
+    # same block-manager kind; card B's agents are never ranked below it
+    assert priority.SOURCE_BASE["rmc_agent"] == 0.55 >= priority.SOURCE_BASE["agent_relink"]
