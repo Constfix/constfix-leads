@@ -89,6 +89,8 @@ def test_daily_cap(setup):
 def test_report_says_how_many_are_new_to_us(setup):
     ctx, *_ = setup
     from leadbot.audit import RODB
+    ctx.db.insert("INSERT INTO firms(name, domain, source, status, firm_type) VALUES ('Old Path Agent Ltd', "
+                  "'oldpath.test', 'rmc_agent', 'rejected', ?)", (rmc_self.AGENT_TYPE,))   # agent_leads' firm: not card B
     text = "\n".join(rmc_self.agent_firms_report(RODB(ctx.settings.db_path)))
     assert "2+ in our area: 7" in text and "new to us (a website lookup next): 2" in text
     assert "agent_path 2" in text and "known 1" in text and "skip: excluded name 1" in text

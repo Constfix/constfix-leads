@@ -845,8 +845,9 @@ def agent_firms_report(db) -> list[str]:
             continue
         d = agent_plan(db, store, firms, g)
         plan[d["do"] if d["do"] != "skip" else "skip: " + d["why"].split(" (")[0]] += 1
-    added = db.scalar("SELECT COUNT(*) FROM firms WHERE source=? AND firm_type LIKE 'managing agent (runs %'",
-                      (AGENT_SOURCE,), default=0)
+    added = db.scalar("SELECT COUNT(*) FROM firms WHERE source=? AND firm_type LIKE 'managing agent (runs % block "
+                      "companies)'", (AGENT_SOURCE,), default=0)     # not agent_leads' '(runs a ... block company)'
+
     lines = [f"Agents of agent-run blocks, {AGENT_MIN_BLOCKS}+ in our area: {len(groups)} "
              f"({sum(g['blocks'] for g in groups):,} blocks); new to us (a website lookup next): {plan['look']}"]
     if plan:
