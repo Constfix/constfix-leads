@@ -13,7 +13,15 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-PATCHES = [ROOT / "docs" / "patches" / n for n in ("gate_assist.patch", "check_assist.patch", "forms_cap_assist.patch")]
+# forms_cap_assist.patch is built in since INV1's accepted-forms cap (16 Dec): submit._OWN leaves 'assist' and 'by_hand'
+# rows out of every daily count (test below), so the old patch no longer applies either way.
+PATCHES = [ROOT / "docs" / "patches" / n for n in ("gate_assist.patch", "check_assist.patch")]
+
+
+def test_forms_cap_leaves_assist_and_by_hand_out():
+    from leadbot.forms import submit as S
+    assert "'assist'" in S._OWN and "'by_hand'" in S._OWN
+    assert S._OWN in S._ATTEMPT and S._OWN in S._ACCEPTED
 
 
 def test_patches_apply_or_are_already_in():
