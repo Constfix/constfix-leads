@@ -1,0 +1,43 @@
+== diag 20261216-app1-c at 2026-12-16T07:13:36Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,10) day, type, COUNT(*) n, SUM(CASE WHEN data LIKE '%emptied our answers%' THEN 1 ELSE 0 END) emptied_retyped, SUM(CASE WHEN CAST(json_extract(data,'$.secs') AS REAL) >= 30 THEN 1 ELSE 0 END) secs_30plus, ROUND(AVG(CAST(json_extract(data,'$.secs') AS REAL)),1) avg_secs FROM events WHERE type IN ('form_sent','form_failed','form_sent_unconfirmed') AND ts >= datetime('now','-3 days') GROUP BY day, type ORDER BY day, type
+day	type	n	emptied_retyped	secs_30plus	avg_secs
+2026-12-15	form_failed	123	0	44	22.1
+2026-12-15	form_sent	225	0	2	8.5
+2026-12-15	form_sent_unconfirmed	31	0	19	33.7
+2026-12-16	form_failed	113	0	37	24.5
+2026-12-16	form_sent	100	0	1	8.0
+2026-12-16	form_sent_unconfirmed	16	0	10	41.6
+(6 row(s))
+
+$ sql: SELECT CAST(CAST(json_extract(data,'$.secs') AS REAL)/5 AS INTEGER)*5 secs_bucket, COUNT(*) n FROM events WHERE type IN ('form_sent','form_failed','form_sent_unconfirmed') AND ts >= datetime('now','-2 days') GROUP BY secs_bucket ORDER BY secs_bucket
+secs_bucket	n
+None	10
+0	113
+5	224
+10	92
+15	29
+20	14
+25	13
+30	37
+35	30
+40	10
+45	4
+50	1
+55	1
+60	4
+65	12
+70	8
+80	1
+85	3
+90	2
+(19 row(s))
+
+$ sql: SELECT ts, firm_id, json_extract(data,'$.secs') secs, substr(json_extract(data,'$.url'),1,70) url, substr(json_extract(data,'$.fixes'),1,160) fixes FROM events WHERE type IN ('form_sent','form_failed','form_sent_unconfirmed') AND data LIKE '%emptied our answers%' AND ts >= datetime('now','-3 days') ORDER BY id DESC LIMIT 25
+ts	firm_id	secs	url	fixes
+(0 row(s))
+
+$ sql: SELECT COUNT(*) n FROM events WHERE type='form_error' AND data LIKE '%Timeout 15000ms%' AND ts >= datetime('now','-3 days')
+n
+8
+(1 row(s))

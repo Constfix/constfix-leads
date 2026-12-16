@@ -1,0 +1,121 @@
+== diag 20261216-imp6-rc-a at 2026-12-16T07:13:36Z (server time UTC) ==
+
+$ version
+release-20261216-1010 1a2390cd60c9
+
+$ leadbot finder.rsh --report
+Regulator of Social Housing - registered providers (not local authorities; registered in our area)
+Last load: none yet (job 'rsh' fetches it)
+File: not fetched yet
+Providers: none yet
+Firms added from the list: none
+  forms sent to them: 0
+
+$ sql: SELECT type, substr(ts,1,16) t, substr(data,1,400) d FROM events WHERE source='rsh' ORDER BY id DESC LIMIT 12
+type	t	d
+(0 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms WHERE status='rejected' AND reject_reason LIKE 'not confirmed corporate%' AND checked_at < '2026-12-16 06:13:00' AND (name LIKE '%housing%' OR name LIKE '%almshouse%' OR name LIKE '%co-op%' OR name LIKE '%coop%' OR name LIKE '%cooperative%' OR firm_type LIKE '%housing%' OR firm_type LIKE '%almshouse%' OR firm_type LIKE '%co-op%' OR name LIKE '%charit%' OR source='rsh')
+n
+77
+(1 row(s))
+
+$ sql: SELECT id, name, domain, source, firm_type, score, substr(checked_at,1,16) ck FROM firms WHERE status='rejected' AND reject_reason LIKE 'not confirmed corporate%' AND checked_at < '2026-12-16 06:13:00' AND (name LIKE '%housing%' OR name LIKE '%almshouse%' OR name LIKE '%co-op%' OR name LIKE '%coop%' OR name LIKE '%cooperative%' OR firm_type LIKE '%housing%' OR firm_type LIKE '%almshouse%' OR firm_type LIKE '%co-op%' OR name LIKE '%charit%' OR source='rsh') ORDER BY COALESCE(score,0) DESC LIMIT 120
+id	name	domain	source	firm_type	score	ck
+3060	EXECUTIVE HOUSING LIMITED	executivehousing.com	companies_house	property / block management (SIC 68320)	0.939	2026-12-15 22:56
+2897	LUTON HOUSING LTD	lutonhousing.co.uk	companies_house	property / block management (SIC 68320)	0.86	2026-12-15 21:13
+1921	KEYSTONE HOUSING LTD	keystonehousing.co.uk	ch_bulk	property / block management (SIC 68320)	0.85	2026-12-15 21:13
+3542	KEYSTONE HOUSING PARTNERS LTD	keystonehousingpartners.com	companies_house	property / block management (SIC 68320)	0.831	2026-12-16 05:09
+3584	ELEVATE HOUSING SOLUTIONS LTD	elevatehousingsolutions.co.uk	companies_house	property / block management (SIC 68320)	0.731	2026-12-16 05:54
+3518	NEWARK HOUSING LTD	newarkhousing.com	companies_house	property / block management (SIC 68320)	0.729	2026-12-16 04:12
+3520	QUANTUM HOUSING LIMITED	quantum-housing.co.uk	companies_house	property / block management (SIC 68320)	0.729	2026-12-16 04:14
+2867	TAB PROPERTY SERVICES LTD	tabpropertyservices.com	ch_bulk	housing association (SIC 68201)	0.728	2026-12-16 01:33
+3395	SHORT TERM STAYS LIMITED	shorttermstays.co.uk	companies_house	housing association (SIC 68201)	0.705	2026-12-16 00:22
+1763	BARRETT PROPERTY MANAGEMENT LTD	barrettpropertymanagement.com	ch_bulk	housing association (SIC 68201)	0.7	2026-12-15 21:22
+1686	THRIVE HOUSING SOLUTIONS LTD	thrivehousingsolutions.com	ch_bulk	housing association (SIC 68201)	0.7	2026-12-16 01:33
+2893	MAYFIELD HOUSING LTD	mayfieldhousing.com	companies_house	property / block management (SIC 68320)	0.66	2026-12-16 01:33
+1310	PINNACLE HOUSING LIMITED	pinnaclehousing.com	ch_bulk	property / block management (SIC 68320)	0.65	2026-12-15 21:26
+1529	DIGNITY HOUSING LTD	dignityhousing.co.uk	ch_bulk	property / block management (SIC 68320)	0.65	2026-12-15 21:28
+2604	PROPERTY FAST SALE LTD	propertyfastsale.co.uk	ch_bulk	housing association (SIC 68201)	0.637	2026-12-15 21:29
+2993	SUPREME REAL ESTATE LTD	supremerealestate.com	ch_bulk	housing association (SIC 68201)	0.628	2026-12-15 21:38
+1607	HARRINGTON HOUSING LTD	harringtonhousing.com	ch_bulk	property / block management (SIC 68320)	0.6	2026-12-15 21:38
+1623	AURORA HOUSING LTD	aurorahousing.com	ch_bulk	housing association (SIC 68201)	0.6	2026-12-15 21:38
+1646	BLONDEHOUSE ESTATES LTD	blondehouse.co.uk	ch_bulk	housing association (SIC 68201)	0.6	2026-12-15 21:39
+1578	PENA ESTATES LTD	penaestates.com	ch_bulk	housing association (SIC 68201)	0.6	2026-12-15 22:11
+1592	HOUSING PROVIDERS LIMITED	housingproviders.com	ch_bulk	property / block management (SIC 68320)	0.6	2026-12-15 22:11
+1670	LOCAL COMMUNITY HOUSING CIC	localcommunityhousing.org	companies_house	housing association (SIC 68201)	0.6	2026-12-15 22:12
+1590	ALTRIX HOUSING SOLUTIONS LIMITED	altrixhousingsolutions.com	ch_bulk	property / block management (SIC 68320)	0.6	2026-12-15 23:36
+1764	DRIVER ESTATES LTD	driverestates.com	ch_bulk	housing association (SIC 68201)	0.6	2026-12-16 01:51
+1790	TRUSTED COMMUNITY HOUSING LTD	trustedcommunityhousing.co.uk	ch_bulk	property management firm	0.6	2026-12-16 04:36
+2918	TRANSITION HOUSING	transitionhousing.org	ch_bulk	housing association (SIC 68201)	0.578	2026-12-15 21:44
+2992	DMD REAL ESTATE GROUP LIMITED	dmdrealestate.co.uk	ch_bulk	housing association (SIC 68201)	0.578	2026-12-15 23:41
+2953	A. HEALTHY HOME LIMITED	ahealthyhomenc.com	ch_bulk	housing association (SIC 68201)	0.578	2026-12-16 01:52
+2703	PROSPER HOUSING LIMITED	prosperhousing.co.uk	companies_house	property / block management (SIC 68320)	0.571	2026-12-16 04:36
+1565	THAMES HOUSING MANAGEMENT LTD	thameshousingmanagement.co.uk	ch_bulk	housing association (SIC 68201)	0.55	2026-12-15 21:50
+1551	DSS HOUSING LIMITED	dsshousing.co.uk	ch_bulk	housing association (SIC 68201)	0.55	2026-12-15 22:50
+1838	US HOUSING LTD	davishousing.com	companies_house	property / block management (SIC 68320)	0.55	2026-12-16 01:53
+1907	ARGUS PROPERTY SERVICES LIMITED	arguspropertyservices.com	ch_bulk	housing association (SIC 68201)	0.55	2026-12-16 01:53
+2615	MAJESTIC PROPERTY SERVICE LTD	majesticpropertyservice.co.uk	ch_bulk	housing association (SIC 68201)	0.537	2026-12-15 21:56
+2619	SAFE STAY SOLUTIONS LTD	safestaysolutions.com	ch_bulk	housing association (SIC 68201)	0.537	2026-12-16 01:53
+2618	LUNAR COMPASS PROPERTY LTD	lunarcompassproperty.com	ch_bulk	housing association (SIC 68201)	0.537	2026-12-16 04:34
+2285	B2 HOUSING SOLUTIONS LIMITED	b2housingsolutions.co.uk	companies_house	property / block management (SIC 68320)	0.536	2026-12-16 01:53
+2816	HERITAGE PROPERTY INVESTING LIMITED	heritagepropertyinvesting.com	ch_bulk	housing association (SIC 68201)	0.529	2026-12-15 21:57
+2920	SOLACE HOME MANAGEMENT LTD	solacehomemanagement.co.uk	ch_bulk	housing association (SIC 68201)	0.528	2026-12-15 21:57
+2468	HMO SUPPORT HOUSING LIMITED	hmosupporthousing.co.uk	ch_bulk	housing association (SIC 68201)	0.5	2026-12-15 21:58
+2469	HAVENSHIELD HOUSING LIMITED	havenshieldhousing.co.uk	ch_bulk	housing association (SIC 68201)	0.5	2026-12-15 23:47
+3210	About Us	stmartinalmshouse.co.uk	brave	almshouse charity	0.491	2026-12-16 00:07
+2928	ATLANTIC REAL ESTATE LIMITED	atlanticreal.com	ch_bulk	housing association (SIC 68201)	0.478	2026-12-15 22:00
+3005	THE SONS OF DIVINE PROVIDENCE	sonsofdivineprovidence.org.uk	ch_bulk	housing association (SIC 68201)	0.478	2026-12-15 22:01
+2854	Tonic Housing Association Limited	tonichousing.org.uk	member_list:arco	retirement community operator (ARCO member)	0.34	2026-12-15 22:04
+133	Andrew Windsor Almshouses	andrewwindsoralmshouses.co.uk	forms_used	None	None	2026-12-15 20:54
+157	Bexley United Charities	bexleyunitedcharities.co.uk	forms_used	None	None	2026-12-15 20:54
+176	CDS Co-operatives	cds.coop	forms_used	None	None	2026-12-15 20:54
+199	Croydon Almshouse Charities	croydonalmshouses.org.uk	forms_used	None	None	2026-12-15 20:55
+212	Egham United Charity	eghamunitedcharity.org	forms_used	None	None	2026-12-15 20:56
+223	Everbrook Housing Co-operative	everbrook.org	forms_used	None	None	2026-12-15 20:56
+245	Gravesend Churches Housing Association (GCHA)	gcha.org.uk	forms_used	None	None	2026-12-15 20:56
+281	Jesus Hospital Charity	jesushospitalcharity.org.uk	forms_used	None	None	2026-12-15 20:56
+395	Sevenoaks Almshouse Charity	sevenoaksalmshouses.org	forms_used	None	None	2026-12-15 20:58
+422	Thatcham Parochial Charities	thatchamcharities.org.uk	forms_used	None	None	2026-12-15 20:58
+428	Thomas Hickman's Charity (Almshouses)	thomashickmancharity.co.uk	forms_used	None	None	2026-12-15 20:59
+446	Walthamstow and Chingford Almshouse Charity	wcac.org.uk	forms_used	None	None	2026-12-15 20:59
+449	Wilfrid East London Housing Co-operative	wilfrid-east.org	forms_used	None	None	2026-12-15 20:59
+470	Amersham Almshouses	amershamalmshouses.org.uk	forms_used	None	None	2026-12-15 21:00
+505	Canterbury Almshouses	canterburyalmshouse.org	forms_used	None	None	2026-12-15 21:00
+605	Major Housing Association	majorhousingassociation.uk	forms_used	None	None	2026-12-15 21:02
+696	Ash-Shahada Housing Association	ash-shahada.org	forms_used	None	None	2026-12-15 21:04
+732	Cyron Housing Co-operative	cyron.co.uk	forms_used	None	None	2026-12-15 21:05
+745	Dulwich Almshouse Charity	dulwichalmshousecharity.org.uk	forms_used	None	None	2026-12-15 21:05
+755	English Rural Housing Association	englishrural.org.uk	forms_used	None	None	2026-12-15 21:05
+804	Innisfree Housing Association	innisfree.org.uk	forms_used	None	None	2026-12-15 21:06
+811	John Whitgift Foundation (Whitgift Care / Whitgift Almshouses)	johnwhitgiftfoundation.org	forms_used	None	None	2026-12-15 21:06
+850	Newbury Church and Almshouse Charity	newburyalmshouses.com	forms_used	None	None	2026-12-15 21:07
+852	North Camden Housing Co-operative (NCHC)	nchc.org.uk	forms_used	None	None	2026-12-15 21:07
+912	The Richmond Charities	richmondcharities.org.uk	forms_used	None	None	2026-12-15 21:08
+929	West Kent Housing Association	westkent.org	forms_used	None	None	2026-12-15 21:08
+1105	Carey Gardens Co-operative	careygardenscoop.co.uk	forms_used	None	None	2026-12-15 21:11
+1134	Hexagon Housing Association	hexagon.org.uk	forms_used	None	None	2026-12-15 21:11
+19	Home	lpcharities.co.uk	brave	almshouse charity	None	2026-12-15 22:04
+27	Almshouses	merchant-taylors.co.uk	brave	almshouse charity	None	2026-12-15 22:04
+86	OpenCharities	opencharities.uk	brave	almshouse charity	None	2026-12-16 00:25
+1048	Pinnocks Charity (St Thomas's Almshouses)	pinnocks.org	forms_used	None	None	2026-12-16 04:40
+(77 row(s))
+
+$ sql: SELECT k.value, COUNT(*) n FROM kv k WHERE k.key LIKE 'supply_recheck:%' GROUP BY k.value
+value	n
+false_rejects_15dec	405
+lettings_name_16dec	52
+(2 row(s))
+
+$ leadbot supply --report
+Supply report Wed 16 Dec 07:13 (UK)
+Today: 100/500 forms · firms tried 265 · real sends per firm tried 0.38
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 91.1/h (2 workers) · actual 6.7/h (last 3 h) · 16.77 h of window left
+Checker: 0 waiting (limit 6480) · 79 checked/h · +15 form-ready/h · form-ready rate 15.7%
+Finder last 3 h: companies_house 90, ico 9
+Accepted by the sites today: 100 of 100 real sends · accept rate 100% (today)
+Forecast: 195/500 (capacity 1528, from supply 96), ~195 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days); hand 0 new websites (certificate logs) to the finder; read the next keyword early
+In force: discovery boost level 2 until 07:49 · bulk widened yes
+Last run 07:09: short of firms - did: finder sped up, more bulk-file groups

@@ -1,0 +1,39 @@
+== diag 20261216-morning at 2026-12-16T07:13:37Z (server time UTC) ==
+
+$ sql: SELECT status, COALESCE(proof_level,'-') p, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= '2026-12-16 00:00:00' GROUP BY 1,2 ORDER BY n DESC
+status	p	n
+failed	failed	113
+sent	page	48
+sent	server	41
+sent	unconfirmed	28
+blocked	-	11
+sent	email	11
+(6 row(s))
+
+$ sql: SELECT channel, status, COUNT(*) n FROM messages WHERE channel='email' AND created_at >= '2026-12-16 00:00:00' GROUP BY 1,2
+channel	status	n
+(0 row(s))
+
+$ sql: SELECT strftime('%H', ts) h, COUNT(*) n FROM events WHERE type IN ('found','firm_found') AND ts >= '2026-12-16 00:00:00' GROUP BY 1 ORDER BY 1
+h	n
+00	358
+01	17
+02	3
+03	7
+04	29
+05	51
+06	24
+07	9
+(8 row(s))
+
+$ sql: SELECT type, COUNT(*) n FROM events WHERE ts >= '2026-12-16 00:00:00' AND type IN ('verified','rejected','reply_received','inbound_reply','reply_classified','job_failed','form_plain_retry_queued','form_minimal_retry_queued','park_recovered') GROUP BY 1
+type	n
+form_plain_retry_queued	15
+rejected	864
+verified	216
+(3 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms WHERE status='verified'
+n
+1153
+(1 row(s))
