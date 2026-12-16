@@ -1,0 +1,3 @@
+sql: SELECT a.key, a.blocks, a.link_how, f.id, f.name, f.status, COALESCE(f.channel, '-'), f.big_blocks FROM ch_agents a JOIN firms f ON f.id = a.firm_id WHERE a.link_how LIKE '%(site re-check)' ORDER BY a.blocks DESC
+sql: SELECT kind, value, reason FROM suppression WHERE kind = 'name' AND (lower(value) LIKE '%managed partnership%' OR lower(value) LIKE '%gateway property%' OR lower(value) LIKE '%hamilton chase%' OR lower(value) LIKE '%cooper hirst%' OR lower(value) LIKE '%butler%stag%') AND cleared IS NULL
+sql: SELECT substr(key, 17) AS agent, value FROM kv WHERE key LIKE 'link_recheck:v1:%' ORDER BY 1
