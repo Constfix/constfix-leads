@@ -1,0 +1,27 @@
+== diag 20261216-bug1-w3d at 2026-12-16T03:01:46Z (server time UTC) ==
+
+$ sql: SELECT e.firm_id, f.domain, substr(e.data,700,1400) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='verified' AND f.domain IN ('vmlettings.uk','jvpropertyservices.co.uk','yorkstreethomes.com','safexservices.co.uk') ORDER BY e.id
+firm_id	domain	d
+1570	vmlettings.uk	
+1661	safexservices.co.uk	ut-us/", "companies_house": "SAFEX SERVICES LTD"}, "channel": "form", "score": 0.16}
+2381	jvpropertyservices.co.uk	"form", "score": 0.64}
+3012	yorkstreethomes.com	
+1661	safexservices.co.uk	
+(5 row(s))
+
+$ sql: SELECT e.firm_id, f.domain, e.type, substr(e.data,1,300) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type IN ('found','landlord_requeued','rejected') AND f.domain IN ('vmlettings.uk','jvpropertyservices.co.uk','yorkstreethomes.com','safexservices.co.uk') ORDER BY e.id
+firm_id	domain	type	d
+1570	vmlettings.uk	found	{"keyword": "bulk:68201 N", "name_placeholder": false, "site_hints": {"wordpress": true, "areas": ["N"]}}
+1661	safexservices.co.uk	found	{"keyword": "sic:68320 Ilford", "name_placeholder": false, "site_hints": {"wordpress": true, "cf7": true, "areas": ["IG"], "young": true}}
+2381	jvpropertyservices.co.uk	found	{"keyword": "bulk:68320 TN", "name_placeholder": false, "site_hints": {"areas": ["TN"]}}
+1661	safexservices.co.uk	rejected	{"refact": true, "fact_text": "SAFEX SERVICES operates 24/7 across the UK, delivering tailored security and support solutions designed around each client\u2019s unique requirements", "fact_quote": "SAFEX SERVICES operates 24/7 across the UK, delivering tailored security and support solutions designe
+3012	yorkstreethomes.com	found	{"keyword": "sic:68320 London ~2025", "name_placeholder": false, "site_hints": {"areas": ["N"], "young": true}}
+(5 row(s))
+
+$ sql: SELECT id, name, domain, source, website, substr(form_notes,1,300) fn FROM firms WHERE domain IN ('vmlettings.uk','jvpropertyservices.co.uk','yorkstreethomes.com','safexservices.co.uk')
+id	name	domain	source	website	fn
+2381	JV PROPERTY SERVICES LIMITED	jvpropertyservices.co.uk	ch_bulk	https://www.jvpropertyservices.co.uk/	{"has_form": true, "form_url": "https://www.jvpropertyservices.co.uk/contact", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": false, "careers": false, 
+1661	SAFEX SERVICES LTD	safexservices.co.uk	companies_house	https://safexservices.co.uk/	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "unknown_js": false, "resident_repair_form": false, "careers": false, "no_solicitation": false, "platform": null, "platform_widget": false, "inspected": false, "inspect_skipped": "static form without CAPTCHA", "signals"
+1570	V&M LETTINGS LTD	vmlettings.uk	ch_bulk	https://vmlettings.uk/	{"has_form": true, "form_url": "https://vmlettings.uk/contact-us/", "captcha": true, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "careers": false, "unfillable_required": [], "blockers": [], "fields": [{
+3012	YORK STREET HOMES LTD	yorkstreethomes.com	companies_house	https://yorkstreethomes.com/	{"has_form": true, "form_url": "https://yorkstreethomes.com/", "captcha": true, "captcha_signals": ["form:Cloudflare Turnstile box in the form", "form:CAPTCHA field in the form"], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "
+(4 row(s))

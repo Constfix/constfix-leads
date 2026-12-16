@@ -1,0 +1,2 @@
+== diag 20261216-rsh-e at 2026-12-16T03:01:46Z (server time UTC) ==
+REJECTED (nothing ran): command not allowed: 'tools.reject_sample --reason pecr --n 610 --hours 7'
