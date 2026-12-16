@@ -1,0 +1,18 @@
+<!doctype html><html><head><title>Contact Us - Keystage</title></head><body><h2>Get in touch</h2>
+<!-- APP1: keystagecic.co.uk, word for word (live 16 Dec 00:46: 'General ('Please check this box if you want to proceed.'),
+     Praise (...), Suggestion (...)'): every box of the group carries 'required' and nothing clears the others -->
+<form action="/submit" method="post" id="kf">
+  <p><label for="n">Your Name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Your Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="t">Phone</label><input id="t" type="tel" name="your-tel"></p>
+  <fieldset><legend>Please check the relevant box: *</legend>
+    <label><input type="checkbox" name="check[]" value="General" required> General</label>
+    <label><input type="checkbox" name="check[]" value="Praise" required> Praise</label>
+    <label><input type="checkbox" name="check[]" value="Suggestion" required> Suggestion</label>
+    <label><input type="checkbox" name="check[]" value="Interested in Joining Organisation" required> Interested in Joining Organisation</label>
+    <label><input type="checkbox" name="check[]" value="I am a Landlord with a property to let" required> I am a Landlord with a property to let</label>
+  </fieldset>
+  <p><label for="m">Comment or Message *</label><textarea id="m" name="your-message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+</body></html>

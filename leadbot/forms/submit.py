@@ -570,7 +570,8 @@ def _note_blockers(ctx, fid: int, cats: list[str], stats: dict | None) -> None:
             stats["blocked_by"][c] = stats["blocked_by"].get(c, 0) + 1
 
 
-QUIET_SKIPS = ("no_message_box",)        # Ray 16 Dec 04:30: ignored, not a failure, not red on the card
+QUIET_SKIPS = ("no_message_box", "no_honest_answer")   # Ray 16 Dec 04:30: ignored, not a failure, not red on the card
+# APP1: no_honest_answer = their form insists on ticks no honest sender would make (unblock.no_honest_ticks)
 
 
 def _note_skipped(ctx, fid: int, cat: str, stats: dict | None) -> None:
@@ -1482,6 +1483,12 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
     if _dedupe(page, form):
         st.setdefault("fixes", []).append("their page had copied our form: used the copy that is showing")
     floc = fr.locator(f'[data-lbf="{form["index"]}"]')          # a <form> or a contact widget (IMP6)
+    if not _box_there(floc):
+        # APP1 (live 16 Dec, warrenputney 3383: 'Locator.evaluate: Timeout 15000ms ... form[data-lbf="0"]' crashed the
+        # attempt): their page drew the whole form again while we filled it, so none of our answers are in it. Never
+        # pressed; one more try another day (the normal failed-form rule), without waiting 15 s for the old form.
+        return "failed", ("their page re-drew the whole form while we filled it, so our answers were lost - "
+                          "nothing was sent"), False
     early = _before_send(page, form, st)       # BUG2: an app-only Send, or answers their page emptied
     if early:
         return early
@@ -1495,7 +1502,7 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         ok, why, fixes = U.unblock_before_click(page, form, st, st.get("nudge_fields") or fields or [])
         st["fixes"] += fixes
         if not ok:
-            return "failed", why, False
+            return ("skipped" if st.get("no_honest_answer") else "failed"), why, False      # APP1: quiet skip
     done = U.answer_placeholders(page, form, st)       # Ray 01:42: no choice left on its placeholder before Send
     if done:
         st["fixes"].append("before Send, answered: " + ", ".join(done[:4]))
@@ -2127,6 +2134,16 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
             main_s, extra_s = P.wait_s(SUBMIT_BUDGET_S)
             status, detail, submitted = _submit(page, form, wait_s=main_s, state=state, fields=fields, extra_s=extra_s)
             t_result = time.monotonic()
+            if status == "skipped" and not submitted:
+                # APP1: a required question with no honest answer (their form insists): left alone quietly, never
+                # pressed, not a failure and not retried (it won't change); what we tried is kept with the event
+                ctx.db.execute("UPDATE messages SET status='blocked', sent_at=NULL, blocked_reason=? WHERE id=?",
+                               (detail[:300], mid))                # never pressed: not a contact, not an attempt
+                ctx.db.log_event("form_no_honest_answer", fid, "forms",
+                                 {"message_id": mid, "boxes": (state.get("no_honest_answer") or [])[:6],
+                                  "fixes": (state.get("fixes") or [])[:6]})
+                _note_skipped(ctx, fid, "no_honest_answer", stats)
+                return _permanent(ctx, firm, detail, rotation)
             if submitted:
                 ctx.db.kv_set(pace_key(worker), str(time.time()))
             if state.get("message_refit"):             # BUG2: their limit made us send a shorter version: record it
@@ -2336,8 +2353,9 @@ def submit_due_forms(ctx, max_n: int, *, sleep=time.sleep, browser=None, worker:
     recover_unfinished(ctx)
     release_due_retries(ctx)
     try:                                        # once after the 16 Dec fixes: the fixed skips / failures try again
-        from .requeue_fixed import auto_once
+        from .requeue_fixed import auto_once, auto_second_once
         auto_once(ctx)
+        auto_second_once(ctx)                  # APP1: choices left unanswered before the 16 Dec fixes, once
     except Exception:
         log.exception("requeue_fixed (auto, once) failed")
     why = _not_now(ctx)

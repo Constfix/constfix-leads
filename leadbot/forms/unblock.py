@@ -781,7 +781,8 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
 
     def ready() -> bool:
         try:
-            valid = bool(floc.evaluate(VALID_JS))          # a form, or a contact widget's own boxes (IMP6)
+            # a form, or a contact widget's own boxes (IMP6); APP1: never wait 15 s for a form their page re-drew
+            valid = bool(floc.evaluate(VALID_JS, timeout=2500)) if floc.count() else True
         except Exception:
             valid = True
         return valid and not send_disabled(page, form)
@@ -848,6 +849,14 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
         if ready():
             return True, "", fixes
     bad = invalid_fields(page, form)
+    dishonest = no_honest_ticks(bad, st)
+    if dishonest:
+        # APP1 (keystagecic, 16 Dec: General / Praise / Suggestion / 'I am a Landlord with a property to let' each
+        # 'Please check this box if you want to proceed'): what still stops the form is only tick boxes no honest
+        # sender would tick. Left alone quietly, like a form with no message box - never a failure of ours.
+        st["no_honest_answer"] = dishonest
+        return False, ("required fields we can't fill honestly: their form insists on ticking "
+                       + ", ".join(f"'{x}'" for x in dishonest[:5])), fixes
     disabled = send_disabled(page, form)
     if disabled:
         why = ("the Send button stayed greyed out – their form didn't accept our entries"
@@ -855,6 +864,27 @@ def unblock_before_click(page, form: dict, st: dict, fields: list[int]) -> tuple
     else:
         why = "browser validation stopped the form" + (f": {describe(bad)}" if bad else "")
     return False, with_empty(why, page, form), fixes
+
+
+def no_honest_ticks(bad: list[dict], st: dict) -> list[str]:
+    """The labels when EVERY box still stopping the form is an unticked tick box we can't tick honestly (an
+    enquiry-type option that isn't true for us: Praise, Complaint, Feedback, 'I am a Landlord...', 'Interested in
+    Joining...'), else []. Anything else left (a text box, a list, a consent / marketing box, a box we could tick) means
+    the failure is still ours to fix - never hidden as a skip."""
+    if not bad:
+        return []
+    from . import answers as A
+    from .inspect import tick_kind
+    info = st.get("field_info") or {}
+    out = []
+    for b in bad:
+        if b.get("type") != "checkbox" or b.get("checked"):
+            return []
+        lab = ((info.get(str(b.get("i"))) or {}).get("label") or b.get("label") or "").strip()
+        if not lab or tick_kind(lab) != "other" or A.enquiry_fit(lab):
+            return []
+        out.append(lab[:60])
+    return out
 
 
 def fix_after_error(page, form: dict, st: dict, error_words: str) -> str | None:
