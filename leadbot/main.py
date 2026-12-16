@@ -446,6 +446,25 @@ def job_activity_sweep(ctx):
                  res["ranked_low"])
 
 
+def job_claude_search(ctx):
+    """LEAD3: the Claude web-search finder (finder/claude_search.py): a few paced runs; limits finder.claude_search
+    (switch, monthly cap, pilot gate)."""
+    from .finder import claude_search
+    res = claude_search.tick(ctx)
+    if res and res.get("runs"):
+        log.info("claude search (%s): %s runs, %s new firms, $%.3f", res["stage"], res["runs"], res["added"],
+                 res["cost"])
+
+
+def job_brave_names(ctx):
+    """LEAD3 (Brave's terms: results are transient pointers): firms found by web search get their names from
+    Companies House or their own site once, never a result's title (finder/brave.py rename_sweep; no web request)."""
+    from .finder.brave import rename_sweep
+    res = rename_sweep(ctx, apply=True)
+    if res and res.get("renamed"):
+        log.info("brave names: %s renamed (%s)", res["renamed"], res["by"])
+
+
 def job_wrong_site_sweep(ctx):
     """LEAD3 (R2 round 3, R6 / R7): firms whose guessed website is another business at the same registered office or
     a hosting staging copy are rejected, once per rules version, no web request (finder/wrong_site.py)."""
@@ -902,6 +921,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("activity_sweep", job_activity_sweep, every=timedelta(hours=2), lane="find"),
         Job("pecr_name_sweep", job_pecr_name_sweep, every=timedelta(hours=2), lane="find"),   # ENH1: once per firm
         Job("wrong_site_sweep", job_wrong_site_sweep, every=timedelta(hours=2), lane="find"),  # LEAD3: once (R6/R7)
+        Job("brave_names", job_brave_names, every=timedelta(hours=2), lane="find"),            # LEAD3: once
+        Job("claude_search", job_claude_search, every=timedelta(minutes=20), lane="find"),     # LEAD3: paced
         Job("landlord_sweep", job_landlord_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("finance_legal_sweep", job_finance_legal_sweep, every=timedelta(hours=2), lane="find"),  # ENH1: once
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm

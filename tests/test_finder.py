@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from leadbot.finder import brave, companies_house, directories, keywords, places, run_discovery
-from leadbot.finder.store import Store, site_blocked
+from leadbot.finder.store import Store, homepage, site_blocked
 
 
 
@@ -107,19 +107,32 @@ BRAVE_RESULTS = [
     {"url": "https://www.facebook.com/acme", "title": "Acme | Facebook"},
     {"url": "https://www.savills.co.uk/services", "title": "Savills Block Management"},
     {"url": "https://www.chestertons.co.uk/", "title": "Chestertons"},
-    {"url": "https://www.acmeblocks.co.uk/block-management", "title": "Block Management Croydon | Acme Blocks Ltd"},
+    {"url": "https://www.acmeblocks.co.uk/block-management", "title": "Property Agent in London · Greater London Properties",
+     "description": "Snippet text that must never be stored"},
     {"url": "https://acmeblocks.co.uk/about", "title": "About Acme"},
     {"url": "https://www.croydon.gov.uk/housing", "title": "Croydon Council"},
     {"url": "https://zeta-pm.co.uk/", "title": "Zeta Property Management - Block Management Company Croydon"},
 ]
 
 
+ACME_HOME = ('<html><head><title>Block management in Croydon | Acme Blocks</title>'
+             '<meta property="og:site_name" content="Acme Blocks Ltd"></head><body>Hello</body></html>')
+
+
 def test_brave_discovery_filters_dedupes_and_records_budget(ctx):
+    """LEAD3 (Brave's terms): a result is a transient pointer - the firm keeps its own homepage and the name its own
+    home page gives (og:site_name), or its domain as a placeholder; never the result's title, snippet or URL."""
     ctx.settings.brave_key = "test-brave-key"
-    seen = []
+    seen, pages = [], []
 
     def handler(req):
-        assert req.url.host == "api.search.brave.com"
+        if req.url.host != "api.search.brave.com":
+            pages.append(str(req.url))
+            if req.url.path == "/robots.txt":
+                return httpx.Response(404)
+            if req.url.host == "www.acmeblocks.co.uk" and req.url.path == "/":
+                return httpx.Response(200, html=ACME_HOME)
+            return httpx.Response(404)
         assert req.headers["X-Subscription-Token"] == "test-brave-key"
         assert req.url.params["country"] == "GB" and req.url.params["count"] == "20"
         seen.append(req.url.params["q"])
@@ -134,8 +147,18 @@ def test_brave_discovery_filters_dedupes_and_records_budget(ctx):
     assert {ctx.db.scalar("SELECT domain FROM firms WHERE id=?", (i,)) for i in ids} == {"acmeblocks.co.uk",
                                                                                        "zeta-pm.co.uk"}
     f = firm(ctx, "acmeblocks.co.uk")
-    assert f["source"] == "brave" and f["keyword"] == seen[0] and f["name"] == "Acme Blocks Ltd"
+    assert f["source"] == "brave" and f["keyword"] == seen[0] and f["name"] == "Acme Blocks Ltd"   # its og:site_name
+    assert f["website"] == "https://www.acmeblocks.co.uk/"                       # its homepage, not the result URL
     assert f["area"] and f["firm_type"] and f["area"] not in f["firm_type"]
+    assert firm(ctx, "zeta-pm.co.uk")["name"] == "zeta-pm.co.uk"                 # no page: domain placeholder
+    assert "https://www.acmeblocks.co.uk/" in pages and not any("block-management" in u for u in pages)
+    kept = json.dumps([dict(r) for r in ctx.db.all("SELECT * FROM firms")] +
+                      [dict(r) for r in ctx.db.all("SELECT * FROM events")] +
+                      [dict(r) for r in ctx.db.all("SELECT * FROM ray_queue")], default=str)
+    for res in BRAVE_RESULTS:                                  # nothing only the result had is kept anywhere
+        assert res["title"] not in kept
+        assert res["url"] not in kept or res["url"] == homepage(res["url"])      # only a firm's own homepage
+    assert "Snippet text" not in kept and "Greater London Properties" not in kept
     assert ctx.budget.units_used("brave") == 2
     assert ctx.db.scalar("SELECT runs FROM keywords WHERE query=? AND source='brave'", (seen[0],)) == 1
     st2 = Store(ctx)
@@ -143,12 +166,27 @@ def test_brave_discovery_filters_dedupes_and_records_budget(ctx):
     assert brave.discover(ctx, st2, 10) == [] and len(seen) == 2          # no key: no request
 
 
-def test_brave_portal_hits_go_to_ray(ctx):
-    res = [{"url": "https://peabody.org.uk/suppliers", "title": "Supplier registration - Peabody"},
-           {"url": "https://example.co.uk/blog", "title": "Our blog"}]
-    assert brave.portal_hits(ctx, res, "supplier registration housing association") == 1
-    assert brave.portal_hits(ctx, res, "supplier registration housing association") == 0
-    assert ctx.db.one("SELECT * FROM ray_queue WHERE kind='portal'")["url"] == "https://peabody.org.uk/suppliers"
+def test_brave_portals_templates_are_never_searched_nor_queued_for_ray(ctx):
+    """LEAD3: the 'portals' keywords stored result titles and URLs as Ray-queue tasks; they no longer run."""
+    ctx.settings.brave_key = "test-brave-key"
+    seen = []
+
+    def handler(req):
+        if req.url.host == "api.search.brave.com":
+            seen.append(req.url.params["q"])
+            return httpx.Response(200, json={"web": {"results": [
+                {"url": "https://peabody.org.uk/suppliers", "title": "Supplier registration - Peabody"}]}})
+        return httpx.Response(404)
+
+    mock(ctx, handler)
+    keywords.seed(ctx)
+    assert ctx.db.scalar("SELECT COUNT(*) FROM keywords WHERE source='brave' AND segment='portals' AND weight>0")
+    ctx.db.execute("UPDATE keywords SET weight=0 WHERE source='brave' AND segment!='portals'")
+    st = Store(ctx)
+    st.caps["brave"] = 5
+    assert brave.discover(ctx, st, 10) == [] and seen == []
+    assert not hasattr(brave, "portal_hits")
+    assert not ctx.db.all("SELECT 1 FROM ray_queue WHERE kind='portal'")
 
 
 # ---------------- Places ----------------

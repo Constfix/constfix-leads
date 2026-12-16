@@ -43,9 +43,11 @@ class Budget:
         if provider:
             return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider=?",
                                         (self.month_start(), provider), 0.0))
-        # the AI ('llm') and the Claude website finder (OWN_LINES: its own cap) are not paid-data spend
+        # the checker AI ('llm'), the Claude web-search finder ('anthropic_ws', LEAD3) and the Claude website finder
+        # (OWN_LINES: its own cap) are not paid-data spend
         return float(self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE ts>=? AND provider NOT IN ('llm', "
-                                    + ",".join(f"'{p}'" for p in OWN_LINES) + ")", (self.month_start(),), 0.0))
+                                    "'anthropic_ws', " + ",".join(f"'{p}'" for p in OWN_LINES) + ")",
+                                    (self.month_start(),), 0.0))
 
     def units_used(self, provider: str) -> int:
         return int(self.db.scalar("SELECT SUM(units) FROM spend WHERE ts>=? AND provider=?",

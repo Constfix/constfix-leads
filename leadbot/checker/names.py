@@ -16,7 +16,7 @@ import json
 import re
 
 # sources whose name is a placeholder taken from a page title or a domain (finder/brave.py, places.py, ctlog.py)
-PLACEHOLDER_SOURCES = ("brave", "places", "ctlog")
+PLACEHOLDER_SOURCES = ("brave", "places", "ctlog", "claude_ws")   # LEAD3: claude_ws names come from a model
 
 # words that make a name a company name (with them, a place-only name is still a name: 'Brentwood Lettings')
 COMPANY_WORDS = {"ltd", "limited", "llp", "plc", "co", "company", "group", "partners", "partnership", "associates",

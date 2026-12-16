@@ -1,3 +1,6 @@
+# v19 (16 Dec, LEAD3): finder.ico_minutes_backlog 20 + ico_ch_requests_backlog 900 - while ICO register rows wait
+# (R1 F3, 4,581) a run lasts up to 20 minutes and may make 900 Companies House searches (live the 300 per run ended
+# each run at ~4 min). (v18 went out in release 4.)
 # v18 (16 Dec, LEAD3; v17 is BLOCKB's): Brave templates by measured yield (research R1 round 6: 60 keyword runs, ~0.4
 # form-capable firms per query): dead templates to 0 (block management company, managing agents for flats, leasehold
 # management company, almshouse charity, legionella, sellers' bathroom / fire door supplier: 0 form-capable firms in
@@ -33,7 +36,7 @@
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 18
+version: 19
 
 segments:
   core:
@@ -197,6 +200,9 @@ finder:
     low_every_hours: 6         # a low directory runs at most this often
   ico: true                    # ICO register of fee payers as a source (companies only, our areas, property names)
   ico_minutes_per_run: 8       # ICO lookups per run (job every 6 h); the register is downloaded at most daily
+  ico_minutes_backlog: 20      # v19 (LEAD3, R1 F3): per run while register rows wait (job every 2 h then)
+  ico_ch_requests_backlog: 900 # v19: Companies House searches per ICO run while rows wait (live the 300 per-run
+                               # allowance ended each run after ~4 min); the 8,000 a day still applies
   rsh: true                    # Regulator of Social Housing registered providers as a source (IMP6; on 16 Dec after
                                # the read-only measure: python -m leadbot.finder.rsh --measure --ch 200)
   rsh_every_days: 28           # the list is published monthly: fetched at most this often, loaded only when changed

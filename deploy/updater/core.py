@@ -371,6 +371,9 @@ MODULES: dict[str, dict] = {
     "finder.agent_fold": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 50)}},  # ENH1: agent fold (read-only)
     "finder.agent_relink": {"pos": set(), "flags": {"--report": None, "--top": _int(1, 80)}},  # LEAD3: lost agents (read-only)
     "finder.wrong_site": {"pos": set(), "flags": {"--report": None}},   # LEAD3: R6 / R7 wrong-site sweep (read-only)
+    "finder.brave": {"pos": set(), "flags": {"--report": None}},   # LEAD3: what is kept from Brave results (read-only)
+    "finder.slug_rerun": {"pos": set(), "flags": {"--report": None}},   # LEAD3 F1: re-run tiers (read-only)
+    "finder.claude_search": {"pos": set(), "flags": {"--report": None, "--probe": None, "--n": _int(1, 5)}},  # LEAD3
     # LEAD3: subcontract judge dry run on the last days' competitor rejects (crawl cache, no AI; <= 60 CH profiles)
     "checker.subcontract": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 30), "--top": _int(1, 100),
                                                     "--ch-max": _int(0, 60)}},

@@ -56,6 +56,8 @@ FRESH_DAYS = 30                    # registered with the ICO this recently: a ne
 BUMP = 3                           # ch_bulk queue score added when the ICO confirms a firm is trading
 BATCH = 40                         # rows per website-finder batch
 DEFAULT_MINUTES = 8                # per run (finder.ico_minutes_per_run); the find lane is free again quickly
+BACKLOG_MINUTES = 20               # LEAD3 (R1 F3): per run while register rows wait (finder.ico_minutes_backlog)
+BACKLOG_CH_REQUESTS = 900          # LEAD3 (R1 F3): Companies House searches per run while rows wait
 
 SUFFIX = re.compile(r"(?i)\b(?:limited|ltd|llp|l\.l\.p|plc|p\.l\.c|cic|c\.i\.c)\.?\s*\)?\s*$")
 PROPERTY = re.compile(
@@ -385,8 +387,7 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
     ensure_table(ctx)
     t0 = time.monotonic()
     if budget_s is None:
-        budget_s = 60 * float(ctx.tunables.get("finder", "ico_minutes_per_run", default=DEFAULT_MINUTES)
-                              or DEFAULT_MINUTES)
+        budget_s = 60 * minutes_per_run(ctx)
     workers = int(ctx.tunables.get("finder", "guess_workers", default=8) or 8)
     ids: list[int] = []
     stats = {"looked_at": 0, "moved_up_in_register_queue": 0, "ch_matched": 0, "no_ch_match": 0, "guessed": 0,
@@ -505,6 +506,16 @@ def _discover_rows(ctx, store: Store, max_new: int, budget_s: float, t0: float, 
                               "town": addr.get("locality")}, trading)
 
 
+def minutes_per_run(ctx) -> float:
+    """LEAD3 16 Dec (research R1 round 3, F3): while register rows wait (live 16 Dec: 4,581) a run lasts
+    finder.ico_minutes_backlog (20) instead of finder.ico_minutes_per_run (8), so the backlog drains in about a day
+    instead of several; the lookups are our own polite website guesses, spread over different sites."""
+    base = float(ctx.tunables.get("finder", "ico_minutes_per_run", default=DEFAULT_MINUTES) or DEFAULT_MINUTES)
+    if not pending(ctx):
+        return base
+    return max(base, float(ctx.tunables.get("finder", "ico_minutes_backlog", default=BACKLOG_MINUTES) or base))
+
+
 def pending(ctx) -> bool:
     """SOURCE1 16 Dec: register rows still waiting for a lookup -> the job runs every 2 h instead of 6 (live 11:38 UTC:
     5,149 rows left, ~740 looked at and ~12 firms added per 8-minute run). Each run keeps its own time box."""
@@ -528,8 +539,23 @@ def run(ctx, max_new: int = 200) -> dict:
         out["load"] = refresh(ctx)
     except Exception as e:                           # a failed download must never stop the lookups
         ctx.db.log_event("source_error", source="ico", data={"error": type(e).__name__, "msg": str(e)[:200]})
-    _, out["lookups"] = discover(ctx, Store(ctx), max_new)
+    store = Store(ctx)
+    if pending(ctx):                                 # LEAD3 F3: a backlog run may ask Companies House more often
+        store.caps["ch_requests"] = max(store.caps.get("ch_requests", 0), backlog_ch_requests(ctx))
+    _, out["lookups"] = discover(ctx, store, max_new)
     return out
+
+
+def backlog_ch_requests(ctx) -> int:
+    """Companies House name searches for one ICO run while register rows wait (finder.ico_ch_requests_backlog, 900).
+    Live 16 Dec the runs ended after ~4 minutes with ~290 searches: the per-run allowance (finder.ch_requests_per_run,
+    300), not the time box, was the limit. The day's allowance (finder.ch_requests_per_day) and Companies House's own
+    600 per 5 minutes still apply."""
+    try:
+        return int(ctx.tunables.get("finder", "ico_ch_requests_backlog", default=BACKLOG_CH_REQUESTS)
+                   or BACKLOG_CH_REQUESTS)
+    except (TypeError, ValueError):
+        return BACKLOG_CH_REQUESTS
 
 
 # ---------------------------------------------------------------- read-only report

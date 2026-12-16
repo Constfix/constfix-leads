@@ -449,6 +449,8 @@ def _better_name(db, firm, site, ch_name, places, ev) -> str | None:
     if not fixflags.ON.get("junk_names") or (firm["source"] or "") not in names.PLACEHOLDER_SOURCES:
         return None
     why = names.junk_name(firm["name"], places)
+    if not why and (firm["name"] or "").strip().lower() in {firm["domain"] or "", norm_domain(firm["website"]) or ""}:
+        why = "the firm's domain (a web-search placeholder)"      # LEAD3: Brave names never come from a result
     if not why:
         return None
     pick = names.better_name(ch_name, site.site_name, places)
