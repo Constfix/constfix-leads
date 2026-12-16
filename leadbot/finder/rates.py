@@ -56,7 +56,8 @@ from pathlib import Path
 from urllib.parse import quote_plus, urljoin, urlparse
 
 from . import guess, keywords
-from .licensing import CATALOGUES, COUNCILS, PERSON_PREFIX, area_names, area_of, ours, postcode_in
+from .licensing import (CATALOGUES, COUNCILS, PERSON_PREFIX, area_names, area_of, looks_like_data, ours,
+                        postcode_in)
 from .store import Store, name_tokens
 from ..virtual_offices import is_virtual_office
 
@@ -135,9 +136,9 @@ def rate_columns(header: list) -> dict:
 
 def _looks_like_data(row: list) -> bool:
     """A row holding a postcode or a company name is a data row, never the header (a CSV with no header row must
-    not have its first company taken for a column name - live: Barnet's list read 'All4agents Ltd' as a header)."""
-    return any(guess.UK_POSTCODE.search(str(c or "").upper()) or COMPANY_END.search(str(c or "").strip())
-               for c in row)
+    not have its first company taken for a column name - live: Barnet's list read 'All4agents Ltd' as a header).
+    The licence-register reader uses the same test (licensing.looks_like_data)."""
+    return looks_like_data(row) or any(COMPANY_END.search(str(c or "").strip()) for c in row)
 
 
 def header_row(rows: list) -> int | None:

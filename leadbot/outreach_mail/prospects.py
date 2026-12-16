@@ -47,7 +47,10 @@ def normalise(raw: str) -> str:
 
 def _first_name(p: dict) -> str | None:
     m = re.match(r"(?:Hi|Hello)\s+([A-Z][a-z]+),", p["raw"])
-    return m.group(1) if m and p["email"].split("@")[0].startswith(m.group(1).lower()) else None
+    if not (m and p["email"].split("@")[0].startswith(m.group(1).lower())):
+        return None
+    from leadbot.checker.rules import person_first_name          # B4: never a role / department / place word
+    return person_first_name(m.group(1), p["email"])
 
 
 def _ensure_firm(ctx, p: dict) -> int:

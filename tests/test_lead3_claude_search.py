@@ -76,15 +76,23 @@ def test_limits_file_has_the_approved_stage_gate(ctx):
 
 
 def test_request_asks_only_for_names_and_homepages(on):
-    first = on.db.scalar("SELECT value FROM suppression WHERE kind='domain' ORDER BY rowid LIMIT 1")
-    body = C.request_body(C.TYPES[0][1], "Croydon", C.blocked_domains(on.db))
-    tool = body["tools"][0]
+    on.db.suppress("domain", "excludedclient.co.uk", "client", "seed")
+    api = FakeAPI()
+    on.limits.over["pilot_runs"] = 1
+    C.tick(on, client=api.client())
+    tool = api.calls[0]["tools"][0]
     assert tool["name"] == "web_search" and tool["max_uses"] == 3 and tool["type"].startswith("web_search_")
-    assert tool["user_location"]["city"] == "Croydon" and tool["user_location"]["country"] == "GB"
+    assert tool["user_location"]["country"] == "GB" and tool["user_location"]["city"]
     assert {"rightmove.co.uk", "yell.com", "checkatrade.com", "facebook.com", "linkedin.com"} <= set(
         tool["blocked_domains"])
-    assert first.removeprefix("www.") in tool["blocked_domains"]                   # our excluded domains too
-    assert len(tool["blocked_domains"]) <= len(C.BLOCKED) + C.EXCLUDED_MAX
+    # REVIEW1 B2: only the public directory list - never Ray's exclusion / client list
+    assert tool["blocked_domains"] == C.BLOCKED
+    sent = json.dumps(api.calls)
+    ours = [r["value"] for r in on.db.all("SELECT value FROM suppression WHERE kind='domain'")
+            if r["value"] not in C.BLOCKED]
+    assert "excludedclient.co.uk" in ours and len(ours) > 30
+    assert not [d for d in ours if f'"{d}"' in sent]
+    body = api.calls[0]
     assert "allowed_domains" not in tool
     assert "Do not include people's names, emails or phone numbers" in body["system"]
     assert body["model"] == C.MODEL
@@ -96,12 +104,17 @@ def test_run_keeps_only_websites_seen_in_the_results_and_nothing_else(on):
     assert res["runs"] >= 1 and len(api.calls) == res["runs"]
     firms = {f["domain"]: f for f in on.db.all("SELECT * FROM firms WHERE source='claude_ws'")}
     assert set(firms) == {"alphablocks.co.uk", "betapm.co.uk"}                 # invented + portal dropped
-    assert firms["alphablocks.co.uk"]["name"] == "Alpha Blocks Ltd"
+    # REVIEW1 B3: never the model's name - the domain, which the checker replaces (Companies House / own site)
+    assert firms["alphablocks.co.uk"]["name"] == "alphablocks.co.uk" and firms["betapm.co.uk"]["name"] == "betapm.co.uk"
+    assert "Alpha Blocks Ltd" not in json.dumps([dict(r) for r in on.db.all("SELECT * FROM firms")])
+    ev = json.loads(on.db.scalar("SELECT data FROM events WHERE type='found' AND firm_id=?",
+                                 (firms["alphablocks.co.uk"]["id"],)))
+    assert ev["name_placeholder"] is True
     assert firms["alphablocks.co.uk"]["website"] == "https://alphablocks.co.uk/"
     assert firms["alphablocks.co.uk"]["segment"] == "core" and firms["alphablocks.co.uk"]["area"]
     dump = json.dumps([dict(r) for t in ("firms", "events", "claude_ws_runs", "keywords", "spend")
                        for r in on.db.all(f"SELECT * FROM {t}")], default=str)
-    for personal in ("john@", "John Smith", "8123 4567"):
+    for personal in ("john@", "John Smith", "8123 4567", "Beta PM"):
         assert personal not in dump                                          # never stored anywhere
     run = on.db.one("SELECT * FROM claude_ws_runs ORDER BY id LIMIT 1")
     assert (run["returned"], run["in_results"], run["not_in_results"], run["added"]) == (4, 3, 1, 2)
@@ -226,28 +239,78 @@ def test_known_and_excluded_firms_are_not_added(on):
     assert not on.db.all("SELECT 1 FROM firms WHERE source='claude_ws'")
 
 
-def test_bad_names_become_a_domain_placeholder_the_checker_replaces():
+def test_the_checker_replaces_claude_ws_domain_names(ctx):
     from leadbot.checker import names
-    assert C.clean_name("Call 020 8123 4567", "x.co.uk") == ("x.co.uk", True)
-    assert C.clean_name("info@x.co.uk", "x.co.uk") == ("x.co.uk", True)
-    assert C.clean_name("HOME", "x.co.uk") == ("x.co.uk", True)
-    assert C.clean_name("Alpha Blocks Ltd", "x.co.uk") == ("Alpha Blocks Ltd", False)
     assert "claude_ws" in names.PLACEHOLDER_SOURCES
 
 
-def test_report_and_probe_store_nothing(on):
+def test_shared_platform_sub_sites_need_their_own_host_in_the_results():
+    p = {"urls": ["https://other.wixsite.com/site", "https://www.acme.co.uk/x"],
+         "firms": [("A", "https://acme.wixsite.com/home"), ("B", "https://other.wixsite.com/"),
+                   ("C", "https://acme.co.uk")]}
+    kept, dropped = C.guard(p)
+    assert [s for _n, s in kept] == ["https://other.wixsite.com/", "https://acme.co.uk/"] and dropped == 1
+
+
+def test_a_run_that_may_have_been_billed_counts_toward_the_cap(on):
+    def timeout(req):
+        raise httpx.ReadTimeout("slow", request=req)
+    C.tick(on, client=httpx.Client(transport=httpx.MockTransport(timeout)))
+    row = on.db.one("SELECT * FROM spend WHERE provider='anthropic_ws'")
+    assert row["cost_usd"] == C.RUN_COST_EST and "estimated" in row["note"]
+    assert json.loads(on.db.scalar("SELECT data FROM events WHERE type='claude_search_error'"))["billed"] == "estimated"
+
+    def refused(req):
+        raise httpx.ConnectError("down", request=req)
+    n = on.db.scalar("SELECT COUNT(*) FROM spend")
+    C.tick(on, client=httpx.Client(transport=httpx.MockTransport(refused)))
+    assert on.db.scalar("SELECT COUNT(*) FROM spend") == n                    # never reached Anthropic: not billed
+
+    def garbled(req):
+        return httpx.Response(200, text="<html>oops")
+    C.tick(on, client=httpx.Client(transport=httpx.MockTransport(garbled)))
+    assert on.db.scalar("SELECT COUNT(*) FROM spend") == n + 1
+
+
+def _rec(on):
+    def record(units, usd, note):
+        on.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES ('anthropic_ws', ?, ?, ?)",
+                      (units, usd, note))
+    return record
+
+
+def test_report_is_read_only_and_probe_stores_no_firm_but_records_its_cost(on):
     C.tick(on, client=FakeAPI().client())
-    before = {t: on.db.scalar(f"SELECT COUNT(*) FROM {t}") for t in ("firms", "spend", "claude_ws_runs", "events")}
+    before = {t: on.db.scalar(f"SELECT COUNT(*) FROM {t}") for t in ("firms", "claude_ws_runs", "events")}
+    spent0 = C.spent_month(on.db, datetime(2026, 12, 16, 12, 0, tzinfo=UK))
     text = "\n".join(C.report_lines(on.db, on.limits, datetime(2026, 12, 16, 12, 0, tzinfo=UK)))
     assert "Claude web-search finder" in text and "new firms added 2" in text
     api = FakeAPI()
     out = "\n".join(C.probe(on.db, on.limits, on.tunables, "test-key", 2, client=api.client(),
-                            now=datetime(2026, 12, 16, 12, 0, tzinfo=UK)))
+                            now=datetime(2026, 12, 16, 12, 0, tzinfo=UK), record=_rec(on)))
     assert len(api.calls) == 2 and "NOT in results" in out and "invented-lettings.co.uk" in out
-    assert "already known" in out and "john@" not in out
-    assert {t: on.db.scalar(f"SELECT COUNT(*) FROM {t}") for t in before} == before
+    assert "already known" in out and "john@" not in out and "EMAIL/PHONE IN THE MODEL'S NAME" not in out
+    assert {t: on.db.scalar(f"SELECT COUNT(*) FROM {t}") for t in before} == before      # no firm, no run row
+    probes = on.db.all("SELECT * FROM spend WHERE provider='anthropic_ws' AND note LIKE 'probe:%'")
+    assert len(probes) == 2                                                   # REVIEW1 B4: counted toward the cap
+    assert C.spent_month(on.db, datetime(2026, 12, 16, 12, 0, tzinfo=UK)) == pytest.approx(
+        spent0 + 2 * C.cost_of(C.parse(api_response())))
+
+
+def test_probe_refuses_without_room_or_a_way_to_record(on):
+    api = FakeAPI()
+    assert C.probe(on.db, on.limits, on.tunables, "test-key", 3, client=api.client())[0].startswith(
+        "refused: the probe's cost could not be recorded")
+    on.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES ('anthropic_ws', 1, 16.9, 'x')")
+    out = C.probe(on.db, on.limits, on.tunables, "test-key", 3, client=api.client(), record=_rec(on))
+    assert out[0].startswith("refused") and "no room" in out[0]
+    out = C.probe(on.db, on.limits, on.tunables, "test-key", 2, client=api.client(), record=_rec(on))
+    assert out[0].startswith("refused")                                       # 16.9 + 2 x 0.06 > 17
+    out = C.probe(on.db, on.limits, on.tunables, "test-key", 1, client=api.client(), record=_rec(on))
+    assert len(api.calls) == 1                                                # one run, then the cap is re-checked
     on.limits.over["monthly_cap_usd"] = 0
-    assert C.probe(on.db, on.limits, on.tunables, "test-key", 3)[0].startswith("refused")
+    assert C.probe(on.db, on.limits, on.tunables, "test-key", 3, record=_rec(on))[0].startswith("refused")
+    assert api.calls and len(api.calls) == 1
 
 
 def test_wired_into_the_jobs_source_score_and_diag(ctx):

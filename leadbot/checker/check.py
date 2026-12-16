@@ -942,6 +942,9 @@ def base_sendable(ctx, c) -> bool:
 
 
 def _store(db, firm_id, email, url, kind, own, first_name=None, role=None) -> None:
+    # B4 (R2 round 5, #335 Mylako): a first name is stored only when it is a real person's - never a role / department
+    # / place word (Hunter or a page may give 'Valuations' / 'Sales' for valuations@ / sales@)
+    first_name = rules.person_first_name(first_name, email) if first_name else None
     row = db.one("SELECT firm_id, published_on_own_site FROM contacts WHERE email=?", (email,))
     if row is None:
         db.insert("INSERT INTO contacts(firm_id, email, first_name, role, is_generic, source_url, source_kind, "

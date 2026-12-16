@@ -1,0 +1,27 @@
+<!doctype html><html><head><title>Contact</title></head><body>
+<!-- CONV1 (R3 card 3): a chat widget that draws its box open on load - a Tawk-style container in the page holding a
+     message box, and a chat provider's own frame - next to the firm's real contact form. ?v=chatonly: no real form,
+     only the chat box (the bot must find no form and type nothing). -->
+<h2>Contact us</h2>
+<div id="real">
+<form id="f">
+  <p><label for="n">Name</label><input id="n" name="name" required></p>
+  <p><label for="e">Email</label><input id="e" type="email" name="email" required></p>
+  <p><label for="m">Message</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+</div>
+<div id="tawkchat-container" class="tawk-min-container widget-visible">
+  <div class="tawk-chat-panel"><p>Chat with us - we are online</p>
+    <form class="tawk-form"><input name="chat_name" placeholder="Your name"><textarea name="chat_message" placeholder="Type here and press enter.."></textarea>
+    <button type="submit">Start chat</button></form></div>
+</div>
+<script>
+if (new URLSearchParams(location.search).get('v') === 'chatonly') document.getElementById('real').remove();
+document.querySelectorAll('form').forEach(f => f.addEventListener('submit', async e => {
+  e.preventDefault();
+  await fetch(f.id === 'f' ? '/api/enquiry' : '/api/chat-start', {method: 'POST', body: new URLSearchParams(new FormData(f))});
+  f.outerHTML = '<p>Thank you for your message.</p>';
+}));
+</script>
+</body></html>

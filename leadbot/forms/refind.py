@@ -66,6 +66,14 @@ EMAIL_CANDIDATES = ("SELECT f.*, NULL AS last_skip FROM firms f WHERE f.status='
                     "AND f.website IS NOT NULL AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id) "
                     "AND (f.form_notes IS NULL OR f.form_notes='' OR COALESCE(json_extract(f.form_notes, '$.has_form'), 0) "
                     "IN (0, 'false')) ORDER BY f.score IS NULL, f.score DESC, f.id")
+# CONV1 (lead 16 Dec): email-lane firms put there ONLY because of a reCAPTCHA script nothing on the page uses (group
+# captcha_unused) and never emailed - nothing drafted, queued or sent by email; an emailed firm stays as it is
+NOT_EMAILED = ("NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='email' "
+               "AND m.status NOT IN ('blocked','failed','dry_run'))")
+EMAIL_CAPTCHA_CANDIDATES = (f"SELECT f.*, NULL AS last_skip FROM firms f WHERE f.status='verified' AND f.channel='email' "
+                            f"AND f.website IS NOT NULL AND f.form_notes LIKE '%reCAPTCHA%' AND {NOT_EMAILED} "
+                            "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id) ORDER BY f.score IS NULL, "
+                            "f.score DESC, f.id")
 EMAIL_PER_DAY = 80
 EMAIL_PER_RUN = 6
 EMAIL_DAY_KEY = "refind_email_day:"
@@ -166,6 +174,19 @@ def email_candidates(ctx, limit: int) -> list:
         except Exception:                                        # noqa: BLE001
             pass
         out.append(r)
+    seen = {r["id"] for r in out}
+    for r in ctx.db.all(EMAIL_CAPTCHA_CANDIDATES, (KV,)):       # CONV1: only an unused reCAPTCHA script kept them out
+        if len(out) >= limit:
+            break
+        if r["id"] in seen or group(r) != "captcha_unused" or _notes(r).get("platform_widget") \
+                or rules.suppressed_domain(ctx.db, r["domain"], r["website"]):
+            continue
+        try:
+            if big_managers.lane(ctx, r):
+                continue                                         # Ray: big managers / portal users get emails
+        except Exception:                                        # noqa: BLE001 - can't tell: it stays in email
+            continue
+        out.append(r)
     return out
 
 
@@ -199,7 +220,8 @@ def look(ctx, row, inspect=None, from_channel: str = "none") -> dict:
     notes = notes if isinstance(notes, dict) else {}
     if usable(notes):
         cur = ctx.db.execute("UPDATE firms SET channel='form', form_url=?, updated_at=datetime('now') WHERE id=? "
-                             "AND status='verified' AND channel=?", (notes["form_url"], fid, from_channel))
+                             "AND status='verified' AND channel=? AND (channel='none' OR " + NOT_EMAILED.replace(
+                                 "f.id", "firms.id") + ")", (notes["form_url"], fid, from_channel))
         if cur.rowcount:
             ctx.db.log_event(EVENT_FOUND, fid, "forms", {"form_url": notes["form_url"][:200], "was": row["last_skip"],
                                                          "via_hint": bool(notes.get("via_hint")),

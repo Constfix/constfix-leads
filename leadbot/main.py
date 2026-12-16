@@ -799,6 +799,13 @@ def job_reclassify(ctx):
                  res["firms_restored"])
 
 
+def job_contact_names(ctx):
+    """B4 (16 Dec, R2 round 5 #335 Mylako 'Valuations'): stored first names that are role / department / place words
+    are moved to contacts.first_name_was (never deleted; checker/contact_names.py)."""
+    from .checker.contact_names import recheck
+    recheck(ctx)
+
+
 def job_hygiene(ctx):
     from .hygiene import run_nightly
     run_nightly(ctx)
@@ -807,6 +814,11 @@ def job_hygiene(ctx):
         quarantine_glued(ctx)
     except Exception as e:
         log.warning("quarantine_glued failed: %s", type(e).__name__)
+    try:            # BLOCKB review A1: residents' block office-holders' addresses (directors@ ...) marked 'bad'
+        from .checker.blocks import recheck_contacts
+        recheck_contacts(ctx)
+    except Exception as e:
+        log.warning("block recheck_contacts failed: %s", type(e).__name__)
     try:            # BLOCKB 16 Dec: addresses read from a page without their first letter ('troudgreen@')
         from .checker.email_cleanup import recheck_cut
         recheck_cut(ctx)
@@ -897,6 +909,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("weekly_report", job_weekly_report, at="08:00", weekday=0, pausable=False),
         Job("deliverability", job_deliverability, at="07:15", pausable=False),
         Job("hygiene", job_hygiene, at="02:30"),
+        Job("contact_names", job_contact_names, at="02:50"),                # B4: role words never a first name
         Job("reclassify", job_reclassify, every=timedelta(hours=6)),
         Job("ops", job_ops, at="03:15", pausable=False),
         Job("ray_sync", job_ray_sync, every=timedelta(hours=2), pausable=False),

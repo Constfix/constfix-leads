@@ -77,6 +77,7 @@ def test_grey_zone_form_cleared_is_sent_unconfirmed(live, site, browser):
     assert fid in [r["id"] for r in S.rotation_due(live, 10)]
 
 
+@pytest.mark.slow                        # B6: 15 s+ of real time; still in every full run
 def test_nothing_happens_fails_then_retries_once_then_gives_up_clearly(live, site, browser, monkeypatch):
     fid = add_firm(live, site, "patterns.html?p=grey_nothing", key="grey2")
     assert _run(live, browser)["failed"] == 1
