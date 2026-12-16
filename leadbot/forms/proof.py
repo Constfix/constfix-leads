@@ -35,11 +35,7 @@ ERROR = re.compile(r"\berror\b|\binvalid\b|is\s+required|required\s+field|please
                    # INV1 (live 15 Dec, aeonproperty): 'Online enquiries are not available yet. No message has been sent.'
                    r"(?:enquiries|submissions|messages|forms?|this\s+form)\s+(?:are|is)\s+(?:currently\s+)?(?:not|no\s+longer)\s+"
                    r"(?:yet\s+)?(?:available|accepted|active|enabled|working)|no\s+message\s+(?:has\s+been|was)\s+sent|"
-                   r"(?:has|have|was|were)\s+not\s+been\s+sent|wasn't\s+sent|not\s+(?:been\s+)?(?:sent|submitted|delivered)\b|"
-                   # BUG2 (live 15-16 Dec: boxfreshliving, nesteggrentals, brenroseproperty, seekerestates, norvex):
-                   # their form's own failure words, missed before -> reported as 'Send did nothing / form unchanged'
-                   r"something\s+went\s+wrong|please\s+fix\s+the\s+following|(?:did\s*n[o']t|did\s+not)\s+(?:send|go\s+through)|"
-                   r"(?:could\s*n[o']t|could\s+not|unable\s+to)\s+send\s+(?:your|the|this)\s+(?:message|enquiry|form|request)",
+                   r"(?:has|have|was|were)\s+not\s+been\s+sent|wasn't\s+sent|not\s+(?:been\s+)?(?:sent|submitted|delivered)\b",
                    re.I)
 
 # cookie / consent banners: their text never counts, and they are hidden for the proof picture
@@ -49,6 +45,13 @@ CONSENT_SEL = ", ".join((
     "[class*='cmplz-cookiebanner' i]", ".cky-consent-container", ".cc-window", "#cookie-law-info-bar", "#moove_gdpr_cookie_info_bar",
     "[aria-label*='cookie' i]", "[class*='iubenda' i]", "#usercentrics-root", "[class*='osano' i]", "[id*='didomi' i]",
     "[class*='termly' i]", "#truste-consent-track", "[class*='qc-cmp' i]", "[id*='borlabs' i]"))
+
+# BUG2 (live 15-16 Dec: boxfreshliving, nesteggrentals, brenroseproperty, seekerestates, norvex): their form's own
+# failure words, missed before -> reported as 'Send did nothing / form unchanged' (kept apart from the list above)
+ERROR = re.compile(ERROR.pattern + r"|something\s+went\s+wrong|please\s+fix\s+the\s+following|"
+                   r"(?:did\s*n[o']t|did\s+not)\s+(?:send|go\s+through)|"
+                   r"(?:could\s*n[o']t|could\s+not|unable\s+to)\s+send\s+(?:your|the|this)\s+(?:message|enquiry|form|request)",
+                   re.I)
 
 # ---------------------------------------------------------------- the network side
 # hosts/paths that are never the form: analytics, ads, chat, consent tools, CAPTCHA scripts, WordPress noise
