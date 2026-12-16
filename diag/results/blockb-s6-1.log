@@ -1,0 +1,21 @@
+== diag blockb-s6-1 at 2026-12-16T19:53:41Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'prospect%' ORDER BY key
+key	value
+prospect:5	queued
+prospects_ok	1
+(2 row(s))
+
+$ sql: SELECT c.id, c.firm_id, c.email, c.first_name, c.is_generic, c.source_kind, c.published_on_own_site, c.verify_status, c.seen_at, c.dead, f.name, f.status, f.channel, f.company_no, f.checked_at FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE c.source_url LIKE 'seed:prospects%' ORDER BY c.id
+id	firm_id	email	first_name	is_generic	source_kind	published_on_own_site	verify_status	seen_at	dead	name	status	channel	company_no	checked_at
+(0 row(s))
+
+$ sql: SELECT id, firm_id, status, blocked_reason, created_at FROM messages WHERE kind='prospect' ORDER BY id
+id	firm_id	status	blocked_reason	created_at
+(0 row(s))
+
+$ sql: SELECT id, kind, title, status, created_at FROM ray_queue WHERE kind='prospect' ORDER BY id DESC LIMIT 40
+id	kind	title	status	created_at
+79	prospect	Prospect 5: Dorking Charities (Cotmandene) not sent	open	2026-12-16 08:02:25
+1	prospect	30 drafted prospects (14 Dec) waiting for your OK	done	2026-12-15 10:33:29
+(2 row(s))
