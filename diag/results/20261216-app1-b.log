@@ -1,0 +1,33 @@
+== diag 20261216-app1-b at 2026-12-16T01:30:26Z (server time UTC) ==
+
+$ logs webapp --since 3h --tail 3000 --grep settings
+webapp-1  | 2026-12-16 01:08:40,294 INFO webapp: GET /api/app/settings
+webapp-1  | 2026-12-16 01:09:10,428 INFO webapp: POST /api/app/settings/set
+webapp-1  | 2026-12-16 01:09:10,749 INFO webapp: GET /api/app/settings
+webapp-1  | 2026-12-16 01:09:26,748 INFO webapp: POST /api/app/settings/set
+webapp-1  | 2026-12-16 01:09:27,188 INFO webapp: GET /api/app/settings
+webapp-1  | 2026-12-16 01:15:30,973 INFO webapp: GET /api/app/settings
+webapp-1  | 2026-12-16 01:15:41,706 INFO webapp: GET /api/app/settings
+webapp-1  | 2026-12-16 01:16:09,071 INFO webapp: POST /api/app/settings/set
+webapp-1  | 2026-12-16 01:16:09,573 INFO webapp: GET /api/app/settings
+
+$ logs leadbot --since 3h --tail 3000 --grep app.settings
+leadbot-1  | 2026-12-16 01:08:40,294 INFO leadbot.assist: GET /app/settings
+leadbot-1  | 2026-12-16 01:09:10,428 INFO leadbot.assist: POST /app/settings/set
+leadbot-1  | 2026-12-16 01:09:10,749 INFO leadbot.assist: GET /app/settings
+leadbot-1  | 2026-12-16 01:09:26,748 INFO leadbot.assist: POST /app/settings/set
+leadbot-1  | 2026-12-16 01:09:27,188 INFO leadbot.assist: GET /app/settings
+leadbot-1  | 2026-12-16 01:15:30,973 INFO leadbot.assist: GET /app/settings
+leadbot-1  | 2026-12-16 01:15:41,706 INFO leadbot.assist: GET /app/settings
+leadbot-1  | 2026-12-16 01:16:09,071 INFO leadbot.assist: POST /app/settings/set
+leadbot-1  | 2026-12-16 01:16:09,572 INFO leadbot.assist: GET /app/settings
+
+$ sql: SELECT json_extract(value,'$.forms') forms_tunables, updated_at FROM tunables WHERE key='all'
+forms_tunables	updated_at
+{"per_day":250}	2026-12-16 00:02:20
+(1 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('forms_cap_halved_on','forms_paused','paused','emails_paused','webapp_url')
+key	value
+webapp_url	https://srv2272028.hstgr.cloud/
+(1 row(s))
