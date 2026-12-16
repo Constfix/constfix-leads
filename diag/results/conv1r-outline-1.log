@@ -1,0 +1,2459 @@
+== diag conv1r-outline-1 at 2026-12-16T15:11:26Z (server time UTC) ==
+
+$ leadbot forms.outline --message 808
+{
+ "message": 808,
+ "site": "mu-property.com",
+ "reason": "error or validation message: 'Please select an interest'",
+ "page": "https://mu-property.com/contact/",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "SurreySurrey",
+   "type": "select-one",
+   "tag": "select",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "text",
+   "tag": "input",
+   "name": "fullName",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "email",
+   "tag": "input",
+   "name": "emailAddress",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "text",
+   "tag": "input",
+   "name": "telephone",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "I'm interested in... Buying a property Selling my property Renting a property Letting my property Something else",
+   "type": "select-one",
+   "tag": "select",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "message",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "I would like to receive your newsletter by email and understand that I can unsubscribe at any time. Privacy Policy",
+   "type": "checkbox",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "",
+  "action": "",
+  "novalidate": false,
+  "wrapper_levels": 2,
+  "forms_on_page": 1,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "button",
+    "name": "",
+    "id": "",
+    "cls": "group relative flex w-full appearance-none items-center justify-between border-2 bg-absolu",
+    "label": "Choose your branch",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Surrey"
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "Surrey",
+    "options": [
+     "Surrey"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "fullName",
+    "id": "",
+    "cls": "relative block w-full tracking-[0.4px] shadow-none outline-none transition-all duration-30",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "Full name"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "emailAddress",
+    "id": "",
+    "cls": "relative block w-full tracking-[0.4px] shadow-none outline-none transition-all duration-30",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "Email address"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "telephone",
+    "id": "",
+    "cls": "relative block w-full tracking-[0.4px] shadow-none outline-none transition-all duration-30",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "Telephone"
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "button",
+    "name": "",
+    "id": "",
+    "cls": "group relative flex w-full appearance-none items-center justify-between border-2 bg-absolu",
+    "label": "I'm interested in...",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "I'm interested in..."
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "Buying a property",
+    "options": [
+     "Buying a property",
+     "Selling my property",
+     "Renting a property",
+     "Letting my property",
+     "Something else"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "message",
+    "id": "",
+    "cls": "relative block w-full tracking-[0.4px] shadow-none outline-none transition-all duration-30",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "Message..."
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "button",
+    "name": "",
+    "id": "_r_9_",
+    "cls": "relative block size-26 shrink-0 cursor-pointer border-2 border-bordergray bg-white shadow-",
+    "label": "I would like to receive your newsletter by email and understand that I",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "checkbox",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "ui-button group relative overflow-hidden inline-block appearance-none transform-gpu transi",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Send Message"
+   }
+  ]
+ },
+ "placeholder_lists": [],
+ "styled_lists": [
+  {
+   "k": 0,
+   "label": "I'm interested in...",
+   "shown": "I'm interested in...",
+   "cls": "group relative flex w-full appearance-none items-center justify-between border-2 bg-absolute-white text-left text-black ",
+   "required": false,
+   "backing": "",
+   "back_tag": "",
+   "back_value": "",
+   "skip": false
+  }
+ ],
+ "choice_groups": []
+}
+
+$ leadbot forms.outline --message 812
+{
+ "message": 812,
+ "site": "khp.me",
+ "reason": "error or validation message: 'Please select an interest'",
+ "page": "https://www.khp.me/allington-branch",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "AllingtonAllingtonBorough GreenKings HillPaddock WoodWest Malling",
+   "type": "select-one",
+   "tag": "select",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "text",
+   "tag": "input",
+   "name": "fullName",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "email",
+   "tag": "input",
+   "name": "emailAddress",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "text",
+   "tag": "input",
+   "name": "telephone",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "I'm interested in... Buying a property Selling my property Renting a property Letting my property Something else",
+   "type": "select-one",
+   "tag": "select",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "message",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "I would like to receive your newsletter by email and understand that I can unsubscribe at any time. Privacy Policy",
+   "type": "checkbox",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "",
+  "action": "",
+  "novalidate": false,
+  "wrapper_levels": 2,
+  "forms_on_page": 1,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "button",
+    "name": "",
+    "id": "",
+    "cls": "group relative flex w-full appearance-none items-center justify-between border-2 bg-absolu",
+    "label": "Choose your branch",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Allington"
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "Allington",
+    "options": [
+     "Allington",
+     "Borough Green",
+     "Kings Hill",
+     "Paddock Wood",
+     "West Malling"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "fullName",
+    "id": "",
+    "cls": "relative block w-full tracking-[0.4px] shadow-none outline-none transition-all duration-30",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "Full name"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "emailAddress",
+    "id": "",
+    "cls": "relative block w-full tracking-[0.4px] shadow-none outline-none transition-all duration-30",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "Email address"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "telephone",
+    "id": "",
+    "cls": "relative block w-full tracking-[0.4px] shadow-none outline-none transition-all duration-30",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "Telephone"
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "button",
+    "name": "",
+    "id": "",
+    "cls": "group relative flex w-full appearance-none items-center justify-between border-2 bg-absolu",
+    "label": "I'm interested in...",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "I'm interested in..."
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "Buying a property",
+    "options": [
+     "Buying a property",
+     "Selling my property",
+     "Renting a property",
+     "Letting my property",
+     "Something else"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "message",
+    "id": "",
+    "cls": "relative block w-full tracking-[0.4px] shadow-none outline-none transition-all duration-30",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "Message..."
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "button",
+    "name": "",
+    "id": "_r_9_",
+    "cls": "relative block size-26 shrink-0 cursor-pointer border-2 border-bordergray bg-white shadow-",
+    "label": "I would like to receive your newsletter by email and understand that I",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "checkbox",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "ui-button group relative overflow-hidden inline-block appearance-none transform-gpu transi",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Send Message"
+   }
+  ]
+ },
+ "placeholder_lists": [],
+ "styled_lists": [
+  {
+   "k": 0,
+   "label": "I'm interested in...",
+   "shown": "I'm interested in...",
+   "cls": "group relative flex w-full appearance-none items-center justify-between border-2 bg-absolute-white text-left text-black ",
+   "required": false,
+   "backing": "",
+   "back_tag": "",
+   "back_value": "",
+   "skip": false
+  }
+ ],
+ "choice_groups": []
+}
+
+$ leadbot forms.outline --message 778
+{
+ "message": 778,
+ "site": "wfs.uk.com",
+ "reason": "browser validation stopped the form",
+ "page": "https://www.wfs.uk.com/contact/",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "New Customer",
+   "type": "radio",
+   "tag": "input",
+   "name": "wpforms[fields][8]",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Existing Customer",
+   "type": "radio",
+   "tag": "input",
+   "name": "wpforms[fields][8]",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Name *",
+   "type": "text",
+   "tag": "input",
+   "name": "wpforms[fields][2]",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Organisation Name *",
+   "type": "text",
+   "tag": "input",
+   "name": "wpforms[fields][9]",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Email *",
+   "type": "email",
+   "tag": "input",
+   "name": "wpforms[fields][5]",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Phone *",
+   "type": "tel",
+   "tag": "input",
+   "name": "wpf-temp-wpforms[fields][6]",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "United States+1United Kingdom+44Afghanistan (‫افغانستان‬‎)+93Albania (Shqipëri)+355Algeria (‫الجزائر‬‎)+213American Samoa+1Andorra+376Angola+244Anguilla+1Antigua and Barbuda+1Argentina+54Armenia (Հայա",
+   "type": "hidden",
+   "tag": "input",
+   "name": "wpforms[fields][6]",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Message *",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "wpforms[fields][3]",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Which sector are you in? *",
+   "type": "select-one",
+   "tag": "select",
+   "name": "wpforms[fields][7]",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Postcode *",
+   "type": "text",
+   "tag": "input",
+   "name": "wpforms[fields][10]",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Send Message",
+   "type": "hidden",
+   "tag": "input",
+   "name": "wpforms[id]",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Send Message",
+   "type": "hidden",
+   "tag": "input",
+   "name": "wpforms[author]",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "Send Message",
+   "type": "hidden",
+   "tag": "input",
+   "name": "wpforms[post_id]",
+   "required": null,
+   "vis": false
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "wpforms-validate wpforms-form wpforms-ajax-form",
+  "action": "/contact/",
+  "novalidate": true,
+  "wrapper_levels": 2,
+  "forms_on_page": 1,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "choice-1 depth-1",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "New Customer"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "wpforms[fields][8]",
+    "id": "wpforms-3847-field_8_1",
+    "cls": "",
+    "label": "New Customer",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "choice-2 depth-1",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Existing Customer"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "radio",
+    "name": "wpforms[fields][8]",
+    "id": "wpforms-3847-field_8_2",
+    "cls": "",
+    "label": "Existing Customer",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "wpforms[fields][2]",
+    "id": "wpforms-3847-field_2",
+    "cls": "wpforms-field-large wpforms-field-required",
+    "label": "Name *",
+    "vis": true,
+    "req": true,
+    "ph": "Name"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "wpforms[fields][9]",
+    "id": "wpforms-3847-field_9",
+    "cls": "wpforms-field-large wpforms-field-required",
+    "label": "Organisation Name *",
+    "vis": false,
+    "req": true,
+    "ph": "Organisation Name"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "wpforms[fields][5]",
+    "id": "wpforms-3847-field_5",
+    "cls": "wpforms-field-large wpforms-field-required",
+    "label": "Email *",
+    "vis": true,
+    "req": true,
+    "ph": "Email"
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "iti iti--allow-dropdown iti--show-flags",
+    "label": "Phone *",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "United States+1United Kingdom+44Afghanistan (‫افغانستان‬‎)+93Albania (Shqipëri)+",
+    "items": [
+     "United States+1",
+     "United Kingdom+44",
+     "",
+     "Afghanistan (‫افغانستان‬‎)+93",
+     "Albania (Shqipëri)+355",
+     "Algeria (‫الجزائر‬‎)+213",
+     "American Samoa+1",
+     "Andorra+376",
+     "Angola+244",
+     "Anguilla+1"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "combobox",
+    "name": "",
+    "id": "",
+    "cls": "iti__selected-flag",
+    "label": "Telephone country code",
+    "vis": true,
+    "req": false,
+    "ph": "Germany (Deutschland): +49",
+    "text": ""
+   },
+   {
+    "in_form": true,
+    "tag": "ul",
+    "type": "listbox",
+    "name": "",
+    "id": "iti-0__country-listbox",
+    "cls": "iti__country-list iti__hide",
+    "label": "List of countries",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "United States+1United Kingdom+44Afghanistan (‫افغانستان‬‎)+93Albania (Shqipëri)+",
+    "items": [
+     "United States+1",
+     "United Kingdom+44",
+     "",
+     "Afghanistan (‫افغانستان‬‎)+93",
+     "Albania (Shqipëri)+355",
+     "Algeria (‫الجزائر‬‎)+213",
+     "American Samoa+1",
+     "Andorra+376",
+     "Angola+244",
+     "Anguilla+1"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-us-preferred",
+    "cls": "iti__country iti__preferred",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "United States+1"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-gb-preferred",
+    "cls": "iti__country iti__preferred",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "United Kingdom+44"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-af",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Afghanistan (‫افغانستان‬‎)+93"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-al",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Albania (Shqipëri)+355"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-dz",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Algeria (‫الجزائر‬‎)+213"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-as",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "American Samoa+1"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-ad",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Andorra+376"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-ao",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Angola+244"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-ai",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Anguilla+1"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-ag",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Antigua and Barbuda+1"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-ar",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Argentina+54"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-am",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Armenia (Հայաստան)+374"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-aw",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Aruba+297"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-ac",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Ascension Island+247"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-au",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Australia+61"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-at",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Austria (Österreich)+43"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-az",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Azerbaijan (Azərbaycan)+994"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bs",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Bahamas+1"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bh",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Bahrain (‫البحرين‬‎)+973"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bd",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Bangladesh (বাংলাদেশ)+880"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bb",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Barbados+1"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-by",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Belarus (Беларусь)+375"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-be",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Belgium (België)+32"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bz",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Belize+501"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bj",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Benin (Bénin)+229"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bm",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Bermuda+1"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bt",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Bhutan (འབྲུག)+975"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bo",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Bolivia+591"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-ba",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Bosnia and Herzegovina (Босна и Херцеговина)+387"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bw",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Botswana+267"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-br",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Brazil (Brasil)+55"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-io",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "British Indian Ocean Territory+246"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-vg",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "British Virgin Islands+1"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bn",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Brunei+673"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bg",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Bulgaria (България)+359"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bf",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Burkina Faso+226"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bi",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Burundi (Uburundi)+257"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-kh",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Cambodia (កម្ពុជា)+855"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-cm",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Cameroon (Cameroun)+237"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-ca",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Canada+1"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-cv",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Cape Verde (Kabu Verdi)+238"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-bq",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Caribbean Netherlands+599"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-ky",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Cayman Islands+1"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-cf",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Central African Republic (République centrafricaine)+236"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-td",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Chad (Tchad)+235"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-cl",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Chile+56"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-cn",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "China (中国)+86"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-cx",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Christmas Island+61"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-cc",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Cocos (Keeling) Islands+61"
+   },
+   {
+    "in_form": true,
+    "tag": "li",
+    "type": "option",
+    "name": "",
+    "id": "iti-0__item-co",
+    "cls": "iti__country iti__standard",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "text": "Colombia+57"
+   }
+  ]
+ },
+ "placeholder_lists": [
+  {
+   "i": "8",
+   "label": "Which sector are you in? *",
+   "name": "wpforms[fields][7]",
+   "hidden": true,
+   "options": [
+    {
+     "v": "",
+     "t": "- Which sector are you in? -"
+    },
+    {
+     "v": "Education",
+     "t": "Education"
+    },
+    {
+     "v": "Other",
+     "t": "Other"
+    }
+   ]
+  }
+ ],
+ "styled_lists": [
+  {
+   "k": 0,
+   "label": "Telephone country code",
+   "shown": "",
+   "cls": "iti__selected-flag ",
+   "required": true,
+   "backing": "5",
+   "back_tag": "input",
+   "back_value": "",
+   "skip": true
+  }
+ ],
+ "choice_groups": [
+  {
+   "name": "box:Are you a new or existing customer? *",
+   "label": "Are you a new or existing customer? *",
+   "type": "radio",
+   "flagged": false,
+   "words": "",
+   "custom": false,
+   "options": [
+    {
+     "v": "0",
+     "t": "New Customer"
+    },
+    {
+     "v": "1",
+     "t": "Existing Customer"
+    }
+   ]
+  }
+ ]
+}
+
+$ leadbot forms.outline --message 776
+{
+ "message": 776,
+ "site": "burstone.com",
+ "reason": "the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)",
+ "page": "https://burstone.com/",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "​",
+   "type": "text",
+   "tag": "input",
+   "name": "username",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "​ Region *",
+   "type": "text",
+   "tag": "input",
+   "name": "region",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "​",
+   "type": "email",
+   "tag": "input",
+   "name": "email",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "​",
+   "type": "tel",
+   "tag": "input",
+   "name": "phone",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Message *",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "message",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "I accept the privacy policy",
+   "type": "checkbox",
+   "tag": "input",
+   "name": "policy",
+   "required": null,
+   "vis": false
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "itnixW_form MuiBox-root css-0",
+  "action": "",
+  "novalidate": true,
+  "wrapper_levels": 2,
+  "forms_on_page": 1,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "username",
+    "id": "_R_3339tam_",
+    "cls": "MuiInputBase-input MuiOutlinedInput-input css-1t3mt1o",
+    "label": "​",
+    "vis": true,
+    "req": true,
+    "ph": "Full name"
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "MuiInputBase-root MuiOutlinedInput-root MuiInputBase-colorPrimary MuiInputBase-formControl",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "​ Region *"
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "combobox",
+    "name": "",
+    "id": "mui-component-select-region",
+    "cls": "MuiSelect-select MuiSelect-outlined MuiInputBase-input MuiOutlinedInput-input css-1c7ed9l",
+    "label": "",
+    "vis": true,
+    "req": true,
+    "ph": "",
+    "text": "​"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "region",
+    "id": "",
+    "cls": "MuiSelect-nativeInput css-147e5lo",
+    "label": "",
+    "vis": false,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "svg",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "MuiSvgIcon-root MuiSvgIcon-fontSizeMedium MuiSelect-icon MuiSelect-iconOutlined css-16gd31",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "email",
+    "id": "_R_3739tam_",
+    "cls": "MuiInputBase-input MuiOutlinedInput-input css-1t3mt1o",
+    "label": "​",
+    "vis": true,
+    "req": true,
+    "ph": "Email address"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "tel",
+    "name": "phone",
+    "id": "_R_3939tam_",
+    "cls": "MuiInputBase-input MuiOutlinedInput-input css-1t3mt1o",
+    "label": "​",
+    "vis": true,
+    "req": true,
+    "ph": "Contact number"
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "message",
+    "id": "_R_3b39tam_",
+    "cls": "MuiInputBase-input MuiOutlinedInput-input MuiInputBase-inputMultiline css-1wtt2ny",
+    "label": "Message *",
+    "vis": true,
+    "req": true,
+    "ph": "Message"
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "",
+    "id": "",
+    "cls": "MuiInputBase-input MuiOutlinedInput-input MuiInputBase-inputMultiline css-1wtt2ny",
+    "label": "Message *",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "checkbox",
+    "name": "policy",
+    "id": "",
+    "cls": "PrivateSwitchBase-input css-j8yymo",
+    "label": "I accept the privacy policy",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "\n        utility-button \n        _4qpThG_button\n        _4qpThG_variant-default \n        _",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Submit"
+   }
+  ]
+ },
+ "placeholder_lists": [],
+ "styled_lists": [
+  {
+   "k": 0,
+   "label": "Region ​",
+   "shown": "​",
+   "cls": "MuiSelect-select MuiSelect-outlined MuiInputBase-input MuiOutlinedInput-input css-1c7ed9l mui-component-select-region",
+   "required": true,
+   "backing": "",
+   "back_tag": "",
+   "back_value": "",
+   "skip": false
+  }
+ ],
+ "choice_groups": []
+}
+
+$ leadbot forms.outline --message 610
+{
+ "message": 610,
+ "site": "nationalbuildingconsultants.co.uk",
+ "reason": "the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)",
+ "page": "https://www.nationalbuildingconsultants.co.uk/contact",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "Full name *",
+   "type": "text",
+   "tag": "input",
+   "name": "name",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Email *",
+   "type": "email",
+   "tag": "input",
+   "name": "email",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Telephone no.(optional)",
+   "type": "tel",
+   "tag": "input",
+   "name": "phone",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Property postcode(optional)",
+   "type": "text",
+   "tag": "input",
+   "name": "postcode",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Your message *",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "message",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Website",
+   "type": "text",
+   "tag": "input",
+   "name": "website",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "I agree to the privacy policy. *",
+   "type": "checkbox",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": false
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "flex flex-col gap-5",
+  "action": "",
+  "novalidate": false,
+  "wrapper_levels": 2,
+  "forms_on_page": 1,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "name",
+    "id": ":r3:-form-item",
+    "cls": "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-[15px] leadin",
+    "label": "Full name *",
+    "vis": true,
+    "req": false,
+    "ph": "Enter full name"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "email",
+    "id": ":r4:-form-item",
+    "cls": "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-[15px] leadin",
+    "label": "Email *",
+    "vis": true,
+    "req": false,
+    "ph": "Enter email"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "tel",
+    "name": "phone",
+    "id": ":r5:-form-item",
+    "cls": "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-[15px] leadin",
+    "label": "Telephone no.(optional)",
+    "vis": true,
+    "req": false,
+    "ph": "Enter telephone no"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "postcode",
+    "id": ":r6:-form-item",
+    "cls": "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-[15px] leadin",
+    "label": "Property postcode(optional)",
+    "vis": true,
+    "req": false,
+    "ph": "Enter property postcode"
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "message",
+    "id": ":r7:-form-item",
+    "cls": "flex w-full border border-input bg-background px-3 py-2 text-[15px] leading-[1.6] tracking",
+    "label": "Your message *",
+    "vis": true,
+    "req": false,
+    "ph": "Enter message"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "website",
+    "id": ":r8:-form-item",
+    "cls": "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-[15px] leadin",
+    "label": "Website",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "button",
+    "name": "",
+    "id": ":r9:-form-item",
+    "cls": "peer h-4 w-4 shrink-0 rounded-sm border border-primary ring-offset-background data-[state=",
+    "label": "I agree to the privacy policy. *",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "checkbox",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "button-label justify-center whitespace-nowrap ring-offset-background focus-visible:outline",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "Please accept the privacy policy to continue",
+    "text": "Send via WhatsApp"
+   }
+  ]
+ },
+ "placeholder_lists": [],
+ "styled_lists": [],
+ "choice_groups": []
+}
+
+$ leadbot forms.outline --message 454
+{
+ "message": 454,
+ "site": "lexadon.co.uk",
+ "reason": "error or validation message: 'Contact NAME EMAIL ADDRESS MOBILE NUMBER SUBJECT Please Select Please Select Property Tenant Please '",
+ "page": "https://www.lexadon.co.uk/contact",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "__RequestVerificationToken",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "FormId",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "FormName",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "RecordId",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "PreviousClicked",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "FormStep",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "RecordState",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "NAME",
+   "type": "text",
+   "tag": "input",
+   "name": "2b835c8c-ebf4-477a-b4e5-1478e3219b86",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "EMAIL ADDRESS",
+   "type": "text",
+   "tag": "input",
+   "name": "04a3c7ca-f681-4e96-beeb-4b4a3f532c90",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "MOBILE NUMBER",
+   "type": "text",
+   "tag": "input",
+   "name": "42810f0d-6fef-4a34-c568-f7718dec7625",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "SUBJECT",
+   "type": "select-one",
+   "tag": "select",
+   "name": "587997cf-4e44-4db9-be4a-62917cdb6fce",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "PROPERTY REFERENCE",
+   "type": "text",
+   "tag": "input",
+   "name": "d9cf4a5b-c495-48c0-a61e-d97809470da2",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "MESSAGE",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "924fb78c-b5e2-418b-ff1b-326b2f5c8334",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "DATA CONSENT",
+   "type": "checkbox",
+   "tag": "input",
+   "name": "42b1d4d0-b32e-41c4-c19b-a4837382ada1",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "submit",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "text",
+   "tag": "input",
+   "name": "f834fc016f7d422f8422a67b92641a44",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "ufprt",
+   "required": null,
+   "vis": false
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "f-form",
+  "action": "/contact",
+  "novalidate": false,
+  "wrapper_levels": 2,
+  "forms_on_page": 2,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "__RequestVerificationToken",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "FormId",
+    "id": "FormId",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "FormName",
+    "id": "FormName",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "RecordId",
+    "id": "RecordId",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "PreviousClicked",
+    "id": "PreviousClicked",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": false
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "FormStep",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "RecordState",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "2b835c8c-ebf4-477a-b4e5-1478e3219b86",
+    "id": "2b835c8c-ebf4-477a-b4e5-1478e3219b86",
+    "cls": "",
+    "label": "NAME",
+    "vis": true,
+    "req": false,
+    "ph": "e.g. Darren Wilson"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "04a3c7ca-f681-4e96-beeb-4b4a3f532c90",
+    "id": "04a3c7ca-f681-4e96-beeb-4b4a3f532c90",
+    "cls": "",
+    "label": "EMAIL ADDRESS",
+    "vis": true,
+    "req": false,
+    "ph": "e.g. you@icloud.com"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "42810f0d-6fef-4a34-c568-f7718dec7625",
+    "id": "42810f0d-6fef-4a34-c568-f7718dec7625",
+    "cls": "",
+    "label": "MOBILE NUMBER",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "f-position-relative  umbraco-forms-field subject dropdown mandatory alternating",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "SUBJECT Please Select Please Select Property Tenant"
+   },
+   {
+    "in_form": true,
+    "tag": "div",
+    "type": "",
+    "name": "",
+    "id": "",
+    "cls": "f-form-select",
+    "label": "SUBJECT",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Please Select Please Select Property Tenant"
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "587997cf-4e44-4db9-be4a-62917cdb6fce",
+    "id": "587997cf-4e44-4db9-be4a-62917cdb6fce",
+    "cls": "",
+    "label": "SUBJECT",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "",
+    "options": [
+     "Please Select [empty]",
+     "Property",
+     "Tenant"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "d9cf4a5b-c495-48c0-a61e-d97809470da2",
+    "id": "d9cf4a5b-c495-48c0-a61e-d97809470da2",
+    "cls": "",
+    "label": "PROPERTY REFERENCE",
+    "vis": true,
+    "req": false,
+    "ph": "Property Reference"
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "924fb78c-b5e2-418b-ff1b-326b2f5c8334",
+    "id": "924fb78c-b5e2-418b-ff1b-326b2f5c8334",
+    "cls": "",
+    "label": "MESSAGE",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "checkbox",
+    "name": "42b1d4d0-b32e-41c4-c19b-a4837382ada1",
+    "id": "42b1d4d0-b32e-41c4-c19b-a4837382ada1",
+    "cls": " newsletter-agree",
+    "label": "DATA CONSENT",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "f-btn f-btn-border f-btn-border-grey",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "f834fc016f7d422f8422a67b92641a44",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "ufprt",
+    "id": "",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   }
+  ]
+ },
+ "placeholder_lists": [
+  {
+   "i": "10",
+   "label": "SUBJECT",
+   "name": "587997cf-4e44-4db9-be4a-62917cdb6fce",
+   "hidden": false,
+   "options": [
+    {
+     "v": "",
+     "t": "Please Select"
+    },
+    {
+     "v": "Property",
+     "t": "Property"
+    },
+    {
+     "v": "Tenant",
+     "t": "Tenant"
+    }
+   ]
+  }
+ ],
+ "styled_lists": [],
+ "choice_groups": []
+}
+
+$ sql: SELECT m.id, m.created_at, f.domain, m.status, substr(m.blocked_reason,1,260) r FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at>=datetime('now','-72 hours') AND m.blocked_reason LIKE '%can''t fill honestly%' ORDER BY m.id DESC LIMIT 40
+id	created_at	domain	status	r
+147	2026-12-15 17:12:29	robteeservices.co.uk	blocked	required fields we can't fill honestly: Postcode
+44	2026-12-15 14:43:01	anthealettings.com	blocked	required fields we can't fill honestly: Are you a landlord or a tenant?(Required) (no fitting option: Landlord, Tenant)
+(2 row(s))
+
+$ sql: SELECT e.firm_id, f.domain, e.ts, substr(json_extract(e.data,'$.reason'),1,260) r FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_skipped' AND e.ts>=datetime('now','-72 hours') AND json_extract(e.data,'$.reason') LIKE '%can''t fill honestly%' ORDER BY e.id DESC LIMIT 40
+firm_id	domain	ts	r
+3616	homestride.co.uk	2026-12-16 07:10:06	required fields we can't fill honestly: Contact Number *
+2729	kingshillmanagement.com	2026-12-16 00:46:13	required fields we can't fill honestly: YES, I AM OKAY WITH THIS
+1923	rnhpartners.com	2026-12-15 23:38:55	required fields we can't fill honestly: I agree to receive other communications from RNH Partners.
+3094	dsi.app	2026-12-15 23:33:56	required fields we can't fill honestly: I confirm this is a genuine enquiry or booking., Verification word
+2343	winnserve.co.uk	2026-12-15 23:28:28	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+3069	asareestates.co.uk	2026-12-15 23:07:58	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time. *
+1513	sagehomes.co.uk	2026-12-15 22:51:05	required fields we can't fill honestly: Consent for storing submitted data *
+2244	mrleak.co.uk	2026-12-15 22:31:04	required fields we can't fill honestly: I am happy for Mr Leak to contact me about this enquiry. We do not share your details and we do not send marketing. See our privacy policy.
+33	greaterlondonproperties.co.uk	2026-12-15 22:29:29	required fields we can't fill honestly: Buy, Confirm, Let, Rent, Sell
+3018	keystagecic.co.uk	2026-12-15 22:06:44	required fields we can't fill honestly: General, I am a Landlord with a property to let, Interested in Joining Organisation, Praise, Suggestion
+1624	sagesafetyservices.com	2026-12-15 21:47:27	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2040	astrosafetyltd.co.uk	2026-12-15 21:38:51	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2965	crowespropertysurveys.com	2026-12-15 21:36:33	required fields we can't fill honestly: Age of property *
+1942	meridianstaymanagement.co.uk	2026-12-15 21:28:14	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2729	kingshillmanagement.com	2026-12-15 21:28:13	required fields we can't fill honestly: YES, I AM OKAY WITH THIS
+2702	pristineluxsolutions.co.uk	2026-12-15 21:27:23	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+1622	searsonpropertyservices.co.uk	2026-12-15 21:26:07	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2556	nriglobalservices.com	2026-12-15 21:13:56	required fields we can't fill honestly: checkbox-354[]
+2710	sandcoproperty.com	2026-12-15 20:16:18	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2654	abbeymewsestates.co.uk	2026-12-15 19:50:44	required fields we can't fill honestly: YOUR ENQUIRY *
+2640	aspirerealty.co.uk	2026-12-15 19:45:38	required fields we can't fill honestly: Preferred Area
+2396	nettaquarters.co.uk	2026-12-15 19:10:46	required fields we can't fill honestly: MESSAGE
+2555	nemekrealestate.co.uk	2026-12-15 19:10:45	required fields we can't fill honestly: Message *
+2383	presence.uk	2026-12-15 19:05:47	required fields we can't fill honestly: Construction & Developments Areas of interest - please select all that apply*, Location of property*, Property management, Sales & Lettings
+2524	aurikaholidayhomes.com	2026-12-15 19:00:09	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2375	skylinkmanagement.com	2026-12-15 18:57:51	required fields we can't fill honestly: Bedrooms *, Expected rent (pcm) *, Property location *
+2520	mckaypropertysolutions.co.uk	2026-12-15 18:53:55	required fields we can't fill honestly: HOW CAN WE HELP?
+2467	besurehousing.co.uk	2026-12-15 18:49:56	required fields we can't fill honestly: Tell us about your enquiry *
+2227	calmkeep.co.uk	2026-12-15 17:29:48	required fields we can't fill honestly: Area or site location, Start date
+2173	robteeservices.co.uk	2026-12-15 17:12:30	step 2: required fields we can't fill honestly: Postcode
+2106	aapsurveyors.com	2026-12-15 17:06:13	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2064	hse-consulting.co.uk	2026-12-15 17:00:18	required fields we can't fill honestly: Post Code, Region
+2003	krisleakdetection.co.uk	2026-12-15 16:48:18	required fields we can't fill honestly: Postcode *
+1982	nobleresidential.co.uk	2026-12-15 16:47:55	required fields we can't fill honestly: County *, House name/no *, Postcode *, Street *
+1949	mightylionrentals.co.uk	2026-12-15 16:35:47	required fields we can't fill honestly: Current use, Property location or postcode
+1915	doganpropertycompliance.com	2026-12-15 16:33:07	required fields we can't fill honestly: Message *
+1895	shivraksha.co.uk	2026-12-15 16:20:25	required fields we can't fill honestly: Message *
+1864	sanctuarylettings.co.uk	2026-12-15 16:15:47	required fields we can't fill honestly: Please enter your title
+1863	hasslefreelettings.co.uk	2026-12-15 16:14:45	required fields we can't fill honestly: Are you an existing client? * (no fitting option: Yes, No)
+1836	northstoneestates.com	2026-12-15 16:03:19	required fields we can't fill honestly: Message*
+(40 row(s))
+
+$ sql: SELECT f.id, f.domain, f.channel, f.status, substr(json_extract(f.form_notes,'$.unfillable_required'),1,200) u, substr(f.form_notes, instr(f.form_notes,'"fields"'), 700) flds FROM firms f WHERE f.form_notes LIKE '%unfillable_required%' AND json_extract(f.form_notes,'$.unfillable_required') LIKE '%essage%' LIMIT 12
+id	domain	channel	status	u	flds
+77	westonebathrooms.com	email	rejected	["Message(Required)","Postcode(Required)"]	"fields": [{"label": "Nature of your enquiry", "type": "select-one", "role": "message", "required": false}, {"label": "Title(Required)", "type": "select-one", "role": "unknown", "required": true}, {"label": "First Name(Required)", "type": "text", "role": "first_name", "required": true}, {"label": "L
+213	ehsl-uk.com	email	verified	["Message *"]	"fields": [{"label": "Which of these best describes you?", "type": "select-one", "role": "unknown", "required": true}, {"label": "Name *", "type": "text", "role": "name", "required": true}, {"label": "Telephone", "type": "text", "role": "phone", "required": false}, {"label": "Address", "type": "text
+1715	lockrent11.co.uk	none	verified	["MESSAGE"]	"fields": [{"label": "NAME", "type": "text", "role": "name", "required": true}, {"label": "EMAIL", "type": "email", "role": "email", "required": true}, {"label": "PHONE (optional)", "type": "tel", "role": "phone", "required": false}, {"label": "I AM", "type": "select-one", "role": "unknown", "requir
+2162	lushhomescollection.com	email	rejected	["Your message*"]	"fields": [{"label": "First name*", "type": "text", "role": "first_name", "required": true}, {"label": "Last name*", "type": "text", "role": "last_name", "required": true}, {"label": "Email address*", "type": "email", "role": "email", "required": true}, {"label": "What's this about?*", "type": "sele
+2168	lettingops.co.uk	email	verified	["Message *"]	"fields": [{"label": "First name *", "type": "text", "role": "first_name", "required": true}, {"label": "Last name *", "type": "text", "role": "last_name", "required": true}, {"label": "Email address *", "type": "email", "role": "email", "required": true}, {"label": "Number of properties", "type": "
+2313	nationalhomesurveyors.co.uk	none	verified	["Your Message *"]	"fields": [{"label": "Full Name *", "type": "text", "role": "name", "required": true}, {"label": "Email Address *", "type": "email", "role": "email", "required": true}, {"label": "Phone Number *", "type": "tel", "role": "phone", "required": true}, {"label": "Property Postcode", "type": "text", "role
+(6 row(s))
+
+$ sql: SELECT f.channel, COUNT(*) n, GROUP_CONCAT(f.id) ids FROM firms f WHERE f.status IN ('verified','contacted') AND (f.form_notes LIKE '%outside the forms%' OR f.form_notes LIKE '%no other form on the page%') GROUP BY 1
+channel	n	ids
+email	66	1538,170,175,227,273,282,622,630,669,679,765,815,885,913,966,1035,1058,1079,1093,1181,1365,1632,1990,2075,2120,2393,2527,2648,359,460,498,514,545,1669,2178,1296,2542,2504,1955,2035,2061,2906,2484,1207,2250,2272,3137,3300,3237,3278,3493,3314,892,3782,3793,3850,3883,3895,3902,4033,3985,4016,4084,4123,
+none	27	397,961,2384,2434,2746,2166,2844,2652,2864,2541,2464,2634,1563,2115,2664,1493,3038,3207,3224,3455,1754,3555,3601,3627,3740,4040,4202
+(2 row(s))
+
+$ sql: SELECT f.id, f.domain, f.channel, f.form_url, substr(json_extract(f.form_notes,'$.captcha_signals'),1,300) s, json_extract(f.form_notes,'$.captcha_kind') k FROM firms f WHERE f.status='verified' AND (f.form_notes LIKE '%outside the forms%' OR f.form_notes LIKE '%no other form on the page%') ORDER BY f.id DESC LIMIT 25
+id	domain	channel	form_url	s	k
+4228	fiducicorp.com	email	https://www.fiducicorp.com/	["form:reCAPTCHA tick box in the form","form:reCAPTCHA badge in the form","form:reCAPTCHA frame in the form","form:CAPTCHA field outside the forms on the page"]	["browser","captcha"]
+4202	keynests.co.uk	none	https://keynests.co.uk/	["page:reCAPTCHA script, no other form on the page uses it","page:CAPTCHA script, no other form on the page uses it"]	None
+4164	alfanumerics.co.uk	email	https://www.alfanumerics.co.uk/contact	["page:reCAPTCHA script, no other form on the page uses it"]	["browser"]
+4123	reads-property.com	email	https://reads-property.com/contact	["page:CAPTCHA field outside the forms on the page","page:invisible reCAPTCHA outside the forms on the page"]	["browser","captcha","recaptcha"]
+4084	savoys.co	email	https://www.savoys.co/contact-us/	["form:reCAPTCHA box in the form","form:reCAPTCHA tick box in the form","form:reCAPTCHA frame in the form","form:CAPTCHA script, no other form on the page uses it"]	["browser","captcha","recaptcha"]
+4040	havengreencourt.co.uk	none	https://havengreencourt.co.uk/contact-us	["page:reCAPTCHA script, no other form on the page uses it","page:CAPTCHA script, no other form on the page uses it"]	None
+4033	areassets.com	email	https://areassets.com/contact	["page:reCAPTCHA script, no other form on the page uses it"]	["browser"]
+4016	bellevue-estates.co.uk	email	https://bellevue-estates.co.uk/contact	["page:invisible reCAPTCHA outside the forms on the page","page:CAPTCHA field outside the forms on the page"]	["browser","captcha","recaptcha"]
+3985	kensestate.com	email	https://kensestate.com/en/contact/enquiry	["form:reCAPTCHA badge in the form","form:reCAPTCHA frame in the form","form:reCAPTCHA tick box in the form","form:CAPTCHA script, no other form on the page uses it"]	["browser"]
+3902	smartpropertiesandinvestments.com	email	https://smartpropertiesandinvestments.com/general-enquires/	["form:CAPTCHA field in the form","form:reCAPTCHA script, no other form on the page uses it"]	["browser","captcha","recaptcha"]
+3895	hawksman.com	email	https://hawksman.com/contact/	["page:reCAPTCHA script, no other form on the page uses it"]	["browser","recaptcha"]
+3883	rosewoodestates.co.uk	email	https://rosewoodestates.co.uk/contact-us/	["page:CAPTCHA field outside the forms on the page","page:reCAPTCHA frame outside the forms on the page"]	["browser","captcha","recaptcha"]
+3850	spicerhaart.co.uk	email	https://www.spicerhaart.co.uk/contact-us/enquiry-form/	["page:reCAPTCHA script, no other form on the page uses it"]	["browser","recaptcha"]
+3793	luxhomesgroup.co.uk	email	https://www.luxhomesgroup.co.uk/contact-us/	["form:reCAPTCHA box in the form","form:reCAPTCHA tick box in the form","form:reCAPTCHA frame in the form","form:CAPTCHA script, no other form on the page uses it"]	["browser","captcha","recaptcha"]
+3782	selmans.co.uk	email	https://www.selmans.co.uk/contact-us/	["form:reCAPTCHA box in the form","form:reCAPTCHA tick box in the form","form:reCAPTCHA frame in the form","form:CAPTCHA script, no other form on the page uses it"]	["browser","captcha","recaptcha"]
+3740	steeleandrews.com	none	https://steeleandrews.com/contact	["page:reCAPTCHA script, no other form on the page uses it","page:CAPTCHA script, no other form on the page uses it"]	None
+3627	zeta-property.com	none	https://zeta-property.com/contact	["page:reCAPTCHA script, no other form on the page uses it","page:CAPTCHA script, no other form on the page uses it"]	None
+3601	altruahousing.co.uk	none	https://www.altruahousing.co.uk/	["page:CAPTCHA field outside the forms on the page"]	None
+3555	mkluxstays.com	none	http://mkluxstays.com/contact-us	["page:reCAPTCHA script, no other form on the page uses it","page:CAPTCHA script, no other form on the page uses it"]	None
+3493	stackandbonner.co.uk	email	https://stackandbonner.com/contact-us/	["form:Cloudflare Turnstile box in the form","form:hCaptcha script, no other form on the page uses it","form:reCAPTCHA loaded in the browser, no other form on the page uses it"]	["browser","hcaptcha","human check","turnstile"]
+3455	blakepmnorth.com	none	https://blakepmnorth.com/contact-us	["page:reCAPTCHA script, no other form on the page uses it","page:CAPTCHA script, no other form on the page uses it"]	None
+3314	propertypartnerslondon.com	email	https://propertypartnerslondon.com/contact-us.php	None	["captcha","recaptcha"]
+3300	just-management.co.uk	email	https://www.just-management.co.uk/contact	["page:reCAPTCHA script, no other form on the page uses it"]	["browser"]
+3278	completewatercare.co.uk	email	https://www.completewatercare.co.uk/contact-complete-water-care	["form:reCAPTCHA tick box in the form","form:reCAPTCHA frame in the form","form:CAPTCHA field outside the forms on the page"]	["browser","captcha"]
+3237	sterlingsurveyors.co.uk	email	http://www.sterlingsurveyors.co.uk/	["page:reCAPTCHA box outside the forms on the page"]	["browser","recaptcha"]
+(25 row(s))
+
+$ sql: SELECT m.id, f.domain, m.created_at, substr(m.blocked_reason,1,160) r FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at>=datetime('now','-72 hours') AND m.blocked_reason LIKE '%multi-step%' ORDER BY m.id DESC LIMIT 20
+id	domain	created_at	r
+418	hestia.org	2026-12-15 23:24:24	multi-step form: never reached a message box
+404	lmvproperty.co.uk	2026-12-15 22:36:56	multi-step form: never reached a message box
+178	keyriseproperty.co.uk	2026-12-15 18:58:42	multi-step form: never reached a message box
+169	aryzemanagement.com	2026-12-15 18:53:07	multi-step form: never reached a message box
+162	sofinityliving.co.uk	2026-12-15 18:49:02	multi-step form: never reached a message box
+160	mashki.co.uk	2026-12-15 18:47:49	multi-step form: never reached a message box
+148	quaystays.co.uk	2026-12-15 17:12:34	multi-step form: never reached a message box
+136	eliteletting.co.uk	2026-12-15 16:58:53	multi-step form: never reached a message box
+132	priorityfireservices.co.uk	2026-12-15 16:57:09	multi-step form: never reached a message box
+100	astonvaleproperty.com	2026-12-15 15:32:56	multi-step form: never reached a message box
+90	horizonoakestates.co.uk	2026-12-15 15:15:47	multi-step form: never reached a message box
+75	hamarproperty.co.uk	2026-12-15 14:56:51	multi-step form: never reached a message box
+(12 row(s))
