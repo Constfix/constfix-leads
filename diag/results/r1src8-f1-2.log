@@ -1,0 +1,216 @@
+== diag r1src8-f1-2 at 2026-12-16T15:19:03Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.created_at, f.updated_at, f.status, f.source FROM firms f WHERE f.name LIKE 'Fowler%Spenceley%'
+id	name	created_at	updated_at	status	source
+3938	Fowler & Spenceley Property Management	2026-12-16 13:44:59	2026-12-16 13:46:27	contacted	directory:tpo
+(1 row(s))
+
+$ sql: SELECT a.key, a.blocks, a.firm_id, a.state, a.done_at, a.refreshed_at, a.site FROM ch_agents a JOIN firms f ON f.id = a.firm_id WHERE f.name LIKE 'Fowler%Spenceley%'
+key	blocks	firm_id	state	done_at	refreshed_at	site
+fowler spenceley property management	3	3938	done	2026-12-15 19:52:04	2026-12-16T14:57:32.332145+00:00	None
+(1 row(s))
+
+$ sql: SELECT m.id, m.kind, m.status, m.created_at, m.sent_at, m.personal_line, (m.body LIKE '%Companies House lists%') AS has_line, length(m.body) FROM messages m JOIN firms f ON f.id = m.firm_id WHERE f.name LIKE 'Fowler%Spenceley%'
+id	kind	status	created_at	sent_at	personal_line	has_line	length(m.body)
+824	first	sent	2026-12-16 13:45:56	2026-12-16 13:46:27	0	0	738
+(1 row(s))
+
+$ sql: SELECT ts, type, substr(data, 1, 160) FROM events WHERE firm_id = (SELECT id FROM firms WHERE name LIKE 'Fowler%Spenceley%' LIMIT 1) ORDER BY id LIMIT 25
+ts	type	substr(data, 1, 160)
+2026-12-16 13:44:59	found	{"keyword": "https://www.tpos.co.uk/businesses-sitemap3.xml", "name_placeholder": false}
+2026-12-16 13:45:52	verified	{"secs": {"crawl": 12.4, "rules": 0.0, "area": 0.0, "corporate": 0.1, "activity": 0.0, "fact": 0.0, "contacts": 0.0, "form": 0.0, "total": 12.6}, "pages": ["htt
+2026-12-16 13:45:54	send_gate	{"ok": true, "reason": "ok", "channel": "form", "kind": "first"}
+2026-12-16 13:45:56	form_message_shortened	{"from_chars": 720, "to_chars": 738}
+2026-12-16 13:46:27	form_sent_unconfirmed	{"message_id": 824, "url": "https://www.fspm.co.uk/contact/", "detail": "left the form page, no confirmation and no error; the site's server took it (the page t
+(5 row(s))
+
+$ sql: SELECT type, max(ts) FROM events WHERE type LIKE '%agent%' OR type LIKE '%updater%' OR type LIKE '%startup%' GROUP BY 1 ORDER BY 2 DESC LIMIT 10
+type	max(ts)
+agents_run	2026-12-16 14:57:41
+agents_reopened	2026-12-16 14:57:32
+safeagent_run	2026-12-16 14:52:51
+safeagent_crawl	2026-12-16 14:52:41
+agent_fold	2026-12-16 07:15:02
+(5 row(s))
+
+$ sql: SELECT sic, CASE WHEN area IN ('E', 'EC', 'N', 'NW', 'SE', 'SW', 'W', 'WC') THEN 'inner' WHEN area IN ('BR', 'CR', 'DA', 'EN', 'HA', 'IG', 'KT', 'RM', 'SM', 'TW', 'UB', 'WD') THEN 'outer' ELSE 'near' END AS ring, count(*) FROM ch_bulk WHERE state = 'done' AND site IS NULL AND skipped IS NULL GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 40
+sic	ring	count(*)
+68320	inner	9682
+68320	outer	4241
+68320	near	3675
+68201	inner	2858
+68201	outer	1943
+68209	inner	1413
+68201	near	1382
+68209	near	730
+68209	outer	686
+98000	inner	552
+74909	inner	348
+68310	inner	342
+74909	near	315
+68310	outer	241
+98000	near	235
+98000	outer	224
+68310	near	207
+74909	outer	175
+70229	near	81
+55900	inner	80
+71129	near	78
+71129	inner	69
+70229	inner	64
+74902	near	59
+71200	near	55
+70229	outer	51
+74902	inner	47
+66220	inner	46
+71122	near	46
+71200	inner	46
+71129	outer	44
+74902	outer	42
+55900	outer	36
+55900	near	35
+71122	inner	31
+71200	outer	31
+66220	near	27
+71122	outer	22
+66210	inner	19
+66210	near	19
+(40 row(s))
+
+$ sql: SELECT sic, CASE WHEN substr(incorporated, 7, 4) >= '2024' THEN 'a 2024-26' WHEN substr(incorporated, 7, 4) >= '2018' THEN 'b 2018-23' WHEN substr(incorporated, 7, 4) >= '2005' THEN 'c 2005-17' ELSE 'd older' END AS age, count(*), avg(score) FROM ch_bulk WHERE state = 'done' AND site IS NULL AND skipped IS NULL GROUP BY 1, 2 ORDER BY 1, 2
+sic	age	count(*)	avg(score)
+55900	a 2024-26	59	4.559322033898305
+55900	b 2018-23	46	3.652173913043478
+55900	c 2005-17	35	3.342857142857143
+55900	d older	11	4.0
+66210	a 2024-26	10	2.6
+66210	b 2018-23	16	2.125
+66210	c 2005-17	14	2.2142857142857144
+66210	d older	5	3.8
+66220	a 2024-26	4	3.25
+66220	b 2018-23	15	2.4
+66220	c 2005-17	32	2.4375
+66220	d older	32	2.78125
+66290	a 2024-26	1	4.0
+66290	b 2018-23	4	2.5
+66290	c 2005-17	3	2.3333333333333335
+66290	d older	3	2.3333333333333335
+68201	a 2024-26	2566	2.916212003117693
+68201	b 2018-23	2450	1.799591836734694
+68201	c 2005-17	529	1.8790170132325141
+68201	d older	638	1.8918495297805642
+68209	a 2024-26	1263	4.994457640538401
+68209	b 2018-23	1084	3.7988929889298895
+68209	c 2005-17	428	3.8271028037383177
+68209	d older	54	3.9814814814814814
+68310	a 2024-26	215	5.144186046511628
+68310	b 2018-23	208	3.764423076923077
+68310	c 2005-17	289	3.7301038062283736
+68310	d older	78	3.717948717948718
+68320	a 2024-26	5105	3.1330068560235063
+68320	b 2018-23	4883	2.0028670899037477
+68320	c 2005-17	4883	2.019250460782306
+68320	d older	2727	1.9347268060139347
+70229	a 2024-26	68	3.3970588235294117
+70229	b 2018-23	78	2.41025641025641
+70229	c 2005-17	42	2.142857142857143
+70229	d older	8	2.125
+71122	a 2024-26	37	3.324324324324324
+71122	b 2018-23	41	2.292682926829268
+71122	c 2005-17	17	2.3529411764705883
+71122	d older	4	2.25
+71129	a 2024-26	73	2.684931506849315
+71129	b 2018-23	63	2.3174603174603177
+71129	c 2005-17	45	2.3333333333333335
+71129	d older	10	2.0
+71200	a 2024-26	65	2.5692307692307694
+71200	b 2018-23	26	2.230769230769231
+71200	c 2005-17	28	1.5714285714285714
+71200	d older	13	2.3076923076923075
+74901	a 2024-26	10	3.2
+74901	b 2018-23	6	2.0
+74901	c 2005-17	7	2.2857142857142856
+74902	a 2024-26	50	3.4
+74902	b 2018-23	55	2.272727272727273
+74902	c 2005-17	34	2.323529411764706
+74902	d older	9	2.111111111111111
+74909	a 2024-26	319	2.8620689655172415
+74909	b 2018-23	203	2.4236453201970445
+74909	c 2005-17	255	2.062745098039216
+74909	d older	61	2.098360655737705
+98000	a 2024-26	58	4.413793103448276
+98000	b 2018-23	89	3.6741573033707864
+98000	c 2005-17	265	3.6339622641509433
+98000	d older	599	3.616026711185309
+(63 row(s))
+
+$ sql: SELECT score, count(*) FROM ch_bulk WHERE state = 'done' AND site IS NULL AND skipped IS NULL GROUP BY 1 ORDER BY 1 DESC LIMIT 15
+score	count(*)
+9	2
+8	5
+7	1
+6	797
+5	1740
+4	5664
+3	5482
+2	9987
+1	6650
+(9 row(s))
+
+$ sql: SELECT count(*), sum(skipped IS NOT NULL), sum(site IS NULL AND skipped IS NULL) FROM ch_bulk WHERE state = 'done'
+count(*)	sum(skipped IS NOT NULL)	sum(site IS NULL AND skipped IS NULL)
+34856	3291	30328
+(1 row(s))
+
+$ sql: SELECT result, count(*) FROM ico_orgs WHERE state = 'done' GROUP BY 1 ORDER BY 2 DESC LIMIT 10
+result	count(*)
+register row looked up before, no website	591
+no website found (no site names the firm)	573
+already a firm we know	162
+no website found (time box)	135
+no website found (no domain resolves)	130
+website loads a CAPTCHA everywhere	57
+name on the do-not-contact / client / chain list	56
+added as a firm (checker next)	46
+no exact Companies House match	31
+register row already looked up (website found)	11
+(10 row(s))
+
+$ sql: SELECT count(*), sum(site IS NULL OR site = ''), sum(blocks >= 3 AND (site IS NULL OR site = '')) FROM ch_agents WHERE state IN ('done', 'stale')
+count(*)	sum(site IS NULL OR site = '')	sum(blocks >= 3 AND (site IS NULL OR site = ''))
+1219	1206	276
+(1 row(s))
+
+$ sql: SELECT count(*) FROM ch_bulk WHERE state = 'done' AND site IS NULL AND skipped IS NULL AND (name LIKE '%LETTING%' OR name LIKE '%BLOCK%' OR name LIKE '%MANAGEMENT%' OR name LIKE '%ESTATES%' OR name LIKE '%PROPERT%' OR name LIKE '%RESIDENTIAL%' OR name LIKE '%LIVING%' OR name LIKE '%HOMES%')
+count(*)
+13899
+(1 row(s))
+
+$ sql: SELECT name, sic, postcode FROM ch_bulk WHERE state = 'done' AND site IS NULL AND skipped IS NULL ORDER BY random() LIMIT 25
+name	sic	postcode
+J R HOUSE LIMITED	68320	SE14 5NW
+MAXWELLS LONDON LIMITED	68320	EC1V 2NX
+WHITE CITY ESTATES LIMITED	68201	WC2H 9JQ
+HOLDEN PROPERTY MANAGEMENT LIMITED	68320	SG1 2FP
+AFN REAL ESTATE LTD	68201	E1 4EE
+CHARDICE LIMITED	68320	N3 1TT
+NAVARRO LETTINGS LTD	68209	TW3 4BD
+VICKAR PROPERTIES LIMITED	68320	HA3 0NS
+OPTIONSUN LTD	68320	EC2A 4NE
+BLACKHORSE LETTINGS LIMITED	68320	E11 1HP
+TIM RAIKES FRICS LTD	68320	TN7 4EH
+METROPOLIS LETTINGS LTD	68209	AL9 5AX
+4 ROSE HILL RTM COMPANY LIMITED	98000	CM20 2NQ
+EFFICIENT LIMITED	68320	ME8 7JH
+TRINITY LANE LTD	68201	EC2A 4NA
+PAULET HOUSE (MANAGEMENT) COMPANY LIMITED	98000	RG21 5NT
+RIDGE MANAGEMENT GODALMING LTD	68320	GU7 1FQ
+DENIZ PROPERTY LIMITED	68201	DA16 3NG
+MOBIUS BUILDING CONSULTANCY LTD	74909	EC3M 1EU
+AO HOME MANAGEMENT LTD	68320	LU2 7UY
+COMPLETE PROPERTY MANAGEMENT  SOUTHEND LTD.	68320	SS0 8BG
+ORCHARD VIEW PROJECTS LIMITED	68201	SL6 0FH
+ADIPRITHAM LIMITED	68201	SM1 2NG
+CAPTHORNE COURT LIMITED	68320	WD19 5EF
+CHASCA LONDON LIMITED	68320	SW8 2LE
+(25 row(s))
