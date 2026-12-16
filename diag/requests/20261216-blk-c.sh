@@ -1,0 +1,3 @@
+# BLOCKERS: Ray 04:49 (enquiry-type tick box group 'Please check this box') and 04:50 (Brecker Grossmith 'Please select a topic')
+sql: SELECT m.id, f.name, f.domain, m.mailbox, substr(m.blocked_reason,1,220) r, m.created_at FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= '2026-12-16 00:30:00' AND (m.blocked_reason LIKE '%Please check this box if you want to proceed%' OR f.name LIKE 'BRECKER GROSSMITH%') ORDER BY m.id DESC LIMIT 10
+sql: SELECT f.name, f.domain, substr(f.form_notes,1,1500) n FROM firms f WHERE f.name LIKE 'BRECKER GROSSMITH%' OR f.id IN (SELECT firm_id FROM messages WHERE channel='form' AND created_at >= '2026-12-16 00:30:00' AND blocked_reason LIKE '%Please check this box if you want to proceed%') LIMIT 3
