@@ -218,16 +218,37 @@ def test_discover_skips_known_names_and_waits_without_ch_key(ctx, tmp_path, monk
     assert st["L4567"]["state"] == "new"                                           # tried again when CH is back
 
 
-def test_society_without_an_address_goes_to_the_checker(ctx, tmp_path, monkeypatch):
-    _load(ctx, tmp_path, ROWS[:1])
+def test_society_without_an_address_needs_a_postcode_of_ours_on_its_site(ctx, tmp_path, monkeypatch):
+    """Live 16 Dec: Companies House shows no address for registered societies / CIOs (77 of 77); the first run added
+    5 such providers blindly and the checker rejected all 5 for area. Now their home page must show one of ours."""
+    _load(ctx, tmp_path, ROWS[:1] + [["Westshire Housing Group Limited", "RS0001", "", "Non-profit",
+                                      "Registered society"]])
     ctx.settings.companies_house_key = "k"
-    rec = {**CH["Everbrook Housing Co-operative Limited"], "address": {}}
-    mock(ctx, lambda req: httpx.Response(200, json={"items": [rec]}))
+    recs = {"Everbrook Housing Co-operative Limited": {**CH["Everbrook Housing Co-operative Limited"], "address": {}},
+            "Westshire Housing Group Limited": {"title": "WESTSHIRE HOUSING GROUP LIMITED", "company_number": "RS007350",
+                                                "company_status": "active",
+                                                "company_type": "registered-society-non-jurisdictional"}}
+    mock(ctx, lambda req: httpx.Response(200, json={"items": [recs[req.url.params["q"]]]}))
+    areas = {"EVERBROOK": ["SE"], "WESTSHIRE": ["EX", "PL"]}
     monkeypatch.setattr(guess, "guess_many", lambda c, items, workers=8, candidates_for=None: [
-        Guess("https://everbrook.org.uk/", 1, 0.1, "names the firm", {}, "company_no") for _ in items])
+        Guess(f"https://{it[0].split()[0].lower()}.org.uk/", 1, 0.1, "names the firm",
+              {"areas": areas[it[0].split()[0]]}, "company_no") for it in items])
     ids, stats = rsh.discover(ctx, Store(ctx), 5, budget_s=60)
     f = ctx.db.one("SELECT * FROM firms WHERE source='rsh'")
-    assert stats["no_address"] == 1 and f["keyword"] == "rsh:unknown" and f["postcode"] is None
+    assert stats["no_address"] == 2 and stats["added"] == 1 and stats["no_address_out"] == 1
+    assert f["keyword"] == "rsh:SE" and f["postcode"] is None and f["company_no"] == "IP23456R"
+    st = ctx.db.one("SELECT * FROM rsh_providers WHERE reg_no='RS0001'")
+    assert st["state"] == "out" and "shows no postcode of ours" in st["result"]
+
+
+def test_companies_house_record_must_fit_the_regulators_form():
+    llp = {"title": "CITIZEN HOUSING GROUP LLP", "company_number": "OC425143", "company_status": "active",
+           "company_type": "llp"}
+    assert rsh.pick_record([llp], "Citizen Housing Group Limited", "Registered society") == {}     # live 16 Dec
+    assert rsh.pick_record([llp], "Citizen Housing Group Limited", "Limited liability partnership") == llp
+    soc = {**llp, "company_number": "RS000001", "company_type": "registered-society-non-jurisdictional"}
+    assert rsh.pick_record([llp, soc], "Citizen Housing Group Limited", "Registered society") == soc
+    assert rsh.pick_record([llp], "Citizen Housing Group Limited", None) == llp
 
 
 def test_org_uk_candidates_first():

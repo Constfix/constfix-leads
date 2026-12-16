@@ -427,15 +427,40 @@ def _done(ctx, reg: str, result: str, state: str = "done", company_no: str | Non
                    "done_at=datetime('now') WHERE reg_no=?", (state, result, company_no, postcode, area, firm_id, reg))
 
 
-def pick_record(items: list[dict], name: str) -> dict:
-    """The Companies House search item with exactly this name (legal suffix aside), active ones first. {} = none."""
+# Companies House types that fit the regulator's corporate form (live 16 Dec: 'Citizen Housing Group Limited', a
+# registered society on the list, matched the LLP 'CITIZEN HOUSING GROUP LLP' by name - another body).
+FORM_CH_TYPES = {
+    "registered-society": {"registered-society-non-jurisdictional", "industrial-and-provident-society"},
+    "charitable-incorporated-organisation": {"charitable-incorporated-organisation",
+                                             "scottish-charitable-incorporated-organisation"},
+    "llp": {"llp"},
+    "royal-charter": {"royal-charter"},
+}
+COMPANY_TYPES = {"ltd", "plc", "private-limited-guarant-nsc", "private-limited-guarant-nsc-limited-exemption",
+                 "private-limited-shares-section-30-exemption", "private-unlimited", "private-unlimited-nsc",
+                 "community-interest-company", "old-public-company"}
+
+
+def fits(form: str | None, ch_type: str | None) -> bool:
+    """Does a Companies House record's type fit the regulator's corporate form? Unknown form: anything does."""
+    typ = corporate_type(form)
+    if typ is None or not form:
+        return True
+    want = FORM_CH_TYPES.get(typ, COMPANY_TYPES)
+    return (ch_type or "") in want
+
+
+def pick_record(items: list[dict], name: str, form: str | None = None) -> dict:
+    """The Companies House search item with exactly this name (legal suffix aside) and a type that fits the
+    regulator's corporate form, active ones first. {} = none."""
     want = norm(name)
-    hits = [it for it in items or [] if want and norm(it.get("title") or it.get("company_name") or "") == want]
+    hits = [it for it in items or [] if want and norm(it.get("title") or it.get("company_name") or "") == want
+            and fits(form, it.get("company_type"))]
     hits.sort(key=lambda it: 0 if (it.get("company_status") or "") == "active" else 1)
     return hits[0] if hits else {}
 
 
-def ch_exact(ctx, store: Store, name: str) -> dict | None:
+def ch_exact(ctx, store: Store, name: str, form: str | None = None) -> dict | None:
     """None = stop using Companies House this run (no key / budget / limits); {} = no exact match."""
     if not getattr(ctx.settings, "companies_house_key", None):
         return None
@@ -443,7 +468,7 @@ def ch_exact(ctx, store: Store, name: str) -> dict | None:
     data = chm._get(ctx, store, "/search/companies", {"q": name, "items_per_page": 10})
     if data is None:
         return None
-    return pick_record((data or {}).get("items") or [], name)
+    return pick_record((data or {}).get("items") or [], name, form)
 
 
 def area_of(postcode: str | None) -> str | None:
@@ -528,7 +553,7 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
                 rec = {"name": hit["name"], "no": hit["company_no"], "postcode": hit["postcode"],
                        "town": hit["post_town"], "type": "bulk"}
             else:
-                co = None if stop else ch_exact(ctx, store, r["name"])
+                co = None if stop else ch_exact(ctx, store, r["name"], r["corporate_form"])
                 if co is None:                            # no key / allowance used: try again next run (the rest
                     stop = True                           # of the batch still gets the cheap checks)
                     continue
@@ -585,6 +610,16 @@ def discover(ctx, store: Store, max_new: int, budget_s: float | None = None) -> 
                 _done(ctx, r["reg_no"], "website loads a CAPTCHA everywhere", company_no=rec["no"],
                       postcode=rec["postcode"], area=area)
                 continue
+            if area is None:
+                # Companies House shows no address for societies / CIOs (live 16 Dec: all 77): their own home page
+                # must show a postcode of ours, else most are national / out-of-area (first run: 5 of 5 rejected)
+                ours = [a for a in (g.hints or {}).get("areas") or [] if a in guess.OUR_AREAS]
+                if not ours:
+                    _done(ctx, r["reg_no"], "registered office unknown (society / CIO) and its website shows no "
+                                            "postcode of ours", "out", company_no=rec["no"])
+                    stats["no_address_out"] = stats.get("no_address_out", 0) + 1
+                    continue
+                area = ours[0]
             stats["guessed"] += 1
             kw = f"rsh:{area or 'unknown'}"
             kw_id = keywords.ensure(ctx, kw, "rsh", "core", area)
@@ -838,7 +873,7 @@ def measure(ctx, db, recs: list[dict], stats: dict, ch: int = 0, pause_s: float 
         if resp.status_code != 200:
             area[f"search HTTP {resp.status_code}"] += 1
             break
-        co = pick_record(resp.json().get("items") or [], r["name"])
+        co = pick_record(resp.json().get("items") or [], r["name"], r["corporate_form"])
         if co:
             kinds[f"{co.get('company_type')}/{co.get('company_status')}/"
                   f"{'address' if (co.get('address') or {}).get('postal_code') else 'NO address'}"] += 1
