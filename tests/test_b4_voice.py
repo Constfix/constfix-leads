@@ -512,3 +512,37 @@ def test_a_reply_claiming_to_be_a_person_or_inventing_a_life_is_replaced_by_the_
     assert script.VOICEMAIL.startswith("Hello, this is Sarah, ConstFix's virtual assistant") and "020 3290 8568" in \
         script.VOICEMAIL
     assert "virtual assistant" in script.OPENING_UNBRIEFED and script.wording_approved() is True
+
+
+# ---------------------------------------------------------------- LIVE 17 Dec: voice-agent crash-loop diagnostics
+def test_selftest_runs_without_pipecat_and_logs_no_secrets(caplog):
+    import logging as _logging
+    caplog.set_level(_logging.INFO)
+    lines = agent.selftest()                                   # never raises, even with pipecat absent
+    assert any(line.startswith("versions:") for line in lines)
+    assert any("pipecat-ai" in line for line in lines)
+    joined = " ".join(lines)
+    for secretish in ("password", "api_key", "sk-", "Bearer"):
+        assert secretish.lower() not in joined.lower()          # names/versions only, never a key
+    agent._configure_logging()                                  # must not raise
+
+
+def test_resolve_transport_tries_candidates_and_reports_when_none_found():
+    import pytest as _pytest
+    with _pytest.raises(ImportError) as ei:
+        agent.resolve_transport("nope.module:Missing")
+    msg = str(ei.value)
+    assert "--selftest" in msg and "nope.module:Missing" in msg   # the configured path is tried first
+    assert "pipecat_asterisk:AsteriskWebSocketServerTransport" in msg   # then the candidates
+
+
+def test_resolve_transport_returns_the_first_importable(monkeypatch):
+    import types
+    mod = types.ModuleType("pipecat_asterisk")
+
+    class AsteriskTransport:                                     # one of the candidate names
+        pass
+    mod.AsteriskTransport = AsteriskTransport
+    monkeypatch.setitem(sys.modules, "pipecat_asterisk", mod)
+    path, cls = agent.resolve_transport("not_installed.x:Y")     # configured one fails -> falls through
+    assert cls is AsteriskTransport and path == "pipecat_asterisk:AsteriskTransport"

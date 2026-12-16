@@ -621,6 +621,24 @@ class Updater:
                        timeout=60)
         return p.returncode == 0 and bool(p.stdout.decode(errors="replace").strip())
 
+    def _voice_container_states(self, profile: str) -> list[dict]:
+        """Each voice service's real container state (running / restarting / exited + restart count), so a
+        crash-looping voice-agent is not mistaken for 'up'."""
+        fmt = "{{.State.Status}}|{{.State.Restarting}}|{{.RestartCount}}|{{.State.ExitCode}}"
+        states = []
+        for svc in core.VOICE_SERVICES[profile]:
+            cid = self.r.out(self.voice_compose(profile) + ["ps", "-q", svc], cwd=str(self.app), timeout=60).strip()
+            cid = cid.splitlines()[0].strip() if cid else ""
+            info = self.r.out(["docker", "inspect", "-f", fmt, cid], timeout=60).strip() if cid else ""
+            states.append(core.parse_container_state(svc, info))
+        return states
+
+    def _voice_health(self, profile: str) -> tuple[bool, str]:
+        try:
+            return core.voice_health(self._voice_container_states(profile))
+        except Exception as e:                           # noqa: BLE001 - never break reconcile over a health probe
+            return True, f"(health probe failed: {type(e).__name__})"
+
     def _voice_heavy_key(self) -> str:
         """What the slow image layers depend on: when it is unchanged since the last build, a rebuild is cached."""
         import hashlib
@@ -712,8 +730,13 @@ class Updater:
                 keys_at = None
             running = self._voice_running(want)
             if running and vs.get("up") == want and vs.get("started_for") == target:
+                healthy, why_sick = self._voice_health(want)     # a crash-looping voice-agent is not 'up'
+                if not healthy:
+                    vs["error"] = why_sick[-400:]
+                    self.publish_status({"result": "voice unhealthy", "tag": target, "why": why_sick[-300:]})
+                    return f"voice: {want} unhealthy - {why_sick}"
                 if keys_at is None or vs.get("keys_at") in (None, keys_at):
-                    vs["keys_at"] = keys_at
+                    vs["keys_at"], vs["error"] = keys_at, None
                     return note or f"voice: {want} up"
                 quiet, why = self._quiet_for_voice()
                 if not quiet:
@@ -735,7 +758,13 @@ class Updater:
                 vs["error"] = core.redact(out.decode(errors="replace"))[-400:]
                 self.publish_status({"result": "voice start failed", "tag": tag, "why": vs["error"][-300:]})
                 return f"voice: {want} start failed (retried next tick)"
-            vs.update({"up": want, "started_for": target, "since": stamp(), "error": None, "keys_at": keys_at})
+            vs.update({"up": want, "started_for": target, "since": stamp(), "keys_at": keys_at})
+            healthy, why_sick = self._voice_health(want)         # started, but did it stay up or crash-loop at once?
+            if not healthy:
+                vs["error"] = why_sick[-400:]
+                self.publish_status({"result": "voice unhealthy", "tag": target, "why": why_sick[-300:]})
+                return f"voice: {want} started but unhealthy - {why_sick}"
+            vs["error"] = None
             self.publish_status({"result": f"voice {want} up", "tag": target})
             return f"voice: {want} up ({target})"
         except Exception as e:                           # never breaks a tick or a deploy
