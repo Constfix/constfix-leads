@@ -45,6 +45,9 @@ def _in_forms_window(ctx) -> bool:
         win.get("start", "08:00") <= now.strftime("%H:%M") < win.get("end", "17:30")
 
 
+EMAIL_JOBS = ("send", "prospects")          # cold email jobs ('Pause cold emails' in the app's Settings)
+
+
 class Job:
     def __init__(self, name, fn, every: timedelta | None = None, at: str | None = None, weekday: int | None = None,
                  when=None, pausable: bool = True, lane: str = "main", urgent=None, urgent_every: timedelta | None = None):
@@ -58,6 +61,8 @@ class Job:
 
     def due(self, ctx) -> bool:
         if self.pausable and ctx.paused:
+            return False
+        if self.name in EMAIL_JOBS and getattr(ctx, "emails_paused", False):   # IMP5: Settings -> Pause cold emails
             return False
         if self.when and not self.when(ctx):
             return False
@@ -93,7 +98,8 @@ class Job:
             log.error("job %s failed: %s\n%s", self.name, type(e).__name__, traceback.format_exc(limit=3))
             ctx.db.log_event("job_failed", data={"job": self.name, "error": type(e).__name__})
             if self.failures == 3:
-                ctx.notifier.alert(f"The '{self.name}' job has failed 3 times in a row ({type(e).__name__}). I'll keep retrying.")
+                ctx.notifier.alert(f"The '{self.name}' job has failed 3 times in a row ({type(e).__name__}). I'll keep retrying.",
+                                   kind="problem")
 
 
 # ---------------- job functions ----------------
@@ -136,6 +142,13 @@ def job_supply(ctx):
 def job_new_companies(ctx):
     """Companies House: our SIC codes incorporated in the last 3 days, our postcode areas -> the bulk queue (free)."""
     from .finder.new_companies import run
+    run(ctx)
+
+
+def job_new_blocks(ctx):
+    """Weekly (IMP6): residents' block companies set up in the last 14 days -> their managing agent gets a 'new block'
+    boost and goes to the front of the agent queue (finder/new_blocks.py; Companies House, free)."""
+    from .finder.new_blocks import run
     run(ctx)
 
 
@@ -241,7 +254,7 @@ def job_placement(ctx):
     if res.get("checked") and ctx.db.kv_get("placement_report_pending") == "1":
         ctx.db.kv_set("placement_report_pending", "0")
         ctx.notifier.send(f"Spam check: {res.get('inbox', 0)} in inbox, {res.get('spam', 0)} in spam, "
-                          f"{res.get('missing', 0)} missing.")
+                          f"{res.get('missing', 0)} missing.", kind="report")
 
 
 def _placement_hours(ctx) -> bool:
@@ -278,12 +291,12 @@ def job_report(ctx):
         caps = daily_caps(ctx)
     except Exception:
         pass
-    ctx.notifier.send(daily_report(ctx, health, caps))
+    ctx.notifier.send(daily_report(ctx, health, caps), kind="report")
 
 
 def job_brain(ctx):
     from .brain import weekly
-    ctx.notifier.send(weekly(ctx))
+    ctx.notifier.send(weekly(ctx), kind="report")
 
 
 def job_trial(ctx):
@@ -292,7 +305,7 @@ def job_trial(ctx):
     if first and (ctx.now().date() - datetime.fromisoformat(first).date()).days >= 28:
         last = ctx.db.kv_get("trial_report_on")
         if not last or (ctx.now().date() - datetime.fromisoformat(last).date()).days >= 28:
-            ctx.notifier.send(source_trial_report(ctx))
+            ctx.notifier.send(source_trial_report(ctx), kind="report")
             ctx.db.kv_set("trial_report_on", ctx.now().date().isoformat())
 
 
@@ -485,7 +498,7 @@ def job_failure_report(ctx):
 
 def job_weekly_report(ctx):
     from .report import weekly_report
-    ctx.notifier.send(weekly_report(ctx))
+    ctx.notifier.send(weekly_report(ctx), kind="report")
 
 
 def job_backup(ctx):
@@ -515,6 +528,7 @@ def jobs(ctx=None) -> list[Job]:
         Job("bulk_load", job_bulk_load, every=timedelta(minutes=20), lane="find", urgent=_bulk_load_urgent,
             urgent_every=TOPUP_EVERY),
         Job("new_companies", job_new_companies, every=timedelta(hours=6), lane="find"),
+        Job("new_blocks", job_new_blocks, every=timedelta(days=7), lane="find"),   # IMP6: weekly, first run at start
         Job("awards", job_awards, at="07:40", lane="find"),
         Job("check", job_check, every=timedelta(minutes=1), lane="check"),
         Job("recheck", job_recheck, every=timedelta(hours=1), lane="check"),

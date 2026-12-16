@@ -169,13 +169,18 @@ def maybe_prompt(ctx, notifier) -> bool:
         easy = sum(1 for i in items if i.get("effort") in ("press_send", "tick"))
         notifier.send(f"🧩 {n}{'+' if n >= 30 else ''} CAPTCHA form{'s' if n != 1 else ''} ready"
                       + (f" ({easy} just Send or one tick)" if easy else "")
-                      + " – open Edge on your laptop and press Start in the ConstFix helper.")
+                      + " – open Edge on your laptop and press Start in the ConstFix helper.", kind="captcha")
         ctx.db.log_event("assist_prompt", source="assist", data={"ready": n, "where": "extension"})
         return True
     text = (f"🧩 {n}{'+' if n >= 30 else ''} CAPTCHA form{'s' if n != 1 else ''} ready, about 30 s each. "
             "You solve the CAPTCHA, I press send."
             + ("" if webapp_url(ctx) else "\nOpen the Dashboard (menu button) → 🧩 CAPTCHA."))
-    _say(notifier, text, _open_markup(ctx, n_text))
+    from leadbot import notify as _notify
+    from leadbot.telegram_bot import TelegramNotifier
+    if isinstance(notifier, TelegramNotifier) and _notify.app_url(notifier.db):
+        notifier.send(text, kind="captcha")           # IMP5: one short line + Open (the CAPTCHA page), Ray's ping choice
+    else:
+        _say(notifier, text, _open_markup(ctx, n_text))
     ctx.db.log_event("assist_prompt", source="assist", data={"ready": n, "text": n_text})
     return True
 

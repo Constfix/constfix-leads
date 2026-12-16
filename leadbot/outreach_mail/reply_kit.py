@@ -64,6 +64,34 @@ def documents() -> tuple[list[dict], bool]:
     return docs, held
 
 
+def caption(d: dict) -> str:
+    return f"{d['label']} (ConstFix Ltd, company no. {CORRECT_COMPANY_NO})"
+
+
+def in_app_mode(ctx) -> bool:
+    """IMP5: with the Mini App's address known, the kit's documents wait in the app's Reply kit page."""
+    try:
+        from leadbot.notify import app_url
+        return bool(app_url(ctx.db)) and hasattr(ctx.notifier, "client")
+    except Exception:
+        return False
+
+
+def recent(ctx, n: int = 15) -> list[dict]:
+    """The last kits offered (for the app's Reply kit page): who, when, the suggested answer."""
+    import json as _json
+    out = []
+    for r in ctx.db.all("SELECT e.ts, e.firm_id, e.data, f.name FROM events e LEFT JOIN firms f ON f.id=e.firm_id "
+                        "WHERE e.type='reply_kit' ORDER BY e.id DESC LIMIT ?", (int(n),)):
+        try:
+            d = _json.loads(r["data"] or "{}")
+        except ValueError:
+            d = {}
+        out.append({"ts": r["ts"], "firm": r["name"] or d.get("who") or "", "who": d.get("who") or r["name"] or "",
+                    "suggest": d.get("suggest") or suggestion(d.get("cat") or "interested"), "docs": d.get("docs") or []})
+    return out
+
+
 def offer(ctx, firm_id: int | None, cat: str, text: str, who: str) -> dict:
     """Send Ray the kit for this reply (once per firm per KIT_DAYS). -> {'sent': n files, 'docs': [...], 'why': ...}"""
     out = {"sent": 0, "docs": [], "why": ""}
@@ -80,21 +108,24 @@ def offer(ctx, firm_id: int | None, cat: str, text: str, who: str) -> dict:
         out["why"] = "kit already sent for this firm"
         return out
     docs, held = documents()
+    in_app = in_app_mode(ctx)                 # IMP5: the documents wait in the app (Reply kit), not in the chat
     lines = [f"📎 Reply kit for {who}: ready to forward from sales@ (the bot hasn't sent anything to them).",
              f"Suggested answer: \"{suggestion(cat, text)}\""]
     if docs:
-        lines.append("Documents below: " + ", ".join(d["label"] for d in docs) + ".")
+        lines.append(("Documents in the app (Reply kit, 'Send to my chat' to forward): " if in_app else
+                      "Documents below: ") + ", ".join(d["label"] for d in docs) + ".")
     else:
         lines.append("No company documents are on file in the bot yet.")
     if held:
         lines.append("⚠️ " + SAFECONTRACTOR_NOTE)
-    ctx.notifier.send("\n".join(lines))
+    ctx.notifier.send("\n".join(lines), kind="kit")
     sent = 0
-    for d in docs:
-        if ctx.notifier.send_file(d["path"], f"{d['label']} (ConstFix Ltd, company no. {CORRECT_COMPANY_NO})"):
+    for d in ([] if in_app else docs):
+        if ctx.notifier.send_file(d["path"], caption(d)):
             sent += 1
     ctx.db.kv_set(key, utc_str(now))
     ctx.db.log_event("reply_kit", firm_id, data={"cat": cat, "docs": [d["key"] for d in docs], "sent": sent,
-                                                  "safecontractor_held": held})
+                                                  "safecontractor_held": held, "who": who[:120],
+                                                  "suggest": suggestion(cat, text), "in_app": in_app})
     out.update(sent=sent, docs=[d["key"] for d in docs])
     return out

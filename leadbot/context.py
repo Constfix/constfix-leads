@@ -57,17 +57,28 @@ class Context:
     def forms_paused(self) -> bool:
         return self.db.kv_get("forms_paused") == "1"
 
+    @property
+    def emails_paused(self) -> bool:
+        """IMP5: Ray's 'Pause cold emails' switch in the app's Settings (forms carry on)."""
+        return self.db.kv_get("emails_paused") == "1"
+
 
 def build_context(settings: Settings | None = None, notifier: Notifier | None = None) -> Context:
     s = settings or load_settings()
     db = DB(s.db_path)
     limits = Limits(s.limits_path)
+    from . import appsettings, notify          # IMP5: Ray's Settings page overrides (whitelisted, audited)
+    appsettings.ensure(db)
+    notify.ensure(db)                            # the app's Messages (full text of every chat notification)
+    limits.attach_overlay(lambda: appsettings.rows(db), appsettings.apply)
     tun = Tunables(db, s.tunable_path)
+    llm = LLM(s.llm_provider, s.llm_key, s.llm_model, db=db,
+              monthly_cap_usd=float(limits.get("llm", "monthly_cap_usd", default=5)))
+    llm.cap_fn = lambda: float(limits.get("llm", "monthly_cap_usd", default=5))   # a change in Settings applies at once
     return Context(
         settings=s, db=db, limits=limits, tunables=tun,
         fetcher=PoliteFetcher(s.cache_dir),
-        llm=LLM(s.llm_provider, s.llm_key, s.llm_model, db=db,
-                monthly_cap_usd=float(limits.get("llm", "monthly_cap_usd", default=5))),
+        llm=llm,
         budget=Budget(db, limits),
         notifier=notifier or Notifier(),
     )

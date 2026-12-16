@@ -109,6 +109,7 @@ def meta(c, limits, now: datetime, dry_run: bool) -> dict:
     last = _scalar(c, "SELECT MAX(value) FROM kv WHERE key LIKE 'job_last:%'", default=None)
     return {"dry_run": dry_run, "generated": now.strftime("%a %d %b %H:%M"),
             "paused": _kv(c, "paused") == "1", "forms_paused": _kv(c, "forms_paused") == "1",
+            "emails_paused": _kv(c, "emails_paused") == "1",
             "last_activity": (last or "")[:16].replace("T", " ")}
 
 
