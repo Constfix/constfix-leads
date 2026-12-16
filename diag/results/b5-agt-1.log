@@ -1,0 +1,62 @@
+== diag b5-agt-1 at 2026-12-16T16:58:48Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN via LIKE 'agent office%' THEN 'agent office' ELSE COALESCE(via, '-') END AS v, state, COUNT(*), COUNT(DISTINCT upper(agent)) FROM rmc_self WHERE office = 'agent' GROUP BY 1, 2 ORDER BY 3 DESC
+v	state	COUNT(*)	COUNT(DISTINCT upper(agent))
+agent office	agent	1922	108
+care_of	agent	1791	415
+address_line	agent	876	266
+care_of (register file)	agent	590	435
+agent office	agent_done	101	29
+address_line	agent_done	59	29
+(6 row(s))
+
+$ sql: SELECT v, COUNT(*) AS agents, SUM(n) AS blocks, SUM(n >= 5) AS agents_5plus FROM (SELECT upper(agent) AS a, CASE WHEN via LIKE 'agent office%' THEN 'agent office' ELSE COALESCE(via, '-') END AS v, COUNT(*) AS n FROM rmc_self WHERE office = 'agent' AND agent IS NOT NULL AND agent != '' GROUP BY 1, 2 HAVING COUNT(*) >= 2) GROUP BY v ORDER BY 2 DESC
+v	agents	blocks	agents_5plus
+care_of	184	1560	74
+address_line	98	755	33
+agent office	90	2004	60
+care_of (register file)	42	197	9
+(4 row(s))
+
+$ sql: SELECT COUNT(*) AS agents_2plus, SUM(EXISTS (SELECT 1 FROM ch_agents c WHERE upper(c.label) = g.a)) AS in_ch_agents, SUM(EXISTS (SELECT 1 FROM ch_agents c WHERE upper(c.label) = g.a AND c.firm_id IS NOT NULL)) AS linked_firm, SUM(EXISTS (SELECT 1 FROM firms f WHERE upper(f.name) = g.a OR upper(f.name) LIKE g.a || ' %')) AS firm_same_name FROM (SELECT upper(agent) AS a, COUNT(*) AS n FROM rmc_self WHERE office = 'agent' AND agent IS NOT NULL AND agent != '' GROUP BY 1 HAVING COUNT(*) >= 2) g
+agents_2plus	in_ch_agents	linked_firm	firm_same_name
+317	221	53	40
+(1 row(s))
+
+$ sql: SELECT upper(agent) AS a, COUNT(*) AS n, MIN(via), MIN(postcode), MAX(postcode) FROM rmc_self WHERE office = 'agent' AND agent IS NOT NULL AND agent != '' AND COALESCE(via, '') NOT IN ('care_of', 'care_of (register file)') GROUP BY 1 HAVING COUNT(*) >= 2 ORDER BY 2 DESC LIMIT 30
+a	n	MIN(via)	MIN(postcode)	MAX(postcode)
+HAUS BLOCK MANAGEMENT	255	address_line	E8 4DG	E8 4DG
+RENDALL AND RITTNER LIMITED	229	address_line	SW8 2LE	SW8 2LE
+LEES-BUCKLEY & CO	127	agent office (postcode, 12 block companies care of it)	SW18 1PE	SW18 1PE
+WESTBOURNE BLOCK MANAGEMENT	95	address_line	W2 6BD	W2 6BD
+JCF PROPERTY MANAGEMENT	90	address_line	SW15 6TC	SW15 6TL
+COOPER PARRY	83	agent office (postcode, 2 block companies care of it)	EC2A 4NE	EC2A 4NE
+WILLMOTTS	72	agent office (postcode, 4 block companies care of it)	W6 9EU	W6 9EU
+TANT BUILDING MANAGEMENT LTD	68	address_line	EN5 5SU	EN5 5SU
+JMW BARNARD MANAGEMENT LTD	59	address_line	W8 6AH	W8 6AH
+WHITESTONE ESTATES	54	address_line	NW3 6TP	NW3 6TP
+ACORN ESTATE MANAGEMENT	53	address_line	BR2 9HG	BR2 9HG
+TRENT PARK PROPERTIES	51	address_line	WD6 1QQ	WD6 1QQ
+SOUTHSIDE PROPERTY MANAGEMENT SERVICES LTD	51	address_line	BR5 2RS	BR5 2RS
+BISHOP & SEWELL LLP	47	agent office (postcode, 25 block companies care of it)	WC1B 4HP	WC1B 4HP
+HINDWOODS LTD	46	address_line	SE10 9FP	SE10 9FP
+M2 PROPERTY	45	address_line	SW7 3PH	SW7 3PH
+D & G BLOCK MANAGEMENT	43	agent office (postcode, 2 block companies care of it)	SW1V 1DX	SW1V 1DX
+SOUTHSIDE PROPERTY MANAGEMENT SERVICES LIMITED	39	address_line	BR5 2RS	BR5 2RS
+LFG PROPERTY MANAGEMENT	38	agent office (postcode, 20 block companies care of it)	EC2A 4NA	EC2A 4NA
+SIMPSON WREFORD & PARTNERS	36	address_line	CR0 0YN	CR0 0YN
+WILSON HAWKINS PROPERTY MANAGEMENT LTD	35	address_line	HA1 3HT	HA1 3HT
+HARROW MANAGEMENT LTD	35	address_line	SM1 4PP	SM1 4PP
+URANG PROPERTY MANAGEMENT LIMITED	32	address_line	SW6 4NF	SW6 4NF
+REED AND WOODS	31	agent office (postcode, 10 block companies care of it)	SM6 9AJ	SM6 9AJ
+METTA PROPERTY MANAGEMENT	31	address_line	SS0 9SY	SS0 9SY
+HILLGATE MANAGEMENT LTD	31	address_line	W8 7SP	W8 7SP
+STRANGFORD MANAGEMENT LTD	30	agent office (postcode, 6 block companies care of it)	EC2M 1JH	EC2M 1JH
+ENGEL JACOBS	30	agent office (postcode, 6 block companies care of it)	WD6 1GS	WD6 1GS
+COLIN BIBRA ESTATE AGENTS LTD	30	agent office (postcode, 2 block companies care of it)	W13 9SJ	W13 9SJ
+BENJAMIN STEVENS BLOCK MANAGEMENT	28	agent office (postcode, 7 block companies care of it)	HA8 7AT	HA8 7AT
+(30 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'ch_api%' OR key LIKE 'ch_budget%' OR key LIKE 'budget:ch%' ORDER BY key DESC LIMIT 8
+key	value
+(0 row(s))
