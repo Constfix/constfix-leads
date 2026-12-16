@@ -17,6 +17,10 @@ import leadbot.forms.submit as S
 from leadbot.forms import submit_due_forms
 from tests.test_forms import Handler, add_firm, browser, fctx, site  # noqa: F401  fixtures
 
+# B6 (suite speed): ~7 min of real browser time; still in every full run (-m "not slow" leaves it out of quick runs).
+# The pages are independent (each its own firm, posts cleared), so `--shards` may take them 10 at a time.
+pytestmark = pytest.mark.slow
+SHARD_CHUNK = 10
 GOLDEN = Path(__file__).parent / "fixtures" / "forms" / "speed1_golden.json"
 PAGES = [
     # form builders' own success / error signs, redirects, the grey zone

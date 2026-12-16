@@ -153,6 +153,7 @@ def test_dry_run_never_reloads_a_firm_the_same_day(fctx, site, browser):
     assert [r["id"] for r in __import__("leadbot.forms.submit", fromlist=["x"]).pick_firms(fctx, 5)] == [fid]
 
 
+@pytest.mark.slow                        # B6: 15 s+ of real time; still in every full run
 def test_browser_is_recycled_every_n_forms(fctx, site, browser, monkeypatch):
     import leadbot.forms.browser as Bm
     monkeypatch.setattr(Bm, "RECYCLE_EVERY", 4)
