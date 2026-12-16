@@ -1,0 +1,140 @@
+== diag 20261216-blk1-c at 2026-12-16T11:56:11Z (server time UTC) ==
+
+$ sql: SELECT id, query FROM keywords WHERE source='companies_house' AND query LIKE 'sic:98000 %' AND query NOT LIKE 'sic:98000 London ~%' ORDER BY id
+id	query
+4391	sic:98000 London
+4392	sic:98000 Croydon
+4393	sic:98000 Bromley
+4394	sic:98000 Harrow
+4395	sic:98000 Enfield
+4396	sic:98000 Barnet
+4397	sic:98000 Ilford
+4398	sic:98000 Romford
+4399	sic:98000 Sutton
+4400	sic:98000 Kingston upon Thames
+4401	sic:98000 Richmond
+4402	sic:98000 Twickenham
+4403	sic:98000 Hounslow
+4404	sic:98000 Uxbridge
+4405	sic:98000 Wembley
+4406	sic:98000 Bexleyheath
+4407	sic:98000 Luton
+4408	sic:98000 Stevenage
+4409	sic:98000 St Albans
+4410	sic:98000 Watford
+4411	sic:98000 Hemel Hempstead
+4412	sic:98000 Chelmsford
+4413	sic:98000 Southend
+4414	sic:98000 Basildon
+4415	sic:98000 Brentwood
+4416	sic:98000 Maidstone
+4417	sic:98000 Tunbridge Wells
+4418	sic:98000 Sevenoaks
+4419	sic:98000 Dartford
+4420	sic:98000 Crawley
+4421	sic:98000 Guildford
+4422	sic:98000 Woking
+4423	sic:98000 Reading
+4424	sic:98000 Slough
+4425	sic:98000 High Wycombe
+4426	sic:98000 Bracknell
+4427	sic:98000 Harlow
+4428	sic:98000 Hertford
+5004	sic:98000 Orpington
+5005	sic:98000 Beckenham
+5006	sic:98000 West Wickham
+5007	sic:98000 Chislehurst
+5008	sic:98000 Sidcup
+5009	sic:98000 Welling
+5010	sic:98000 Erith
+5011	sic:98000 Hornchurch
+5012	sic:98000 Upminster
+5013	sic:98000 Dagenham
+5014	sic:98000 Barking
+5015	sic:98000 Woodford Green
+5016	sic:98000 Chingford
+5017	sic:98000 Edgware
+5018	sic:98000 Stanmore
+5019	sic:98000 Pinner
+5020	sic:98000 Ruislip
+5021	sic:98000 Northwood
+5022	sic:98000 Hayes
+5023	sic:98000 Southall
+5024	sic:98000 Greenford
+5025	sic:98000 Northolt
+5026	sic:98000 Isleworth
+5027	sic:98000 Feltham
+5028	sic:98000 Teddington
+5029	sic:98000 Surbiton
+5030	sic:98000 New Malden
+5031	sic:98000 Morden
+5032	sic:98000 Mitcham
+5033	sic:98000 Wallington
+5034	sic:98000 Carshalton
+5035	sic:98000 Purley
+5036	sic:98000 Coulsdon
+5037	sic:98000 South Croydon
+5038	sic:98000 Thornton Heath
+5039	sic:98000 Mill Hill
+5040	sic:98000 Potters Bar
+5041	sic:98000 Borehamwood
+5042	sic:98000 Waltham Cross
+5043	sic:98000 Cheshunt
+5044	sic:98000 Loughton
+5045	sic:98000 Epping
+5046	sic:98000 Chigwell
+5047	sic:98000 Grays
+5048	sic:98000 Gravesend
+5049	sic:98000 Rochester
+5050	sic:98000 Chatham
+5051	sic:98000 Gillingham
+5052	sic:98000 Tonbridge
+5053	sic:98000 Reigate
+5054	sic:98000 Redhill
+5055	sic:98000 Epsom
+5056	sic:98000 Leatherhead
+5057	sic:98000 Dorking
+5058	sic:98000 Staines
+5059	sic:98000 Egham
+5060	sic:98000 Weybridge
+5061	sic:98000 Walton-on-Thames
+5062	sic:98000 Esher
+5063	sic:98000 Windsor
+5064	sic:98000 Maidenhead
+5065	sic:98000 Beaconsfield
+5066	sic:98000 Amersham
+5067	sic:98000 Rickmansworth
+5068	sic:98000 Welwyn Garden City
+5069	sic:98000 Hatfield
+5070	sic:98000 Harpenden
+5071	sic:98000 Hitchin
+5072	sic:98000 Bishop's Stortford
+5073	sic:98000 Billericay
+5074	sic:98000 Rayleigh
+5075	sic:98000 Hoddesdon
+5076	sic:98000 Ware
+5077	sic:98000 Swanley
+5078	sic:98000 Caterham
+5079	sic:98000 Banstead
+5080	sic:98000 Camberley
+(115 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(status='verified') v, SUM(channel='form' AND status IN ('verified','contacted')) form FROM firms WHERE created_at >= datetime('now','-2 days') AND status NOT IN ('found','checking')
+n	v	form
+3751	1166	588
+(1 row(s))
+
+$ sql: SELECT COALESCE(substr(source,1,instr(source||':',':')-1),'-') src, COUNT(*) checked, SUM(status IN ('verified','contacted','replied')) ok, SUM(status IN ('verified','contacted','replied') AND channel='form') form FROM firms WHERE created_at >= datetime('now','-2 days') AND status NOT IN ('found','checking') GROUP BY src ORDER BY checked DESC
+src	checked	ok	form
+ch_bulk	1137	609	248
+forms_used	1081	514	166
+companies_house	780	313	130
+brave	347	68	25
+directory	320	96	17
+ico	37	16	4
+osm	22	3	0
+award	8	0	0
+member_list	7	2	1
+rsh	6	0	0
+network	6	0	0
+(11 row(s))

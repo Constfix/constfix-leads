@@ -1,0 +1,278 @@
+== diag 20261216-cnv1-a at 2026-12-16T11:56:11Z (server time UTC) ==
+
+$ sql: SELECT datetime('now') now_utc
+now_utc
+2026-12-16 11:56:11
+(1 row(s))
+
+$ sql: SELECT status, COALESCE(proof_level,'-') lvl, kind, COUNT(*) n FROM messages WHERE channel='form' AND created_at>=datetime('now','-48 hours') GROUP BY 1,2,3 ORDER BY n DESC
+status	lvl	kind	n
+failed	failed	first	236
+sent	page	first	170
+sent	server	first	146
+sent	unconfirmed	first	59
+blocked	-	first	53
+sent	email	first	31
+failed	-	first	14
+dry_run	-	first	12
+(8 row(s))
+
+$ sql: SELECT type, COUNT(*) n, COUNT(DISTINCT firm_id) firms FROM events WHERE source='forms' AND ts>=datetime('now','-48 hours') GROUP BY type ORDER BY n DESC
+type	n	firms
+captcha_recheck	579	315
+form_sent	345	345
+form_skipped	275	242
+form_message_shortened	272	246
+forms_run	272	0
+form_failed	250	176
+form_field_blockers	211	185
+form_retry_later	156	154
+form_requeued_fixed	153	148
+form_cookie_banner	142	109
+form_rerouted	52	45
+form_sent_unconfirmed	49	49
+form_error	46	34
+form_by_hand_added	41	41
+forms_tracking_refresh	41	0
+form_given_up	33	33
+form_retry_scheduled	19	19
+form_by_hand_skipped	18	18
+form_plain_retry_queued	15	15
+form_dry_run	12	12
+form_sent_by_hand	12	12
+form_refind	10	10
+form_minimal_retry_queued	8	8
+form_captcha_refused	7	7
+relook_run	6	0
+form_by_hand_off	4	4
+requeue_fixed_auto	3	0
+ack_rates_learned	2	0
+captcha_audit_apply	2	0
+failure_report	2	0
+form_by_hand_closed	1	0
+form_found_again	1	1
+form_mailto_to_email	1	1
+form_queued_for_ray	1	1
+form_refound	1	1
+form_token_empty	1	1
+refind_run	1	0
+(37 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.reason'),1,90) r, COUNT(*) n FROM events WHERE type='form_skipped' AND ts>=datetime('now','-48 hours') GROUP BY r ORDER BY n DESC LIMIT 80
+r	n
+captcha form (we only use forms without a CAPTCHA)	50
+no general enquiry form found	34
+stopped while pacing (paused or window closed)	13
+time limit hit (site hung) (will retry another day)	12
+multi-step form: never reached a message box	12
+required fields we can't fill honestly: I hereby agree <app-password?> be stored and p	10
+this form only opens an email program; nothing goes to their server	8
+time limit hit (site hung) (second time)	7
+message blocked by the phrase checker	6
+required fields we can't fill honestly: Message *	4
+gave up: form failed twice (no confirmation and the form is unchanged (nothing was sent to	4
+send_gate: no fact quote (no quote, no send)	3
+resident_repair_form	3
+gave up: form failed twice (no confirmation and the form is unchanged)	3
+gave up: form failed twice (error or validation message: 'Please select an interest')	3
+TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[	3
+TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locato	3
+they replied before, or never had a form from us: no cold form	2
+required fields we can't fill honestly: YES, I AM OKAY WITH THIS	2
+required fields we can't fill honestly: HOW CAN WE HELP?	2
+no box for our message on this form	2
+gave up: form failed twice (the Send button stayed greyed out – their form didn't accept o	2
+TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - waiting for lo	2
+Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Sy	2
+Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator	2
+the site's own hidden check field stayed empty (csrf_token) (will retry another day)	1
+step 2: required fields we can't fill honestly: Postcode	1
+step 2: required fields we can't fill honestly: Are you a landlord or a tenant?(Required) 	1
+site not loading (TimeoutError) (will retry another day)	1
+site not loading (TimeoutError) (second time)	1
+site not loading (Error) (will retry another day)	1
+send_gate: gsp.uk.com found in sales@ Gmail (1 sent, 0 received)	1
+send_gate: form has a CAPTCHA (yes)	1
+send_gate: firm status is rejected	1
+send_gate: collinsonhall.co.uk found in sales@ Gmail (1 sent, 0 received)	1
+send_gate: channel form but the checker chose none	1
+send_gate: barrain.co.uk found in sales@ Gmail (0 sent, 1 received)	1
+required fields we can't fill honestly: checkbox-354[]	1
+required fields we can't fill honestly: Your Tele (required)	1
+required fields we can't fill honestly: YOUR ENQUIRY *	1
+required fields we can't fill honestly: Tell us about your enquiry *	1
+required fields we can't fill honestly: Tell us about your building *	1
+required fields we can't fill honestly: Property postcode *	1
+required fields we can't fill honestly: Property postcode	1
+required fields we can't fill honestly: Preferred Area	1
+required fields we can't fill honestly: Postcode *	1
+required fields we can't fill honestly: Post Code, Region	1
+required fields we can't fill honestly: Please enter your title	1
+required fields we can't fill honestly: Message*	1
+required fields we can't fill honestly: Message	1
+required fields we can't fill honestly: MESSAGE	1
+required fields we can't fill honestly: Last	1
+required fields we can't fill honestly: I confirm this is a genuine enquiry or booking., V	1
+required fields we can't fill honestly: I am happy for Mr Leak to contact me about this en	1
+required fields we can't fill honestly: I agree to receive other communications from RNH P	1
+required fields we can't fill honestly: How can we help? *	1
+required fields we can't fill honestly: General, I am a Landlord with a property to let, I	1
+required fields we can't fill honestly: First First, Last Last	1
+required fields we can't fill honestly: Current use, Property location or postcode	1
+required fields we can't fill honestly: County *, House name/no *, Postcode *, Street *	1
+required fields we can't fill honestly: Contact Number *	1
+required fields we can't fill honestly: Construction & Developments Areas of interest - pl	1
+required fields we can't fill honestly: Consent for storing submitted data *	1
+required fields we can't fill honestly: Buy, Confirm, Let, Rent, Sell	1
+required fields we can't fill honestly: Bedrooms *, Expected rent (pcm) *, Property locati	1
+required fields we can't fill honestly: Area or site location, Start date	1
+required fields we can't fill honestly: Are you an existing client? * (no fitting option: 	1
+required fields we can't fill honestly: Age of property *	1
+required fields we can't fill honestly: About your building *	1
+no_solicitation	1
+message box too small (max 200 characters)	1
+message box too small (max 180 characters)	1
+gave up: form failed twice (the site's app didn't receive our details (CAPTCHA refused: 'V	1
+gave up: form failed twice (the site said: Please tick the box to confirm you will send yo	1
+gave up: form failed twice (the site said no: 'reCAPTCHA verification failed')	1
+gave up: form failed twice (the site said no: 'There was an error sending your message. Pl	1
+gave up: form failed twice (the site said no: 'Something went wrong.')	1
+gave up: form failed twice (the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.')	1
+gave up: form failed twice (the site said no (Elementor: 'Your submission failed because o	1
+gave up: form failed twice (nothing was sent: their page went to another page, but no requ	1
+(80 row(s))
+
+$ sql: SELECT json_extract(data,'$.why') w, COUNT(*) n FROM events WHERE type='form_skipped_quietly' AND ts>=datetime('now','-48 hours') GROUP BY w ORDER BY n DESC
+w	n
+(0 row(s))
+
+$ leadbot tools.failure_report --hours 48 --top 30
+🧯 Form failures, last 48 h: 286 of 692 tries (41%) · our side 114 · their side 122 · unclear 50
+Our side (the bot got it wrong):
+ 51 × Send did nothing: no request, form unchanged (e.g. bekindliving.org.uk, alixproperty.co.uk, coverahousing.co.uk) · they said: "s app didn"
+ 16 × A dropdown / choice / tick-box question was left unanswered (e.g. wixamsholidaylets.com, fernbuildingsurveyors.com, wfs.uk.com) · they said: "Please select an item in the list."
+ 15 × The bot couldn't reach a box (hidden, off-screen or slow) (e.g. mayfairlivingcollection.co.uk, aohomelettings.co.uk, platform.life)
+ 13 × A required box was left empty (e.g. doganpropertycompliance.com, remlimited.com, vitolivingestates.co.uk) · they said: "user.email is required"
+ 12 × Form over several pages not finished (e.g. hestia.org, lmvproperty.co.uk, keyriseproperty.co.uk)
+ 2 × Their message box is too small for our message (e.g. aapsurveyors.com, cortadoproperty.co.uk)
+ 2 × A required question the bot couldn't answer (e.g. robteeservices.co.uk, anthealettings.com)
+ 🆕 1 × Their page kept emptying our answers before Send (never pressed) (e.g. remlimited.com)
+ 1 × Page had gone stale ('refresh the page and try again') (e.g. strongbridge.uk) · they said: "Please refresh the page and try again. SUBMIT"
+Their side (the site failed or refused):
+ 41 × Their firewall or form service refused it (403) (e.g. gemfproperty.co.uk, expandstays.com, hmorley.co.uk) · they said: "s firewall turned the form away (HTTP 403) – we never try to get round it; put on your"
+ 28 × Hidden 'confirm you're human' check after Send (goes to your CAPTCHA queue) (e.g. fealproperty.co.uk, hyperionproperty.co.uk, fernbuildingsurveyors.com) · they said: "Verification Please confirm you"
+ 21 × Their own email is broken, so nobody's messages reach them (e.g. hcspropertymanagement.com, amksafetyconsultancy.co.uk, renovaltd.co.uk) · they said: "We couldn"
+ 20 × Their website crashed on Send (server error 5xx) (e.g. yieldbase.co.uk, grandpropertiesuk.co.uk, countyestatepubs.co.uk) · they said: "Internal Server Error The server encountered an internal error or misco"
+ 10 × Their form sends to a broken address (404 / 409) (e.g. mdaproperty.co.uk, lettsgetsmart.com, parkmeadestates.co.uk) · they said: "Server Error 404 Page Not Found This page either doesn"
+ 2 × Form only opens an email program or WhatsApp (nothing goes to their website) (e.g. gatetosolutions.co.uk, makgudltd.co.uk) · they said: "s computer (mailto) - nothing goes to their website; their Send button says"
+Unclear (the site gave no reason):
+ 16 × The site said 'something went wrong / try again' (e.g. dorchesterestates.co.uk, reworkslondon.com, defirecompliance.co.uk) · they said: "Sorry!Something Went Wrong."
+ 6 × The site showed an error without saying what (e.g. ajfire.co.uk, giriklettings.com, trustedcommunityhousing.co.uk)
+ 5 × Other: nothing was sent: their page showed a thank-you (success message seen) but no re (e.g. ejstewartproperties.co.uk, snedition.co.uk, ainsleywilmot.co.uk)
+ 5 × Send button stayed greyed out (their form didn't accept our entries) (e.g. burstone.com, nationalbuildingconsultants.co.uk, toplandlord.co.uk)
+ 4 × Other: the site said a field was wrong (Contact Form 7: validation_failed) (e.g. goodbyeasbestos.co.uk, mdbespokesolutions.com, nriglobalservices.com)
+ 2 × Other: A PHP Error was encountered Severity: Warning Message: mail() (e.g. allisonlodge.co.uk)
+ 2 × Other: Bir hata oluştu. Lütfen tekrar deneyin. (e.g. hrinternational.co.uk)
+ 2 × Other: no box for our message on this form (e.g. mashki.co.uk, hestia.org)
+ 2 × Other: nothing was sent: their page went to another page, but no request left the brows (e.g. step4property.co.uk, mcrosesolutions.co.uk)
+ 🆕 1 × Other: browser validation stopped the form (e.g. wfs.uk.com)
+ 🆕 1 × Other: not sent: the site's own hidden check field stayed empty (csrf_token) (e.g. smsonsproperties.com)
+ 1 × Other: Please check this box if you want to proceed. (e.g. keystagecic.co.uk)
+ 🆕 1 × Other: Please match the requested format. (e.g. farrisknight.com)
+ 1 × Other: the site's server refused it (HTTP 410) (e.g. evergreentradesolution.com)
+ 1 × Other: We couldn (e.g. airleakagetesting.co.uk)
+ … and 1 more in 1 smaller groups
+🆕 = not seen before (4 new kinds of failure)
+
+$ sql: SELECT category, COUNT(*) n, SUM(firm_id IS NULL) nofirm FROM replies WHERE received_at>=datetime('now','-48 hours') GROUP BY category ORDER BY n DESC
+category	n	nofirm
+autoack	31	0
+bounce	4	0
+stop	3	0
+other	2	0
+price	1	0
+ooo	1	0
+job	1	0
+interested	1	0
+(8 row(s))
+
+$ sql: SELECT m.id, m.firm_id, f.domain, m.sent_at, substr(m.blocked_reason,1,110) reason, substr(m.proof_net,1,110) net, (SELECT group_concat(r.category||':'||substr(r.subject,1,40)||'@'||substr(r.received_at,6,11)||'#'||COALESCE(r.firm_id,'-'), ' | ') FROM replies r WHERE (r.firm_id=m.firm_id OR r.from_domain=f.domain) AND r.received_at>=m.sent_at) reps FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='sent' AND m.proof_level='unconfirmed' AND m.sent_at>=datetime('now','-48 hours') ORDER BY m.id DESC
+id	firm_id	domain	sent_at	reason	net	reps
+789	1829	drakesfield.co.uk	2026-12-16 11:47:33	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+769	3699	anthonylewisproperty.co.uk	2026-12-16 10:45:34	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+729	3611	myest.co.uk	2026-12-16 07:03:51	sent_unconfirmed: form cleared, no confirmation and no error; the site's server took it (the site took the for	the site took the form (HTTP 200)	None
+719	3579	urbanpoint.co.uk	2026-12-16 05:34:10	sent_unconfirmed: success message seen, but their form only posts to a plain web page, which can't receive mes	the page took the form (HTTP 200)	None
+677	3436	frapro.co.uk	2026-12-16 01:58:09	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the	the page took the form (HTTP 200)	None
+663	2856	stgeorgespark.co.uk	2026-12-16 01:47:53	sent_unconfirmed: the site's server took it (the site took the form (HTTP 200)) but showed no thank-you	the site took the form (HTTP 200)	None
+620	2019	eliteletting.co.uk	2026-12-16 01:21:01	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+615	1782	primemoveltd.co.uk	2026-12-16 01:18:57	sent_unconfirmed: form cleared, no confirmation and no error; the site's server took it (WordPress form: HTTP 	WordPress form: HTTP 200	None
+600	1416	citylinkproperty.co.uk	2026-12-16 01:09:58	sent_unconfirmed: success message seen, but their form only posts to a plain web page, which can't receive mes	the site took the form (HTTP 200)	None
+574	2336	anpfire.co.uk	2026-12-16 00:53:47	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+571	3202	mosslondonlettings.co.uk	2026-12-16 00:52:36	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the	the page took the form (HTTP 200)	None
+561	3170	fireguardservices.com	2026-12-16 00:43:56	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+542	2879	gorangates.co.uk	2026-12-16 00:33:40	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the	the page took the form (HTTP 200)	None
+532	2237	astragrid.uk	2026-12-16 00:27:33	sent_unconfirmed: their form sent our message in the web address (a GET form) - no confirmation	None	None
+530	2050	norvexproperty.com	2026-12-16 00:25:51	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+527	1936	ksrbltd.co.uk	2026-12-16 00:23:23	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+504	1360	hamarproperty.co.uk	2026-12-16 00:09:44	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+501	2587	propertygiftag.co.uk	2026-12-16 00:08:21	sent_unconfirmed: we pressed Send and our message left for their server, which hadn't answered after 50 s	None	None
+500	2377	apmdltd.co.uk	2026-12-16 00:06:50	sent by hand by Ray	None	None
+499	3042	faircroftestates.co.uk	2026-12-16 00:06:26	sent by hand by Ray	None	None
+497	1872	ktresidential.co.uk	2026-12-16 00:06:25	sent by hand by Ray	None	None
+495	1977	wrenmoreestates.co.uk	2026-12-16 00:06:15	sent by hand by Ray	None	None
+494	3001	yesouisi.co.uk	2026-12-16 00:06:12	sent by hand by Ray	None	None
+493	2000	bartramlettings.co.uk	2026-12-16 00:06:09	sent by hand by Ray	None	None
+492	3002	oletti.co.uk	2026-12-16 00:06:05	sent by hand by Ray	None	None
+491	2646	fasttolet.com	2026-12-16 00:06:03	sent by hand by Ray	None	None
+490	1482	rightbridge.co.uk	2026-12-16 00:06:00	sent by hand by Ray	None	None
+489	2544	nestlet.co.uk	2026-12-16 00:05:57	sent by hand by Ray	None	None
+486	1583	samsonhousing.org.uk	2026-12-16 00:03:19	sent by hand by Ray	None	None
+485	30	manage-my-property.co.uk	2026-12-16 00:03:17	sent by hand by Ray	None	None
+452	2454	meterz.co.uk	2026-12-15 23:41:49	sent_unconfirmed: form disappeared, no confirmation and no error	None	None
+442	2944	shipleybridge.co.uk	2026-12-15 23:37:17	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took t	the page took the form (HTTP 302 → index.php)	None
+433	1580	turkiyeestates.co.uk	2026-12-15 23:31:50	sent_unconfirmed: the site's server took it (WordPress form: HTTP 200) but showed no thank-you	WordPress form: HTTP 200	None
+409	3050	phoenixpropertyinternational.co.uk	2026-12-15 22:51:01	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+396	2591	azzurrahomes.uk	2026-12-15 22:34:20	sent_unconfirmed: the site's server took it (the site took the form (HTTP 200)) but showed no thank-you	the site took the form (HTTP 200)	None
+392	2352	fullcircleclaims.co.uk	2026-12-15 22:31:59	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took t	the page took the form (HTTP 302 → /)	None
+384	2326	arderengineering.co.uk	2026-12-15 22:28:14	sent_unconfirmed: result unknown (TimeoutError: Locator.dispatch_event: Timeout 15000ms exceeded.
+Call log:
+  	None	None
+360	2295	eveningsestate.com	2026-12-15 22:18:00	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+358	2275	pcm.co.com	2026-12-15 22:17:14	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took t	the page took the form (HTTP 200); the site's server refused it (HTTP 404)	None
+343	3000	redwoodresidences.com	2026-12-15 22:11:16	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took t	the page took the form (HTTP 200)	None
+341	2950	key2handproperty.co.uk	2026-12-15 22:08:55	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+305	2755	doverresidences.co.uk	2026-12-15 21:50:25	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+296	2753	renuventures.co.uk	2026-12-15 21:45:07	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+293	2678	quillo.co.uk	2026-12-15 21:43:49	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took t	the page took the form (HTTP 302 → index.html)	None
+246	2409	stadiumsupportservices.co.uk	2026-12-15 21:23:34	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the site took the	the site took the form (HTTP 200)	None
+237	2297	hayhillpropertyservices.com	2026-12-15 21:18:17	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+228	2027	oceanresidential.com	2026-12-15 21:15:29	sent_unconfirmed: form cleared, no confirmation and no error; the site's server took it (WordPress form: HTTP 	WordPress form: HTTP 200	None
+209	2724	richmondhmo.co.uk	2026-12-15 20:20:54	sent_unconfirmed: the site's server took it (the site took the form (HTTP 204)) but showed no thank-you	the site took the form (HTTP 204)	None
+195	2586	zubarrealestate.com	2026-12-15 19:18:36	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took t	the page took the form (HTTP 200)	None
+194	2562	baowa.co.uk	2026-12-15 19:13:30	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+140	1698	goforwardpm.co.uk	2026-12-15 17:02:07	sent_unconfirmed: form cleared, no confirmation and no error	None	None
+119	1943	estateminders.co.uk	2026-12-15 16:36:17	sent_unconfirmed: form disappeared, no confirmation and no error	None	None
+118	1933	corporateguardians.co.uk	2026-12-15 16:34:34	sent_unconfirmed: form cleared, no confirmation and no error	None	None
+103	1762	kaniesnest.co.uk	2026-12-15 15:50:42	sent_unconfirmed: form disappeared, no confirmation and no error	None	None
+98	1679	pe-homes.co.uk	2026-12-15 15:31:00	sent_unconfirmed: form disappeared, no confirmation and no error	None	None
+73	1313	quaycroft.co.uk	2026-12-15 14:56:49	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+68	1331	longstarestates.co.uk	2026-12-15 14:53:43	sent_unconfirmed: form disappeared, no confirmation and no error	None	None
+53	1268	sugarsproperty.co.uk	2026-12-15 14:49:06	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+28	1117	dandsproperty.com	2026-12-15 14:34:39	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+(59 row(s))
+
+$ sql: SELECT m.proof_level, COUNT(*) n, SUM(COALESCE(m.blocked_reason,'') LIKE 'sent_unconfirmed%') unconf_reason FROM messages m WHERE m.channel='form' AND m.status='sent' AND m.sent_at>=datetime('now','-7 days') GROUP BY 1
+proof_level	n	unconf_reason
+email	31	2
+page	170	0
+server	146	0
+unconfirmed	59	47
+(4 row(s))
