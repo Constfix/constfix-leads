@@ -249,6 +249,8 @@ MODULES: dict[str, dict] = {
     # held back by reason with examples, the past bounces judged again; DNS MX lookups only (no SMTP, nothing stored)
     "outreach_mail.address_rules": {"pos": set(), "flags": {"--report": None, "--examples": _int(1, 50),
                                                             "--no-mx": None}},
+    # ENH2: read-only - parked firms that get today's route (plan, no --apply here) + the waiting pool for Ray
+    "checker.recover": {"pos": set(), "flags": {"--report": None}},
     "tools.sitepolicy": {"pos": set(), "flags": {"--source": _choice(*DIRECTORY_NAMES), "--sitemaps": _int(0, 10)}},
     # BUG1 16 Dec: which Companies House names the name rule skips, and why (read-only; <= 3 CH requests, nothing stored)
     "finder.ch_names": {"pos": set(), "flags": {"--code": _choice(*CH_CODES), "--kw": _int(1, 999999),

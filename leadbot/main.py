@@ -254,6 +254,11 @@ def job_big_managers(ctx):
     """IMP4 (Ray 16 Dec 03:12 / 03:34): verified form-lane firms managing 20+ blocks, and Fixflo / Dwellant users,
     move to the email lane."""
     from .checker.big_managers import sweep
+    try:                     # ENH2 16 Dec: once - firms parked on closed routes get today's route (checker/recover.py)
+        from .checker.recover import auto_once
+        auto_once(ctx)
+    except Exception as e:   # noqa: BLE001 - never stops the sweep
+        log.warning("park_recover failed: %s", type(e).__name__)
     res = sweep(ctx)
     if res.get("moved"):
         log.info("email lane: %s moved (%s Fixflo / Dwellant users; %s without an address)", res["moved"],
