@@ -232,7 +232,10 @@ def _get(client: httpx.Client, url: str, timeout: float) -> Fetched | None:
                 if size > MAX_BYTES:
                     break
             return Fetched(url, str(r.url), r.status_code, b"".join(chunks).decode(r.encoding or "utf-8", "replace"))
-    except (httpx.HTTPError, UnicodeError, ValueError):
+    except (httpx.HTTPError, httpx.InvalidURL, UnicodeError, ValueError):
+        # ENH1 16 Dec: a site redirecting to a malformed Location ('https:index.html') raises httpx.InvalidURL,
+        # which is not an HTTPError: it escaped here and killed the whole Companies House run (33x in a day, the same
+        # page each time, so the source was stuck at 0 new firms)
         return None
 
 
@@ -543,8 +546,11 @@ def guess_many(ctx, items: list[tuple], workers: int = 8) -> list[Guess]:
         cache = None                                   # the cache only saves time; never let it stop lookups
 
     def one(it):
-        return guess(ctx.fetcher.client, USER_AGENT, it[0], it[1], it[2],
-                     alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=cache)
+        try:
+            return guess(ctx.fetcher.client, USER_AGENT, it[0], it[1], it[2],
+                         alt_names=tuple(it[3]) if len(it) > 3 and it[3] else (), cache=cache)
+        except Exception as e:          # noqa: BLE001 - one odd site never stops the other lookups (ENH1)
+            return Guess(None, 0, 0.0, f"lookup error ({type(e).__name__})")
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items)))) as pool:
         out = list(pool.map(one, items))
     if cache is not None:

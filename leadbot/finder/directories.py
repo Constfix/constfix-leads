@@ -682,23 +682,32 @@ def discover(ctx, store: Store, max_new: int) -> list[int]:
 
 
 def _discover(ctx, store: Store, max_new: int, pages: _Pages) -> list[int]:
+    import math
+    from . import quota                     # ENH1: proven poor directories go last, run less often, take less
     ids: list[int] = []
-    for cfg in configs(ctx):
+    cfgs = configs(ctx)
+    fac = {c["name"]: quota.factor(ctx, "dir:" + c["name"]) for c in cfgs}
+    for cfg in sorted(cfgs, key=lambda c: -fac[c["name"]]):          # stable: same order among equals
         name = cfg["name"]
         blocked_until = ctx.db.kv_get(f"dir_blocked:{name}")
         if blocked_until and blocked_until > ctx.now().date().isoformat():
             continue
+        if fac[name] < 1.0 and not quota.low_due(ctx, "dir:" + name):
+            continue
+        dir_cap = len(ids) + (max_new - len(ids) if fac[name] >= 1.0 else
+                              max(1, math.ceil((max_new - len(ids)) * fac[name])))
         urls = _start_urls(ctx, cfg)
         cur_key = f"dir_cursor:{name}"
         cursor = int(ctx.db.kv_get(cur_key, "0") or 0) % max(len(urls), 1)
-        while cursor < len(urls) and len(ids) < max_new and not store.halt:
+        while cursor < len(urls) and len(ids) < min(max_new, dir_cap) and not store.halt:
             url, area = urls[cursor]
             kw_id = keywords.ensure(ctx, url, f"directory:{name}", cfg.get("segment"), area)
             if ctx.db.one("SELECT 1 FROM keywords WHERE id=? AND (retired=1 OR last_run >= datetime('now', ?))",
                           (kw_id, f"-{keywords.COOLDOWN_DAYS} days")):
                 cursor += 1         # retired, or crawled in the last 14 days (pages are cached that long anyway)
                 continue
-            got, blocked, complete = _crawl_listing(ctx, store, cfg, url, area, max_new - len(ids), pages)
+            got, blocked, complete = _crawl_listing(ctx, store, cfg, url, area, min(max_new, dir_cap) - len(ids),
+                                                    pages)
             ids += got
             if blocked:
                 keywords.mark_run(ctx, kw_id, len(got))

@@ -120,6 +120,15 @@ finder:
     per_day: 300               # at most this many firms a day, each once per 60 days
     per_run: 50                # job 'rewatch' every 2 hours (the supply autopilot adds a small extra batch)
     spacing_days: 60
+  yield_quota:                 # ENH1 16 Dec: finder time goes where leads come from (leadbot/finder/quota.py)
+    enabled: true              # false = every source runs as before
+    days: 7                    # measured over firms found in the last 7 days ...
+    remeasure_days: 7          # ... again every week, so a source can earn its quota back
+    min_checked: 50            # judged only with 50+ firms checked
+    min_yield: 0.05            # 'low' = under 5% form leads (metric: form) or verified (metric: verified)
+    metric: form
+    low_factor: 0.25           # a low source's run weight / a low directory's share of a run
+    low_every_hours: 6         # a low directory runs at most this often
   ico: true                    # ICO register of fee payers as a source (companies only, our areas, property names)
   ico_minutes_per_run: 8       # ICO lookups per run (job every 6 h); the register is downloaded at most daily
 
