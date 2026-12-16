@@ -8,12 +8,13 @@ specific prior consent to calls from us; say it is an AI; never withhold the cal
               upload Ray makes in the Mini App Settings (xlsx / csv). Numbers live ONLY in the live database: never in
               git, logs, events or prompts. Mobiles (07...) are 'held' (Ray's personal-numbers rule) until Ray marks
               them company lines in the app.
-  script.py   the openings (draft, Ray approves: WORDING_APPROVED): Ray's line where the firm's whole team was told
-              the caller (Sarah) is an automated assistant (consent team_briefed, only from Ray), else 'ConstFix's
-              virtual assistant'; the line for an answerer who doesn't know ConstFix / Sarah; voicemail (name + reason +
-              callback number only), the facts the assistant may use, the output filter (no other price, no times /
-              dates, no booking, no gas, no fire-door certification, never a claim to be a person or a human job
-              title), opt-out words.
+  script.py   Ray's 23:19 script (a contractors-list call; draft, Ray approves: WORDING_APPROVED): his opening where
+              the firm's whole team was told the caller (Sarah) is an automated assistant (consent team_briefed, only
+              from Ray), else 'ConstFix's virtual assistant'; the line for an answerer who doesn't know ConstFix /
+              Sarah; the contractors' email check (company / role address; free-mail never); the close with sales@ +
+              the office address (PECR reg 24) and the opt-out offer; voicemail; the facts the assistant may use; the
+              output filter (no prices, no times / dates, no booking, no gas, no fire-door certification, never a
+              claim to be a person or a human job title); opt-out words.
   session.py  one conversation (transport-free): the assistant's turns through Claude (a cheap model), the filter,
               opt-out -> polite end + do-not-call at once.
   calls.py    the dialer: every gate, the call window, attempts, one call at a time; `--report`;

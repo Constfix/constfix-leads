@@ -15,7 +15,12 @@ ConversationRelay text -> HERE -> text). So the rules are the same whatever carr
   - every assistant reply passes script.check_reply() before it is spoken (no other price, no times / dates, no
     booking, no gas, no fire-door certification ...); a reply that breaks a rule is replaced by 'Ray will email you
     about that.';
-  - at most MAX_TURNS caller turns, then a polite close; a model error ends the call politely;
+  - every ending says who we are and how to reach us (PECR reg 24: sales@ + the office address from config) and
+    offers opt-out ('if you'd rather we didn't call again, just say'), also on 'not interested'; one more turn
+    then hears 'don't call' (-> do-not-call) or anything else (-> goodbye);
+  - the contractors' email: a company / role address only (free-mail refused; a named person's address -> one ask
+    for a company address, then kept for the email lane's director check at hand-off);
+  - at most MAX_TURNS caller turns, then the close; a model error ends the call politely;
   - the transcript is saved after every turn (voice_calls.transcript); nothing is emailed from here - the leadbot
     process hands finished calls to sales@ / Telegram (handoff.py).
 The phone number is never put in a prompt, an event or a log line.
@@ -87,13 +92,13 @@ class CallSession:
 
     def opening(self) -> str:
         b = self.briefed()
-        text = script.opening(b, self._who())
+        text = script.opening(b)
         self._say("ai", text, note="team briefed (Ray): no assistant line" if b else "virtual assistant said")
         return text
 
     def voicemail(self) -> str:
-        """An answering machine: name + reason + callback number only, then hang up."""
-        text = script.voicemail(self.briefed())
+        """An answering machine: name + reason + how to reach us (PECR reg 24), then hang up."""
+        text = script.voicemail(self.briefed(), self.ctx.limits)
         self._say("ai", text)
         self._end("voicemail")
         return text
@@ -102,6 +107,46 @@ class CallSession:
         lines = [f"{'Assistant' if t['who'] == 'ai' else 'Caller'}: {t['text']}" for t in self.transcript[-20:]]
         return ("The call so far:\n" + "\n".join(lines) +
                 "\n\nWrite the assistant's next words only (one or two short sentences).")
+
+    def _noted(self, prefix: str) -> bool:
+        return any(t["who"] == "ai" and str(t.get("note") or "").startswith(prefix) for t in self.transcript)
+
+    def _closing(self) -> bool:
+        """The close (contact details + 'if you'd rather we didn't call again, just say') was the last thing said."""
+        last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
+        return bool(last and str(last.get("note") or "").startswith("close"))
+
+    def _close(self, before: str = "") -> tuple[str, bool]:
+        """PECR reg 24: before hanging up - also on 'not interested' - who we are, how to reach us, the opt-out offer;
+        then one more turn to hear 'don't call' (-> do-not-call) or anything else (-> goodbye)."""
+        text = " ".join(x for x in (before, script.close(self.ctx.limits)) if x)
+        self._say("ai", text, note="close: contact details + opt-out offer")
+        return text, False
+
+    def _store_email(self, email: str, kind: str) -> None:
+        """The contractors' address for the hand-off (live database only; never an event or a log line)."""
+        self.ctx.db.execute("UPDATE voice_calls SET email_given=?, email_kind=? WHERE id=?",
+                            (email[:120], kind, self.call_id))
+
+    def _email(self, said: str) -> tuple[str, bool] | None:
+        """Ray 23:19: a company / role address only; free-mail never; a named person's address -> one ask for a role
+        address, then kept for the email lane's director check (hand-off) before anyone emails it."""
+        email = script.email_in(said)
+        if not email:
+            return None
+        kind = script.email_kind(email)
+        if kind == "freemail":
+            self._say("ai", script.EMAIL_FREEMAIL, note="email: free-mail refused")
+            return script.EMAIL_FREEMAIL, False
+        if kind == "bad":
+            self._say("ai", script.EMAIL_UNCLEAR, note="email: not a usable address")
+            return script.EMAIL_UNCLEAR, False
+        if kind == "person" and not self._noted("email: named address"):
+            self._store_email(email, "person")
+            self._say("ai", script.EMAIL_ROLE_ASK, note="email: named address - asked for a company address")
+            return script.EMAIL_ROLE_ASK, False
+        self._store_email(email, kind)
+        return self._close(script.EMAIL_THANKS)
 
     def hear(self, text: str) -> tuple[str, bool]:
         """The caller said `text` -> (what the assistant says, whether the call ends after it)."""
@@ -113,24 +158,31 @@ class CallSession:
             return "", False
         self.turns += 1
         self._say("them", said)
-        if script.wants_out(said):
+        if script.wants_out(said):                       # any time, the close included: do-not-call at once, logged
             consent.withdraw(self.ctx, self.call["consent_id"], f"said on the call: {said[:80]}")
-            self._say("ai", script.OPT_OUT_CLOSE)
+            bye = script.opt_out_close(self.ctx.limits)
+            self._say("ai", bye)
             self._end("opted_out")
-            return script.OPT_OUT_CLOSE, True
+            return bye, True
+        if self._closing():                              # after the close: goodbye
+            self._say("ai", script.GOODBYE)
+            self._end("talked")
+            return script.GOODBYE, True
         if script.asks_if_human(said):                   # the truth, in code, never left to the model
             self._say("ai", script.AI_DISCLOSURE, note="asked if a person: AI disclosed")
             self.gaps.append(self.clock() - t0)
             return script.AI_DISCLOSURE, False
         if script.unbriefed_answerer(said):              # Ray 16 Dec: they weren't briefed - say what she is first
-            line = script.unbriefed_line(self._who())
+            line = script.unbriefed_line()
             self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
             self.gaps.append(self.clock() - t0)
             return line, False
+        got = self._email(said)
+        if got is not None:
+            self.gaps.append(self.clock() - t0)
+            return got
         if self.turns > self.max_turns:
-            self._say("ai", script.CLOSE)
-            self._end("talked")
-            return script.CLOSE, True
+            return self._close()
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
@@ -138,18 +190,19 @@ class CallSession:
                                                 self.briefed()), self._prompt())
         except Exception as e:                           # noqa: BLE001 - a model problem ends the call politely
             self.ctx.db.log_event("voice_error", None, "voice", {"call": self.call_id, "error": type(e).__name__})
-            self._say("ai", script.ERROR_CLOSE)
+            bye = script.error_close(self.ctx.limits)
+            self._say("ai", bye)
             self._end("error")
-            return script.ERROR_CLOSE, True
+            return bye, True
         end = script.ends(raw)
         spoken, why = script.check_reply(raw)
         if why:
             self.ctx.db.log_event("voice_reply_filtered", None, "voice", {"call": self.call_id, "why": why})
-        self._say("ai", spoken, note=f"replaced ({why})" if why else None)
         self.gaps.append(self.clock() - t0)
-        if end:
-            self._end("talked")
-        return spoken, end
+        if end:                                          # done / not interested / bad time: the close first
+            return self._close(spoken if not why else "")
+        self._say("ai", spoken, note=f"replaced ({why})" if why else None)
+        return spoken, False
 
     def hung_up(self) -> None:
         """The line closed (either side) before the conversation ended."""

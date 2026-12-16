@@ -47,10 +47,12 @@ CREATE TABLE IF NOT EXISTS voice_calls (
   duration_s INTEGER,
   outcome TEXT,                     -- talked | opted_out | voicemail | no_answer | no_conversation | error | failed
   transcript TEXT,                  -- json [{who: ai|them, text}]
-  summary TEXT,                     -- json: what the caller gave (address, problem, access, PO, email)
+  summary TEXT,                     -- json: what the caller said (interested, who looks after contractors, notes)
   metrics TEXT,                     -- json: turns, reply gap (test calls measure the pause)
   est_gbp REAL NOT NULL DEFAULT 0,
-  handed_off INTEGER NOT NULL DEFAULT 0
+  handed_off INTEGER NOT NULL DEFAULT 0,
+  email_given TEXT,                 -- the contractors' address the caller gave (company / role, or a named one held)
+  email_kind TEXT                   -- role | person (the email lane's director check decides at hand-off)
 );
 """
 DEFAULTS = {"enabled": False, "transport": "sip", "monthly_cap_gbp": 0, "est_gbp_per_call": 0.05,
@@ -66,6 +68,10 @@ MAX_TEST_CALLS = 10
 def ensure(db) -> None:
     consent.ensure(db)
     db.executescript(SCHEMA)
+    have = {r[1] for r in db.all("PRAGMA table_info(voice_calls)")}
+    for col in ("email_given", "email_kind"):            # Ray 23:19: the contractors' address (added to old tables)
+        if col not in have:
+            db.execute(f"ALTER TABLE voice_calls ADD COLUMN {col} TEXT")
 
 
 def cfg(ctx) -> dict:

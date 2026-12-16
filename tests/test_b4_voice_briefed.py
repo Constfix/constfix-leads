@@ -97,26 +97,24 @@ def test_only_rays_column_or_tick_sets_it(ctx):
 
 
 # ---------------------------------------------------------------- 2) the two openings
-BRIEFED_JANE = ("Hello, this is Sarah calling from ConstFix on behalf of the management team, for Jane about the "
-                "repairs arrangement he set up with us. Is he around?")
-UNBRIEFED_DIRECTOR = ("Hi, it's Sarah, ConstFix's virtual assistant, calling for the director about the repairs "
-                      "arrangement he set up with us. Is he around?")
-OPT_OUT = " If you'd rather we didn't call, just say so and we won't call again."
+BODY = ("We're calling to tell you about our repairs and maintenance services, and to ask whether you'd like to add "
+        "us to your contractors list. We work right through Christmas, including the 31st. Would that be of interest?")
+BRIEFED = "Hello, this is Sarah calling from ConstFix on behalf of the management team. " + BODY
+UNBRIEFED = "Hi, it's Sarah, ConstFix's virtual assistant, calling on behalf of the management team. " + BODY
 
 
 def test_openings_exact_text(ctx):
     load(ctx)
     brief(ctx, "Oak Block Management Ltd")
     s = CallSession(ctx, call(ctx), llm=lambda *a: pytest.fail("no model for the opening"))
-    assert s.opening() == BRIEFED_JANE + OPT_OUT                                 # Ray's line, then the opt-out offer
+    assert s.opening() == BRIEFED                                                # Ray's 23:19 script, word for word
     s2 = CallSession(ctx, call(ctx, "Elm Estates Ltd"), llm=lambda *a: pytest.fail("no model"))
-    assert s2.opening() == UNBRIEFED_DIRECTOR + OPT_OUT                          # office row: the director
-    assert script.opening(False, "") == UNBRIEFED_DIRECTOR + OPT_OUT             # no name given: the director
-    assert script.opening(True, "Jane").lower().count("assistant") == 0          # briefed: no assistant line
-    assert script.opening(False, "Jane").lower().count("assistant") == 1         # otherwise said once
+    assert s2.opening() == UNBRIEFED
+    assert script.opening(True).lower().count("assistant") == 0                  # briefed: no assistant line
+    assert script.opening(False).lower().count("assistant") == 1                 # otherwise said once
     for text in (s.opening(), s2.opening()):
         assert script.check_reply(text)[1] is None                               # neither claims to be a person
-        assert "record" not in text.lower() and "8144" not in text and "Maria" not in text
+        assert "record" not in text.lower() and "8144" not in text and "Maria" not in text and "£" not in text
 
 
 def test_twilio_greeting_follows_the_row(ctx):
@@ -125,12 +123,11 @@ def test_twilio_greeting_follows_the_row(ctx):
     cid = call(ctx)
     tok = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid,))
     code, body = relay.answer(ctx, tok, {"AnsweredBy": "human"}, "https://voice.example")
-    assert code == 200 and "Hello, this is Sarah calling from ConstFix on behalf of the management team, for Jane" \
-        in body
+    assert code == 200 and "Hello, this is Sarah calling from ConstFix on behalf of the management team. We" in body
     cid2 = call(ctx, "Elm Estates Ltd")
     tok2 = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid2,))
     body2 = relay.answer(ctx, tok2, {"AnsweredBy": "human"}, "https://voice.example")[1]
-    assert "virtual assistant, calling for the director" in body2
+    assert "virtual assistant, calling on behalf of the management team. We" in body2
 
 
 # ---------------------------------------------------------------- 3) the truth, both openings
@@ -157,7 +154,7 @@ def test_a_reply_claiming_or_implying_to_be_a_person_is_replaced_in_both(ctx, br
     for said in ("Yes, Jane speaking.", "OK, go on.", "Fine.", "Right.", "Sure.", "Go on then."):
         assert s.hear(said) == (script.AI_DISCLOSURE, False), said
     assert all("Never claim to be human and never imply it" in p for p in seen)
-    assert ("told beforehand" in seen[0]) is briefed and ("You said at the start" in seen[0]) is (not briefed)
+    assert ("agreed beforehand" in seen[0]) is briefed and ("You said at the start" in seen[0]) is (not briefed)
 
 
 # ---------------------------------------------------------------- 4) an answerer who wasn't briefed
@@ -170,7 +167,7 @@ def test_an_answerer_who_doesnt_know_constfix_hears_virtual_assistant_next(ctx, 
     s.opening()
     reply, end = s.hear(said)
     assert reply.startswith("I'm ConstFix's automated calling assistant, not a person.") and not end
-    assert "calling for Jane" in reply
+    assert "contractors list" in reply
     assert s.transcript[-1]["note"] == "answerer didn't know ConstFix / Sarah: automated assistant said"
 
 
@@ -186,7 +183,7 @@ def test_opt_out_still_comes_first(ctx):
     brief(ctx, "Oak Block Management Ltd")
     s = CallSession(ctx, call(ctx), llm=lambda *a: pytest.fail("no model after an opt-out"))
     s.opening()
-    assert s.hear("Never heard of you - don't call us again.") == (script.OPT_OUT_CLOSE, True)
+    assert s.hear("Never heard of you - don't call us again.") == (script.opt_out_close(ctx.limits), True)
     assert row(ctx, "Oak Block Management Ltd")["state"] == "withdrawn"
 
 
@@ -194,11 +191,14 @@ def test_opt_out_still_comes_first(ctx):
 def test_voicemail_and_still_off(ctx):
     load(ctx)
     brief(ctx, "Oak Block Management Ltd")
-    assert CallSession(ctx, call(ctx)).voicemail() == script.VOICEMAIL_BRIEFED
-    assert script.VOICEMAIL_BRIEFED.startswith("Hello, this is Sarah, ConstFix's assistant, calling about repairs")
-    assert CallSession(ctx, call(ctx, "Elm Estates Ltd")).voicemail() == script.VOICEMAIL_UNBRIEFED
-    for vm in (script.VOICEMAIL_BRIEFED, script.VOICEMAIL_UNBRIEFED):
-        assert "Please call Ray on 020 3290 8568" in vm and "8144" not in vm and "Jane" not in vm
+    vm1 = CallSession(ctx, call(ctx)).voicemail()
+    assert vm1 == ("Hello, this is Sarah, ConstFix's assistant, calling on behalf of the management team about our "
+                   "repairs and maintenance services. Please call Ray on 020 3290 8568, or write to us at 71 to 75 "
+                   "Shelton Street, London WC2H 9JQ. Thank you.")
+    vm2 = CallSession(ctx, call(ctx, "Elm Estates Ltd")).voicemail()
+    assert vm2.startswith("Hello, this is Sarah, ConstFix's virtual assistant, calling on behalf of the management")
+    for vm in (vm1, vm2):
+        assert "8144" not in vm and "Jane" not in vm and "info@" not in vm      # name + reason + how to reach us
     assert script.WORDING_APPROVED is False
     assert ctx.limits.get("voice", "enabled") is False and calls.gate(ctx)
 
@@ -227,10 +227,8 @@ def test_rays_internal_agreement_column_sets_team_briefed_from_the_group_poll(ct
     assert elm["team_briefed"] == 0 and elm["team_briefed_source"] is None    # a row without it stays false
     assert elm["consent_source"] == "Ray confirmed 16 Dec 2026 (partner list)"
     assert birch["team_briefed"] == 1 and birch["state"] == "held"           # a mobile is still held
-    assert CallSession(ctx, call(ctx)).opening().startswith("Hello, this is Sarah calling from ConstFix on behalf of "
-                                                            "the management team, for Jane")
-    assert CallSession(ctx, call(ctx, "Elm Estates Ltd")).opening().startswith(
-        "Hi, it's Sarah, ConstFix's virtual assistant")
+    assert CallSession(ctx, call(ctx)).opening() == BRIEFED
+    assert CallSession(ctx, call(ctx, "Elm Estates Ltd")).opening() == UNBRIEFED
     dump = " ".join(r["data"] or "" for r in ctx.db.all("SELECT data FROM events")) + caplog.text
     assert "7946" not in dump and "900123" not in dump                       # never a number in events or logs
     v = consent.row_view(oak)
@@ -328,3 +326,90 @@ def test_sarah_everywhere_maria_nowhere():
                  script.VOICEMAIL_UNBRIEFED):
         assert "Sarah" in line
     assert script.NAME == "Sarah" and script.WORDING_APPROVED is False
+
+
+# ---------------------------------------------------------------- Ray's script 23:19: contractors list, email, close
+def _talk(ctx, company="Oak Block Management Ltd", replies=("Great - who looks after your contractors?",)):
+    it = iter(replies)
+    s = CallSession(ctx, call(ctx, company), llm=lambda *a: next(it))
+    s.opening()
+    return s
+
+
+def test_interested_a_role_address_is_taken_then_the_close_then_goodbye(ctx):
+    load(ctx)
+    s = _talk(ctx)
+    assert s.hear("Yes, that could be of interest.") == ("Great - who looks after your contractors?", False)
+    reply, end = s.hear("Send it to contractors at oak block dot co dot uk please")
+    assert not end and reply == ("Thank you, we'll email the details to that address. Thanks for your time. You can "
+                                 "reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If "
+                                 "you'd rather we didn't call again, just say and we'll take you off our list.")
+    c = ctx.db.one("SELECT * FROM voice_calls WHERE id=?", (s.call_id,))
+    assert c["email_given"] == "contractors@oakblock.co.uk" and c["email_kind"] == "role"
+    assert s.hear("Lovely, thanks.") == ("Goodbye.", True) and s.outcome == "talked"
+    assert not any("oakblock" in (e["data"] or "") for e in ctx.db.all("SELECT data FROM events"))   # never logged
+
+
+def test_free_mail_is_refused_and_never_stored(ctx):
+    load(ctx)
+    s = _talk(ctx)
+    assert s.hear("It's oakblock at gmail dot com") == (script.EMAIL_FREEMAIL, False)
+    assert ctx.db.scalar("SELECT email_given FROM voice_calls WHERE id=?", (s.call_id,)) is None
+
+
+def test_a_named_address_gets_one_ask_then_is_held_for_the_director_check(ctx):
+    load(ctx)
+    s = _talk(ctx)
+    assert s.hear("Email jane dot smith at oakblock dot co dot uk") == (script.EMAIL_ROLE_ASK, False)
+    reply, end = s.hear("No, just use jane dot smith at oakblock dot co dot uk")
+    assert reply.startswith(script.EMAIL_THANKS) and not end
+    c = ctx.db.one("SELECT * FROM voice_calls WHERE id=?", (s.call_id,))
+    assert c["email_given"] == "jane.smith@oakblock.co.uk" and c["email_kind"] == "person"
+    s.hear("Thanks.")
+    from leadbot.voice import handoff
+    mails = []
+    handoff.hand_off(ctx, s.call_id, llm=lambda *a: {"interested": "yes"},
+                     send=lambda c_, subj, body: mails.append(body) or True)
+    assert "Email for contractors: jane.smith@oakblock.co.uk - HELD, do not email it" in mails[0]   # fail closed
+
+
+def test_not_interested_still_hears_who_we_are_and_dont_call_goes_on_the_list(ctx):
+    load(ctx)
+    s = _talk(ctx, replies=("No problem at all. [END]",))
+    reply, end = s.hear("Maybe another time, we're busy.")
+    assert reply.startswith("No problem at all. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 "
+                            "to 75 Shelton Street") and not end
+    assert s.hear("Actually please don't call us again.") == (script.opt_out_close(ctx.limits), True)
+    assert row(ctx, "Oak Block Management Ltd")["state"] == "withdrawn"
+    assert ctx.db.is_suppressed("phone", "442079460000")
+    assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='voice_consent_withdrawn'") == 1     # logged
+    s2 = _talk(ctx, "Elm Estates Ltd")
+    bye, end2 = s2.hear("Not interested, thanks.")                                # an opt-out: also who we are
+    assert end2 and "sales@constfix.co.uk" in bye and "Shelton Street" in bye
+
+
+def test_every_ending_says_who_we_are_and_the_address_comes_from_config(ctx):
+    for text in (script.close(ctx.limits), script.opt_out_close(ctx.limits), script.error_close(ctx.limits),
+                 script.voicemail(True, ctx.limits), script.voicemail(False, ctx.limits)):
+        assert "71 to 75 Shelton Street, London WC2H 9JQ" in text and "8144" not in text and "info@" not in text
+
+    class _Id:
+        def get(self, *keys, default=None):
+            if keys == ("identity",):
+                return {"form_address": {"number": "10", "street": "Test Road", "town": "London",
+                                         "postcode": "E1 1AA"}}
+            return default
+    assert "10 Test Road, London E1 1AA" in script.close(_Id())                   # the forms' address, from config
+    from leadbot.forms.answers import office_for
+    assert office_for(dict(ctx.limits.get("identity"))).get("street") == "Shelton Street"
+
+
+def test_no_price_no_booking_no_times_on_these_calls():
+    for bad in ("Our call-out is £120 + VAT.", "It's £95 a visit.", "I'll book you in for Monday.",
+                "We can be there within 2 hours.", "We'll sign a maintenance contract."):
+        assert script.check_reply(bad)[0] == script.FALLBACK, bad
+    for ok in ("Would you like to add us to your contractors list?", "We work right through Christmas, including "
+               "the 31st.", "We're SafeContractor and CHAS accredited."):
+        assert script.check_reply(ok)[1] is None, ok
+    assert "120" not in script.FACTS and "call-out" not in script.FACTS.lower()     # only the insurance figures
+    assert "Never give any price" in script.system_prompt(None, None)
