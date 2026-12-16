@@ -1,0 +1,52 @@
+== diag blockb-excl-1 at 2026-12-16T14:19:07Z (server time UTC) ==
+
+$ sql: SELECT kind, value, source FROM suppression WHERE value LIKE '%damp%' OR value LIKE '%mould%' OR value LIKE '%reactik%' OR value LIKE '%fisco%' OR value LIKE '%awj%' OR value LIKE '%rightio%' OR value LIKE '%gppm%' OR value LIKE '%barosa%' OR value LIKE '%xl%prop%' OR value LIKE '%denar%' OR value LIKE '%northwood%' OR value LIKE '%xtra%' OR value LIKE '%dayco%'
+kind	value	source
+domain	barosa.co.uk	seed
+domain	denarpropertymanagement.co.uk	seed
+domain	northwooduk.com	seed
+name	denar property management (denar property services ltd)	seed
+name	xl property	memory-5-7
+name	reactik services	memory-5-7
+name	gppm	memory-5-7
+name	awj construction	memory-5-7
+name	rightio	memory-5-7
+name	fisco	memory-5-7
+name	northwood	memory-5-7
+(11 row(s))
+
+$ sql: SELECT DISTINCT domain, firm_name, source FROM contact_history WHERE coalesce(domain,'')||' '||coalesce(firm_name,'') LIKE '%damp%' OR coalesce(domain,'')||' '||coalesce(firm_name,'') LIKE '%mould%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%reactik%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%fisco%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%awj%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%rightio%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%gppm%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%barosa%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%xl%prop%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%denar%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%northwood%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%xtra%' OR coalesce(domain,'')||coalesce(firm_name,'') LIKE '%dayco%'
+domain	firm_name	source
+awjconstruction.co.uk	None	ray_sent
+awjconstruction.co.uk	None	ray_inbox
+barosa.co.uk	None	ray_sent
+barosa.co.uk	None	ray_inbox
+dampmouldsolutions.co.uk	None	ray_sent
+denarpropertymanagement.co.uk	None	ray_sent
+fiscouk.com	None	ray_sent
+fiscouk.com	None	ray_inbox
+gppmgroup.co.uk	Great Portland Property Group	forms_used:filled_for_ray
+gppmgroup.co.uk	None	ray_sent
+gppmgroup.co.uk	None	ray_inbox
+northwooduk.com	None	ray_sent
+northwooduk.com	None	ray_inbox
+reactikservicesltd.com	None	ray_sent
+reactikservicesltd.com	None	ray_inbox
+rightio.co.uk	None	ray_sent
+rightio.co.uk	None	ray_inbox
+townsendsweb.co.uk	Townsends (Northwood)	forms_used:sent
+xl-property.co.uk	XL@Property	forms_used:probably_sent
+xl-property.co.uk	None	ray_sent
+xl-property.co.uk	None	ray_inbox
+(21 row(s))
+
+$ sql: SELECT id, name, domain, status, channel, source FROM firms WHERE coalesce(domain,'')||' '||name LIKE '%damp%mould%' OR coalesce(domain,'')||name LIKE '%reactik%' OR coalesce(domain,'')||name LIKE '%fisco%' OR coalesce(domain,'')||name LIKE '%awj%' OR coalesce(domain,'')||name LIKE '%rightio%' OR coalesce(domain,'')||name LIKE '%gppm%' OR coalesce(domain,'')||name LIKE '%barosa%' OR coalesce(domain,'')||name LIKE '%xl%prop%' OR coalesce(domain,'')||name LIKE '%denar%' OR coalesce(domain,'')||name LIKE '%northwood%' OR coalesce(domain,'')||name LIKE '%xtra%maint%' OR coalesce(domain,'')||name LIKE '%dayco%' LIMIT 60
+id	name	domain	status	channel	source
+430	Townsends (Northwood)	townsendsweb.co.uk	rejected	None	forms_used
+681	XL@Property	xl-property.co.uk	rejected	None	forms_used
+771	Great Portland Property Group	gppmgroup.co.uk	verified	email	forms_used
+2526	Bright Fox Lettings & Property Management	brightfoxlettings.co.uk	contacted	form	directory:tpo
+2689	XLB PROPERTY LIMITED	xlbproperty.com	verified	email	ch_bulk
+2728	HOLIDAY COTTAGES AND VILLAS LTD	holidaycottagesandvillas.com	rejected	None	ch_bulk
+3254	Damp & Mould Solutions UK	dampmouldsolutions.co.uk	replied	form	brave
+(7 row(s))

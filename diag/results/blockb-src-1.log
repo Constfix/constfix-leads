@@ -1,0 +1,149 @@
+== diag blockb-src-1 at 2026-12-16T14:19:07Z (server time UTC) ==
+
+$ sql: SELECT r.id, r.firm_id, f.name, f.source, f.keyword, r.category, r.from_addr, substr(r.subject,1,60) subj, substr(r.snippet,1,120) snip, r.received_at FROM replies r LEFT JOIN firms f ON f.id=r.firm_id WHERE r.category NOT IN ('autoack','newsletter','ooo','bounce') ORDER BY r.id DESC LIMIT 25
+id	firm_id	name	source	keyword	category	from_addr	subj	snip	received_at
+50	4019	AJ Estate Agent Ltd	directory:safeagent	safeagent:N	stop	joe@ajestateltd.com	The message was sent successfully.	The message was sent successfully. 
+                             
+                         
+                         
+  	2026-12-16 14:17:53
+49	4046	Yasmeen Residential	directory:tpo	https://www.tpos.co.uk/businesses-sitemap2.xml	stop	website@yasmeenresidential.com	Yasmeen Residential: Get In Touch	WPForms 
+ @media(prefers-color-scheme: light){.header-wrapper.dark-mode{display:none !important}}@media(prefers-color-sc	2026-12-16 14:17:50
+48	2740	THE ROYAL PARKS LIMITED	ch_bulk	bulk:68320 W	other	visitorsupport@royalparks.org.uk	RE: Contact Us - General - Other CRM:0839015	Dear Ray Tsatiashvili,
+
+
+
+Thank you for contacting The Royal Parks.
+
+All commercial activity within The Royal Parks is a	2026-12-16 13:27:24
+47	2290	LONGBOW PROPERTY LIMITED	companies_house	sic:68320 London ~2004	stop	accounts@longbowproperty.london	RE: Website Message	No thanks. 
+
+Kind regards
+ 
+This transmission is confidential and intended solely for the person or organization to whom	2026-12-16 13:07:09
+42	3549	MAK GUD LIMITED	companies_house	sic:68320 London ~2026	other	atif@makgudltd.co.uk	Re: MAK GUD - repairs and maintenance cover	Thanks and noted.	2026-12-16 10:56:17
+41	3254	Damp & Mould Solutions UK	brave	leak detection company Woking	price	kerim@dampmouldsolutions.co.uk	Re: Job request: bedroom mould, Greenford	Hi Ray,
+
+Thank you for your prompt response and your quote. Unfortunately we have
+gone with another provider on this one	2026-12-16 10:46:14
+35	1789	PAYINLESS PROPERTY MANAGEMENT LIMITED	ch_bulk	bulk:68310 HP	stop	info@payinless.co.uk	RE: You have a new message on your website	Hi Ray, 
+
+ 
+
+No Thanks
+
+All the best!
+
+ 
+
+
+
+This email and any files transmitted with it are confidential and intended s	2026-12-16 08:45:15
+34	2987	LATHAM SMITH LTD	ch_bulk	bulk:68320 WD	stop	rochelle@lathamsmith.co.uk	Re: New Message (sent by contact form at Latham Smith)	No thanks
+
+Sent from Gmail Mobile	2026-12-16 07:55:39
+27	3254	Damp & Mould Solutions UK	brave	leak detection company Woking	job	kerim@dampmouldsolutions.co.uk	Job request: bedroom mould, Greenford	Hi Ray,
+
+Thank you for getting in touch. We are a damp and mould company and we need
+subcontractors for our overflow wor	2026-12-16 01:31:16
+16	2565	DEFOE LETTINGS LIMITED	ch_bulk	bulk:68209 RM	other	info@defoelettings.com	Valuation confirmed — Wednesday 16 December at 17:00	Your valuation is booked
+
+Hi Ray,
+
+Here are the details. We've attached a calendar invite so it's in your diary.
+
+When: 	2026-12-15 22:09:47
+6	1641	STAYZEN PROPERTY MANAGEMENT LTD	ch_bulk	bulk:68320 EC	interested	info@stayzenpm.co.uk	Re: Contractor Services	Hi Ray,
+
+Thanks for reaching out.
+
+We're currently working on a website to handle direct bookings which should soon be o	2026-12-15 16:07:42
+5	1392	Courtney Green Block & Estate Management	directory:tpi	https://www.tpi.org.uk/tpi-community/member-directory/?region=South+East&q=&services=&page=1	stop	bradley@courtneygreen.co.uk	FW: Repairs contractor for Courtney Green Block & Estate Man	No thanks.
+
+Kind regards
+Bradley Smith
+
+Senior Property Manager
+Courtney Green Ltd
+
+Office number 01403 252200 option 2
+	2026-12-15 15:37:37
+(12 row(s))
+
+$ sql: SELECT category, COUNT(*) n FROM replies GROUP BY category ORDER BY n DESC
+category	n
+autoack	33
+stop	6
+bounce	4
+other	3
+price	1
+ooo	1
+job	1
+interested	1
+(8 row(s))
+
+$ sql: SELECT r.id, f.name, r.category, r.from_addr, substr(r.subject,1,80) subj, substr(r.snippet,1,160) snip FROM replies r LEFT JOIN firms f ON f.id=r.firm_id WHERE lower(coalesce(f.name,'')||r.from_addr) LIKE '%courtney%' OR lower(coalesce(f.name,'')||r.from_addr) LIKE '%payinless%' OR lower(coalesce(f.name,'')||r.from_addr) LIKE '%defoe%'
+id	name	category	from_addr	subj	snip
+5	Courtney Green Block & Estate Management	stop	bradley@courtneygreen.co.uk	FW: Repairs contractor for Courtney Green Block & Estate Management	No thanks.
+
+Kind regards
+Bradley Smith
+
+Senior Property Manager
+Courtney Green Ltd
+
+Office number 01403 252200 option 2
+
+[12137-CG-logo-LS-(est1988)_email]
+Cour
+16	DEFOE LETTINGS LIMITED	other	info@defoelettings.com	Valuation confirmed — Wednesday 16 December at 17:00	Your valuation is booked
+
+Hi Ray,
+
+Here are the details. We've attached a calendar invite so it's in your diary.
+
+When: Wednesday 16 December at 17:00
+Where: 71
+35	PAYINLESS PROPERTY MANAGEMENT LIMITED	stop	info@payinless.co.uk	RE: You have a new message on your website	Hi Ray, 
+
+ 
+
+No Thanks
+
+All the best!
+
+ 
+
+
+
+This email and any files transmitted with it are confidential and intended solely for the use of the individual or e
+(3 row(s))
+
+$ leadbot finder.source_score --report --days 30
+Sources, last 30 days (firms): found -> checked -> leads -> sent -> accepted -> auto-reply -> person replied -> positive | weight
+ALL: 4140 -> 4059 -> 1514 -> 497 -> 380 -> 33 -> 11 -> 2
+source:ch_bulk: 1137 -> 1137 -> 505 -> 274 -> 210 (77%) -> 15 -> 5 (2%) -> 1 | x0.851
+sic:68320: 638 -> 638 -> 292 -> 155 -> 119 (77%) -> 10 -> 3 (3%) -> 1 | x0.903
+source:companies_house: 800 -> 800 -> 259 -> 134 -> 109 (81%) -> 14 -> 2 (2%) -> 0 | x0.732
+source:directories: 674 -> 593 -> 189 -> 47 -> 36 (77%) -> 1 -> 3 (8%) -> 0 | x1.6
+sic:68310: 77 -> 77 -> 41 -> 27 -> 19 (70%) -> 1 -> 1 (5%) -> 0 | x1.263
+sic:74909: 102 -> 102 -> 52 -> 25 -> 23 (92%) -> 2 -> 0 (0%) -> 0 | x0.635
+source:brave: 347 -> 347 -> 60 -> 21 -> 16 (76%) -> 1 -> 1 (6%) -> 1 | x1.331
+sic:68201: 101 -> 101 -> 28 -> 18 -> 12 (67%) -> 0 -> 0 (0%) -> 0 | -
+dir:safeagent: 259 -> 178 -> 70 -> 17 -> 17 (100%) -> 0 -> 1 (6%) -> 0 | x1.308
+sic:68209: 71 -> 71 -> 29 -> 17 -> 14 (82%) -> 0 -> 1 (7%) -> 0 | -
+source:forms_used: 1081 -> 1081 -> 478 -> 15 -> 6 (40%) -> 2 -> 0 (0%) -> 0 | -
+dir:tpo: 196 -> 196 -> 81 -> 15 -> 10 (67%) -> 0 -> 1 (10%) -> 0 | -
+dir:tpi: 72 -> 72 -> 16 -> 7 -> 3 (43%) -> 1 -> 1 (33%) -> 0 | -
+sic:98000: 37 -> 37 -> 15 -> 7 -> 1 (14%) -> 0 -> 0 (0%) -> 0 | -
+sic:70229: 20 -> 20 -> 8 -> 6 -> 6 (100%) -> 0 -> 0 (0%) -> 0 | -
+sic:71122: 11 -> 11 -> 7 -> 6 -> 6 (100%) -> 1 -> 0 (0%) -> 0 | -
+dir:lca: 100 -> 100 -> 12 -> 5 -> 4 (80%) -> 0 -> 0 (0%) -> 0 | -
+sic:74902: 23 -> 23 -> 11 -> 5 -> 5 (100%) -> 1 -> 0 (0%) -> 0 | -
+source:ico: 46 -> 46 -> 15 -> 4 -> 2 (50%) -> 0 -> 0 (0%) -> 0 | -
+sic:71129: 17 -> 17 -> 9 -> 3 -> 2 (67%) -> 0 -> 0 (0%) -> 0 | -
+dir:rics: 24 -> 24 -> 4 -> 2 -> 1 (50%) -> 0 -> 0 (0%) -> 0 | -
+sic:71200: 14 -> 14 -> 4 -> 2 -> 2 (100%) -> 0 -> 0 (0%) -> 0 | -
+sic:66210: 5 -> 5 -> 3 -> 2 -> 1 (50%) -> 0 -> 0 (0%) -> 0 | -
+dir:fia: 19 -> 19 -> 5 -> 1 -> 1 (100%) -> 0 -> 0 (0%) -> 0 | -
+source:member_list: 7 -> 7 -> 2 -> 1 -> 0 (0%) -> 0 -> 0 (-) -> 0 | -

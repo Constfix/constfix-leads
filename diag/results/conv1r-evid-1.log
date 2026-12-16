@@ -1,0 +1,142 @@
+== diag conv1r-evid-1 at 2026-12-16T14:19:07Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.created_at, f.domain, m.form_tool, substr(m.blocked_reason,1,160) r FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status='failed' AND m.created_at>=datetime('now','-72 hours') AND (m.blocked_reason LIKE '%select%' OR m.blocked_reason LIKE '%choose%' OR m.blocked_reason LIKE '%browser validation%' OR m.blocked_reason LIKE '%greyed%' OR m.blocked_reason LIKE '%tick%' OR m.blocked_reason LIKE '%check this box%') ORDER BY m.id DESC LIMIT 60
+id	created_at	domain	form_tool	r
+812	2026-12-16 13:19:45	khp.me	None	error or validation message: 'Please select an interest'
+808	2026-12-16 13:09:16	mu-property.com	None	error or validation message: 'Please select an interest'
+778	2026-12-16 11:24:15	wfs.uk.com	WPForms	browser validation stopped the form
+776	2026-12-16 11:24:03	burstone.com	None	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+770	2026-12-16 10:51:27	farrisknight.com	None	browser validation stopped the form: email ('Please match the requested format.')
+674	2026-12-16 01:55:27	wixamsholidaylets.com	None	the site said: Please tick the box to confirm you will send your certificates and insurance. (Anything else? (experience, availability)); Please tick the box to
+670	2026-12-16 01:53:31	fernbuildingsurveyors.com	Wix	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:
+610	2026-12-16 01:15:03	nationalbuildingconsultants.co.uk	None	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+604	2026-12-16 01:12:18	wfs.uk.com	WPForms	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')
+586	2026-12-16 01:01:24	primelondonresidential.com	None	error or validation message: 'Please select an interest'
+585	2026-12-16 01:01:18	remlimited.com	None	browser validation stopped the form: Your Name ('Please fill out this field.'), Email Address ('Please fill out this field.'), Message ('Please fill out this fi
+562	2026-12-16 00:46:15	keystagecic.co.uk	WPForms	browser validation stopped the form: General ('Please check this box if you want to proceed.'), Praise ('Please check this box if you want to proceed.'), Sugges
+555	2026-12-16 00:41:17	londonrealestateoffice.co.uk	None	error or validation message: 'Please select an interest'
+552	2026-12-16 00:39:17	breckergrossmith.co.uk	None	error or validation message: 'Please select a topic'
+537	2026-12-16 00:31:39	burstone.com	None	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+526	2026-12-16 00:22:54	regalestate.co.uk	None	error or validation message: 'Please select an interest'
+478	2026-12-16 00:00:15	woodward.co.uk	None	error or validation message: 'Please select an interest'
+474	2026-12-15 23:58:32	expertestateagents.co.uk	None	error or validation message: 'Please select an interest'
+454	2026-12-15 23:41:52	lexadon.co.uk	None	error or validation message: 'Contact NAME EMAIL ADDRESS MOBILE NUMBER SUBJECT Please Select Please Select Property Tenant Please '
+450	2026-12-15 23:40:06	burstone.com	None	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+438	2026-12-15 23:33:57	wixamsholidaylets.com	None	error or validation message: 'Please tick the box to confirm you will send your certificates and insurance.'
+430	2026-12-15 23:29:16	wfs.uk.com	WPForms	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')
+377	2026-12-15 22:25:01	fernbuildingsurveyors.com	None	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:
+370	2026-12-15 22:22:27	nationalbuildingconsultants.co.uk	None	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+290	2026-12-15 21:40:44	londonrealestateoffice.co.uk	None	error or validation message: 'Please select an interest'
+284	2026-12-15 21:38:41	expertestateagents.co.uk	None	error or validation message: 'Please select an interest'
+268	2026-12-15 21:31:39	woodward.co.uk	None	error or validation message: 'Please select an interest'
+187	2026-12-15 19:05:53	ajfire.co.uk	None	browser validation stopped the form: Full Name* ('Please fill out this field.'), Email* ('Please fill out this field.'); left empty: Full Name, Email, Your mess
+(28 row(s))
+
+$ sql: SELECT m.id, m.created_at, f.domain, m.status, m.proof_level, m.form_tool, json_extract(f.form_notes,'$.signals.builder') b, substr(m.blocked_reason,1,140) r, substr(m.proof_net,1,110) net FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at>=datetime('now','-7 days') AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') AND (json_extract(f.form_notes,'$.signals.builder')='wix' OR m.form_tool LIKE '%wix%' OR f.form_url LIKE '%wixsite%') ORDER BY m.id DESC LIMIT 60
+id	created_at	domain	status	proof_level	form_tool	b	r	net
+832	2026-12-16 13:51:41	circleresidential.com	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+825	2026-12-16 13:46:01	samas.uk	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+816	2026-12-16 13:21:41	churchilllet.com	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+810	2026-12-16 13:12:28	mbrpropertymanagement.co.uk	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+807	2026-12-16 12:59:15	hostair.co.uk	sent	page	Wix	None	None	carrier: edge.wixapis.com (HTTP 200)
+791	2026-12-16 11:53:34	fealproperty.co.uk	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+781	2026-12-16 11:37:53	hyperionproperty.co.uk	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+777	2026-12-16 11:24:13	fernbuildingsurveyors.com	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+773	2026-12-16 11:14:46	brandedbricks.co.uk	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+724	2026-12-16 06:44:41	bespokecompliancesolutions.co.uk	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+703	2026-12-16 04:38:09	ainsleywilmot.co.uk	failed	failed	Wix	None	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anyth	None
+697	2026-12-16 04:32:43	gigiestates.co.uk	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+691	2026-12-16 03:58:45	legionellacomplianceservices.com	failed	failed	Wix	None	CAPTCHA refused: 'Verification Please confirm you're human.'	None
+683	2026-12-16 02:01:09	leaksfinder.co.uk	failed	failed	Wix	wix	the site's app didn't receive our details (no confirmation and the form is unchanged)	None
+681	2026-12-16 01:59:59	cwbases.com	failed	failed	Wix	wix	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm you're human.')	None
+676	2026-12-16 01:56:36	blunestproperty.co.uk	failed	failed	Wix	wix	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm you're human.')	None
+672	2026-12-16 01:54:15	thirteenpm.com	failed	failed	Wix	None	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm you're human.')	None
+671	2026-12-16 01:53:39	ajfire.co.uk	failed	failed	Wix	wix	error or validation message	None
+670	2026-12-16 01:53:31	fernbuildingsurveyors.com	failed	failed	Wix	None	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:	None
+661	2026-12-16 01:45:52	jvpropertyservices.co.uk	failed	failed	Wix	wix	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm you're human.')	None
+660	2026-12-16 01:45:25	roselettingsproperty.com	failed	failed	Wix	wix	the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm you're human.')	None
+583	2026-12-16 01:00:13	avenorstays.com	failed	failed	Wix	wix	their form sent us to an error page (/contact?error=turnstile-unavailable)	the page took the form (HTTP 303 → /contact)
+516	2026-12-16 00:17:53	mashki.co.uk	blocked	None	None	wix	no box for our message on this form	None
+379	2026-12-15 22:25:48	fairviewsurveyors.co.uk	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+378	2026-12-15 22:25:46	andersonsurveying.co.uk	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+355	2026-12-15 22:15:13	skylinenexus.co.uk	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+349	2026-12-15 22:12:49	propertydynamicsconsultancy.co.uk	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+341	2026-12-15 22:08:16	key2handproperty.co.uk	sent	unconfirmed	None	wix	sent_unconfirmed: result unknown (time limit hit (site hung))	None
+336	2026-12-15 22:06:07	ledralettings.co.uk	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+333	2026-12-15 22:04:07	yoireiltd.co.uk	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+326	2026-12-15 22:00:32	michaelsevilla.co.uk	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+322	2026-12-15 21:58:53	stjproperty.co.uk	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+317	2026-12-15 21:56:30	angellettings.co.uk	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+311	2026-12-15 21:53:36	mcqueenapartments.com	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+283	2026-12-15 21:38:08	lornik.co.uk	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+187	2026-12-15 19:05:53	ajfire.co.uk	failed	failed	None	wix	browser validation stopped the form: Full Name* ('Please fill out this field.'), Email* ('Please fill out this field.'); left empty: Full Na	None
+186	2026-12-15 19:04:55	surreysurveyors.co.uk	sent	page	None	wix	None	the page took the form (HTTP 303 → /contact-us)
+173	2026-12-15 18:55:51	jvpropertyservices.co.uk	blocked	None	None	wix	fact looks like marketing fluff (boilerplate, a person, an address, a listing or fluff; needs re-check)	None
+160	2026-12-15 18:47:49	mashki.co.uk	blocked	None	None	wix	multi-step form: never reached a message box	None
+154	2026-12-15 18:44:36	cheshamproperty.com	failed	failed	None	wix	error or validation message: 'Verification Please confirm you're human.'	None
+140	2026-12-15 17:00:55	goforwardpm.co.uk	sent	unconfirmed	None	wix	sent_unconfirmed: form cleared, no confirmation and no error	None
+133	2026-12-15 16:57:16	roselettingsproperty.com	failed	failed	None	wix	no confirmation and the form is unchanged	None
+(42 row(s))
+
+$ sql: SELECT substr(m.blocked_reason,1,70) r, m.status, COUNT(*) n, MAX(m.id) last_id, GROUP_CONCAT(DISTINCT f.domain) doms FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at>=datetime('now','-7 days') AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') AND (m.form_tool='Contact Form 7' OR json_extract(f.form_notes,'$.signals.tool')='Contact Form 7') AND NOT (m.status='sent' AND COALESCE(m.proof_level,'') IN ('server','page','email')) GROUP BY 1,2 ORDER BY n DESC LIMIT 40
+r	status	n	last_id	doms
+their site's firewall turned the form away (HTTP 403) – we never try t	failed	14	619	manage-my-property.co.uk,rightbridge.co.uk,ktresidential.co.uk,apmdltd.co.uk,eavespropertymanagement.co.uk,provantagepropertysolutions.com,ashburybloom.com,slandpm.co.uk,clarewarnham.co.uk,metrocapitallettings.co.uk
+the site's server refused it (Contact Form 7, HTTP 403)	failed	5	424	amksafetyconsultancy.co.uk,apmdltd.co.uk,manage-my-property.co.uk,ashburybloom.com,rightbridge.co.uk
+None	dry_run	4	25	hallmarkpml.com,parkmeadestates.co.uk,jsgblockmanagement.co.uk,dunsinsurveyors.co.uk
+no confirmation and the form is unchanged	failed	4	115	parkmeadestates.co.uk,jsgblockmanagement.co.uk,clarewarnham.co.uk,ktresidential.co.uk
+the site said a field was wrong (Contact Form 7: validation_failed)	failed	4	682	avanton.co.uk,nriglobalservices.com,mdbespokesolutions.com,goodbyeasbestos.co.uk
+the site's own email is broken – they never got it (Contact Form 7: ma	failed	4	427	ecoprofessionals.co.uk,kndsurveys.com,nimbusaeropark.co.uk,stratishomes.co.uk
+the site's server refused it (Contact Form 7, HTTP 404)	failed	2	426	lloydbolam.co.uk,embasslan.com
+their page had gone stale (HTTP 404: rest_no_route) – one more try on 	failed	2	653	parkmeadestates.co.uk,lettsgetsmart.com
+their website's email is broken, so the message never reached them – t	failed	2	820	amksafetyconsultancy.co.uk,ashburybloom.com
+not sent: TimeoutError: Locator.select_option: Timeout 15000ms exceede	blocked	1	248	mayfairlivingcollection.co.uk
+not sent: TimeoutError: Locator.select_option: Timeout 8000ms exceeded	blocked	1	655	mayfairlivingcollection.co.uk
+stopped while pacing	blocked	1	152	primex-property.co.uk
+the site's server refused it (HTTP 403)	failed	1	422	yesouisi.co.uk
+their form refused it again on a freshly loaded page (HTTP 404: rest_n	failed	1	616	parkmeadestates.co.uk
+(14 row(s))
+
+$ sql: SELECT m.status, COALESCE(m.proof_level,'-') lvl, COUNT(*) n FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at>=datetime('now','-7 days') AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') AND (m.form_tool='Contact Form 7' OR json_extract(f.form_notes,'$.signals.tool')='Contact Form 7') GROUP BY 1,2
+status	lvl	n
+blocked	-	3
+dry_run	-	4
+failed	-	4
+failed	failed	35
+sent	email	1
+sent	page	3
+sent	server	24
+(7 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(f.channel='form') form_lane, SUM(f.status='verified') verified, SUM(EXISTS(SELECT 1 FROM contacts c WHERE c.firm_id=f.id AND c.dead=0)) with_contact FROM firms f WHERE json_extract(f.form_notes,'$.signals.builder')='wix' OR json_extract(f.form_notes,'$.signals.tool')='Wix'
+n	form_lane	verified	with_contact
+59	24	50	50
+(1 row(s))
+
+$ sql: SELECT f.channel, f.status, COUNT(*) n FROM firms f WHERE (json_extract(f.form_notes,'$.signals.builder')='wix' OR json_extract(f.form_notes,'$.signals.tool')='Wix') GROUP BY 1,2
+channel	status	n
+email	contacted	1
+form	contacted	3
+email	rejected	1
+none	rejected	4
+email	verified	14
+form	verified	21
+none	verified	15
+(7 row(s))
+
+$ sql: WITH r AS (SELECT m.id, m.firm_id, m.status, m.proof_level, m.created_at, (SELECT p.blocked_reason FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id AND p.status IN ('failed','blocked') ORDER BY p.id DESC LIMIT 1) prev, (SELECT p.created_at FROM messages p WHERE p.firm_id=m.firm_id AND p.channel='form' AND p.id<m.id ORDER BY p.id DESC LIMIT 1) prev_at FROM messages m WHERE m.channel='form' AND COALESCE(m.variant,'') NOT IN ('assist','by_hand') AND m.created_at>=datetime('now','-7 days')) SELECT substr(prev,1,60) prev, COUNT(*) n, SUM(status='sent' AND COALESCE(proof_level,'') IN ('email','server','page')) acc, SUM(status='failed') failed, SUM(substr(blocked_reason,1,30)=substr(prev,1,30)) same_again FROM r WHERE prev IS NOT NULL GROUP BY 1 ORDER BY n DESC LIMIT 40
+(error: OperationalError: no such column: blocked_reason)
+
+$ sql: SELECT k.key, k.value FROM kv k WHERE k.key IN ('requeue_fixed_ran','requeue_fixed2_ran') OR k.key LIKE 'forms_%version%'
+key	value
+requeue_fixed_ran	2026-12-16b
+requeue_fixed2_ran	2026-12-16c
+(2 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MIN(ts), MAX(ts) FROM events WHERE ts>=datetime('now','-72 hours') AND type IN ('form_retry_later','form_given_up','form_requeued_fixed','form_retry_scheduled','form_no_honest_answer','form_skipped_quietly') GROUP BY type
+type	n	MIN(ts)	MAX(ts)
+form_given_up	33	2026-12-15 23:58:38	2026-12-16 11:23:50
+form_requeued_fixed	153	2026-12-15 23:58:28	2026-12-16 11:22:58
+form_retry_later	165	2026-12-15 14:44:37	2026-12-16 13:37:53
+form_retry_scheduled	22	2026-12-16 00:52:57	2026-12-16 13:56:02
+form_skipped_quietly	1	2026-12-16 12:02:19	2026-12-16 12:02:19
+(5 row(s))
