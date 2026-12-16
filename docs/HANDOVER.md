@@ -1,4 +1,4 @@
-# ConstFix lead bot — handover (16 Dec 2026, 12:40 UK)
+# ConstFix lead bot — handover (16 Dec 2026, 22:30 Tbilisi / 18:30 UK)
 
 Give this file to the next Claude, with this message:
 
@@ -30,7 +30,9 @@ The new account needs GitHub connected with push access to **Constfix/constfix-l
 | Live read-only data | the **diag channel** (section 3) |
 | Project memory | `docs/MEMORY.md` (facts about ConstFix, segments, contacts, past decisions) |
 | Work board | `docs/handover/BOARD.md`: copy of the coordinator board (PAUSED / BACKLOG incl. DEAD ENDS / BUG QUEUE / IN PROGRESS with a READY line per commit / NEEDS RAY) |
-| Unfinished agent work | GitHub branches `wip/block1`, `wip/conv1`, `wip/source1` (section 7) |
+| Agent worktrees (this workspace) | `/home/claude/<branch>`: blockb, lead3, conv1, blockline, ratesb, srcfix, block1 (section 3) |
+| Research notes | `/home/claude/research/` (R1-R3 rounds, REVIEW1, voice script draft) and `READY.log` (every finished task, time-stamped) |
+| Old board (done items, 16 Dec) | `docs/handover/BOARD-archive-20261216.md` |
 
 ## 3. Working method
 **Release (the lead only):**
@@ -38,6 +40,7 @@ The new account needs GitHub connected with push access to **Constfix/constfix-l
 git checkout master            # local master == github main
 git merge --no-edit <work branch>
 timeout 90 git fetch -q github && git merge -q --no-edit github/main
+bash docs/handover/ci.sh       # the GATE: full suite on GitHub's machines (below)
 git commit --allow-empty -m "<plain-English title>
 
 area: <forms|finding|email|...>
@@ -47,52 +50,45 @@ git push github HEAD:main HEAD:refs/heads/$TAG
 ```
 Then poll `status/deploy.json` on `diag-results` until the tag shows deployed / healthy.
 
-**Gate:** the full suite must be green.
-```
-timeout 3000 python -m pytest -q -p no:cacheprovider
-```
-- It takes about 27 min on 2 cores (about 2,800 tests).
-- **Wait on it in the foreground in ≤10-min chunks.** The cloud worker restarts when the session is idle and kills background runs.
-- Config-only hotfixes went out today after their related targeted tests.
+**Gate = CI (since 16 Dec):** `bash docs/handover/ci.sh [ref]` pushes the commit to a new branch `ci/<UTC time>`.
+- GitHub Actions (`.github/workflows/tests.yml`) runs the whole suite on 4 machines, each one fixed group (`--shard-group I/4`) in 3 processes (`--shards 3`). About 6-7 minutes for ~3,700 tests.
+- The script waits through the checks API and prints each group's result and failed tests. Exit 0 = all 4 passed.
+- `CI_BRANCH=ci/<time> bash docs/handover/ci.sh` shows an earlier run again. Logs and JUnit XML are on the run page (artifact, 7 days).
+- The session proxy refuses GitHub's /actions API; the checks API works.
+- The workflow runs only on `ci/**` pushes and by hand; read-only, no secrets; it never touches main, release/* or the VPS updater. `ci/*` branches are left in place (never delete).
+- Last full run: ci/20261216-182350, all 4 groups green.
+
+**Local runs:** `PYTHONPATH=/tmp/b1shim timeout 580 python -m pytest -q -p no:cacheprovider <files>` (httpx + offline DNS shim; pip is blocked).
+- `--shards N` runs files in N processes side by side (browser tests are ~80% waiting). `-m "not slow"` leaves out the 86 tests marked slow (15 s+ end-to-end); full runs still include them.
+- Agents never run the whole suite here (2 shared cores); CI does.
 
 **Diag channel (live, read-only):**
-1. Write a file of allowlisted lines. The allowlist is in `deploy/updater/`. Allowed lines:
-   - `sql: SELECT ...`
-   - `leadbot <module> --report` / `--probe`
-   - `nproc`, `stats`
-   - `shot <message id>`
-2. Push it as `diag/requests/<id>.sh` to `main`. The helper script is `docs/handover/diag.sh` (set REPO to your clone).
-3. 1-3 min later, read `git show github/diag-results:diag/results/<id>.log`.
+1. Write a file of allowlisted lines (`deploy/updater/core.py`, max 25): `sql: SELECT ...` (no EXPLAIN, no ';' inside strings), `leadbot <module> --report` / `--probe`, `nproc`, `stats`, `shot <message id>`.
+2. `REPO=/home/claude/constfix-leads bash docs/handover/diag.sh <id> <file>` pushes it as `diag/requests/<id>.sh` to `main`.
+3. 1-3 min later (longer while a release deploys): `git fetch -q github diag-results && git show github/diag-results:diag/results/<id>.log`.
 
-**Useful reports:**
-- `leadbot supply --report` (ready firms, lane pace, checker, forecast)
-- `leadbot forms.relook --report`
-- `leadbot forms.refind --report`
-- `leadbot outreach_mail.address_rules --report`
-- `leadbot checker.area --report`
+**Useful reports (all read-only, allowlisted):**
+- `leadbot supply --report` (today) and `leadbot supply --watch` (per day x 7: new form-ready by source, forms tried / accepted first vs rotation 7-13 d vs 14 d+, stops + complaints per 100 touches)
+- `leadbot finder.value --report` (source value per shared budget; switch is OFF)
+- `leadbot finder.source_score --report`, `leadbot forms.relook --report`, `leadbot forms.refind --report`
+- `leadbot outreach_mail.address_rules --report`, `leadbot outreach_mail.send_order --report`, `leadbot lead_outcomes --report`
 
-**Agents:** one git worktree and branch each.
-- Never commit on master, never push main or release branches.
-- No WebFetch/WebSearch: permission prompts block agents.
-- Live data only via diag.
-- Targeted tests that fail on the old code.
-- A READY line on the board (`branch@sha - what - tests`) and a final report in plain words.
-- The lead merges, runs the full suite and releases.
-- **Ray wants one short line for every task given and every fix finished.**
+**Agents:** one git worktree and branch each, in `/home/claude/<branch>`; rules in `/home/claude/AGENT_RULES.md`.
+- Never commit on master, never push main or release branches (only `ci/*` via ci.sh and diag requests via diag.sh).
+- No WebFetch/WebSearch. Live data only via diag. Targeted tests that fail on the old code.
+- Each finished task: commit, append a READY line to `/home/claude/research/READY.log`, start the next queued task at once.
+- The lead merges, runs CI and releases. **Ray wants one short line for every task given and every fix finished.**
 
-## 4. Gotchas found today
-- **Tunables need a version bump.** `config/tunable.yaml` reaches the live bot ONLY when `version:` goes up; the bot keeps its own copy in the DB table `tunables`. Every edit needs a version bump AND the new fingerprint in `tests/test_tunables_version.py` (the test prints it). Now **v15**; BLOCK1 must use v16.
-- **Limits values are read-only `mappingproxy`.** Use `isinstance(x, collections.abc.Mapping)`, never `dict`. `outreach_mail.address_rules.cfg()` had this bug; fixed in release 1521.
-- **YAML `on:` key:** a bare `on:` reads as boolean True. Quote `"on":` or use `enabled:` (guard test `tests/test_config_yaml_keys.py`).
+## 4. Gotchas
+- **Tunables need a version bump.** `config/tunable.yaml` reaches the live bot ONLY when `version:` goes up; the bot keeps its own copy in the DB table `tunables`. Every edit needs a bump AND the new fingerprint in `tests/test_tunables_version.py` (the test prints it). **Now v21**; the next edit is v22.
+- **Limits values are read-only `mappingproxy`.** Use `isinstance(x, collections.abc.Mapping)`, never `dict`.
+- **YAML `on:` key:** a bare `on:` reads as True. Use `enabled:` (guard test `tests/test_config_yaml_keys.py`).
 - **App Settings override the YAML** (target 1000, attempts 2000, "Forms side by side" workers, default 6).
-- **Supply is the limit, not speed.**
-  - 0.4 accepted per firm tried, so 1,000 accepted a day needs about 2,500 firms tried, about **104 form-ready firms an hour**.
-  - Live supply is about 3 an hour; the best night was about 34 an hour.
-  - Each firm gets a form only every 14 days. Ray KEPT `rotation_days: 14`.
-- **Companies House is used up for now.**
-  - London slices are used up; the best are in a 14-day cooldown.
-  - Budget 8,000 requests a day (the API allows 600 per 5 min).
-  - The monthly bulk file is used up until January.
+- **Production runs SQLite 3.45.1** (the workspace has 3.53). Query plans can differ: test index use on 3.45 (CI has it; locally `/usr/bin/python3.12` has 3.45).
+- **Tests with a fixed clock:** SQLite's `datetime('now')` (event timestamps) is the real time. Compare test-clock values with test-clock values only.
+- **Supply is the limit, not speed.** 0.4-0.6 accepted per firm tried; 1,000 accepted a day needs ~70-104 form-ready firms an hour (live ~3-20/h).
+- **Companies House:** 8,000 requests a day budget (API allows 600 per 5 min); the monthly bulk file is used up until January.
+- **Updater:** check `last_fetch_error` in `status/deploy.json` (18:24 UTC it showed an old 'Permission denied (publickey)' while release 6 still deployed fine).
 
 ## 5. Ray's rules (non-negotiable)
 - **Secrets:** never type passwords, API keys, tokens, card details or codes into fields. Never store or use bank details, UTR, NI/passport/ID numbers or DOB; a form asking for a date of birth is skipped. VAT number is allowed.
@@ -102,7 +98,7 @@ timeout 3000 python -m pytest -q -p no:cacheprovider
   - Obey robots.txt. A refusal (403/429/challenge) = stop.
   - Rewording our own message so a content filter doesn't read it as code is allowed: plain resend, then minimal, then stop.
 - **Who we contact:** corporate subscribers only (PECR).
-  - Never directors' or private persons' emails or phones; never free-mail addresses.
+  - Never directors' or private persons' emails or phones; never free-mail addresses. Since release 6 a named address that matches a Companies House officer is held at send time (fails closed).
   - Do-not-contact lists apply.
   - Excluded clients (Urang, Rendall & Rittner and others) are suppressed, including hyphen/www twins of their domains.
 - **Never delete anything:** hide, close or mark instead.
@@ -118,59 +114,33 @@ timeout 3000 python -m pytest -q -p no:cacheprovider
 - **Never book anything:** no valuations, viewings or time slots. Never press Send on an empty form.
 - **Email exclusions:** no email to firms whose forms are broken, dead or behind a firewall, or whose sites block all bots. Forms that only open an email app take the normal email route.
 
-## 6. Live state at handover
-**Live release:** `release-20261216-1521` (efcb452), healthy since 11:24 UTC. It contains:
-- **Speed:**
-  - 6 forms side by side (setting 1-8), with no pause of our own between forms.
-  - The container has 6 GB / 4 CPUs (the server has 8 CPUs and 32 GB). Lane capacity is about 980 an hour.
-- **Form finder:**
-  - It reads the crawl's contact pages and the sitemap, and says "try again" instead of "no form".
-  - Firms marked 'none' get one more look. AI answers that were cut off are retried.
-- **One-off re-look** at about 455 email-lane / set-aside firms for real forms (job email_relook), plus 74 early 'no form' rejects re-checked.
-- **Area:** London district names count.
-- **SafeAgent:** the letting-agent source is ON (tunables v12).
-- **Email:** the sales mailbox was stopped at 10:36 UTC until 23 Dec (bounce rate 4/55).
-  - **Ray chose:** restart 17 Dec at 20 a day (`limits email.health.manual_restart`), with stricter addresses: no free mail; branch inboxes held while a main address exists; seen on the site within 30 days.
-  - Check on 17 Dec that the event `mailbox_restarted` with manual true appeared.
+## 6. Live state
+**Live release: `release-20261216-2220` (release 6), deployed healthy 18:24 UTC.** Today's releases (names in Tbilisi time):
 
-**Numbers at 11:29 UK:** 114 accepted of 288 firms tried; 0 ready; about 3 form-ready firms an hour.
+| Release | Live (UTC) | What it added |
+|---|---|---|
+| 1642 | ~12:45 | 16 website lookups side by side, directories 1,800 pages/day, SafeAgent every 30 min / ICO every 2 h while they have work; probes for PRS / client-money / council registers (sources OFF) |
+| 1750 | ~13:50 | Self-managed residents' block companies (RMC/RTM, no agent) become leads via their own website / generic own-domain address (BLOCK1) |
+| 1836 | ~14:36 | Attempts ceiling counts every click; rolling lookup pool; more estate-agency names (SIC 68310); area by place names; 'not sure' forms proven by auto-reply count as accepted |
+| 1919 | ~15:20 | **7-day form rotation** (Ray 15:14 UK); safety exclusions (PBM, LMV, twins, Ray's clients / partners); AI asks for no thinking; positive-only source scoring; Wix forms take the CAPTCHA route; charities / co-ops built OFF |
+| 2035 | 16:38 | SIC-label-only firms not contacted; exclusion matching folds plurals / '&' / any ending; Ray's 19 form repliers marked replied; wrong websites rejected; email order by client fit; forms fixes; lead_outcomes table; **OpenStreetMap OFF** (robots) |
+| 2117 | 17:21 | Release 5: opt-out wins over 'copy of our form'; big managers' first email 14 days after the last form; cut-short / role inboxes never emailed; **Claude web-search finder ON ($17 cap, 150-run pilot)**; Brave results as pointers only; interested-reply alert; block-count line (strict proof); rmc_self lookups 200/day (tunables v21); Claude website finder, business rates, Mojeek, AI opening line built OFF |
+| 2220 | 18:24 | Release 6: **never directors' emails** (Companies House officers, fails closed); block-agent leads (rmc_agent, 100/day); CAPTCHA-on-Send = CAPTCHA form; declarations never ticked; SQLite 3.45 statistics fix; checker priority favours block managers; finder value weighting built OFF; supply --watch; CI; **AI voice calls built OFF** |
 
-**SOURCE1 RELEASED as `release-20261216-1642` (7fb0243), ~12:45 UTC; full suite 2,838 passed.** Check that deploy.json shows it healthy (if it rolled back, read 'why').
-- What it adds:
-  - read-only probes for the Property Redress Scheme / Client Money Protect / Money Shield;
-  - a member-search source (OFF) and a council licence-register source (OFF);
-  - SafeAgent every 30 min and ICO every 2 h while they have work;
-  - guess_workers 16 (tunables v14);
-  - directory pages 1,800 a day (v15).
+**Switched OFF / waiting (state at release 6):** AI voice calls (`limits voice.enabled false`, cap 0, `script.WORDING_APPROVED False`); contractor (subcontract) lane; AI opening line; Claude website finder (cap 0); business rates (no files listed); Mojeek (paid); Charity Commission / Co-operatives UK / CQC sources; member-search registers (PRS / client money) until the terms are read; finder.value weighting; F1 slug proof (its gate failed 18:30 UTC).
+
+**Email:** sales@ was stopped 16 Dec 10:36 UTC (bounces 4/55). Ray chose a restart on 17 Dec at 20 a day (`limits email.health.manual_restart`) with stricter addresses. Check on 17 Dec that the event `mailbox_restarted` (manual true) appeared and the first 20 look right (`outreach_mail.send_order --report`).
+
+**Numbers (live diag 17:08-17:13 UTC, 16 Dec):** first forms 191 tried / 164 with proof; the first 7-day rotation wave 60 forms at 15:25-15:27 UTC (all Ray's 9 Dec forms-used firms), 52 with proof; new form-ready firms 16 Dec: Companies House 73, SafeAgent 50, Brave 29, TPO 24, ch_bulk 24, ICO 11. Rotation watch: 1 genuine 'No thanks' after a wave form (msrsurveying.co.uk); BLOCKB flagged the rotation stop rate at over 2x first contact on a small sample (17:06 UTC).
 
 ## 7. Next steps (in order)
-1. **SOURCE1 is already released** (release-20261216-1642). Confirm it's healthy in deploy.json.
-2. **Run the probes via diag:**
-   - `leadbot finder.member_search --probe --register prs`, then `--register cmp` and `--register moneyshield`;
-   - `leadbot finder.licensing --probe --files 8 --councils`.
-3. **Property Redress Scheme** (propertyredress.co.uk/agent-finder; about 20,000 members). Read its terms of reference, privacy page and robots.txt.
-   - Switch on `finder.member_search.prs` with the search call the probe printed (tunables bump) only if all of these hold:
-     - its search lists members by area;
-     - there is no CAPTCHA token;
-     - results include websites;
-     - nothing bans automated reading or commercial contact.
-   - Estimate: 100-150 form-ready firms a day for 2-3 days. **This is the biggest supply gain available.**
-4. **Council registers:** never Barnet or Camden (they say "not for marketing"). Only files a person has cleared.
-5. **BLOCK1** (`wip/block1`, 6 commits, nearly done).
-   - What it does: self-managed residents' management / RTM companies, today dropped as `skip_rmc` when there is no c/o agent → proved own website → checker → form or email on their own domain only.
-   - Rebase it onto master after SOURCE1 (tunables v16), test, release.
-   - Ray: "block directors are also good leads". Never their personal contact details.
-6. **CONV1** (`wip/conv1`, last commit is WIP and UNTESTED).
-   - Goal: raise accepted per firm tried from 0.4, honestly.
-   - A "not sure" send becomes accepted only when a later auto-acknowledgement from that firm proves receipt.
-   - It also fixes the biggest failure groups we cause.
-   - Finish it, test it, release.
-7. **Attempts ceiling:** it ignores failed clicks. Counting every click is safer with 6 workers; Ray's 2000 ceiling allows it.
-8. **BACKLOG in BOARD.md:**
-   - rolling lookup pool;
-   - interested-reply alert;
-   - daily self-test;
-   - the 120-character message boxes stay skipped unless Ray decides.
+1. **Merge and release what is READY after release 6 was cut (18:20 UTC):** blockb fba48e2 (no-sales / bot-blocked sites never contacted - safety, before the 17 Dec 08:00 emails), conv1 5fa6dec / 94e0465 / 3769829, lead3 2858db7 (claude_search retarget) and 813238d (relook, OFF). Gate: `bash docs/handover/ci.sh`.
+2. **17 Dec 08:00 UK emails:** check the restart (section 6) and the first 20 (`send_order --report`).
+3. **Rotation watch:** run `leadbot supply --watch` daily. 7 vs 14 days is Ray's decision; the complaint brakes act on their own.
+4. **PRS member search** (~20,000 members, the biggest supply lever): read its terms / privacy / robots, then switch `finder.member_search.prs` on with the probe's search call (tunables v22) only if allowed.
+5. **finder.value:** read `leadbot finder.value --report`; switching on needs `finder.value: {enabled: true}` (v22 + fingerprint).
+6. **Business-rates councils:** the lead reads the no-ban candidates in READY.log 17:44 (Waltham Forest, Sutton, Lewisham...) before listing any file. Never Barnet or Camden.
+7. Board: `docs/handover/BOARD.md` (agents, queues, open decisions).
 
 ## 8. For Ray (already told him)
 - **Defoe Lettings:** a valuation was booked by mistake for 16 Dec 17:00 at the office. The cancel link is in their email of 15 Dec 22:09 in the sales mailbox.

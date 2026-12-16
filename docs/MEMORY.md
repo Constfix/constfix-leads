@@ -207,6 +207,28 @@ Ray wants a bot that finds and contacts leads every day on its own. Some of that
 
 ---
 
+## 11. Bot decisions, 16 Dec 2026 (UK times)
+
+Ray's decisions:
+- **Form rotation every 7 days** (15:14 UK, "lets do 7 day rotation"; was 14). Live in release 1919. The complaint brakes stay: a complaint halves the day's form cap; 2 in 7 days stop forms.
+- **Claude web-search finder: $17 pilot approved** (15:52-15:58 UK, "go ahead", "use it all up"). Own spend line, hard stop at $17 a month, 150-run pilot that continues only at >= 0.3 form-capable firms per run. Live in release 2117.
+- **Anthropic API budget of about $600 a month is coming** (Ray; noted in finder/claude_sites.py). Paid finders stay at cap 0 until the lead sets caps.
+- **AI phone calls:** Ray confirmed 159 block-management firms consented to AI calls from ConstFix (20:46 Tbilisi = 16:46 UK); he keeps the agreements.
+  - Voice stays OFF until Ray approves the wording (draft: research/voice-script-draft.md) and the line is set up (SIP credentials for his switchboard, or Twilio).
+- **Contractors that subcontract as leads:** lead type approved; his wording is NOT approved, so the lane is OFF.
+- **Never directors' or private persons' emails** (standing rule). From release 6 it is enforced at send time against Companies House officers (director / secretary / LLP member), failing closed.
+
+Lead decisions:
+- Big managers / Fixflo-Dwellant users reached by form get their first email **14 days** after the last form (forms.big_manager_email_gap_days), apart from the 7-day form rotation. Live in release 2117.
+- The AI caller is named **'Maria'** and always says it is an AI.
+- **OpenStreetMap source OFF:** overpass-api.de robots.txt disallows the API path (release 2035).
+- **Tribunal decisions** (First-tier Tribunal, Property Chamber) are not used as a source: reputational.
+- **Supply-chain / subcontractor application forms** are not filled by the bot (section 4: ask Ray first).
+- **Built OFF:** Mojeek (paid), council business-rates lists, Charity Commission housing charities, Co-operatives UK housing co-ops, CQC care directory, the contractor lane, the AI opening line, the Claude website finder (cap 0), finder value weighting.
+- **Release gate:** the full test suite on GitHub Actions via docs/handover/ci.sh (CI, tests only, no secrets).
+
+---
+
 ## Appendix A. Exclude lists (also in handover/data/)
 
 ### A1. Excluded domains (295): existing clients, competitors, groups, and firms that asked to be left alone
