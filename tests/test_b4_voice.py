@@ -9,7 +9,7 @@ import json
 import socket
 import sys
 import threading
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -82,7 +82,7 @@ def switch_on(ctx, monkeypatch, **more):
 def test_upload_keeps_consented_rows_mobiles_held_numbers_never_logged(ctx, caplog):
     out = load_list(ctx)
     assert out == {"rows": 5, "imported": 3, "updated": 0, "held_mobiles": 1, "no_consent": 1, "bad_number": 1,
-                   "withdrawn_kept": 0}
+                   "withdrawn_kept": 0, "team_briefed": 0}
     rows = {r["company"]: r for r in ctx.db.all("SELECT * FROM call_consent")}
     assert set(rows) == {"Oak Block Management Ltd", "Birch Lettings Ltd", "Elm Estates Ltd"}
     assert rows["Oak Block Management Ltd"]["number"] == "+442079460000" and rows["Oak Block Management Ltd"]["state"] \
@@ -119,8 +119,16 @@ def test_off_in_git_and_every_gate(ctx, monkeypatch):
     assert calls.run(ctx, transport=line) == {"placed": 0, "why": "voice calls are OFF (limits voice.enabled)"}
     ctx.limits = _Lim(ctx.limits, enabled=True, monthly_cap_gbp=20)
     ctx.now = lambda: WED
+    monkeypatch.setattr(script, "WORDING_APPROVED", False)
     assert "wording is not approved" in calls.gate(ctx, transport=line)
     monkeypatch.setattr(script, "WORDING_APPROVED", True)
+    monkeypatch.setattr(script, "OPENING_BODY", script.OPENING_BODY + " Lovely.")       # a changed text: not approved
+    monkeypatch.setattr(script, "APPROVED_TEXTS", (script.OPENING_BODY,) + script.APPROVED_TEXTS[3:])
+    assert "wording is not approved" in calls.gate(ctx, transport=line, now=WED)
+    monkeypatch.undo()
+    ctx.limits = _Lim(ctx.limits.base if isinstance(ctx.limits, _Lim) else ctx.limits, enabled=True,
+                      monthly_cap_gbp=20)
+    ctx.now = lambda: WED
     for when, why in ((datetime(2027, 1, 9, 10, 0, tzinfo=UK), "not a call day"),
                       (datetime(2027, 1, 6, 17, 5, tzinfo=UK), "outside 09:30-17:00"),
                       (datetime(2027, 1, 6, 9, 0, tzinfo=UK), "outside 09:30-17:00"),
@@ -195,33 +203,43 @@ def test_script_filter_and_opt_out(ctx):
                     "I'll book you in for Tuesday morning.", "Our gas engineers can look at the boiler.",
                     "All our fire doors are certified.",
                     "Our call-out is £120 + VAT to attend, investigate and quote.",
-                    "Thank you, Ray will email you. [END]"])
+                    "Thank you, that's all from me. [END]"])
 
     def llm(system, user):
         asked.append((system, user))
         return next(replies)
     s = CallSession(ctx, _call(ctx), llm=llm)
     first = s.opening()
-    assert first.startswith("Hello, this is Maria, the AI assistant from the ConstFix management team.") and \
-        "If you'd rather we didn't call, just say so and we won't call again." in first      # opt-out offered first
+    assert first == ("Hi, it's Sarah, ConstFix's virtual assistant, calling on behalf of the management team. We're "
+                     "calling to tell you about our repairs and maintenance services, and to ask whether you'd like "
+                     "to add us to your contractors list. We work right through Christmas, including the 31st. Would "
+                     "that be of interest?")
     assert "record" not in first.lower()                                    # recording is OFF and never mentioned
     for _ in range(5):
         assert s.hear("When can you come?") == (script.FALLBACK, False)
-    assert s.hear("What do you charge?") == ("Our call-out is £120 + VAT to attend, investigate and quote.", False)
-    assert s.hear("Great, send me the details.") == ("Thank you, Ray will email you.", True)
+    assert s.hear("What do you charge?") == (script.FALLBACK, False)        # Ray 23:19: no prices on these calls
+    close = s.hear("Maybe, let me think about it.")
+    assert close == ("Thank you, that's all from me. Thanks for your time. You can reach us at sales@constfix.co.uk or "
+                     "71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and "
+                     "we'll take you off our list.", False)                 # PECR reg 24 + opt-out before hanging up
+    assert s.hear("No, that's fine.") == ("Goodbye.", True)
     assert s.outcome == "talked" and s.done
     assert not any("7946" in a + b for a, b in asked)                    # never a number in a prompt
     t = json.loads(ctx.db.scalar("SELECT transcript FROM voice_calls WHERE id=?", (s.call_id,)))
-    assert t[2]["note"] == "replaced (time or date)" and sum(1 for x in t if x["who"] == "them") == 7
+    assert t[2]["note"] == "replaced (time or date)" and sum(1 for x in t if x["who"] == "them") == 8
+    assert t[12]["note"] == "replaced (price)"
 
     s2 = CallSession(ctx, _call(ctx, "Elm Estates Ltd"), llm=lambda *a: pytest.fail("no model after an opt-out"))
     s2.opening()
-    assert s2.hear("We never agreed to this, take us off your list.") == (script.OPT_OUT_CLOSE, True)
+    bye = s2.hear("We never agreed to this, take us off your list.")
+    assert bye == (script.opt_out_close(ctx.limits), True) and "sales@constfix.co.uk" in bye[0] and \
+        "Shelton Street" in bye[0]
     row = ctx.db.one("SELECT * FROM call_consent WHERE company='Elm Estates Ltd'")
     assert row["state"] == "withdrawn" and row["withdrawn_at"]
     assert ctx.db.is_suppressed("phone", "442079460002") and ctx.db.is_suppressed("phone", "02079460002")
     assert Store(ctx).name_blocked("Elm Estates Ltd")                     # no form / email to them either
     assert calls.why_not(ctx, row, False, WED.date()) == "consent withdrawn"
+    assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='voice_consent_withdrawn'") == 1      # logged
     load_list(ctx)                                                         # a new upload never brings it back
     assert ctx.db.scalar("SELECT state FROM call_consent WHERE company='Elm Estates Ltd'") == "withdrawn"
 
@@ -248,13 +266,13 @@ def test_voicemail_and_twiml(ctx):
     cid = _call(ctx)
     code, body = relay.answer(ctx, f"tok{ctx.db.scalar('SELECT consent_id FROM voice_calls WHERE id=?', (cid,))}",
                               {"AnsweredBy": "machine_end_beep"}, "https://voice.example")
-    assert code == 200 and "Please call Ray on 020 3290 8568" in body
+    assert code == 200 and "Please call Ray on 020 3290 8568, or write to us at 71 to 75 Shelton Street" in body
     assert ctx.db.scalar("SELECT outcome FROM voice_calls WHERE id=?", (cid,)) == "voicemail"
     cid2 = _call(ctx, "Elm Estates Ltd")
     tok2 = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid2,))
     code, body = relay.answer(ctx, tok2, {"AnsweredBy": "human"}, "https://voice.example")
     assert 'url="wss://voice.example/voice/relay?t=' in body and "ConversationRelay" in body
-    assert "your company agreed to hear from us" in body
+    assert "virtual assistant, calling on behalf of the management team" in body
     assert relay.answer(ctx, "nope", {}, "https://voice.example")[0] == 404
 
 
@@ -297,11 +315,11 @@ def test_relay_websocket_end_to_end(ctx, monkeypatch):
             head += f.read(1)
         assert b"101" in head.split(b"\r\n")[0] and relay.ws_accept(key).encode() in head
         s.sendall(_frame({"type": "setup", "callSid": "CA1"}))
-        s.sendall(_frame({"type": "prompt", "voicePrompt": "Who is this?", "last": True}))
+        s.sendall(_frame({"type": "prompt", "voicePrompt": "Yes, Jane speaking.", "last": True}))
         assert _read_frame(f)[1] == {"type": "text", "token": "We look after blocks across London. Is there a repair "
                                                                "now?", "last": True}
         s.sendall(_frame({"type": "prompt", "voicePrompt": "Please remove us, we never agreed.", "last": True}))
-        assert _read_frame(f)[1]["token"] == script.OPT_OUT_CLOSE
+        assert _read_frame(f)[1]["token"] == script.opt_out_close(ctx.limits)
         assert _read_frame(f)[1]["type"] == "end"
         s.close()
     finally:
@@ -374,7 +392,8 @@ def test_agent_dials_queued_calls_and_measures_the_turn_gap(ctx, monkeypatch):
     got = []
     assert agent.dial_queued(ctx, originate=lambda n, t: got.append((n, t)) or "chan-7") == 1
     assert got[0][0] == "+442079460000" and agent.dial_queued(ctx, originate=lambda n, t: "x") == 0
-    tick = iter([0.0, 0.5, 1.5, 1.9])          # caller stopped, model asked, reply ready, back to the speech
+    import itertools                           # answered, caller stopped, model asked, cap check, reply ready, speech
+    tick = itertools.chain([0.0, 0.0, 0.5, 0.6, 1.5, 1.9], itertools.repeat(1.9))
     b = agent.TurnBridge(ctx, got[0][1], amd="HUMAN", llm=lambda s, u: "Could you give me the postcode?",
                          clock=lambda: next(tick))
     assert b.first_words()[1] is False
@@ -396,17 +415,20 @@ def test_handoff_to_sales_and_telegram(ctx):
     calls.ensure(ctx.db)
     fid = ctx.db.insert("INSERT INTO firms(name, domain, website, source, status) VALUES (?,?,?,?,?)",
                         ("Oak Block Management Ltd", "oakblock.co.uk", "https://oakblock.co.uk/", "tpo", "verified"))
-    s = CallSession(ctx, _call(ctx), llm=lambda *a: "Thanks, what is the postcode? ")
+    s = CallSession(ctx, _call(ctx), llm=lambda *a: "Who looks after your contractors?")
     s.opening()
-    s.hear("We have a leak at 4 High Street, SE1 1AA.")
+    s.hear("Yes, that could be useful, Jane handles our contractors.")
+    s.hear("Send it to contractors at oakblock dot co dot uk")
     s.hung_up()
     mails = []
-    res = handoff.hand_off(ctx, s.call_id, llm=lambda sys_, text: {"site_address": "4 High Street, SE1 1AA",
-                                                                    "problem": "leak", "wants_cover": "yes"},
+    res = handoff.hand_off(ctx, s.call_id, llm=lambda sys_, text: {"who_looks_after_contractors": "Jane",
+                                                                    "interested": "yes"},
                            send=lambda c, subj, body: mails.append((subj, body)) or True)
     assert res["sent"] and mails[0][0] == "AI call: Oak Block Management Ltd - talked"
     body = mails[0][1]
-    assert "site address: 4 High Street, SE1 1AA" in body and "Them: We have a leak" in body
+    assert "who looks after contractors: Jane" in body and "Them: Yes, that could be useful" in body
+    assert "Email for contractors: contractors@oakblock.co.uk (company / role address: OK to send the details)" in body
+    assert "quoted no price and booked nothing" in body
     assert "Number called: +442079460000" in body                         # Ray needs it; sales@ only
     alert = ctx.notifier.sent[-1][0]
     assert "Oak Block Management Ltd" in alert and "7946" not in alert
@@ -424,7 +446,7 @@ def test_off_in_git_wired_and_allowlisted(ctx):
     from leadbot.settings_page import FIELDS
     lim = Limits(ROOT / "config" / "limits.yaml")
     assert lim.get("voice", "enabled") is False and lim.get("voice", "monthly_cap_gbp") == 0
-    assert script.WORDING_APPROVED is False and lim.get("voice", "record") is False
+    assert script.wording_approved() is True and lim.get("voice", "record") is False      # Ray approved 23:23
     names = {j.name for j in m.jobs()}
     assert {"voice_calls", "voice_handoff"} <= names
     comp = yaml.safe_load((ROOT / "docker-compose.yml").read_text())["services"]
@@ -451,29 +473,31 @@ def test_off_in_git_wired_and_allowlisted(ctx):
 
 
 
-# ---------------------------------------------------------------- 'Maria' always says she is an AI (lead 16 Dec)
+# ------------------------------------------------- 'Sarah' always tells the truth when asked (lead 16 Dec, Ray 23:16)
 @pytest.mark.parametrize("asked", ["Am I talking to a real person?", "Are you a robot?", "Is this a recording?",
                                    "Are you human?", "You sound like a robot", "Who am I speaking to?", "Is this AI?"])
-def test_asked_if_human_maria_always_says_she_is_an_ai_without_asking_the_model(ctx, asked):
+def test_asked_if_human_sarah_always_says_she_is_automated_without_asking_the_model(ctx, asked):
     load_list(ctx)
     calls.ensure(ctx.db)
     s = CallSession(ctx, _call(ctx), llm=lambda *a: pytest.fail("the disclosure never comes from the model"))
     s.opening()
     reply, end = s.hear(asked)
     assert (reply, end) == (script.AI_DISCLOSURE, False)
-    assert "AI assistant" in reply and "not a person" in reply and "Ray can call you back" in reply
+    assert "automated calling assistant" in reply and "not a person" in reply and "Ray can call you back" in reply
 
 
 def test_a_reply_claiming_to_be_a_person_or_inventing_a_life_is_replaced_by_the_truth():
     for bad in ("Yes, I'm a real person.", "I'm not a robot, don't worry.", "I'm 28 and live in Croydon.",
-                "My kids love that area.", "My name is Sarah.", "I'm based in Kent, near the office."):
+                "My kids love that area.", "My name is Emma.", "I'm based in Kent, near the office."):
         assert script.check_reply(bad) == (script.AI_DISCLOSURE, "claimed to be a person / personal details"), bad
-    for ok in ("I'm Maria, ConstFix's AI assistant.", "Our call-out is £120 + VAT to attend, investigate and quote.",
+    assert script.check_reply("Our call-out is £120 + VAT to attend, investigate and quote.") == \
+        (script.FALLBACK, "price")                                         # Ray 23:19: no prices on these calls
+    for ok in ("I'm Sarah, ConstFix's automated calling assistant.",
                "I'm 100% sure Ray will email you about that.", "Could you give me the postcode?"):
         assert script.check_reply(ok)[1] is None, ok
     assert not script.asks_if_human("Is it a real problem?") and not script.asks_if_human("The leak is in flat 3")
     sp = script.system_prompt("Oak Ltd", "Jane")
-    assert "Maria" in sp and "Never claim to be human" in sp and "Never invent personal details" in sp
-    assert script.VOICEMAIL.startswith("Hello, this is Maria, ConstFix's AI assistant") and "020 3290 8568" in \
+    assert "Sarah" in sp and "Never claim to be human" in sp and "Never invent a personal life" in sp
+    assert script.VOICEMAIL.startswith("Hello, this is Sarah, ConstFix's virtual assistant") and "020 3290 8568" in \
         script.VOICEMAIL
-    assert "AI assistant" in script.OPENING and script.WORDING_APPROVED is False
+    assert "virtual assistant" in script.OPENING_UNBRIEFED and script.wording_approved() is True

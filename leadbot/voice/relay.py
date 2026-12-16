@@ -45,13 +45,13 @@ def signature_ok(token: str | None, url: str, params: dict, given: str | None) -
 
 
 # ---------------------------------------------------------------- TwiML
-def twiml_voicemail() -> str:
-    return f"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say language=\"en-GB\">{escape(script.VOICEMAIL)}" \
-           f"</Say><Hangup/></Response>"
+def twiml_voicemail(text: str | None = None) -> str:
+    return f"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Say language=\"en-GB\">" \
+           f"{escape(text or script.VOICEMAIL)}</Say><Hangup/></Response>"
 
 
-def twiml_relay(ws_url: str) -> str:
-    greeting = f"{script.OPENING} {script.OPENING_ASK}"
+def twiml_relay(ws_url: str, greeting: str | None = None) -> str:
+    greeting = greeting or script.opening(False)
     return ("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response><Connect><ConversationRelay "
             f"url={quoteattr(ws_url)} welcomeGreeting={quoteattr(greeting)} language=\"en-GB\" "
             "interruptible=\"true\" dtmfDetection=\"false\"/></Connect></Response>")
@@ -110,11 +110,9 @@ def answer(ctx, token: str, params: dict, public_url: str) -> tuple[int, str]:
                                                                        call["id"]))
     from .session import CallSession
     if is_machine(params.get("AnsweredBy")):
-        CallSession(ctx, call["id"]).voicemail()
-        return 200, twiml_voicemail()
+        return 200, twiml_voicemail(CallSession(ctx, call["id"]).voicemail())
     ws = public_url.replace("https://", "wss://", 1).rstrip("/") + f"/voice/relay?t={token}"
-    CallSession(ctx, call["id"]).opening()
-    return 200, twiml_relay(ws)
+    return 200, twiml_relay(ws, CallSession(ctx, call["id"]).opening())
 
 
 def status(ctx, token: str, params: dict) -> None:
@@ -132,20 +130,55 @@ def status(ctx, token: str, params: dict) -> None:
                    "ELSE 'no_conversation' END) WHERE id=?", (dur, outcome, call["id"]))
 
 
-def converse(ctx, token: str, rfile, wfile, llm=None) -> None:
-    """One ConversationRelay WebSocket: text in, text out, until the session ends or the line closes."""
+def converse(ctx, token: str, rfile, wfile, llm=None, sock=None, tick_s: float = 1.0) -> None:
+    """One ConversationRelay WebSocket: text in, text out, until the session ends or the line closes. A ticker thread
+    calls the session's tick() every tick_s (5-minute cap, 'Goodbye.' after 15 s of silence following the close);
+    writes are serialised with a lock and an ending tick shuts the socket so the read loop stops."""
+    import threading
+
     from .session import CallSession
     call = _call_by_token(ctx, token)
     if call is None or call["state"] not in ("dialing", "in_call"):
         return
     s = CallSession(ctx, call["id"], llm=llm)
+    lock, stop = threading.Lock(), threading.Event()
+
+    def send(obj: dict) -> None:
+        with lock:
+            wfile.write(ws_frame(json.dumps(obj)))
+            wfile.flush()
+
+    def end_frame() -> None:
+        send({"type": "end", "handoffData": json.dumps({"outcome": s.outcome})})
+
+    def ticker() -> None:
+        while not stop.wait(tick_s):
+            try:
+                with lock:
+                    got = s.tick()
+                if not got:
+                    continue
+                text, end = got
+                if text:
+                    send({"type": "text", "token": text, "last": True})
+                if end:
+                    end_frame()
+                    stop.set()
+                    if sock is not None:
+                        import socket as _socket
+                        sock.shutdown(_socket.SHUT_RD)
+            except OSError:
+                stop.set()
+    th = threading.Thread(target=ticker, daemon=True)
+    th.start()
     try:
-        while not s.done:
+        while not s.done and not stop.is_set():
             fr = ws_read(rfile)
             if fr is None or fr[0] == 0x8:              # closed
                 break
             if fr[0] == 0x9:                             # ping -> pong
-                wfile.write(bytes([0x8A, len(fr[1])]) + fr[1])
+                with lock:
+                    wfile.write(bytes([0x8A, len(fr[1])]) + fr[1])
                 continue
             if fr[0] != 0x1:
                 continue
@@ -155,14 +188,17 @@ def converse(ctx, token: str, rfile, wfile, llm=None) -> None:
                 continue
             if msg.get("type") != "prompt" or not msg.get("last", True):
                 continue
-            reply, end = s.hear(str(msg.get("voicePrompt") or ""))
+            with lock:
+                reply, end = s.hear(str(msg.get("voicePrompt") or ""))
             if reply:
-                wfile.write(ws_frame(json.dumps({"type": "text", "token": reply, "last": True})))
+                send({"type": "text", "token": reply, "last": True})
             if end:
-                wfile.write(ws_frame(json.dumps({"type": "end", "handoffData": json.dumps({"outcome": s.outcome})})))
+                end_frame()
                 break
-            wfile.flush()
+    except OSError:
+        pass
     finally:
+        stop.set()
         s.hung_up()
         try:
             wfile.flush()
@@ -226,7 +262,7 @@ def make_handler(ctx, llm=None):
             self.send_header("Sec-WebSocket-Accept", ws_accept(key))
             self.end_headers()
             self.wfile.flush()
-            converse(ctx, token, self.rfile, self.wfile, llm)
+            converse(ctx, token, self.rfile, self.wfile, llm, sock=self.connection)
             self.close_connection = True
 
     return Handler

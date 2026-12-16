@@ -1,77 +1,241 @@
-"""What the AI caller may say (B4, 16 Dec). Lead-facing wording is RAY'S decision: every line here is a DRAFT and no
-call is placed until he approves it (WORDING_APPROVED; calls.py refuses while it is False - --test-calls to his own
-test numbers excepted, so he can hear it).
+"""What the AI caller may say (B4, 16 Dec; Ray's script 16 Dec 23:19 Tbilisi, APPROVED by Ray 23:23). Lead-facing
+wording is RAY'S decision: the fixed lines below are the approved texts (WORDING_APPROVED + APPROVED_SHA: a changed
+line is not approved and calls.py refuses until Ray approves it - test calls to his own numbers excepted).
 
+The call: Sarah (ConstFix's automated calling assistant) tells the firm about ConstFix's repairs and maintenance
+services and asks whether they'd like to add ConstFix to their contractors list. Interested -> she offers to email the
+details to whoever looks after contractors and asks for that address (a company / role address; free-mail never; a
+named person's address only after the email lane's director check - officers.director_hold, at hand-off).
 Limits (enforced in code, not only asked of the model):
   - facts: only the approved ConstFix facts below (docs/MEMORY.md section 2);
-  - price: only the £120 + VAT call-out (attend, investigate, find the problem, quote); every job quoted first;
-  - never an arrival or response time, a date or day, a booking / appointment / time slot;
+  - NO prices at all on these calls (not even the call-out); never an arrival or response time, a date or day, a
+    booking / appointment / time slot;
   - no gas / boilers; no fire-door certification claims; no discounts, terms or contracts;
+  - never a person, never a human job title or role; asked -> the truth (AI_DISCLOSURE), in code;
   - anything else -> "Ray will email you about that." (FALLBACK);
-  - 'we never agreed' / 'don't call' / 'remove us' (OPT_OUT) -> a polite end and do-not-call at once.
+  - 'we never agreed' / 'don't call' / 'remove us' (OPT_OUT) -> a polite end and do-not-call at once (logged);
+  - PECR reg 24 (automated calls): every ending says who we are and how to reach us - sales@ and the office address
+    from config (identity.form_address, the address the forms use) - CLOSE / OPT_OUT_CLOSE / ERROR_CLOSE / voicemail.
 The model's every reply passes check_reply() before it is spoken; a reply that breaks a limit is replaced by FALLBACK.
 """
 from __future__ import annotations
 
+import hashlib
 import re
 
-WORDING_APPROVED = False         # Ray approves the opening / voicemail / closing lines (lead 16 Dec: draft)
+# Ray approved 16 Dec 2026 23:23 Tbilisi: exactly the texts in research/voice-script-draft.md (APPROVED_TEXTS below).
+# Any later change to one of them changes APPROVED_SHA's input: wording_approved() is then False (no call is placed)
+# and tests/test_b4_voice_approved.py fails until Ray approves the new text. Voice itself stays OFF (limits).
+WORDING_APPROVED = True
 
 # Ray's outreach line (limits identity.form_phone); NEVER 020 8144 8113 or info@ (Ray's rule)
 CALLBACK = "020 3290 8568"
 CALLBACK_EMAIL = "sales@constfix.co.uk"
 
-# Ray 16 Dec: the assistant is 'Maria' from 'the ConstFix management team'. Lead decision: the name is fine, but every
-# call says it is an AI assistant (consent covers AI calls; never impersonating a person).
-OPENING = ("Hello, this is Maria, the AI assistant from the ConstFix management team. I'm calling because your "
-           "company agreed to hear from us about repairs and maintenance cover. If you'd rather we didn't call, just "
-           "say so and we won't call again.")
-# lead 16 Dec: the opt-out offer is part of the opening (ICO: an automated call must offer opt-out); recording stays OFF
-# (limits voice.record false) - the opening says nothing about recording, so calls must not be recorded.
-OPENING_ASK = "Is now a good time for a quick word?"
-VOICEMAIL = ("Hello, this is Maria, ConstFix's AI assistant, calling about repairs and maintenance cover. "
-             f"Please call Ray on {CALLBACK}. Thank you.")
-# Asked 'is this a real person / a robot?': always the truth, never the model's own words (hard rule)
-AI_DISCLOSURE = "I'm Maria, an AI assistant for ConstFix, not a person. If you'd prefer, Ray can call you back himself."
+# Ray 16 Dec 23:16 Tbilisi: the caller is 'Sarah'. She never claims or implies to be a person, and never has a human
+# job title or role (manager, staff, employee, 'one of the team', 'from our office', colleagues) - lead rule, in code.
+# Ray 16 Dec 22:56 / 23:14: where EVERYONE at a firm who might answer has agreed (group poll) that ConstFix's caller is
+# an automated assistant (consent row team_briefed - only from Ray: his list's internal-agreement column or his tick in
+# the Mini App, never inferred), the opening need not say so; every other firm hears 'ConstFix's virtual assistant'.
+# Ray 23:19: the script - the same body for both openings.
+NAME = "Sarah"
+OPENING_BRIEFED = "Hello, this is Sarah calling from ConstFix on behalf of the management team."
+OPENING_UNBRIEFED = "Hi, it's Sarah, ConstFix's virtual assistant, calling on behalf of the management team."
+OPENING_BODY = ("We're calling to tell you about our repairs and maintenance services, and to ask whether you'd like "
+                "to add us to your contractors list. We work right through Christmas, including the 31st. Would that "
+                "be of interest?")
+# The opt-out offer now closes every call (CLOSE, always said before hanging up - also on 'not interested'), so
+# the opening is Ray's text alone; OPT_OUT_IN_OPENING True puts the earlier opening offer back after it.
+OPT_OUT_OFFER = "If you'd rather we didn't call, just say so and we won't call again."
+OPT_OUT_IN_OPENING = False
+# asked 'is this a real person?' and an answerer who plainly doesn't know ConstFix / Sarah (not briefed):
+# 'I'm ConstFix's automated calling assistant' - said in code, never left to the model
+AI_DISCLOSURE = ("I'm ConstFix's automated calling assistant, not a person. If you'd prefer, Ray can call you back "
+                 "himself.")
+UNBRIEFED_LINE = ("I'm ConstFix's automated calling assistant, not a person. ConstFix is a London repairs and "
+                  "maintenance company, and I'm calling on behalf of the management team to ask whether you'd like to "
+                  "add us to your contractors list. If you'd rather we didn't call, just say so.")
+# PECR reg 24: who we are and how to reach us (sales@ and the office address the forms use), before every hang-up
+CONTACT = "You can reach us at {email} or {address}."
+CLOSE = ("Thanks for your time. " + CONTACT + " If you'd rather we didn't call again, just say and we'll take you off "
+         "our list.")
+GOODBYE = "Goodbye."
 FALLBACK = "Ray will email you about that."
-OPT_OUT_CLOSE = "Of course. I'm sorry to have troubled you. We won't call again. Goodbye."
-CLOSE = f"Thank you. Ray will email you shortly. If you need us, call {CALLBACK}. Goodbye."
-ERROR_CLOSE = f"Sorry, I'm having trouble on this line. Ray will email you. Goodbye."
+OPT_OUT_CLOSE = "Of course. I'm sorry to have troubled you. We won't call again. " + CONTACT + " Goodbye."
+ERROR_CLOSE = "Sorry, I'm having trouble on this line. " + CONTACT + " Goodbye."
+# Ray 16 Dec: voicemail 'Sarah, ConstFix's assistant' (name + reason + how to reach us); a firm whose team was not
+# briefed hears 'virtual assistant', as in its opening. The address is there for PECR reg 24 (our number is not free).
+VOICEMAIL_BRIEFED = ("Hello, this is Sarah, ConstFix's assistant, calling on behalf of the management team about our "
+                     f"repairs and maintenance services. Please call Ray on {CALLBACK}, or write to us at {{address}}. "
+                     "Thank you.")
+VOICEMAIL_UNBRIEFED = ("Hello, this is Sarah, ConstFix's virtual assistant, calling on behalf of the management team "
+                       f"about our repairs and maintenance services. Please call Ray on {CALLBACK}, or write to us at "
+                       "{address}. Thank you.")
+# the contractors' email (Ray 23:19): a company / role address only; free-mail never; a named person's address -> one
+# ask for a role address, then kept for the email lane's director check before anyone emails it
+EMAIL_THANKS = "Thank you, we'll email the details to that address."
+EMAIL_ROLE_ASK = ("Thank you. Is there a general company address for contractors, such as contractors@ or "
+                  "maintenance@ your company? We send details to company addresses.")
+EMAIL_FREEMAIL = ("Sorry, we can only send it to a company email address, such as contractors@ or maintenance@ your "
+                  "company. Is there one?")
+EMAIL_UNCLEAR = "Sorry, I didn't catch that address. Could you say it again, slowly?"
 
-FACTS = """ConstFix Ltd (company no. 12550743, registered in England and Wales) is a London repairs and maintenance
-contractor for managing agents, block managers, housing associations, landlords and letting agents. Mainly blocks of
-flats. Area: London and the towns within about an hour of it.
-Services: plumbing, electrics, carpentry, drainage and gutters; leak detection, escape-of-water make-safe and
-reinstatement; damp and mould; roofs; fire doors (closers, seals, strips, fire stopping); doors, locks, glazing, access
-control; voids, refurbishment, kitchens, bathrooms, decorating, flooring, tiling, plastering; masonry, brickwork,
-repointing; scaffolding / access; waste removal.
-Accreditations: SafeContractor and CHAS. Insurance: £5m public liability, £10m employers' liability.
-Call-out: £120 + VAT to attend, investigate, find the problem and prepare a quote; the same price every day. Every job
-is quoted before work starts. 12-month warranty on every job. Emergencies 24/7: we attend as fast as we can depending
-on where the team is."""
 
-FIELDS = ("site address or postcode", "the problem", "how urgent it is", "access arrangements",
-          "PO or reference number", "best email for the report")
+def office_address(limits=None) -> str:
+    """The office address the forms use (identity.form_address -> forms.answers.office_for), said as words."""
+    from ..forms.answers import office_for
+    try:
+        ident = limits.get("identity", default={}) if limits is not None else {}
+    except Exception:                                    # noqa: BLE001 - no limits: the built-in registered office
+        ident = {}
+    full = office_for(dict(ident or {}))["full"]
+    return re.sub(r"(\d)\s*-\s*(\d)", r"\1 to \2", full)          # '71-75 Shelton Street' -> '71 to 75 ...'
 
 
-def system_prompt(company: str | None, who: str | None) -> str:
+def _fill(text: str, limits=None) -> str:
+    return text.format(email=CALLBACK_EMAIL, address=office_address(limits))
+
+
+def opening(briefed: bool) -> str:
+    """Ray's opening for a briefed team (no assistant line) or the 'virtual assistant' one; the same body. Never
+    claims to be a person in either."""
+    head = f"{OPENING_BRIEFED if briefed else OPENING_UNBRIEFED} {OPENING_BODY}"
+    return f"{head} {OPT_OUT_OFFER}" if OPT_OUT_IN_OPENING else head
+
+
+def close(limits=None) -> str:
+    return _fill(CLOSE, limits)
+
+
+def opt_out_close(limits=None) -> str:
+    return _fill(OPT_OUT_CLOSE, limits)
+
+
+def error_close(limits=None) -> str:
+    return _fill(ERROR_CLOSE, limits)
+
+
+def voicemail(briefed: bool, limits=None) -> str:
+    return (VOICEMAIL_BRIEFED if briefed else VOICEMAIL_UNBRIEFED).format(address=office_address(limits))
+
+
+def unbriefed_line() -> str:
+    return UNBRIEFED_LINE
+
+
+VOICEMAIL = voicemail(False)                     # the default (team_briefed false), built-in office address
+
+
+# the texts Ray approved 16 Dec 2026 23:23 Tbilisi (templates: {email} / {address} come from config at call time)
+APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSURE, UNBRIEFED_LINE, CONTACT, CLOSE,
+                  GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
+                  EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR)
+APPROVED_SHA = "f29916bb6b1359cf300f538cda94da0b5ad19a6210e0bae507799a3263fb00de"
+
+
+def texts_sha() -> str:
+    return hashlib.sha256("\n".join(APPROVED_TEXTS).encode()).hexdigest()
+
+
+def wording_approved() -> bool:
+    """Ray's approval holds only for the texts he approved: a changed line is not approved."""
+    return bool(WORDING_APPROVED) and texts_sha() == APPROVED_SHA
+
+
+# ---------------------------------------------------------------- the contractors' email address, heard on the call
+_SPOKEN = ((r"\s+(?:at|@)\s+", "@"), (r"\s+(?:dot|\.)\s+", "."), (r"\s+underscore\s+", "_"),
+           (r"\s+(?:dash|hyphen)\s+", "-"))
+
+
+def email_in(text: str | None) -> str | None:
+    """An email address the caller said ('contractors at oak block dot co dot uk' / 'contractors@oakblock.co.uk'),
+    lower case, else None. Spaces inside the domain are dropped (speech-to-text splits words)."""
+    t = " " + " ".join(str(text or "").lower().split()) + " "
+    for rx, rep in _SPOKEN:
+        t = re.sub(rx, rep, t)
+    t = re.sub(r"\s*@\s*", "@", t)
+    m = re.search(r"([a-z0-9][a-z0-9._%+-]{0,63})@([a-z0-9][a-z0-9 -]{0,60}(?:\.[a-z0-9-]{1,30})+)", t)
+    if not m:
+        return None
+    dom = m.group(2).replace(" ", "").strip(".-")
+    return f"{m.group(1).strip('.')}@{dom}"
+
+
+def email_kind(email: str) -> str:
+    """'role' (contractors@, maintenance@, info@ ...) | 'person' (a named person's address: the email lane's director /
+    person rules decide, at hand-off) | 'freemail' | 'bad' (malformed, placeholder, a never-use inbox)."""
+    from ..checker import officers, rules
+    prob = rules.email_problem(email)
+    if prob:
+        return "freemail" if "webmail" in prob else "bad"
+    local = email.split("@")[0]
+    if rules.NEVER_LOCAL.match(local) or email.lower() in ("info@constfix.co.uk",):
+        return "bad"
+    if rules.is_generic(email) or not officers.person_tokens(email):
+        return "role"
+    return "person"
+
+
+# Sarah's knowledge: ONLY approved bot copy already in the repo -
+#   leadbot/facts.py              FACTS (what we do, area wording, services, team, accreditations, insurance,
+#                                 warranty, 24/7 emergencies, partner brand, reviews, waste) - docs/MEMORY.md 2-3
+#   leadbot/outreach_mail/writer.py  BIG_MANAGER_VARIANTS (the approved 'add us to your approved contractor list'
+#                                 email: no extra charge evenings / weekends / bank holidays)
+#   config/company_profile.yaml   emergency ('24/7 ... including Christmas and bank holidays'), areas (the counties)
+#   Ray's 23:19 script            'We work right through Christmas, including the 31st.'
+# Never prices (facts.FACTS 'pricing' is left out), gas / boilers, fire-door certification, times, booking, clients.
+def _facts() -> str:
+    from .. import facts as F
+    keep = ("what_we_do", "area", "services", "team", "accreditations", "insurance", "warranty", "emergencies",
+            "white_label", "reviews", "waste")
+    lines = [f"- {k.replace('_', ' ')}: {F.FACTS[k]}" for k in keep if k in F.FACTS]
+    return "\n".join(lines + [
+        "- areas in full: all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, "
+        "Buckinghamshire and Bedfordshire",
+        "- no extra charge for evenings, weekends or bank holidays; every job is quoted before work starts",
+        "- we work right through Christmas, including the 31st",
+        "- company: ConstFix Ltd, registered in England and Wales, company no. 12550743; office 71-75 Shelton Street, "
+        "London WC2H 9JQ; email sales@constfix.co.uk"]).replace("GBP", "£")
+
+
+FACTS = _facts()
+PERSONA = ("You are warm, friendly and easy to talk to, with a light, gentle sense of humour. React naturally: pleased "
+           "when they're interested ('Oh, lovely!'), sympathetic when they're busy or something's gone wrong ('Ah, "
+           "I'm sorry to hear that'), and laugh along if they make a joke. Keep every turn short - one or two "
+           "sentences - and let them talk. Plain, natural British English; contractions are fine. Don't repeat "
+           "yourself and don't read out lists.")
+
+
+def system_prompt(company: str | None, who: str | None, briefed: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record."""
     return (
-        "You are Maria, ConstFix's AI assistant, on a phone call. You said you are an AI assistant at the start. If "
-        "asked whether you are a real person, a human, a robot or an AI, say truthfully that you are an AI assistant "
-        "for ConstFix and that Ray can call them back himself. Never claim to be human. Never invent personal details "
-        "about yourself (age, where you live, family, feelings, a life outside this call). The firm you called"
-        + (f", {company[:80]}," if company else "") + " agreed to hear from ConstFix about repairs and maintenance."
-        + (f" You may ask for {who[:60]}." if who else "") + "\n"
+        "You are Sarah, ConstFix's automated calling assistant (an AI), on a phone call on behalf of the ConstFix "
+        "management team. "
+        + ("Everyone at this firm who may answer agreed beforehand that ConstFix's caller is an automated assistant, "
+           "so your opening did not say it. " if briefed else
+           "You said at the start that you are ConstFix's virtual assistant; you need not repeat it. ")
+        + "If the person does not seem to know ConstFix or Sarah, say first that you are ConstFix's automated calling "
+        "assistant. If asked whether you are a real person, a human, a robot or an AI, say truthfully that you are "
+        "ConstFix's automated calling assistant and that Ray can call them back himself. Never claim to be human and "
+        "never imply it. Never give yourself a job title or a role: you are not a manager, staff, an employee or one "
+        "of the team, you have no office and no colleagues, never say 'I work at'. You may say you are calling on "
+        "behalf of the management team. Never invent a personal life: no home, family, age, weekend, holidays, "
+        "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
+        + PERSONA + "\n"
+        "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
+        "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
+        + " agreed to hear from ConstFix." + (f" The person to speak to is {who[:60]}." if who else "") + "\n"
+        "If they are interested, offer to email the details to whoever looks after contractors and ask for that email "
+        "address: a company or role address (such as contractors@ or maintenance@ their company), never a personal "
+        "webmail address.\n"
         "Use ONLY these facts:\n" + FACTS + "\n"
-        "Rules: speak in one or two short sentences, plain British English. Never give any other price, rate or "
-        "discount. Never promise an arrival or response time, a date or a day. Never book, schedule or hold a visit, "
+        "Rules: never give any price, rate, fee or discount. Never name any client or customer of ConstFix. "
+        "Never promise an arrival or response time, a date or a day. Never book, schedule or hold a visit, "
         "appointment or time slot. Never discuss gas or boilers. Never claim fire-door certification. Never agree "
         "terms or contracts. For anything you are not sure of, say exactly: 'Ray will email you about that.'\n"
-        "If they have a job or want cover, ask for: " + ", ".join(FIELDS) + ". Then thank them and say Ray will "
-        "email them, and add [END].\n"
-        "If they say they never agreed, do not want calls, or want to be removed, apologise briefly and add [END].\n"
-        "If they are not interested or it is a bad time, thank them politely and add [END]."
+        "When the conversation is done (they gave the address, are not interested, or it is a bad time), thank them "
+        "in a few words and add [END]; our contact details and the goodbye are added for you.\n"
+        "If they say they never agreed, do not want calls, or want to be removed, apologise briefly and add [END]."
     )
 
 
@@ -109,6 +273,27 @@ def asks_if_human(text: str | None) -> bool:
     return bool(ASKS_HUMAN.search(text or ""))
 
 
+# ---------------------------------------------------------------- an answerer who wasn't briefed (Ray 16 Dec, rule 4)
+# 'who?', 'what company?', 'I don't know anything about this', 'is this a sales call?' -> her next sentence says she is
+# ConstFix's virtual assistant (UNBRIEFED_LINE, in code), whichever opening was used
+NOT_BRIEFED = re.compile(
+    r"(?i)^\W*(?:sorry\W*|pardon\W*|hello\W*|um+\W*|er+\W*)?(?:who|what)\W*$|"
+    r"\b(?:who'?s|who is|who are) (?:this|that|it|calling|you|speaking|sarah|constfix)\b|\bsarah who\b|"
+    r"\b(?:what|which) (?:company|firm|business|arrangement|agreement|constfix)\b|"
+    r"\bwhat(?:'s| is) (?:this|it|that) (?:about|regarding|in relation to)\b|\bwhat(?:'s| is) constfix\b|"
+    r"\bwho(?:'s| is| are) constfix\b|\bnever heard of (?:you|constfix|sarah|them|it|this|any)\b|"
+    r"\b(?:i|we) (?:don'?t|do not|didn'?t|did not) know (?:anything|about|who|what|you|constfix|sarah|of)\b|"
+    r"\bno idea (?:what|who|about)\b|\bnot sure (?:who|what) (?:you|this|that)\b|"
+    r"\b(?:is|was) (?:this|it|that) (?:a |an )?(?:sales|cold|marketing|telesales|sales and marketing) call\b|"
+    r"\bare you (?:selling|trying to sell)\b|\bwhat are you selling\b|\bwhere did you get (?:this|our|my)\b|"
+    r"\b(?:i|we) (?:haven'?t|have not|never) (?:set up|arranged|agreed to) (?:any|a|an|anything)\b")
+
+
+def unbriefed_answerer(text: str | None) -> bool:
+    """The answerer plainly doesn't know ConstFix or Sarah: they were not briefed."""
+    return bool(NOT_BRIEFED.search(" ".join(str(text or "").split())))
+
+
 # ---------------------------------------------------------------- the output filter (every reply, before speech)
 _MONEY = re.compile(r"(?i)(?:£|\bgbp\b|\bpounds?\b|\bquid\b)\s*\d|\d[\d,.]*\s*(?:pounds?|quid|gbp|p\b)")
 _OK_MONEY = re.compile(r"(?i)£\s?120(?:\.00)?\s*(?:\+|plus)\s*vat")
@@ -126,26 +311,52 @@ BANNED = (
     ("gas", re.compile(r"(?i)\b(?:gas|boilers?|gas safe|central heating)\b")),
     ("fire-door certification", re.compile(r"(?i)\b(?:certif\w*|firas|q-?mark|bm ?trada|bluesky|third[- ]party "
                                            r"(?:inspect|certif))\w*")),
-    ("terms", re.compile(r"(?i)\b(?:discount\w*|contract\w*|terms|agreement|free (?:visit|quote|call-?out)|"
+    # 'contractors (list)' is what the call is about (Ray 23:19); contracts / contractual terms stay banned
+    ("terms", re.compile(r"(?i)\b(?:discount\w*|contract(?!or)\w*|terms|agreement|free (?:visit|quote|call-?out)|"
                          r"guarantee[ds]?|commission)\b")),
+    # never naming clients on a call (Ray 23:23 persona rules) - the names we may write in emails included
+    ("client named", re.compile(r"(?i)\b(?:urang|crabtree|ipm|rendall|rittner|hml(?: group)?|fexco|encore|petty son|"
+                                r"prestwich|arrow leasehold)\b|\b(?:our |we have )?(?:clients?|customers?) "
+                                r"(?:include|such as|like|are)\b")),
     ("other number", re.compile(r"(?i)\b0\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b|\b(?:info|admin)@")),
 )
 
 
+PRICES_ON_CALLS = False          # Ray 23:19: no prices on these calls (not even the approved call-out)
+
+
 def _money_ok(text: str) -> bool:
-    rest = _INSURANCE.sub(" ", _OK_MONEY.sub(" ", text or ""))
+    rest = _INSURANCE.sub(" ", _OK_MONEY.sub(" ", text or "") if PRICES_ON_CALLS else (text or ""))
     return not _MONEY.search(rest)
 
 
-# a reply that claims to be a person or invents a private life is replaced by the truth (AI_DISCLOSURE)
+# a reply that claims or implies to be a person or invents a private life is replaced by the truth (AI_DISCLOSURE):
+# a person, an age, a home, family, an office or desk of her own ('I'm at my desk') - Ray 16 Dec, both openings - and
+# (Ray 23:16) any human job title or role: manager, staff, employee, 'one of the team', 'from our office', colleagues,
+# 'I work at'. 'Calling on behalf of the management team' is true and allowed.
 CLAIMS_HUMAN = re.compile(
-    r"(?i)\b(?:i'?m|i am) (?:a |an )?(?:real |actual |live )?(?:person|human|woman|man|lady|girl)\b|"
+    r"(?i)\b(?:i'?m|i am|as) (?:a |an |the |one of (?:the |our )?)?(?:\w+ )?(?:manager|director|staff|employee|"
+    r"receptionist|secretary|administrator|coordinator|co-ordinator|engineer|surveyor|colleague|team member|"
+    r"member of (?:staff|the team)|staff member)s?\b|"
+    r"\b(?:a|an|the) (?:\w+ )?(?:manager|employee|member of staff|staff member) (?:at|for|with|from) constfix\b|"
+    r"\bone of the team\b|\bone of (?:us|our (?:team|staff))\b|\bfrom (?:our|the) office\b|\bcolleagues?\b|"
+    r"\bi work (?:at|for|with|in|on)\b|\bi(?:'ve| have) worked\b|"
+    r"\b(?:i'?m|i am) (?:working|employed) (?:at|for|by|with)\b|"
+    r"\bmy (?:job|role|manager|boss|team|position)\b|"
+    r"\bat my desk\b|\bmy (?:desk|office|shift|lunch|lunch ?break|commute|coffee)\b|"
+    r"\b(?:i'?m|i am) (?:in|at|back at|sat at|sitting at) (?:the|my) (?:office|desk)\b|"
+    r"\b(?:i'?m|i am) (?:sitting|sat) (?:here|at)\b|\bi work (?:in|at|from) (?:the|an|our|my) office\b|"
+    r"\b(?:i'?m|i am) (?:a |an )?(?:real |actual |live )?(?:person|human|woman|man|lady|girl)\b|"
     r"\b(?:i'?m|i am) not (?:a |an )?(?:robot|bot|ai|a\.i\.|machine|computer|recording|automated)\b|"
     r"\b(?:i'?m|i am) \d{1,3}\b(?!%| ?per ?cent)|\b\d{1,3} years? old\b|\bmy age\b|"
     r"\bi (?:live|grew up|was born|work from home)\b|"
     r"\b(?:i'?m|i am) (?:based|from|living) (?:in|near)\b|\bmy (?:husband|wife|partner|kids?|children|son|daughter|"
     r"family|mum|mom|dad|mother|father|boyfriend|girlfriend|dog|cat|home|house|flat|weekend|holiday)\b|"
-    r"\b(?:i|we) went to\b|\bmy name is (?!maria\b)")
+    r"\b(?:i|we) went to\b|\bmy name is (?!sarah\b)|"
+    r"\b(?:i'?ve been|i was) (?:busy|working|away|off|on holiday|out)\b|\b(?:i'?m|i am) (?:off home|heading home|"
+    r"knackered|tired|hungry|on my (?:way|break|lunch))\b|"
+    r"\bi had (?:a |my )?(?:\w+ )?(?:lunch|coffee|cuppa|tea|day off|"
+    r"holiday|weekend)\b|\bmy (?:plans|evening|morning|break|holidays?|christmas|car|train|bus)\b")
 
 
 def check_reply(text: str | None) -> tuple[str, str | None]:

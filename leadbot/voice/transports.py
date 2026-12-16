@@ -22,6 +22,8 @@ from urllib.parse import quote
 
 import httpx
 
+from .session import MAX_CALL_S
+
 NEVER_CALLER_ID = ("2081448113", "02081448113", "442081448113")     # Ray's rule: never 020 8144 8113
 
 
@@ -128,6 +130,7 @@ class TwilioTransport:
                 "Url": f"{self.public}/voice/answer?t={quote(token)}", "Method": "POST",
                 "StatusCallback": f"{self.public}/voice/status?t={quote(token)}", "StatusCallbackMethod": "POST",
                 "StatusCallbackEvent": "completed", "MachineDetection": "DetectMessageEnd", "Timeout": "30",
+                "TimeLimit": str(MAX_CALL_S),            # lead 16 Dec: 5 minutes at most, cut by Twilio itself
                 "Record": "true" if record else "false"}
         try:
             r = http.post(self.API.format(sid=_env("TWILIO_ACCOUNT_SID")), data=data,

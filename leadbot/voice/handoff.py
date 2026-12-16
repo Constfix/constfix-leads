@@ -9,9 +9,10 @@ import json
 
 from . import script
 
-FIELDS = ("site_address", "problem", "urgency", "access", "po_reference", "email")
+# Ray 23:19: the call asks whether they'd add ConstFix to their contractors list
+FIELDS = ("who_looks_after_contractors", "notes")
 SUMMARY_SYSTEM = ("From this phone call transcript, take ONLY what the caller said (never guess). Keys: "
-                  + ", ".join(FIELDS) + ", wants_cover (yes/no/unclear). Empty string when not said.")
+                  + ", ".join(FIELDS) + ", interested (yes/no/unclear). Empty string when not said.")
 OUTCOME_WORDS = {"talked": "talked", "opted_out": "asked not to be called (do-not-call set)", "voicemail":
                  "voicemail left", "no_answer": "no answer", "no_conversation": "hung up before talking",
                  "error": "ended on a line / AI problem", "failed": "call not placed"}
@@ -29,26 +30,52 @@ def summarise(ctx, transcript: list[dict], llm=None) -> dict:
             m = str(ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
             obj = LLM(ctx.settings.llm_provider, ctx.settings.llm_key, m, db=ctx.db).json(
                 SUMMARY_SYSTEM, text, 300, purpose="voice_summary")
-        return {k: str(obj.get(k) or "")[:200] for k in (*FIELDS, "wants_cover")} if isinstance(obj, dict) else {}
+        return {k: str(obj.get(k) or "")[:200] for k in (*FIELDS, "interested")} if isinstance(obj, dict) else {}
     except Exception as e:                               # noqa: BLE001 - the transcript is sent anyway
         ctx.db.log_event("voice_error", None, "voice", {"summary": type(e).__name__})
         return {}
 
 
-def email_text(call, row, summary: dict) -> tuple[str, str]:
+def email_verdict(ctx, call, row) -> str:
+    """The contractors' address the caller gave, and whether the details may be emailed to it: a company / role
+    address yes; a named person's address only when the email lane's director check passes (officers.director_hold:
+    never a director's address, fail closed); free-mail was refused on the call and is never stored."""
+    keys = call.keys() if hasattr(call, "keys") else ()
+    email = call["email_given"] if "email_given" in keys else None
+    if not email:
+        return "Email for contractors: none given"
+    if (call["email_kind"] if "email_kind" in keys else None) != "person":
+        return f"Email for contractors: {email} (company / role address: OK to send the details)"
+    from ..checker.officers import director_hold
+    fid = _link_firm(ctx, row)
+    firm = ctx.db.one("SELECT * FROM firms WHERE id=?", (fid,)) if fid else None
+    try:
+        why = director_hold(ctx, {"email": email}, firm)
+    except Exception as e:                               # noqa: BLE001 - fail closed
+        why = f"the director check failed ({type(e).__name__})"
+    if why:
+        return (f"Email for contractors: {email} - HELD, do not email it: {why}. Ask them for a company address "
+                "(contractors@ / maintenance@).")
+    return f"Email for contractors: {email} (a named address; the director check passed: OK to send the details)"
+
+
+def email_text(call, row, summary: dict, ctx=None) -> tuple[str, str]:
     company = (row["company"] if row else None) or "a consented firm"
     outcome = OUTCOME_WORDS.get(call["outcome"] or "", call["outcome"] or "?")
     subject = f"AI call{' (TEST)' if call['test'] else ''}: {company} - {outcome}"
     lines = [f"Company: {company}", f"Who to ask for: {(row['who'] if row else '') or '-'}",
              f"Number called: {(row['number'] if row else '') or '-'}",
              f"When (UTC): {call['started_at']} - {call['ended_at'] or '?'}", f"Outcome: {outcome}",
-             f"Consent: {(row['consent_source'] if row else '') or '-'}", ""]
+             f"Consent: {(row['consent_source'] if row else '') or '-'}"]
+    if ctx is not None:
+        lines.append(email_verdict(ctx, call, row))
+    lines.append("")
     if summary:
         lines += ["What they told us:"] + [f"  {k.replace('_', ' ')}: {v}" for k, v in summary.items() if v] + [""]
     lines += ["Transcript:"] + [f"  {'AI' if t['who'] == 'ai' else 'Them'}: {t['text']}"
                                 + (f"  [{t['note']}]" if t.get("note") else "")
                                 for t in json.loads(call["transcript"] or "[]")]
-    lines += ["", "The AI quoted no price but the £120 + VAT call-out and booked nothing. Ray replies from sales@."]
+    lines += ["", "The AI quoted no price and booked nothing. Ray replies from sales@."]
     return subject, "\n".join(lines)
 
 
@@ -83,7 +110,7 @@ def hand_off(ctx, call_id: int, llm=None, send=None) -> dict:
         return {"sent": False}
     row = ctx.db.one("SELECT * FROM call_consent WHERE id=?", (call["consent_id"],))
     summary = summarise(ctx, json.loads(call["transcript"] or "[]"), llm)
-    subject, body = email_text(call, row, summary)
+    subject, body = email_text(call, row, summary, ctx)
     sent = False
     if call["outcome"] not in ("no_answer", "failed"):
         try:
@@ -113,4 +140,4 @@ def pending(ctx, llm=None, send=None) -> int:
     return sum(1 for i in ids if hand_off(ctx, i, llm, send).get("sent"))
 
 
-assert "8144" not in script.VOICEMAIL and "info@" not in script.CLOSE         # Ray's rule, checked at import
+assert "8144" not in script.VOICEMAIL and "info@" not in script.close() and "8144" not in script.close()   # Ray's rule
