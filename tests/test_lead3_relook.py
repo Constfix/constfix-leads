@@ -127,3 +127,26 @@ def test_measure_reads_the_database_only_in_its_own_thread(pool):
         return G.Guess(None, 1, 0.1, "no domain resolves")
     out = "\n".join(relook.measure(OneThreadDB(pool.db), None, "UA", TODAY, 3, look=look))
     assert "T1 agents 3+ blocks" in out
+
+
+def test_measure_counts_name_proofs_refused_for_a_redirect(pool):
+    def look(client, ua, name, no, pc, trace=None, **kw):
+        if "AGENCY" in name:
+            trace.append({"step": "fetch", "dom": "youngagencylettings.co.uk",
+                          "result": "redirects to youngagencylettings.com: 'name' not enough (the home page)"})
+            trace.append({"step": "fetch", "dom": "oldagencylettings.co.uk",
+                          "result": "redirects to fortoldagency.com: 'name' not enough (the home page)"})
+        return G.Guess(None, 1, 0.1, "no site names the firm")
+    out = "\n".join(relook.measure(pool.db, None, "UA", TODAY, 5, look=look))
+    assert "redirects to another domain: 4 (same name, other ending - e.g. .co.uk -> .com: 2)" in out
+    assert "youngagencylettings.co.uk -> youngagencylettings.com" in out
+
+
+def test_report_counts_finds_after_their_rows_leave_the_pool(pool):
+    """Live (lead3-r-17): a found agent / ICO row gets its firm and leaves the pool - the report showed 0 added."""
+    slug_rerun._mark(pool.db, "relook:agent", "bubble properties", "T1 agents 3+ blocks", "added", 77)
+    pool.db.execute("UPDATE ch_agents SET firm_id=77, relink='found (looked up again)' WHERE key='bubble properties'")
+    slug_rerun._mark(pool.db, "relook:ico", "ZA1", "T2 ICO", "no site proved")
+    text = "\n".join(relook.report_lines(pool.db, pool.limits, TODAY))
+    assert "tried      1  added/linked    1  (100.0% of tried)" in text.split("T1 agents")[1].split("\n")[0]
+    assert "tried      1  added/linked    0" in text.split("T2 ICO")[1].split("\n")[0]

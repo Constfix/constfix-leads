@@ -93,11 +93,16 @@ def report_lines(db, limits, today: date) -> list[str]:
             rows.append((tier, "bulk", "b.company_no", _BULK_BASE + where, ()))
         _t, rest_where, _o = rest_tier(today)
         rows.append((REST_TIER, "bulk", "b.company_no", _BULK_BASE + rest_where, ()))
+    done: dict = {}
+    if have:                                # tried / added from the pass's own record (a found agent / ICO row
+        for r in db.all("SELECT tier, COUNT(*) n, SUM(firm_id IS NOT NULL) f FROM slug_tries WHERE kind LIKE ? "
+                        "GROUP BY tier", (PREFIX + "%",)):               # leaves its pool once it has a firm)
+            done[r["tier"]] = (int(r["n"] or 0), int(r["f"] or 0))
     for tier, kind, ref, frm, params in rows:
-        r = db.one(f"SELECT COUNT(*), SUM({tried(kind, ref)}), SUM({tried(kind, ref, ' AND t.firm_id IS NOT NULL')}) "
-                   + frm, params)
-        n, t, f = (int(r[0] or 0), int(r[1] or 0), int(r[2] or 0)) if r else (0, 0, 0)
-        out.append(f"  {tier:52} pool {n:6,}  tried {t:6,}  added/linked {f:4,}" +
+        r = db.one(f"SELECT COUNT(*), SUM(NOT {tried(kind, ref)}) " + frm, params)
+        n, left = (int(r[0] or 0), int(r[1] or 0)) if r else (0, 0)
+        t, f = done.get(tier, (0, 0))
+        out.append(f"  {tier:52} left {left:6,}  tried {t:6,}  added/linked {f:4,}" +
                    (f"  ({f / t:.1%} of tried)" if t else ""))
     if have:
         for r in db.all("SELECT result, COUNT(*) n FROM slug_tries WHERE kind LIKE ? GROUP BY 1 ORDER BY 2 DESC "
@@ -140,18 +145,22 @@ def measure(db, client, ua: str, today: date, per_tier: int, look=None, workers:
         from .agent_relink import office_postcodes
         offices = office_postcodes(db)
     cache = G.LookupCache()
+    redirects: list = []                     # release 7's redirect rule: name proofs refused (watch item 3)
     # every database read here, in this thread (a read-only sqlite connection can't be used from the workers)
     items = [(tier, *item_of(db, kind, row, offices), tuple(alts_of(kind, row))) for tier, kind, _ref, row in rows]
 
     def one(x):
         tier, name, no, pc, _town, alts = x
         t0 = time.monotonic()
+        tr: list = []
         try:
-            g = (look or G.guess)(client, ua, name, no, pc, alt_names=alts, cache=cache,
+            g = (look or G.guess)(client, ua, name, no, pc, alt_names=alts, cache=cache, trace=tr,
                                   candidates_for=G.candidates_wide, max_fetches=G.WIDE_FETCHES,
                                   deadline_s=G.WIDE_DEADLINE_S)
         except Exception as e:                                   # noqa: BLE001
             g = G.Guess(None, 0, time.monotonic() - t0, f"error ({type(e).__name__})")
+        redirects.extend((t.get("dom") or "", str(t.get("result"))) for t in tr
+                         if "redirects to" in str(t.get("result")) and "not enough" in str(t.get("result")))
         return tier, name, g
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -167,6 +176,12 @@ def measure(db, client, ua: str, today: date, per_tier: int, look=None, workers:
         out.append(f"  {tier:42} {h:3} of {n:3} ({h / n:.0%})")
     out.append("  why the others ended: " + ", ".join(f"{k} {v}" for k, v in Counter(
         g.reason for _t, _n, g in res if not g.site).most_common(6)))
+    from .store import main_label
+    same = [(d, r) for d, r in redirects
+            if main_label(d) == main_label(r.split("redirects to ", 1)[1].split(":", 1)[0].strip())]
+    out.append(f"  name proofs refused because the site redirects to another domain: {len(redirects)} "
+               f"(same name, other ending - e.g. .co.uk -> .com: {len(same)})")
+    out += [f"    {d} -> {r.split('redirects to ', 1)[1].split(':', 1)[0]}" for d, r in same[:10]]
     out.append("Sites found (proof) - the checker still proves each one before anything is sent:")
     out += [f"  {tier.split()[0]:3} {name[:46]:46} {g.site} ({g.proof})" for tier, name, g in res if g.site]
     return out
