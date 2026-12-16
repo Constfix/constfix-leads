@@ -19,6 +19,14 @@ Who is looked at (checked 60+ days ago, never 'contacted', never dnc/excluded, d
 At most finder.rewatch.per_day firms a day (300), each once per 60 days. Job 'rewatch' every 2 h (check lane);
 the supply autopilot runs an extra small batch when it is short of firms.
 
+BLOCKB task 13 (research R1 round 5, R6): verified firms parked on channel 'none' because their form is BROKEN on
+their side - their form mail broken (CF7 mail_failed, 'could not be sent', not configured, SMTP), the form posting to
+HTTP 5xx / 404 / 409 / 410 - get ONE re-look 30+ days after it was marked (sites get fixed; ~35 live, est. 15-25%
+fixed within a month). A plain form now -> channel 'form' again (status verified; the old problem kept as
+form_problem_before; event rewatch_broken_reopened) and the forms lane tries it once more with every rule; anything
+else -> stays on 'none' for good. Never a refusal (403 / 401 / 429 / firewall / bot check / CAPTCHA / robots) and
+NEVER email for these firms (Ray 16 Dec 00:13).
+
 Read-only report (diagnostics allowlist):  python -m leadbot.finder.rewatch --report
 """
 from __future__ import annotations
@@ -48,6 +56,23 @@ DAY_KEY = "rewatch_day:"            # rewatch_day:<date> = firms looked at that 
 NO_FORM_REASON = "no usable form without CAPTCHA, no email"
 NO_SALES = "no sales approaches"
 BLOCK_TEXT = re.compile(r"(?i)access denied|verify you are human|are you a robot|cf-chl|attention required")
+BROKEN = re.compile(r"(?i)mail (?:is |was )?broken|mail_failed|could ?n[o']t be sent|not configured|\bsmtp\b|"
+                    r"failed to send|sending failed|server error|HTTP (?:5\d\d|404|409|410)\b|their (?:own )?form mail|"
+                    r"posts? to a page that doesn't exist|page not found")
+NEVER_BROKEN = re.compile(r"(?i)\b(?:403|401|429)\b|firewall|blocked|\bbot\b|captcha|human|challenge|robots|"
+                          r"refus|turned (?:us|the bot) away|spam|security")
+BROKEN_SPACING_DAYS = 30
+BROKEN_PER_RUN = 10
+BROKEN_KV = "rewatch_broken:"       # rewatch_broken:<firm id> = looked at (once ever) / retry date after 'unknown'
+BROKEN_SELECT = (
+    "SELECT f.id, f.name, f.domain, f.website, f.form_url, f.status, f.channel, f.reject_reason, f.form_notes "
+    "FROM firms f WHERE f.status='verified' AND COALESCE(f.channel,'')='none' AND f.website IS NOT NULL "
+    "AND COALESCE(json_extract(f.form_notes,'$.form_problem'),'') != '' "
+    "AND COALESCE((SELECT MAX(e.ts) FROM events e WHERE e.firm_id=f.id AND e.type='form_rerouted'), f.updated_at) "
+    "    <= datetime('now', ?) "
+    "AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.key=?||f.id AND kv.value > ?) "
+    "AND NOT EXISTS (SELECT 1 FROM suppression s WHERE s.kind='domain' AND s.value=f.domain) "
+    "ORDER BY COALESCE(f.score, 0) DESC, f.id LIMIT ?")
 
 SELECT = (
     "SELECT f.id, f.name, f.domain, f.website, f.form_url, f.status, f.channel, f.reject_reason, f.form_notes "
@@ -91,6 +116,50 @@ def candidates(ctx, limit: int) -> list:
         if len(out) >= limit:
             break
     return out
+
+
+def broken_candidates(ctx, limit: int) -> list:
+    """BLOCKB task 13: broken-on-their-side forms marked 30+ days ago, never a refusal, each looked at once ever."""
+    today = ctx.now().date().isoformat()
+    rows = ctx.db.all(BROKEN_SELECT, (f"-{BROKEN_SPACING_DAYS} days", BROKEN_KV, today, int(limit) * 3 + 10))
+    out = []
+    for r in rows:
+        try:
+            why = str((json.loads(r["form_notes"] or "{}") or {}).get("form_problem") or "")
+        except (ValueError, TypeError):
+            continue
+        if BROKEN.search(why) and not NEVER_BROKEN.search(why):
+            out.append(r)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _reopen_broken(ctx, row) -> bool:
+    """A plain form now: back on the form route (status verified; never email). The old problem is kept."""
+    try:
+        notes = json.loads(row["form_notes"] or "{}") or {}
+    except (ValueError, TypeError):
+        notes = {}
+    notes["form_problem_before"] = notes.pop("form_problem", None)
+    notes["usable"] = True
+    notes["rewatch_reopened"] = ctx.now().date().isoformat()
+    cur = ctx.db.execute("UPDATE firms SET channel='form', form_notes=?, updated_at=datetime('now') WHERE id=? "
+                         "AND status='verified' AND channel='none'", (json.dumps(notes), row["id"]))
+    if not cur.rowcount:
+        return False
+    try:                                   # the forms lane's own 'broken' filter for this firm is over (not deleted)
+        from ..forms.prefilter import FILTER
+        raw = ctx.db.kv_get(f"{FILTER}{row['id']}")
+        if raw:
+            d = json.loads(raw)
+            d["until"] = (ctx.now().date() - timedelta(days=1)).isoformat()
+            d["reopened"] = ctx.now().date().isoformat()
+            ctx.db.kv_set(f"{FILTER}{row['id']}", json.dumps(d))
+    except Exception:                      # noqa: BLE001
+        pass
+    ctx.db.log_event("rewatch_broken_reopened", row["id"], "rewatch", {"was": notes.get("form_problem_before")})
+    return True
 
 
 def _claimed(ctx, firm_id: int) -> bool:
@@ -196,7 +265,7 @@ def run(ctx, limit: int | None = None, budget_s: float = BUDGET_S) -> dict:
     room = max(0, per_day - done_today(ctx))
     n = min(room, int(limit if limit is not None else _cfg(ctx, "per_run", PER_RUN)))
     rows = candidates(ctx, n) if n > 0 else []
-    if not rows:
+    if not rows and not (room and broken_candidates(ctx, 1)):
         out["left_today"] = room
         return out
     t0 = time.monotonic()
@@ -209,8 +278,10 @@ def run(ctx, limit: int | None = None, budget_s: float = BUDGET_S) -> dict:
         except Exception:                                        # noqa: BLE001 - one site never stops the run
             return "unknown"
 
-    with ThreadPoolExecutor(max_workers=max(1, min(WORKERS, len(rows)))) as pool:
-        res = list(pool.map(look, rows))
+    res = []
+    if rows:
+        with ThreadPoolExecutor(max_workers=max(1, min(WORKERS, len(rows)))) as pool:
+            res = list(pool.map(look, rows))
     for r, c in zip(rows, res):
         if c == "skip":
             continue                                             # out of time: not stamped, next run takes it
@@ -221,6 +292,22 @@ def run(ctx, limit: int | None = None, budget_s: float = BUDGET_S) -> dict:
             out["requeued"] += 1
             if r["channel"] in ("assist", "ray"):
                 out["from_ray_queue"] += 1
+    # BLOCKB task 13: the broken-form re-look (once ever per firm, inside the same daily budget)
+    left = max(0, per_day - done_today(ctx) - out["looked"])
+    brows = broken_candidates(ctx, min(BROKEN_PER_RUN, left)) if left else []
+    bres = []
+    if brows:
+        with ThreadPoolExecutor(max_workers=max(1, min(WORKERS, len(brows)))) as pool:
+            bres = list(pool.map(look, brows))
+    for r, c in zip(brows, bres):
+        if c == "skip":
+            continue
+        out["looked"] += 1
+        out["broken_looked"] = out.get("broken_looked", 0) + 1
+        until = (ctx.now().date() + timedelta(days=UNKNOWN_RETRY_DAYS)).isoformat() if c == "unknown" else NEVER
+        ctx.db.kv_set(f"{BROKEN_KV}{r['id']}", until)
+        if c == "plain" and _reopen_broken(ctx, r):
+            out["broken_reopened"] = out.get("broken_reopened", 0) + 1
     day_key = DAY_KEY + ctx.now().date().isoformat()
     ctx.db.kv_set(day_key, str(done_today(ctx) + out["looked"]))
     out["left_today"] = max(0, per_day - done_today(ctx))
@@ -264,6 +351,10 @@ def report(db) -> str:
             lines.append("Last 7 days: no runs yet (job 'rewatch' every 2 hours)")
         due = due_count(db)
         lines.append(f"Due to be looked at now: {due} (at most {PER_DAY} a day)")
+        reo = db.scalar("SELECT COUNT(*) FROM events WHERE type='rewatch_broken_reopened'", default=0) or 0
+        bl = db.scalar("SELECT COUNT(*) FROM kv WHERE key LIKE 'rewatch_broken:%'", default=0) or 0
+        lines.append(f"Broken forms (their side) looked at once after 30 days: {bl} · plain form again, back on the "
+                     f"form route {reo} (never email)")
         back = db.all("SELECT f.status, COUNT(*) n FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type="
                       "'rewatch_plain' AND e.ts >= datetime('now','-30 days') GROUP BY f.status ORDER BY n DESC")
         if back:
