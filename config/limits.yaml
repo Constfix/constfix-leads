@@ -236,6 +236,15 @@ finder:
     pilot_runs: 150                # stage gate: these runs first; 24 h after the last one, go on to the cap only if
     pilot_min_form_capable_per_run: 0.3   # the checker made >= this many form-capable firms per run, else stop
     runs_per_day: 60               # paced evenly over the UK day (outer boroughs / commuter towns, core types first)
+  rates:                           # B4 16 Dec: council business-rates (NNDR) lists, COMPANY ratepayers only (finder/
+    files: []                      # rates.py). OFF while empty. A person lists a council's file here ONLY after reading
+                                   # the council's page and re-use terms ('leadbot finder.rates --probe' prints them):
+                                   # - {council: "Waltham Forest", url: "https://.../business-rates.csv"}  (https CSV /
+                                   # XLSX). 'Not for marketing' = never; Barnet and Camden are ignored even if listed.
+  mojeek:                          # B4 16 Dec: Mojeek Search API (finder/mojeek.py), OFF. PAID - Ray's decision; he has
+    plan: ""                       # NOT signed up and the bot never signs up. Only 'business' (the plan whose terms
+    results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables
+                                   # sources.mojeek > 0. Never 'startup' (1-hour cache only).
 
 llm:
   monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
@@ -248,14 +257,4 @@ checker:
     "on": false                      # firm publishes on its own team page (checker/team_page.py). OFF until 'leadbot
     per_run: 30                    # checker.team_page --report' has been read; then up to per_run firms an hour.
 
-finder:
-  rates:                           # B4 16 Dec: council business-rates (NNDR) lists, COMPANY ratepayers only (finder/
-    files: []                      # rates.py). OFF while empty. A person lists a council's file here ONLY after reading
-                                   # the council's page and re-use terms ('leadbot finder.rates --probe' prints them):
-                                   # - {council: "Waltham Forest", url: "https://.../business-rates.csv"}  (https CSV /
-                                   # XLSX). 'Not for marketing' = never; Barnet and Camden are ignored even if listed.
-  mojeek:                          # B4 16 Dec: Mojeek Search API (finder/mojeek.py), OFF. PAID - Ray's decision; he has
-    plan: ""                       # NOT signed up and the bot never signs up. Only 'business' (the plan whose terms
-    results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables
-                                   # sources.mojeek > 0. Never 'startup' (1-hour cache only).
 daily_report_time: "18:00"
