@@ -63,3 +63,4 @@
 2026-12-17T04:34:50Z {"tag": "release-20261217-0830", "result": "deployed", "title": "Release: no cold send to out-of-area postcodes before the re-check reaches them; one shared Companies House rate limit; a restart no longer fires everything\u2026"}
 2026-12-17T04:37:23Z {"result": "voice voice up", "tag": "release-20261217-0830"}
 2026-12-17T04:50:19Z {"tag": "release-20261217-0846", "result": "deployed", "title": "Release: trade contractors' names are no longer leads; electricians, builders and maintenance firms held until re-checked"}
+2026-12-17T04:52:51Z {"result": "voice voice up", "tag": "release-20261217-0846"}
