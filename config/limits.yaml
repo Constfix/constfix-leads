@@ -606,6 +606,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     bughunt_share: 0.3             # BUG-HUNT 17 Dec (Ray 21:30 'try to catch our sarah in errors'): share of robot calls
                                    # played by a bug hunter (2-3 traps a call, robot_bugs.py) - model-played, so only
                                    # while the day's robot model budget (llm_usd_per_day) has room
+    decider_share: 0.15            # SARAH-QA 18 Dec: share of robot calls that play Ray's own test calls ('decider':
+                                   # 'Yeah, sure', 'Myself, me', names a client of ours, 'So what do you actually do?',
+                                   # 'Why would I use you?') - scripted, no robot model; inside per_day like the rest
     focus_share: 0.4               # LOOPBACK6 WEAK-SPOT (Ray 16:53): share of model-played calls on the firm type Sarah
                                    # did worst with (worked out once a day; the day's worst fail type's personas x3)
     opening_test: true             # LOOPBACK6: robot calls A/B test openings (loopback.OPENINGS: Ray's approved line +

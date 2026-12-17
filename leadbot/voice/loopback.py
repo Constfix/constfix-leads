@@ -71,7 +71,7 @@ DEFAULTS = {"enabled": True, "per_day": 1000, "auto": True, "parallel": 1, "teln
             "pause_after_failures": 5, "pause_min": 30, "recycle_mb": 2300,
             "llm_share": 0.2, "bughunt_share": 0.3, "natural_judge": True, "background_share": 0.5, "accents": True, "persona_gen_per_day": 8, "voices_loaded": 3,
             "voices_disk_mb": 1200, "focus_share": 0.4, "opening_test": True, "scribe_share": 0.2,
-            "scribe_s_per_day": 1800}
+            "scribe_s_per_day": 1800, "decider_share": 0.15}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_robot_calls (
   id INTEGER PRIMARY KEY,
@@ -606,7 +606,7 @@ def queue(ctx, personas: list[str], mode: str = "local", voice="piper", n: int =
         if p not in PERSONAS:
             why = f"unknown persona {p!r}"
             break
-        spec = spec_fn(p) if spec_fn else (make_spec(ctx, p) if p in ("game", "bughunt") else None)
+        spec = spec_fn(p) if spec_fn else (make_spec(ctx, p) if p in ("game", "bughunt", "decider") else None)
         ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, batch, state, token, "
                               "spec) VALUES (?,?,?,?,?,?,?,?,?)",
                               (_utc(), _today(ctx), mode, p, voice, batch, "queued",
@@ -853,6 +853,15 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
     accents = [a[0] for a in rv.ACCENTS if not a[6] or accent_ok(ctx, a[0], rdb) is not False]
     accent = rv.pick(rng, dim_weights(rdb, "accent", accents), accents)
     spec: dict = {"accent": accent}
+    if persona == "decider":                             # SARAH-QA: Ray's test calls - his clean line, an English
+        from . import robot_script as rs                 # voice, Sarah's real opening (no A/B line), the client named
+        eng = [a[0] for a in rv.ACCENTS if not a[6]]
+        accent = rv.pick(rng, dim_weights(rdb, "accent", eng), eng)
+        variant = rng.choices([v for v, _ in rs.DECIDER_VARIANTS], weights=[w for _, w in rs.DECIDER_VARIANTS],
+                              k=1)[0]
+        return {"accent": accent, "mood": rng.choice(("neutral", "neutral", "cheerful")), "background": "none",
+                "seed": rng.randint(1, 10 ** 6), "client": rng.choice(rs.DECIDER_CLIENTS), "variant": variant,
+                "gap": rs.decider_gap(rng)}
     if persona == "bughunt":                             # BUG-HUNT: 2-3 traps, the least-used ones more often
         from . import robot_bugs as rbug
         card = rbug.bug_card(rng, accent, weights=trap_weights(rdb))
@@ -1073,7 +1082,8 @@ def prepare_call(ctx, rdb, row, c: dict, persona: dict, hear=None) -> dict:
             rdb.execute("UPDATE voice_robot_calls SET spec=? WHERE id=?", (json.dumps(spec), row["id"]))
     seed = int(spec.get("seed") or 1)
     voice = rv.MoodVoice(spec["accent"], spec.get("mood") or "neutral", seed, vb)
-    for line in [s2["say"] for s2 in persona.get("steps") or []] + list(persona.get("trick_lines") or []):
+    for line in [s2["say"] for s2 in persona.get("steps") or []] + list(persona.get("trick_lines") or []) + \
+            list(persona.get("react_lines") or []):
         voice.synth(line)
     bg = None
     kind = spec.get("background") or "none"
@@ -1099,6 +1109,10 @@ def persona_for(row, spec: dict) -> dict:
     mood = MOODS.get(spec.get("mood") or "neutral") or MOODS["neutral"]
     if spec:
         base["gap"] = mood["gap"]
+    if row["persona"] == "decider" and spec:             # SARAH-QA: this call's client, variant and pace
+        from .robot_script import decider
+        return decider(str(spec.get("client") or "Urang"), str(spec.get("variant") or "plain"),
+                       spec.get("gap") or mood["gap"])
     if row["persona"] == "bughunt" and spec.get("card"):  # BUG-HUNT: its hello, its card, the line's timing trap
         from . import robot_bugs as rbug
         card = spec["card"]
@@ -1144,10 +1158,14 @@ def auto_queue(ctx, rdb, c: dict, rng=None) -> int | None:
         u["llm_usd"] < float(c["llm_usd_per_day"]) * 0.9
     r = rng.random() if game_ok else 1.0
     bug = float(c.get("bughunt_share") or 0)
+    llm = float(c.get("llm_share") or 0)
+    dec = float(c.get("decider_share") or 0)
     if r < bug:                                          # BUG-HUNT: a caller trying to catch her out
         persona = "bughunt"
-    elif r < bug + float(c.get("llm_share") or 0):       # ROBOT-PLUS: a model-played caller
+    elif r < bug + llm:                                  # ROBOT-PLUS: a model-played caller
         persona = "game"
+    elif (r < bug + llm + dec) if game_ok else rng.random() < dec:
+        persona = "decider"                              # SARAH-QA: Ray's own test calls (scripted: no robot model)
     else:
         w = persona_weights(rdb, keys)
         for k in focus_today(ctx, rdb).get("personas") or []:   # WEAK-SPOT: the day's worst fail type, 3x
