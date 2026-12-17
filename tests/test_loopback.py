@@ -1393,13 +1393,13 @@ def test_openings_are_balanced_per_persona_and_reach_sarah_before_the_ring(ctx):
     rdb = lb.robot_db(ctx)
     rng = random.Random(3)
     got = []
-    for _ in range(8):
+    for _ in range(2 * len(lb.OPENINGS)):
         k = lb.pick_opening(rdb, "no_thanks", rng)
         got.append(k)
         rdb.execute("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, spec) VALUES "
                     "(datetime('now'), date('now'), 'local', 'no_thanks', 'piper', 'done', ?)",
                     (json.dumps({"opening": k}),))
-    assert sorted(got) == sorted(list(lb.OPENINGS) * 2)                        # each twice in 8 calls
+    assert sorted(got) == sorted(list(lb.OPENINGS) * 2)                        # each twice
     from leadbot.voice import calls
     calls.ensure(rdb)
     sid = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at, metrics) VALUES "

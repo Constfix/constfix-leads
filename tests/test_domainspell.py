@@ -134,5 +134,5 @@ def test_the_words_are_the_prompts_own_second_ask_and_the_approved_texts_are_unt
     assert script.texts_sha() == script.APPROVED_SHA and script.wording_approved()
 
 
-def test_live_setting_is_robot_calls_only():
-    assert yaml.safe_load(open("config/limits.yaml"))["voice"]["email_spell_after_deny"] == "robot"
+def test_live_setting_is_on_for_real_calls_ray_23_16():
+    assert yaml.safe_load(open("config/limits.yaml"))["voice"]["email_spell_after_deny"] is True
