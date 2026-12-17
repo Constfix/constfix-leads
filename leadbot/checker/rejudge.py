@@ -9,7 +9,8 @@ would still get forms. This applies the same rules, the same way the checker doe
     nothing in Ray's queues, not in the contact history, not one of Ray's own past form firms - activity._NOT_ENGAGED)
   - what drops a firm: only a CLEAR reject by these rules on its own pages: a firm-type drop rule (after ENH1's second
     look; a Fixflo user keeps its pass, as in the checker), finance-only, a 'not a property business' rule, works
-    abroad. Nothing else is re-judged here (area, PECR, still-alive and the rest stay as they were decided).
+    abroad; (v3) a firm whose own postcodes are only in districts outside our counties (rules.OUT_DISTRICTS). Nothing
+    else is re-judged here (the rest of area, PECR, still-alive and the rest stay as they were decided).
   - pages: the crawl cache first; a site that isn't cached is fetched politely, as the checker would. No AI, ever.
   - each drop: status 'rejected' + the rule's reason, a 'rejected' event (source 'rejudge') with what the firm was
     (segment, firm type, score, channel), kv rejudge:<version>:<id> = 'dropped'. Nothing is deleted.
@@ -27,7 +28,9 @@ import json
 import sys
 from collections import Counter
 
-VERSION = "2"     # ENH2 16 Dec: + newspaper / bank / software rules (oddities); v1 never ran live (0 kv at 04:38 UTC)
+VERSION = "3"     # ENH-A 17 Dec: + security / guarding firms (oddities) and postcode districts outside our counties
+#                   (rules.OUT_DISTRICTS: Hampshire / Oxfordshire / Suffolk inside GU / RG / CO); v2: ENH2 newspaper /
+#                   bank / software rules; v1 never ran live
 KV = f"rejudge:{VERSION}:"
 DONE = f"rejudge_done:{VERSION}"
 SOURCE = "rejudge"
@@ -96,7 +99,22 @@ def verdict(ctx, firm, site) -> tuple[str | None, str | None]:
     far = oddities.abroad(strong, text, list(dict.fromkeys(pcs)))
     if far:
         return "abroad", far
+    out = out_of_county(pcs)
+    if out:
+        return "out_district", out
     return None, None
+
+
+def out_of_county(pcs) -> str | None:
+    """ENH-A 17 Dec: the firm's own postcodes include a district outside our counties (rules.OUT_DISTRICTS, e.g. GU34
+    Alton) and none is in our area -> the reason, else None. Only this clear case: area is otherwise not re-judged."""
+    from . import rules
+    own = [p for p in dict.fromkeys(str(x).strip() for x in pcs or () if x) if p.upper() not in rules.IGNORE_POSTCODES]
+    outs = [rules.out_district(p) for p in own]
+    if not any(outs) or any(rules.postcode_closeness(p) > 0 for p in own):
+        return None
+    d = next(o for o in outs if o)
+    return f"{rules.OUT_DISTRICTS_WORDS.get(d, 'outside our counties')} ({d}): outside our area"
 
 
 def _drop(ctx, firm, rule: str, reason: str) -> bool:

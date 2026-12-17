@@ -396,9 +396,36 @@ EDGE = {"MK", "BN", "CT", "CO"}
 IGNORE_POSTCODES = {"WD6 1JH", "SP1 2BP", "CV34 6LG", "SK9 5AF"}
 
 
+# ENH-A 17 Dec (live: ARONCORP LIMITED, Alton GU34, contacted 16 Dec): postcode districts outside Ray's area that sit
+# inside postcode areas we cover - Hampshire (Aldershot, Farnborough, Fleet, Yateley, Blackwater, Liphook, Petersfield,
+# Liss, Alton, Bordon, Basingstoke, Tadley, Hook, Whitchurch, Odiham), Oxfordshire (Henley-on-Thames) and Suffolk
+# (Sudbury). Districts split between a county of ours and another (GU12 Ash / Aldershot, GU26, GU27, RG8, RG20, CO6-8,
+# CO11, SG8, MK19) stay in. Switch: fixflags.ON['area_county_districts'].
+OUT_DISTRICTS = frozenset({"GU11", "GU13", "GU14", "GU17", "GU30", "GU31", "GU32", "GU33", "GU34", "GU35", "GU46",
+                           "GU51", "GU52", "RG9", "RG21", "RG22", "RG23", "RG24", "RG25", "RG26", "RG27", "RG28",
+                           "RG29", "CO10"})
+OUT_DISTRICTS_WORDS = {**{d: "Hampshire" for d in OUT_DISTRICTS if d.startswith(("GU", "RG"))},
+                       "RG9": "Oxfordshire (Henley-on-Thames)", "CO10": "Suffolk (Sudbury)"}
+_FULL_PC = re.compile(r"^([A-Z]{1,2}\d[A-Z\d]?)(\d[A-Z]{2})$")
+_OUTWARD = re.compile(r"^[A-Z]{1,2}\d[A-Z\d]?$")
+
+
+def out_district(pc: str | None) -> str | None:
+    """The postcode's district when it is one of OUT_DISTRICTS (and the switch is on), else None."""
+    from . import fixflags
+    if not fixflags.ON.get("area_county_districts", True):
+        return None
+    c = re.sub(r"\s+", "", str(pc or "").upper())
+    m = _FULL_PC.match(c)
+    d = m.group(1) if m else (c if _OUTWARD.match(c) else "")
+    return d if d in OUT_DISTRICTS else None
+
+
 def postcode_closeness(pc: str) -> float:
     m = re.match(r"([A-Z]{1,2})\d", pc.upper().strip())
     a = m.group(1) if m else ""
+    if out_district(pc):
+        return 0.0
     return 1.0 if a in LONDON else 0.8 if a in NEAR else 0.5 if a in EDGE else 0.0
 
 

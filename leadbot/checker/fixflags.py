@@ -60,4 +60,14 @@ ON = {
     # 16 Dec (BUG1, coordinator: live V&M LETTINGS LTD dropped as a deal sourcer)
     "lettings_name": True,    # a firm whose own name says Lettings / Property Management is not dropped by the page
                               # words of the 'property sourcing' / 'inventory clerk' rules (checker/firm_types.judged)
+    # 17 Dec (ENH-A, Ray's 16 Dec inbox: H&T EXPERTS a security firm labelled 'housing association', ARONCORP in Alton)
+    "security_firms": True,   # manned-guarding / security-officer / keyholding firms are not leads (oddities 'security')
+    "area_county_districts": True,  # postcode districts of Hampshire / Oxfordshire / Suffolk inside postcode areas we
+                              # otherwise cover (GU34 Alton, RG21 Basingstoke, RG9 Henley, CO10 Sudbury ...) are
+                              # outside our area (Ray's area: London + Herts, Essex, Kent, Surrey, Sussex, Berks,
+                              # Bucks, Beds) - rules.OUT_DISTRICTS
+    "drop_surveyors": False,  # OPEN DECISION (Ray): building / home-buyer surveyors are 'finders' in the lead plan;
+                              # True drops them (oddities 'surveyor'). OFF until Ray says so.
 }
+# switches built OFF on purpose until Ray decides (every other switch above defaults ON)
+OPEN_DECISIONS = frozenset({"drop_surveyors"})

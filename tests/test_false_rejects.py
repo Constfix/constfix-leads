@@ -302,7 +302,8 @@ def test_quote_in_and_fact_pages():
 
 
 def test_flags_default_all_on():
-    assert all(fixflags.ON.values())
+    assert all(v for k, v in fixflags.ON.items() if k not in fixflags.OPEN_DECISIONS)
+    assert all(fixflags.ON[k] is False for k in fixflags.OPEN_DECISIONS)      # Ray's open decisions stay OFF
 
 
 # ------------------------------------------------------------------ the read-only tool
