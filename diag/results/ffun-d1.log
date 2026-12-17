@@ -1,0 +1,2 @@
+== diag ffun-d1 at 2026-12-17T13:10:56Z (server time UTC) ==
+REJECTED (nothing ran): sql: one read-only statement only

@@ -1,0 +1,14 @@
+== diag call9t-130848 at 2026-12-17T13:10:56Z (server time UTC) ==
+
+$ sql: SELECT id, substr(transcript,1,6000) FROM voice_calls WHERE id=9
+id	substr(transcript,1,6000)
+9	[{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed (Ray): no assistant line; natural opening"}, {"who": "ai", "text": "Hello? You still there?", "note": "silence: still there?"}, {"who": "them", "text": "Hello"}, {"who": "ai", "text": "Hi again, i
+(1 row(s))
+
+$ sql: SELECT id, substr(metrics,1,2500) FROM voice_calls WHERE id=9
+id	substr(metrics,1,2500)
+9	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "tts_voice": "grace", "turns": 5, "reply_gap_s": 0.74, "max_gap_s": 0.88, "spee
+(1 row(s))
+
+$ logs voice-agent --since 20m --tail 150 --grep 13:02|13:03|13:04
+
