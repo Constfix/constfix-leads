@@ -1,0 +1,69 @@
+# SARAH-QA (18 Dec 2026, wip/sarahqa)
+
+Goal: the robots catch what Ray catches on his own test calls, before he does.
+
+Ray's calls, read from the live DB (diag `sarahflow-7` and `0k-call`; no new diag request was needed):
+- **#18**: the opening was cut at "Hi, it's", then "Hi, sorry, it's Sarah from ConstFix.", then the caller said "Hi. Hi, Sarah." and she gave a third intro ("Got it. Hi there, yeah, it's Sarah, calling from ConstFix."). After that, "Myself, me" was said back three times ("did you say it's you who handles contractors?", "so it's you who looks after contractors.", "so you're the one who ...").
+- **#19**: "Yeah, sure" got two questions and nothing on why she rang. "Urang." got "Sorry, what was that name again?", then "Got it, thanks. The team will confirm that for you." when nothing had been asked. She never said what ConstFix does.
+
+No robot check failed either call. Now each call gets 3 FAILs.
+
+## What changed
+
+### 1. Scorer: `loopback_score.ray_checks` (every robot call)
+T<n> is the n-th line of her transcript, counting both sides from 1, as in the bug table. The diag SQL key is n-1.
+
+| FAIL (summary type) | when |
+|---|---|
+| `introduced herself again unasked` | Her name ("it's Sarah", "I'm Sarah", "Sarah from ConstFix") comes a second time and nobody asked who she is. **Not counted:** after a who-question, "Sorry, what?", a bare "Hello?" or an AI question; when the caller said nothing since her last intro; after an intro cut off before her name (`heard_upto`); the code's one short re-open ("opening said again"). The last two are excused only if the caller didn't greet her by name. On robot calls, the robot's real words are checked as well as her speech-to-text of them. |
+| `said the same thing back Nx` | Two or more sentences that say back the same thing ("so it's you who ...", "did you say ...", "just to confirm ..."), grouped by content words ("handles" = "looks after" = "the one who"). Email read-backs are not counted. |
+| `asked again for a name they gave` | "What was that name again?" / "which firm was that?" after they gave a name. A name is one of ConstFix's clients (facts.MAY_NAME_CLIENTS) or their real answer to her "who do you use?". It is only a warn if the hearing marked that line unsure, or on a robot call if she heard something other than what the robot said. |
+| `no pitch` | A yes to her "have you got two minutes?", then 2 of her turns, and she still hasn't said why she rang or what ConstFix does. Her opening and the who-line count if they said it. A turn that only answers "who is this?" or "sorry, what?" is not counted. With only 1 turn after the yes, it is a warn. |
+| `'The team will confirm' with nothing to confirm` | FALLBACK when the caller's last line was not a question, or was a question she must answer herself: what do you do, why you, who is this. |
+| `asked what ConstFix does - no answer` | "So what do you actually do?" / "what's this about?" and her next turn says nothing about the work. |
+| `asked why ConstFix - no real reason` | This was already a warn. It becomes a FAIL on `decider` calls (`expect.answers_why`). The reason list now also includes the company facts (30,000 jobs, DBS, warranty, 24/7 ...). |
+
+`robot_bugs.RULE_BUGS` maps these fails to the bug table: intro → repeated_line, saying back / name again → loop, what / why unanswered → ignored_question.
+
+### 2. Robot persona `decider` (`robot_script.decider()`): Ray's test call, scripted, with no robot model
+- It answers **her** questions, using its own speech-to-text of her (`reacts`). It waits up to 2 s for its ears before it replies.
+  - "who looks after contractors?" → "Myself, me.", then "Yeah, I did." / "Yes, I do." when she checks again.
+  - "who do you use?" or "what was that name again?" → a ConstFix client (Urang about 40%, plus Crabtree, IPM, HML, Rendall and Rittner, Encore), so the client-name block is hit.
+  - Email ask → its email. Read-back → "Yes, that's right." "Still there?" → "Yeah, I'm here." "Sorry, what was that?" → its last line again.
+- Otherwise it works down its list: "Yeah, sure." (then waits for the pitch), "Okay. So what do you actually do?", "Right. Why would I use you?", "Okay. Send me something, then." (skipped once it has given its email), "Okay, thanks. Bye."
+- Variants per call:
+  - plain, 50%
+  - `greets_over`, 25%: "Hello?" over her opening, then "Hi. Hi, Sarah.", the start of #18
+  - `cuts_in`, 25%: "Yeah, yeah." once, mid-sentence
+- It talks like Ray: an English accent, a clean line (no background), neutral or cheerful mood.
+  - Sarah's real opening, not an A/B test line.
+  - Pause before it speaks: between the real callers' p25 and p75 (0.9-1.86 s, SARAH-TEACH human_reference).
+  - A reaction first ("Okay.", "Right."), then short turns.
+- Not in `--persona all`. It has its own share: limits `voice.loopback.decider_share: 0.15`, also the default in loopback.DEFAULTS.
+  - That share is part of the per_day robot calls; it is not added on top.
+  - It runs even when the robot model budget is used up, because it uses no robot model. Sarah's own replies are part of every robot call anyway.
+  - Bug-hunt and game keep their shares.
+- Diag allowlist: `--persona decider`. The updater picks this up when a release replaces it.
+
+## Before / after numbers
+- Ray's #18 and #19: 0 robot-check FAILs before, 3 each now.
+- 167 past robot calls whose transcripts are in diag results (17 Dec, #1-#315, older releases): new FAILs on 28 calls.
+  - intro again: 7, e.g. #275 #285 #287. "What's it about?" got the who-line (name again) instead of the reason.
+  - empty FALLBACK: 13, e.g. #309 #314. "What's this about?" got "The team will confirm that for you."
+  - what-do-you-do unanswered: 5
+  - no pitch: 3
+  - I read each one. All are real except 2-3 where the speech-to-text was garbled (#120, #209).
+  - Early drafts were tuned away from false flags: the approved re-open (#196 #280), "all the day-to-day repairs ..." as an answer (#1 #190), and an email read-back twice after a correction.
+
+## Tests
+- `tests/test_sarahqa.py` (41): all 41 fail on main b1192a5e (checked in a detached worktree) and pass here.
+- Regression run: test_loopback, test_sarahflow_score, test_natural, test_sarahteach, test_brain2_goodbye, test_sarahstyle, test_sarahflow, test_latency, test_brain_model, test_hearbench, test_updater, test_updater_voice, test_config_yaml_keys, plus test_sarahqa: **596 passed**.
+
+## OPEN DECISIONS
+- None. Nothing changes what Sarah says. Robot calls only. No new spend: the decider uses no robot model, and its share is part of per_day. No fixed or approved wording was touched.
+- `decider_share` 0.15. Ray or the lead can change it in limits.
+
+## After each release (part 2)
+After each `Release:` on main, 2 `decider` robot calls via diag: `leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300` (robot calls only). I read them and send the lead a 5-line verdict: what went well; each mistake with call id / T<n>; whose area it is (flow / style-pitch / timing). See the log below.
+
+### Verdict log

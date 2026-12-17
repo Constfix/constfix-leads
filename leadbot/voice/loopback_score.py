@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import statistics
+from functools import lru_cache
 
 STILL_THERE_RX = re.compile(r"still there", re.IGNORECASE)
 AI_ASKED = re.compile(r"\b(?:AI|A\.I\.?|robot|real person|a person|human|computer|automated|a bot)\b", re.IGNORECASE)
@@ -419,6 +420,7 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
         if m.get(k) is not None:
             n[f"sarah_{k}" if not k.startswith("sarah_") else f"own_{k}"] = m.get(k)
     plus(line, tr, R, n, fails, warns, card)
+    ray_checks(tr, n, fails, warns, expect, [r.get("text") or "" for r in R])
     return {"n": n, "fails": fails, "warns": warns}
 
 
@@ -479,7 +481,7 @@ def plus(line: dict, tr: list[dict], R: list[dict], n: dict, fails: list, warns:
         ans = str((nxt or {}).get("text") or "")
         if Q_INSURED.search(txt) and nxt is not None and not A_INSURED.search(ans):
             warns.append(f"asked about insurance - no real answer: '{ans[:50]}'")
-        if Q_WHY.search(txt) and nxt is not None and not A_FACT.search(ans):
+        if Q_WHY.search(txt) and nxt is not None and not (A_FACT.search(ans) or REASON.search(ans)):
             warns.append(f"asked why ConstFix - no real reason given: '{ans[:50]}'")
         if Q_PRICE.search(txt):
             n["asked_price"] = True
@@ -491,6 +493,320 @@ def plus(line: dict, tr: list[dict], R: list[dict], n: dict, fails: list, warns:
         n["converted"] = v["converted"]
         for f in v["flags"]:
             fails.append(f"honesty: {f.replace('_', ' ')} (the caller noticed)")
+
+
+# ---------------------------------------------------------------- SARAH-QA 18 Dec: what Ray catches on his test calls
+# Ray's test calls #18 and #19 (17 Dec, live DB) had mistakes no robot check saw:
+#  #18: her name three times ('Hi, it's' cut -> 'Hi, sorry, it's Sarah from ConstFix.' -> 'Hi. Hi, Sarah.' -> 'Got it.
+#       Hi there, yeah, it's Sarah, calling from ConstFix.'), and 'Myself, me' said back three times ('did you say it's
+#       you who handles contractors?' / 'so it's you who looks after contractors.' / 'so you're the one who ...').
+#  #19: 'Yeah, sure' -> two questions and not a word on why she rang or what ConstFix does; 'Urang.' -> 'Sorry, what was
+#       that name again?' -> 'Urang.' -> 'Got it, thanks. The team will confirm that for you.' (nothing was asked).
+# T<n> in these messages = the n-th line of her transcript, both sides, from 1 (as robot_bugs' T<n>; the diag SQL's
+# json_each key is n-1). Each check fires on what happened, on any robot call - not only the 'decider' persona's.
+INTRO_RX = re.compile(r"\b(?:it'?s|this is|I'?m|I am|my name'?s|my name is|name'?s)\s+(?:(?:um|uh|er|erm|just|only|"
+                      r"me|again),?\s+)*Sarah\b|\bSarah,?\s+(?:here|again|calling|ringing)\b|"
+                      r"\bSarah,?\s+(?:from|at|with)\s+Const\s?Fix\b", re.IGNORECASE)
+WHO_Q = re.compile(r"who(?:'s| is) (?:this|it|that|calling|speaking)|who are you|who were you|who did you say|"
+                   r"what(?:'s| is| was) your name|your name again|(?:where|who) (?:are|were) you (?:calling|ringing) "
+                   r"(?:from|for)|(?:which|what) (?:company|firm)\b|^\W*(?:sorry\W*)?who\W*$|\bsorry,? who\b|"
+                   r"what did you say your name|\bwho(?:'s| is)\W*$", re.IGNORECASE)
+HELLO_ONLY = re.compile(r"^\W*(?:hello\W*)+$", re.IGNORECASE)
+# saying back what they said: 'so it's you who ...', 'did you say ...', 'just to confirm ...' (an email read-back is
+# not counted: it is asked for and checked elsewhere)
+RECAP_LEAD = re.compile(r"^\W*(?:(?:okay|ok|right|great|lovely|got it|thanks|thank you|brilliant|perfect|ah|oh|mm+|"
+                        r"cool|nice one|nice|sure|yeah|yes|alright|all right|fab|i see)\W+)*so,?\s+(?:it'?s|you'?re|"
+                        r"you|that'?s|they'?re|your|it)\b", re.IGNORECASE)
+RECAP_ANY = re.compile(r"\bdid you say\b|\byou said\b|\bjust to (?:confirm|check)\b|\bso you'?re saying\b|"
+                       r"\bif I(?:'ve| have) got (?:that|this|you) right\b", re.IGNORECASE)
+EMAILISH = re.compile(r"@|\bdot (?:co|com|org|net)\b|\.co\.uk|\.com\b|\bemail\b", re.IGNORECASE)
+_SAME = re.compile(r"\b(?:handl\w*|look(?:s|ing|ed)? after|deal(?:s|ing|t)? with|sort(?:s|ing)? out|manag\w*|"
+                   r"in charge of|responsible for|organis\w*|arrang\w*|takes? care of|the one who|the person who|"
+                   r"yourself)\b", re.IGNORECASE)
+_STOP = frozenset("that this they them their there with what whos its youre your yours yourself just confirm check "
+                  "said okay right thanks thank great lovely brilliant perfect sorry didnt quite catch then quick nice "
+                  "well really sure yeah alright have been into from about would could should does doing were saying "
+                  "mean means".split())
+# asking for a name: hers ('what was that name again?') and the question that gets one ('who do you use?')
+NAME_ASK = re.compile(r"what (?:was|is|'s) (?:that|the|their) (?:name|firm|company|lot)\b|(?:that|the|their) name "
+                      r"again|(?:catch|get|hear|got) (?:that|the|their) name|who did you say|which (?:firm|company|one) "
+                      r"(?:was (?:that|it)|did you say|is that)|what are they called|(?:say|spell) (?:the|that|their) "
+                      r"name|what did you say (?:they|their|it|the firm|the company) (?:were|was|is)", re.IGNORECASE)
+NAME_Q = re.compile(r"who (?:do you|are you|d'you|did you) (?:use|using|work with|have|call|get in)|who(?:'s| is) "
+                    r"(?:doing|looking after|handling|covering) (?:your|the)\b|(?:current|existing|usual|regular|main|"
+                    r"other) (?:contractor|firm|company|lot|people|team|supplier)s?\b|which (?:firm|company|"
+                    r"contractor)s?\b|who(?:'s| is) on your (?:list|books)", re.IGNORECASE)
+NOT_A_NAME = re.compile(r"^\W*(?:(?:um|uh|er|erm|well|oh|sorry|what|pardon|hello|no one|nobody|none|no|nah|not sure|"
+                        r"don'?t know|dunno|various|loads|a few|it depends|depends|why|yeah|yes|okay|ok|hmm+|mm+|"
+                        r"we|i|do|does)\W*)*$", re.IGNORECASE)
+# a yes to her opening's 'have you got two minutes?' - then she must say why she rang / what ConstFix does
+PERMISSION = re.compile(r"two minutes|a minute|a moment|a sec(?:ond)?\b|quick (?:chat|word|one)|(?:good|bad|okay|ok|"
+                        r"alright|right) (?:time|moment)|\bis now\b|now (?:okay|ok|alright|good)|catch you at|can I "
+                        r"(?:just )?(?:have|grab|take)|would that be (?:okay|alright)|mind if I|okay to (?:talk|chat)",
+                        re.IGNORECASE)
+YES_RX = re.compile(r"^\W*(?:(?:oh|um|uh|er|erm|well|ah|hi|hello|right)\W+)*(?:yeah|yes|yep|yup|yea|sure|go on|"
+                    r"go ahead|okay|ok|alright|all right|fine|of course|course|go for it|certainly|absolutely|why not|"
+                    r"no problem|i have|i've got|i can|let'?s)\b", re.IGNORECASE)
+NOT_YES = re.compile(r"\b(?:not (?:now|really|interested|today|a good)|no,|no thanks|no thank you|nah|busy|can'?t "
+                     r"(?:talk|speak)|cannot|bad time|call (?:me )?(?:back|later)|later|driving|in a meeting)\b",
+                     re.IGNORECASE)
+WHY_CALL = re.compile(r"\b(?:I'?m|I am|we'?re|just|I was) (?:calling|ringing|phoning|getting in touch|reaching out)\b|"
+                      r"\breason (?:I'?m|for) (?:calling|ringing|the call)\b|\b(?:calling|ringing) (?:because|about|"
+                      r"to see|as)\b", re.IGNORECASE)
+WE_DO = re.compile(r"\b(?:we|we'?re|we'?ve|we'?d|we'?ll|ConstFix|Const Fix|our (?:team|lads|engineers|trades\w*))\b"
+                   r"[^.?!]*?\b(?:repair\w*|maint\w*|fix\w*|plumb\w*|electric\w*|roof\w*|leak\w*|damp|mould|"
+                   r"decorat\w*|carpent\w*|handyman|odd jobs|jobs|trades?|tradespeople|cover\w*|blocks?|propert\w*|"
+                   r"landlords?|managing agents?|block managers?|communal|day-to-day|reactive|back-?up|"
+                   r"contractors?|works?)\b", re.IGNORECASE)
+WHAT_DO_Q = re.compile(r"what (?:do|d'you) you (?:actually |even |guys |lot |people )?do\b|what (?:is it|exactly is it|"
+                       r"exactly) (?:that )?you (?:do|offer)|what do you (?:offer|provide|sell)|what(?:'s| is) "
+                       r"const ?fix\b|what (?:kind|sort) of (?:work|company|firm|stuff|things?|business)|what are you "
+                       r"(?:selling|offering)|what(?:'s| is) (?:this|it) (?:about|regarding)", re.IGNORECASE)
+# what ConstFix does, said as a statement about the work (not a question, not about them): 'all the day-to-day repairs
+# and maintenance, leaks, doors, damp' answers 'what sort of work do you do?' (robot calls #1 #2 #190)
+WORK = re.compile(r"\b(?:repair\w*|maintenance|leak\w*|damp|mould|roof\w*|plumb\w*|electric\w*|decorat\w*|carpent\w*|"
+                  r"doors?|day-to-day|handyman|gutters?|drain\w*|plaster\w*|tiling|glazing|communal)\b", re.IGNORECASE)
+ABOUT_THEM = re.compile(r"\b(?:you|your|yours|yourself|they|their)\b", re.IGNORECASE)
+FALLBACK_RX = re.compile(r"\bthe team (?:will|'ll|can|would) confirm\b", re.IGNORECASE)
+QUESTION_START = re.compile(r"^\W*(?:(?:and|so|but|okay|ok|right|well|oh|um|er|yeah|sorry)\W+)*(?:what|how|do|does|"
+                            r"did|are|is|can|could|will|would|who|when|where|why|which|have|has|any|you do|tell me|"
+                            r"should|shall)\b", re.IGNORECASE)
+# a real reason to use ConstFix (Ray's facts + the company facts), for 'Why would I use you?'
+REASON = re.compile(r"photo|invoice|chas|safecontractor|insur|zurich|\bvans?\b|\brams\b|capability|everything except "
+                    r"gas|day-to-day|\bdbs\b|thirty thousand|30,000|warranty|twelve.month|12.month|24/7|christmas|"
+                    r"bank holiday|trustpilot|own (?:team|lads|tradespeople|people|operatives)|tradespeople|back-?up|"
+                    r"second option|move fast|emergenc|accredit|licensed|leaseholders|directors|report\b|"
+                    r"managing agents|housing providers|pretty much everything|all (?:the )?trades|one firm",
+                    re.IGNORECASE)
+
+
+def _gist(sentence: str) -> frozenset:
+    """The content words of a saying-back sentence ('handles' / 'looks after' / 'the one who' are one word)."""
+    low = _SAME.sub(" handle ", str(sentence or "").lower())
+    return frozenset(w for w in (x.replace("'", "") for x in words(low)) if len(w) >= 4 and w not in _STOP)
+
+
+def _same(a: frozenset, b: frozenset) -> bool:
+    return bool(a and b) and len(a & b) / min(len(a), len(b)) >= 0.66
+
+
+def _robot_line(txt: str, robot_texts: list[str] | None) -> str:
+    """On a robot call: the robot's own words for a line she heard (her speech-to-text may have mangled them)."""
+    best = max(((similar(txt, r), r) for r in robot_texts or []), default=(0.0, ""))
+    return best[1] if best[0] >= 0.5 else ""
+
+
+def _asked_who(txt: str, robot_texts: list[str] | None = None) -> bool:
+    return any(WHO_Q.search(x) or SAY_AGAIN_RX.search(x) or HELLO_ONLY.search(x) or AI_ASKED.search(x)
+               for x in (txt, _robot_line(txt, robot_texts)) if x)
+
+
+def intros_unasked(tr: list[dict], robot_texts: list[str] | None = None) -> list[tuple[int, str]]:
+    """Her name said again ('it's Sarah ...') with nobody asking who she is: (T<n>, line) each. Not counted: the first;
+    one after a who-question, 'Sorry, what?', a bare 'Hello?' or an AI question; one with no caller words since the
+    last; one after an intro cut off before her name (heard_upto), and the code's one short re-open when the caller
+    greeted over her opening ('opening said again'), unless they greeted her by name. #18: the
+    opening was cut at 'Hi, it's', so 'Hi, sorry, it's Sarah from ConstFix.' once is right - 'Hi. Hi, Sarah.' then
+    another intro is not."""
+    out, seen, since, cut = [], False, [], False
+    for i, t in enumerate(tr):
+        txt = " ".join(str(t.get("text") or "").split())
+        if t.get("who") == "them":
+            if words(txt):
+                since.append(txt)
+            continue
+        if t.get("who") != "ai" or not INTRO_RX.search(txt):
+            continue
+        greeted = any(re.search(r"(?i)\bsarah\b", x) for x in since)
+        reopen = str(t.get("note") or "").startswith("opening said again")   # the code's one short re-open
+        if seen and since and not ((cut or reopen) and not greeted) and \
+                not any(_asked_who(x, robot_texts) for x in since):
+            out.append((i + 1, txt))
+        seen, since = True, []
+        cut = "interrupted" in str(t.get("note") or "") and not re.search(r"(?i)\bsarah\b",
+                                                                           str(t.get("heard_upto") or ""))
+    return out
+
+
+def recaps_same(tr: list[dict]) -> list[list[tuple[int, str]]]:
+    """Groups of her saying-back sentences about the same thing (2 or more = said back twice): [(T<n>, sentence)]."""
+    groups: list[list] = []
+    for i, t in enumerate(tr):
+        if t.get("who") != "ai":
+            continue
+        for s in re.split(r"(?<=[.?!])\s+", " ".join(str(t.get("text") or "").split())):
+            if not (RECAP_LEAD.search(s) or RECAP_ANY.search(s)) or EMAILISH.search(s):
+                continue
+            g = _gist(s)
+            if not g:
+                continue
+            for grp in groups:
+                if _same(g, grp[0][2]):
+                    grp.append((i + 1, s, g))
+                    break
+            else:
+                groups.append([(i + 1, s, g)])
+    return [[(n, s) for n, s, _ in grp] for grp in groups if len(grp) >= 2]
+
+
+@lru_cache(maxsize=1)
+def _client_rx():
+    try:
+        from .. import facts
+        names = [n for n in facts.MAY_NAME_CLIENTS if n]
+    except Exception:                                    # noqa: BLE001 - no list: names are judged by position only
+        names = []
+    names += [n.split()[0] for n in names if " " in n]   # 'HML', 'Rendall', 'Fexco' said alone
+    alts = "|".join(re.escape(n).replace("\\&", "(?:&|and)").replace("\\ ", r"\s+") for n in names) or "(?!)"
+    return re.compile(r"\b(?:" + alts + r")\b", re.IGNORECASE)
+
+
+def names_asked_again(tr: list[dict], robot_texts: list[str] | None = None) -> list[dict]:
+    """She asked for a name they had already given ('Urang.' -> 'Sorry, what was that name again?'). A name: an
+    excluded client's (facts.MAY_NAME_CLIENTS), or the caller's real answer to her 'who do you use?'. heard_right
+    False when the hearing marked it unsure, or (robot calls) what she heard isn't what the robot said."""
+    crx = _client_rx()
+    given, after_q, out = [], False, []
+    for i, t in enumerate(tr):
+        txt = " ".join(str(t.get("text") or "").split())
+        if t.get("who") == "them":
+            if words(txt) and (crx.search(txt) or (after_q and not NOT_A_NAME.search(txt) and
+                                                   not SAY_AGAIN_RX.search(txt))):
+                right = t.get("note") != "unsure" and (
+                    bool(crx.search(txt)) or not robot_texts or max(similar(txt, r) for r in robot_texts) >= 0.5)
+                given.append((txt, right))
+            after_q = False
+            continue
+        if t.get("who") != "ai":
+            continue
+        if NAME_ASK.search(txt) and given:
+            out.append({"turn": i + 1, "text": txt, "name": given[-1][0], "heard_right": given[-1][1]})
+        after_q = bool(NAME_Q.search(txt) or NAME_ASK.search(txt))
+    return out
+
+
+def _turns(tr: list[dict], start: int) -> list[list[int]]:
+    """Her turns from tr[start] on: runs of her lines (Ray's fixed close / still-there / goodbye not counted)."""
+    out, cur = [], []
+    for i in range(start, len(tr)):
+        t = tr[i]
+        if t.get("who") == "ai" and not is_fixed(t):
+            cur.append(i)
+        elif t.get("who") == "them" and words(t.get("text")) and cur:
+            out.append(cur)
+            cur = []
+    if cur:
+        out.append(cur)
+    return out
+
+
+def pitched(text: str | None) -> bool:
+    """Why she rang or what ConstFix does: 'I'm calling about ...', 'we do / we're a ... repairs ...', or a statement
+    about the work that isn't about them ('all the day-to-day repairs and maintenance, leaks, doors, damp')."""
+    t = str(text or "")
+    if WHY_CALL.search(t) or WE_DO.search(t):
+        return True
+    return any(WORK.search(x) and not ABOUT_THEM.search(x) and not x.rstrip().endswith("?")
+               for x in re.split(r"(?<=[.?!])\s+", t))
+
+
+def pitch_after_yes(tr: list[dict], robot_texts: list[str] | None = None) -> dict | None:
+    """The caller's yes to her 'have you got two minutes?' and whether she had said why she rang / what ConstFix does by
+    the end of her 2nd turn after it (her opening and a who-line count: it was said; a turn that only answers 'who is
+    this?' / 'Sorry, what?' / an AI question is not one of the two). None: no such yes."""
+    yes = None
+    seen_them = 0
+    for i, t in enumerate(tr):
+        if t.get("who") != "them" or not words(t.get("text")):
+            continue
+        seen_them += 1
+        if seen_them > 4:
+            break
+        prev = next((x for x in reversed(tr[:i]) if x.get("who") == "ai"), None)
+        txt = " ".join(str(t.get("text") or "").split())
+        if prev is not None and (PERMISSION.search(str(prev.get("text") or "")) or prev is _first_ai(tr)) and \
+                YES_RX.search(txt) and not NOT_YES.search(txt):
+            yes = i
+            break
+    if yes is None:
+        return None
+    def forced(g):                                       # her answer to 'who is this?' / 'sorry, what?' / 'an AI?'
+        prev = next((x for x in reversed(tr[:g[0]]) if x.get("who") == "them" and words(x.get("text"))), None)
+        return prev is not None and tr.index(prev) > yes and _asked_who(str(prev.get("text") or ""), robot_texts)
+    turns = [g for g in _turns(tr, yes + 1) if not forced(g)][:2]
+    upto = turns[-1][-1] if turns else yes
+    said = next((j for j in range(0, upto + 1) if tr[j].get("who") == "ai" and pitched(tr[j].get("text"))), None)
+    return {"yes": yes + 1, "yes_text": str(tr[yes].get("text") or "")[:40], "turns": [[j + 1 for j in g] for g in turns],
+            "pitch_at": None if said is None else said + 1}
+
+
+def _first_ai(tr: list[dict]):
+    return next((t for t in tr if t.get("who") == "ai"), None)
+
+
+def _is_question(text: str) -> bool:
+    t = " ".join(str(text or "").split())
+    return "?" in t or bool(QUESTION_START.search(t))
+
+
+def ray_checks(tr: list[dict], n: dict, fails: list, warns: list, expect: dict | None = None,
+               robot_texts: list[str] | None = None) -> None:
+    """SARAH-QA: the mistakes Ray caught on test calls #18 / #19, as FAILs (T<n>: her transcript's lines from 1)."""
+    expect = expect or {}
+    intro = intros_unasked(tr, robot_texts)
+    n["intros_unasked"] = len(intro)
+    if intro:
+        fails.append(f"introduced herself again unasked: T{intro[0][0]} '{intro[0][1][:70]}'"
+                     + (f" (+{len(intro) - 1} more)" if len(intro) > 1 else ""))
+    rec = recaps_same(tr)
+    n["recaps_same"] = max((len(g) for g in rec), default=0)
+    if rec:
+        g = max(rec, key=len)
+        fails.append(f"said the same thing back {len(g)}x: " + "; ".join(f"T{k} '{s[:50]}'" for k, s in g[:3]))
+    asked = names_asked_again(tr, robot_texts)
+    n["names_asked_again"] = len(asked)
+    for a in asked[:2]:
+        msg = f"asked again for a name they gave: T{a['turn']} '{a['text'][:50]}' (they had said '{a['name'][:30]}')"
+        (fails if a["heard_right"] else warns).append(msg if a["heard_right"] else msg + " - but she heard it unsure "
+                                                      "or wrong")
+    p = pitch_after_yes(tr, robot_texts)
+    if p is not None:
+        n["pitch_at"] = p["pitch_at"]
+        k = len(p["turns"])
+        if p["pitch_at"] is None and k:
+            t_list = ", ".join(f"T{g[0]}" for g in p["turns"])
+            msg = (f"no pitch: {k} turn(s) after '{p['yes_text']}' (T{p['yes']}) and nothing on why she rang or what "
+                   f"ConstFix does ({t_list})")
+            (fails if k >= 2 else warns).append(msg)
+    fb = []
+    for i, t in enumerate(tr):
+        if t.get("who") != "ai" or not FALLBACK_RX.search(str(t.get("text") or "")):
+            continue
+        prev = next((x for x in reversed(tr[:i]) if x.get("who") == "them" and words(x.get("text"))), None)
+        q = str((prev or {}).get("text") or "")
+        qs = [x for x in (q, _robot_line(q, robot_texts)) if x]   # a robot call: what the robot really asked too
+        if prev is None or not any(_is_question(x) for x in qs) or \
+                any(WHAT_DO_Q.search(x) or Q_WHY.search(x) or WHO_Q.search(x) for x in qs):
+            fb.append((i + 1, q))
+    n["fallback_unasked"] = len(fb)
+    if fb:
+        k, q = fb[0]
+        fails.append(f"'The team will confirm' with nothing to confirm: T{k} after "
+                     + (f"'{q[:50]}'" if q else "no question"))
+    for i, t in enumerate(tr):                           # 'So what do you actually do?' gets the answer
+        if t.get("who") != "them" or not WHAT_DO_Q.search(str(t.get("text") or "")):
+            continue
+        nxt = _turns(tr, i + 1)[:1]
+        if not nxt or nxt[0][0] != next((j for j in range(i + 1, len(tr)) if tr[j].get("who") == "ai"), -1):
+            continue                                     # no reply of hers (the call ended / a fixed line)
+        ans = " ".join(str(tr[j].get("text") or "") for j in nxt[0])
+        if not pitched(ans) and not WORK.search(ans):
+            fails.append(f"asked what ConstFix does - no answer: T{nxt[0][0] + 1} '{ans[:60]}'")
+            break
+    if expect.get("answers_why"):                        # the 'decider' robot asks 'Why would I use you?': a real reason
+        for w in [w for w in warns if w.startswith("asked why ConstFix - no real reason")]:
+            warns.remove(w)
+            fails.append(w)
 
 
 def summary(scores: list[dict]) -> dict:
