@@ -1368,7 +1368,7 @@ def _carried_and_taken(before: dict) -> dict | None:
         if nl is None or not hasattr(nl, "carrier"):
             return None
         c = nl.carrier()
-        if not c or not c.get("status") or not 0 < int(c["status"]) < 400:
+        if not c or not c.get("status") or not 0 < int(c["status"]) < 400 or c.get("static"):
             return None
         a = nl.answers()
         if a["refused"] or a["error"] or a["pending"]:
@@ -1376,6 +1376,21 @@ def _carried_and_taken(before: dict) -> dict | None:
         return c
     except Exception:
         return None
+
+
+def _taken_verdict(before: dict, net: dict) -> tuple[str, str] | None:
+    """ENH-B3 (live 16-17 Dec resadore.com, a Framer form: their server answered HTTP 201 to the request that carried
+    our message, the page showed nothing we could read -> 'no confirmation and the form is unchanged' -> sent AGAIN the
+    next day). The request that carried OUR details was answered 2xx / 3xx and nothing that left was refused, broke or
+    is still out -> it reached them: 'sent_unconfirmed' (counts as sent, never retried), never 'failed'."""
+    if (net or {}).get("rejected"):            # a form endpoint's own 'no' (CF7 validation_failed on HTTP 200 ...)
+        return None
+    c = _carried_and_taken(before)
+    if not c:
+        return None
+    _proof(before, "unconfirmed", None, net)
+    return UNCONFIRMED, (f"our message went to {c['who']}, which took it (HTTP {c['status']}), but their page showed "
+                         "no thank-you - counted as sent, never sent twice")[:300]
 
 
 def _short_words(s: str | None) -> str:
@@ -1450,6 +1465,9 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
     took = f"; the site's server took it ({net['posted'][0]['note']})" if net["posted"] else ""
     _proof(before, "unconfirmed", None, net)
     if net["weak_rejected"] and not net["posted"]:
+        taken = _taken_verdict(before, net)    # ENH-B3: our carrier was taken - an unrelated request's failure
+        if taken:                              # (a page asset, a widget) never makes it 'failed' and sent twice
+            return taken
         _proof(before, "failed", None, net)
         return "failed", net["weak_rejected"][0]["note"]
     nl0 = before.get("net")
@@ -1484,6 +1502,9 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
         return UNCONFIRMED, "form disappeared, no confirmation and no error" + took
     if net["posted"]:
         return UNCONFIRMED, f"the site's server took it ({net['posted'][0]['note']}) but showed no thank-you"
+    taken = _taken_verdict(before, net)        # ENH-B3: any host (Framer, a CRM, a webhook ...) that took OUR message
+    if taken:
+        return taken
     nl = before.get("net")
     if nl is not None and hasattr(nl, "pending") and nl.pending():
         return UNCONFIRMED, "we pressed Send and our message left for their server, which hadn't answered after 50 s"
