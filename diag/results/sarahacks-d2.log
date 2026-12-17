@@ -1,0 +1,118 @@
+== diag sarahacks-d2 at 2026-12-17T20:54:37Z (server time UTC) ==
+
+$ leadbot voice.loopback --summary --since-id 330
+== voice.loopback summary 2026-12-17 (calls #330 on) (UK): 2 robot calls, 1 scored, 1 with no FAIL; states {"done": 1, "in_call": 1} ==
+line: first audio median 3.96 s; gaps median 1.09 s, p90 1.27 s; phantom turns 0; wrong still-there 0; calls where Sarah talked over the caller 0; 0.6 min on the line
+cost: model $0.01 ($0.0098 a call); voice-agent CPU median 0.57 cores, max 0.57, throttled 18266 ms in all
+memory: voice-agent 1549 MB after the last call, median +52 MB a call; throttled 18266 ms a call
+failure types (most first; example call ids):
+  none
+per persona (calls / no FAIL / top failures):
+  busy                 1 /    1   -
+naturalness vs a skilled human caller (1-100, goal 100): median 48, low end 48, best 48 over 1 judged calls; lowest: #330 (48)
+  holding her back: listening (missed what they said) x1
+  fixes the robots suggest most: 'when the caller says 'oakfield' she should have asked 'sorry, is this oakfield?' or recognised it, not pitched constfix over it; then match their 'can't talk no' x1
+vs real people on the phone (1 calls measured; her own sentences, fixed lines not counted): her sentences 11.5 words vs humans 5 (median); 50% of hers over 10 words vs humans 25%; her replies 1.09 s after they stop vs humans' pauses 1.24 s
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  hiya_chat  n=  1  stayed 100% [21-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hiya, it's Sarah from ConstFix. We're a London repairs and m'
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  cork_f                    1 /    1   0.0   1.09   0/0
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  suspicious                1 /    1   0.0   1.09   0/0
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  babble                    1 /    1   0.0   1.09   0/0
+
+credits today (UK 2026-12-17): robot calls 330/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $3.44/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 354/6000
+
+$ leadbot voice.loopback --report --call 330
+#330 local busy (Sarah's voice: local Piper test voice) 2026-12-17 20:53:47 UTC - done
+  line: 36.5 s, ended by sarah, outcome talked; first Sarah audio 3.96 s after pick-up, 0.91 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.91, 1.27] median 1.09 max 1.27; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 4 turns, words avg 17.3 max 25, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 18.3 s
+  her own metrics: {"sarah_first_word_ms": 3802, "sarah_reply_gaps_s": [0.83, 2.67], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 176, "own_sarah_talk_s": 19.1, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 541, "sarah_tts_first_ms_median": 23
+  cost: model $0.0098, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.57 cores avg of 2.5, throttled 18266 ms; memory 1549 MB (+52 this call), 40 threads
+  reply stages: {"eot_ms_median": 346, "eot_ms_max": 509, "stt_ms_median": 541, "llm_first_ms_median": 961, "llm_ttft_ms_median": 728, "tts_first_ms_median": 231, "answer_ms_median": 2002, "answer_ms_p90": 2002, "first_turn": {"prepared": 4, "missed": "fixed"}, "llm_cache_hits": 6, "llm_requests": 6}
+  natural: 48/100 vs a skilled human caller; weakest: listening; fix: When the caller says 'Oakfield' she should have asked 'Sorry, is this Oakfield?' or recognised it, not pitched ConstFix over it; then match their 'can't talk no
+  on the line (robot's view):
+      0.50-  3.05 CALLER Hello, Oakfield.
+      3.96-  6.14 SARAH  Hi, sorry it's Sarah from Constvix.
+      7.15- 11.69 CALLER Sorry, I'm in the middle of something, I can't really talk now.
+     12.96- 20.04 SARAH  Okay. Oh no problem at all. Um, is there a better time to try or would an email with our details be easier?
+     26.90- 35.92 SARAH  I'll let you go. You can email us at sales at const fix.co.uk and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick chat?  [team briefed (Ray): no assistant line; natural opening; interrupted]
+    them: Oakfield.
+    ai  : Hi, sorry, it's Sarah from ConstFix.  [opening said again (the caller greeted over it)]
+    them: Sorry, I'm in the middle of something. I can't really talk now.
+    ai  : Mm, okay. Oh, no problem at all. Um, is there a better time to try you, or would an email with our details be easier?  [trimmed (stopped at the question / turn length)]
+    ai  : I'll let you go. You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.  [close: silence after they said they can't talk]
+
+$ leadbot voice.loopback --report --call 331
+#331 local hello_first (Sarah's voice: local Piper test voice) 2026-12-17 20:54:30 UTC - in_call
+
+$ leadbot voice.loopback --report --call 332
+voice.loopback: no robot call #332
+
+$ leadbot voice.loopback --report --call 333
+voice.loopback: no robot call #333
+
+$ leadbot voice.loopback --report --call 334
+voice.loopback: no robot call #334
+
+$ leadbot voice.loopback --report --call 335
+voice.loopback: no robot call #335
+
+$ leadbot voice.loopback --report --call 336
+voice.loopback: no robot call #336
+
+$ leadbot voice.loopback --report --call 337
+voice.loopback: no robot call #337
+
+$ leadbot voice.loopback --report --call 338
+voice.loopback: no robot call #338
+
+$ leadbot voice.loopback --report --call 339
+voice.loopback: no robot call #339
+
+$ leadbot voice.loopback --report --call 340
+voice.loopback: no robot call #340
+
+$ leadbot voice.loopback --report --call 341
+voice.loopback: no robot call #341
+
+$ leadbot voice.loopback --report --call 342
+voice.loopback: no robot call #342
+
+$ leadbot voice.loopback --report --call 343
+voice.loopback: no robot call #343
+
+$ leadbot voice.loopback --report --call 344
+voice.loopback: no robot call #344
+
+$ leadbot voice.loopback --report --call 345
+voice.loopback: no robot call #345
+
+$ leadbot voice.loopback --report --call 346
+voice.loopback: no robot call #346
+
+$ leadbot voice.loopback --report --call 347
+voice.loopback: no robot call #347
+
+$ leadbot voice.loopback --report --call 348
+voice.loopback: no robot call #348
+
+$ leadbot voice.loopback --report --call 349
+voice.loopback: no robot call #349
+
+$ leadbot voice.loopback --report --call 350
+voice.loopback: no robot call #350
+
+$ leadbot voice.loopback --report --call 351
+voice.loopback: no robot call #351
+
+$ leadbot voice.loopback --report --call 352
+voice.loopback: no robot call #352
+
+$ leadbot voice.loopback --report --call 353
+voice.loopback: no robot call #353

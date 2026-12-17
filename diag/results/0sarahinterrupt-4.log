@@ -1,0 +1,55 @@
+== diag 0sarahinterrupt-4 at 2026-12-17T20:54:36Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --summary --since-id 324
+== voice.loopback summary 2026-12-17 (calls #324 on) (UK): 8 robot calls, 6 scored, 2 with no FAIL; states {"done": 6, "failed": 1, "in_call": 1} ==
+line: first audio median 3.04 s; gaps median 1.33 s, p90 1.87 s; phantom turns 4; wrong still-there 0; calls where Sarah talked over the caller 2; 7.3 min on the line
+cost: model $0.16 ($0.0261 a call); voice-agent CPU median 0.85 cores, max 1.01, throttled 322306 ms in all
+memory: voice-agent 1549 MB after the last call, median +155.0 MB a call; throttled 53718 ms a call
+failure types (most first; example call ids):
+     2  Sarah talked over the caller for # s   e.g. #325, #329
+     2  phantom turns heard   e.g. #327, #329
+     1  opened # s after the hello   e.g. #324
+     1  slow replies   e.g. #324
+     1  repeated herself   e.g. #325
+     1  no close before the end   e.g. #327
+     1  email captured as nothing   e.g. #329
+per persona (calls / no FAIL / top failures):
+  bughunt              3 /    1   Sarah talked over the caller for # s x1; repeated herself x1
+  busy                 1 /    1   -
+  hello_first          1 /    0   opened # s after the hello x1; slow replies x1
+  interested_email     1 /    0   Sarah talked over the caller for # s x1; phantom turns heard x1
+naturalness vs a skilled human caller (1-100, goal 100): median 43, low end 22, best 55 over 6 judged calls; lowest: #325 (22), #327 (38), #329 (38)
+  holding her back: listening (missed what they said) x6
+  fixes the robots suggest most: 'after 'who do you use for that?' and the flat 'that's fine', pause and acknowledge their tone before pitching again, instead of moving straight on' x1; 'answer the question actually asked (insurance, who else she works for, call-out cost) in plain words, and acknowledge what the caller said before pitching again' x1; 'answer the caller's direct question about cost with a short plain reply, then ask one question, instead of pivoting to invoicing and a long contact read-out' x1
+vs real people on the phone (2 calls measured; her own sentences, fixed lines not counted): her sentences 9.2 words vs humans 5 (median); 45% of hers over 10 words vs humans 25%; her replies 1.33 s after they stop vs humans' pauses 1.24 s
+bugs caught (3 bug-hunt calls; full table: --bugs): talked_over x2 (e.g. #325); repeated_line x1 (e.g. #325 T11); no_close x1 (e.g. #327); wrong_email x1 (e.g. #329)
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  approved   n=  1  stayed 100% [21-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hi, it's Sarah from ConstFix, have you got two minutes?'
+  hiya_chat  n=  2  stayed 100% [34-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hiya, it's Sarah from ConstFix. We're a London repairs and m'
+  list_reason n=  2  stayed 100% [34-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hi, it's Sarah from ConstFix, the London repairs and mainten'
+  who_sorts  n=  1  stayed 100% [21-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  semaine_poppy             1 /    0   0.0   1.3   0/0
+  edinburgh_m               1 /    0   1.0   1.35   0/0
+  essex_m                   1 /    1   0.0   1.45   0/0
+  swahili_m                 1 /    0   4.0   1.06   0/0
+  canadian_m                1 /    0   1.0   1.71   0/0
+  cork_f                    1 /    1   0.0   1.09   0/0
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  suspicious                2 /    1   2.0   1.06   0/0
+  annoyed                   1 /    0   0.0   1.3   0/0
+  hesitant                  1 /    0   1.0   1.35   0/0
+  neutral                   1 /    1   0.0   1.45   0/0
+  rushed                    1 /    0   1.0   1.71   0/0
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                      2 /    1   0.0   1.32   0/0
+  hiss                      2 /    0   2.5   1.43   0/0
+  traffic                   1 /    0   1.0   1.35   0/0
+  babble                    1 /    1   0.0   1.09   0/0
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                   3 /    1   1.67   1.33   0/0
+
+credits today (UK 2026-12-17): robot calls 330/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $3.44/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 354/6000
+
+$ logs voice-agent --since 60m --tail 200 --grep gives way|picks up|carried on as her|barge-in True|background
+
