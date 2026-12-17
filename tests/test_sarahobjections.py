@@ -204,7 +204,7 @@ def test_the_first_no_still_gets_her_one_try(ctx):
     s = _session(ctx, "x", history=PITCHED + [("them", "We don't need anyone, honestly.")])
     notes = s._notes()
     assert script.LET_GO_NOTE not in notes
-    assert any("backup" in n and "?" in n for n in notes)  # her one try: the true reason (a backup) + one ask
+    assert any("backup" in n and "one clear ask" in n for n in notes)   # her one try: a true reason + one ask
 
 
 def test_after_a_second_no_she_thanks_them_and_closes_never_asks_again(ctx):
@@ -293,7 +293,7 @@ def test_the_first_polite_no_gets_agree_one_reason_one_easy_ask_not_the_pitch(ct
     notes = s._notes()
     assert notes[-1] == script.first_no_note(True)
     assert not any("pitch now" in n.lower() or n.startswith("They sound open") for n in notes)
-    assert "Under 20 words" in notes[-1] and "one easy question" in notes[-1]
+    assert "Under 20 words" in notes[-1] and "one clear ask: the best email" in notes[-1]
 
 
 def test_the_first_no_note_uses_only_true_reasons():
@@ -326,3 +326,135 @@ def test_a_send_request_or_a_deflection_is_not_a_moment_to_pitch(ctx):
         notes = _session(ctx, "x", history=PITCHED + [("them", said)])._notes()
         assert note in notes
         assert not any("pitch now" in n.lower() for n in notes)
+
+
+# ---------------------------------------------------------------- lesson 5: confident, plain, one clear ask (Ray's #23)
+WHAT = [("them", "Yeah, sure. What is this call about?"),
+        ("ai", "So we're a London repairs and maintenance firm. How does that work on your side?"),
+        ("them", "What do you mean?"),
+        ("ai", "We fix things in blocks of flats: leaks, damp, doors, electrics, that kind of thing, for managing "
+               "agents.")]
+
+
+@pytest.mark.parametrize("line", [
+    "Sorry, I think I've been muddling things up, and that's on me.",     # Ray's #23 T25
+    "Sorry, that came out wrong, I didn't mean to take up your time.",    # T21
+    "Sorry, I was rambling there.",                                       # T15
+    "You're right, I'm sorry. I still haven't told you what this call is about.",   # T29
+    "Sorry, that's my fault.",                                            # T35
+])
+def test_her_apologies_for_herself_are_recognised(line):
+    assert script.gives_up(line)
+
+
+@pytest.mark.parametrize("line", ["We're a backup for when your usual lot can't get out.", "Sorry, didn't quite catch "
+                                  "that, say again?", "Of course. I'm sorry to have troubled you."])
+def test_plain_answers_and_rays_lines_are_not_apologies_for_herself(line):
+    assert not script.gives_up(line)
+
+
+def test_weak_and_exit_asks_are_recognised():
+    assert script.exit_ask("Shall I just send our details over so you can have a look when you're free?")   # T25
+    assert script.weak_ask("Would you be open to adding us to your list?")                                  # T19
+    assert script.weak_ask("Does that make sense?")                                                         # T27
+    assert not script.weak_ask(script.CLEAR_ASK) and not script.exit_ask(script.CLEAR_ASK)
+    assert script.check_reply(script.CLEAR_ASK) == (script.CLEAR_ASK, None)
+
+
+def test_a_weak_ask_becomes_the_clear_ask(ctx):
+    # Ray's #23 T19: no address asked yet - 'Would you be open to adding us to your list?' -> the address, straight out
+    s = _session(ctx, "Right. We're CHAS and SafeContractor accredited, and all our operatives are DBS checked. Would "
+                      "you be open to adding us to your list?", history=WHAT)
+    said = _say(s, "No, I didn't understand. What did you say?")
+    assert said.endswith(script.CLEAR_ASK) and "open to adding" not in said
+    assert "CHAS and SafeContractor" in said
+
+
+def test_the_apology_and_the_exit_offer_go_and_the_clear_ask_is_made(ctx):
+    # Ray's #23 T25 ('Sorry, I think I've been muddling things up, and that's on me. Shall I just send our details over
+    # so you can have a look when you're free?')
+    s = _session(ctx, "Mm, okay. Sorry, I think I've been muddling things up, and that's on me. Shall I just send our "
+                      "details over so you can have a look when you're free?", history=WHAT)
+    said = _say(s, "Okay.")
+    assert "muddling" not in said and "on me" not in said and "Shall I just send" not in said
+    assert said.endswith(script.CLEAR_ASK)
+
+
+def test_no_third_address_ask_and_no_exit_offer_either(ctx):
+    asked_twice = WHAT + [("ai", "What's the best email address to send our details to?"), ("them", "Hang on."),
+                          ("ai", "What's the best email to send our details to, for your approved list?"),
+                          ("them", "Mm.")]
+    s = _session(ctx, "No worries. Shall I just send our details over so you can have a look when you're free?",
+                 history=asked_twice)
+    said = _say(s, "Okay.")
+    assert "Shall I just send" not in said and script.CLEAR_ASK not in said
+
+
+def test_lost_or_doubtful_gets_the_confident_note_not_an_apology(ctx):
+    asked_once = WHAT + [("ai", "What's the best email address to send our details to?"),
+                         ("them", "Yeah, this Saturday, we'll see")]
+    s = _session(ctx, "x", history=asked_once + [("them", "I don't even know what the call is about.")])   # #23 T26
+    notes = s._notes()
+    assert notes[-1] in (script.confident_note("lost", True, ask=True), script.steady_note("lost"))   # a 2nd ask: the
+    assert not any(n.startswith("They're not sure what this is about") for n in notes)              # answer never came
+    assert "no apology" in notes[-1] and "Never offer to just send something and go" in notes[-1]
+    s2 = _session(ctx, "x", history=WHAT + [("them", "Did they even say you're going to get approved?")])   # #22 T11
+    assert s2._notes()[-1].startswith("They doubt it: answer their question honestly first")
+
+
+def test_with_no_pitch_note_the_confident_why_us_and_the_clear_ask_are_named(ctx, limit):
+    limit("pitch_coach", False)                          # SARAH-PITCH off: this lane's own note carries the why-us
+    asked_once = PITCHED + [("them", "Okay."), ("ai", "What's the best email address to send our details to?"),
+                            ("them", "Yeah, this Saturday, we'll see")]
+    notes = _session(ctx, "x", history=asked_once + [("them", "I don't even know what the call is about.")])._notes()
+    assert notes[-1] == script.confident_note("lost", True, ask=True)
+
+
+def test_the_second_address_ask_when_lost_is_not_dropped_as_asked_before(ctx):
+    asked_once = WHAT + [("ai", "What's the best email address to send our details to?"),
+                         ("them", "Yeah, this Saturday, we'll see")]
+    s = _session(ctx, "No problem. We're ConstFix, a London repairs firm, and we'd like a place on your approved list. "
+                      + script.CLEAR_ASK, history=asked_once)
+    said = _say(s, "I don't even know what the call is about.")
+    assert said.endswith(script.CLEAR_ASK)
+
+
+def test_the_confident_note_uses_only_true_points():
+    on, off = script.confident_note("lost", True), script.confident_note("lost", False)
+    assert "over thirty thousand jobs" in on and "CHAS and SafeContractor" in on
+    assert "thirty thousand" not in off and "SafeContractor" not in off and "Zurich" in off   # RAY_FACTS only
+    for word in ("guarantee", "discount", "today only", "limited", "always on time"):
+        assert word not in on.lower()
+
+
+def test_real_calls_keep_her_words_until_ray_says(ctx):
+    s = _session(ctx, "Sorry, I was rambling there. We're a backup for when your usual lot can't get out.",
+                 history=WHAT, robot=False)
+    said = _say(s, "What did you mean?")
+    assert script.CLEAR_ASK not in said
+    s2 = _session(ctx, "Sorry, I was rambling there. We're a backup for when your usual lot can't get out.",
+                  history=WHAT)
+    assert "rambling" not in _say(s2, "What did you mean?")
+
+
+def test_an_apology_that_was_all_she_had_becomes_the_plain_why_us_never_the_close(ctx):
+    # Ray's #23 T21 ('Sorry, that came out wrong, I didn't mean to take up your time.') and T25
+    s = _session(ctx, "Sorry, that came out wrong, I didn't mean to take up your time.", history=WHAT)
+    said = _say(s, "Why did you thank me?")
+    assert said.startswith(script.RESTATE) and "take you off our list" not in said and not s.closed_at
+    assert said.endswith(script.CLEAR_ASK_SHORT)            # no address asked yet: the clear ask (the short one -
+                                                             # the why-us already names the list; 30 words a turn)
+    again = WHAT + [("ai", script.RESTATE + " " + script.CLEAR_ASK), ("them", "Yeah, this Saturday, we'll see"),
+                    ("them", "Okay.")]
+    s2 = _session(ctx, "Mm, okay. Sorry, I think I've been muddling things up, and that's on me.", history=again)
+    said2 = _say(s2, "Okay.")
+    assert script.RESTATE not in said2                       # the why-us once a call
+    assert said2.endswith(script.CLEAR_ASK) or said2.endswith(script.CLEAR_ASK_SHORT)   # unanswered: asked once more
+
+
+def test_the_clear_ask_is_never_cut_to_a_fragment(ctx):
+    long = ("Okay. So, um, we're a London repairs and maintenance firm, and I'm ringing to see about getting us on "
+            "your approved list. Does that make sense?")
+    said = _say(_session(ctx, long, history=WHAT), "I don't even know what the call is about.")
+    assert not said.endswith("For your approved list?")
+    assert said.endswith(script.CLEAR_ASK) or said.endswith(script.CLEAR_ASK_SHORT) or "?" not in said
