@@ -1,0 +1,159 @@
+== diag 0call10-154523 at 2026-12-17T15:55:32Z (server time UTC) ==
+
+$ sql: SELECT id, test, state, started_at, ended_at, outcome FROM voice_calls ORDER BY id DESC LIMIT 3
+id	test	state	started_at	ended_at	outcome
+13	1	done	2026-12-17 15:42:38	2026-12-17 15:44:42	talked
+12	1	done	2026-12-17 15:08:06	2026-12-17 15:09:39	talked
+11	1	done	2026-12-17 15:07:13	2026-12-17 15:07:34	no_conversation
+(3 row(s))
+
+$ sql: SELECT j.key, json_extract(j.value,'$.who'), substr(json_extract(j.value,'$.text'),1,230), substr(json_extract(j.value,'$.note'),1,70) FROM voice_calls, json_each(voice_calls.transcript) j WHERE voice_calls.id=(SELECT max(id) FROM voice_calls)
+key	json_extract(j.value,'$.who')	substr(json_extract(j.value,'$.text'),1,230)	substr(json_extract(j.value,'$.note'),1,70)
+0	ai	Hi there, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening; interrupted
+1	ai	Hello? You still there?	silence: still there?
+2	them	Hello, I'm here.	None
+3	ai	Sure. Hi, sorry about that, it's Sarah from ConstFix. Just wanted to check, have you got a minute to chat about getting us on your contractors list?	trimmed (stopped at the question / turn length)
+4	them	Yes, I have.	None
+5	ai	Brilliant, thanks for bearing with me. So, um, at the moment, who do you usually use for repairs and maintenance?	trimmed (stopped at the question / turn length)
+6	them	We use many different, uh, containers, you know, so I don't know what to tell you. It's- So many different companies we use, so which one should I name? You rang, use, uh- ReactiQ. We use so many different ones, you know?	None
+7	ai	Right. Ah, that's fair, you've got a lot of different ones on the go. Could you just tell me the one you use most often?	trimmed (stopped at the question / turn length)
+8	them	You've rang.	None
+9	ai	Sorry, that line's a bit rough. Did you say you use ReactiQ most, or was that something else?	trimmed (stopped at the question / turn length)
+10	them	You rang, you rang. The company, you rang, you know?	None
+11	ai	Sorry, I think the line's cutting in and out a bit. Did you say ReactiQ is the one you use most, or is it a different company?	trimmed (stopped at the question / turn length)
+12	them	No, I is you rang.	None
+13	ai	Sure. Sorry, I'm still not catching it clearly on this line. Could you say the company name once more, or I can try you another time?	trimmed (stopped at the question / turn length)
+14	them	I use you rang.	None
+15	ai	Sorry, it's a really poor line, so I'd rather not guess. Would it be easier if I tried you another time, when the signal's better?	trimmed (stopped at the question / turn length)
+(16 row(s))
+
+$ sql: SELECT j.key, substr(j.value,1,160) FROM voice_calls, json_each(voice_calls.metrics) j WHERE voice_calls.id=(SELECT max(id) FROM voice_calls)
+key	substr(j.value,1,160)
+opening_ready	Hi there, it's Sarah from ConstFix, have you got two minutes?
+opening_natural	ready
+line_seen	["Ringing","Up"]
+tts	elevenlabs
+tts_model	eleven_v4_turbo
+tags_spoken	0
+tags_dropped	0
+tts_voice	grace
+tts_chars	934
+tts_credits_est	467.0
+speech_segments	9
+transcripts	9
+stt_dropped_no_speech	0
+first_word_ms	1807
+sarah_spoke	1
+amd_result	off
+caller_dbfs_p50	-72.2
+caller_dbfs_p95	-17.7
+gap_turns	9
+acks	3
+holds	0
+gap_first_audio_ack_ms_median	1352
+gap_first_audio_noack_ms_median	1543
+gap_first_audio_ms_median	1540
+gap_first_audio_ms_max	6244
+gap_first_audio_over_700	8
+gap_silence_over_3000	1
+gap_answer_audio_ms_median	1544
+gap_answer_audio_ms_max	2378
+gap_answer_audio_over_1500	4
+stt_ms_median	151
+llm_first_ms_median	744
+tts_first_ms_median	101
+ahead_lead_ms_median	150
+answer_ms_median	1544
+answer_ms_p90	2378
+stt_model	base.en
+llm_requests	13
+llm_ttft_ms_median	643
+llm_ttft_ms_max	980
+llm_ttft_ms	[438,475,547,563,622,633,643,702,723,726,746,746,980]
+llm_cache_hits	13
+llm_cache_writes	0
+llm_idle_s	[22.1,12.3,16.6,16.8,4.9,2.3,2.5,9.6,10.5,10.6,11.1,11.2,12.7]
+ahead_started	6
+ahead_used	2
+ahead_missed	4
+ahead_miss	{"words":3,"words_lag":1}
+echo_dropped	0
+phantom_dropped	0
+echo_gate	on
+echo_guarded_s	65.5
+echo_barge_ins	1
+echo_bursts	2
+echo_dbfs_p50	-72.2
+echo_dbfs_p90	-72.2
+echo_barges	[{"dbfs":-8.6,"threshold":-42.0,"rule":"run","after_s":0.4}]
+hearing_segments	[{"t_s":13.0,"dur_s":1.07,"voiced_s":0.7,"p90_dbfs":-13.6,"over_sarah":false,"barge":false,"since_sarah_s":0.38,"similarity":0.4,"verdict":"turn"},{"t_s":25.6,"
+out_level_raw_dbfs	-21.48
+out_gain_db	1.48
+turns	7
+reply_gap_s	0.76
+max_gap_s	1.25
+backchannels	2
+still_there_count	1
+turn_detector	smart
+eot_ms_median	609
+eot_ms_max	1510
+smart_holds	5
+smart_timeouts	3
+smart_soft_holds	2
+smart_probs	[0.98,0.1,0.05,0.01,0.7,0.97,0.96,0.95,0.74]
+latency_turns	8
+reply_ms_median	767
+reply_ms_max	1255
+first_audio_ms_median	1183
+first_audio_ms_max	4585
+first_audio_ms_over_target	7
+stt_ms_max	200
+turn_gap_s	0.93
+turn_gap_max_s	1.4
+connect_to_media_ms	268
+media_to_first_audio_ms	1807
+caller_segments	9
+barge_ins	1
+stt_empty	0
+caller_talk_s	25.8
+sarah_talk_s	63.9
+reply_gaps_s	[1.65,1.02,4.73,1.43,1.14,1.19,1.63,0.93]
+bot_frames_talk_s	43.9
+tts_provider	elevenlabs
+reply_gap_median_s	1.31
+reply_gap_fastest_s	0.93
+reply_gap_max_s	4.73
+gaps_over_3s	1
+pitch_st_median	9.2
+pitch_sentences	23
+words_per_s	2.9
+ums_per_turn	0.11
+problems	["1.8 s of silence before Sarah's first word","1 reply after more than 3 s of silence (worst 4.7 s; Erica stays under ~3 s)"]
+sarah_play_s	63.9
+play_runs	12
+flushes	3
+open_reason	silence
+open_wait_ms	1723
+open_heard_ms	1956
+open_end_heard_ms	4467
+callee_first_sound_ms	2881
+callee_line_live_ms	10
+still_there_after_silence_ms	[6413]
+still_there_after_play_end_ms	[6413]
+fillers_after_play_end_ms	[2650,4117,3277]
+fillers_after_caller_ms	[1200,1201,1201]
+timer_start_vs_play_end_ms	[0,0,0,0,0,0,0,0,0,0]
+stopped_vs_play_end_ms	[4,2,1,0,0,1,1,0,1,1,2,1]
+bot_stop_early_ms_median	1170
+bot_stop_early_ms_max	1195
+carry_ons	2
+held_for_caller_ms	[2528,2515]
+stt_provider	scribe
+scribe_s	112.9
+stt_turns_hosted	9
+stt_turns_whisper	0
+stt_commit_ms_median	149
+stt_commit_ms_max	166
+stt_commit_ms	[144,147,142,164,166,157,148,154,149]
+stt_usd	0.006902
+(127 row(s))

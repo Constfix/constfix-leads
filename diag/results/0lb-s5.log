@@ -1,0 +1,32 @@
+== diag 0lb-s5 at 2026-12-17T15:55:32Z (server time UTC) ==
+
+$ stats
+constfix-leads-asterisk-1 cpu 0.80% mem 60.25MiB / 512MiB (11.77%) pids 75
+constfix-leads-webapp-1 cpu 0.01% mem 51.7MiB / 256MiB (20.19%) pids 2
+constfix-leads-settings-1 cpu 0.01% mem 9.84MiB / 256MiB (3.84%) pids 1
+constfix-leads-leadbot-1 cpu 96.58% mem 294.5MiB / 6GiB (4.79%) pids 26
+sw-b4bw2r-run-a1-fetch-1 cpu 0.07% mem 69.39MiB / 512MiB (13.55%) pids 2
+sw-b4bres-run-a1-run-1 cpu 0.00% mem 112.3MiB / 512MiB (21.93%) pids 2
+constfix-leads-caddy-1 cpu 0.00% mem 54.4MiB / 128MiB (42.50%) pids 13
+arb-scanner cpu 0.00% mem 143.3MiB / 600MiB (23.89%) pids 1
+paper-bot cpu 0.00% mem 62.62MiB / 1.465GiB (4.17%) pids 9
+shadow-sniper cpu 0.06% mem 132.9MiB / 31.34GiB (0.41%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.01% mem 10.46MiB / 256MiB (4.09%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 17.83MiB / 31.34GiB (0.06%) pids 1
+status-web-web-1 cpu 0.01% mem 12.02MiB / 256MiB (4.70%) pids 1
+paper cpu 0.29% mem 13.93MiB / 31.34GiB (0.04%) pids 3
+sniper-analyzer cpu 0.00% mem 63.85MiB / 31.34GiB (0.20%) pids 1
+constfix-leads-voice-agent-1 cpu 129.00% mem 79.87MiB / 3GiB (2.60%) pids 9
+
+$ ps
+NAME                           IMAGE                      COMMAND                  SERVICE       CREATED          STATUS                    PORTS
+constfix-leads-asterisk-1      constfix-asterisk:latest   "/bin/sh /usr/local/…"   asterisk      17 minutes ago   Up 17 minutes (healthy)   
+constfix-leads-caddy-1         caddy:2                    "caddy run --config …"   caddy         2 days ago       Up 18 hours               0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest      "python -m leadbot.m…"   leadbot       22 minutes ago   Up 21 minutes             
+constfix-leads-settings-1      constfix-leads:latest      "python -m leadbot.s…"   settings      21 minutes ago   Up 21 minutes             127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest      "python -m leadbot.v…"   voice-agent   17 minutes ago   Up 1 second               
+constfix-leads-webapp-1        constfix-leads:latest      "python -m leadbot.w…"   webapp        21 minutes ago   Up 21 minutes             8080/tcp
+
+$ logs voice-agent --since 30m --tail 10 --grep versions
+
