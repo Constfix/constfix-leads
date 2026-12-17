@@ -1,0 +1,23 @@
+== diag 0lb-s2 at 2026-12-17T15:33:26Z (server time UTC) ==
+
+$ stats
+constfix-leads-asterisk-1 cpu 0.95% mem 56.62MiB / 512MiB (11.06%) pids 81
+constfix-leads-voice-agent-1 cpu 0.22% mem 891.7MiB / 3GiB (29.03%) pids 28
+constfix-leads-webapp-1 cpu 0.01% mem 51.14MiB / 256MiB (19.98%) pids 2
+constfix-leads-settings-1 cpu 0.01% mem 9.84MiB / 256MiB (3.84%) pids 1
+constfix-leads-leadbot-1 cpu 39.30% mem 272.2MiB / 6GiB (4.43%) pids 18
+sw-b4bw2r-run-a1-fetch-1 cpu 0.00% mem 68.4MiB / 512MiB (13.36%) pids 2
+sw-b4bres-run-a1-run-1 cpu 0.43% mem 112.3MiB / 512MiB (21.93%) pids 2
+constfix-leads-caddy-1 cpu 0.00% mem 59.56MiB / 128MiB (46.53%) pids 13
+arb-scanner cpu 0.00% mem 142.4MiB / 600MiB (23.73%) pids 1
+paper-bot cpu 0.04% mem 62.62MiB / 1.465GiB (4.17%) pids 9
+shadow-sniper cpu 0.08% mem 132.9MiB / 31.34GiB (0.41%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.01% mem 10.46MiB / 256MiB (4.09%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 17.83MiB / 31.34GiB (0.06%) pids 1
+status-web-web-1 cpu 0.01% mem 12.02MiB / 256MiB (4.70%) pids 1
+paper cpu 0.29% mem 13.93MiB / 31.34GiB (0.04%) pids 3
+sniper-analyzer cpu 0.00% mem 63.85MiB / 31.34GiB (0.20%) pids 1
+
+$ logs voice-agent --since 15m --tail 40 --grep Killed|memory|MemoryError|OOM|selftest . versions
+voice-agent-1  | 2026-12-17 15:32:59,825 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
