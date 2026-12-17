@@ -102,7 +102,7 @@ def test_limits_narrow_or_switch_off_the_tags():
 def test_transcript_and_check_reply_are_tag_free(ctx, monkeypatch):
     seen = []
     real = script.check_reply
-    monkeypatch.setattr(script, "check_reply", lambda t, c=None: seen.append(t) or real(t, c))
+    monkeypatch.setattr(script, "check_reply", lambda t, c=None, **kw: seen.append(t) or real(t, c, **kw))
     s = CallSession(ctx, _call(ctx), llm=model("[warmly] Oh, lovely. ", "[curious] Who looks after ",
                                                 "your contractors at the moment?"))
     out = [c for c, _e in s.hear_stream("Yes, that could be of interest.")]

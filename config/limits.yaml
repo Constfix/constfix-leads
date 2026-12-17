@@ -477,6 +477,25 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # question yet then says only its question - TIMING); 25 before. BRAIN2 17
                                          # Dec (robot calls: 18-25 words a turn, up to 40): style on or off, and one
                                          # sentence that alone runs past it is cut at a comma
+  # COMPANY-FACTS 17 Dec (Ray 16:34 / 16:45 UK: 'all of it' to Sarah): script.COMPANY_FACTS in her prompt after
+  # Ray's own prompt and facts. company_facts_items: the keys on, in order (take one out here, no code change);
+  # company_facts_extra: more lines as Ray answers open questions (each a short fact, said the same way)
+  # SEASONAL HOOK (Ray 17 Dec 16:53 UK '1 do it'): one line a call, once, only where it fits (they ask what we do,
+  # a related job, why us) - never the opening, never twice, never when they're closing or busy. months: month number
+  # -> line (a month with none gets none); housing: the line for housing associations / councils / social housing
+  # (any month). Said in her own words; every sentence still passes check_reply (no times, no prices).
+  seasonal:
+    enabled: true
+    months:
+      12: "With the cold weather and the holidays, we're covering burst pipes and leaks right through, Christmas included."
+      1: "With the cold weather and the holidays, we're covering burst pipes and leaks right through, Christmas included."
+      2: "With the cold weather and the holidays, we're covering burst pipes and leaks right through, Christmas included."
+    housing: "We do a lot of damp, mould and leak work for housing providers, which matters a lot with Awaab's Law now."
+  company_facts: true
+  company_facts_items: [company, team, dbs, services, cover, hours, response, emergency_number, insurance,
+                        accreditations, warranty, payment, send_a_job, documents, reviews, jobs_done,
+                        who_we_work_for]
+  company_facts_extra: []
   close_with_address: false              # BRAIN2 17 Dec: false = Ray's short close (approved 15:10 UK): 'You can email
                                          # us at sales@..., and if you'd rather we didn't call again, just say and
                                          # we'll take you off our list. Thanks, bye.' - the address only when asked.

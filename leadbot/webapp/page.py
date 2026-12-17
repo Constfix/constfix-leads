@@ -798,6 +798,7 @@ function vHome() {
   h += `<div class="stats"><button data-go="calls"><b>${VC.today == null ? "–" : +VC.today}</b><span>AI calls today</span></button>
     <button data-go="leads" data-seg="replies"><b>${T ? fmt(T.replies.total) : "–"}</b><span>replies today</span></button>
     <button data-go="today"><b>${T ? fmt(T.emails.sent) : c ? fmt(c.emails) : "–"}</b><span>emails of ${T ? fmt(T.emails.cap) : c ? fmt(c.emails_cap) : "–"}</span></button></div>`;
+  h += dayTags(VC);                        // CALL-TAGS: today's AI calls by outcome; a tap opens Calls filtered
   // LOOPBACK6 SARAH COACH: yesterday's robot calls in 3-4 lines (sales score vs the 80% goal, why she lost, today's focus)
   const CO = V && Array.isArray(V.coach) && V.coach.length ? V.coach : null;
   if (CO) h += card("Sarah coach", `<ul class="feed">${CO.slice(0, 4).map((l, i) => `<li><span class="ic">${i ? "·" : "🤖"}</span>

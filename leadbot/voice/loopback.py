@@ -738,6 +738,12 @@ def robot_time_why(ctx) -> str | None:
     v = calls.cfg(ctx)
     if v.get("enabled") and not v.get("test_only", True) and calls.in_window(ctx) is None:
         return "Ray's real-call window (real calls are on)"
+    try:                                                 # HEARING-10: the hearing bench measures alone (CPU, timing)
+        from . import hearbench
+        if hearbench.running():
+            return "the hearing bench is running"
+    except Exception:                                    # noqa: BLE001
+        pass
     return None
 
 

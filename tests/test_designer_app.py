@@ -100,7 +100,8 @@ def test_calls_summary_has_no_numbers_names_or_transcripts(ctx):
     s = app_api.calls_summary(ctx)
     assert s["today"] == 1 and s["today_talked"] == 1
     r = s["recent"][0]
-    assert set(r) == {"when", "test", "outcome", "words", "duration_s", "company"}
+    assert set(r) == {"when", "test", "outcome", "words", "duration_s", "company",
+                      "id", "tag", "tag_label", "auto_tag", "ray_tag"}          # CALL-TAGS: + the outcome tag
     assert r["company"] == "Acme Blocks Ltd" and r["words"] == "Talked" and r["test"] is True and r["duration_s"] == 74
     blob = json.dumps(s)
     assert "7946" not in blob and "Jane" not in blob and "07700" not in blob

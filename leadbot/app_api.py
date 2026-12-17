@@ -22,7 +22,8 @@ log = logging.getLogger("leadbot.app")
 
 GET_OPS = {"settings", "inbox", "report/failures", "report/ai", "report/supply", "quotes", "kit", "voice", "decisions"}
 POST_OPS = {"settings/set", "settings/undo", "settings/reset", "quotes/add", "quotes/close", "kit/send", "inbox/act",
-            "inbox/done", "voice/upload", "voice/mark", "voice/test_call", "voice/keys", "decisions/answer"}
+            "inbox/done", "voice/upload", "voice/mark", "voice/test_call", "voice/keys", "decisions/answer",
+            "voice/tag"}
 UPLOAD_BODY = 2_100_000          # B4: the AI-calls consent list (xlsx / csv as base64, <= 1.5 MB)
 KEYS_BODY = 8192                 # B4: the AI-calls keys form (a dozen short values)
 INT = re.compile(r"^\d{1,9}$")
@@ -126,17 +127,27 @@ OUTCOME_WORDS = {"talked": "Talked", "opted_out": "Asked not to be called", "voi
                  "dialing": "Ringing", "in_call": "On the call", "done": "Ended"}
 
 
-def calls_summary(ctx, recent: int = 6) -> dict:
-    """DESIGNER 17 Dec: the Calls tab's numbers - calls since midnight UK and the last few calls: when, test or not,
-    how it ended, how long, the firm. Never a phone number, a person's name or the transcript."""
+def calls_summary(ctx, recent: int = 30) -> dict:
+    """DESIGNER 17 Dec: the Calls tab's numbers - calls since midnight UK and the last calls: when, test or not, how it
+    ended, how long, the firm. CALL-TAGS 17 Dec: each call's outcome tag (Ray's if he changed it, else the automatic
+    one) and today's count per tag. Never a phone number, a person's name or the transcript."""
     from zoneinfo import ZoneInfo
+    from .voice import tags
     uk = ZoneInfo("Europe/London")
+    tags.ensure(ctx.db)
+    tags.stamp_ended(ctx.db)                             # calls ended by the line / sweep / a failure get theirs now
     day0 = ctx.now().astimezone(uk).replace(hour=0, minute=0, second=0, microsecond=0)
     since = day0.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     today = ctx.db.one("SELECT COUNT(*) n, SUM(CASE WHEN outcome='talked' THEN 1 ELSE 0 END) t FROM voice_calls "
                        "WHERE started_at>=?", (since,))
-    rows = ctx.db.all("SELECT v.started_at, v.test, v.state, v.outcome, v.duration_s, c.company FROM voice_calls v "
-                      "LEFT JOIN call_consent c ON c.id=v.consent_id ORDER BY v.id DESC LIMIT ?", (int(recent),))
+    today_tags = {t: 0 for t in tags.TAGS}
+    for r in ctx.db.all("SELECT COALESCE(ray_tag, auto_tag) tg, COUNT(*) n FROM voice_calls WHERE started_at>=? "
+                        "AND COALESCE(ray_tag, auto_tag) IS NOT NULL GROUP BY tg", (since,)):
+        if r["tg"] in today_tags:
+            today_tags[r["tg"]] = int(r["n"])
+    rows = ctx.db.all("SELECT v.id, v.started_at, v.test, v.state, v.outcome, v.duration_s, v.auto_tag, v.ray_tag, "
+                      "c.company FROM voice_calls v LEFT JOIN call_consent c ON c.id=v.consent_id "
+                      "ORDER BY v.id DESC LIMIT ?", (int(recent),))
     out = []
     for r in rows:
         try:
@@ -145,10 +156,13 @@ def calls_summary(ctx, recent: int = 6) -> dict:
         except (TypeError, ValueError):
             when = ""
         o = r["outcome"] or r["state"] or ""
-        out.append({"when": when, "test": bool(r["test"]), "outcome": o, "words": OUTCOME_WORDS.get(o, o),
-                    "duration_s": int(r["duration_s"] or 0), "company": (r["company"] or "")[:80]})
+        tg = tags.shown(r)
+        out.append({"id": int(r["id"]), "when": when, "test": bool(r["test"]), "outcome": o,
+                    "words": OUTCOME_WORDS.get(o, o), "duration_s": int(r["duration_s"] or 0),
+                    "company": (r["company"] or "")[:80], "tag": tg, "tag_label": tags.LABEL.get(tg, ""),
+                    "auto_tag": r["auto_tag"] or "", "ray_tag": r["ray_tag"] or ""})
     return {"today": int(today["n"] or 0) if today else 0, "today_talked": int(today["t"] or 0) if today else 0,
-            "recent": out}
+            "today_tags": today_tags, "tags": [[t, tags.LABEL[t]] for t in tags.TAGS], "recent": out}
 
 
 # ------------------------------------------------------------------ AI-calls keys from the phone (Ray 17 Dec 01:06)
@@ -321,6 +335,17 @@ def post(ctx, op: str, body: dict, user: dict | None) -> tuple[int, dict]:
         return 400, {"error": str(e), **({"fix": e.fix} if getattr(e, "fix", None) else {})}
     if op == "voice/keys":
         return voice_keys_save(ctx, body, by)
+    if op == "voice/tag":                                # CALL-TAGS: Ray's tag, beside the automatic one
+        from .voice import calls as _calls, tags
+        _calls.ensure(ctx.db)
+        try:
+            out = tags.set_ray_tag(ctx.db, _int(body.get("id"), 1, 10**9), str(body.get("tag") or ""), by,
+                                   log_event=ctx.db.log_event)
+        except ValueError as e:
+            return 400, {"error": str(e)}
+        except LookupError as e:
+            return 404, {"error": str(e)}
+        return 200, {"ok": True, **out, "text": f"Tagged: {out['label']}."}
     if op in ("voice/upload", "voice/mark", "voice/test_call"):
         return voice_post(ctx, op, body, by)
     if op == "quotes/add":

@@ -20,6 +20,19 @@ background:rgba(214,69,69,.10);border-radius:6px}.set .ok{color:var(--good);font
 background:var(--bg);color:var(--fg);font-size:16px;padding:0 10px}
 .msg summary{padding:6px 0}.msg summary b{font-weight:600}
 .set input.kin{width:100%;flex:1 1 220px}
+.tg{display:inline-flex;align-items:center;gap:6px;border-radius:14px;padding:0 11px;font-size:13px;font-weight:700;
+border:1px solid transparent;min-height:32px;white-space:nowrap}.tg::before{content:"";width:7px;height:7px;border-radius:4px;background:currentColor}
+.tg-interested{color:var(--ok);background:var(--ok-soft)}.tg-call_back{color:var(--warn);background:var(--warn-soft)}
+.tg-not_interested{color:var(--muted);background:var(--surface2);border-color:var(--line)}
+.tg-wrong_person{color:#8FB0FF;background:rgba(127,163,255,.14)}:root[data-theme=light] .tg-wrong_person{color:#2F55B5;background:#EAF0FC}
+.tg-no_answer{color:var(--muted);background:transparent;border-color:var(--line)}.tg-cut_off{color:var(--red-ink);background:var(--red-soft)}
+.tg.mine{box-shadow:inset 0 0 0 1.5px currentColor}
+.call{padding:10px 0;border-bottom:1px solid var(--line)}.call:last-child{border:0}
+.call .ct{display:flex;align-items:center;gap:10px}.call .ct .n{flex:1;min-width:0}.call .ct .n b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.call .pick{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.call .pick .tg{min-height:40px}
+.tagf{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}.tagf button{border:1px solid var(--line);background:var(--surface2);color:var(--fg);
+border-radius:16px;min-height:36px;padding:0 11px;font-size:13px;font-weight:600}.tagf button.on{background:var(--btn);border-color:var(--btn);color:var(--btnt)}
+.daytags{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}.daytags .tg{min-height:34px}
 #toast{position:fixed;left:10px;right:10px;bottom:calc(var(--tab-h, 0px) + var(--safe-b, 0px) + 14px);z-index:8;display:none;
 background:var(--fg);color:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px;align-items:center;gap:10px;
 justify-content:space-between;box-shadow:0 4px 14px rgba(0,0,0,.25)}#toast button{border:0;border-radius:8px;
@@ -31,6 +44,7 @@ JS = r"""
 const APP_TABS = new Set(["inbox", "reports", "quotes", "kit", "settings", "calls", "decisions"]);
 const A = {};                                  // last answer per API op
 let rsub = "failures", openMsg = 0, scrollMsg = false, toastT = null;
+let ctag = "all", tagOpen = 0;                  // CALL-TAGS: the Calls tab's filter, and the call whose tag is being changed
 const DAYSEL = {};                              // days being edited, per setting id
 const DRAFT = {}, SERR = {}, SAVED = {}, SFIX = {};         // APP1: typed-but-unsaved values, refusals, last save, per setting id
 const KDRAFT = {}, KGEN = new Set();          // B4 17 Dec: AI-calls keys typed but not saved yet (this page's memory only)
@@ -169,10 +183,35 @@ function vCalls() {
   h += `<div class="stats"><button data-go="calls"><b>${C.today == null ? "–" : +C.today}</b><span>calls today</span></button>
     <button data-go="calls"><b>${C.today_talked == null ? "–" : +C.today_talked}</b><span>talked</span></button>
     <button data-go="calls"><b>${+(n.ok || 0)}</b><span>on your list${n.held ? `, ${+n.held} held` : ""}</span></button></div>`;
-  const rec = (C.recent || []).map(r => `<div class="fl"><span class="t">${esc(r.when)}</span><span class="n"><b>${esc(r.company || "?")}</b>
-    <span class="sub">${r.test ? "Test call · " : ""}${esc(r.words || OUTCOME[r.outcome] || r.outcome)}${r.duration_s ? ` · ${Math.floor(r.duration_s / 60)}:${String(r.duration_s % 60).padStart(2, "0")}` : ""}</span></span></div>`).join("");
-  h += card("Latest calls", rec || `<div class="sub">No calls yet. Tap 'Call my test number' to hear Sarah.</div>`);
+  h += card("Latest calls", callList(C) || `<div class="sub">No calls yet. Tap 'Call my test number' to hear Sarah.</div>`);
   return h + vKeys() + vVoice();
+}
+
+// ---------------- CALL-TAGS 17 Dec: every call's outcome as a coloured chip; filter by it; Ray can change it in one tap
+const dur = s => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";
+function tagChip(t, label, extra) { return t ? `<span class="tg tg-${esc(t)}${extra || ""}">${esc(label || t)}</span>` : ""; }
+function callList(C) {
+  const all = C.recent || [], TG = C.tags || [];
+  if (!all.length) return "";
+  const n = t => all.filter(r => r.tag === t).length;
+  const filt = `<div class="tagf" role="tablist" aria-label="Filter calls by outcome"><button data-app="ctagf" data-t="all" class="${ctag === "all" ? "on" : ""}">All ${all.length}</button>${TG.filter(([t]) => n(t)).map(([t, l]) =>
+    `<button data-app="ctagf" data-t="${esc(t)}" class="${ctag === t ? "on" : ""}">${esc(l)} ${n(t)}</button>`).join("")}</div>`;
+  const rows = all.filter(r => ctag === "all" || r.tag === ctag).map(r => {
+    const mine = r.ray_tag && r.ray_tag !== r.auto_tag;
+    const chip = r.tag ? `<button class="tg tg-${esc(r.tag)}${r.ray_tag ? " mine" : ""}" data-app="ctagpick" data-id="${+r.id}" aria-label="Outcome ${esc(r.tag_label)}: change">${esc(r.tag_label)}</button>` : "";
+    const pick = tagOpen === r.id ? `<div class="pick" role="radiogroup" aria-label="Change the outcome">${TG.map(([t, l]) =>
+      `<button class="tg tg-${esc(t)}${t === r.tag ? " mine" : ""}" role="radio" aria-checked="${t === r.tag}" data-app="ctagset" data-id="${+r.id}" data-t="${esc(t)}">${esc(l)}</button>`).join("")}</div>
+      <div class="sub" style="margin-top:6px">Your tag is kept beside the automatic one${r.auto_tag ? ` (${esc((TG.find(x => x[0] === r.auto_tag) || [, r.auto_tag])[1])})` : ""}; nothing is booked or sent.</div>` : "";
+    return `<div class="call" id="call-${+r.id}"><div class="ct"><span class="n"><b>${esc(r.company || "?")}</b>
+      <span class="sub">${esc(r.when)}${r.duration_s ? " · " + dur(r.duration_s) : ""}${r.test ? " · test call" : ""}${mine ? " · your tag" : ""}</span></span>${chip}</div>${pick}</div>`;
+  }).join("") || `<div class="sub">No calls with this outcome.</div>`;
+  return filt + rows;
+}
+function dayTags(C) {             // Home: today's calls by outcome (only the ones with any)
+  const T = C && C.today_tags, TG = (C && C.tags) || [];
+  if (!T) return "";
+  const chips = TG.filter(([t]) => T[t]).map(([t, l]) => `<button class="tg tg-${esc(t)}" data-app="ctaghome" data-t="${esc(t)}">${esc(l)} ${+T[t]}</button>`).join("");
+  return chips ? `<div class="daytags" aria-label="Today's calls by outcome">${chips}</div>` : "";
 }
 
 // ---------------- Decisions (DESIGNER 17 Dec: answer them here too; a tap only records the answer)
@@ -379,6 +418,14 @@ document.addEventListener("click", async e => {
   if (b.tagName === "A") e.preventDefault();
   hap(what === "rsub" || what === "day" || what === "vkchoice" ? "sel" : "light");
   try {
+    if (what === "ctagf") { ctag = b.getAttribute("data-t"); tagOpen = 0; return render(); }
+    if (what === "ctaghome") { ctag = b.getAttribute("data-t"); tagOpen = 0; return go("calls"); }
+    if (what === "ctagpick") { tagOpen = tagOpen === +id ? 0 : +id; return render(); }
+    if (what === "ctagset") {
+      b.disabled = true;
+      const r = await appCall("POST", "voice/tag", {id: +id, tag: b.getAttribute("data-t")});
+      tagOpen = 0; toast(r.text || "Tagged."); return appLoad("voice");
+    }
     if (what === "dec") {                 // DESIGNER: Yes / No / Later, recorded like the chat's buttons
       b.disabled = true;
       const r = await appCall("POST", "decisions/answer", {id, answer: b.getAttribute("data-a")});
