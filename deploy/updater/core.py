@@ -495,7 +495,10 @@ MODULES: dict[str, dict] = {
     # SARAH-CALIBRATE 18 Dec: the naturalness judge's scale - --calibrate N runs the judge (robot model, inside the robot
     # day budget) on N real exchanges + N re-scores of recent robot calls (N <= 20, ~$0.002 a judge call, one run per
     # judge version per 12 h); --report alone prints the last result for free
-    "voice.robot_natural": {"pos": set(), "flags": {"--report": None, "--calibrate": _int(1, 20)}},
+    # + --score-test-calls N: Ray's own test calls on the same judge (read-only on voice_calls, N <= 10, ~$0.002 each,
+    # each call judged once per judge version)
+    "voice.robot_natural": {"pos": set(), "flags": {"--report": None, "--calibrate": _int(1, 20),
+                                                    "--score-test-calls": _int(1, 10)}},
     # B4 16 Dec: rotation watch (rules W1-W3 over the 7-day rotation forms) - read-only numbers + which rule holds
     "rotation_watch": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
