@@ -17,7 +17,11 @@ decide.
 
 | cd2df684 | **5. A voice in the callee's office no longer cuts her off - her opening included** (lead's Teacher's #3: openings cut and said again). Robot #297: "Bye Sue, see you tomorrow" from someone in the callee's office, 0.1 s into her opening, stopped it (1 barge-in); she then answered "I can't really talk now" with her short re-open. Lesson 2's check (the voice's loud end under the caller's own level less 12 dB) now applies to every barge-in rule, not only the carry-on one, and while her opening plays the caller's level is taken from their one greeting ("Hello, Oakfield."). Bench (office voice 14 dB under the caller, 2 s into her line, quiet-echo line): stopped her after 0.78 s -> no stop; the caller at -26 dBFS still stops her (0.74-0.98 s, unchanged). | `barge_ignores_background: robot` (same switch) |
 
-Merges of origin/main: 1009811c, e1aadbab, bad3c9d3, 6c7c9e11. Lessons 1-2 went out in release 0043 (robot switches).
+| 544bae77 | **6. On a silent line she opens before the callee's own "Hello?"** (lead, after Ray's #23 at 01:22: opening cut, "Hi, sorry, it's Sarah from ConstFix.", "Hi Sarah"). Ray picks up silent and says "Hello?" ~1.8-2.0 s in; she opened into the silence at 1.7 s + the voice (#20: first word 1803 ms after the line opened; robot #295 'silent': first audio 2.07 s after pick-up), so the two collided. With the switch, the silence wait is `OPEN_EARLY_S` 1.1 s (bounded 0.8-1.7 s): heard ~1.35 s after the line opens, ~0.5 s before his "Hello?". A voice starting on the line still holds her (ONSET_HOLD_S, up to OPEN_ONSET_MAX_S); a callee who speaks first is answered as before (SARAH-TIMING's greet_pause_s untouched); an opening they talk over before hearing it is still withdrawn. Metric `open_early` in the opening numbers. **The number is not yet agreed with SARAH-TIMING** (SendMessage: "No agent named 'sarahtiming' is reachable"; its notes say nothing on the open wait) - the lead to confirm. | `open_early: robot`, `open_early_s: 1.1` |
+
+Merges of origin/main: 1009811c, e1aadbab, bad3c9d3, 6c7c9e11, f64ff9e8, 9692f042.
+From release 0143 'robot' switches also cover Ray's own test phone (session._switch: robot calls + his test phone,
+never a firm). Lessons 1-2 went out in release 0043 (robot switches).
 
 ## Numbers
 
@@ -82,6 +86,10 @@ Run green with them: `tests/test_b4_voice_briefed.py`, `tests/test_loopback.py`,
    turns from the phone and goes on 12+ dB quieter can't stop her (opt-outs / "are you a robot?" are still heard
    once she finishes: the segment screen keeps them).
 3. `echo_ignores_caller_words` (robot): their short words are never learned as her echo. For real calls: true.
+5. `open_early` / `open_early_s` 1.1 (robot): proof still to come - after a release, run
+   `leadbot voice.loopback --report --persona silent --max-calls 2` (and `hello_first`, which must not get worse:
+   its "opened after the hello" / "spoke over the hello" checks) and compare "first Sarah audio ... after pick-up"
+   with #295's 2.07 s (target ~1.45 s). Then Ray's next test call: no collision at the start.
 4. `resume_after_false_stop` (robot): she picks up her cut line after noise / a lone "okay". For real calls: true.
    Risk: a "yeah" meant as an answer mid-pitch gets the rest of the pitch (the cut must be before her last sentence).
    Measure on robot calls first: robots never say "mm" / "okay" while she talks (robot*.py has no backchannels), so

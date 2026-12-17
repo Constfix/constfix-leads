@@ -77,6 +77,14 @@ MEDIA_GRACE_S = 3.0                                      # never in the first se
 OPEN_WAIT_S = 1.7                                        # TIMING 17 Dec (call 9: she opened 1.6 s in, nobody had
 OPEN_WAIT_MAX_S = 1.75                                   # spoken): as long a chance for their 'Hello?' as Ofcom allows
 OPEN_MAX_S = 6.0                                         # - the voice reaches the ear ~0.2 s after it is queued
+# SARAH-INTERRUPT 18 Dec (Ray's test calls #20 at 20:42 and #23 at 01:22 UTC; robot #295 'silent': first audio 2.07 s
+# after pick-up): a callee who says nothing at pick-up is usually waiting for the caller and says 'Hello?' after ~2 s
+# of silence - Ray at ~1.8-2.0 s, exactly when she opened (open_wait_s 1.7 + the voice), so her opening was cut and
+# said again. Real calls (lead / SARAH-TEACH): the person who answers speaks first in 79% of calls, early; one who
+# hasn't by ~1 s is waiting. With limits voice.open_early on, the silence wait is OPEN_EARLY_S (voice.open_early_s):
+# she is heard ~1.4 s after pick-up, before their 'Hello?'. A voice starting on the line still holds her (ONSET_HOLD_S,
+# up to OPEN_ONSET_MAX_S) and an opening they talk over before hearing it is still withdrawn and said after them.
+OPEN_EARLY_S = 1.1
 # TIMING: a voice starting on the line (Ear's level) holds the opening a moment, so she never opens over a 'Hello?'
 # the VAD has not confirmed yet (it needs ~0.2 s of speech); a line that is merely noisy opens by OPEN_ONSET_MAX_S
 ONSET_DBFS = -45.0                                       # a voice is at least this loud, and 12 dB over the line's floor
@@ -268,6 +276,16 @@ class TurnBridge:
         self.pre_open_heard = 0                          # ... whose words arrived (not answered: the opening is)
         # TIMING 17 Dec: never above OPEN_WAIT_MAX_S - the opening is heard within Ofcom's 2 s of pick-up
         self.open_wait_s = _num((vcfg or {}).get("open_wait_s"), OPEN_WAIT_S, 0.5, OPEN_WAIT_MAX_S)
+        # SARAH-INTERRUPT 18 Dec (Ray's calls #20 / #23): with limits voice.open_early on ('robot' = robot calls only),
+        # a silent line gets the opening after open_early_s - before a waiting callee's own 'Hello?'
+        try:
+            early = bool(self.session._switch("open_early", "robot"))
+        except Exception:                                # noqa: BLE001 - as before
+            early = False
+        if early:
+            self.open_wait_s = min(self.open_wait_s, _num((vcfg or {}).get("open_early_s"), OPEN_EARLY_S, 0.8,
+                                                          OPEN_WAIT_MAX_S))
+        self.open_early = early
         try:
             self.still_there_s = max(3.0, float((vcfg or {}).get("still_there_s", STILL_THERE_S)))
         except (TypeError, ValueError):
@@ -600,6 +618,7 @@ class TurnBridge:
         def ms(t, base=m0):
             return round((t - base) * 1000) if t is not None and base is not None else None
         out = {"open_reason": self.open_reason, "open_wait_ms": ms(self.opened_at), "open_heard_ms": ms(self.opening_start),
+               "open_early": True if getattr(self, "open_early", False) else None,   # SARAH-INTERRUPT
                "open_end_heard_ms": ms(self.opening_end), "callee_first_sound_ms": ms(self.first_loud_at),
                "callee_line_live_ms": ms(self.in_at),
                "open_after_callee_ms": ms(self.opening_start, self.callee_done_at),
