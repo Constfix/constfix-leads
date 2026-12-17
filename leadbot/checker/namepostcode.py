@@ -319,6 +319,20 @@ def more_page_on(ctx) -> bool:
     return bool(fixflags.ON.get(MORE_FLAG, True))
 
 
+def known_number(firm) -> str | None:
+    """The company number the finder stored for the firm (Companies House register, ICO register, a directory),
+    normalised ('1234567' -> '01234567'), else None."""
+    from .site import norm_company_no
+    raw = str(_get(firm, "company_no") or "").strip()
+    if not re.fullmatch(r"(?i)(?:[A-Z]{2}\s?)?\d{6,8}", raw):     # as written on registers (leading 0s may be lost)
+        return None
+    try:
+        no = norm_company_no(raw)
+    except Exception:          # noqa: BLE001 - an odd stored value is simply not used
+        return None
+    return no if re.fullmatch(r"(?:[A-Z]{2}\d{6}|\d{8})", no or "") else None
+
+
 def decide(ctx, firm, site, pages=(), pace=None, more_fetcher=None) -> Verdict:
     """The three tests. Raises apis.APIError when Companies House can't be asked (the caller says 'retry later').
     When the name test passes and the ONLY thing missing is a usable postcode on the pages read, ONE more page of
@@ -359,6 +373,17 @@ def decide(ctx, firm, site, pages=(), pace=None, more_fetcher=None) -> Verdict:
             how = name_match(r["name"], labs, heads)
             if how:
                 named[r["number"]] = (r, how)
+    # PECR2 17 Dec: the company number the finder already has (a register / ICO / directory row) is asked for
+    # directly - Companies House search ranks by relevance and its 20 results can leave out the exact company
+    # (live: 'no active company with exactly the website's name' on firms that came with a number). The SAME three
+    # tests then apply to it: exact name, registered office / officer postcode on the site, no other entity.
+    known = known_number(firm)
+    if known and known not in named and fixflags.ON.get("ndp_known_number", True):
+        rec = ask(apis.ch_profile, known)
+        if rec and rec.get("number") and apis.is_corporate_record(rec):
+            how = name_match(rec["name"], labs, heads)
+            if how:
+                named[rec["number"]] = (rec, how + " (the finder's company number)")
     if not named:
         return Verdict(False, "no active company with exactly the website's name", calls=calls, pc_before=pc_before)
     more = None
