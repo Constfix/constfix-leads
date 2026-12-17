@@ -1,0 +1,3 @@
+forms.outline --message 1041
+sql: SELECT substr(json_extract(e.data,'$.net_after_send'),1,160) nas, COUNT(*) n FROM events e WHERE e.type='form_failed' AND e.ts >= datetime('now','-3 days') AND json_extract(e.data,'$.net_after_send') IS NOT NULL AND json_extract(e.data,'$.net_after_send') NOT IN ('', 'no request left the browser') GROUP BY nas ORDER BY n DESC LIMIT 30
+sql: SELECT f.domain, COUNT(*) n FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type IN ('form_failed','form_sent','form_sent_unconfirmed') AND e.ts >= datetime('now','-3 days') AND (e.data LIKE '%framer.com%' OR e.data LIKE '%emailjs%') GROUP BY f.domain ORDER BY n DESC LIMIT 20
