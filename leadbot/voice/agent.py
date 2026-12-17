@@ -1127,6 +1127,18 @@ class TurnBridge:
             base = max(base, heard)
         return base + at_s - self.clock()
 
+    def reaction_wait_s(self, join_s: float) -> float:
+        """SARAH-TIMING 17 Dec (robot report since release 2204: reply gaps median 1.42 s - inside the human 0.9-1.9 s
+        - but p90 2.58 s and 19 'slow replies' > 2.5 s; LATENCY3's reaction wait added 0.3 s to slow turns, e.g.
+        'reaction_waits' [301, 0] on #180 #188 #193 #199 #212): how long the reply's first reaction ('Brilliant,
+        thanks.') may wait for its sentence. join_s while her first sound still comes within ack_at_s of the caller's
+        last sound (said in one breath, as before); past that, nothing - it goes at once. A clip that already filled
+        the gap ('Mm, okay.') makes the wait inaudible: join_s."""
+        t = self.turn or {}
+        if t.get("filled") or t.get("first_at") is not None:
+            return join_s
+        return max(0.0, min(join_s, self.due_in(getattr(self, "ack_at", ACK_AT_S))))
+
     def gap_filler(self, kind: str) -> str | None:
         """The acknowledgement ('ack') or holding line ('hold') to play now, or None: never once the reply is on its
         way, while either side talks, without a clip, or twice in a turn."""
@@ -2082,9 +2094,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 async def finish():
                     if not bridge.cut:                   # TIMING5: a cut-off close is said again, never hung up on
                         await proc.push_frame(EndFrame())
-                await speak_turn(q, say, finish, cut=lambda: bridge.cut,
-                                 join_s=reaction_join_s(getattr(bridge, "nat", None)),
-                                 voice=voice, on_join=bridge.reaction_joined)
+                js = reaction_join_s(getattr(bridge, "nat", None))
+                await speak_turn(q, say, finish, cut=lambda: bridge.cut, join_s=js,
+                                 voice=voice, on_join=bridge.reaction_joined,
+                                 wait_fn=lambda: bridge.reaction_wait_s(js))   # SARAH-TIMING: none when late
                 if voice is not None:                # model + emotion tags spoken so far -> the call's metrics
                     m = voice.metrics()
                     (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.add_metrics(m))
@@ -2325,11 +2338,13 @@ def reaction_join_s(nat: dict | None) -> float:
 
 
 async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: False, voice=None,
-                     on_join=None) -> None:
+                     on_join=None, wait_fn=None) -> None:
     """One reply from the queue ((sentence, end) items, None when done) to the voice: each whole sentence as one
     TTSSpeakFrame (the voice gets the full sentence, so its pitch falls at the end and a question rises). A short
     reaction first ('Right.', 'Got it. Um,' - naturalness.is_reaction) waits up to REACTION_JOIN_S for the first
     sentence and is said with it in one breath; if the sentence is slower, the reaction goes alone, at once.
+    wait_fn (SARAH-TIMING): the wait the reaction may have now (bridge.reaction_wait_s) - none when the reply is
+    already late, so a slow turn never gets 0.3 s slower.
     voice (VoicePolicy): emotion tags at most two this turn (one a sentence), none on a voice without tags."""
     import asyncio
 
@@ -2369,8 +2384,19 @@ async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: Fa
             joined(bool(chunk))
             chunk, held = (held + " " + chunk).strip() if chunk else held, None
         elif chunk and first and not end and is_reaction(strip_tags(chunk)):
-            held, first, held_at = chunk, False, clock()
-            continue
+            late = False
+            if wait_fn is not None:                      # SARAH-TIMING: late already -> the reaction goes now
+                try:
+                    wait = max(0.0, min(float(wait_fn()), REACTION_JOIN_S if join_s is None else join_s))
+                    late = wait <= 0.02
+                except Exception:                        # noqa: BLE001 - the usual wait
+                    pass
+            if not late:
+                held, first, held_at = chunk, False, clock()
+                continue
+            held_at = clock()
+            joined(False)                                # [0, 0]: said alone at once (the turn was late)
+            held_at = None
         if chunk:
             first = False
             await say(chunk)
