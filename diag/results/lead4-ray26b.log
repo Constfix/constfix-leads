@@ -1,0 +1,180 @@
+== diag lead4-ray26b at 2026-12-17T23:54:16Z (server time UTC) ==
+
+$ sql: SELECT j.key, substr(j.value,1,290) FROM voice_calls v, json_each(v.metrics) j WHERE v.id=26
+key	substr(j.value,1,290)
+opening_ready	Hi, it's Sarah from ConstFix, have you got two minutes?
+opening_natural	ready
+line_seen	["Ringing","Up"]
+tts	elevenlabs
+tts_model	eleven_v4_turbo
+tags_spoken	0
+tags_dropped	0
+tts_voice	grace
+voice_cues	4
+voice_words	155
+tts_chars	820
+tts_credits_est	410.0
+flow_replies	9
+voice_cues_per_100w	2.6
+repeat_dropped	1
+speech_segments	10
+transcripts	10
+stt_dropped_no_speech	0
+first_word_ms	2164
+sarah_spoke	1
+amd_result	off
+caller_dbfs_p50	-71.2
+caller_dbfs_p95	-22.5
+gap_turns	9
+acks	2
+holds	0
+gap_first_audio_ack_ms_median	1353
+gap_first_audio_noack_ms_median	1471
+gap_first_audio_ms_median	1353
+gap_first_audio_ms_max	2572
+gap_first_audio_over_700	9
+gap_silence_over_3000	0
+gap_answer_audio_ms_median	1331
+gap_answer_audio_ms_max	2421
+gap_answer_audio_over_1500	2
+stt_ms_median	180
+llm_first_ms_median	618
+tts_first_ms_median	70
+ahead_lead_ms_median	177
+answer_ms_median	1331
+answer_ms_p90	2421
+reaction_waits	[[300,0],[0,0]]
+reaction_wait_ms_total	300
+stt_model	scribe_v2_realtime
+stt_whisper_model	base.en
+llm_requests	13
+llm_ttft_ms_median	607
+llm_ttft_ms_max	878
+llm_ttft_ms	[529,558,558,577,593,600,607,607,636,702,759,804,878]
+llm_cache_hits	13
+llm_cache_writes	2
+llm_idle_s	[6.8,6.8,5.4,8.8,15.6,6.9,5.2,9.1,14.3,14.5,0.9,8.0,8.4]
+ahead_started	7
+ahead_used	3
+ahead_missed	4
+ahead_miss	{"first_turn":1,"fixed":1,"words_lag":1,"words":1}
+first_turn	{"prepared":2,"used":"yes"}
+echo_dropped	0
+phantom_dropped	0
+echo_gate	on
+echo_guarded_s	46.2
+echo_barge_ins	3
+echo_bursts	1
+echo_words_not_echo	4
+echo_dbfs_p50	-72.3
+echo_dbfs_p90	-63.9
+echo_barges	[{"dbfs":-14.9,"threshold":-42.0,"rule":"quick","after_s":0.2},{"dbfs":-29.1,"threshold":-42.0,"rule":"carry_on","after_s":0.2},{"dbfs":-25.2,"threshold":-42.0,"rule":"quick","after_s":0.2}]
+hearing_segments	[{"t_s":1.2,"dur_s":1.02,"voiced_s":0.48,"p90_dbfs":-19.6,"over_sarah":false,"barge":false,"verdict":"turn"},{"t_s":7.4,"dur_s":1.03,"voiced_s":0.62,"p90_dbfs":-20.5,"over_sarah":false,"barge":false,"since_sarah_s":0.7,"similarity":0.0,"verdict":"turn"},{"t_s":16.4,"dur_s":1.54,"voiced_s":
+stt_vocab_terms	52
+out_level_raw_dbfs	-20.83
+out_gain_db	0.83
+turns	8
+reply_gap_s	0.52
+max_gap_s	0.92
+pre_open_heard	1
+turn_detector	smart
+eot_ms_median	338
+eot_ms_max	1510
+smart_holds	3
+smart_timeouts	1
+smart_soft_holds	1
+smart_probs	[0.08,0.94,0.61,0.15,0.89,0.99,0.93,0.93,0.91,0.97]
+greet_ends	1
+latency_turns	9
+reply_ms_median	617
+reply_ms_max	920
+first_audio_ms_median	912
+first_audio_ms_max	1525
+first_audio_ms_over_target	5
+stt_ms_max	610
+turn_gap_s	0.73
+turn_gap_max_s	1.1
+connect_to_media_ms	267
+media_to_first_audio_ms	2164
+caller_segments	10
+barge_ins	3
+stt_empty	0
+caller_talk_s	17.0
+sarah_talk_s	45.7
+reply_gaps_s	[0.41,0.86,1.06,0.84,2.67,1.2,0.71,1.72,1.19]
+bot_frames_talk_s	34.7
+tts_provider	elevenlabs
+reply_gap_median_s	1.06
+reply_gap_fastest_s	0.41
+reply_gap_max_s	2.67
+gaps_over_3s	0
+pitch_st_median	8.3
+pitch_sentences	20
+words_per_s	3.4
+pace_wpm	175
+pauses_per_100w	9.1
+pause_ms_median	280
+pause_ms_p75	370
+ums_per_turn	0.0
+reset_st_median	3.3
+resets	6
+delivery	{"plain":{"sentences":10,"pitch_st":8.3,"wpm":176}}
+problems	["2.2 s of silence before Sarah's first word","the caller talked over Sarah 3 times"]
+sarah_play_s	45.7
+play_runs	10
+flushes	3
+open_reason	callee_spoke
+open_wait_ms	2085
+open_heard_ms	2311
+open_end_heard_ms	6151
+callee_first_sound_ms	981
+callee_line_live_ms	3
+open_after_callee_ms	249
+fillers_after_play_end_ms	[5232,1663]
+fillers_after_caller_ms	[1201,1201]
+timer_start_vs_play_end_ms	[0,0,0,0,0,0,0,0,0,0]
+stopped_vs_play_end_ms	[0,6,0,1,1,1,1,7,6,0]
+bot_stop_early_ms_median	1174
+bot_stop_early_ms_max	1759
+carry_ons	1
+carry_yields	1
+stt_provider	scribe
+scribe_s	96.1
+stt_turns_hosted	10
+stt_turns_whisper	0
+stt_commit_ms_median	176
+stt_commit_ms_max	180
+stt_commit_ms	[176,178,166,169,162,165,180,176,179,178]
+stt_keyterms	52
+stt_second_tried	6
+stt_second_used	2
+stt_second_late	0
+stt_second_ms	[607,349]
+stt_second_s	7.8
+stt_heard_sure	2
+stt_heard_unsure	0
+stt_heard_used	0
+stt_short_conf	[[1,0.51,null],[2,0.42,null],[3,0.28,null],[5,0.24,null],[2,0.37,null],[5,0.23,null],[3,0.55,null],[6,0.21,null]]
+stt_usd	0.007586
+(154 row(s))
+
+$ sql: SELECT j.key, substr(j.value,291,290) FROM voice_calls v, json_each(v.metrics) j WHERE v.id=26 AND length(j.value) > 290
+key	substr(j.value,291,290)
+hearing_segments	0.92,"p90_dbfs":-20.7,"over_sarah":false,"barge":false,"since_sarah_s":4.94,"verdict":"turn"},{"t_s":29.4,"dur_s":4.98,"voiced_s":3.22,"p90_dbfs":-21.3,"over_sarah":false,"barge":false,"since_sarah_s":1.46,"similarity":0.19,"verdict":"turn"},{"t_s":39.9,"dur_s":2.14,"voiced_s":1.8,"p90_dbf
+(1 row(s))
+
+$ sql: SELECT j.key, substr(j.value,1,290) FROM voice_brain_coach c, json_each(c.notes, '$.faults') j WHERE c.src='live' AND c.call_id=26
+key	substr(j.value,1,290)
+0	{"turn":5,"kind":"passed over a question","what":"Told she cut out, she gave new lines instead of repeating what was lost."}
+1	{"turn":7,"kind":"passed over a question","what":"Asked outright to repeat herself, she jumped to asking for an email."}
+2	{"turn":13,"kind":"other","what":"Answered 'why?' by restating her own wish to be on the list."}
+3	{"turn":17,"kind":"pretended to understand","what":"Said 'I'll let you finish' when they asked why she stopped."}
+4	{"turn":17,"kind":"handed the call back","what":"Ended on a statement with no question or next step for them."}
+(5 row(s))
+
+$ sql: SELECT j.key, substr(j.value,1,290) FROM voice_brain_coach c, json_each(c.notes, '$.lessons') j WHERE c.src='live' AND c.call_id=26
+key	substr(j.value,1,290)
+0	{"lane":"interrupt","title":"Tune barge-in so line noise or short sounds don't cut her mid-sentence and leave her stranded","turns":[3,15,16]}
+1	{"lane":"hearing","title":"On 'you cut out' or 'repeat that', replay the trimmed content in short instead of generating new lines","turns":[4,5,6,7,11]}
+2	{"lane":"objections","title":"Answer 'why?' with the briefed accreditation or backup benefit, never by restating the ask","turns":[12,13]}
+(3 row(s))
