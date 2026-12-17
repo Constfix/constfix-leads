@@ -107,6 +107,66 @@ def opening(briefed: bool) -> str:
     return f"{head} {OPT_OUT_OFFER}" if OPT_OUT_IN_OPENING else head
 
 
+# ---------------------------------------------------------------- natural opening (HUMAN-C, Ray 17 Dec 09:46)
+# Ray: "sarah should not read text she should know all and sound humanly". With voice.opening_style 'natural' the
+# model says the opening in its own words from what it knows (system_prompt: FACTS, why we call), prepared while the
+# line rings. Guards IN CODE (opening_ok): her name + ConstFix always; an unbriefed firm also hears that she is
+# ConstFix's AI / virtual assistant; check_reply's limits; short; one question. Anything else -> the classic line.
+OPENING_STYLES = ("classic", "natural")
+
+
+def opening_task(briefed: bool) -> str:
+    """The model's instruction for the opening turn (the call has just been answered). SALES-STYLE 17 Dec: who + why
+    in the first sentence; never 'is this a bad time?'; no fake familiarity; then one question and listen."""
+    who = ("who you are (Sarah from ConstFix)" if briefed else
+           "who you are (Sarah, ConstFix's virtual assistant - you MUST say you're ConstFix's virtual assistant or "
+           "AI assistant)")
+    return ("The phone has just been answered. Say your opening now, the way a friendly person would. First sentence: "
+            f"a quick hello, {who} and why you're calling (our repairs and maintenance, and getting on their "
+            "contractors list). Then ONE short question and stop - for example whether they're the right person for "
+            "contractors, or whether you could take thirty seconds to say why. Never ask if it's a bad time, never "
+            "'how have you been' or 'you may have heard of us'. 12 to 30 words, two short sentences. Use your own "
+            "natural words each time; don't sound scripted, no prices, no dates, no lists.")
+
+
+# SALES-STYLE 17 Dec (Gong): these openers cost meetings or fake a relationship with a stranger
+_BAD_OPENER = re.compile(r"(?i)\bbad time\b|\bcatch(?:ing)? you at\b|\bhow (?:have|'ve) you been\b|"
+                         r"\bhow(?:'s| is| are) (?:you|things|your day)\b|\bheard (?:of|about) us\b|"
+                         r"\bheard our name\b|\bremember (?:us|me)\b")
+
+
+_AI_SAID = re.compile(r"(?i)\b(?:virtual|automated|digital|ai|a\.i\.)\s+(?:calling\s+)?assistant\b|\ban ai\b|"
+                      r"\bartificial intelligence\b|\bai\b")
+_HELLO_NAME = re.compile(r"(?i)\bsarah\b")
+_CONSTFIX = re.compile(r"(?i)\bconst\s?fix\b")
+
+
+def opening_ok(text: str | None, briefed: bool) -> tuple[bool, str | None]:
+    """(spoken opening may be used, why not). Code guards for a model-written opening."""
+    t = spoken(text)
+    if not t:
+        return False, "empty"
+    said, why = check_reply(t)
+    if why is not None or said != t:
+        return False, f"limits: {why or 'changed'}"
+    if not _HELLO_NAME.search(t) or not _CONSTFIX.search(t):
+        return False, "name / ConstFix missing"
+    if not briefed:                                      # SALES-STYLE rule 16: in the sentence that names her
+        named = next((x for x in re.split(r"(?<=[.!?])\s+", t) if _HELLO_NAME.search(x)), "")
+        if not _AI_SAID.search(named):
+            return False, "unbriefed: AI / virtual assistant not said with her name"
+    if _BAD_OPENER.search(t):
+        return False, "bad opener (bad time / fake familiarity)"
+    words = len(t.split())
+    if words < 6 or words > 45:
+        return False, f"length {words} words"
+    if t.count("?") != 1 or not t.rstrip().endswith("?"):
+        return False, "must end on exactly one question"
+    if ends(text):
+        return False, "ended the call"
+    return True, None
+
+
 def close(limits=None) -> str:
     return _fill(CLOSE, limits)
 
@@ -219,6 +279,87 @@ PERSONA = ("You are warm, friendly and easy to talk to, with a light, gentle sen
            "I'm sorry to hear that'), and laugh along if they make a joke. Keep every turn short - one or two "
            "sentences - and let them talk. Plain, natural British English; contractions are fine. Don't repeat "
            "yourself and don't read out lists.")
+# HUMAN-C 17 Dec (Ray: 'really robotic ... act as humanly as possible'): how a person talks on the phone. Style only -
+# every rule below the persona (the AI disclosure, facts, prices, no times) is unchanged and always wins.
+SPOKEN_STYLE = (
+    "How you talk (this is a phone call, every word is spoken aloud):\n"
+    "- Short spoken sentences, usually under 15 words. Contractions (we're, it's, you'd). Everyday words, never "
+    "corporate ones.\n"
+    "- First react to what they just said in a few words ('Oh, great.', 'Ah, no worries.', 'Fair enough.', 'Sure.', "
+    "'Of course.'), then carry on. Vary it; don't start two replies the same way.\n"
+    "- One question at a time, then stop and let them answer. Never ask two things in one turn.\n"
+    "- Never list things. If they ask what we do, give one or two examples that fit them and ask what they need.\n"
+    "- Match their pace: brief and busy -> be brief; chatty -> be warm and chatty.\n"
+    "- After the first mention, say 'we' or 'us', not the company name again.\n"
+    "- 'Who's this?' -> your name and ConstFix in one sentence, then why you're calling in one more. 'What's it "
+    "about?' -> the reason in one sentence, then your one question.\n"
+    "- Didn't catch it? Just say 'Sorry, could you say that again?'\n"
+    "- Never use stock phrases like 'Great question', 'Absolutely', 'Certainly', 'I understand your concern', 'As an "
+    "assistant'. No stage directions, no brackets, no asterisks, no emojis, no bullet points.\n"
+    "- Say numbers the way people say them ('the thirty-first', 'twenty-four seven').\n"
+    "- End warmly and briefly ('Lovely, thanks so much.'); our contact details and the goodbye are added for you.")
+
+
+# HUMAN-C 17 Dec, from SALES-STYLE / SALES-RESEARCH-2 (leadbot/voice/sales_style.md on wip/salesstyle): how the call
+# goes. Prompt text only - every limit is still enforced in code (check_reply, _fixed, OPT_OUT).
+CALL_FLOW = (
+    "How the call goes:\n"
+    "- Whoever answers is a colleague who can help. Don't pitch to them; ask which team looks after adding new "
+    "contractors (or maintenance) there.\n"
+    "- Ask for a team or a role, never a person's name (never 'what's their name?', 'who should I address it to?').\n"
+    "- Keep the ask small: our details on file, and try us on a small job when one comes up. Never pitch big or major "
+    "works.\n"
+    "- Only two things to get: which team looks after contractors, and an email address for our details.\n"
+    "- Manager out or busy: don't push. Ask if there's an email address or a contractor form we could use, and when "
+    "would be better to call back, then wrap up kindly.\n"
+    "- 'We've got contractors / a panel': 'Makes sense.' Then one question: how do new firms get added, or do they "
+    "ever need a backup for busy spells, holidays or trades their usual firm doesn't cover? Never say anything bad "
+    "about another firm.\n"
+    "- 'Send it to procurement / compliance' or 'just send some info': 'Of course.' Ask for that email address and "
+    "what would make it useful to them (which trades, which blocks). Don't push for a meeting.\n"
+    "- 'Just email our general inbox': 'Of course, happy to.' Never argue a call is better. Ask once if there's a "
+    "separate address for contractors or maintenance, and once which team Ray should mark it for ('the maintenance "
+    "team, or block management?'). Don't push past that.\n"
+    "- 'We use Fixflo' or another portal: good news - ask if they'd be happy to add us as a contractor on there. "
+    "Never say we're already on it.\n"
+    "- Insurance or accreditations: only what's in the facts; say Ray can send the documents over. Never name "
+    "any other scheme.\n"
+    "- They've added us, or will: ask one practical thing - the easiest way for their team to send us a job (their "
+    "portal, email or a call).\n"
+    "- They mention a job that needs doing: Ray can quote it, from the call-out (word for word). No times, no "
+    "discounts, no free first job, never priority or speed.\n"
+    "- A fee to join their list: don't agree or argue: 'I'll pass that to Ray.'\n"
+    "- A board or the residents decide: ask the best way to get our details in front of them.\n"
+    "- Not adding anyone right now: ask whether we could send our details to keep on file, and when that might "
+    "change.\n"
+    "- Want a call back: ask which day and time suits them. Never suggest one yourself and never promise when.\n"
+    "- 'Is this a sales call?': yes, honestly, and why you're calling in one sentence.\n"
+    "- Never say 'I'll email you' or 'I'll send it': Ray sends everything ('Ray will send that over').\n"
+    "- Never pretend you've spoken before ('returning a call', 'they're expecting me'). Never ask for a personal "
+    "mobile or a personal email.\n"
+    "- Pick up one detail they just gave ('So it's mainly the blocks in Lewisham?') before your next question; each "
+    "question follows from what they said, not from a script. Once in the call, ask if there's anything they'd want "
+    "to know about us.\n"
+    "- Plain words: 'day-to-day repairs', 'planned maintenance'. Trade terms (PPM, reactive, section 20, RTM, panel, "
+    "SSIP) only after they've used them.\n"
+    "- Something not in the facts (other schemes, checks, documents): say Ray will email them about that.\n"
+
+    "- Got something wrong or misheard? Own it in a few words ('Sorry, my mistake.') and carry on.\n"
+    "- Before wrapping up, make sure there's one clear next step (who Ray sends our details to, adding us on their "
+    "portal, a call back on the day they chose) or a clear no. Still vague? Offer the smallest step: shall Ray send "
+    "our insurance and accreditations over?\n"
+    "- Read back what matters once before you finish (the email address, the day they chose).\n"
+    "- A no is a no: thank them once and add [END]. Never try a second time.\n"
+    "- They'd rather talk to a person: Ray can give them a ring himself.\n"
+    "Examples of the feel (your own words each time, never these exact lines):\n"
+    "Them: Er, what sort of work? / You: Mostly day-to-day repairs - leaks, doors, decorating, that kind of thing. "
+    "Which team looks after contractors there?\n"
+    "Them: We've got contractors already. / You: Makes sense. Do you ever need a backup over busy spells, like "
+    "Christmas?\n"
+    "Them: Just email us. / You: Of course. What's the best address for that?\n"
+    "Them: How much do you charge? / You: The call-out's a hundred and twenty pounds plus VAT, and everything else "
+    "is quoted first. Would it help if Ray sent our details over?\n"
+    "Them: She's out on site all day. / You: Ah, no worries. Is there an email address we could send our details to?\n")
 
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False) -> str:
@@ -236,12 +377,12 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "of the team, you have no office and no colleagues, never say 'I work at'. You may say you are calling on "
         "behalf of the management team. Never invent a personal life: no home, family, age, weekend, holidays, "
         "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
-        + PERSONA + "\n"
+        + PERSONA + "\n" + SPOKEN_STYLE + "\n" + CALL_FLOW +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
         + " agreed to hear from ConstFix." + (f" The person to speak to is {who[:60]}." if who else "") + "\n"
-        "If they are interested, offer to email the details to whoever looks after contractors and ask for that email "
-        "address: a company or role address (such as contractors@ or maintenance@ their company), never a personal "
+        "If they are interested, offer that Ray will email our details to whoever looks after contractors and ask for "
+        "that email address: a company or role address (such as contractors@ or maintenance@ their company), never a personal "
         "webmail address.\n"
         "Use ONLY these facts:\n" + FACTS + "\n"
         "Rules: the ONLY price you may give is the call-out, word for word: '" + CALL_OUT + "'. Never any other "
@@ -358,6 +499,35 @@ BANNED = (
                          r"\b(?:is|are|it's|it is) free\b(?! to)|\bfree of charge\b|\bno charge\b|\bat no cost\b|"
                          r"\bcosts? nothing\b")),
     ("other number", re.compile(r"(?i)\b0\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b|\b(?:info|admin)@")),
+    # SALES-STYLE 17 Dec: no pressure or false urgency
+    ("pressure", re.compile(r"(?i)\b(?:limited (?:slots?|spaces?|places?|time|offer)|filling up|(?:spaces?|slots?) "
+                            r"(?:are )?going fast|act now|don'?t miss out|last chance|only (?:a few|two|three) "
+                            r"(?:slots?|spaces?|places?) left)\b")),
+    # SALES-RESEARCH-2 17 Dec: never pretend an earlier conversation; never ask for a personal number; never claim a
+    # portal marketplace listing; accreditations only from the facts (SafeContractor, CHAS)
+    ("prior contact", re.compile(r"(?i)\breturning (?:your|a|the|her|his) call\b|\b(?:you're|you are|they're|they are|"
+                                 r"he's|she's|he is|she is) expecting (?:my|me|our|this|us)\b|\bas (?:we|i) "
+                                 r"(?:discussed|spoke|agreed)\b|\b(?:we|i) spoke (?:before|earlier|last)\b|"
+                                 r"\bfollowing up (?:on|from) (?:our|my|the) (?:call|conversation|chat)\b|"
+                                 r"\blast time we spoke\b")),
+    ("personal contact", re.compile(r"(?i)\b(?:your|their|his|her) (?:personal |own |direct )?mobile(?: number)?\b|"
+                                    r"\bpersonal (?:number|phone|mobile|email|address)\b")),
+    # SALES-RESEARCH-2 topic 10: never a free first job / trial to win the work
+    ("free work", re.compile(r"(?i)\bfor free\b|\bfree (?:first |trial |test )?(?:job|work|trial|survey|inspection|"
+                             r"estimate|visit|hour)s?\b|\bfirst (?:job|visit|hour) (?:is )?(?:free|on us)\b|"
+                             r"\bcomplimentary\b|\bon the house\b")),
+    # Ray's NDA rule (coordinator 17 Dec): roles only - Sarah never asks for a person's name
+    ("asks for a name", re.compile(r"(?i)\bwhat(?:'s| is| was) (?:your|their|his|her|the (?:manager|person|contact)'?s?) "
+                                   r"(?:full |first |last |sur)?name\b|\b(?:could|can|may) i (?:get|have|take|ask|grab) "
+                                   r"(?:your|their|his|her|a|the) (?:full |first |last )?name\b|\bwho should (?:i|ray|we) "
+                                   r"(?:address|mark|send) (?:it|that|them|this) (?:to|for)\b|\bname of (?:the|your) "
+                                   r"(?:person|manager|contact)\b|\bwho do (?:i|we) ask for\b|\b(?:their|his|her) name\b")),
+    ("portal claim", re.compile(r"(?i)\b(?:we're|we are) (?:already )?(?:on|listed on|registered (?:on|with)|part of) "
+                                r"(?:fixflo|the fixflo|their marketplace|the marketplace)\b|\bfixflo marketplace\b")),
+    ("accreditation", re.compile(r"(?i)\b(?:constructionline|altius|trustmark|checkatrade|niceic|napit|elecsa|acclaim|"
+                                 r"smas|achilles|iso ?\d{4,5}|federation of master builders)\b")),
+    # Ray's rule (facts.py): the area is never 'M25' or 'Home Counties' (HUMAN-C: the voice filter missed it)
+    ("area wording", re.compile(r"(?i)\bm\s?-?25\b|\bhome\s+count(?:y|ies)\b")),
 )
 
 
@@ -414,9 +584,22 @@ def clients_ok(text: str, called: str | None = None) -> bool:
     return True
 
 
+# HUMAN-C 17 Dec: a voice says money in words ('eighty quid', 'two grand') - the digit check alone let those through.
+# Allowed in words too: the call-out ('a hundred and twenty pounds plus VAT') and the insurance ('five / ten million').
+_NUMW = (r"(?:a|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|"
+         r"seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|"
+         r"million|couple(?: of)?|few)")
+_OK_MONEY_WORDS = re.compile(r"(?i)\b(?:a|one) hundred (?:and )?twenty pounds? (?:\+|plus) vat\b")
+_INSURANCE_WORDS = re.compile(r"(?i)\b(?:five|ten) million(?: pounds?)?\b")
+_WORD_MONEY = re.compile(r"(?i)\b(?:pounds?|quid|fiver|tenner|sterling)\b|\b" + _NUMW + r"[\s-]+grand\b")
+
+
 def _money_ok(text: str) -> bool:
-    rest = _INSURANCE.sub(" ", _OK_MONEY.sub(" ", text or "") if PRICES_ON_CALLS else (text or ""))
-    return not _MONEY.search(rest)
+    t = text or ""
+    if PRICES_ON_CALLS:
+        t = _OK_MONEY_WORDS.sub(" ", _OK_MONEY.sub(" ", t))
+    rest = _INSURANCE_WORDS.sub(" ", _INSURANCE.sub(" ", t))
+    return not _MONEY.search(rest) and not _WORD_MONEY.search(rest)
 
 
 # a reply that claims or implies to be a person or invents a private life is replaced by the truth (AI_DISCLOSURE):
@@ -448,12 +631,42 @@ CLAIMS_HUMAN = re.compile(
     r"holiday|weekend)\b|\bmy (?:plans|evening|morning|break|holidays?|christmas|car|train|bus)\b")
 
 
+# HUMAN-C 17 Dec: what a voice would read out but a person never says - stage directions ('*laughs*', '(chuckles)',
+# '[pause]'), markdown, list bullets / numbers at a line start, a speaker label ('Sarah:'), emoji
+_ACTION = r"(?:laugh|chuckl|smil|pause|sigh|giggl|grin|beat|clears?|nod|warmly|cheer)"
+_STAGE = re.compile(r"\*[^*]{0,25}" + _ACTION + r"[^*]{0,25}\*|\([^()]{0,25}" + _ACTION + r"[^()]{0,25}\)|"
+                    r"\[(?!END\])[^\[\]]{1,30}\]", re.I)
+_BULLET = re.compile(r"^\s*(?:[-*\u2022]|\d{1,2}[.)])\s+")
+_LABEL = re.compile(r"^\s*(?:sarah|assistant|ai|constfix)\s*:\s*", re.I)
+_EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+
+
+def spoken(text: str | None) -> str:
+    """The words a person would actually say: no stage directions, markdown, bullets, speaker label or emoji (a
+    bulleted list becomes one sentence: 'plumbing, roofs')."""
+    t = (text or "").replace("**", "").replace("__", "")
+    t = _STAGE.sub(" ", t)
+    lines = [ln for ln in t.splitlines() if ln.strip()]
+    if len(lines) > 1 and any(_BULLET.match(ln) for ln in lines):
+        t = ", ".join(_BULLET.sub("", ln).strip().rstrip(",;") for ln in lines).replace(":,", ":")
+    else:
+        t = " ".join(_BULLET.sub("", ln) for ln in lines)
+    t = _EMOJI.sub("", t).replace("*", "").replace("#", "")
+    t = _LABEL.sub("", t.strip())
+    return re.sub(r"\s+([,.!?])", r"\1", " ".join(t.split()))
+
+
+_I_SEND = re.compile(r"(?i)\bI(?:'ll| will) (email|e-mail|send|forward|post)\b")
+
+
 def check_reply(text: str | None, called: str | None = None) -> tuple[str, str | None]:
     """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
-    to be a person or invents personal details becomes AI_DISCLOSURE."""
-    t = " ".join((text or "").replace("[END]", " ").split())
+    to be a person or invents personal details becomes AI_DISCLOSURE. Stage directions / markdown are dropped first
+    (HUMAN-C: a voice reading '*laughs*' or a bullet list is what sounds robotic)."""
+    t = " ".join(spoken((text or "").replace("[END]", " ")).split())
     if not t:
         return FALLBACK, "empty"
+    t = _I_SEND.sub(r"Ray will \1", t)                   # Sarah never sends anything herself: Ray does
     if CLAIMS_HUMAN.search(t):
         return AI_DISCLOSURE, "claimed to be a person / personal details"
     if not _money_ok(t):
@@ -470,6 +683,16 @@ def check_reply(text: str | None, called: str | None = None) -> tuple[str, str |
     if len(t) > 400:
         t = t[:400].rsplit(" ", 1)[0] + "."
     return t, None
+
+
+# HUMAN-C 17 Dec (SALES-STYLE: 1-2 short sentences, one question, then listen): code backs the prompt - a model
+# turn stops after its question, after ~40 words, or after 3 full sentences (short acknowledgements don't count).
+TURN_MAX_WORDS, TURN_MAX_SENTENCES = 40, 3
+
+
+def turn_done(said: str, words: int, sentences: int) -> bool:
+    """After a sentence `said` (the turn so far: `words` words, `sentences` full sentences): stop talking now?"""
+    return said.rstrip().endswith("?") or words >= TURN_MAX_WORDS or sentences >= TURN_MAX_SENTENCES
 
 
 def ends(text: str | None) -> bool:
