@@ -1812,3 +1812,47 @@ Sources (summarised): [VF] https://en.wikipedia.org/wiki/Voice_frequency · [SA]
 https://www.scientificamerican.com/blog/roots-of-unity/your-telephone-is-lying-to-you-about-sounds/ · [FR]
 https://www.frontiersin.org/articles/10.3389/fcomp.2020.00014 (machine recognition) · [IMP]
 https://spiral.imperial.ac.uk/entities/publication/fd796ae3-c2ce-4d67-b6b6-c04d761fbd08 (machine recognition)
+
+## Research 2.39 - Detecting the caller's emotion in real time: worth it beyond words? (note for the coordinator) (17 Dec)
+
+**What's available**
+- **ElevenLabs Scribe v2 Realtime:**
+  - under about 150ms, 90 languages, μ-law input supported, a zero-retention mode;
+  - **no emotion or audio-event output** is mentioned for realtime [SCR-RT].
+  - Batch Scribe can tag non-speech events such as laughter (`audio_event`), but the docs don't say this works in
+    realtime [SCR].
+- **Speech emotion recognition from audio is weak on real speech:**
+  - On spontaneous real-life voice messages, the best speaker-independent results were about 62% for
+    positive/negative and about 56% for calm/excited, against about 72-74% on acted speech [EMO].
+  - Over the phone, narrowband and μ-law cost a further roughly 3-7% (2.38).
+- **Classic frustration study (2.19):** prosody (raised voice, slower speech) and conversation state (repeating or
+  correcting themselves) predicted frustration better than the words did [ANG].
+- **Our pipeline today:** faster-whisper on our own server (2.22). It gives words only, no emotion.
+
+**Assessment**
+- An audio emotion model would add a lot of complexity and latency, and would often be wrong. A 56-62% guess,
+  acted on in real time, risks Sarah reacting to an emotion the caller doesn't feel. That's worse than not reacting.
+- Cheaper, more reliable signals we already have or can compute:
+  1. **Word cues** (2.19): busy, irritated, curious, confused.
+  2. **Conversation state:** the caller repeats or corrects themselves, says "sorry?" or "what?", or gives one-word
+     replies twice running.
+  3. **Simple audio features from the VAD and transcript timing:**
+     - the caller's speaking rate compared with their own first turn;
+     - loudness compared with their first turn (raised voice);
+     - long gaps before they answer;
+     - whether they talk over Sarah.
+     These are relative to the same caller, so they're more robust than a general emotion model.
+  4. **Laughter:** a rough flag when the transcript shows laughter-like tokens ("haha"). Use it only to allow a
+     return [chuckles] (2.36). Never use it to infer mood.
+
+**Recommendation**
+- Don't add an emotion-recognition model now.
+- Add the relative timing and loudness features as signals in HUMAN-A's logs first. Check them against the 2.25 call
+  measures over about 50 calls before Sarah acts on them.
+- Revisit if ElevenLabs documents realtime emotion or audio-event output that works at 8 kHz.
+
+**Guardrail:** detected mood only ever makes Sarah more careful (shorter, calmer, offers a callback). It never makes
+her more persuasive (2.40).
+
+Sources (summarised): [SCR-RT] https://elevenlabs.io/blog/introducing-scribe-v2-realtime · [SCR]
+https://elevenlabs.io/docs/capabilities/speech-to-text · [EMO] https://arxiv.org/html/2403.02167v3 · [ANG] see 2.19
