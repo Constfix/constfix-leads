@@ -407,6 +407,9 @@ MODULES: dict[str, dict] = {
                                                 "--sample": _int(0, 60)}},
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
     "forms.refind": {"pos": set(), "flags": {"--report": None}},        # FIND1: one more look at 'no form' firms (read-only)
+    # SUPPLY-RECHECK 17 Dec: parked firms by recorded reason + today's static detection on the CACHED pages (no web
+    # request); --sample N: a read-only browser look at N 'recheck' firms (nothing stored). No --apply / --undo here.
+    "forms.parked": {"pos": set(), "flags": {"--report": None, "--no-cache-scan": None, "--sample": _int(1, 30)}},
     "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
     # IMP6 16 Dec: registered providers of social housing - report, or fetch the gov.uk list to a temp file and count
     # (nothing stored; --ch = up to N exact-name Companies House searches, 1 per second)

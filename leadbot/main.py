@@ -593,6 +593,23 @@ def _email_relook_due(ctx) -> bool:
     return due(ctx)
 
 
+def job_parked_recheck(ctx):
+    """SUPPLY-RECHECK (17 Dec): parked firms whose record says detection may have been wrong (rejected only for 'no
+    channel' with no form seen, CAPTCHA labels with no evidence on the form, sites that didn't load) get ONE more
+    look with today's finder; a usable general enquiry form with no person-check anywhere moves them into the forms
+    pool (forms/parked.py; limits forms.parked_recheck, OFF until Ray says yes)."""
+    from .forms.parked import run
+    res = run(ctx)
+    if res and res.get("looked"):
+        log.info("parked re-check: %s firms looked at, %s moved (%s)", res["looked"], res.get("moved"),
+                 res.get("verdicts"))
+
+
+def _parked_recheck_due(ctx) -> bool:
+    from .forms.parked import due
+    return due(ctx)
+
+
 def job_area_sweep(ctx):
     """ENH1: the 9 days of 'area unknown' / 'outside area' rejects before this release that the area check now places
     in London + about an hour go back to the checker, once per firm (checker/area.py)."""
@@ -1018,6 +1035,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("area_sweep", job_area_sweep, every=timedelta(hours=2), lane="find"),             # ENH1: once per firm
         Job("email_relook", job_email_relook, every=timedelta(minutes=5), lane="check",     # SUPPLY1: once per
             when=_email_relook_due),                                                         # firm, daily cap
+        Job("parked_recheck", job_parked_recheck, every=timedelta(minutes=30), lane="check",   # SUPPLY-RECHECK:
+            when=_parked_recheck_due),                                               # OFF (forms.parked_recheck)
         Job("umbrella_sweep", job_umbrella_sweep, every=timedelta(hours=2), lane="find"),     # ENH1: once per firm
         Job("rejudge", job_rejudge, every=timedelta(hours=1), lane="find"),     # BUG1: once per firm, off by default
         Job("team_page", job_team_page, every=timedelta(hours=1), lane="find"),     # ENH2: off by default
