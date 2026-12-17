@@ -172,3 +172,48 @@ def test_scribes_punctuation_inside_an_address_is_read_right(heard, want):
 ])
 def test_what_already_worked_still_does(heard, want):
     assert script.email_in(heard) == want
+
+
+# lesson 2b: what the bench's own heard words (17:55 run, --detail email) showed the parser getting wrong
+@pytest.mark.parametrize("heard, want", [
+    ("Facilities at the Pembroke Group, Coe, UK. All one word.", "facilities@thepembrokegroup.co.uk"),
+    ("Maintenance-team of Riversidehomes.com", "maintenance-team@riversidehomes.com"),
+    ("It's admin, A, E, M, I, and well, at worstgate dot London.", None),       # was 'and@worstgate.london'
+    ("Work.org is at maplecourt.org.uk", None),                                  # was 'is@maplecourt.org.uk'
+])
+def test_the_bench_lines_the_parser_got_wrong(heard, want):
+    assert script.email_in(heard) == want
+
+
+@pytest.mark.parametrize("heard", ["We are part of oakblock.co.uk group", "I'm the head of riversidehomes.com"])
+def test_of_is_only_at_after_a_mailbox_name(heard):
+    assert script.email_in(heard) is None
+
+
+# ---------------------------------------------------------------- lesson 3: what a background filter must cut / keep
+@pytest.mark.parametrize("said, heard, want", [
+    ("No thanks.", "No, thanks. Bye.", (1, 0)),            # the room's goodbye added to their answer (HEARING-11)
+    ("Okay.", "Okay. Not there.", (2, 0)),
+    ("No thanks.", "No thanks.", (0, 0)),
+    ("Yes.", "Um, yes.", (0, 0)),                          # a filler in front is no tail
+    ("We use Urang for most of it.", "We use for most of it.", (0, 1)),
+    ("No thanks.", "", (0, 2)),
+])
+def test_room_tails_and_lost_words(said, heard, want):
+    from leadbot.voice import hearbench
+    assert hearbench.tail_and_lost(said, heard) == want
+
+
+def test_the_bench_counts_tails_and_lost_words_per_option():
+    from leadbot.voice import hearbench
+    rows = [{"option": "rt_v2", "cond": "noise", "id": "s1", "cat": "short", "ref": "No thanks.",
+             "hyp": "No, thanks. Bye.", "ms": 170, "hits": {}},
+            {"option": "rt_v2_fb", "cond": "noise", "id": "s1", "cat": "short", "ref": "No thanks.",
+             "hyp": "No thanks.", "ms": 170, "hits": {}},
+            {"option": "rt_v2_fb", "cond": "clean", "id": "s2", "cat": "short", "ref": "Yes, go on.",
+             "hyp": "Yes.", "ms": 170, "hits": {}}]
+    s = hearbench.summarise(rows)
+    assert (s["rt_v2"]["noise"]["tail_words"], s["rt_v2"]["noise"]["lost_words"]) == (1, 0)
+    assert (s["rt_v2_fb"]["noise"]["tail_words"], s["rt_v2_fb"]["all"]["lost_words"]) == (0, 2)
+    text = "\n".join(hearbench.table({"summary": s, "conditions": ["clean", "noise"]}))
+    assert "room tails" in text and "rt_v2_fb" in text

@@ -431,7 +431,15 @@ def _spelled(t: str) -> str:
 
 
 _FILLER_AT = re.compile(r"\b(?:well|um+|uh+|er+|erm|so|like|yeah)[\s,]*(?=@|\bat\b)")
-_TLD_SAID = re.compile(r"(@[a-z0-9][a-z0-9 .-]*?)[\s,.]+(co|org|ac|gov)[\s,.]+uk\b")
+_TLD_SAID = re.compile(r"(@[a-z0-9][a-z0-9 .-]*?)[\s,.]+(co|coe|org|ac|gov)[\s,.]+uk\b")   # 2b: whisper's 'Coe, UK'
+# SARAH-HEARING 2b (bench 17:55, real hyps): 'maintenance-team of riversidehomes.com' - 'at' heard as 'of' right before
+# a dotted domain, when no 'at' was heard at all
+_OF_AT = re.compile(r"(?<=[a-z0-9])\s+of\s+(?=[a-z0-9][a-z0-9-]*(?:\s[a-z0-9-]+)?\.(?:co\.uk|org\.uk|com|org|net|london|uk)\b)")
+_ROLE_WORDS = ("contractors", "maintenance", "repairs", "info", "admin", "facilities", "accounts", "enquiries",
+               "office", "team", "works", "property", "estates", "lettings", "management", "procurement", "hello")
+# ... and a name part that is a little word ('and@', 'is@' from 'A, E, M, I, and well, at ...') is no address
+_NOT_LOCAL = frozenset({"and", "is", "the", "it", "its", "that", "well", "so", "um", "uh", "er", "of", "to", "a", "an",
+                        "or", "but", "yes", "yeah", "no", "ok", "okay", "i", "me", "you", "we", "at", "in", "on"})
 _TLD_COM = re.compile(r"(@[a-z0-9][a-z0-9 -]*?)[\s,]+(com|net|org|london)\b")
 
 
@@ -442,6 +450,10 @@ def email_in(text: str | None) -> str | None:
     t = " " + " ".join(str(text or "").lower().replace("’", "'").split()) + " "
     t = re.sub(r"\b(?:all one word|one word|all lower ?case|lower ?case)\b", " ", t)
     t = re.sub(r"\bat (?:sign|symbol)\b", " at ", t)
+    if " at " not in t and "@" not in t:                 # SARAH-HEARING 2b: 'at' heard as 'of' before the domain,
+        m = _OF_AT.search(t)                             # after a mailbox name ('maintenance-team', 'contractors')
+        if m and re.search(r"(?:[a-z0-9]+[-_.][a-z0-9_.-]+|\b(?:" + "|".join(_ROLE_WORDS) + r"))$", t[:m.start()]):
+            t = t[:m.start()] + " at " + t[m.end():]
     if " at " in t or "@" in t:
         t = _spelled(t)
         t = _FILLER_AT.sub("", t)                         # HEARING-11: 'admin, well, at ...' / 'well@...'
@@ -465,10 +477,10 @@ def email_in(text: str | None) -> str | None:
         tail = re.sub(r"\.\s+(?=(?:co|com|org|net|uk|london|gov|ac)\b)", ".", tail)    # letters, not a dot
         t = f"{head}@{re.sub(r'(?<=[a-z0-9])[.]\s+(?=[a-z0-9])', ' ', tail)}"
     if "@" in t:                                         # HEARING-11: 'the pembroke group co uk' / 'riverside homes com'
-        t = _TLD_SAID.sub(lambda m: f"{m.group(1)}.{m.group(2)}.uk", t)
+        t = _TLD_SAID.sub(lambda m: f"{m.group(1)}.{m.group(2).replace('coe', 'co')}.uk", t)
         t = _TLD_COM.sub(lambda m: f"{m.group(1)}.{m.group(2)}" if "." not in m.group(1) else m.group(0), t)
     m = re.search(r"([a-z0-9][a-z0-9._%+-]{0,63})@([a-z0-9][a-z0-9 -]{0,60}(?:\.[a-z0-9-]{1,30})+)", t)
-    if not m:
+    if not m or m.group(1).strip(".") in _NOT_LOCAL:    # SARAH-HEARING 2b: never 'and@...' read back as an address
         return None
     dom = m.group(2).replace(" ", "").strip(".-")
     return f"{m.group(1).strip('.')}@{dom}"
