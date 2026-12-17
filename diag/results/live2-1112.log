@@ -1,0 +1,2 @@
+== diag live2-1112 at 2026-12-17T11:14:56Z (server time UTC) ==
+REJECTED (nothing ran): logs: --grep may use letters, digits, spaces and | . : _ - only
