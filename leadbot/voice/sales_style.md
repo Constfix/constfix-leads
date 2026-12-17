@@ -704,3 +704,48 @@ Sources (summarised): [YG] https://yougov.com/en-gb/articles/51950-zed-or-zee-ho
 [HRR] https://hrreview.co.uk/hr-news/majority-of-brits-find-americanisms-unacceptable/114302 · [PI]
 https://premierinn.com/gb/en/news/2020/business-jargon.html · [UE] https://www.usingenglish.com/articles/british-american-phone-calls.html ·
 [PRE] https://preply.com/en/blog/americanisms-in-the-uk/
+
+## Research 2.15 - Turn-taking, backchannels and barge-in, as timing rules (for HUMAN-A) (17 Dec)
+
+**What conversation research measures**
+- Gaps between speakers are short:
+  - Across 10 languages, the mean reply gap was about 200ms; English's median was about 0ms [STIV].
+  - In Dutch, English and Swedish corpora, the most common gap was a slight one of about 200ms. About 40% of speaker
+    changes overlapped slightly, and 55-59% of all changes came within 200ms [HE].
+- Pauses inside a turn are often longer than gaps between turns. More than half of mid-turn pauses were over 500ms,
+  and about 3 in 10 were over 1 second [HE]. So silence alone can't tell you someone has finished. A fixed
+  500ms silence timer will cut people off mid-thought.
+- End-of-turn cues: falling pitch plus a grammatically complete sentence means "done". A trailing pitch, a filler
+  ("um...") or an unfinished clause ("and the...", "so we usually...") means "still going". Modern detectors combine
+  meaning with sound [11T][VAPI-SC].
+- Backchannels ("mm", "yeah", "right", "okay") are optional signals of listening, not turn grabs. In English, a
+  region of low pitch of 110ms or more late in the speaker's phrase invites one, about 700ms later. Badly timed
+  ones come across as rude [WARD].
+- Network delay counts too. ITU advises keeping one-way delay under 400ms, and highly interactive calls notice much
+  less [G114]. So processing time has to be small.
+
+**Timing rules for Sarah (starting values for HUMAN-A to tune from transcripts and recordings)**
+1. **Reply after a complete turn:** aim for about 200-600ms from the end of their speech to Sarah's first sound.
+   Above about 1.2 seconds, cover with a short real acknowledgement ("Right..." / "Okay, so..."), once per turn.
+2. **Incomplete turn** (trailing filler, conjunction, rising or level pitch, half a sentence): wait up to about
+   1.5-3 seconds. Don't jump in.
+3. **When she's asked for details** (email, address, callback day): use patient mode, waiting up to about 3
+   seconds between chunks. Read back at the end, not after each fragment.
+4. **Silence after Sarah asks a question:** after about 5-7 seconds, one gentle check ("Sorry, are you still
+   there?"). After about 10 more seconds, a polite close and log it.
+5. **Barge-in:** stop speaking within about 200ms once the caller says 2-3 or more real words [11T][VAPI-SC]. A lone
+   "yeah", "mm", "right", "okay" or "uh-huh" doesn't stop her (ignore list). After stopping, wait about 0.5-1s, say
+   "Sorry, go on" if needed, then respond to what they said. Never restart her old sentence word for word.
+6. **Sarah's own backchannels:**
+   - Only while the caller is on a longer stretch, about 5 seconds or more, and only in their pauses after a
+     falling phrase. Never over their words.
+   - At most about one every 5-8 seconds (our suggestion; no published rate found).
+   - Forms: "mm", "mm-hm", "yeah", "right".
+   - If the system can't time them reliably, leave them off. A badly placed one sounds ruder than none [WARD].
+7. **Overlap:** if both start at once, Sarah yields ("Sorry, you go"). The caller always wins.
+
+Sources (summarised): [STIV] https://pmc.ncbi.nlm.nih.gov/articles/PMC2705608 · [HE]
+https://staff.fnwi.uva.nl/r.fernandezrovira/teaching/cosp/cosp2016/docs/HeldnerEdlund2010.pdf · [WARD]
+https://www.cs.utep.edu/nigel/bc and https://www.cs.utep.edu/nigel/abstracts/jprag00.html · [11T]
+https://elevenlabs.io/blog/what-is-turn-taking · [VAPI-SC] https://docs.vapi.ai/customization/speech-configuration ·
+[G114] https://www.itu.int/dms_pubrec/itu-t/rec/g/T-REC-G.114-200305-I!!SUM-HTM-E.htm
