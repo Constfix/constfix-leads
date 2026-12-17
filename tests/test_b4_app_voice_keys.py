@@ -133,7 +133,6 @@ def test_only_ray_can_save_keys(web, api, ctx, who):
     ({"SIP_CALLER_ID": "020 8144 8113"}, "never used"),
     ({"SIP_CALLER_ID": "+44 (0)20 8144 8113"}, "never used"),
     ({"SIP_CALLER_ID": "Ray's number"}, "country code"),
-    ({"VOICE_TEST_NUMBER": "+44 20 8144 8113"}, "never 020 8144 8113"),
     ({"VOICE_TEST_NUMBER": "555 12 34"}, "country code"),
     ({"SIP_SERVER": "sip.telnyx.com\n[evil]"}, "line break"),
     ({"SIP_SERVER": "https://sip.telnyx.com/x"}, "server name only"),

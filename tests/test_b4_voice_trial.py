@@ -67,7 +67,7 @@ def test_dial_formats():
 
 @pytest.mark.parametrize("raw,want", [("+995 555 12 34 56", "+995555123456"), ("00995555123456", "+995555123456"),
                                       ("07700 900123", "+447700900123"), ("+1 202 555 0123", "+12025550123"),
-                                      ("+44 20 8144 8113", None), ("995555123456", None), ("", None)])
+                                      ("+44 20 8144 8113", "+442081448113"), ("995555123456", None), ("", None)])
 def test_rays_test_phone_any_country(raw, want):
     assert consent.norm_any_number(raw) == want
     assert consent.norm_number("+995555123456") is None                    # firms on the list stay UK numbers
@@ -202,3 +202,9 @@ def test_ari_originate_sends_the_e164_caller_id(monkeypatch):
             return R()
     assert transports.ari_originate("+447700900123", "tok", http=H()) == "c1"
     assert seen["callerId"] == "+442032908568"
+
+
+def test_sulkhans_phone_may_be_the_test_phone_but_never_a_caller_id_or_a_firm():
+    """Ray 17 Dec 12:57: 020 8144 8113 (Sulkhan's phone) as the TEST phone only."""
+    assert consent.norm_any_number("020 8144 8113") == "+442081448113"
+    assert "2081448113" in transports.NEVER_CALLER_ID

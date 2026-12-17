@@ -191,8 +191,7 @@ def voice_keys_save(ctx, body: dict, by: str) -> tuple[int, dict]:
         if key == "VOICE_TEST_NUMBER":
             from .voice import consent
             if not consent.norm_any_number(v):
-                return 400, {"error": f"{label}: your own phone with country code, like +995 5xx xxx xxx "
-                                      "(never 020 8144 8113)."}
+                return 400, {"error": f"{label}: your own phone with country code, like +995 5xx xxx xxx."}
         new[key] = v
     for key in gen:
         if key not in GENERATE or key not in fields:

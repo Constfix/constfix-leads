@@ -183,16 +183,18 @@ def norm_number(raw) -> str | None:
 
 
 def norm_any_number(raw) -> str | None:
-    """Ray's own test phone, any country: '+995 5xx ...' / '00995...' / a UK number -> E.164, else None. Never
-    020 8144 8113. Used ONLY for the Settings test phone (firms on the consent list stay UK numbers: norm_number)."""
+    """Ray's own test phone, any country: '+995 5xx ...' / '00995...' / a UK number -> E.164, else None. Used ONLY
+    for the Settings test phone (firms on the consent list stay UK numbers: norm_number). Ray 17 Dec 12:57: 020 8144
+    8113 (Sulkhan's phone) MAY be the test phone - the caller ID and Ray's own number are the same line, so he could
+    not answer his own test call. It stays barred as a caller ID, from the consent list and from all outreach."""
     s = str(raw or "").strip()
     uk = norm_number(s) if not s.startswith(("+", "00")) or s.replace(" ", "").startswith(("+44", "0044")) else None
     if uk:
-        return None if uk.endswith("2081448113") else uk
+        return uk
     d = re.sub(r"\D", "", s)
     if s.startswith("00"):
         d = d[2:]
-    if not s.startswith(("+", "00")) or not re.fullmatch(r"[1-9]\d{7,14}", d) or d.endswith("2081448113"):
+    if not s.startswith(("+", "00")) or not re.fullmatch(r"[1-9]\d{7,14}", d):
         return None
     return "+" + d
 
