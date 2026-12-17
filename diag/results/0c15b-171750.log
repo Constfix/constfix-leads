@@ -1,0 +1,158 @@
+== diag 0c15b-171750 at 2026-12-17T17:19:26Z (server time UTC) ==
+
+$ sql: SELECT j.key, json_extract(j.value,'$.who') AS who, json_extract(j.value,'$.note') AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id=15 ORDER BY j.key
+key	who	note
+0	ai	team briefed (Ray): no assistant line; natural opening; interrupted
+1	ai	opening said again (the caller greeted over it); interrupted
+2	ai	opening said again (the caller greeted over it)
+3	them	None
+4	ai	trimmed (stopped at the question / turn length)
+5	them	None
+6	ai	trimmed (stopped at the question / turn length)
+7	them	None
+8	ai	trimmed (stopped at the question / turn length)
+9	them	None
+10	ai	trimmed (stopped at the question / turn length)
+(11 row(s))
+
+$ sql: SELECT j.key, substr(j.value,1,220) FROM voice_calls v, json_each(v.metrics) j WHERE v.id=15
+key	substr(j.value,1,220)
+opening_ready	Hi, it's Sarah from ConstFix, have you got two minutes?
+opening_natural	ready
+line_seen	["Ringing"]
+tts	elevenlabs
+tts_model	eleven_v4_turbo
+tags_spoken	2
+tags_dropped	0
+tts_voice	grace
+tts_chars	759
+tts_credits_est	379.5
+speech_segments	7
+transcripts	6
+stt_dropped_no_speech	0
+first_word_ms	1807
+sarah_spoke	1
+amd_result	off
+caller_dbfs_p50	-72.2
+caller_dbfs_p95	-17.0
+gap_turns	6
+acks	2
+holds	0
+gap_first_audio_ack_ms_median	1352
+gap_first_audio_noack_ms_median	2202
+gap_first_audio_ms_median	1669
+gap_first_audio_ms_max	2202
+gap_first_audio_over_700	4
+gap_silence_over_3000	0
+gap_answer_audio_ms_median	1518
+gap_answer_audio_ms_max	2051
+gap_answer_audio_over_1500	2
+stt_ms_median	167
+llm_first_ms_median	786
+tts_first_ms_median	84
+ahead_lead_ms_median	156
+answer_ms_median	1518
+answer_ms_p90	2051
+reaction_waits	[[79,1],[190,1],[301,0]]
+reaction_wait_ms_total	301
+stt_model	base.en
+llm_requests	16
+llm_ttft_ms_median	681
+llm_ttft_ms_max	1541
+llm_ttft_ms	[529,531,580,581,606,642,670,672,681,686,707,715,794,837,843,1541]
+llm_cache_hits	16
+llm_cache_writes	0
+llm_idle_s	[2.3,2.3,2.2,2.2,2.0,2.0,6.3,15.2,15.4,20.2,10.4,0.9,1.1,1.7,1.4,1.5]
+ahead_started	7
+ahead_used	3
+ahead_missed	4
+ahead_miss	{"words":3,"new_turn":1}
+first_turn	{"prepared":6,"missed":"words"}
+echo_dropped	0
+phantom_dropped	0
+echo_gate	on
+echo_guarded_s	39.5
+echo_barge_ins	3
+echo_bursts	3
+echo_dbfs_p50	-72.2
+echo_dbfs_p90	-72.2
+echo_barges	[{"dbfs":-8.6,"threshold":-42.0,"rule":"run","after_s":0.4},{"dbfs":-8.5,"threshold":-42.0,"rule":"run","after_s":0.4},{"dbfs":-21.2,"threshold":-42.0,"rule":"carry_on","after_s":0.3}]
+hearing_segments	[{"t_s":13.3,"dur_s":2.9,"voiced_s":2.3,"p90_dbfs":-16.5,"over_sarah":false,"barge":false,"since_sarah_s":0.87,"similarity":0.222,"verdict":"turn"},{"t_s":29.1,"dur_s":3.29,"voiced_s":2.84,"p90_dbfs":-14.4,"over_sarah":f
+stt_vocab_terms	52
+out_level_raw_dbfs	-22.05
+out_gain_db	2.05
+turns	4
+reply_gap_s	0.68
+max_gap_s	1.07
+backchannels	1
+turn_detector	smart
+eot_ms_median	347
+eot_ms_max	1509
+smart_holds	4
+smart_timeouts	1
+smart_soft_holds	2
+smart_probs	[0.7,0.62,0.5,0.03,0.96,0.87,0.87,0.98]
+latency_turns	4
+reply_ms_median	703
+reply_ms_max	822
+first_audio_ms_median	1182
+first_audio_ms_max	1468
+first_audio_ms_over_target	3
+stt_ms_max	187
+turn_gap_s	0.77
+turn_gap_max_s	1.01
+connect_to_media_ms	275
+media_to_first_audio_ms	1807
+caller_segments	7
+barge_ins	3
+stt_empty	0
+caller_talk_s	18.7
+sarah_talk_s	41.8
+reply_gaps_s	[1.44,1.33,0.69,2.62]
+bot_frames_talk_s	27.3
+tts_provider	elevenlabs
+reply_gap_median_s	1.39
+reply_gap_fastest_s	0.69
+reply_gap_max_s	2.62
+gaps_over_3s	0
+pitch_st_median	9.1
+pitch_sentences	21
+words_per_s	3.2
+ums_per_turn	0.0
+problems	["1.8 s of silence before Sarah's first word","the caller talked over Sarah 3 times"]
+sarah_play_s	41.8
+play_runs	8
+flushes	4
+open_reason	silence
+open_wait_ms	1724
+open_heard_ms	1955
+open_end_heard_ms	11925
+callee_first_sound_ms	2857
+callee_line_live_ms	17
+fillers_after_play_end_ms	[4686,6881]
+fillers_after_caller_ms	[1201,1201]
+timer_start_vs_play_end_ms	[0,0,0,0,0,0,0]
+stopped_vs_play_end_ms	[6,9,1,0,2,1,1,9]
+bot_stop_early_ms_median	1168
+bot_stop_early_ms_max	1743
+reopens	2
+carry_ons	2
+carry_yields	1
+held_for_caller_ms	[1228]
+stt_provider	scribe
+scribe_s	73.7
+stt_turns_hosted	6
+stt_turns_whisper	0
+stt_commit_ms_median	154
+stt_commit_ms_max	165
+stt_commit_ms	[146,165,154,159,149]
+stt_keyterms	52
+stt_usd	0.005407
+(131 row(s))
+
+$ logs voice-agent --since 40m --grep opening|greeted|replaced|rule|invented|moved_on|asked again|cut off|segment
+voice-agent-1  | 2026-12-17 17:01:25,863 INFO leadbot.voice.agent: selftest | hearing: echo guard on - while Sarah is audible the caller counts only 8 dB over her echo (>= -42 dBFS) for 0.4 s; a segment under 0.2 s at -55 dBFS is not a turn
+voice-agent-1  | 2026-12-17 17:01:25,863 INFO leadbot.voice.agent: selftest | hearing: caller noticed after 0.20 s of speech, turn ends after 0.70 s of silence; whisper base.en beam 1, shared by every call, segments kept below no-speech 0.8
+voice-agent-1  | 2026-12-17 17:01:26,154 INFO leadbot.voice.pronounce: pronunciation dictionary 'Sarah UK' ready (14 rules, kept)
+voice-agent-1  | 2026-12-17 17:03:44,307 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 3 barge-ins; caller audio silenced 39.5 s while she was audible (3 loud bursts of her echo kept from the VAD); the line under her p50 -72.2 / p90 -72.2 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 17:03:44,307 INFO leadbot.voice.agent: call ended: heard 7 speech segments, 6 transcribed, 0 dropped as no speech; first word 1807 ms after MEDIA_START; caller stopped -> first audio median 1669 ms (2 acknowledgements, 0 holding lines), -> answer audio median 1518 ms (speech-to-text 156 ms, model 786 ms, voice 84 ms; base.en)
