@@ -1,7 +1,8 @@
 """B4 16 Dec (BOARD backlog #5; research R3 round 3 section 4): the rotation watch alert. Rotation (repeat) forms vs
 first contacts, counted by the supply watch's own functions (B6), per firm: W1 any complaint after a rotation form,
 W2 >= 3 stops per 100 once 300 rotation forms were accepted, W3 >= 2x the first-contact stop rate with >= 5 stops.
-Each alert once (W2 / W3 per 100-form bucket, W1 per complaint); an event + one app-only notice; NO setting changed."""
+Each alert once (W2 / W3 per 100-form bucket, W1 per complaint); an event + ONE Telegram message to Ray (lead 17 Dec,
+BOARD #2), at most one a UK day per cause; NO setting changed."""
 import importlib.util
 import json
 import sys
@@ -114,7 +115,9 @@ def test_w1_any_complaint_after_a_rotation_form_once_per_complaint(wctx):
     fid = _firm(wctx, "late")
     _form(wctx, fid, "rotation", _ts(T0 + timedelta(hours=8)))
     _reply(wctx, fid, "complaint", _ts(T0 + timedelta(hours=9)))
-    assert RW.run(wctx)["fired"] == ["W1"]                            # a new complaint: alerted again
+    assert RW.run(wctx)["fired"] == []                                # lead 17 Dec: one W1 message a UK day
+    wctx.now = lambda: NOW + timedelta(days=1)
+    assert RW.run(wctx)["fired"] == ["W1"]                            # a new complaint: alerted again (next day)
 
 
 def test_a_stop_after_something_else_or_after_7_days_is_not_counted(wctx):
@@ -147,7 +150,7 @@ def _settings_snapshot(ctx):
     return kv, tun, app, sup, ctx.limits.get("forms", "rotation_days"), (ROOT / "config" / "limits.yaml").read_bytes()
 
 
-def test_alerts_once_per_100_bucket_an_app_only_notice_and_no_setting_changed(wctx):
+def test_alerts_once_per_100_bucket_a_telegram_message_and_no_setting_changed(wctx):
     build(wctx, 300, rot_stops=10)                                    # 3.33 per 100
     before = _settings_snapshot(wctx)
     sent_before = len(wctx.notifier.sent)
@@ -156,14 +159,15 @@ def test_alerts_once_per_100_bucket_an_app_only_notice_and_no_setting_changed(wc
     ev = json.loads(wctx.db.scalar("SELECT data FROM events WHERE type='rotation_watch'"))
     assert ev["rules"] == ["W2"] and ev["a_r"] == 300 and ev["s_r"] == 10 and set(ev["by_variant"]) == \
         {"rot-pro-1", "rot-pro-2"}
-    box = wctx.db.one("SELECT * FROM app_inbox ORDER BY id DESC LIMIT 1")
-    assert box["kind"] == "supply" and box["mode"] == "app" and "Rotation watch ALERT: W2" in box["body"]
-    assert "Nothing was changed" in box["body"]
-    assert len(wctx.notifier.sent) == sent_before                     # no chat message
+    assert len(wctx.notifier.sent) == sent_before + 1                 # lead 17 Dec: ONE Telegram message to Ray
+    text, kw = wctx.notifier.sent[-1]
+    assert kw["kind"] == "rotation" and "Rotation watch ALERT: W2" in text and "Nothing was changed" in text
     assert RW.run(wctx)["fired"] == []                                # same bucket: once
     build(wctx, 50, rot_stops=2, tag="s", start=300)                  # 350: still bucket 3
     assert RW.run(wctx)["fired"] == []
     build(wctx, 50, rot_stops=2, tag="t", start=350)                  # 400: bucket 4, still >= 3 per 100
+    assert RW.run(wctx)["fired"] == []                                # ... but W2 was reported today already
+    wctx.now = lambda: NOW + timedelta(days=1)                        # the next day's run reports it
     assert RW.run(wctx)["fired"] == ["W2"]
     assert _settings_snapshot(wctx) == before                         # NO setting changed
     assert wctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='rotation_watch'") == 2
@@ -199,9 +203,68 @@ def test_report_is_read_only_and_allowlisted_and_the_job_is_wired(wctx):
     assert "would alert now: W2" in text and not wctx.db.one("SELECT 1 FROM kv WHERE key LIKE 'rotation_watch%'")
     import leadbot.main as m
     j = next(j for j in m.jobs() if j.name == "rotation_watch")
-    assert j.at == "03:35" and j.every is None
+    assert j.at == "03:35" and j.every is None and j.pausable is False      # read-only: runs while paused too
     spec = importlib.util.spec_from_file_location("upd_core_b4rw", ROOT / "deploy/updater/core.py")
     core = importlib.util.module_from_spec(spec)
     sys.modules["upd_core_b4rw"] = core
     spec.loader.exec_module(core)
     assert core.parse_request("leadbot rotation_watch --report\n")
+
+
+# ---------------------------------------------------------------- lead 17 Dec (BOARD #2): Telegram, one a day per cause
+def test_no_rule_no_message(wctx):
+    build(wctx, 300, rot_stops=2)                                     # 0.67 per 100, no complaint
+    n = len(wctx.notifier.sent)
+    assert RW.run(wctx)["fired"] == [] and len(wctx.notifier.sent) == n
+    assert json.loads(wctx.db.kv_get("rotation_watch_checked"))["a_r"] == 300     # the daily check still ran
+    assert "last daily check" in RW.report(wctx)
+
+
+def test_two_complaints_one_message_a_third_the_same_day_waits_for_tomorrow(wctx):
+    build(wctx, 10, complaints=2)
+    n = len(wctx.notifier.sent)
+    assert RW.run(wctx)["fired"] == ["W1"] and len(wctx.notifier.sent) == n + 1
+    text, kw = wctx.notifier.sent[-1]
+    assert text.count("Someone complained after a repeat (rotation) form.") == 1 and "complaints 2" in text
+    assert kw["kind"] == "rotation" and kw["short"].startswith("Rotation watch: Someone complained")
+    fid = _firm(wctx, "late")
+    _form(wctx, fid, "rotation", _ts(T0 + timedelta(hours=8)))
+    _reply(wctx, fid, "complaint", _ts(T0 + timedelta(hours=9)))
+    assert RW.run(wctx)["fired"] == [] and len(wctx.notifier.sent) == n + 1    # W1 already reported today
+    wctx.now = lambda: NOW + timedelta(days=1)
+    assert RW.run(wctx)["fired"] == ["W1"] and len(wctx.notifier.sent) == n + 2   # not lost: the next day
+    assert RW.run(wctx)["fired"] == []
+
+
+def test_different_causes_the_same_day_each_get_reported_in_one_message(wctx):
+    build(wctx, 300, rot_stops=10, complaints=1)
+    n = len(wctx.notifier.sent)
+    out = RW.run(wctx)
+    assert out["fired"] == ["W1", "W2"] and len(wctx.notifier.sent) == n + 1
+    text, kw = wctx.notifier.sent[-1]
+    assert "Someone complained" in text and "3 or more in every 100 repeat forms" in text and "(+1 more)" in kw["short"]
+
+
+def test_the_message_carries_the_supply_watch_lines_and_falls_back_to_the_app(wctx, monkeypatch):
+    build(wctx, 10, complaints=1)
+    out = RW.run(wctx)
+    text = wctx.notifier.sent[-1][0]
+    assert out["fired"] == ["W1"] and "Supply watch, last 7 days:" in text and "7 days: new form-ready" in text
+
+    def boom(*a, **k):
+        raise RuntimeError("telegram down")
+    monkeypatch.setattr(wctx.notifier, "alert", boom)
+    wctx.now = lambda: NOW + timedelta(days=1)
+    fid = _firm(wctx, "late")
+    _form(wctx, fid, "rotation", _ts(T0 + timedelta(days=1)))
+    _reply(wctx, fid, "complaint", _ts(T0 + timedelta(days=1, hours=1)))
+    assert RW.run(wctx)["fired"] == ["W1"]
+    box = wctx.db.one("SELECT * FROM app_inbox ORDER BY id DESC LIMIT 1")
+    assert box["kind"] == "rotation" and box["mode"] == "app" and "Rotation watch ALERT: W1" in box["body"]
+
+
+def test_the_rotation_notice_kind_pings_by_default_and_ray_can_change_it(wctx):
+    from leadbot import appsettings
+    label, mode, page = appsettings.NOTIFY_KINDS["rotation"]
+    assert mode == "ping" and page == "reports:supply" and "Rotation watch" in label
+    assert appsettings.notify_mode(wctx.db, "rotation") == "ping"

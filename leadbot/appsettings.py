@@ -96,6 +96,8 @@ NOTIFY_KINDS: dict[str, tuple[str, str, str]] = {      # kind: (label, default m
     "failures": ("06:45 form failure report", "silent", "reports:failures"),
     "ai": ("AI spend warnings", "silent", "reports:ai"),
     "supply": ("Supply / forecast alerts", "silent", "reports:supply"),
+    # lead 17 Dec (BOARD backlog #2): the daily rotation watch - repeat forms bringing complaints / more stops
+    "rotation": ("Rotation watch (repeat forms annoying people)", "ping", "reports:supply"),
     "info": ("Everything else", "silent", "inbox"),
 }
 
