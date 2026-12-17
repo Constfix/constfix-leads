@@ -306,10 +306,12 @@ def test_low_naturalness_the_coach_names_the_gap_against_the_human_numbers(ctx):
     _day(ctx, [({"natural": 48, "weakest": "wording", "fix": "Shorter sentences."}, T14, [2.0, 2.2]),
                ({"natural": 52, "weakest": "wording", "fix": "Shorter sentences."}, T14, [2.1])])
     line = [x for x in lb.coach(ctx)["lines"] if x.startswith("Naturalness")][0]
-    assert line.startswith("Naturalness: median 50/100 vs a skilled human caller (goal 100, 2 calls judged); "
-                           "holding her back most: wording (long, scripted, salesy) x2")
-    assert line.endswith("; vs real people on the phone: her sentences 14 words vs humans 5 (median), 62% of hers "
-                         "over 10 words vs humans 25%, her replies 2.1 s after they stop vs humans' pauses 1.24 s")
+    assert line.startswith("Naturalness: median 50/100 vs a skilled human caller (goal 100, 2 calls judged; ")
+    # SARAH-CALIBRATE: the wording gap is named inside its area; the timing gap the areas didn't name is kept
+    assert "1) wording (2 calls): real people say a few words at a time and 'Okay' a lot; her sentences are long " \
+           "and sound read out (her sentences 14 words, 62% over 10; theirs 5, 25% over 10)." in line
+    assert line.endswith("Also vs real people on the phone: her replies 2.1 s after they stop vs humans' pauses "
+                         "1.24 s.")
 
 
 def test_good_naturalness_or_human_like_numbers_no_gap_named(ctx):

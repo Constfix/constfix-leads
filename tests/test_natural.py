@@ -121,8 +121,9 @@ def test_the_summary_and_coach_show_the_score_and_what_holds_her_back(ctx):
     assert "naturalness vs a skilled human caller (1-100, goal 100): median 60" in text
     assert "holding her back: timing (gaps, talking over) x2; wording (long, scripted, salesy) x1" in text
     lines = lb.coach(ctx)["lines"]
-    assert any(x.startswith("Naturalness: median 60/100 vs a skilled human caller (goal 100, 3 calls judged); "
-                            "holding her back most: timing (gaps, talking over) x2") for x in lines)
+    assert any(x.startswith("Naturalness: median 60/100 vs a skilled human caller (goal 100, 3 calls judged; "
+                            "real people not yet scored on this judge). What keeps her below real people: 1) timing "
+                            "(2 calls): real people come in about a second after the other stops") for x in lines)
     f = lb.compute_focus(ctx, lb.robot_db(ctx), day)
     assert f["natural_area"] == "timing" and {"hello_first", "talks_over", "echo"} <= set(f["personas"])
 
@@ -138,3 +139,241 @@ def test_no_judged_calls_no_line(ctx):
 def test_live_setting_is_on_inside_the_robot_budget():
     c = yaml.safe_load(open("config/limits.yaml"))["voice"]["loopback"]
     assert c["natural_judge"] is True and c["llm_usd_per_day"] <= 10
+
+
+# ---------------------------------------------------------------- 4. SARAH-CALIBRATE: is the scale right?
+def _judged_robot_calls(ctx, scores):
+    """Robot calls the judge already scored (stored n.natural), each with Sarah's transcript and timing."""
+    rdb = lb.robot_db(ctx)
+    from leadbot.voice import calls
+    calls.ensure(rdb)
+    ids = []
+    for s in scores:
+        sid = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at, transcript, "
+                         "outcome) VALUES (1, ?, 'sip', 1, 'done', datetime('now'), ?, 'talked')",
+                         (f"rb-c{next(_TOK)}", json.dumps(TALK)))
+        sc = {"n": {"natural": {"natural": s, "weakest": "wording", "fix": "x"}, "gap_median_s": 1.7, "gap_max_s": 3.1},
+              "fails": []}
+        ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, scores, spec, "
+                              "sarah_call_id) VALUES (datetime('now'), ?, 'local', 'game', 'piper', 'done', ?, '{}', ?)",
+                              (ctx.now().date().isoformat(), json.dumps(sc), sid)))
+    return rdb, ids
+
+
+class _Judge:
+    """A stand-in judge: real exchanges get `human`; a robot call its stored score + `shift`, and + `noise` more on
+    the second scoring of the same call."""
+    model = "fake-judge"
+
+    def __init__(self, human=60, shift=0, stored=None, noise=0):
+        self.human, self.shift, self.stored, self.noise, self.seen = human, shift, stored or {}, noise, []
+
+    def __call__(self, user, purpose):
+        self.seen.append((user, purpose))
+        if purpose.split("#")[1].startswith("h-"):
+            return json.dumps({"natural": self.human, "weakest": "wording", "fix": "Shorter."})
+        tag = purpose.split("#r")[1]
+        rid = int(tag.rstrip("b"))
+        return json.dumps({"natural": self.stored[rid] + self.shift + (self.noise if tag.endswith("b") else 0),
+                           "weakest": "timing", "fix": ""})
+
+
+def test_the_calibration_line_passes_the_diag_allowlist_and_n_is_capped_there():
+    from deploy.updater import core
+    cmd = core.parse_request("leadbot voice.robot_natural --report --calibrate 20\n")[0]
+    assert cmd.args == ["voice.robot_natural", "--report", "--calibrate", "20"]
+    assert core.parse_request("leadbot voice.robot_natural --report\n")[0].args == ["voice.robot_natural", "--report"]
+    for bad in ("--calibrate 21", "--calibrate 0", "--calibrate 5 --force", "--calibrate=999"):
+        with pytest.raises(core.RequestRejected):
+            core.parse_request(f"leadbot voice.robot_natural --report {bad}")
+
+
+def test_calibration_judges_real_people_and_re_scores_recent_robot_calls_at_most_20_each(ctx):
+    from leadbot.voice import human_reference as hr
+    rdb, ids = _judged_robot_calls(ctx, [40 + i for i in range(25)])       # stamped with this prompt's version
+    for i in ids:
+        sc = json.loads(rdb.one("SELECT scores FROM voice_robot_calls WHERE id=?", (i,))["scores"])
+        sc["n"]["natural"]["v"] = rn.JUDGE_VERSION
+        rdb.execute("UPDATE voice_robot_calls SET scores=? WHERE id=?", (json.dumps(sc), i))
+    j = _Judge(human=66, shift=4, stored={r: 40 + i for i, r in enumerate(ids)})
+    res = rn.calibrate(ctx, 50, ask=j)                    # asked for 50: capped at 20 in code
+    assert len(res["humans"]) == 20 and len(res["robots"]) == 20 and len(j.seen) == 40
+    assert len({x["kind"] for x in res["humans"]}) == len(hr.KINDS)        # every kind of real exchange is in
+    assert all(p.startswith("voice_robot_natural_cal#") for _, p in j.seen)
+    # the judged exchange is never one of the prompt's own examples, and its speaker A is in Sarah's place
+    for user, purpose in j.seen[:20]:
+        ex = next(e for e in hr.exchanges() if e["id"] == purpose.split("#h-")[1])
+        call = user.split("The call (Sarah and the person she rang):\n")[1]
+        assert f"Sarah: {ex['lines'][0][1]}" in call
+        assert hr.fmt(ex) not in user.split("The call (Sarah")[0]
+    # the robot re-scores are the most recent judged calls, with the timing and examples the judge saw first time
+    assert [x["call"] for x in res["robots"]] == sorted(ids, reverse=True)[:20]
+    user, purpose = j.seen[20]
+    assert purpose == f"voice_robot_natural_cal#r{ids[-1]}" and user == rn.prompt(TALK, {
+        "natural": {"natural": 64, "weakest": "wording", "fix": "x", "v": rn.JUDGE_VERSION}, "gap_median_s": 1.7,
+        "gap_max_s": 3.1}, seed=ids[-1])
+    assert res["human"]["median"] == 66 and res["drift"]["median"] == 4 and res["drift_signed_mean"] == 4
+    assert rn.last_calibration(rdb)["human"]["median"] == 66                # kept: --report prints it again free
+
+
+def test_the_report_names_the_human_median_spread_and_drift(ctx):
+    rdb, ids = _judged_robot_calls(ctx, [30, 50, 70])        # scored by an older prompt: each one scored twice now
+    j = _Judge(human=58, shift=-6, noise=12, stored=dict(zip(ids, [30, 50, 70])))
+    res = rn.calibrate(ctx, 6, ask=j)
+    assert [p.rsplit("#", 1)[1] for _, p in j.seen[6:]] == [f"r{ids[2]}", f"r{ids[2]}b", f"r{ids[1]}", f"r{ids[1]}b",
+                                                           f"r{ids[0]}", f"r{ids[0]}b"]
+    text = rn.calibration_text(res)
+    assert "real people (short real exchanges from human_reference.json, speaker A in Sarah's place; target 90-100):" \
+           " median 58" in text
+    assert "drift (the same call and prompt scored twice): |difference| median 12" in text
+    assert "3 of 3 moved 10+ points; signed mean -12" in text
+    assert "3 of 3 were first scored by an older prompt (each scored twice now): this prompt scores them -6" in text
+    assert f"#{ids[2]} 70->64/76" in text
+    assert "verdict: humans score LOW: the scale's top is out of reach; re-scores DRIFT: one score is noisy" in text
+    assert "cost: $0.0000 for 0 judge calls" in text      # the fake judge writes no spend; the real one does
+    assert rn.calibration_text(None).startswith("naturalness judge calibration: none run yet")
+
+
+def test_one_calibration_per_judge_version_and_never_past_the_robot_budget(ctx, monkeypatch):
+    _judged_robot_calls(ctx, [50])
+    rn.calibrate(ctx, 2, ask=lambda u, p: '{"natural": 90}')
+    again = []
+    res = rn.calibrate(ctx, 2, ask=lambda u, p: again.append(p) or '{"natural": 1}')
+    assert not again and "calibrated 0.0 h ago" in res["refused"] and res["last"]["human"]["median"] == 90
+    monkeypatch.setattr(rn, "JUDGE_VERSION", "next")      # a changed judge may be calibrated again
+    monkeypatch.setattr(lb, "usage", lambda *a, **k: {"llm_usd": 9.99, "llm_calls": 0})
+    res = rn.calibrate(ctx, 20, ask=lambda u, p: again.append(p) or '{"natural": 1}')
+    assert not again and "robot model budget" in res["refused"]
+
+
+def test_a_failing_model_stops_the_run_after_three_errors(ctx):
+    _judged_robot_calls(ctx, [50, 60])
+    tries = []
+
+    def broken(u, p):
+        tries.append(p)
+        raise RuntimeError("anthropic 529")
+    res = rn.calibrate(ctx, 10, ask=broken)
+    assert len(tries) == 3 and res["errors"] == 3 and res["human"] == {"n": 0}
+    assert rn.calibrate(ctx, 1, ask=lambda u, p: '{"natural": 93}')["human"]["median"] == 93   # a failed run: no lock
+
+
+def test_the_live_judge_and_the_calibration_use_the_same_system_line(ctx, monkeypatch):
+    seen = []
+
+    class Fake:
+        def complete(self, system, user, **k):
+            seen.append(system)
+            return '{"natural": 50}'
+    monkeypatch.setattr(lb, "_llm", lambda ctx, model=None: Fake())
+    lb._natural(ctx, {}, 9, TALK, {})
+    rn._asker(ctx, {})("x", "voice_robot_natural_cal#h-x")
+    assert seen == [rn.SYSTEM, rn.SYSTEM]
+
+
+def test_each_score_is_stamped_with_the_prompt_version_and_re_scores_prefer_that_version(ctx):
+    rdb, rid = _robot_call(ctx)
+    lb.score_row(ctx, rdb, rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid,)),
+                 natural=lambda *a: {"natural": 58, "weakest": "timing", "fix": ""})
+    stored = json.loads(rdb.one("SELECT scores FROM voice_robot_calls WHERE id=?", (rid,))["scores"])
+    assert stored["n"]["natural"] == {"natural": 58, "weakest": "timing", "fix": "", "v": rn.JUDGE_VERSION}
+    rdb, ids = _judged_robot_calls(ctx, [41, 42])                 # newer, but unstamped (before versions)
+    got = rn.recent_judged(rdb, 2)
+    assert [x["call"] for x in got] == [rid, ids[-1]] and got[0]["v"] == rn.JUDGE_VERSION
+    asked = []
+    res = rn.calibrate(ctx, 3, ask=lambda u, p: asked.append(p.rsplit("#", 1)[1]) or '{"natural": 50}')
+    assert asked[3:] == [f"r{rid}", f"r{ids[-1]}", f"r{ids[-1]}b"]   # same version once, older twice: 3 = n
+    assert "1 of 2 were first scored by an older prompt" in rn.calibration_text(res)
+
+
+# ---------------------------------------------------------------- 5. SARAH-CALIBRATE: the coach line in plain words
+NAT = {"n": 34, "median": 42, "areas": [["listening", 12], ["timing", 2], ["warmth", 1]],
+       "fixes": [["answer what the caller said before pitching", 2]]}
+
+
+def test_the_coach_line_names_the_gap_to_real_people_on_the_same_judge_for_the_top_two_areas():
+    line = rn.coach_line(NAT, {"sent_median": 9.8, "over10_pct": 50, "gap_median_s": 1.51}, {"human": {"median": 93}})
+    assert line.startswith("Naturalness: median 42/100 vs a skilled human caller (goal 100, 34 calls judged; real "
+                           "people score 93 on this judge). What keeps her 51 points below real people: ")
+    assert ("1) listening (12 calls): real people answer what was just said and ask again when they miss something; "
+            "she answers what she thought she heard or goes back to her script. 2) timing (2 calls): real people come "
+            "in about a second after the other stops and stop when talked over; she comes in late or talks over them "
+            "(she replies 1.51 s after they stop; their pauses are 1.24 s).") in line
+    assert "warmth" not in line                                            # the top 2 areas only
+    assert "Robots' top fix: 'answer what the caller said before pitching'." in line
+    # the sentence gap the two areas didn't name is still there (her median is under LOW)
+    assert line.endswith("Also vs real people on the phone: her sentences 9.8 words vs humans 5 (median), 50% of "
+                         "hers over 10 words vs humans 25%.")
+
+
+def test_level_with_real_people_names_no_gap_and_every_area_has_plain_words():
+    assert rn.coach_line({**NAT, "median": 94}, {}, {"human": {"median": 93}}).endswith("she is level with real people")
+    assert set(rn.HUMAN_DOES) == set(rn.AREAS)
+    for people, her in rn.HUMAN_DOES.values():
+        assert not rn._HUMAN_CLAIM.search(people + " " + her)              # plain advice, never 'act human'
+
+
+def test_the_daily_coach_uses_the_stored_calibration(ctx):
+    from datetime import timedelta
+    day = (ctx.now().date() - timedelta(days=1)).isoformat()
+    _scored(ctx, [({"natural": 40, "weakest": "listening", "fix": "Answer what they asked."}, "no_thanks"),
+                  ({"natural": 44, "weakest": "listening", "fix": "Answer what they asked."}, "no_thanks")], day)
+    lb.robot_db(ctx).kv_set(rn.CAL_KEY, json.dumps({"human": {"median": 91}, "version": rn.JUDGE_VERSION}))
+    line = [x for x in lb.coach(ctx)["lines"] if x.startswith("Naturalness")][0]
+    assert "real people score 91 on this judge). What keeps her 49 points below real people: 1) listening (2 calls)" \
+           in line
+
+
+# ---------------------------------------------------------------- 6. SARAH-CALIBRATE: the judge sees the call as the
+# caller had it (its biggest blind spot: it read only Sarah's transcript, where the caller's words are what she heard)
+HEARD = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, who looks after your contractors there?"},
+         {"who": "them", "text": "either. Sorry."},                   # robot call #285: what her hearing made of it
+         {"who": "ai", "text": "Sorry, I didn't quite catch that, what was that?"},
+         {"who": "them", "text": "We'll step."},                      # never said: line noise
+         {"who": "ai", "text": "Got it, thanks. Would you be open to adding us to your contractor list?"}]
+LINE = {"events": [{"who": "robot", "t": 0.6, "end": 1.4, "text": "Hello?"},
+                   {"who": "sarah", "t": 2.5, "end": 9.6, "text": "Hi, it's Sarah from Const Fix."},
+                   {"who": "robot", "t": 10.2, "end": 12.9, "text": "Hello? Sorry, who's that?"},
+                   {"who": "sarah", "t": 13.4, "end": 16.2, "text": "Yes please, milk no sugar."},   # a background voice
+                   {"who": "robot", "t": 3.0, "end": 4.4, "text": "Hello?  Hello?"}]}
+
+
+def test_the_judge_gets_what_the_caller_actually_said_next_to_what_she_heard():
+    said = rn.caller_said(LINE)
+    assert said == ["Hello?", "Hello? Hello?", "Hello? Sorry, who's that?"]      # the robot's own lines, in order
+    p = rn.prompt(HEARD, {"caller_said": said}, seed=285)
+    block = p.split("What the caller actually said, in order (the robot caller's own words).")[1]
+    assert "Them: We'll step." in p and "- Hello? Sorry, who's that?" in block and "milk" not in p
+    assert "The 'Them' lines above are what Sarah HEARD" in block and "is not listening" in block
+    assert p.index("Them: We'll step.") < p.index("What the caller actually said") < p.index("Reply ONLY with JSON")
+    assert "What the caller actually said" not in rn.prompt(HEARD, {}, seed=285)      # no robot record: as before
+    # the AI honesty clause is untouched
+    assert "never lower the score for it" in p and "never treat hiding it as more natural" in p
+
+
+def test_the_judge_is_told_what_she_misheard_missed_and_how_long_she_talked_unbroken():
+    t = rn.timing_words({"gap_median_s": 1.1, "gap_max_s": 1.9, "phantom_turns": 10, "phantom_answered": 7,
+                         "robot_lines_unheard": 5, "sarah_audio_s_max": 16.3})
+    assert "she took noise for words 10 times and answered 7 of them" in t
+    assert "5 of the caller's lines she never heard" in t and "her longest stretch without a pause 16.3 s" in t
+    assert "replies to noise" not in t
+
+
+def test_a_scored_robot_call_sends_the_callers_real_lines_to_the_judge_but_does_not_store_them(ctx, monkeypatch):
+    rdb, rid = _robot_call(ctx, transcript=HEARD)
+    rdb.execute("UPDATE voice_robot_calls SET line=? WHERE id=?", (json.dumps({**LINE, "ended_s": 30}), rid))
+    sent = []
+
+    class Fake:
+        def complete(self, system, user, **k):
+            sent.append(user)
+            return '{"natural": 30, "weakest": "listening", "fix": "Ask again when what she heard makes no sense."}'
+    monkeypatch.setattr(lb, "_llm", lambda ctx, model=None: Fake())
+    res = lb.score_row(ctx, rdb, rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid,)))
+    assert "- Hello? Sorry, who's that?" in sent[0] and "Them: We'll step." in sent[0]
+    assert res["n"]["natural"]["natural"] == 30 and "caller_said" not in res["n"]
+    stored = json.loads(rdb.one("SELECT scores FROM voice_robot_calls WHERE id=?", (rid,))["scores"])
+    assert "caller_said" not in stored["n"]
+    # the calibration's re-score sees the same view
+    got = [x for x in rn.recent_judged(rdb, 5) if x["call"] == rid][0]
+    assert rn.prompt(got["transcript"], got["n"], seed=rid) == sent[0]

@@ -181,6 +181,13 @@ CARRY_PENDING_S = 4.0
 CARRY_ON_S = 1.0
 CARRY_BARGE_S = 0.2
 CARRY_RELEASE_S = 2.0
+# SARAH-INTERRUPT 18 Dec (robot calls #186-#316, the 'talked over' fail: 17 calls where she began while the caller
+# was talking - 8 of them her close, 3 a reply begun mid-sentence - and she never gave way: #260 3.5 s, #264 1.6 s and
+# the whole 8 s close after it): when her reply starts while the caller is already talking, the EchoGuard gives them
+# the floor (made for her short 'Mm.'), so no barge-in can stop her, and TIMING4's carry-on is off once the close is
+# decided. Now her reply or close, audible this long over a caller whose voice began before it and is still on, stops
+# (limits voice.yield_over_caller: 'robot' | true | false); their words are answered as one turn with the first part.
+OVER_YIELD_S = 0.3
 # TIMING5 17 Dec (Ray's calls 13 / 14: 'Hello?' over the opening stopped her; their words never became a turn, so she
 # waited for 'Hello? You still there?' 6.4 s later): an opening cut by the callee's voice is said again, short, as
 # soon as their voice ends - from their words when they come (VOICE-A), else REOPEN_AFTER_S after their voice (no
@@ -300,6 +307,8 @@ class TurnBridge:
         self.carry_ons = 0                               # ... times (her answer dropped, one turn answered)
         self.carry_yields = 0                            # ... of them while her answer was already playing
         self.held_for_caller_ms: list = []               # replies held because the caller was talking again
+        self.over_yields = 0                             # SARAH-INTERRUPT: she began over them talking and gave way
+        self._yield_on: bool | None = None               # ... limits voice.yield_over_caller (read once a call)
         self.tl = {"still_there_after_silence_ms": [], "still_there_after_play_end_ms": [],
                    "fillers_after_play_end_ms": [], "fillers_after_caller_ms": [], "bot_stop_early_ms": [],
                    "timer_start_vs_play_end_ms": [], "stopped_vs_play_end_ms": []}
@@ -543,6 +552,22 @@ class TurnBridge:
             if self.first_loud_at is None:
                 self.first_loud_at = now
 
+    def caller_floor(self) -> float | None:
+        """SARAH-INTERRUPT (SARAH-TIMING's background fix): the quietest a voice can be and still be the caller's - their
+        own level on this call (median p90 of their turns, hearing.caller_level) less background_db. None until known,
+        with background_db 0, or with limits voice.barge_ignores_background off ('robot' = robot calls only)."""
+        from . import hearing
+        on = getattr(self, "_bg_barge_on", None)
+        if on is None:
+            try:
+                on = bool(self.session._switch("barge_ignores_background", "robot"))
+            except Exception:                            # noqa: BLE001 - as before
+                on = False
+            self._bg_barge_on = on
+        bg = float((getattr(self, "echo", None) or {}).get("background_db") or 0.0)
+        lvl = hearing.caller_level(getattr(self, "caller_levels", None) or [])
+        return None if not on or bg <= 0 or lvl is None else lvl - bg
+
     def voice_starting(self, now: float | None = None) -> bool:
         """A voice may be starting on the callee's line right now (loud within ONSET_HOLD_S)."""
         la = getattr(self, "loud_at", None)
@@ -781,6 +806,35 @@ class TurnBridge:
             self.cut = True                              # the answer being written stops too
         log.info("turn: the caller carried on %s", "as her answer began - she yields" if how == "playing" else
                  "before her answer was out - it waits for the rest of their words")
+
+    def yield_over_caller(self, now: float | None = None) -> bool:
+        """SARAH-INTERRUPT (the Bridge asks on each of the VAD's 'still talking' frames): she began her reply or close
+        while the caller was already talking, it has been audible OVER_YIELD_S and their voice is still on - she gives
+        way, as people do when both start at once: her audio stops (True: the stage interrupts it), the rest of the
+        reply is dropped, and their words so far plus the rest are answered as one turn (TIMING4's rejoin: a cut close
+        is said again, whole, once they finish). Not for her clips / backchannels (never her 'reply'), the opening
+        (TIMING5 / SARAH-TIMING), a caller who started after her (the barge-in rules) or one who has just stopped."""
+        if self._yield_on is None:
+            try:
+                self._yield_on = bool(self.session._switch("yield_over_caller", "robot"))
+            except Exception:                            # noqa: BLE001 - as before
+                self._yield_on = False
+        if not self._yield_on or not getattr(self, "caller_talking", False) or not self.voice_on():
+            return False
+        heard, began = getattr(self, "reply_heard_from", None), getattr(self, "_seg_from", None)
+        if heard is None or began is None or began > heard:
+            return False
+        now = self.clock() if now is None else now
+        if now - heard < OVER_YIELD_S or not self.sarah_audible(now, 0.0):
+            return False
+        if getattr(self, "_opening_live", False) or self.machine or self.on_hold is not None or \
+                getattr(self.session, "done", False):
+            return False
+        self.over_yields += 1
+        self.start_carry("playing")                      # (no-op if they were already carrying on: cut below)
+        self.barge_in()
+        log.info("turn: she began over the caller and they kept talking - she gives way (%.2f s in)", now - heard)
+        return True
 
     def _carry_live(self) -> dict | None:
         c = self.carry
@@ -1503,7 +1557,13 @@ class TurnBridge:
             return
         self.q["transcripts"] += 1
         self.latency.heard()
-        gen = self.session.hear_stream(text, filler=self.fillers.pick(self.session.turns + 1))
+        heard = None                                     # SARAH-HEARING: how sure the hearing is of these words
+        try:
+            heard = self.hearing.doubt_for(text) if getattr(self, "hearing", None) is not None else None
+        except Exception:                                # noqa: BLE001 - the text rules decide
+            heard = None
+        gen = self.session.hear_stream(text, filler=self.fillers.pick(self.session.turns + 1),
+                                       **({"heard": heard} if heard else {}))
         first = True
         for chunk, end in gen:
             if self.cut:
@@ -1545,6 +1605,7 @@ class TurnBridge:
         extra.update({k: v for k, v in (("reopens", getattr(self, "reopens", 0) or None),              # TIMING5
                                         ("carry_ons", getattr(self, "carry_ons", 0) or None),          # TIMING4
                                         ("carry_yields", getattr(self, "carry_yields", 0) or None),
+                                        ("over_yields", getattr(self, "over_yields", 0) or None),  # SARAH-INTERRUPT
                                         ("split_dropped", getattr(self, "split_dropped", 0) or None),   # TIMING3
                                         ("held_for_caller_ms", getattr(self, "held_for_caller_ms", None) or None))
                       if v is not None})
@@ -1663,6 +1724,11 @@ def quality_problems(m: dict, machine: bool = False) -> list[str]:
     pst = m.get("pitch_st_median")
     if isinstance(pst, (int, float)) and pst < 4.0:
         p.append(f"flat voice: pitch moves {pst:.1f} semitones within a sentence (Erica 5-8; under 4 sounds flat)")
+    try:                                                 # SARAH-VOICE: her pace / pauses off real people's
+        from .liveliness import pace_gaps
+        p.extend(pace_gaps(m))
+    except Exception:                                    # noqa: BLE001 - a measurement never breaks a call
+        pass
     if (m.get("caller_segments") or 0) and not gaps and not machine:
         p.append("the caller spoke but Sarah never answered")
     if (m.get("stt_empty") or 0) >= 2:
@@ -1983,6 +2049,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             elif speaking is not None and isinstance(frame, speaking):
                 if bridge.vad_speaking():                # the caller kept talking over her: stop
                     await interrupt(self, bridge)
+                elif bridge.yield_over_caller():         # SARAH-INTERRUPT: she began over them; they go on: yield
+                    await interrupt(self, bridge)
             elif stopped and isinstance(frame, stopped):
                 bridge.vad_stopped()
                 bridge.start_ahead()                     # LATENCY: the model starts on the partial words now
@@ -2175,7 +2243,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                                clock=getattr(bridge, "clock", time.monotonic),
                                confidence=_hearing.speech_scorer(AUDIO_RATE),   # TIMING2: speech, not a bang
                                model=bridge.echo_model,
-                               relaxed=lambda now: bridge.carry is None and bridge.carry_window(now) == "playing")
+                               relaxed=lambda now: bridge.carry is None and bridge.carry_window(now) == "playing",
+                               caller_floor=bridge.caller_floor)   # SARAH-INTERRUPT: not a background voice
     bridge.guard = guard
     meter = _hearing.SegmentMeter(getattr(bridge, "echo", None), clock=getattr(bridge, "clock", time.monotonic))
 
@@ -4518,7 +4587,7 @@ class VoicePolicy:
         return out
 
 
-def speak_transforms(model: str | None = None, allow=None, skip: tuple = (), count=None) -> list:
+def speak_transforms(model: str | None = None, allow=None, skip: tuple = (), count=None, brand=None) -> list:
     """Pipecat's text_transforms: every piece of text goes through naturalness.speak_text on its way to the voice
     (never into the transcript, which keeps the approved wording). The last guard on tags: on a model without tags
     (Flash would read '[laughs]' out) every [tag] is removed; on v4 only allowlisted ones, one a sentence."""
@@ -4528,7 +4597,7 @@ def speak_transforms(model: str | None = None, allow=None, skip: tuple = (), cou
 
     async def spoken(text, text_type=None):
         try:
-            out = speak_text(voice_tags(text, can_tag, None, allow)[0], skip)
+            out = speak_text(voice_tags(text, can_tag, None, allow)[0], skip, brand)
         except Exception:                                # noqa: BLE001 - the words as written beat silence
             from .naturalness import strip_tags
             out = strip_tags(text)
@@ -4625,13 +4694,13 @@ def spoken_voice(cls, cfg: dict, tts_model: str | None = None, skip_respell: tup
     """cls(**kw) with the spoken-form text transform (naturalness.speak_text) when limits voice.speak_normalise is
     on; a Pipecat without text_transforms builds the voice without it (the words as written beat no voice). The
     service carries .leadbot_voice (VoicePolicy): the model and whether emotion tags are spoken."""
-    from .naturalness import settings
+    from .naturalness import brand_said, settings
     policy = VoicePolicy(tts_model, cfg)
     svc = None
     if settings(cfg).get("speak_normalise", True):
         try:
             svc = cls(**kw, text_transforms=speak_transforms(tts_model, policy.allow, skip_respell,
-                                                             count=policy.spoke))
+                                                             count=policy.spoke, brand=brand_said(cfg)))
         except TypeError:
             log.warning("%s takes no text_transforms: words go to the voice as written", getattr(cls, "__name__", "tts"))
     if svc is None:

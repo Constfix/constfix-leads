@@ -236,7 +236,121 @@ def _ampm_spoken(m: re.Match) -> str:
     return words + (" a.m." if m.group(3).lower() == "a" else " p.m.")
 
 
-def speak_text(text: str, skip: tuple = ()) -> str:
+# SARAH-VOICE 18 Dec: addresses, web addresses and postcodes the way a person reads them out. Real people say an email
+# at about half their usual pace, with a small break in one gap in four or five (AIxBlock calls): one comma before the
+# 'dot co dot uk' is that break (v4 has no speed setting; a comma is its pause).
+_ADDR_SYM = {".": " dot ", "_": " underscore ", "-": " dash ", "+": " plus "}
+_EMAIL = re.compile(r"(?<![\w.+-])([A-Za-z0-9][\w.+-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
+_TLD = r"(?:co|org|gov|ac|ltd|me|net)\.uk|com|net|org|uk|io|london"
+_WEB = re.compile(r"(?<![\w@.-])((?:www\.)?[A-Za-z0-9-]+)\.(" + _TLD + r")(?![\w-])", re.IGNORECASE)
+_SAID_EMAIL = re.compile(r"\b([\w]+) at ([\w-]+(?: dash [\w]+)*) dot (co dot uk|org dot uk|com|net|org)\b", re.IGNORECASE)
+_POSTCODE = re.compile(r"\b([A-Z]{1,2})(\d{1,2}|\d[A-Z]) ?(\d)([A-Z]{2})\b")
+_BRAND = re.compile(r"\bconstfix\b", re.IGNORECASE)
+
+
+def _label_spoken(s: str) -> str:
+    return " ".join("".join(_ADDR_SYM.get(c, c) for c in s).split())
+
+
+def _email_spoken(m: re.Match) -> str:
+    local, labels = m.group(1), m.group(2).split(".")
+    return f"{_label_spoken(local)} at {_label_spoken(labels[0])}, dot {' dot '.join(labels[1:])}"
+
+
+def _web_spoken(m: re.Match) -> str:
+    name, tld = m.group(1), m.group(2)
+    www = name.lower().startswith("www.")
+    name = name[4:] if www else name
+    return ("w w w dot " if www else "") + _label_spoken(name) + " dot " + " dot ".join(tld.lower().split("."))
+
+
+def _postcode_spoken(m: re.Match) -> str:
+    """'WC2H 9JQ' -> 'W C two H, nine J Q'; 'SE16 4AB' -> 'S E sixteen, four A B' (letters one by one, numbers as
+    words, a breath between the two halves)."""
+    area, dist, sector, unit = m.groups()
+    d = num_words(int(dist)) if dist.isdigit() else f"{_ONES[int(dist[0])]} {dist[1]}"
+    return f"{' '.join(area)} {d}, {_ONES[int(sector)]} {' '.join(unit)}"
+
+
+def _aliases(skip: tuple) -> list[tuple[str, str]]:
+    """The Sarah UK dictionary's respellings (pronounce.RULES) said in the text itself - on v4's Text to Dialogue voice
+    the dictionary is not attached, so 'CHAS' was read letter by letter. ConstFix has its own rule; VAT stays (both
+    'vat' and 'V A T' are British); a word the attached dictionary covers (skip) is left to it."""
+    from .pronounce import RULES
+    return [(w, a) for w, a in RULES if w not in ("ConstFix", "Constfix", "VAT") and w not in skip]
+
+
+# SARAH-VOICE lesson 3: a question the model ended with a full stop ('Could you tell me the one you use most often.')
+# is read with a falling, statement tune - the voice only rises on '?'. A sentence that opens (after a reaction:
+# 'Right, so ...') with a yes/no question ('could you', 'is that', 'have you') or a who/what/which/how question, or
+# ends with a tag ('..., is that right.'), gets its '?' back. Rhetorical openers ('do you know what, ...', 'can I just
+# say ...') and trailing-off '...' stay as they are. Only the voice gets this.
+_Q_LEAD = (r"(?:\[[a-z ]{2,30}\]\s*)*(?:(?:right|okay|ok|so|and|but|sorry|great|lovely|brilliant|perfect|sure|yeah|"
+           r"yes|no|oh|ah|well|um|uh|erm|then|just|quick one|got it|thanks|thank you|fair enough)\W+)*")
+_AUX = (r"(?:could|would|can|do|does|did|is|are|was|were|have|has|will|shall|may|should|isn't|aren't|don't|doesn't|"
+        r"didn't|haven't|hasn't|won't|wouldn't|couldn't|can't|shouldn't)")
+_SUBJ = r"(?:you|we|i|it|that|this|there|they|he|she|your|the|someone|anyone|anybody|somebody|everyone)"
+_RHETORIC = r"(?:just say|say|tell you|believe|know what|imagine|see what i mean)"
+_YESNO = re.compile(r"(?i)^\W*" + _Q_LEAD + _AUX + r"\s+" + _SUBJ + r"\b(?!\s+" + _RHETORIC + r"\b)")
+_WHQ = re.compile(r"(?i)^\W*" + _Q_LEAD + r"(?:(?:who|what|where|when|which|how|why)(?:'s|'re|\s+(?:is|are|was|were|"
+                  r"do|does|did|can|could|would|will|should|has|have)\b)|(?:which|what)\s+(?!(?:we|i|you|they|he|she|it|that|"
+                  r"this)\b)\w+\s+(?:is|are|do|does|did|"
+                  r"would|should|can|could|will)\b|who\s+(?:\w+s|else)\b|how\s+(?:about|many|much|long|often)\b)")
+_TAGQ = re.compile(r"(?i),\s*(?:is that right|is that okay|is that alright|isn't it|is it|right|yeah|okay|alright|"
+                   r"does that work|does that sound okay|does that make sense|don't you|aren't you|haven't you|do you)"
+                   r"\s*\.$")
+_SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[\[A-Z\"'])")
+
+
+def question_tune(text: str) -> str:
+    """Each sentence that is plainly a question but ends with '.' -> '?' (the words never change)."""
+    out = []
+    for s in _SENT_SPLIT.split(text):
+        st = s.rstrip()
+        if st.endswith(".") and not st.endswith("..") and (_YESNO.match(st) or _WHQ.match(st) or _TAGQ.search(st)):
+            s = st[:-1] + "?" + s[len(st):]
+        out.append(s)
+    return " ".join(out)
+
+
+def list_tune(text: str) -> str:
+    """Lists the way they are said, not read off a page: bullet lines and semicolons become commas (each item gets its
+    own rise), a slash between two words is said 'or' ('doors/windows'), brackets become a comma-break aside."""
+    t = re.sub(r"\s*\n\s*(?:[-*\u2022]|\d+[.)])\s+", ", ", text)
+    t = re.sub(r"\s*\n+\s*", " ", t)
+    t = re.sub(r"\s*;\s+", ", ", t)
+    t = re.sub(r"\b([A-Za-z]{3,})/([A-Za-z]{3,})\b", r"\1 or \2", t)
+    t = re.sub(r"\s*\(([^()]{1,80})\)", r", \1,", t)
+    t = re.sub(r":\s*,\s*", ": ", t)
+    return re.sub(r",\s*([,.?!])(?!\.)", r"\1", t)
+
+
+def speak_addresses(text: str) -> str:
+    """Emails, web addresses and postcodes as a person reads them out (only the voice gets this)."""
+    t = _EMAIL.sub(_email_spoken, text)
+    t = _SAID_EMAIL.sub(lambda m: f"{m.group(1)} at {m.group(2)}, dot {m.group(3)}", t)
+    t = _WEB.sub(_web_spoken, t)
+    return _POSTCODE.sub(_postcode_spoken, t)
+
+
+# SARAH-VOICE lesson 4: 'Const-fix' (the hyphen) came out of Grace as 'Constevix' / 'Constafix' - a vowel at the
+# hyphen - in 7 of 7 robot-call openings; Piper's 'Const Fix' (LOOPBACK6) was heard right 258 of 316 times. Two plain
+# words, behind limits voice.brand_respell (robot | true | false).
+BRAND_TWO_WORDS = "Const Fix"
+
+
+def brand_said(cfg: dict | None) -> str | None:
+    """How this call's voice says ConstFix: BRAND_TWO_WORDS when limits voice.brand_respell is true, or 'robot' (the
+    default) on a robot test call (cfg robot_call, set by loopback.call_cfg); None = the usual respelling."""
+    c = cfg or {}
+    v = c.get("brand_respell", "robot")
+    mode = "true" if v is True else "false" if v is False else str(v).strip().lower()
+    if mode in ("true", "on", "yes", "1") or (mode == "robot" and bool(c.get("robot_call"))):
+        return BRAND_TWO_WORDS
+    return None
+
+
+def speak_text(text: str, skip: tuple = (), brand: str | None = None) -> str:
     """The words as Sarah should SAY them (only the voice gets this; meaning never changes):
     '31st' -> 'thirty-first', '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '020 3290 8568' -> 'oh-two-oh,
     three-two-nine-oh, eight-five-six-eight', 'ConstFix' -> 'Const-fix', '24/7' -> 'twenty-four seven', '9:30' -> 'nine
@@ -246,8 +360,14 @@ def speak_text(text: str, skip: tuple = ()) -> str:
     t = str(text or "")
     if not t.strip():
         return t
-    if "ConstFix" not in skip:
+    t = speak_addresses(t)                               # SARAH-VOICE: before the brand, so no 'Const dash fix'
+    t = _BRAND.sub("ConstFix", t)                        # one spelling, so the respelling / the dictionary meets it
+    if brand:                                            # SARAH-VOICE: said as two words (the dictionary, if any,
+        t = re.sub(r"\bConstFix\b", brand, t, flags=re.IGNORECASE)   # no longer meets it)
+    elif "ConstFix" not in skip:
         t = re.sub(r"\bConstFix\b", "Const-fix", t, flags=re.IGNORECASE)
+    for w, a in _aliases(skip):                          # SARAH-VOICE: 'CHAS' -> 'Chaz' where no dictionary says it
+        t = re.sub(r"\b" + re.escape(w) + r"\b", a, t)
     t = re.sub(r"\bLtd\b", "Limited", t)
     t = re.sub(r"\bLimited\.(?=\s+[a-z])", "Limited", t)
     t = re.sub(r"\b24\s?/\s?7\b", "twenty-four seven", t)
@@ -267,6 +387,8 @@ def speak_text(text: str, skip: tuple = ()) -> str:
     t = re.sub(r"\b(\d+)\s?mins?\b(\.(?=\s+[a-z]))?", lambda m: m.group(1) + (" minute" if m.group(1) == "1" else " minutes"), t)
     t = re.sub(r"\s&\s", " and ", t)
     t = re.sub(r"\s+[-\u2013\u2014]\s+", ", ", t)
+    t = list_tune(t)                                     # SARAH-VOICE: lists said, not read off a page
+    t = question_tune(t)                                 # SARAH-VOICE: a question ends with '?' so the tune rises
     return re.sub(r"[ \t]{2,}", " ", t)
 # lead 16 Dec (Ray's test calls): the built-in Piper voice may sound robotic. A natural British voice from a hosted
 # text-to-speech service is used when Ray has saved its key on the Settings page (he signs up himself); the first key
