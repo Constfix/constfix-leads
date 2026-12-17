@@ -1,0 +1,2 @@
+== diag voicelog1 at 2026-12-17T00:57:44Z (server time UTC) ==
+REJECTED (nothing ran): logs: service must be one of leadbot, webapp, settings, caddy
