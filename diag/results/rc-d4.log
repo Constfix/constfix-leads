@@ -1,0 +1,231 @@
+== diag rc-d4 at 2026-12-17T13:49:06Z (server time UTC) ==
+
+$ sql: SELECT json_extract(form_notes,'$.human_check') hc, json_extract(form_notes,'$.captcha_type') ct, count(*) n FROM firms WHERE (status='verified' AND channel IN ('email','none') OR status='rejected' AND reject_reason LIKE 'no usable form%') AND json_extract(form_notes,'$.captcha') AND json_extract(form_notes,'$.captcha_kind') LIKE '%human check%' GROUP BY 1,2 ORDER BY n DESC LIMIT 40
+hc	ct	n
+["after Send","wix_forms"]	none	25
+["wix_forms"]	none	25
+["wix_forms"]	None	14
+["recaptcha_invisible"]	recaptcha_v2_invisible	12
+["cleantalk"]	None	8
+["turnstile"]	turnstile	8
+["recaptcha_invisible"]	other	5
+["after Send"]	none	2
+["hcaptcha"]	hcaptcha	2
+["cleantalk","hcaptcha"]	hcaptcha	1
+["cleantalk"]	recaptcha_v3	1
+["hcaptcha","turnstile"]	hcaptcha	1
+["hcaptcha"]	None	1
+(13 row(s))
+
+$ sql: SELECT substr(json_extract(value,'$.learned_slugs'),1,400) slugs, substr(json_extract(value,'$.demoted'),1,300) dem FROM kv WHERE key='form_success_rates'
+slugs	dem
+[]	["builder:wix","tool:Wix"]
+(1 row(s))
+
+$ sql: SELECT CASE WHEN json_extract(form_notes,'$.captcha_kind') LIKE '%browser%' THEN 'browser-seen' WHEN json_extract(form_notes,'$.captcha_kind') LIKE '%human check%' THEN 'human-check' ELSE 'static-only' END src, json_extract(form_notes,'$.captcha_type') ct, json_extract(form_notes,'$.inspected') insp, count(*) n FROM firms WHERE (status='verified' AND channel IN ('email','none') OR status='rejected' AND reject_reason LIKE 'no usable form%') AND json_extract(form_notes,'$.captcha') GROUP BY 1,2,3 ORDER BY 1, n DESC
+src	ct	insp	n
+browser-seen	recaptcha_v2_checkbox	1	159
+browser-seen	other	1	129
+browser-seen	recaptcha_v3	1	97
+browser-seen	text_image	1	49
+browser-seen	recaptcha_v2_invisible	1	37
+browser-seen	turnstile	1	26
+browser-seen	math_quiz	1	12
+browser-seen	None	1	8
+browser-seen	hcaptcha	1	7
+human-check	none	None	40
+human-check	None	0	23
+human-check	none	1	12
+human-check	recaptcha_v2_invisible	1	1
+static-only	other	None	62
+static-only	recaptcha_v3	None	25
+static-only	None	1	19
+static-only	recaptcha_v2_checkbox	None	18
+static-only	other	1	12
+static-only	recaptcha_v3	1	12
+static-only	recaptcha_v2_checkbox	1	11
+static-only	text_image	None	10
+static-only	turnstile	None	9
+static-only	recaptcha_v2_invisible	None	6
+static-only	none	None	5
+static-only	math_quiz	None	4
+static-only	recaptcha_v2_invisible	1	4
+static-only	None	None	3
+static-only	text_image	1	2
+static-only	cf7_quiz	None	1
+static-only	hcaptcha	None	1
+static-only	math_quiz	1	1
+static-only	turnstile	0	1
+(32 row(s))
+
+$ sql: SELECT id, status, channel, domain, json_extract(form_notes,'$.captcha_kind') ck, json_extract(form_notes,'$.captcha_type') ct, substr(json_extract(form_notes,'$.captcha_evidence'),1,90) ev, substr(json_extract(form_notes,'$.captcha_elsewhere'),1,90) el, substr(json_extract(form_notes,'$.captcha_signals'),1,90) sg, json_extract(form_notes,'$.inspected') insp, json_extract(form_notes,'$.js_vendors') jsv FROM firms WHERE (status='verified' AND channel IN ('email','none') OR status='rejected' AND reject_reason LIKE 'no usable form%') AND json_extract(form_notes,'$.captcha') AND json_extract(form_notes,'$.captcha_kind') NOT LIKE '%browser%' AND json_extract(form_notes,'$.captcha_kind') NOT LIKE '%human check%' ORDER BY id DESC LIMIT 80
+id	status	channel	domain	ck	ct	ev	el	sg	insp	jsv
+4043	verified	email	bellmanlondon.com	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA tick box in the form"]	None	None	1	None
+3937	verified	email	ccpropertyman.co.uk	["captcha"]	other	["CAPTCHA field in the form"]	None	None	1	None
+3458	verified	email	trhresidential.com	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA tick box in the form"]	None	None	1	None
+3314	verified	email	propertypartnerslondon.com	["captcha","recaptcha"]	other	["CAPTCHA field in the form","reCAPTCHA script, no other form on the page uses it"]	None	None	1	None
+3191	verified	email	fjlord.co.uk	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA tick box in the form","reCAPTCHA frame in the form","reCAPTCHA answer field in	None	None	1	None
+3140	verified	email	thepersonalagent.co.uk	["recaptcha"]	recaptcha_v2_invisible	["invisible reCAPTCHA in the form","reCAPTCHA token field in the form"]	None	None	1	None
+2921	verified	email	staysaccommodation.co.uk	["captcha","hcaptcha","question"]	other	["CAPTCHA field in the form","hCaptcha box in the form","question to answer: 'not a robot'	None	None	1	None
+2693	verified	email	winchester-white.co.uk	["recaptcha"]	recaptcha_v3	["reCAPTCHA token field in the form","Contact Form 7 reCAPTCHA v3 (covers every CF7 form)"	None	None	1	None
+2657	verified	email	olivebricks.co.uk	["captcha"]	text_image	["CAPTCHA field in the form","picture code in the form"]	None	None	1	None
+2112	verified	email	onyxinsurance.co.uk	["recaptcha"]	recaptcha_v2_invisible	["reCAPTCHA v3 in the form","invisible reCAPTCHA in the form"]	None	None	1	None
+2035	verified	email	gepsafety.co.uk	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA box outside the forms on the page"]	None	None	1	None
+1905	verified	email	evcpropertymanagement.co.uk	["captcha"]	None	None	None	[]	1	None
+1901	verified	email	andromedasurveyors.co.uk	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA box in the form"]	None	None	1	None
+1675	verified	email	firesafeline.com	["captcha"]	None	None	None	[]	1	None
+1635	verified	email	alexandergeorgeestates.co.uk	["captcha"]	None	None	None	None	1	None
+1570	verified	email	vmlettings.uk	["captcha"]	None	None	None	[]	1	None
+1495	rejected	None	lumyaliving.com	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA tick box in the form"]	None	["form:reCAPTCHA tick box in the form","form:reCAPTCHA frame in the form"]	None	None
+1279	verified	email	astberrys.co.uk	["captcha","recaptcha"]	other	["reCAPTCHA script in the form","reCAPTCHA tick box in the form","CAPTCHA field in the for	None	None	1	None
+1041	verified	email	oaklandestates.co.uk	["recaptcha"]	recaptcha_v3	["reCAPTCHA answer field in the form"]	None	None	1	None
+1017	verified	email	languard.net	["captcha"]	None	None	None	[]	1	None
+1014	rejected	None	kcha.org.uk	["recaptcha"]	recaptcha_v3	["reCAPTCHA token field in the form"]	None	["form:reCAPTCHA token field in the form"]	None	None
+1001	rejected	None	hintonresidential.com	["recaptcha"]	recaptcha_v3	["reCAPTCHA token field in the form","Contact Form 7 reCAPTCHA v3 (covers every CF7 form)"	None	["form:reCAPTCHA token field in the form","form:Contact Form 7 reCAPTCHA v3 (covers every 	None	None
+972	rejected	None	dfcpropertymanagement.co.uk	["recaptcha"]	recaptcha_v3	["reCAPTCHA token field in the form","Contact Form 7 reCAPTCHA v3 (covers every CF7 form)"	None	["form:reCAPTCHA token field in the form","form:Contact Form 7 reCAPTCHA v3 (covers every 	None	None
+965	rejected	None	cityandurbaninternational.com	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA script in the form","reCAPTCHA tick box in the form"]	None	["form:reCAPTCHA script in the form","form:reCAPTCHA tick box in the form","form:reCAPTCHA	None	None
+963	verified	email	charlestaylor.com	["recaptcha"]	None	None	None	None	1	None
+936	verified	email	woodstockmanagement.co.uk	["question"]	math_quiz	["quiz question (Contact Form 7) in the form","maths question: '2+3=' in the form"]	None	None	1	None
+913	verified	email	theshiresestatemanagementltd.co.uk	["captcha","recaptcha"]	other	["CAPTCHA field outside the forms on the page"]	["cookie banner lists reCAPTCHA (not loaded)"]	[]	1	None
+815	verified	email	kentpropertymanagement.co.uk	["captcha","recaptcha"]	other	["CAPTCHA field outside the forms on the page"]	["cookie banner lists reCAPTCHA (not loaded)"]	[]	1	None
+813	verified	email	karin-ha.org.uk	["recaptcha"]	None	None	None	[]	1	None
+809	verified	email	jeremyclive.co.uk	["captcha"]	None	None	None	[]	1	None
+778	verified	email	harringtongreen.co.uk	["captcha","recaptcha"]	None	None	None	[]	1	None
+752	verified	email	ekaya.co.uk	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA box in the form","reCAPTCHA tick box in the form"]	None	None	1	None
+699	verified	email	ayerscruiks.co.uk	["captcha"]	text_image	["CAPTCHA field in the form","picture code in the form"]	None	None	1	None
+694	verified	none	appointmoor.co.uk	["recaptcha"]	None	None	None	None	1	None
+686	rejected	None	beeinformed.co.uk	["captcha","recaptcha"]	other	["CAPTCHA field in the form","reCAPTCHA script, no other form on the page uses it"]	None	["form:CAPTCHA field in the form","form:reCAPTCHA script, no other form on the page uses i	None	None
+676	verified	none	waterdamagelondon.co.uk	["turnstile"]	turnstile	["Cloudflare Turnstile script in the form","Cloudflare Turnstile box in the form"]	None	None	0	None
+653	verified	email	stainessafetyservices.co.uk	["captcha","recaptcha"]	None	None	None	[]	1	None
+554	rejected	None	fireriskuk.com	["captcha","recaptcha"]	other	["CAPTCHA field in the form","reCAPTCHA box in the form"]	None	["form:CAPTCHA field in the form","form:reCAPTCHA box in the form","form:reCAPTCHA frame i	None	None
+474	verified	email	artec-fire.com	["captcha"]	None	None	None	[]	1	None
+436	verified	email	ukpropertyclaims.co.uk	["captcha"]	None	None	None	[]	1	None
+314	verified	email	m2property.com	["recaptcha"]	recaptcha_v3	["reCAPTCHA token field in the form","Contact Form 7 reCAPTCHA v3 (covers every CF7 form)"	None	None	1	None
+296	verified	email	kmpsolutions.co.uk	["recaptcha"]	None	None	None	[]	1	None
+282	verified	email	jh-pm.co.uk	["captcha","recaptcha"]	other	["CAPTCHA field outside the forms on the page"]	["cookie banner lists reCAPTCHA (not loaded)"]	[]	1	None
+265	verified	email	homelinkestates.com	["captcha"]	None	None	None	[]	1	None
+262	verified	email	hmolettingagent.co.uk	["captcha","recaptcha"]	None	None	None	[]	1	None
+241	verified	email	gibsonlane.co.uk	["question","recaptcha"]	other	["reCAPTCHA box in the form","reCAPTCHA token field in the form","question to answer: 'pro	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LflS7cqAAAAALtHo2CMM_v2QhD6YeX1f9bb	1	None
+235	verified	email	fullergilbert.co.uk	["recaptcha"]	recaptcha_v3	["reCAPTCHA script in the form","script runs reCAPTCHA for this form"]	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LfMqk0pAAAAAGSKi6S56bjmUb9P6cwlriij	1	None
+227	verified	email	fairdealproperties.co.uk	["captcha","recaptcha"]	other	["reCAPTCHA box in the form","reCAPTCHA tick box in the form","CAPTCHA script, no other fo	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LdpSZEeAAAAAItgMWaQGCrKRSgRe6LFgGq0	1	None
+226	verified	email	excel-property.co.uk	["recaptcha"]	recaptcha_v2_invisible	["reCAPTCHA v3 in the form","invisible reCAPTCHA in the form"]	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LfGaKsfAAAAAAFnWxfiZAoeHfn820UIGKtc	1	None
+214	verified	email	elizabeth-wightwick.co.uk	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA tick box in the form"]	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LcjTBkUAAAAAHCDz6k63mdSA3VUsmh7ocCv	1	None
+213	verified	email	ehsl-uk.com	["captcha","recaptcha"]	other	["reCAPTCHA token field in the form","CAPTCHA field in the form","Contact Form 7 reCAPTCHA	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LdKSqYUAAAAAMyYcMXrDlIYe7laNtI1L7Ts	1	None
+198	verified	email	cromwellsestateagents.com	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA tick box in the form"]	None	["node:DIV g-recaptcha dynamic_recaptcha_1"]	1	None
+191	verified	email	cockburn-online.co.uk	["question","recaptcha"]	other	["reCAPTCHA box in the form","reCAPTCHA token field in the form","question to answer: 'pro	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LdDHnUrAAAAADgnogZjBF8hdUWp3Vc2R8WN	1	None
+185	verified	email	circaproperty.co.uk	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA tick box in the form"]	None	["node:DIV g-recaptcha dynamic_recaptcha_1"]	1	None
+182	verified	email	chisel.org.uk	["captcha","recaptcha"]	other	["CAPTCHA field in the form","reCAPTCHA box in the form"]	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LcXDr0ZAAAAAGHMKcK4TXUb1AUD2mRn-l_1	1	None
+180	verified	email	charles-russell.com	["recaptcha"]	recaptcha_v3	["reCAPTCHA token field in the form","Contact Form 7 reCAPTCHA v3 (covers every CF7 form)"	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6Le7FcIUAAAAAAkv6z6rLMN9RccNfjJI-OJy	1	None
+175	verified	email	cbbacl.co.uk	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA box outside the forms on the page"]	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6Lfc0e8qAAAAAKYmoixyF2ieDxlmXcrXRdqP	1	None
+170	verified	email	capstonemanagement.co.uk	["recaptcha"]	recaptcha_v3	["reCAPTCHA script, no other form on the page uses it"]	None	["https://www.gstatic.com/recaptcha/releases/iIMlVqyIGPIhVKfa-y7tyNNN/recaptcha__en.js","h	1	None
+169	verified	email	capitolmanagement.co.uk	["recaptcha"]	recaptcha_v3	["reCAPTCHA token field","Contact Form 7 reCAPTCHA v3 (covers every CF7 form)","reCAPTCHA 	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LfsZD4aAAAAAAEbqEgPk19uezvBbF4T7Hgz	1	None
+165	verified	email	bryanmaher.co.uk	["recaptcha"]	recaptcha_v3	["script runs reCAPTCHA for this form"]	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LeVH-EgAAAAAIWWxDQVqWffEcp3LlFTG2pN	1	None
+158	verified	email	bioresponse.co.uk	["recaptcha"]	recaptcha_v2_invisible	["invisible reCAPTCHA in the form","reCAPTCHA token field in the form","Gravity Forms reCA	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LeACFomAAAAAMzbH0yKHRGAlXYKjNEr9JtU	1	None
+145	verified	email	atlas-management.co.uk	["recaptcha"]	recaptcha_v3	["script runs reCAPTCHA for this form","reCAPTCHA token field in the form"]	None	["https://www.recaptcha.net/recaptcha/enterprise/anchor?ar=1&k=6Lf1LK8tAAAAAEi_vgXHCLQpV06	1	None
+136	verified	email	anthonyjamesmanser.co.uk	["recaptcha"]	recaptcha_v3	["script runs reCAPTCHA for this form"]	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6Lfw29omAAAAAIeaUHVQpS_BKor7JCVPfmM7	1	None
+135	verified	email	anthonycharles.co.uk	["recaptcha"]	recaptcha_v2_checkbox	["reCAPTCHA tick box in the form"]	None	["node:DIV g-recaptcha dynamic_recaptcha_1"]	1	None
+129	verified	email	alterandcope.co.uk	["recaptcha"]	recaptcha_v3	["reCAPTCHA token field in the form","Contact Form 7 reCAPTCHA v3 (covers every CF7 form)"	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LcHW6AaAAAAAB2Efxxe5KHjbTttkr9Edx2f	1	None
+127	verified	email	alexandre-boyes.co.uk	["recaptcha"]	recaptcha_v3	["reCAPTCHA token field in the form","Contact Form 7 reCAPTCHA v3 (covers every CF7 form)"	None	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6Lfd1nIaAAAAAMyO-2VQ_Mzr3rLSyQso0AUP	1	None
+(66 row(s))
+
+$ sql: SELECT f.id, f.domain, substr(f.form_url,1,60) fu, json_extract(f.form_notes,'$.form_kind') fk, substr((SELECT e.type||' '||coalesce(json_extract(e.data,'$.reason'),json_extract(e.data,'$.why'),json_extract(e.data,'$.to'),'') FROM events e WHERE e.firm_id=f.id AND e.type NOT IN ('found','verified') ORDER BY e.id DESC LIMIT 1),1,140) last_ev FROM firms f WHERE f.status='verified' AND f.channel='none' AND json_extract(f.form_notes,'$.usable') AND NOT coalesce(json_extract(f.form_notes,'$.captcha'),0) ORDER BY f.id DESC LIMIT 60
+id	domain	fu	fk	last_ev
+4825	clairvale.co.uk	https://clairvale.co.uk/contact	general	None
+4621	hatterspropertyservices.com	https://www.hatterspropertyservices.com/contact-us/	None	form_failed 
+4593	whitfieldsproperty.co.uk	https://www.whitfieldsproperty.co.uk/	None	form_failed 
+4451	moritaestates.com	https://moritaestates.com/contact-form.html	None	form_failed 
+4240	jtmhomes.co.uk	https://www.jtmhomes.co.uk/Contact-JTM-Homes-North-London-es	None	form_failed 
+4233	pynnacleassets.com	https://pynnacleassets.com/contact/	None	form_failed 
+4222	vvproperties.co.uk	https://vvproperties.co.uk/	None	form_failed 
+4204	omgprolet.co.uk	https://omgprolet.co.uk/contact-us/	None	form_skipped message box too small (max 180 characters)
+4199	kyx-homes.com	https://www.kyx-homes.com/landlord	None	form_skipped skipped: no box for our message on this form
+4059	towncountry.uk.net	https://www.towncountry.uk.net/caddington-branch	None	form_refind valuation / viewing / payment / newsletter form
+3927	smartlinkestates.com	https://smartlinkestates.com/contact	None	form_failed 
+3922	lease-extension.co.uk	https://tbs-demo-02.co.uk/contact/	None	form_failed 
+3920	dandglettings.co.uk	https://dandglettings.co.uk/contact/	None	form_failed 
+3847	wayoflife.com	https://www.wayoflife.com/contact-us	None	form_failed 
+3788	graysconsultants.co.uk	https://www.graysconsultants.co.uk/contact-us	None	form_skipped message box too small (max 100 characters)
+3765	retailtrust.org.uk	https://retailtrust.org.uk/about/contact-us/feedback/wellbei	None	form_failed 
+3741	step4property.co.uk	https://step4property.co.uk/contact.html	None	form_failed 
+3729	alixproperty.co.uk	https://www.alixproperty.co.uk/contact	None	form_failed 
+3700	farrisknight.com	https://www.farrisknight.com/contact/	None	form_failed 
+3560	resadore.com	https://resadore.com/contact	None	form_failed 
+3492	themanagementoffice.co.uk	https://themanagementoffice.co.uk/contact-us/	None	form_failed 
+3488	mandmproperties.co.uk	https://mandmproperties.co.uk/online-enquiry-form/	None	form_failed 
+3469	remlimited.com	https://www.remlimited.com/contact-us/	None	form_failed 
+3218	hmorley.co.uk	https://hmorley.co.uk/contact-us/	None	renamed a web-search result title is never kept (LEAD3)
+3174	redbridgeproperty.uk	https://redbridgeproperty.uk/contact-us/	None	form_skipped send_gate: their form posts to a page that doesn't exist - their site's firewall turned the form away (HTTP 404) – we never try
+3105	bsgpropertyservices.co.uk	http://www.bsgpropertyservices.co.uk/contact/	None	form_failed 
+3098	wixamsholidaylets.com	https://wixamsholidaylets.com/join	None	form_failed 
+3086	perfectstaymanagement.com	https://perfectstaymanagement.com/	None	form_failed 
+3059	vitolivingestates.co.uk	https://vitolivingestates.co.uk/contact	None	form_failed 
+3030	imperiumhousing.com	https://imperiumhousing.com/	None	form_skipped TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"8\"]")
+    - locato
+2981	expertestateagents.co.uk	https://www.expertestateagents.co.uk/contact	None	form_failed 
+2926	boxfreshliving.com	https://boxfreshliving.com/contact-us	None	relabel housing association -> housing provider (no sign it is a registered housing association)
+2924	midihideaways.com	https://midihideaways.com/enquiry_form.html	None	activity_rank website last updated around 2004, but filed at Companies House (Oct 2026)
+2840	tuliprealestate.co.uk	https://tuliprealestate.co.uk/contact-us/	None	form_failed 
+2808	airleakagetesting.co.uk	https://airleakagetesting.co.uk/quote-for-air-leakage-and-so	None	form_failed 
+2739	platform.life	https://platform.life/contact	None	form_skipped Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator))
+    at eval (eval at 
+2681	agrichards.co.uk	https://agrichards.co.uk/contact/	None	activity_rank website last updated around 2023, but filed at Companies House (Sep 2026)
+2666	aohomelettings.co.uk	https://aohomelettings.co.uk/contact	None	form_skipped Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator))
+    at eval (eval at 
+2614	mayfairlivingcollection.co.uk	https://mayfairlivingcollection.co.uk/	None	form_skipped TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"12\"]")
+    - locat
+2609	nomalivingconcierge.co.uk	https://www.nomalivingconcierge.co.uk/	None	form_failed 
+2607	superaliving.co.uk	https://www.superaliving.co.uk/	None	form_skipped TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"2\"]")
+ (second time)
+2556	nriglobalservices.com	https://nriglobalservices.com/	None	form_failed 
+2540	berkleys.co.uk	https://berkleys.co.uk/contact/	None	form_failed 
+2400	mayfairatrium.com	http://mayfairatrium.com/contact.html	None	form_failed 
+2388	mashki.co.uk	https://www.mashki.co.uk/contact	None	activity_rank website last updated around 2018, but filed at Companies House (Jul 2026)
+2368	bank-bridge.co.uk	https://www.bank-bridge.co.uk/contact	None	form_failed 
+2258	cortadoproperty.co.uk	https://cortadoproperty.co.uk/contact/	None	form_skipped message box too small (max 180 characters)
+2204	allisonlodge.co.uk	https://allisonlodge.co.uk/index.php/cms/contact	None	activity_rank website last updated around 2011, but filed at Companies House (Aug 2026)
+2160	lordscover.co.uk	https://lordscover.co.uk/contact-or-request-a-quote	None	form_skipped TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"5\"]")
+ (second time)
+2133	nationalbuildingconsultants.co.uk	https://www.nationalbuildingconsultants.co.uk/contact	None	form_failed 
+2106	aapsurveyors.com	https://www.aapsurveyors.com/	None	form_skipped message box too small (max 200 characters)
+2029	bekindliving.org.uk	https://bekindliving.org.uk/	None	form_failed 
+1979	crownlets4u.co.uk	https://www.crownlets4u.co.uk/contact-us	None	activity_rank website last updated around 2019, but filed at Companies House (Mar 2026)
+1915	doganpropertycompliance.com	https://doganpropertycompliance.com/contact	None	form_failed 
+1900	renovaltd.co.uk	https://renovaltd.co.uk/ContactUs	None	form_failed 
+1892	breckergrossmith.co.uk	https://breckergrossmith.co.uk/contact	None	form_failed 
+1582	hcspropertymanagement.com	https://www.hcspropertymanagement.com/contact	None	form_failed 
+1326	wfs.uk.com	https://www.wfs.uk.com/contact/	None	form_failed 
+1145	jeffreynicholas.co.uk	https://www.jeffreynicholas.co.uk/contact	None	form_failed 
+1133	hestia.org	https://www.hestia.org/forms/contact-us-1	None	form_skipped send_gate: channel form but the checker chose none
+(60 row(s))
+
+$ sql: SELECT substr((SELECT e.type||' '||substr(coalesce(json_extract(e.data,'$.reason'),json_extract(e.data,'$.why'),''),1,50) FROM events e WHERE e.firm_id=f.id AND e.type NOT IN ('found','verified') ORDER BY e.id DESC LIMIT 1),1,90) last_ev, count(*) n FROM firms f WHERE f.status='verified' AND f.channel='none' AND json_extract(f.form_notes,'$.usable') AND NOT coalesce(json_extract(f.form_notes,'$.captcha'),0) GROUP BY 1 ORDER BY n DESC LIMIT 30
+last_ev	n
+form_failed 	38
+form_skipped message box too small (max 180 characters)	2
+form_skipped TimeoutError: Locator.select_option: Timeout 8000m	2
+form_skipped TimeoutError: Locator.evaluate: Timeout 15000ms ex	2
+form_skipped Error: Locator.evaluate: TypeError: object is not 	2
+renamed a web-search result title is never kept (LEAD3)	1
+relabel housing association -> housing provider (no sign i	1
+form_skipped skipped: no box for our message on this form	1
+form_skipped send_gate: their form posts to a page that doesn't	1
+form_skipped send_gate: gsp.uk.com found in sales@ Gmail (1 sen	1
+form_skipped send_gate: channel form but the checker chose none	1
+form_skipped message box too small (max 200 characters)	1
+form_skipped message box too small (max 100 characters)	1
+form_refind valuation / viewing / payment / newsletter form	1
+activity_rank website last updated around 2023, but filed at Com	1
+activity_rank website last updated around 2019, but filed at Com	1
+activity_rank website last updated around 2018, but filed at Com	1
+activity_rank website last updated around 2011, but filed at Com	1
+activity_rank website last updated around 2004, but filed at Com	1
+None	1
+(20 row(s))

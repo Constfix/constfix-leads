@@ -1,0 +1,250 @@
+== diag rc-d5 at 2026-12-17T13:49:06Z (server time UTC) ==
+
+$ leadbot tools.reject_sample --reason segment --summary --n 400 --hours 336
+335 most recent 'segment' rejects in the last 336 h, by what the site looks like (crawl cache, no AI; Companies House off).
+     n  past it now  form-ready  kind
+    99            0           0  developer / investor
+    75            0           0  other business
+    32            0           0  thin page (under 300 characters: JS site or placeholder)
+    23            0           0  letting / property management
+    22            0           0  surveyor / fire / safety / damp
+    22            0           0  housing / care / accommodation
+    16            0           0  estate agent, sales
+    14            0           0  block / residential management
+     9            0           0  builder / trade (competitor words)
+     8            0           0  developer / investor (also trade words)
+     4            0           0  insurance / claims / restoration
+     4            0           0  block / residential management (also trade words)
+     2            0           0  letting / property management (also trade words)
+     2            0           0  insurance / claims / restoration (also trade words)
+     2            0           0  surveyor / fire / safety / damp (also trade words)
+     1            0           0  housing / care / accommodation (also trade words)
+   335            0           0  total
+
+$ sql: SELECT substr(reject_reason,1,70) r, name, domain, substr(coalesce(firm_type,''),1,40) ft, substr(coalesce(segment,''),1,12) seg FROM firms WHERE status='rejected' AND (reject_reason LIKE 'not a firm type%' OR reject_reason LIKE 'segment %switched off%') ORDER BY reject_reason, id DESC LIMIT 160
+r	name	domain	ft	seg
+not a firm type that hires contractors (company secretary / registered	D S BURGE AND CO LTD	dsburge.co.uk	managing agent (runs 4 residents' block 	core
+not a firm type that hires contractors (company secretary / registered	HUNTER SIMMONS LTD	huntersimmons.co.uk	managing agent (c/o on an RMC's register	core
+not a firm type that hires contractors (company secretary / registered	GSV PARTNERS LTD	gsvpartnersltd.co.uk	managing agent (c/o on an RMC's register	core
+not a firm type that hires contractors (company secretary / registered	JRS FINANCIAL LTD	jrsfinancial.co.uk	managing agent (block companies register	core
+not a firm type that hires contractors (company secretary / registered	ACCOUNTELL LIMITED	accountell.com	managing agent (c/o on an RMC's register	core
+not a firm type that hires contractors (council / NHS / police / publi	NHS PROPERTY SERVICES LIMITED	nhsproperty.co.uk	letting / estate / property firm (counci	core
+not a firm type that hires contractors (developer / housebuilder)	ASPREY HOMES LIMITED	aspreyhomes.co.uk	managing agent (4 block companies care o	core
+not a firm type that hires contractors (developer / housebuilder)	TRACT PARTNERS LTD	tractpartners.co.uk	letting agent with management (SIC 68310	core
+not a firm type that hires contractors (developer / housebuilder)	KITEWOOD ESTATES LIMITED	kitewood.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (developer / housebuilder)	Horstonbridge Development Management Limited	horstonbridge.com	building surveyor (RICS-regulated firm)	finders
+not a firm type that hires contractors (finance / investment / advisor	FENCHURCH ESTATES LIMITED	fenchurch.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (finance / investment / advisor	Asset Management Matters Ltd	amm-ltd.co.uk	building surveyor (RICS-regulated firm)	finders
+not a firm type that hires contractors (finance / investment / advisor	FIESTATE REAL ESTATE CONSULTANCY LTD	fiestate.uk	building surveyor (RICS-regulated firm)	finders
+not a firm type that hires contractors (finance / investment / advisor	Create Asset Management Limited	camlondon.co.uk	agent (TPO member)	core
+not a firm type that hires contractors (finance / investment / advisor	INSTA ASSET MANAGEMENT LTD	instaassetmanagement.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	MATTERHORN ASSET MANAGEMENT LIMITED	vongreyerz.gold	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	STALLION ASSET MANAGEMENT LIMITED	stallionasset.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	MERIDIAN ASSET MANAGEMENT LTD	meridianassetmanagement.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	WATERSHED ASSET MANAGEMENT LIMITED	wcap.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	HELM ASSET MANAGEMENT LIMITED	helmassetmanagement.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	NEXA ASSET MANAGEMENT LTD	nexaassetmanagement.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	VALAD ASSET MANAGEMENT LIMITED	valad.io	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	REALTY 2 VENTURE LTD	realty2venture.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	EVERFIELD PARTNERS LIMITED	everfieldpartners.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	WOODFORD PRIVATE OFFICE LTD	woodfordprivateoffice.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	Prime London	primelondonresidential.com	letting agent that manages property	core
+not a firm type that hires contractors (finance / investment / advisor	GOVELN LTD	goveln.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	OVAL REAL ESTATE LIMITED	ovalrealestate.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	EMPIRIANT LIMITED	empiriant.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	ESION MANAGEMENT LIMITED	esion.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	ATLAS CAPITAL PARTNERS LTD	atlascapitalpartners.co.uk	insurance broker	event_driven
+not a firm type that hires contractors (finance / investment / advisor	ANCORA CAPITAL PARTNERS LIMITED	ancoracapitalpartners.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (finance / investment / advisor	A.S.K. PARTNERS LIMITED	askpartners.co.uk	insurance broker	event_driven
+not a firm type that hires contractors (finance / investment / advisor	PARKHOLT LTD	parkholt.com	property management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	PRIMEVIEW PROPERTY SERVICES LTD	primeviewpropertyservices.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (inventory clerk / referencing 	Cherished Seven Enterprises Ltd	anthonyquirk.com	letting agent (SafeAgent member)	core
+not a firm type that hires contractors (inventory clerk / referencing 	Click That Property Ltd	clickthatproperty.com	letting agent (SafeAgent member)	core
+not a firm type that hires contractors (inventory clerk / referencing 	Monteo London	monteo.co.uk	agent (TPO member)	core
+not a firm type that hires contractors (inventory clerk / referencing 	WARMS RELOCATION PROPERTY LIMITED	warmsrelocationproperty.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	SILLIPHANT & CO LTD	silliphant.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	RELOCATION POINT LTD	relocationpoint.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	Estate Agents in Redhill Corbyn & Co	corbynandco.co.uk	managing agents for flats	core
+not a firm type that hires contractors (inventory clerk / referencing 	WE RENT PROPERTY NOW LTD	werentpropertynow.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	CASTLE INVENTORIES LTD	castleinventories.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	London & Essex Estates	londonessexestates.co.uk	letting agent with a management departme	core
+not a firm type that hires contractors (inventory clerk / referencing 	JV PROPERTY SERVICES LIMITED	jvpropertyservices.co.uk	letting agent that manages property	core
+not a firm type that hires contractors (inventory clerk / referencing 	FALCON PROPERTY COMPLIANCE LTD	falconpropertycompliance.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	PLACIFY LIMITED	placify.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	KWEENZ INVENTORY LTD	kweenz-inventory.co.uk	letting agent that manages property	core
+not a firm type that hires contractors (inventory clerk / referencing 	EMILECON MANAGEMENT SERVICES LTD	emilecon.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	LILLYWHITE HOMES LIMITED	lillywhite.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	JUSTA INVENTORY LTD	justainventory.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	ABBEYMOVE LIMITED	abbeymove.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	Woodlands	woodlands-estates.co.uk	estate / letting agent (OpenStreetMap)	core
+not a firm type that hires contractors (inventory clerk / referencing 	INVENTORY INSIGHT LIMITED	inventoryinsight.co.uk	letting agent that manages property	core
+not a firm type that hires contractors (inventory clerk / referencing 	ENIKION LIMITED	enikion.com	property management (SIC 68320)	core
+not a firm type that hires contractors (inventory clerk / referencing 	Unico Property Group	unicopropertygroup.com		
+not a firm type that hires contractors (inventory clerk / referencing 	Heritage Estates	heritage-est.com		
+not a firm type that hires contractors (inventory clerk / referencing 	Foundations of Woking	foundationsofwoking.com		
+not a firm type that hires contractors (inventory clerk / referencing 	GREY-WATER FM LIMITED	greywaterfm.co.uk	facilities management (SIC 81100)	core
+not a firm type that hires contractors (mortgage broker / conveyancer)	Prime Property & Finance Ltd	primeestateagents.co.uk	letting agent (SafeAgent member)	core
+not a firm type that hires contractors (mortgage broker / conveyancer)	Really Moving	reallymoving.com	chartered building surveyors	finders
+not a firm type that hires contractors (mortgage broker / conveyancer)	AWB Charlesworth Solicitors	awbclaw.co.uk	leasehold management company	core
+not a firm type that hires contractors (mortgage broker / conveyancer)	JAMIESON ALEXANDER LIMITED	jamiesonalexander.co.uk	managing agent (c/o on an RMC's register	core
+not a firm type that hires contractors (mortgage broker / conveyancer)	ASCOT SINCLAIR ASSOCIATES LTD	ascotsinclair.co.uk	managing agent (c/o on an RMC's register	core
+not a firm type that hires contractors (park / garden / museum / visit	CREA ESTATES LIMITED	creaestates.com	property / estate firm (ICO register)	core
+not a firm type that hires contractors (park / garden / museum / visit	OLD SPITALFIELDS MARKET LIMITED	oldspitalfieldsmarket.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	SWEET LUXE' ESTATES LTD	sweetluxeestates.com	property / estate firm (ICO register)	core
+not a firm type that hires contractors (property sourcing / investment	WRENBLACK ESTATES LIMITED	wrenblackestates.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (property sourcing / investment	HUDSON ESTATES LTD	hudsonestates.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (property sourcing / investment	CAESAR LETS LIMITED	caesarlets.co.uk	letting agent (ICO register)	core
+not a firm type that hires contractors (property sourcing / investment	MISBOURNE ESTATES LIMITED	misbourneestates.com	property / estate firm (ICO register)	core
+not a firm type that hires contractors (property sourcing / investment	Coffee and Bagel Estates Ltd	lombardestates.com	letting agent (SafeAgent member)	core
+not a firm type that hires contractors (property sourcing / investment	LARNE GROVE LTD	larnegrove.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	READING PROPERTIES GROUP LTD	readingproperties.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	PERFECTVIEW PROPERTIES LTD	perfectview-properties.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	DYNAMYQ PROPERTIES LTD	dynamyq.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	MI CASA PROPERTIES LTD	micasaproperties.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	KNIGHTS PROPERTY CONSULTANTS LTD	knightspropertyconsultants.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	PRESTIGE COLLECTION ESTATES LTD	prestigecollectionestates.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	SABLE SEVEN LIMITED	sableseven.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	REVE BATIR REALTY LTD	revebatir.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	ELMSWARD PROPERTY LTD	elmswardpropertypartners.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	PROVEN DEALS LIMITED	provendeals.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	DEEP SOURCING LETTINGS LTD	deepsourcing.ai	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	ROUTESTONE HOUSING LTD	routestonehousing.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	RECEIVER PROPERTY STOCK LTD	rps-bmv.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	BUCKLEHOLE LTD	bucklehole.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	FIELD PROPERTY PARTNERS LTD	fieldpropertypartners.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	LIVING MY BEST LIFE LTD	livingmybestlifeltd.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	ASHFORD PROPERTY CONSULTANTS LTD	ashfordconsultants.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	RENOVASTRA LTD	renovastra.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	HAIDERI ESTATES LIMITED	haideri.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	IVY MOON PROPERTY SERVICES LTD	ivymoonproperty.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	AWC PROPERTY PARTNERS LIMITED	awcpropertypartners.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	LEUFROY LIMITED	leufroy.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	PHOENIX PROPERTY SOURCING LTD	phoenixpropertysourcing.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	ONE FOUR TEN PROPERTY SOLUTIONS LTD	onefourten.co.uk	letting agent that manages property	core
+not a firm type that hires contractors (property sourcing / investment	SDAV ESTATES LIMITED	sdavestates.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	ESTRELLA DEL NORTE PROPERTY LTD	estrelladelnorte.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	ST LUCE ESTATES LTD	stluceestates.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	VIRTUE ESTATES LTD	virtueestates.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (property sourcing / investment	BARWICK PROPERTY LIMITED	barwickproperty.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (sales-only estate agent)	MCALISTER ESTATES LIMITED	mcalisterestates.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (sales-only estate agent)	EVERWYN ESTATES LTD	everwynestates.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (sales-only estate agent)	IN REACH ESTATES LIMITED	inreachestates.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (sales-only estate agent)	IMPERIAL ACRE ESTATES LIMITED	imperialacre.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (sales-only estate agent)	CONSTANTINE ESTATES LTD	constantineestates.com	property / estate firm (ICO register)	core
+not a firm type that hires contractors (sales-only estate agent)	Rickwood Estates ltd	rickwood-estates.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (sales-only estate agent)	MAPPS ESTATES LTD	mappsestates.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (sales-only estate agent)	ARDENT ESTATES LTD	ardentestates.co.uk	property / estate firm (ICO register)	core
+not a firm type that hires contractors (sales-only estate agent)	tomashwood.co.uk	tomashwood.co.uk	estate / property management company	core
+not a firm type that hires contractors (sales-only estate agent)	MACRO ESTATES LTD	macroestates.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (sales-only estate agent)	BOYD REAL ESTATE LIMITED	boydrealestate.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (sales-only estate agent)	LEYSDOWN CHALET SERVICES LTD	leysdownchalet.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (sales-only estate agent)	Gemma Parr Residential	mrandmrsclarke.com	agent (TPO member)	core
+not a firm type that hires contractors (sales-only estate agent)	DOUBLE D ESTATES LIMITED	doubledestates.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (sales-only estate agent)	CORNERSTONE PROPERTY RESTORATIONS LTD	cornerstonepropertyrestorations.com	property / block management (SIC 68320)	core
+not a firm type that hires contractors (sales-only estate agent)	CRYSTAL CLEAR ESTATES LTD	crystalclearestates.co.uk	property / block management (SIC 68320)	core
+not a firm type that hires contractors (sales-only estate agent)	REGENCY REAL ESTATE	regencyrealestate.com	managing agent (c/o on an RMC's register	core
+not a firm type that hires contractors (sales-only estate agent)	HousingCare	housingcare.org	almshouse charity	core
+segment 'sellers' is switched off	DXB PROPERTY SOLVERS LTD	globalestates.co.uk	property / estate firm (ICO register)	core
+segment 'sellers' is switched off	A2B PROPERTY SERVICES LTD	a2bpropertyservices.co.uk	property / estate firm (ICO register)	core
+segment 'sellers' is switched off	LARCHWELL ESTATES LTD	larchwell.co.uk	property / estate firm (ICO register)	core
+segment 'sellers' is switched off	TEKTON PROPERTY SERVICES LIMITED	tektonweb.co.uk	property / estate firm (ICO register)	core
+segment 'sellers' is switched off	NOAHS PROPERTY SERVICES LTD	noahspropertyservices.co.uk	property / estate firm (ICO register)	core
+segment 'sellers' is switched off	MISTER GEES (PROPERTY SERVICES) LIMITED	woodhamwindows.co.uk	property / estate firm (ICO register)	core
+segment 'sellers' is switched off	constructionlondon.co.uk	constructionlondon.co.uk	fire safety consultants	finders
+segment 'sellers' is switched off	Herts Property Solutions Ltd	hertspropertysolutions.co.uk	property management company	core
+segment 'sellers' is switched off	CSF Building Contractors Ltd.	csfbuildingcontractors.com	fire door inspection	finders
+segment 'sellers' is switched off	Mimoji	mimoji.com	independent loss adjusters	event_driven
+segment 'sellers' is switched off	Trusted Local Plumbers Near You	plumbersup.co.uk	leak detection company	finders
+segment 'sellers' is switched off	Local Home Improvement Companies You Can Count On	goodbuilders.co.uk	leak detection company	finders
+segment 'sellers' is switched off	Review Local HVAC Companies Near You	upheating.co.uk	leak detection company	finders
+segment 'sellers' is switched off	London Handyman Pro	londonhandymanpro.co.uk	managing agents for flats	core
+segment 'sellers' is switched off	Builder London	builder.london	residential property management	core
+segment 'sellers' is switched off	Best Deal	flatrefurbishment.co.uk	residential property management	core
+segment 'sellers' is switched off	GRAYS HOUSING DEVELOPMENTS LTD	grayshousingdevelopments.co.uk	housing association (SIC 68201)	core
+segment 'sellers' is switched off	SERENE LIVING SPACES LTD	serenelivingspaces.com	accommodation operator (SIC 55900)	operators
+segment 'sellers' is switched off	CREATIVE COASTAL LIVING LIMITED	creativecoastalliving.com	letting operator (SIC 68209)	operators
+segment 'sellers' is switched off	BRYNMOR LETTINGS LIMITED	brynmorinteriors.co.uk	letting operator (SIC 68209)	operators
+segment 'sellers' is switched off	SANCTUARY HOME SOLUTIONS LTD	sanctuaryhomesolutions.com	property / block management (SIC 68320)	core
+segment 'sellers' is switched off	TRS CONTRACT SERVICES LTD	trscontractservices.co.uk	property / block management (SIC 68320)	core
+segment 'sellers' is switched off	MASTERSHORES LIMITED	mastershores.com	property management firm	core
+segment 'sellers' is switched off	MANSBRIDGE ESTATES LIMITED	mansbridgeestates.co.uk	property / block management (SIC 68320)	core
+segment 'sellers' is switched off	PURBECK PROPERTY SERVICES LTD	purbeckpropertyservices.co.uk	property / block management (SIC 68320)	core
+segment 'sellers' is switched off	Bathroom Shop Wandsworth	bathroomshopwandsworth.co.uk	bathroom supplier	sellers
+segment 'sellers' is switched off	West One Bathrooms Limited	westonebathrooms.com	bathroom supplier	sellers
+segment 'sellers' is switched off	Bathrooms at Source	bathroomsatsource.co.uk	bathroom supplier	sellers
+segment 'sellers' is switched off	Bathroom Shop Earlsfield	bathroomshopearlsfield.co.uk	bathroom supplier	sellers
+segment 'sellers' is switched off	Professional bathroom fitting and renovation services.	bathroominstallers.uk	bathroom supplier	sellers
+segment 'sellers' is switched off	London Bathroom Company	londonbathroomcompany.com	bathroom supplier	sellers
+segment 'sellers' is switched off	Bathroom Fitters	bathroom-fitters.org.uk	bathroom supplier	sellers
+segment 'sellers' is switched off	London Luxury Bathrooms	londonluxurybathrooms.co.uk	bathroom supplier	sellers
+segment 'sellers' is switched off	CG Bathrooms Limited	cgbathroomslimited.co.uk	bathroom supplier	sellers
+segment 'sellers' is switched off	Top Tradespeople	toptradespeople.co.uk	bathroom supplier	sellers
+segment 'sellers' is switched off	Custom-designed bathroom fitting to suit any style.	bespokebathroomfitters.co.uk	bathroom supplier	sellers
+segment 'sellers' is switched off	KT5 Construction	kt5construction.com	bathroom supplier	sellers
+segment 'sellers' is switched off	Plan, Supply & Fit Services	bubblesbathrooms.co.uk	bathroom supplier	sellers
+segment 'sellers' is switched off	Walk-In Showers & Wet Room Installs	kingsbathroom.co.uk	bathroom supplier	sellers
+(160 row(s))
+
+$ sql: SELECT name, domain, substr(coalesce(firm_type,''),1,40) ft, source FROM firms WHERE status='rejected' AND reject_reason LIKE 'no target segment fit%' ORDER BY id DESC LIMIT 60
+name	domain	ft	source
+Shelter England	england.shelter.org.uk	leasehold management	brave
+bkelec.co.uk	bkelec.co.uk	EICR testing company	claude_ws
+ARRAY PROPERTY SERVICES LTD	arraypropertyservices.co.uk	property / estate firm (ICO register)	ico
+REMIDUS ESTATES LTD	remidus.com	property / estate firm (ICO register)	ico
+MALLOW PROPERTY SERVICES LIMITED	mallowpropertyservices.co.uk	property / estate firm (ICO register)	ico
+PLANNING PROPERTY SERVICES LTD	planningpropertyservices.co.uk	property / estate firm (ICO register)	ico
+STEPHEN JAMES RESIDENTIAL LTD	stephenjamesresidential.com	letting agent with management (SIC 68310	ch_bulk
+LETS PLAY NETBALL LIMITED	letsplaynetball.co.uk	letting agent (ICO register)	ico
+FINESSE PROPERTY SERVICES LIMITED	finessepropertyservices.co.uk	property / estate firm (ICO register)	ico
+Neth Associates Limited	nethassociates.com	property / estate firm (ICO register)	ico
+WHITGIFT ESTATES LIMITED	whitgiftestates.com	property / estate firm (ICO register)	ico
+BLUESTONE ESTATES MAYFAIR LIMITED	bluestoneestatesmayfair.co.uk	property / estate firm (ICO register)	ico
+Fiduci-Corp Property Management Ltd	fiducicorp.com	property / block management (SIC 68320)	directory:safeagent
+Oluu Ltd	oluu.co.uk	letting agent (SafeAgent member)	directory:safeagent
+UKMATE Ltd	ukmate.co.uk	letting agent (SafeAgent member)	directory:safeagent
+NAPI London	napilondon.com	agent (TPO member)	directory:tpo
+Carringtons Residential Limited	carringtonsproperty.com	letting agent (SafeAgent member)	directory:safeagent
+Ardent Management Limited	ardent-management.com	building surveyor (RICS-regulated firm)	directory:rics
+ACCENCIS PROPERTY LTD	accencis.co.uk	property / block management (SIC 68320)	companies_house
+SOLID BASIS LTD	solidbasis.uk	property / block management (SIC 68320)	companies_house
+AYRES REAL ESTATE LIMITED	ayresrealestate.co.uk	property / block management (SIC 68320)	companies_house
+VALUNXT UK LTD	valunxt.co.uk	property / block management (SIC 68320)	companies_house
+COOL DYNAMICS GROUP LIMITED	cooldynamics.co.uk	property / block management (SIC 68320)	companies_house
+ALISHA PROPERTY MANAGEMENT LTD	alishapropertyservices.co.uk	property / estate firm (ICO register)	ico
+PARAMOUNT PILLARS PROPERTIES LTD	paramountpillarsproperties.com	property / block management (SIC 68320)	companies_house
+SIMMA PROPERTIES LIMITED	simmaproperties.co.uk	property / block management (SIC 68320)	companies_house
+FLOW SUPPORT SERVICES LIMITED	flowsupport.co.uk	property / block management (SIC 68320)	companies_house
+ACS PLUS CIC	acsplus.co.uk	housing association (SIC 68201)	companies_house
+QUAIL PROPERTIES LIMITED	quailproperties.co.uk	property / block management (SIC 68320)	ch_bulk
+ISLANDBRIDGE PROPERTIES LIMITED	islandbridgeproperties.com	property / block management (SIC 68320)	ch_bulk
+SM & SONS PROPERTIES LTD	smsonsproperties.com	property / block management (SIC 68320)	ch_bulk
+CHANNEL ASSET MANAGEMENT LTD	channelassetmanagement.co.uk	property / block management (SIC 68320)	ch_bulk
+FIDES PROPERTIES LIMITED	fidesproperties.com	property / block management (SIC 68320)	ch_bulk
+WRJ COMMERCIAL LIMITED	wrjcommercial.co.uk	property / block management (SIC 68320)	companies_house
+PARKING PARTNERS ( MANAGEMENT SERVICES) LTD	parking-partners.co.uk	property / block management (SIC 68320)	companies_house
+CORNERWAYS PROPERTIES LTD	cornerwaysproperties.co.uk	property / block management (SIC 68320)	companies_house
+NEW CITY ESTATES GROUP LTD	newcityestates.co.uk	property / block management (SIC 68320)	companies_house
+CORE ACCOUNTING SERVICES LTD	coreaccountingservices.co.uk	managing agent (c/o on an RMC's register	companies_house
+TERTIUS SOLUTIONS LTD	tertiussolutions.co.uk	property / block management (SIC 68320)	companies_house
+Wizard Fix	wizardfix.co.uk	residential property management	brave
+Quay Facilities	quayfacilitiesrollershutters.co.uk	fire door inspection	brave
+ESPLANADE ESTATES LTD	esplanadeestates.com	property / block management (SIC 68320)	companies_house
+ELSARO LTD	elsaro.co.uk	housing association (SIC 68201)	companies_house
+Marylebone Asset Management Limited	maryleboneproperties.com	block / property manager (RICS-regulated	directory:rics
+pappers.co.uk	pappers.co.uk	RTM managing agent	brave
+New Job Today	new-job-today.co.uk	block management company	brave
+Talents by StudySmarter	talents.studysmarter.co.uk	block management company	brave
+GOV.UK	find-and-update.company-information.service.gov.uk:443	leasehold management company	brave
+locallife.co.uk	locallife.co.uk	independent loss adjusters	brave
+Lease Plans London	leaseplans-london.co.uk	leasehold management company	brave
+SW6 Asset Management Limited	swsix.co.uk	estate management company	brave
+Cloud Security Wiki	secwiki.cloud	block management company	brave
+GeeksforGeeks	geeksforgeeks.org	block management company	brave
+blocks.cloud	blocks.cloud	block management company	brave
+Companies in Great Britain	gbcomp.p-o.co.uk	block management company	brave
+GitHub	github.com	block management company	brave
+simplyblock	simplyblock.io	block management company	brave
+Dyno-Rod	dyno.com	leak detection company	brave
+One Westminster	onewestminster.org.uk	almshouse charity	brave
+datalog.co.uk	datalog.co.uk	residential property management	brave
+(60 row(s))
