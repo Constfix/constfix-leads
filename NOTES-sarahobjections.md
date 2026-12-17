@@ -68,7 +68,7 @@ calls with `leadbot voice.loopback --report --summary --since-id <first id after
 ## Tests
 
 - `tests/test_sarahobjections.py` (63). Each lesson's tests fail on the commit before it. I checked this against detached worktrees: old main (all 24 of lesson 1), 827f4188 for lesson 2 (20 fail), 88054276 for lesson 3 (12 fail), 2341755b for lesson 4 (6 fail), and ac5b7131 for the pitch-filter fix (1 fails). A few guards pass on both.
-- Green with it: `tests/test_b4_voice_briefed.py` and `tests/test_loopback.py` (required), plus `tests/test_sarahstyle.py`, `tests/test_sarahflow.py` and `tests/test_sarahpitch.py`, because I touch their code paths. 486 passed together.
+- Green with it: `tests/test_b4_voice_briefed.py` and `tests/test_loopback.py` (required), plus `tests/test_sarahstyle.py`, `tests/test_sarahflow.py` and `tests/test_sarahpitch.py`, because I touch their code paths. 487 passed together (d0ebd56c).
 - Trial merges of this branch into sarahpitch, sarahgatekeeper, sarahwords, sarahflow, sarahmood, sarahinterrupt, sarahsmalltalk, sarahhearing, sarahqa and sarahvoice were all clean. sarahacks, sarahtiming, sarahcalibrate and sarahteach couldn't be trial-merged here (the shallow clone has no merge base for them).
 
 ## OPEN DECISIONS (for Ray, via the lead)
