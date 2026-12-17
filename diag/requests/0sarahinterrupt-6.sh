@@ -1,0 +1,2 @@
+sql: SELECT v.id, j.key AS n, json_extract(j.value,'$.heard_upto') AS heard, length(json_extract(j.value,'$.text')) AS chars FROM voice_calls v, json_each(v.transcript) j WHERE v.id IN (20,21,22,23) AND json_extract(j.value,'$.note') LIKE '%interrupted%'
+sql: SELECT id, json_extract(metrics,'$.echo_barges') AS barges, json_extract(metrics,'$.carry_yields') AS cy, json_extract(metrics,'$.over_yields') AS oy, json_extract(metrics,'$.resumes') AS rs FROM voice_calls WHERE id IN (20,21,22,23)
