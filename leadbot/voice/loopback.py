@@ -680,6 +680,14 @@ def score_row(ctx, rdb, row) -> dict:
     return res
 
 
+# LATENCY 17 Dec: Sarah's own per-stage numbers (voice_calls.metrics, copied by loopback_score) shown per call: end of
+# turn, speech-to-text (and Scribe's commit), the model (first sentence, time to first words), the voice, the whole
+# answer (median, p90), answers the model started on partial words (used / missed), prompt-cache hits
+STAGE_KEYS = ("eot_ms_median", "eot_ms_max", "stt_ms_median", "stt_commit_ms_median", "llm_first_ms_median",
+              "llm_ttft_ms_median", "tts_first_ms_median", "answer_ms_median", "answer_ms_p90", "ahead_used",
+              "ahead_missed", "llm_cache_hits", "llm_requests", "short_answer_ends", "smart_timeouts")
+
+
 def _fmt_call(rdb, r) -> list[str]:
     head = (f"#{r['id']} {r['mode']} {r['persona']} (Sarah on {'v4' if r['tts'] == 'v4' else 'Flash, same voice'}) "
             f"{r['created_at']} UTC - {r['state']}")
@@ -711,6 +719,9 @@ def _fmt_call(rdb, r) -> list[str]:
                                                          "sarah_tts", "sarah_barge", "sarah_turn_det", "own_"))}
     if own:
         out.append(f"  her own metrics: {json.dumps(own)[:300]}")
+    stages = {k: n[f"sarah_{k}"] for k in STAGE_KEYS if n.get(f"sarah_{k}") is not None}
+    if stages:                                           # LATENCY: where each reply gap went (ms), never cut short
+        out.append(f"  reply stages: {json.dumps(stages)}")
     for f in s.get("fails") or []:
         out.append(f"  FAIL {f}")
     for w in s.get("warns") or []:
