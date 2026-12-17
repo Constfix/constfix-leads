@@ -1,0 +1,9 @@
+== diag key1-1122 at 2026-12-17T11:24:16Z (server time UTC) ==
+
+$ logs voice-agent --since 12m --tail 40 --grep leven|missing|Grace|added|v4|resolved
+voice-agent-1  | 2026-12-17 11:13:11,879 WARNING leadbot.voice.agent: ElevenLabs voice check failed (HTTP 401 missing_permissions): using Lily
+voice-agent-1  | 2026-12-17 11:13:11,879 INFO leadbot.voice.agent: ElevenLabs voice pFZP5JQG7iQjIQuC4Bku, model eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:13:12,003 WARNING leadbot.voice.agent: ElevenLabs models list: HTTP 401 missing_permissions - using eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:14:29,340 WARNING leadbot.voice.agent: ElevenLabs voice check failed (HTTP 401 missing_permissions): using Lily
+voice-agent-1  | 2026-12-17 11:14:29,341 INFO leadbot.voice.agent: ElevenLabs voice pFZP5JQG7iQjIQuC4Bku, model eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:14:29,486 WARNING leadbot.voice.agent: ElevenLabs models list: HTTP 401 missing_permissions - using eleven_flash_v2_5
