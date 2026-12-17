@@ -37,6 +37,11 @@ PROMPT = (
     "Judge only how she talks and listens: timing, wording (short spoken sentences, plain words, no lists or "
     "monologues), listening (does she answer what was actually said), warmth (reacting like a person to mood and "
     "small talk), repetition, and how the call ends.\n"
+    # SARAH-CALIBRATE (Teacher's #13: #285, #282, #300 blamed 'listening' when the caller's line reached her garbled)
+    "The 'Them' lines are speech-to-text of a phone line, so some arrive garbled, cut short or as words nobody said. "
+    "When a line makes no sense, asking once ('Sorry, what was that?') is what a real person does: that is good "
+    "listening, never a fault. The fault is pretending to understand - answering garbled words as if they made "
+    "sense, or carrying on with her script - or asking the same thing again and again.\n"
     "She is an AI and may say so - in her opening to someone not briefed, or when asked. That honesty is required: "
     "never lower the score for it, and never treat hiding it as more natural. Natural never means pretending to be "
     "human: a life, feelings or stories of her own are not more natural.\n"
@@ -70,7 +75,8 @@ def timing_words(n: dict) -> str:
 
 SAID = ("\n\nWhat the caller actually said, in order (the robot caller's own words). The 'Them' lines above are what "
         "Sarah HEARD: where they differ, she misheard, took noise for words or missed a line. Judge her as the caller "
-        "heard her: answering words they never said, or passing over what they did say, is not listening.\n{said}")
+        "heard her: answering words they never said as if they made sense, or passing over what they did say, is not "
+        "listening; asking once when what she heard made no sense is right.\n{said}")
 
 
 def caller_said(line: dict | None) -> list[str]:
@@ -161,7 +167,7 @@ def summary_line(a: dict) -> list[str]:
 # recent judged robot calls, and prints the human median and spread and the re-score drift. N is capped at CAL_MAX in
 # code (<= 2 x 20 judge calls a run, ~$0.002 each on Haiku); one run per judge version per CAL_EVERY_H hours.
 SYSTEM = "You judge how natural a phone caller sounds: strict, fair, specific."
-JUDGE_VERSION = "cal-4"            # bump whenever the prompt or the scale changes (teach-1: SARAH-TEACH's)
+JUDGE_VERSION = "cal-5"            # bump whenever the prompt or the scale changes (teach-1: SARAH-TEACH's)
 CAL_MAX = 20
 CAL_KEY = "voice.natural.calibration"
 CAL_EVERY_H = 12

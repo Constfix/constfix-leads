@@ -377,3 +377,18 @@ def test_a_scored_robot_call_sends_the_callers_real_lines_to_the_judge_but_does_
     # the calibration's re-score sees the same view
     got = [x for x in rn.recent_judged(rdb, 5) if x["call"] == rid][0]
     assert rn.prompt(got["transcript"], got["n"], seed=rid) == sent[0]
+
+
+# ---------------------------------------------------------------- 7. Teacher's #13: garbled lines - asking once is right
+def test_the_judge_knows_caller_lines_are_speech_to_text_asking_once_is_right_pretending_is_the_fault():
+    for p in (rn.prompt(HEARD, {}, seed=285), rn.prompt(HEARD, {"caller_said": rn.caller_said(LINE)}, seed=285)):
+        assert "The 'Them' lines are speech-to-text of a phone line" in p
+        assert "asking once ('Sorry, what was that?') is what a real person does: that is good listening, never a " \
+               "fault" in p
+        assert "The fault is pretending to understand - answering garbled words as if they made sense" in p
+        assert "asking the same thing again and again" in p
+        assert p.index("speech-to-text") < p.index("The call (Sarah and the person she rang)")
+    block = rn.prompt(HEARD, {"caller_said": rn.caller_said(LINE)}, seed=285).split("What the caller actually said")[1]
+    assert "answering words they never said as if they made sense" in block
+    assert "asking once when what she heard made no sense is right" in block
+    assert rn.JUDGE_VERSION == "cal-5"                    # a changed prompt is a new version (calibrated anew)
