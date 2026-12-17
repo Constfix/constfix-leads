@@ -226,3 +226,68 @@ Also seen:
 - `leadbot voice.loopback --report --archive --since-id 1`, then `--since-id <next>`. Pages are 200 calls, and Ray's
   calls are listed on every page.
 - Re-run `tally.py` over #1-#367 to finish the release-by-release table back to release 1755.
+
+## HUMAN PLAYBOOK (18 Dec, Ray: "how to be as human as possible, instantly"), commit c666fb1e
+
+**What it is.** Instead of one rule per lesson, she gets the whole pattern at once. `script.HUMAN_PLAYBOOK` sits in
+the cached shared part of her prompt (before "Why you called:", so every robot call shares one cached copy). It holds:
+- **The real-call numbers:** react first in 1-3 words ("Okay" by far the most common); sentences about 5 words, three
+  in four 10 or fewer; one thing a turn.
+- **Small words:** their "Okay / Yeah / Mm" means carry on; "Sorry?" is two words, and sorry is otherwise rare.
+- **The moments:** "who's this?" gets a name in a few words; "what's it about?" gets the reason in one sentence; busy,
+  call back or "just email me" gets about 4 words; say the corrected bit back once; a confirmed detail is done;
+  goodbyes are quick.
+- **27 short exchanges** in a UK repairs setting, written for her with the real calls' rhythm.
+  - They are not copied from any call: a test pins that no line from the real-call reference set appears.
+  - No names, numbers, places or firms.
+  - Every reply passes `check_reply` and `LIFE_CLAIM`, and stays within her facts (repairs, leaks, damp, doors, roofs
+    and gutters, insured, London, the price rule).
+  - Endings use her `[END]` rule.
+- **Its first line:** "Copy the rhythm only: never copy a fact from these lines ... you are still ConstFix's AI
+  assistant and say so whenever asked, and you never claim a life of your own."
+
+**The counts behind it:**
+
+| what real people do | number | source |
+|---|---|---|
+| sentence length | median 5 words (75% <= 10) | home service, 1,998 calls |
+| turns opening with "Okay" | 40% of turns that open with a reaction (24,568 of 61,524) | home service |
+| "Sorry?" to ask again | median 2 words (n=1,241) | home service |
+| answer to "who's this?" | median 3 words (n=536) | home service |
+| | median 5 words (n=106) | outbound |
+| answer to "what's this about?" | the reason, median 22 words (n=89) | outbound |
+| reply to busy / hold on | median 4 words (n=2,335) | home service |
+| reply to "call me back" | median 4 words (n=121) | outbound |
+| reply to "bye" | median 4 words | home service and outbound |
+| same closing line twice | 1.9% of calls | home service |
+| "sorry" | 1.5 per 1,000 words | home service |
+
+The outbound set was used for opening, "who's this?", call-back and goodbye mechanics only: counts, no text, none of
+its sales content.
+
+**Switch:** `voice.human_playbook: robot` (robot calls and Ray's own test phone). **OPEN DECISION for Ray:** `true`
+puts it on real calls.
+
+**Unchanged:**
+- the AI rule sentences
+- `APPROVED_TEXTS` (`wording_approved()` is still true)
+- the opt-out and the persona gates
+
+**Cost:** +558 words (about 750 tokens) on robot calls and Ray's phone only, read from the cache after the first call.
+
+**Speed:** the latency bench (`leadbot voice.latency --report --n 3`, a few cents) now has an **F playbook** row: the
+same as D shared, plus the playbook. Compare F with D after release.
+
+**Tests:**
+- `tests/test_sarahteach_playbook.py`, 36 tests:
+  - no digits, emails or names in the block
+  - no line copied from a real call
+  - every reply passes her checks
+  - off by default; on for robot calls and Ray's phone; the switch turns it on or off everywhere
+  - placed in the cached shared part, and that part is the same for every firm
+  - the AI rules are present and `wording_approved()` holds
+- `tests/test_latency.py` checks the F row.
+- All 109 voice test files: 3,415 passed. The only 2 failures (smartturn, voiceb loop-free model download) fail the
+  same way on main on this box.
+- Replays can't show the effect: the playbook changes what the model writes, so watch it on the robots instead
+  (`--summary`: naturalness, "vs real people on the phone", the fails).
