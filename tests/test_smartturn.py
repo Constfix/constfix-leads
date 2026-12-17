@@ -173,7 +173,7 @@ def test_the_session_loader_records_why_and_never_raises(monkeypatch):
 
 
 def test_services_carry_the_calls_analyzer_only_when_there_is_one(monkeypatch):
-    monkeypatch.setattr(agent, "make_stt", lambda ps: "stt")
+    monkeypatch.setattr(agent, "make_stt", lambda ps, cfg=None, ctx=None: "stt")
     monkeypatch.setattr(agent, "tts_service", lambda cfg, ctx=None: "tts")
     monkeypatch.setattr(agent, "make_turn_analyzer", lambda cfg: "turn")
     assert asyncio.run(agent.build_services({})) == {"stt": "stt", "tts": "tts", "turn": "turn"}
