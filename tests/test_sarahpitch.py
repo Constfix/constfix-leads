@@ -110,6 +110,7 @@ def test_real_calls_keep_the_released_pitch_note_until_the_switch_is_flipped(ctx
     r = _session(ctx, history=[("them", "Yeah, go on.")])
     assert script.PITCH_NOTE in r._notes() and not _coach(r._notes())
     limit("pitch_coach", "robot")
+    assert _coach(r._notes())
     monkeypatch.setattr(script, "facts_on", lambda limits=None: False)   # its proofs are COMPANY_FACTS: off with them
     assert script.PITCH_NOTE in r._notes() and not _coach(r._notes())
 
@@ -260,3 +261,29 @@ def test_an_example_pitch_said_on_the_line_keeps_all_its_parts(ctx, i):
     said = _say(s, "Yeah, go on.")
     assert said.rstrip().endswith(you.rsplit(". ", 1)[-1]), said    # the ask is said
     assert script.spoken_count(said) >= script.spoken_count(you) - 2, said   # nothing of it was skipped
+
+
+# ---------------------------------------------------------------- 7. 3/: Ray hears it on his own test phone first
+def test_rays_test_phone_hears_the_new_pitch_and_a_firm_never_does(ctx, monkeypatch, limit):
+    monkeypatch.setenv("VOICE_TEST_NUMBER", "020 7946 0999")
+    calls.ensure(ctx.db)
+    consent.ensure(ctx.db)
+
+    def call(number, line, test):
+        cid = ctx.db.insert("INSERT INTO call_consent(number, company, state, test, line, team_briefed, "
+                            "consent_source, imported_at) VALUES (?, 'Ray (test phone)', 'ok', 1, ?, 1, 'x', "
+                            "datetime('now'))", (number, line))
+        vid = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, "
+                            "started_at) VALUES (?, ?, 'sip', 'c1', ?, 'dialing', datetime('now'))",
+                            (cid, f"tok-ray-{cid}", test))
+        s = CallSession(ctx, vid, llm=lambda system, user: iter(["Okay."]))
+        s.opening()
+        s.transcript.append({"who": "them", "text": "Yeah, go on."})
+        return s
+    ray = call("+442079460999", "test", 1)
+    assert ray.ray_test_phone() and _coach(ray._notes()) and script.PITCH_EXAMPLES in ray._system()
+    firm = call("+442079460123", "landline", 0)          # a firm on the list, a real call: the released note
+    assert not firm.ray_test_phone() and not _coach(firm._notes()) and script.PITCH_NOTE in firm._notes()
+    assert script.PITCH_EXAMPLES not in firm._system()
+    limit("pitch_coach", "robot")                        # 'robot': robot calls only, Ray's phone too is off
+    assert not _coach(ray._notes())

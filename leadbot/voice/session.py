@@ -1266,9 +1266,19 @@ class CallSession:
 
     # ---------------------------------------------------------------- SARAH-PITCH 18 Dec (Ray's test call #19)
     def _pitch_coach(self) -> bool:
-        """limits voice.pitch_coach: true / 'robot' (default: robot calls only, measured before a real caller hears
-        it) / false. Needs the company facts (its proofs are COMPANY_FACTS lines)."""
-        return self._switch("pitch_coach", "robot") and script.facts_on(self.ctx.limits)
+        """limits voice.pitch_coach: true (every call) / 'test' (default: robot calls and Ray's own test phone - no
+        lead hears it until it is flipped; Ray asked for it after his test call #19) / 'robot' (robot calls only) /
+        false. Needs the company facts (its proofs are COMPANY_FACTS lines)."""
+        if not script.facts_on(self.ctx.limits):
+            return False
+        if str(_vlimit(self.ctx, "pitch_coach", "test")).strip().lower() == "test":
+            from .loopback import is_robot_token
+            try:
+                robot = is_robot_token(self.call["token"])
+            except (KeyError, IndexError, TypeError):
+                robot = False
+            return robot or self.ray_test_phone()
+        return self._switch("pitch_coach", "test")
 
     def firm_type(self) -> str | None:
         """ROBOT-KNOWLEDGE's firm type of the firm we're calling: the call list's 'what they do', else its name."""
