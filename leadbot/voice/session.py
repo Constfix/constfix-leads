@@ -1615,6 +1615,10 @@ class CallSession:
         spoken: list[str] = []                           # what the transport took (a barge-in stops at a yield)
         pending = None                                   # handed over, not yet confirmed by the next request
         self.unsent = False                              # the transport sets it: the last piece never went out
+        vary_on = acks.on(self, "react_vary")            # SARAH-ACKS 2/: never the same opener twice in a row
+        prev_ai = next((t["text"] for t in reversed(self.transcript) if t["who"] == "ai"), None)
+        if filler and vary_on:
+            filler = acks.fresh_filler(filler, prev_ai)
         if filler:
             self.gaps.append(self.clock() - t0)
             yield filler, False
@@ -1669,7 +1673,7 @@ class CallSession:
         # SARAH-ACKS 18 Dec: her first words react to what they said, like real people ('Okay.' to information,
         # 'Lovely.' to a yes, 'Oh no.' to a problem of theirs, nothing in front of an answer); limits voice.react_fit
         fit_on = acks.on(self)
-        heard = acks.heard_kind(said, unclear) if fit_on else None
+        heard = acks.heard_kind(said, unclear) if (fit_on or vary_on) else None
         # HUMAN2 17 Dec: their mood (tags, no 'um' when annoyed / rushed / sad), one small-talk line a turn, Ray's
         # persona only on a briefed call and only when asked / in small talk, no life of her own otherwise
         soc = self._social_on()
@@ -1815,8 +1819,12 @@ class CallSession:
                             words = script.no_ack_before_answer(words, said) if words else words   # BRAIN6
                             if not words:
                                 continue
-                            if heard:                    # SARAH-ACKS: a reaction that fits what they said
-                                words = acks.fit(words, heard, sty.used)
+                            if heard and fit_on:         # SARAH-ACKS: a reaction that fits what they said
+                                words = acks.fit(words, heard, sty.used, acks.opener(last_ai) if vary_on else None)
+                                if not words:
+                                    continue
+                            if vary_on and not filler:   # SARAH-ACKS 2/: not the word her last line opened with
+                                words = acks.not_again(words, last_ai, heard, sty.used)
                                 if not words:
                                     continue
                             words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice

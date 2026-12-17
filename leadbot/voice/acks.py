@@ -79,10 +79,13 @@ MISFIT = {
 }
 
 
-def on(session) -> bool:
-    """limits voice.react_fit for this call (session._switch: true / 'robot' / false)."""
+_NEUTRAL = ("Okay.", "Right.", "Ah, right.", "Oh, okay.")       # plain reactions, where they fit
+
+
+def on(session, key: str = SWITCH) -> bool:
+    """limits voice.<key> (react_fit, react_vary ...) for this call (session._switch: true / 'robot' / false)."""
     try:
-        return bool(session._switch(SWITCH, DEFAULT))
+        return bool(session._switch(key, DEFAULT))
     except Exception:                                    # noqa: BLE001 - no switch: off
         return False
 
@@ -121,20 +124,23 @@ _FIXED = frozenset(script.APPROVED_TEXTS)               # Ray's lines, word for 
 _THANKS_AFTER = re.compile(r"(?i)^(?:thanks|thank you|cheers)(?: (?:so much|for that|a lot))?[.!,]?\s*")
 
 
-def pick(kind: str | None, used=()) -> str | None:
-    """The reaction that fits `kind`, the first of its list not said yet on this call ('Okay.' may come back)."""
+def pick(kind: str | None, used=(), avoid: str | None = None) -> str | None:
+    """The reaction that fits `kind`, the first of its list not said yet on this call ('Okay.' may come back, never
+    straight after itself: avoid = her last line's first word)."""
     alts = MISFIT.get(kind, (None, None))[1]
     if not alts:
         return None
     said = {style.canon(u) for u in used}
-    for a in alts:
+    for a in alts + tuple(x for x in _NEUTRAL if not misfit(style.reaction(x), kind)):   # then a plain one that fits
         r = style.reaction(a)
+        if avoid and opener(a) == avoid:
+            continue
         if r in style._FREE or style.canon(r) not in said:
             return a
     return None
 
 
-def fit(text: str, kind: str | None, used=()) -> str:
+def fit(text: str, kind: str | None, used=(), avoid: str | None = None) -> str:
     """Her reply's first sentence with a reaction that fits what they said ('Got it. It's me who ...' after 'It's
     Sandra who sorts that.' -> 'Okay. It's me ...'). A reaction that fits, or none, leaves it as written; to a
     question a misfit reaction just goes (and a 'thanks' stuck to it), so the answer comes first. '' when nothing
@@ -145,7 +151,7 @@ def fit(text: str, kind: str | None, used=()) -> str:
     if not m or not misfit(m.group("r"), kind):
         return text
     rest = text[m.end():].lstrip(" ,.!-\u2013\u2014")
-    alt = pick(kind, used)
+    alt = pick(kind, used, avoid)
     if alt is None:                                      # their question: the answer first, no reaction (or every
         if kind == "question":                           # fitting one was said already: none)
             rest = _THANKS_AFTER.sub("", rest, count=1)
@@ -155,3 +161,59 @@ def fit(text: str, kind: str | None, used=()) -> str:
     if m.group("p") == ",":                              # 'Got it, so who ...' -> 'Okay, so who ...'
         return alt.rstrip(".") + ", " + style._lower_first(rest)
     return alt + " " + rest[:1].upper() + rest[1:]
+
+
+# ---------------------------------------------------------------- lesson 2: never the same opener twice in a row
+# Robot calls #190-#308: 26 of 296 model turns (8.8%) began with the same word as her line before: 'Sorry' 15 (#227
+# three times, #257 three times), 'Hi' 5 ('Hi, sorry, it's Sarah' then 'Hi there, ...'). Real people do say 'Okay'
+# turn after turn (i and i+2 open alike 20%, 'Okay' -> 'Okay' 35%), but each one sounds different; hers is the same
+# voice rendering every time, and two in a row is a tell.
+_DISCOURSE = re.compile(r"(?i)^\W*(?:(?:hi|hello|hiya)(?: there| again)?|sorry(?: about that| about the line)?|so|and|"
+                        r"well|yeah|um+|er+|uh+|oh|ah|look|anyway|okay|ok|right|alright|all right)\b[,.!]?\s*")
+
+
+def opener(text: str | None) -> str | None:
+    """Her line's first word, lower case ('Sorry, I ...' -> 'sorry', 'Oh, lovely.' -> 'oh')."""
+    w = script.first_words(text, 1)
+    return w[0] if w else None
+
+
+def not_again(text: str, last: str | None, kind: str | None = None, used=()) -> str:
+    """Her reply's first sentence never opens with the same word as her line before ('Sorry, ...' / 'Sorry, ...').
+    A reaction becomes another that fits (or goes); a leading 'Sorry,' / 'Hi there,' / 'So,' / 'Yeah,' goes when a
+    whole sentence of 3+ words is left. Content ('We don't ...') is never touched; nothing is added."""
+    if not text or not last or text in _FIXED:
+        return text
+    avoid = opener(last)
+    if not avoid or opener(text) != avoid:
+        return text
+    m = style._REACT.match(text)
+    if m and m.group("r").lower().split()[0].strip(",") == avoid:
+        rest = text[m.end():].lstrip(" ,.!-\u2013\u2014")
+        alt = pick(kind if kind in MISFIT else "info", used, avoid) if kind != "question" else None
+        if alt is None:
+            return rest[:1].upper() + rest[1:] if rest else ""
+        if not rest:
+            return alt
+        if m.group("p") == ",":
+            return alt.rstrip(".") + ", " + style._lower_first(rest)
+        return alt + " " + rest[:1].upper() + rest[1:]
+    d = _DISCOURSE.match(text)
+    if not d:
+        return text
+    rest = text[d.end():].lstrip(" ,.!-\u2013\u2014")
+    if len(rest.split()) < 3 or opener(rest) == avoid:
+        return text
+    return rest[:1].upper() + rest[1:]
+
+
+def fresh_filler(filler: str | None, last: str | None) -> str | None:
+    """The agent's quick 'Right.' / 'Okay.' before the model's words (naturalness.FILLERS) never opens with the same
+    word as her line before: another of the same list, else none."""
+    if not filler or not last:
+        return filler
+    from .naturalness import FILLERS
+    avoid = opener(last)
+    if opener(filler) != avoid:
+        return filler
+    return next((f for f in FILLERS if opener(f) != avoid), None)

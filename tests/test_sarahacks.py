@@ -90,9 +90,12 @@ def test_a_misfit_reaction_becomes_one_that_fits(text, kind, want):
 def test_a_warm_word_is_said_once_a_call_then_the_next_one():
     assert acks.fit("Got it. We do repairs.", "yes", used={"lovely"}) == "Great. We do repairs."
     assert acks.fit("Got it. We do repairs.", "yes", used={"oh lovely", "great"}) == "Okay. We do repairs."
-    # sympathy twice in a call: the second one, then none (never 'Fair enough.' to their bad news)
+    # sympathy twice in a call: the second one, then a plain 'Ah, right.' (never 'Fair enough.' / 'Okay.' to their
+    # bad news)
     assert acks.fit("Right. We do leaks.", "trouble", used={"oh no"}) == "Ah, that's a pain. We do leaks."
-    assert acks.fit("Right. We do leaks.", "trouble", used={"oh no", "ah that s a pain"}) == "We do leaks."
+    assert acks.fit("Right. We do leaks.", "trouble", used={"oh no", "ah that s a pain"}) == "Ah, right. We do leaks."
+    assert acks.fit("Right. We do leaks.", "trouble", used={"oh no", "ah that s a pain", "ah right", "oh okay"}) == \
+        "We do leaks."
 
 
 def test_every_replacement_is_a_reaction_the_style_layer_knows():
@@ -161,3 +164,52 @@ def test_fixed_lines_are_never_changed_and_only_the_reaction_ever_is():
             out = acks.fit(text, kind)
             tail = text.split(". ", 1)[1]
             assert out.endswith(tail) or out == "", (text, kind, out)
+
+
+# ---------------------------------------------------------------- lesson 2: never the same opener twice in a row
+@pytest.mark.parametrize("text,last,kind,want", [
+    ("Sorry, I didn't quite catch that, what was that?", "Sorry, what was that?", None,
+     "I didn't quite catch that, what was that?"),                                   # #227 #257: 'Sorry' x3
+    ("Okay. Could I send our details over?", "Okay, so who looks after it?", "info",
+     "Right. Could I send our details over?"),
+    ("Okay, could I send our details over?", "Okay, so who looks after it?", "info",
+     "Right, could I send our details over?"),
+    ("Hi there, thanks for making time. We do repairs.", "Hi, sorry, it's Sarah from ConstFix.", None,
+     "Thanks for making time. We do repairs."),                                     # #264 #265 #286
+    ("Lovely. We do repairs.", "Lovely, thanks.", "yes", "Great. We do repairs."),
+    ("Okay.", "Okay, thanks.", "question", ""),
+    # left as written: a different opener, content words, or too little left without the word
+    ("Okay. Could I send it?", "Right, so who looks after it?", "info", "Okay. Could I send it?"),
+    ("We do repairs.", "We cover London.", None, "We do repairs."),
+    ("Sorry, what?", "Sorry, I missed that.", None, "Sorry, what?"),
+    ("Okay.", None, "info", "Okay.")])
+def test_never_the_same_opener_twice_in_a_row(text, last, kind, want):
+    assert acks.not_again(text, last, kind) == want
+
+
+def test_the_quick_filler_is_never_the_word_her_last_line_opened_with():
+    assert acks.fresh_filler("Right.", "Right, so who looks after it?") == "Okay."
+    assert acks.fresh_filler("Okay.", "Okay. Who looks after it?") == "Right."
+    assert acks.fresh_filler("Mm, okay.", "Right. Who looks after it?") == "Mm, okay."
+    assert acks.fresh_filler(None, "Right.") is None
+
+
+def test_in_the_call_her_reply_never_opens_like_her_last_line(ctx):
+    s = _session(ctx, "Okay. Could I send our details over to them?",
+                 history=[("ai", "Okay, so who looks after contractors there?")])
+    out = _say(s, "It's the property manager who looks after that.")
+    assert out.startswith("Right.") and not out.startswith("Okay")
+
+
+def test_in_the_call_the_filler_never_repeats_her_last_opener(ctx):
+    s = _session(ctx, "Could I send our details over to them?",
+                 history=[("ai", "Right, so who looks after contractors there?")])
+    out = _say(s, "It's the property manager who looks after that.", filler="Right.")
+    assert not out.startswith("Right") and out.split()[0].rstrip(".,") in ("Okay", "Mm", "I")
+
+
+def test_real_calls_keep_their_openers_until_ray_decides(ctx):
+    # (the old 'never the same reaction twice running' still holds there: it swaps in 'Got it.')
+    s = _session(ctx, "Okay. Could I send our details over to them?",
+                 history=[("ai", "Okay, so who looks after contractors there?")], robot=False)
+    assert _say(s, "It's the property manager who looks after that.").startswith("Got it.")
