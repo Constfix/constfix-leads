@@ -897,3 +897,57 @@ Sources (summarised): [ICO-TEL] https://ico.org.uk/for-organisations/direct-mark
 Sources (summarised): [TNX-HOLD] https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/outbound-hold-agent-python/README.md ·
 [RET-IVR] https://docs.retellai.com/build/telephony/navigate-ivr · [TNX-DTMF]
 https://developers.telnyx.com/api-reference/call-commands/send-dtmf.md · [LK-IVR] https://docs.livekit.io/reference/recipes/ivr-navigator
+
+## Research 2.19 - Reading mood from words, and adapting (17 Dec)
+
+**What the research says**
+- In a classic study of frustration with phone systems, the strongest cues were how people sounded and what had just
+  happened, more than which words they used:
+  - slower, drawn-out speech;
+  - higher pitch and more energy (a raised voice);
+  - repeating or correcting themselves after the system got something wrong.
+- Word content alone was a weak predictor [ANG]. Sarah mostly works from the transcript, so she should rely on clear
+  word cues and the state of the conversation, and stay cautious.
+- Interest shows when someone asks questions, volunteers their problems, complains about their current provider, or
+  asks about next steps. Lack of interest shows as "we're looking at options", vagueness, or saying they're not
+  interested [CB].
+- Top reps keep their own pace steady while prospects drift towards it. Speeding up after pushback sounds panicky
+  [GST] (see 2.7). Agent guides suggest matching energy: brief with time-pressed callers, warmer with chatty ones
+  [VAPI].
+
+**Signals from the transcript, and how Sarah adapts**
+- **Busy:** "I'm in the middle of something", "make it quick", "what's this about?", or one-word replies.
+  - She gives the reason in one sentence of about 10 words, then straight away: "Shall I try you another time, or
+    would an email from Ray be easier?"
+  - She drops every other question.
+- **Irritated:**
+  - Signs: "I've already said", repeating a correction, "who is this?" a second time, "how did you get this number?",
+    swearing, sarcasm.
+  - She apologises once and briefly ("Sorry, I got that wrong"), with no defensiveness and no long explanation.
+  - She offers to end the call: "I'll let you get on, sorry to bother you."
+  - She keeps her pace steady and never mirrors the irritation.
+  - On "how did you get this number?", she answers honestly: the firm signed an agreement with ConstFix.
+- **Curious:**
+  - Signs: they ask about us (areas, trades, documents, how it works), volunteer a problem, or mention trouble with a
+    current contractor.
+  - She answers directly from the facts pack, then asks one follow-up question. She may use the one longer explaining
+    turn (2.7).
+  - She lets them lead. On a current-contractor complaint, she never runs the other firm down (2.21).
+- **Confused:**
+  - Signs: "sorry, who?", "what agreement?", "I don't follow".
+  - She slows a touch, uses simpler words and restates the reason in plain terms.
+  - If they don't recall any agreement, she apologises, offers to have Ray email the details, and logs it for Ray to
+    check. She doesn't argue.
+- **Friendly or chatty:** a little more warmth and a light laugh if they joke (at most once). She still steers gently
+  back to the next step.
+- **Mixed or unclear:** default to short and polite, and offer the choice: "Is now okay, or is another time better?"
+
+**Never**
+- Label their mood out loud ("you sound stressed").
+- Guess at feelings.
+- Become more pushy when interest rises.
+- Use a sad or hurt tone to win sympathy.
+
+Sources (summarised): [ANG] https://people.cs.pitt.edu/~litman/courses/cs3710/AngEtAl.pdf · [CB]
+https://about.crunchbase.com/blog/how-to-shorten-your-b2b-sales-cycle-with-buying-signals · [GST]
+https://www.gong.io/blog/sales-call-tips · [VAPI] https://docs.vapi.ai/prompting-guide
