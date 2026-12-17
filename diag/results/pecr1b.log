@@ -1,0 +1,18 @@
+== diag pecr1b at 2026-12-17T02:59:36Z (server time UTC) ==
+
+$ sql: SELECT f.source, date(e.ts) d, COUNT(DISTINCT e.firm_id) firms FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-3 days') AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%' AND f.source IN ('companies_house','ch_bulk') AND f.company_no IS NOT NULL AND f.company_no<>'' AND json_extract(e.data,'$.ndp') LIKE 'no postcode on the site%' GROUP BY 1,2 ORDER BY 2,1
+source	d	firms
+ch_bulk	2026-12-16	76
+companies_house	2026-12-16	78
+ch_bulk	2026-12-17	32
+companies_house	2026-12-17	18
+(4 row(s))
+
+$ sql: SELECT COALESCE(json_extract(e.data,'$.segment'), json_extract(e.data,'$.ai_segment'), '?') seg, COUNT(DISTINCT e.firm_id) firms FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-3 days') AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%' AND f.source IN ('companies_house','ch_bulk') AND f.company_no IS NOT NULL AND f.company_no<>'' AND json_extract(e.data,'$.ndp') LIKE 'no postcode on the site%' GROUP BY 1 ORDER BY 2 DESC LIMIT 12
+seg	firms
+core	116
+?	61
+finders	13
+operators	11
+event_driven	3
+(5 row(s))
