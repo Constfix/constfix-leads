@@ -22,10 +22,9 @@ LIVE = Limits(ROOT / "config" / "limits.yaml")
 ADDR = "71 to 75 Shelton Street, London WC2H 9JQ"
 APPROVED = {
     "opening, team briefed":
-        # Ray 17 Dec 2026 05:09 Tbilisi: 'Hi, it's Sarah from ConstFix' (signed contracts; AI confirmed if asked)
-        "Hi, it's Sarah from ConstFix, calling on behalf of the management team. We're calling to tell you about "
-        "our repairs and maintenance services, and to ask whether you'd like to add us to your contractors list. We "
-        "work right through Christmas, including the 31st. Would that be of interest?",
+        # Ray 17 Dec 2026 05:09 Tbilisi: 'Hi, it's Sarah from ConstFix' (signed contracts; AI confirmed if asked);
+        # Ray 14:44 (his own prompt, step 1): who she is + have you got two minutes, then let them talk
+        "Hi, it's Sarah from ConstFix, have you got two minutes?",
     "opening, not briefed":
         "Hi, it's Sarah, ConstFix's virtual assistant, calling on behalf of the management team. We're calling to tell "
         "you about our repairs and maintenance services, and to ask whether you'd like to add us to your contractors "
@@ -49,7 +48,8 @@ APPROVED = {
         f"Thanks for your time. You can reach us at sales@constfix.co.uk or {ADDR}. If you'd rather we didn't call "
         "again, just say and we'll take you off our list.",
     "goodbye": "Goodbye.",
-    "fallback": "We'll email you about that.",
+    "fallback": "The team will confirm that for you.",                     # Ray 14:44: 'say the team will confirm'
+    "silence": "Hello? You still there?",                                   # Ray 14:44
     "do-not-call close":
         f"Of course. I'm sorry to have troubled you. We won't call again. You can reach us at sales@constfix.co.uk or "
         f"{ADDR}. Goodbye.",
@@ -79,6 +79,7 @@ def rendered():
         "truth when asked if a person": script.AI_TRUTH, "email read back": script.read_back("maintenance@oak blocks.co.uk"),
         "recorded?": script.RECORDING_NO, "written down?": script.NOTES_KEPT, "gas": script.GAS_LINE,
         "close": script.close(LIVE), "goodbye": script.GOODBYE, "fallback": script.FALLBACK,
+        "silence": script.STILL_THERE,
         "do-not-call close": script.opt_out_close(LIVE), "line failure": script.error_close(LIVE),
         "voicemail, team briefed": script.voicemail(True, LIVE),
         "voicemail, not briefed": script.voicemail(False, LIVE),
@@ -124,20 +125,20 @@ def test_live_voice_config():
 # ---------------------------------------------------------------- persona, knowledge only from approved copy
 def test_persona_and_knowledge_only_from_approved_copy():
     sp = script.system_prompt("Oak Block Management Ltd", "Jane", True)
-    for want in ("warm", "light, gentle sense of humour", "laugh along", "sympathetic", "one or two sentences",
-                 "British English", "Never claim to be human", "Never give yourself a job title",
-                 "Never invent a personal life", "never any other firm", "the ONLY price you may give is the call-out",
-                 "Never book, schedule", "Never discuss gas or boilers", "Never claim fire-door certification",
-                 "Never promise an arrival or response time"):
+    # Ray 17 Dec 2026 14:44 Tbilisi: his own prompt (how she sounds, how a call goes, pushback, what she knows)
+    for want in ("Friendly, relaxed and switched on", "one or two sentences", "British English",
+                 "React to what they actually said", "One question at a time", "# How a call goes", "# Pushback",
+                 "We don't do gas or boiler work", "# What you know about ConstFix", "Insured with Zurich",
+                 "Has its own van", "Not CIS registered (only mention if asked)", "Email: sales@constfix.co.uk",
+                 "Anything not here, don't guess. Say the team will confirm.",
+                 "Never claim to be human", "Never give yourself a job title", "Never invent a personal life",
+                 "never give any price", "Never book, schedule", "Never discuss gas or boilers",
+                 "Never claim fire-door certification", "Never promise an arrival or response time"):
         assert want in sp, want
-    for k in ("services", "accreditations", "warranty", "area"):
-        assert facts.FACTS[k].replace("GBP", "£") in script.FACTS         # leadbot/facts.py, word for word
-    assert "pricing" not in script.FACTS                                           # Ray 17 Dec 00:32: only this price
-    assert script.FACTS.count("£") == 3 and ("call-out price, word for word: £120 + VAT call-out to attend, "
-                                             "investigate, find the problem and quote; every job quoted before work "
-                                             "starts") in script.FACTS
+    assert "info at constfix" not in sp and "info@constfix" not in sp               # Ray 10:46: our email is sales@
+    assert "£" not in script.RAY_FACTS and "warranty" not in script.RAY_FACTS     # only his list
     # coordinator 17 Dec (Ray, ~14:30 Tbilisi): no client names on calls - the list is not in her facts any more
-    assert "Urang" not in script.FACTS and "never name any client" in script.FACTS
+    assert "Urang" not in sp and "Never name a client or any other firm" in sp
     assert "we work right through Christmas, including the 31st" in script.FACTS
     src = (ROOT / "leadbot" / "voice" / "script.py").read_text()
     for f in ("leadbot/facts.py", "leadbot/outreach_mail/writer.py", "config/company_profile.yaml"):

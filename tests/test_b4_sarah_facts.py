@@ -22,12 +22,11 @@ APPROVED = ("£120 + VAT call-out to attend, investigate, find the problem and q
 
 # ---------------------------------------------------------------- A1: the approved call-out, nothing else
 def test_the_approved_call_out_is_sarahs_one_price():
-    assert script.CALL_OUT == APPROVED
-    src = (ROOT / "leadbot/voice/script.py").read_text()
-    assert src.count("Ray approved 17 Dec 2026 00:32 Tbilisi") >= 2               # the price and the clients
-    assert f"the call-out price, word for word: {APPROVED}" in script.FACTS
+    # Ray 17 Dec 2026 14:44 (his own prompt): no price at all on a call - 'it depends on the job, the team quotes
+    # properly once they know what's needed, and every job comes with an itemised invoice'
+    assert script.CALL_OUT == APPROVED and script.PRICES_ON_CALLS is False
     p = script.system_prompt("Oak Ltd", None)
-    assert APPROVED in p and "Never any other price, rate, day rate" in p
+    assert APPROVED not in p and "never give any price" in p and "the team quotes properly" in p
     assert script.wording_approved()                                               # the pinned approved texts
 
 
@@ -38,7 +37,7 @@ def test_the_approved_call_out_is_sarahs_one_price():
     "The call-out is £120 plus VAT.",
 ])
 def test_120_plus_vat_may_be_said(reply):
-    assert script.check_reply(reply) == (reply, None)
+    assert script.check_reply(reply) == (script.FALLBACK, "price")                 # Ray 14:44: no price at all now
 
 
 @pytest.mark.parametrize("reply", [

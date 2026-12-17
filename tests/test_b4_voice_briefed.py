@@ -99,7 +99,7 @@ def test_only_rays_column_or_tick_sets_it(ctx):
 # ---------------------------------------------------------------- 2) the two openings
 BODY = ("We're calling to tell you about our repairs and maintenance services, and to ask whether you'd like to add "
         "us to your contractors list. We work right through Christmas, including the 31st. Would that be of interest?")
-BRIEFED = "Hi, it's Sarah from ConstFix, calling on behalf of the management team. " + BODY
+BRIEFED = "Hi, it's Sarah from ConstFix, have you got two minutes?"       # Ray 17 Dec 14:44 (his prompt, step 1)
 UNBRIEFED = "Hi, it's Sarah, ConstFix's virtual assistant, calling on behalf of the management team. " + BODY
 
 
@@ -123,7 +123,7 @@ def test_twilio_greeting_follows_the_row(ctx):
     cid = call(ctx)
     tok = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid,))
     code, body = relay.answer(ctx, tok, {"AnsweredBy": "human"}, "https://voice.example")
-    assert code == 200 and "Hi, it's Sarah from ConstFix, calling on behalf of the management team. We" in body
+    assert code == 200 and "Hi, it's Sarah from ConstFix, have you got two minutes?" in body
     cid2 = call(ctx, "Elm Estates Ltd")
     tok2 = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid2,))
     body2 = relay.answer(ctx, tok2, {"AnsweredBy": "human"}, "https://voice.example")[1]
@@ -433,10 +433,10 @@ def test_no_price_no_booking_no_times_on_these_calls():
     for ok in ("Would you like to add us to your contractors list?", "We work right through Christmas, including "
                "the 31st.", "We're SafeContractor and CHAS accredited."):
         assert script.check_reply(ok)[1] is None, ok
-    assert script.CALL_OUT in script.FACTS and "pricing" not in script.FACTS     # Ray 17 Dec: the call-out only
+    # Ray 17 Dec 14:44 (his prompt): no price at all - the call-out too is now replaced
     assert script.check_reply("Our call-out is £120 + VAT to attend, investigate, find the problem and quote.")[1] \
-        is None
-    assert "Never any other price, rate, day rate" in script.system_prompt(None, None)
+        == "price"
+    assert "never give any price" in script.system_prompt(None, None)
 
 
 # ---------------------------------------------------------------- Ray 17 Dec 05:09: signed contracts, no names stored
@@ -475,7 +475,7 @@ def test_contract_firm_hears_hi_its_sarah_from_constfix_and_the_truth_when_asked
     load(ctx, CONTRACT_LIST)
     s = CallSession(ctx, call(ctx), llm=lambda *a: "I'm Sarah from the office team.")
     first = s.opening()
-    assert first.startswith("Hi, it's Sarah from ConstFix, calling on behalf of the management team. ")
+    assert first == "Hi, it's Sarah from ConstFix, have you got two minutes?"                      # Ray 14:44
     assert "assistant" not in first.lower() and " ai" not in first.lower()
     for asked in ASKED + ["Are you a virtual assistant?", "Is this artificial intelligence?", "You a robot?", "AI?",
                           "Is Sarah a real person?", "This sounds like AI", "Is that a computer voice?",

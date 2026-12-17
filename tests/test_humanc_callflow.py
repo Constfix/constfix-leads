@@ -30,18 +30,17 @@ def session(ctx, reply):
 # ---------------------------------------------------------------- the prompt
 def test_the_prompt_carries_the_call_flow_and_keeps_every_rule():
     p = script.system_prompt("Oak Block Management Ltd", None, False)
-    for must in ["which team looks after adding new contractors", "never a person's name",
-                 "which team we should mark it for", "Never argue a call is better",
-                 "the easiest way for their team to send us a job", "no free first job", "try us on a small job", "Never say anything bad",
-                 "Never say we're already on it", "'I'll pass that on.'", "the team does",
-                 "Never pretend you've spoken before", "A no is a no", "one clear next step", "Read back",
-                 "never suggest a day or time yourself", "I can get one of the team to give you a ring", "Pick up one detail",
-                 "only after they've used them",
+    # Ray 17 Dec 14:44: his own prompt is the call flow now; HOUSE_RULES keeps what code enforces anyway
+    for must in ["# How a call goes", "Ask how that works on their side", "who they use now for repairs",
+                 "Agree a clear next step", "Repeat the next step back in one line", "# Pushback",
+                 "Push back gently once at most", "never a person's name", "Never pretend you've spoken before",
+                 "A no is a no", "I can get one of the team to give you a ring", "Read an email address back once",
+                 "the day and time THEY choose", "never knock another firm",
                  # what was there stays
                  "Never claim to be human", "Never promise an arrival or response time", "Never discuss gas",
                  "Never claim fire-door certification", "Use ONLY these facts"]:
         assert must in p, must
-    assert p.index("How you talk") < p.index("How the call goes") < p.index("Use ONLY these facts")
+    assert p.index("# How you sound") < p.index("# How a call goes") < p.index("Use ONLY these facts")
 
 
 def test_every_example_line_obeys_the_limits_and_ends_where_a_turn_would():
@@ -62,8 +61,7 @@ def test_money_said_in_words_is_checked_like_digits(text):
     assert script.check_reply(text) == (script.FALLBACK, "price")
 
 
-@pytest.mark.parametrize("text", ["The call-out's a hundred and twenty pounds plus VAT.", "Our call-out is £120 + VAT.",
-                                  "We've got five million pounds public liability cover.",
+@pytest.mark.parametrize("text", ["We've got five million pounds public liability cover.",
                                   "We have £5m public liability and £10m employers' liability.",
                                   "That sounds grand, thanks."])
 def test_the_approved_money_still_passes_in_words_or_digits(text):
@@ -103,7 +101,7 @@ def test_research_rules_are_enforced_in_code(text, why):
                                   "Shall we mark it for the maintenance team, or block management?",
                                   "Which team looks after contractors there?",
                                   "Feel free to ask anything about us.",
-                                  "We can quote that, from our £120 + VAT call-out."])
+                                  "It depends on the job, the team quotes properly once they know what's needed."])
 def test_the_honest_answers_still_pass(text):
     assert script.check_reply(text) == (text, None)
 

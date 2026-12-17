@@ -45,7 +45,7 @@ def test_the_prompt_only_names_ray_to_say_never_say_ray():
         p = script.system_prompt("Oak Block Management Ltd", None, briefed) + script.opening_task(briefed)
         said = [m.group(0) for m in re.finditer(r".{0,30}\bRay\b.{0,30}", p)]
         assert all("Never say Ray" in x or "Ray confirmed" in x for x in said), said
-        assert "speak for yourself ('I') and the company ('we')" in p
+        assert "Never say Ray or any staff name: speak for yourself" in p
 
 
 @pytest.mark.parametrize("raw,want", [

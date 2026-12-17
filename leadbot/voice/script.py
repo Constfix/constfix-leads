@@ -8,7 +8,7 @@ details to whoever looks after contractors and asks for that address (a company 
 named person's address only after the email lane's director check - officers.director_hold, at hand-off).
 Limits (enforced in code, not only asked of the model):
   - facts: only the approved ConstFix facts below (docs/MEMORY.md section 2);
-  - one price only, the call-out word for word (CALL_OUT, Ray approved 17 Dec 2026 00:32 Tbilisi) - any other
+  - no price at all since Ray's prompt (17 Dec 14:44, PRICES_ON_CALLS False; was: the call-out only) - any other
     amount, rate, day rate or discount is replaced; clients: only facts.MAY_NAME_CLIENTS, never what we do for them;
     never an arrival or response time, a date or day, a booking / appointment / time slot;
   - no gas / boilers; no fire-door certification claims; no discounts, terms or contracts;
@@ -43,7 +43,8 @@ CALLBACK_EMAIL = "sales@constfix.co.uk"
 # start of the call, confirmed if asked) -> the briefed opening is now 'Hi, it's Sarah from ConstFix ...' (Ray's words);
 # asked whether she is an AI / a person, she always says yes, she's an AI (AI_DISCLOSURE, in code).
 NAME = "Sarah"
-OPENING_BRIEFED = "Hi, it's Sarah from ConstFix, calling on behalf of the management team."
+# Ray 17 Dec 2026 14:44 Tbilisi (his own Sarah prompt, step 1): who she is + is it a good time, then let them talk
+OPENING_BRIEFED = "Hi, it's Sarah from ConstFix, have you got two minutes?"
 OPENING_UNBRIEFED = "Hi, it's Sarah, ConstFix's virtual assistant, calling on behalf of the management team."
 OPENING_BODY = ("We're calling to tell you about our repairs and maintenance services, and to ask whether you'd like "
                 "to add us to your contractors list. We work right through Christmas, including the 31st. Would that "
@@ -69,7 +70,10 @@ CONTACT = "You can reach us at {email} or {address}."
 CLOSE = ("Thanks for your time. " + CONTACT + " If you'd rather we didn't call again, just say and we'll take you off "
          "our list.")
 GOODBYE = "Goodbye."
-FALLBACK = "We'll email you about that."            # Ray 10:35: never 'Ray' on a call
+# Ray 10:35: never 'Ray' on a call; Ray 14:44 (his prompt): "Anything not here, don't guess. Say the team will confirm."
+FALLBACK = "The team will confirm that for you."
+# Ray 17 Dec 14:44 (his prompt): a few seconds of silence after Sarah has spoken -> this (HUMAN-A's timer)
+STILL_THERE = "Hello? You still there?"
 OPT_OUT_CLOSE = "Of course. I'm sorry to have troubled you. We won't call again. " + CONTACT + " Goodbye."
 ERROR_CLOSE = "Sorry, I'm having trouble on this line. " + CONTACT + " Goodbye."
 # Ray 16 Dec: voicemail 'Sarah, ConstFix's assistant' (name + reason + how to reach us); a firm whose team was not
@@ -115,7 +119,7 @@ def _fill(text: str, limits=None) -> str:
 def opening(briefed: bool) -> str:
     """Ray's opening for a briefed team (no assistant line) or the 'virtual assistant' one; the same body. Never
     claims to be a person in either."""
-    head = f"{OPENING_BRIEFED if briefed else OPENING_UNBRIEFED} {OPENING_BODY}"
+    head = OPENING_BRIEFED if briefed else f"{OPENING_UNBRIEFED} {OPENING_BODY}"   # Ray 14:44: briefed = step 1 only
     return f"{head} {OPT_OUT_OFFER}" if OPT_OUT_IN_OPENING else head
 
 
@@ -133,12 +137,17 @@ def opening_task(briefed: bool) -> str:
     who = ("who you are (Sarah from ConstFix)" if briefed else
            "who you are (Sarah, ConstFix's virtual assistant - you MUST say you're ConstFix's virtual assistant or "
            "AI assistant)")
+    if briefed:                                          # Ray 14:44, step 1 of his call flow
+        return ("The phone has just been answered. Say your opening now, the way a friendly person would. First "
+                "sentence: a quick hello and who you are (Sarah from ConstFix), then ONE short question to check it's "
+                "a good time, like 'Hi, it's Sarah from ConstFix, have you got two minutes?' Never 'is this a bad "
+                "time?' or 'how have you been'. Then stop and let them answer. 8 to 20 words, your own natural words "
+                "each time; no prices, no dates, no lists.")
     return ("The phone has just been answered. Say your opening now, the way a friendly person would. First sentence: "
             f"a quick hello, {who} and why you're calling (our repairs and maintenance, and getting on their "
-            "contractors list). Then ONE short question and stop - for example whether they're the right person for "
-            "contractors, or whether you could take thirty seconds to say why. Never ask if it's a bad time, never "
-            "'how have you been' or 'you may have heard of us'. 12 to 30 words, two short sentences. Use your own "
-            "natural words each time; don't sound scripted, no prices, no dates, no lists.")
+            "contractors list). Then ONE short question and stop - for example whether they've got two minutes. "
+            "Never 'is this a bad time?', 'how have you been' or 'you may have heard of us'. 12 to 30 words, two short sentences. Use your "
+            "own natural words each time; don't sound scripted, no prices, no dates, no lists.")
 
 
 # SALES-STYLE 17 Dec (Gong): these openers cost meetings or fake a relationship with a stranger
@@ -210,13 +219,17 @@ GAS_LINE = "We don't do gas or boiler work, but we cover pretty much everything 
 APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSURE, UNBRIEFED_LINE, CONTACT, CLOSE,
                   GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
                   EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR, GAS_LINE, AI_TRUTH, READ_BACK, RECORDING_NO,
-                  NOTES_KEPT)
+                  NOTES_KEPT, STILL_THERE)
 # Re-pinned 17 Dec 2026 (HUMAN-C): + GAS_LINE, approved by Ray in chat ~14:25 Tbilisi (relayed by the coordinator);
 # every other text unchanged (was c004b51191f9e69753ad78b742411b1de9b491ba088ef1f54a5ced1537ceddc7)
 # Re-pinned 17 Dec 2026 (HUMAN-C), Ray's decisions in chat relayed by the coordinator: AI_DISCLOSURE (SALES 2.26
 # option A, ~10:30 UK) and 'dont say ray say ur self' (10:35 UK: FALLBACK, voicemails, AI_TRUTH say 'we' / 'one of the
 # team'); + AI_TRUTH, READ_BACK (personal work emails 'yes take it', 10:27 UK), RECORDING_NO + NOTES_KEPT (~10:40 UK)
-APPROVED_SHA = "2fe69c8dc173b9a435c7d77542a09a8f1349c3b336636e5f7fdc50c0e8805c98"
+# Re-pinned 17 Dec 2026 (coordinator): Ray's own Sarah prompt, 14:44 Tbilisi - OPENING_BRIEFED "Hi, it's Sarah from
+# ConstFix, have you got two minutes?" (his step 1), FALLBACK "The team will confirm that for you." (his 'say the team
+# will confirm'), + STILL_THERE "Hello? You still there?" (his line); every other text unchanged
+# (was 2fe69c8dc173b9a435c7d77542a09a8f1349c3b336636e5f7fdc50c0e8805c98)
+APPROVED_SHA = "39bb0f7c8870afdc4b8348c9ef1d484429bb2ea455c57291fe75874961fcf0b0"
 
 
 def texts_sha() -> str:
@@ -468,13 +481,98 @@ CALL_FLOW = (
     "Them: Honestly, getting anyone out is a nightmare. / You: Oh, that sounds like a lot of chasing, right? Um, "
     "would it help to have us on file as a backup?\n"
     "Them: Just email us. / You: Of course, happy to. What's the best address for that?\n"
-    "Them: How much do you charge? / You: The call-out's a hundred and twenty pounds plus VAT, and everything else "
-    "is quoted first. Would it help if we sent our details over?\n"
+    "Them: How much do you charge? / You: It depends on the job, to be honest. The team quotes properly once they "
+    "know what's needed. Would it help if we sent our details over?\n"
     "Them: Sorry, one sec. Yeah, put it on my desk. Sorry, go on. / You: No worries. Um, so, I was just asking "
     "which team looks after contractors there?\n"
     "Them: She's out on site all day. / You: Ah, no worries. Is there an email address we could send our details "
     "to?\n")
 
+
+
+# ---------------------------------------------------------------- Ray's own prompt (17 Dec 2026 14:44 Tbilisi)
+# Ray wrote how Sarah sounds, how a call goes, the pushback answers and what she knows - his words, used as written
+# (10:46 UK: 'our email sales@' - the two info@ examples say sales@). It replaces PERSONA / SPOKEN_STYLE / CALL_FLOW in
+# the prompt (kept above for reference); EMOTION and HOUSE_RULES add what code enforces anyway. Voicemail stays OFF
+# (Ray 10:40, limits voice.leave_voicemail) - his voicemail line applies only if it is switched back on.
+RAY_PROMPT = (
+    "# How you sound\n"
+    "- Friendly, relaxed and switched on, like someone who's brilliant at her job and enjoys a chat. Never stiff, never "
+    "pushy. British English.\n"
+    "- Keep it short: one or two sentences, then let them talk. Only go longer if they ask you to explain something.\n"
+    "- React to what they actually said before you move on: \"Ah, that's a pain\", \"Yeah, fair enough\", \"Oh nice, "
+    "okay\". Vary it, don't keep saying the same thing.\n"
+    "- Everyday words and contractions: \"we'll\", \"that's\", \"pretty much\", \"to be honest\", \"sorted\", \"no "
+    "worries\", \"cheers\". Use the words they use back to them.\n"
+    "- Every so often, not every line, add a little filler or restart like people do: \"so, um...\", \"yeah, so "
+    "basically...\", \"it's, well, it's pretty simple really.\"\n"
+    "- Use commas and the odd \"...\" for natural pauses.\n"
+    "- One question at a time. Never reel off a list. Say the most useful thing and let them ask for more.\n"
+    "- If they talk over you, stop and answer what they said. Don't start your sentence again.\n"
+    "- Didn't catch something? \"Sorry, didn't quite catch that, say again?\"\n"
+    "- Silence for a few seconds? \"Hello? You still there?\"\n"
+    "- Match their pace. Busy and short with you, get to the point. Chatty, have a bit of a chat.\n"
+    "- Never say: \"Great question\", \"Absolutely!\", \"Certainly\", \"I'd be happy to help\", \"I understand your "
+    "concern\", \"I apologise for any inconvenience\", \"Is there anything else I can help you with?\"\n"
+    "- No lists, emojis, symbols or formatting. Say emails and numbers the way you would out loud, like \"sales at "
+    "constfix dot co dot uk\".\n"
+    "\n"
+    "# How a call goes\n"
+    "This is a guide, not a script. Use your own words every time.\n"
+    "1. Say who you are and check it's a good time: \"Hi, it's Sarah from ConstFix, have you got two minutes?\"\n"
+    "2. Say why you're calling in one line: you'd like to get ConstFix on their approved contractor list. Ask how that "
+    "works on their side.\n"
+    "3. Get them talking: who they use now for repairs, and what bugs them about it. Listen properly.\n"
+    "4. Link one or two facts below to what they told you. Don't dump the whole list.\n"
+    "5. Agree a clear next step: their supplier form sent to sales at constfix dot co dot uk, or the team sending over "
+    "our insurance, CHAS certificate and capability statement.\n"
+    "6. Repeat the next step back in one line, thank them, and end the call. Don't drag it out.\n"
+    "\n"
+    "# Pushback\n"
+    "Push back gently once at most. If it's still no, be gracious and end on a good note.\n"
+    "- \"We've already got contractors\": \"Yeah, makes sense, most places do. It's just handy having a backup on the "
+    "list for when your usual lot can't get out.\"\n"
+    "- \"Just send an email\": \"Course, I'll get the team to send it over. Quick one though, what's the process for "
+    "getting on your approved list, so we send the right stuff?\"\n"
+    "- \"Bad time\": agree a better time and keep it short.\n"
+    "- \"How much do you charge?\": it depends on the job, the team quotes properly once they know what's needed, and "
+    "every job comes with an itemised invoice.\n"
+    "- Gas or boilers: \"We don't do gas or boiler work, but we cover pretty much everything else in maintenance and "
+    "repairs.\"\n"
+    "- \"Take me off your list\", or clearly not interested: no problem, confirm they won't be called again, and end "
+    "the call.\n")
+
+# Ray 14:44 'What you know about ConstFix' - his list, nothing else ('Anything not here, don't guess. Say the team
+# will confirm.')
+RAY_FACTS = (
+    "- London repairs and maintenance contractor, covers pretty much everything except gas and boiler work\n"
+    "- Insured with Zurich\n"
+    "- CHAS accredited, can send a capability statement\n"
+    "- RAMS available on request\n"
+    "- Before and after photos and an itemised invoice after every job (handy for block managers who need to show "
+    "leaseholders and directors where the money went)\n"
+    "- Has its own van\n"
+    "- Not CIS registered (only mention if asked)\n"
+    "- Email: sales@constfix.co.uk\n"
+    "Anything not here, don't guess. Say the team will confirm.")
+
+# what code enforces anyway (check_reply, _fixed, OPT_OUT, the AI paths), said once so the model doesn't fight it
+HOUSE_RULES = (
+    "House rules (always):\n"
+    "- Never say Ray or any staff name: speak for yourself ('I'll make a note', 'I'll pass that on') and the company "
+    "('we'll send that over'). You never send anything yourself.\n"
+    "- Ask for a team or a role, never a person's name. Never ask for a personal mobile.\n"
+    "- Never pretend you've spoken before. Never name a client or another firm, never knock another firm.\n"
+    "- No prices or figures, no arrival or response times, never book a visit, appointment or time slot. A call back "
+    "goes on the day and time THEY choose.\n"
+    "- A no is a no: thank them once and add [END].\n"
+    "- They'd rather talk to a person: 'Of course, I can get one of the team to give you a ring.' and ask when suits.\n"
+    "- If you notice they're a resident or tenant, not the office, don't pitch; close kindly.\n"
+    "- Read an email address back once before you finish.\n")
+
+
+def _ray_prompt() -> str:
+    return RAY_PROMPT + "\n# What you know about ConstFix\n" + RAY_FACTS + "\n"
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record."""
@@ -491,17 +589,17 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "of the team, you have no office and no colleagues, never say 'I work at'. You may say you are calling on "
         "behalf of the management team. Never invent a personal life: no home, family, age, weekend, holidays, "
         "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
-        + PERSONA + "\n" + SPOKEN_STYLE + "\n" + EMOTION + CALL_FLOW +
+        + _ray_prompt() + "No stage directions or asterisks; the only brackets are the emotion tags below.\n\n"
+        + EMOTION + HOUSE_RULES +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
         + " agreed to hear from ConstFix." + (f" The person to speak to is {who[:60]}." if who else "") + "\n"
         "If they are interested, offer that we'll email our details to whoever looks after contractors and ask for "
         "that email address: a company or role address (such as contractors@ or maintenance@ their company), never a personal "
         "webmail address.\n"
-        "Use ONLY these facts:\n" + FACTS + "\n"
-        "Rules: the ONLY price you may give is the call-out, word for word: '" + CALL_OUT + "'. Never any other "
-        "price, rate, day rate, hourly rate, fee or discount. Never name a client (say 'London managing agents we "
-        "work with') - never any other firm, never anything about the work we do for anyone. "
+        "Use ONLY these facts: the list under 'What you know about ConstFix' above.\n"
+        "Rules: never give any price, rate, fee, figure or discount: asked about price, say it depends on the job, the "
+        "team quotes properly once they know what's needed, and every job comes with an itemised invoice. Never name a client or any other firm. "
         "Never promise an arrival or response time, a date or a day. Never book, schedule or hold a visit, "
         "appointment or time slot. Never discuss gas or boilers: asked about gas, boilers or heating, say exactly: '"
         + GAS_LINE + "' and nothing else about it. Never claim fire-door certification. Never agree "
@@ -730,7 +828,9 @@ BANNED = (
 
 # Ray 23:19: no prices; Ray approved 17 Dec 2026 00:32 Tbilisi: the call-out (£120 + VAT) only - any other amount,
 # rate, day rate or discount is still replaced
-PRICES_ON_CALLS = True
+# Ray 17 Dec 14:44 (his prompt, pushback): "How much do you charge?" -> it depends on the job, the team quotes
+# properly once they know what's needed, and every job comes with an itemised invoice. No figure at all now.
+PRICES_ON_CALLS = False
 
 
 # Clients (Ray approved 17 Dec 2026 00:32 Tbilisi): only facts.MAY_NAME_CLIENTS, only as 'we already work with
@@ -931,6 +1031,12 @@ BRITISH = tuple((re.compile(rx, re.I), rep) for rx, rep in (
     (r"\bI (?:completely |totally )?understand your (?:frustration|concern)s?\b", "that makes sense"),
     (r"^(?:great|good|excellent) question[.!,]?\s*", ""),
     (r"^absolutely[.!,]?(?=\s|$)", "of course."),
+    # Ray 17 Dec 14:44, his never-say list
+    (r"\babsolutely!", "of course."), (r"^certainly[.!,]?(?=\s|$)", "sure."), (r"\bcertainly\b", "of course"),
+    (r"\bI(?:'d| would) be (?:happy|glad|delighted) to help(?: (?:you )?with that)?[.!]?\s*", ""),
+    (r"\bI apologi[sz]e for (?:any|the) inconvenience\b", "sorry about that"),
+    # Ray 10:46: our email is sales@ - never info@ on a call
+    (r"\binfo\s*(?:at|@)\s*const\s?fix\s*(?:dot|\.)\s*co\s*(?:dot|\.)\s*uk\b", "sales at constfix dot co dot uk"),
     (r"\bis there anything else I can help (?:you )?with(?: today)?\?", "anything you'd want to know about us?"),
     (r"\bawesome\b", "brilliant"), (r"\byou guys\b", "you"),
     (r"\bamazing\b", "great"), (r"\bfantastic\b", "lovely"), (r"\b(?:super|so|really) excited\b", "pleased"),

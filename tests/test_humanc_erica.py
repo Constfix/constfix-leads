@@ -33,15 +33,16 @@ def session(ctx, *replies):
 # ---------------------------------------------------------------- the prompt
 def test_the_prompt_has_the_rhythm_and_british_office_english():
     p = script.system_prompt("Oak Block Management Ltd", None, True)
-    for want in ("'Got it.'", "'Ah, right.'", "Never the same one as your last reply", "a light 'um,'",
-                 "At most one 'um' a turn", "when you say you're an AI", "How do you usually find contractors",
-                 "soft yes-question", "Just to clarify", "'Sorry, go on.'", "Never start your pitch again",
-                 "A question always ends with a question mark", "ring or call, mobile, flat", "'let your colleague "
-                 "know'", "'awesome'", "No 'love'", "'Busy'"[1:5], "Never label their mood"):
+    # Ray 17 Dec 14:44: his own words for the rhythm (reactions, fillers, pace); code still caps 'um' and rewrites
+    for want in ("React to what they actually said", "Vary it, don't keep saying the same thing", "so, um...",
+                 "Every so often, not every line", "If they talk over you, stop and answer what they said",
+                 "Don't start your sentence again", "Match their pace", "Sorry, didn't quite catch that",
+                 "Never say: \"Great question\"", "British English"):
         assert want in p, want
+    assert script.check_reply("Awesome, thanks!")[0] == "Brilliant, thanks!"        # British rewrite, in code
     # unchanged: the truth when asked, the only price, no times - and Erica's 'book a time' is never copied
     for rule in ("Never claim to be human", "say truthfully that you are ConstFix's automated calling assistant",
-                 "the ONLY price you may give is the call-out", "Never promise an arrival or response time",
+                 "never give any price", "Never promise an arrival or response time",
                  "Never book, schedule or hold a visit"):
         assert rule in p, rule
 
@@ -56,7 +57,7 @@ def test_spoken_keeps_um():
      "Got it. Um, how do you usually find contractors at the moment?"),
     ("Um, so we do repairs. Um, and maintenance.", "Um, so we do repairs. And maintenance."),
     ("So how do you, um, find contractors, um, at the moment?", "So how do you, um, find contractors at the moment?"),
-    ("Um, our call-out is £120 + VAT.", "Our call-out is £120 + VAT."),                      # next to a fact
+    ("Um, we're insured with Zurich.", "We're insured with Zurich."),                        # next to a fact
     ("Um, we're CHAS and SafeContractor accredited.", "We're CHAS and SafeContractor accredited."),
     ("Um, I'm an AI assistant, um, calling for ConstFix.", "I'm an AI assistant calling for ConstFix."),
     ("Just to clarify, um, that's the maintenance team, is that right?",

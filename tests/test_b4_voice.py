@@ -224,7 +224,7 @@ def test_script_filter_and_opt_out(ctx):
     assert "record" not in first.lower()                                    # recording is OFF and never mentioned
     for i in range(5):                     # Ray 17 Dec ~14:25: gas gets his gas line, not the fallback
         assert s.hear("When can you come?") == (script.GAS_LINE if i == 3 else script.FALLBACK, False)
-    assert s.hear("What do you charge?") == ("Our call-out is £120 + VAT to attend, investigate and quote.", False)
+    assert s.hear("What do you charge?") == (script.FALLBACK, False)       # Ray 14:44: no price at all now
     # Ray 17 Dec 00:32: the approved call-out may be said; any other amount is still replaced (the £90 above)
     close = s.hear("Maybe, let me think about it.")
     assert close == ("Thank you, that's all from me. Thanks for your time. You can reach us at sales@constfix.co.uk or "
@@ -504,7 +504,7 @@ def test_a_reply_claiming_to_be_a_person_or_inventing_a_life_is_replaced_by_the_
     for bad in ("Yes, I'm a real person.", "I'm not a robot, don't worry.", "I'm 28 and live in Croydon.",
                 "My kids love that area.", "My name is Emma.", "I'm based in Kent, near the office."):
         assert script.check_reply(bad) == (script.AI_TRUTH, "claimed to be a person / personal details"), bad
-    assert script.check_reply("Our call-out is £120 + VAT to attend, investigate and quote.")[1] is None   # 17 Dec
+    assert script.check_reply("Our call-out is £120 + VAT to attend, investigate and quote.")[1] == "price"  # 14:44
     assert script.check_reply("Our call-out is £150 + VAT.") == (script.FALLBACK, "price")
     for ok in ("I'm Sarah, ConstFix's automated calling assistant.",
                "I'm 100% sure we'll email you about that.", "Could you give me the postcode?"):

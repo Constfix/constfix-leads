@@ -12,7 +12,7 @@ from leadbot.voice import script
 
 def test_the_prompt_has_an_emotion_section_with_the_allowlist_and_the_limits():
     p = script.system_prompt("Oak Block Management Ltd", None, False)
-    assert p.index("How you talk") < p.index("Emotion (") < p.index("How the call goes")
+    assert p.index("# How you sound") < p.index("Emotion (") < p.index("House rules")       # Ray's prompt first
     for tag in script.EMOTION_TAGS:
         assert tag in script.EMOTION
     assert set(script.EMOTION_TAGS) == {"[warmly]", "[cheerfully]", "[laughs softly]", "[chuckles]", "[sympathetic]",

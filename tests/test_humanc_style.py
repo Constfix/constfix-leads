@@ -5,14 +5,14 @@ from leadbot.voice import script
 
 def test_prompt_asks_for_spoken_human_turns_and_keeps_every_rule():
     p = script.system_prompt("Oak Ltd", "Office", briefed=True)
-    for want in ("Short spoken sentences", "One question at a time", "Never list things", "Match their pace",
-                 "'Who's this?'", "react to what they just said"):
+    for want in ("Keep it short: one or two sentences", "One question at a time", "Never reel off a list",
+                 "Match their pace", "React to what they actually said"):              # Ray's prompt, 17 Dec 14:44
         assert want.lower() in p.lower(), want
     # the always-rules stay in the prompt, after the style
     for rule in ("Never claim to be human", "say truthfully that you are ConstFix's automated calling assistant",
-                 "Never promise an arrival or response time", "the ONLY price you may give is the call-out"):
+                 "Never promise an arrival or response time", "never give any price"):
         assert rule in p, rule
-    assert p.index("How you talk") < p.index("Use ONLY these facts")
+    assert p.index("# How you sound") < p.index("Use ONLY these facts")
 
 
 def test_stage_directions_markdown_and_labels_are_never_spoken():
