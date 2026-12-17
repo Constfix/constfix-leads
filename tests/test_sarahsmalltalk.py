@@ -289,3 +289,39 @@ def test_the_in_code_hello_back_is_robot_only_and_never_beats_the_ai_answer(ctx)
     s2.opening()
     said = "How are you? Are you a real person?"
     assert s2.hear(said)[0] == script.disclosure_for(said)
+
+
+# ---------------------------------------------------------------- lesson 5 (Teacher's #14): one ask after small talk
+def _ready(ctx, replies, robot=True, seen=None):
+    s = _session(ctx, replies, robot=robot, seen=seen)
+    s.opening()
+    s._say("them", "Yeah, go on.")
+    s._say("ai", "Okay. We do leaks, damp, doors and general repairs across London.")
+    return s
+
+
+def test_after_small_talk_one_ask_a_turn_robot_288(ctx):
+    seen = []
+    s = _ready(ctx, ["Ah, sounds miserable out there. I'll be quick: would you be open to adding us to your contractor "
+                     "list, or who's the best email for our details?"], seen=seen)
+    said, _ = s.hear("Oh, the weather's dreadful today, isn't it?")
+    assert "sounds miserable" in said                                     # the line back stays
+    assert said.endswith("would you be open to adding us to your contractor list?")   # old: both asks
+    assert "best email" not in said and len(script.question_intents(said)) == 1
+    assert social.ONE_ASK_NOTE in seen[-1][1]
+
+
+@pytest.mark.parametrize("text, want", [
+    ("Would you be open to adding us to your list, or who's the best email for our details?",
+     "Would you be open to adding us to your list?"),
+    ("Is it leaks or damp mostly?", "Is it leaks or damp mostly?"),
+    ("Who looks after contractors there?", "Who looks after contractors there?"),
+])
+def test_one_ask_cuts_only_a_second_ask(text, want):
+    assert social.one_ask(text) == want
+
+
+def test_one_ask_is_robot_only_until_ray_oks_it(ctx):
+    two = ("Would you be open to adding us to your contractor list, or who's the best email for our details?")
+    s = _ready(ctx, [two], robot=False)
+    assert "best email" in s.hear("Oh, the weather's dreadful today, isn't it?")[0]       # a real call: as before

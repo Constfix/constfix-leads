@@ -1080,6 +1080,9 @@ class CallSession:
         if self._social_on():                            # HUMAN2: their mood, small talk, a personal question
             st = self._social_state()
             notes += social.notes(said, st["small_talk"], st["laughed"], st["cheered"], smalltalk=hello)
+            if hello and (social.small_talk(said) or social.mood(said) in ("joking", "stressed", "happy", "sad")
+                          or (social.personal(said) and not hay)):
+                notes.append(social.ONE_ASK_NOTE)        # SARAH-SMALLTALK (Teacher's #14, robot #288)
             if hay:                                      # SARAH-SMALLTALK: a short answer, asked back once, then stop
                 notes.append(social.greeting_note(said, self._asked_how(), self._time_ok()))
             elif hello and self._answering_her_how(last):
@@ -1838,6 +1841,7 @@ class CallSession:
         hay_open = hello and social.greeting_q(said)
         no_ask_back = hello and (not social.greeting_q(said) or social.real_question(said) or social.says_how(said)
                                  or self._asked_how())
+        one_ask = hello and (chat_turn or mood in ("joking", "stressed", "happy", "sad"))   # Teacher's #14 (#288)
         if mood in ("annoyed", "rushed", "sad"):
             sty.um_wanted = False
         um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
@@ -1890,6 +1894,12 @@ class CallSession:
                         if not cut:
                             continue
                         words = cut
+                    if one_ask and not why and words and words.rstrip().endswith("?"):   # SARAH-SMALLTALK (#288):
+                        cut = social.one_ask(words)          # after small talk, one ask a turn - never 'X, or Y?'
+                        if cut != words:
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": "smalltalk: second ask in one question"})
+                            words = cut
                     if not why and words and intro_known:    # SARAH-FLOW (#18): 'Hi there, yeah, it's Sarah,
                         cut = script.drop_intro(words)       # calling from ConstFix.' -> 'Hi there!'
                         if cut != words:

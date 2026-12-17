@@ -484,6 +484,33 @@ def react_first(said: str | None) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------- SARAH-SMALLTALK 18 Dec (Teacher's #14): one ask
+# Robot #288: 'Oh, the weather's dreadful today, isn't it?' got one line back (good), then 'I'll be quick: would you be
+# open to adding us to your contractor list, or who's the best email for our details?' - two asks in one question
+# (script.question_intents: 'adding us' + 'an email'). After small talk she makes ONE ask a turn: the second goes.
+_SECOND_ASK = re.compile(r"(?i),?\s+(?:or|and)\s+(?=(?:who|what|where|which|when|how|is|are|can|could|would|do|does|"
+                         r"shall|should|will|have|has)\b)")
+ONE_ASK_NOTE = ("After your line back: one ask only - a single short question about one thing, never two asks joined by "
+                "'or' / 'and'.")
+
+
+def one_ask(text: str | None) -> str:
+    """'Would you be open to adding us to your list, or who's the best email for our details?' -> 'Would you be open
+    to adding us to your list?'. Only a question holding two asks (script.question_intents) is cut; 'Is it leaks or
+    damp mostly?' stays."""
+    from . import script
+    t = " ".join(str(text or "").split())
+    if not t.endswith("?") or len(script.question_intents(t)) < 2:
+        return t
+    m = _SECOND_ASK.search(t)
+    if not m:
+        return t
+    first = t[:m.start()].rstrip(" ,;:")
+    if len(first.split()) < 3 or "?" in first or not script.question_intents(first + "?"):
+        return t
+    return first + "?"
+
+
 def on(cfg) -> bool:
     """limits voice.social (default on)."""
     from collections.abc import Mapping
