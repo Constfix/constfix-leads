@@ -1,0 +1,125 @@
+== diag sarahflow-9 at 2026-12-17T20:16:16Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --call 270
+#270 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 19:41:00 UTC - done
+  line: 60.05 s, ended by sarah, outcome talked; first Sarah audio 2.57 s after pick-up, 1.14 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.14, 1.1] median 1.12 max 1.14; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 2 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 6 turns, words avg 18.3 max 21, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 27.3 s
+  her own metrics: {"sarah_first_word_ms": 1696, "sarah_reply_gaps_s": [1.7], "sarah_still_there_count": 2, "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 286, "own_sarah_talk_s": 28.6, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 1393, "sarah_
+  cost: model $0.0262, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.88 cores avg of 2.5, throttled 40677 ms; memory 1441 MB (+373 this call), 39 threads
+  reply stages: {"eot_ms_median": 356, "eot_ms_max": 404, "stt_ms_median": 1393, "llm_first_ms_median": 778, "llm_ttft_ms_median": 670, "tts_first_ms_median": 224, "answer_ms_median": 1696, "answer_ms_p90": 1696, "first_turn": {"prepared": 2, "used": "yes"}, "reaction_waits": [[0, 1], [24, 1]], "reaction_wait_ms_total": 0, "llm_cache_hits": 4, "llm_requests": 6}
+  natural: 38/100 vs a skilled human caller; weakest: listening; fix: After the garbled reply, acknowledge it briefly, then ask one short question; never repeat 'You still there?' twice in a row or stack a sign-off onto it.
+  FAIL bug repeated_line (T7): Sarah repeats 'Hello? You still there?' verbatim from turn 6 with no change.
+  FAIL bug loop (T7): Same check-in line repeated in place instead of trying a different approach or waiting.
+  FAIL bug wrong_email (T8): Reads the email as 'sales at constfix dot co dot uk' instead of sales@constfix.co.uk.
+  FAIL bug ignored_question (T5): Caller's garbled reply in T4 was not clarified; Sarah pressed ahead with a question about who looks after contractors wi
+  on the line (robot's view):
+      0.60-  1.42 CALLER Yeah?
+      2.57-  9.39 SARAH  higher, it's there from const fix. Where a London repairs and maintenance firm is now on okay moment for a quick chat.
+     11.70- 17.56 CALLER Yeah, who's this? Look, I get ten of these calls a day, so make it quick.
+     18.67- 28.97 SARAH  Sure. Oh, I get that. Sorry to add to the pile. Is now right, or should I try another time? Brilliant. Thanks. I'll keep it quick. Who looks after contractors there, is it you?
+     35.37- 36.65 SARAH  Hello, he's still there.
+     43.39- 44.59 SARAH  Hello, you still there?
+     51.83- 59.51 SARAH  You can email us at sales at constfix.co.uk and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick chat?  [team briefed (Ray): no assistant line; natural opening]
+    them: I get 10 of these calls a day.
+    ai  : Sure. Ah, I get that, sorry to add to the pile. Is now alright, or should I try another time?  [trimmed (stopped at the question / turn length)]
+    them: Yeah He's this. lick So make it quick.
+    ai  : Brilliant, thanks. I'll keep it quick. Who looks after contractors there, is it you?  [trimmed (stopped at the question / turn length)]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.  [close: no answer after 'still there?']
+
+$ leadbot voice.loopback --report --call 271
+#271 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 19:42:05 UTC - done
+  line: 57.29 s, ended by sarah, outcome talked; first Sarah audio 2.35 s after pick-up, 0.89 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.89, 1.01] median 0.95 max 1.01; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 2 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 5 turns, words avg 20.5 max 22, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 23.1 s
+  her own metrics: {"sarah_first_word_ms": 1954, "sarah_reply_gaps_s": [0.37, 1.75], "sarah_still_there_count": 2, "sarah_barge_ins": 1, "sarah_stt_provider": "scribe", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 340, "own_sarah_talk_s": 26.1, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 192, "s
+  cost: model $0.0105, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.41 cores avg of 2.5, throttled 21951 ms; memory 1668 MB (+135 this call), 50 threads
+  reply stages: {"eot_ms_median": 362, "eot_ms_max": 609, "stt_ms_median": 192, "stt_commit_ms_median": 169, "llm_first_ms_median": 978, "llm_ttft_ms_median": 716, "tts_first_ms_median": 252, "answer_ms_median": 1687, "answer_ms_p90": 1687, "ahead_used": 0, "ahead_missed": 2, "ahead_miss": {"words": 2}, "first_turn": {"prepared": 2, "used": "yes"}, "reaction_waits": [[0, 1]], "reaction_wait_ms_total": 0, "llm_cache_hits": 7, "llm_requests": 7}
+  FAIL bug repeated_line (T5): Repeats the exact line from T4 verbatim with no new content after the caller's silence.
+  FAIL bug missed_emotion (T3): Caller said their boiler has gone at home at 4am and they're stressed; Sarah ignores that and pitches straight away.
+  FAIL bug loop (T5): Asks 'you still there?' again instead of changing approach after no response to the first check.
+  FAIL bug no_close (T6): Gives the email and opt-out close while the caller has gone silent, so the ending is delivered to nobody; the approved c
+  on the line (robot's view):
+      0.60-  1.46 CALLER Hello...
+      2.35-  9.41 SARAH  Hi, it's Sarah from Const Fix, the London repairs and maintenance firm. I'm calling about your contractor list. Have you got a minute?
+     11.97- 19.10 CALLER Yeah, go on, but make it quick. Awful morning, the boiler's gone at home.
+     13.17- 13.31 SARAH  Bye.
+     20.11- 25.79 SARAH  Right, we don't do gas or boilerwork, but we cover pretty much everything else in maintenance and repairs.
+     32.55- 33.83 SARAH  Hello, you still there?
+     40.56- 41.75 SARAH  Hello, you still there?
+     48.93- 56.71 SARAH  You can email us at sales at const fix.co.uk and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your contractor list, have you got a minute?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yes. Kayolmas But make it quick. 4th of morning, the boiler's gone at home.
+    ai  : Right. We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.  [replaced (gas)]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.  [close: no answer after 'still there?']
+
+$ leadbot voice.loopback --report --call 179
+#179 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 18:04:37 UTC - done
+  line: 49.75 s, ended by sarah, outcome talked; first Sarah audio 3.97 s after pick-up, 2.12 s after the hello
+  gaps (caller stopped -> Sarah audible): [2.12, 1.63] median 1.88 max 2.12; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 2 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 5 turns, words avg 9.0 max 14, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 14.6 s
+  her own metrics: {"sarah_first_word_ms": 2664, "sarah_reply_gaps_s": [1.47], "sarah_still_there_count": 2, "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 88, "own_sarah_talk_s": 16.5, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 562, "sarah_t
+  cost: model $0.0090, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 1.0 cores avg of 2.5, throttled 32129 ms; memory 1501 MB (+516 this call), 38 threads
+  reply stages: {"eot_ms_median": 1454, "eot_ms_max": 1505, "stt_ms_median": 562, "llm_first_ms_median": 740, "llm_ttft_ms_median": 674, "tts_first_ms_median": 44, "answer_ms_median": 1918, "answer_ms_p90": 1918, "first_turn": {"prepared": 4, "used": "yes", "missed": "words"}, "reaction_waits": [[0, 1]], "reaction_wait_ms_total": 0, "llm_cache_hits": 5, "llm_requests": 5, "smart_timeouts": 2}
+  FAIL bug repeated_line (T5): says 'Hello? You still there?' again verbatim after the caller has not responded
+  FAIL bug loop (T5): keeps trying the same check-in instead of changing approach to the silence
+  FAIL bug fragment (T3): 'Sorry, what was that?' follows the caller's unclear reply with no clarification of what she needs, and the caller's lin
+  FAIL bug ignored_question (T3): caller's 'He's safe' is an unclear remark, and Sarah asks for a repeat without engaging with it
+  FAIL bug no_close (T6): ends with 'Thanks, bye' and no clear statement of who ConstFix is and how to reach us, as required
+  FAIL bug wrong_email (T6): reads the email as 'sales at constfix dot co dot uk' which is spoken form; no read-back of the caller's own email and no
+  warn replies over 1.5 s: 2.1, 1.6 s
+  on the line (robot's view):
+      0.61-  1.85 CALLER Hello?
+      3.97-  7.43 SARAH  Hi, it's Sarah from ConstFix. It's now on a K-time for a quick one.
+     10.08- 14.50 CALLER Yeah, hello. Who's this?
+     16.13- 17.23 SARAH  Sorry, what was that?
+     24.27- 25.33 SARAH  Hello, you still there?
+     32.36- 33.55 SARAH  Hello, you're still there.
+     41.37- 49.15 SARAH  You can email us at sales at constfix.co.uk and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, is now an okay time for a quick one?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah. Hello. He's safe.
+    ai  : Sorry, what was that?  [trimmed (stopped at the question / turn length)]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.  [close: no answer after 'still there?']
+
+$ leadbot voice.loopback --report --call 218
+#218 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 18:47:10 UTC - done
+  line: 58.7 s, ended by sarah, outcome talked; first Sarah audio 3.67 s after pick-up, 1.86 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.86, 1.16] median 1.51 max 1.86; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 2 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 5 turns, words avg 19.0 max 19, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 21.9 s
+  her own metrics: {"sarah_first_word_ms": 3468, "sarah_reply_gaps_s": [0.81], "sarah_still_there_count": 2, "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 105, "own_sarah_talk_s": 23.6, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 24, "sarah_t
+  cost: model $0.0071, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.45 cores avg of 2.5, throttled 23040 ms; memory 2163 MB (+78 this call), 60 threads
+  reply stages: {"eot_ms_median": 1508, "eot_ms_max": 1509, "stt_ms_median": 24, "llm_first_ms_median": 22, "llm_ttft_ms_median": 692, "tts_first_ms_median": 348, "answer_ms_median": 1881, "answer_ms_p90": 1881, "first_turn": {"prepared": 2, "missed": "words"}, "reaction_waits": [[5, 1], [152, 1]], "reaction_wait_ms_total": 0, "llm_cache_hits": 4, "llm_requests": 4, "smart_timeouts": 2}
+  FAIL bug repeated_line (T5): Repeats the exact line from T4 verbatim with no new prompt or change.
+  FAIL bug loop (T5): Asks 'still there?' again instead of moving the call forward after silence.
+  FAIL bug no_close (T6): Ends with an offer to be removed from the list and 'bye', but does not say ConstFix is a London repairs and maintenance 
+  FAIL bug rude_or_cold (T6): Closes abruptly ('Thanks, bye') after a long silence, a curt, robotic finish.
+  warn replies over 1.5 s: 1.9 s
+  on the line (robot's view):
+      0.60-  1.80 CALLER Hello...
+      3.67-  9.69 SARAH  Hi, it's Sarah from Const Fix. We do repairs and maintenance for blocks in London. Have you got a minute?
+     12.40- 19.60 CALLER Go on then, quickly. I've got about four viewings and a boiler clanking in the back.
+     20.76- 26.43 SARAH  sure. We did do gas so boilerwork, but we cover pretty much everything else in maintenance and repairs.
+     33.68- 34.95 SARAH  Hello, you still there?
+     41.69- 42.95 SARAH  Hello, you still there?
+     50.37- 58.01 SARAH  you can email us at sales at constfix.co.uk and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for blocks in London. Have you got a minute?  [team briefed (Ray): no assistant line; natural opening]
+    them: Well, go on then. quickly I've got about four viewings and a boiler clanking in the back.
+    ai  : Sure. We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.  [gas / boilers: Ray's line]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.  [close: no answer after 'still there?']
