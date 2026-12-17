@@ -488,7 +488,7 @@ MODULES: dict[str, dict] = {
     # --max-calls 0 = the stored results only
     "voice.loopback": {"pos": set(), "flags": {"--report": None, "--max-calls": _int(0, 10), "--persona": _choice(
         "all", "core", "quick", "silent", "hello_first", "busy", "who_is_this", "are_you_ai", "interested_email",
-        "no_thanks", "talks_over", "echo", "noise", "llm", "game", "bughunt", "decider"),
+        "no_thanks", "talks_over", "echo", "noise", "llm", "game", "bughunt", "decider", "hold"),
         "--mode": _choice("local", "telnyx"),
         "--v4": None, "--wait": _int(0, 540), "--grace": None, "--summary": None, "--day": DATE,
         "--since-id": _int(1, 9_999_999), "--call": _int(1, 9_999_999), "--bugs": None}},   # BUG-HUNT: --bugs table          # LOOPBACK4: one call by id                                        # LOOPBACK3: one release's calls   # SCALE: --summary [--day]

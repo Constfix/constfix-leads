@@ -147,6 +147,40 @@ def decider_gap(rng) -> float:
 
 
 PERSONAS["decider"] = decider()
+
+# SARAH-QA 18 Dec (SARAH-GATEKEEPER: no robot ever put Sarah on hold or put her through): a receptionist who asks who
+# she wants, says 'Hold on, please, I'll see if they're free.' and goes silent for 5-50 s (a person on hold hears
+# nothing and says nothing), then either comes back herself ('same': the premises officer is out today, can I take a
+# message? - #307's words, which trip the time filter) or puts her through to a second voice ('through': the repairs
+# desk, who then plays the decider's part). Sarah should say 'Yes, of course.', stay quiet on hold, never hang up on
+# it, introduce herself again only to the new person, and leave a real message with the receptionist.
+RECEPTION_BACK = "Sorry, the premises officer is out today. Can I take a message?"
+THROUGH_HELLO = "Hello, repairs desk, how can I help?"
+
+
+def hold(variant: str = "same", hold_s: float = 12.0, client: str = "Urang") -> dict:
+    """The 'hold' persona for one call: variant same (the receptionist comes back) | through (a second voice), hold_s =
+    the silence on hold."""
+    steps = [S("answer", "Good morning, Oakfield Estates.", 0.6),
+             S("done", "Okay. Who did you want to speak to?", react=False),
+             S("done", "Hold on, please, I'll see if they're free.", hold_s=float(hold_s), react=False)]
+    p = {"title": "receptionist: puts her on hold 5-50 s, then comes back or puts her through to a second voice",
+         "hold": True, "variant": variant, "hold_s": float(hold_s), "expect": {"closes": True, "hold": True}}
+    if variant == "through":
+        d = decider(client)
+        steps += [S("resume", THROUGH_HELLO), S("done", "Yeah, go on."), S("done", "Okay. So what do you actually do?"),
+                  S("done", "Okay. Send me something, then.", unless="email"), S("done", "Okay, thanks. Bye."),
+                  S("close", "Bye.")]
+        p.update(reacts=d["reacts"], react_lines=d["react_lines"],
+                 voice2_lines=[x["say"] for x in steps[3:]] + d["react_lines"] + ["Bye now."])
+    else:
+        steps += [S("resume", RECEPTION_BACK), S("done", "Okay, I'll pass that on."), S("done", "Okay, bye then."),
+                  S("close", "Bye.")]
+    p["steps"] = steps
+    return p
+
+
+PERSONAS["hold"] = hold()
 GROUPS = {"all": [k for k in PERSONAS if k not in ("llm", "game", "bughunt", "decider")], "core": ["hello_first", "silent", "are_you_ai", "talks_over",
                                                                  "echo"],
           "quick": ["hello_first", "are_you_ai", "echo"]}
@@ -218,6 +252,8 @@ class PersonaEngine:
         self.reacts = [dict(r, used=0) for r in persona.get("reacts") or []]   # SARAH-QA: answers to her questions
         self.heard_since: list[str] = []                 # her words since the robot last spoke
         self.texts_in = 0                                # her stretches transcribed so far (empty ones too)
+        self.hold_for: float | None = None               # SARAH-QA: on hold for this long after its line ends
+        self.hold_until: float | None = None
 
     # ------------------------------------------------------------------ what the robot hears
     def answer(self, t: float) -> None:
@@ -232,7 +268,7 @@ class PersonaEngine:
         if t <= self.robot_until:                        # LOOPBACK4: her stretch ended while the robot was still
             return                                       # talking (it cut in) - not her reply to what it said
         self.turns_since_robot += 1
-        if not self._pending("done", "over"):
+        if not self._pending("done", "over", "resume"):
             self.turns_after_steps += 1
 
     def sarah_text(self, text: str, t: float) -> None:
@@ -278,6 +314,17 @@ class PersonaEngine:
             return self._hang("max call length")
         if t < self.robot_until:
             return None
+        if self.hold_for is not None:                    # SARAH-QA: on hold - it hears nothing, says nothing
+            if self.hold_until is None:
+                self.hold_until = self.robot_until + self.hold_for
+            if t < self.hold_until:
+                return None
+            self.hold_for = self.hold_until = None
+            step = next((s for s in self.steps if s["on"] == "resume"), None)
+            if step is not None:                         # back (or put through), whatever she said meanwhile
+                self.steps.remove(step)
+                self.close_at = None
+                return ("say", step["say"])
         if self.hang_after and not self.queued and self.bye_at is None:
             if self.said and BYE_SAID.search(self.said[-1]):     # SARAH-FLOW: its goodbye - a moment for hers
                 self.bye_at, self.bye_why = self.robot_until, self.hang_after
@@ -306,7 +353,7 @@ class PersonaEngine:
             if step["on"] == "answer" and since >= step["delay"]:
                 return self._take(step)
             if step["on"] == "done" and self.turns_since_robot >= 1 and self._quiet_for(t) >= self.gap + step["delay"]:
-                if self.reacts:                          # SARAH-QA: answer what she asked, else the next line
+                if self.reacts and step.get("react", True):   # SARAH-QA: answer what she asked, else the next line
                     if self.texts_in < self.sarah_turns and \
                             self._quiet_for(t) < self.gap + step["delay"] + REACT_WAIT_S:
                         return None                      # its ears haven't given her words yet
@@ -402,6 +449,8 @@ class PersonaEngine:
             step["checked"] = True                       # LOOPBACK4: a person corrects a wrong read-back (once)
             return ("say", chk["say"])
         self.steps.remove(step)
+        if step.get("hold_s"):
+            self.hold_for = float(step["hold_s"])
         return ("say", step["say"])
 
     def _bye(self, t: float, why: str):

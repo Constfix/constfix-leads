@@ -63,6 +63,58 @@ T<n> is the n-th line of her transcript, counting both sides from 1, as in the b
 - None. Nothing changes what Sarah says. Robot calls only. No new spend: the decider uses no robot model, and its share is part of per_day. No fixed or approved wording was touched.
 - `decider_share` 0.15. Ray or the lead can change it in limits.
 
+## Lesson 2 (lead, after release 0043)
+
+### (a) #307: which words tripped the time filter
+**Finding.** The trigger is the caller's own time word, said back to them. "Today" is the clearest case: the receptionist said the premises officer was "out today".
+
+The "time or date" ban (script.BANNED) blocks any sentence with today / tomorrow / this week / first thing / a weekday and so on. It then swaps the whole sentence for "The team will confirm that for you." That swap happens even when the sentence promises nothing.
+
+The robot DB never stores a dropped sentence: events keep only `why`, never words. So I replayed #307's turn offline through the real session, with a fake model writing each candidate sentence:
+
+| model's sentence | what she said |
+|---|---|
+| "No problem. If they're out today, could you pass a message on?" | "No problem. The team will confirm that for you." [replaced (time or date)]: #307 T7's exact shape |
+| "Ah, they're out today. Could you take a message for them?" | "The team will confirm that for you." |
+| "Yeah, that's us. Could you let them know we called when they're back in tomorrow?" | "Yeah, that's us. The team will confirm that for you.": #307 T11's exact shape |
+| "Could I try them again tomorrow?" / "Is there a better day this week to catch them?" / "I'll call back first thing." | the FALLBACK |
+| the same sentences without the time word | unchanged |
+
+- **Most likely:** T7 tripped on "today" (said back) and T11 on "tomorrow" or "this week" (a call-back question).
+- **For the flow agent (Sarah's side, not changed here):** these sentences promise nothing.
+  - Option 1: when the time word is the caller's own and there is no promise verb, drop just that clause.
+  - Option 2: when nothing was asked, drop the sentence instead of swapping in the FALLBACK.
+  - Either way, no call-back time is ever set. Ray's "no times" rule stays as it is.
+
+**What the robots do now:**
+- The empty-FALLBACK FAIL names the filter, e.g. `... T7 after 'Hi There. I'm on reception ...' (filter: time or date)`.
+- "Can I take a message?" now counts as a question she must answer herself.
+- The new receptionist robot (c) says #307's line ("the premises officer is out today. Can I take a message?") on half its calls.
+
+### (b) Email offered 2-3 times
+- New FAIL `offered to email our details Nx` (2 or more) in every robot call. An offer is a question ("shall I just send our details over by email?", "do you want me to email ...", "would the best next step be me sending our details ...").
+  - Not counted: asking for the address after a yes, a read-back, or one repeat right after "Sorry, what?".
+- Past calls: #274 2x, #282 3x.
+- #293 had one offer and then an address ask after "Go on", which is right. Its T7 was cut at 110 characters in the report, so a second offer there can't be seen.
+
+### (c) Robot receptionist who puts her on hold (`hold` persona, in the scripted rotation)
+- It answers "Good morning, Oakfield Estates." and asks "Who did you want to speak to?".
+- Then "Hold on, please, I'll see if they're free." and **5-50 s of silence**. It hears nothing and says nothing, whatever she does.
+- Then one of two things:
+  - **same**: the receptionist comes back with #307's line and takes a message.
+  - **through**: a **second voice**, another English accent, says "Hello, repairs desk, how can I help?" and plays the decider (answers her questions, names a client of ours, "So what do you actually do?").
+- `robot.py`: the second voice speaks the put-through person's lines (`voice2`), and its line events carry `voice: 2`.
+- New scorer checks on any call where the caller asks her to hold:
+  - `talked into the hold` (her audio from 4 s after the hold starts until they're back) is a FAIL.
+  - `hung up while on hold` is a FAIL.
+  - A missing "Yes, of course." is a warn (the hold wasn't recognised).
+  - The intro check excuses her intro to the new person, but not one to the same receptionist coming back.
+- Diag: `--persona hold`.
+
+### Tests
+- `tests/test_sarahqa.py` is now 51 tests. The 10 new lesson-2 tests, plus the updated #19 test (the fallback message names the filter), fail on release 0043 (6f5c3412). The 40 lesson-1 tests pass there.
+- Regression run: test_loopback, test_sarahflow_score, test_natural, test_sarahteach, test_brain2_goodbye, test_sarahstyle, test_sarahflow, test_latency, test_brain_model, test_hearbench, test_updater, test_updater_voice, test_config_yaml_keys, test_robot_knowledge, test_failure_report, test_sarahpitch, test_simulate: 624 + 223 passed.
+
 ## After each release (part 2)
 After each `Release:` on main, 2 `decider` robot calls via diag: `leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300` (robot calls only). I read them and send the lead a 5-line verdict: what went well; each mistake with call id / T<n>; whose area it is (flow / style-pitch / timing). See the log below.
 
