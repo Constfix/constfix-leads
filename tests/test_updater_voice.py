@@ -170,7 +170,7 @@ def test_on_builds_once_per_release_then_starts_without_touching_the_bot(env):
     assert build[:2] == ["docker", "compose"] and build[-3:] == ["build", "asterisk", "voice-agent"]
     assert "--profile" in build and build[build.index("--profile") + 1] == "voice"
     up = next(c for c in r.calls if "up" in c)
-    assert up[-5:] == ["-d", "--no-deps", "--no-build", "asterisk", "voice-agent"]          # never the bot
+    assert up[-6:] == ["-d", "--no-deps", "--force-recreate", "--no-build", "asterisk", "voice-agent"]   # never the bot
     assert ["docker", "image", "prune", "-f", "--filter", "label=com.constfix.voice=1"] in r.calls
     assert u.st["voice"]["built_for"] == "release-20261216-2200" and u.st["voice"]["up"] == "voice"
     assert {"result": "voice voice up", "tag": "release-20261216-2200"} in published

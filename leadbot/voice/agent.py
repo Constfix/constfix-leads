@@ -61,6 +61,16 @@ class TurnBridge:
         self.latency = Latency(clock)
         self.speaking = False                            # Sarah's audio is playing
         self.cut = False                                 # barge-in during the current reply
+        self.media_on = False                            # Asterisk's MEDIA_START seen (audio can flow both ways)
+        self.on_media = None                             # callback (the call's asyncio.Event.set)
+
+    def media_started(self) -> None:
+        """VF3 17 Dec: Asterisk's MEDIA_START reached the pipeline. pipecat-asterisk's output starts its flow control
+        on it, and audio written before is dropped, so the opening waits for this."""
+        if not self.media_on:
+            self.media_on = True
+            if self.on_media:
+                self.on_media()
 
     def first_words(self) -> tuple[str, bool]:
         """What to say when the line connects: the voicemail (then hang up) or the opening."""
@@ -165,6 +175,13 @@ def dial_queued(ctx, originate=None) -> int:
 
 
 # ---------------------------------------------------------------- Pipecat wiring (voice-agent container only)
+def is_media_start(frame) -> bool:
+    """pipecat-asterisk hands Asterisk's first message (MEDIA_START: format, ptime, frame size) to the pipeline as an
+    InputTransportMessageFrame whose message is the event."""
+    msg = getattr(frame, "message", None)
+    return isinstance(msg, dict) and str(msg.get("event") or "").upper() == "MEDIA_START"
+
+
 def build_pipeline(transport, bridge: TurnBridge, cfg: dict):
     """Pipecat: transport audio -> faster-whisper (limits voice.stt_model, beam 1) -> Bridge -> Piper (limits
     voice.tts_voice) -> audio out. The Bridge speaks each checked sentence as soon as it exists (TTSSpeakFrame per
@@ -199,6 +216,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict):
                 bridge.audio_started()
             elif isinstance(frame, BotStoppedSpeakingFrame):
                 bridge.audio_stopped()
+            elif is_media_start(frame):                  # passed on below: the output transport needs it too
+                bridge.media_started()
             if isinstance(frame, TranscriptionFrame):
                 loop, q = asyncio.get_running_loop(), asyncio.Queue()
 
@@ -301,6 +320,18 @@ def task_params(cfg: dict, params_cls=None):
         "audio_in_sample_rate": AUDIO_RATE, "audio_out_sample_rate": AUDIO_RATE}))
 
 
+MEDIA_WAIT_S = 5
+
+
+async def run_worker(runner, worker) -> None:
+    """Pipecat >= 1.3: add_workers() then run(); older: run(worker)."""
+    if callable(getattr(runner, "add_workers", None)):
+        await runner.add_workers(worker)
+        await runner.run()
+    else:
+        await runner.run(worker)
+
+
 def make_runner(runner_cls):
     try:
         return runner_cls(handle_sigint=False)           # the agent's own loop handles signals
@@ -354,7 +385,7 @@ ASTERISK_SUBPROTOCOL = "media"
 
 
 def call_params(query) -> dict:
-    """Asterisk's Dial(... v(token=${CALL_TOKEN}&amd=${AMDSTATUS})) query string -> {'token', 'amd'} (short, plain
+    """Asterisk's Dial(... v(token=${CALL_TOKEN},amd=${AMDSTATUS})) query string -> {'token', 'amd'} (short, plain
     characters only; never a number)."""
     import re
     get = query.get if hasattr(query, "get") else dict(query or {}).get
@@ -531,8 +562,24 @@ def _run() -> int:
         task = Worker(build_pipeline(transport, bridge, c), params=task_params(c, Params))
         from .naturalness import tts_choice
         bridge.session.add_metrics({"tts": tts_choice(c)["provider"]})     # which voice (never the key)
-        first, end = bridge.first_words()
-        await task.queue_frames([TTSSpeakFrame(first)] + ([EndFrame()] if end else []))
+        ready = asyncio.Event()
+        bridge.on_media = ready.set
+        on_event = getattr(transport, "event_handler", None)
+        if callable(on_event):                           # the caller hung up: end the pipeline (not idle 5 minutes)
+            @on_event("on_client_disconnected")
+            async def _gone(*_a):
+                await task.cancel()
+        runner = make_runner(Runner)
+        run = asyncio.create_task(run_worker(runner, task))
+
+        async def opening():
+            try:                                         # Asterisk sends MEDIA_START first; speak once it arrived
+                await asyncio.wait_for(ready.wait(), timeout=MEDIA_WAIT_S)
+            except asyncio.TimeoutError:
+                log.warning("no MEDIA_START from Asterisk within %ss: speaking anyway", MEDIA_WAIT_S)
+            first, end = bridge.first_words()
+            await task.queue_frames([TTSSpeakFrame(first)] + ([EndFrame()] if end else []))
+        open_task = asyncio.create_task(opening())
 
         async def ticker():                              # 5-minute cap; 'Goodbye.' after 15 s of silence post-close;
             n = 0                                        # 'Mm.' while the caller talks a while (every 0.5 s)
@@ -550,9 +597,10 @@ def _run() -> int:
                     await task.queue_frames(([TTSSpeakFrame(text)] if text else []) + ([EndFrame()] if stop else []))
         tick_task = asyncio.create_task(ticker())
         try:
-            await make_runner(Runner).run(task)
+            await run
         finally:
             tick_task.cancel()
+            open_task.cancel()
             bridge.closed()
 
     async def dialler():

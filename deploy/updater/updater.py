@@ -766,8 +766,11 @@ class Updater:
             if not quiet:                                # minutes and a test call may have started meanwhile)
                 return f"voice: built for {target}, start later ({why})"
             try:
-                p = self.r.run(self.voice_compose(want) + ["up", "-d", "--no-deps", "--no-build", *svcs],
-                               cwd=str(self.app), timeout=600)
+                # VF3 17 Dec: re-created, not just 'up': Asterisk's image never changes (only its entrypoint is
+                # baked in), so a plain 'up' kept the old container and the release's dialplan / websocket config
+                # (mounted, copied in at start) were never read
+                p = self.r.run(self.voice_compose(want) + ["up", "-d", "--no-deps", "--force-recreate", "--no-build",
+                                                           *svcs], cwd=str(self.app), timeout=600)
                 rc, out = p.returncode, p.stdout
             except Exception as e:                       # noqa: BLE001 - a timeout included: retried next tick
                 rc, out = -1, f"{type(e).__name__}: {e}".encode()
