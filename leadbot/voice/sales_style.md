@@ -997,3 +997,44 @@ Sources (summarised): [MAY] https://mayfords.gnbproperty.com/blog/block-manageme
 [LEASE-SC] https://www.lease-advice.org/building-management/right-to-manage/running-a-right-to-manage-company/service-charges-and-accounts/ ·
 [HOW] https://howdengroup.com/uk-en/news-insights/managing-blocks-of-flats-in-autumn-winter · ConstFix trades:
 docs/company/capability_statement.pdf (listed in config/company_profile.yaml)
+
+## Research 2.21 - What managers complain about with contractors, and honest lines Sarah may use (17 Dec)
+
+**What the trade press and surveys say**
+- **Missed appointments:**
+  - In a survey of 74 housing organisations, over 80% said up to 20% of repair appointments were missed. Each missed
+    visit cost about £50-£100.
+  - The top cause was the resident not knowing or not being home. A few operatives even claimed visits they never
+    made [IH].
+- **Poor communication.** Managers end up chasing, re-explaining and piecing together what happened. Quotes often
+  can't be compared. The Property Ombudsman names poor communication as the most common cause of disputes [P118].
+- **Cheap contractors who can't staff jobs.** That leads to missed visits, repeated complaints, remedial work and weak
+  reporting, so firms get replaced after short spells [NOTB3].
+- **Out-of-hours demand.** On average 38% of repair issues are reported outside office hours. Water and leaks are the
+  most common emergency. Agents keep several contractors per trade, and more in winter [FIX-24].
+- **What managers want:** photos, prompt and thorough invoices, and not overpromising (2.1, 2.10) [WHICH].
+
+**Honest lines (each one only from config/company_profile.yaml or the capability statement it lists)**
+
+| Complaint | What Sarah may say | Source |
+|---|---|---|
+| Surprise costs, quotes they can't compare | "Every job's quoted before any work starts, from a hundred and twenty pounds plus VAT call-out." | profile / capability |
+| Being kept in the dark | "Urang have used us for years. Their insurance team says we keep them informed throughout each job." Say the firm and team only, never the person's name. | capability (client quote) |
+| Paperwork and evidence | "We do photo reports on planned visits, leak and insurance work, and fire stopping." | capability |
+| Workmanship | "Everything carries a 12-month warranty." | profile |
+| Too many separate trades | "We're one multi-trade team of around 30, plus trusted subcontractors." | capability |
+| Out-of-hours leaks and break-ins | "We cover emergencies 24/7, including over Christmas." This is availability only, never an arrival time. | profile / capability |
+| Compliance file | "We're CHAS and SafeContractor accredited, and fully insured. Ray can send the certificates." | profile |
+| Waste | "Waste goes under our own upper-tier carrier licence, with transfer notes." | profile / capability |
+
+**How Sarah uses these**
+- Ask, don't assume: "What tends to go wrong with contractors for you?" Then reply with the one matching line only.
+  Never reel off the whole table.
+- Never criticise their current contractor, and never promise "we never miss" or "we're always on time".
+- Make no claims about access booking, reminders or response speed. They aren't in our confirmed facts.
+- Log their complaint for Ray. It shapes his onboarding email (2.10).
+
+Sources (summarised): [IH] https://insidehousing.co.uk/sponsored/counting-the-cost-of-missed-repairs-appointments (sponsored) ·
+[P118] https://www.property118.com/poor-communication-becomes-expensive-at-scale/ · [NOTB3] see 2.3 · [FIX-24]
+https://www.fixflo.com/blog/how-stirling-ackroyd-boosted-their-level-of-service-by-improving-response-resolution-times-0 ·
+[WHICH] see 2.1 · ConstFix facts: config/company_profile.yaml and docs/company/capability_statement.pdf
