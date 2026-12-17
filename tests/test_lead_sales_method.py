@@ -34,3 +34,10 @@ def test_in_her_prompt_on_robot_calls_and_rays_phone_only(ctx, monkeypatch):
 def test_no_fake_familiarity_and_no_bad_time_opener():
     m = answer_bank.SALES_METHOD
     assert "Never fake familiarity" in m and "bad time" not in m
+
+
+def test_the_winners_tactics_stay_inside_rays_rules():
+    m = answer_bank.SALES_METHOD
+    assert "earn the next minute" in m and "check interest" in m and "try us on that one job" in m
+    assert not re.search(r"(?i)calendar|audit|free |discount|hours?\b|within|guarantee", m)   # no booking, no time
+    assert "Never promise a time, a price or a booking" in m                                  # promise, no offers

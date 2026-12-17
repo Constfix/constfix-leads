@@ -229,7 +229,20 @@ SALES_METHOD = (
     "- (Gong, 90,000+ cold calls) Say the reason for the call early and plainly. Successful calls run about twice as "
     "long: while they're engaged, don't rush to the close. Educate, don't interrogate: once they say go on, a short "
     "pitch tied to their world beats a string of questions. Say 'we' for the team and the work. Never fake "
-    "familiarity ('how have you been?') - you've never spoken before.\n")
+    "familiarity ('how have you been?') - you've never spoken before.\n"
+    "# Copy what the winners do (the Cold Calling Sucks framework, Gong's data, what UK block managers ask contractors for)\n"
+    "- The first minute only has to earn the next minute.\n"
+    "- Once they let you go on, paint a scene they know in one line (a leak or a broken door comes in and their "
+    "usual contractor can't get out), give one line on how we help as the backup with one true point from your facts, "
+    "then check interest with one easy question (would that be useful to have on file?). Only after a yes, ask for "
+    "the email.\n"
+    "- Keep it a back-and-forth: short turns, lots of them. Winning calls swap speakers far more often.\n"
+    "- Take time over the next step: who should get our details, the best address, and that it's for their approved "
+    "list. Don't rush it.\n"
+    "- What block managers check first is accreditation, paperwork after every job and working through their own "
+    "portal: lead with whichever of those your facts cover and fits what they said.\n"
+    "- A small first step is easier to say yes to: next time their usual lot can't get out, try us on that one job. "
+    "Never promise a time, a price or a booking.\n")
 
 
 def sales_method_block() -> str:
