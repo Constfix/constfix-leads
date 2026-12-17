@@ -59,6 +59,7 @@ EVENT_MOVED = "parked_moved"
 DEFAULTS = {"enabled": False, "per_run": 8, "per_day": 200, "budget_s": 240, "max_waiting": 20}
 SAMPLE_BUDGET_S = 420                 # the read-only --sample stays inside the diagnostics 10-minute limit
 SCAN_BUDGET_S = 360                   # the --report's cached-page scan, likewise
+HOSTED_SCAN_S = 90                    # a run's scan of no-form firms' cached pages for hosted-form links
 NO_CHANNEL = "no usable form without CAPTCHA, no email"
 
 # ---------------------------------------------------------------------------------------------- reasons -> buckets
@@ -313,6 +314,7 @@ def candidates(ctx, limit: int | None = None, follow_hosted: bool | None = None,
         follow_hosted = on(ctx)
     out = []
     rows = ctx.db.all(POOL_SQL + " ORDER BY f.score IS NULL, f.score DESC, f.id")
+    t0 = time.monotonic()
     for r in rows:
         if limit is not None and len(out) >= limit:
             break
@@ -321,9 +323,10 @@ def candidates(ctx, limit: int | None = None, follow_hosted: bool | None = None,
         pool, reason, dec = bucket(r, bool(r["looked"]))
         hosted: list[str] = []
         if dec != RECHECK:
-            if not (follow_hosted and reason.startswith("no form seen") or
-                    follow_hosted and reason == "no channel: no form seen (passed every other rule)"):
+            if not (follow_hosted and reason.startswith("no form seen")):
                 continue
+            if time.monotonic() - t0 > HOSTED_SCAN_S:
+                continue                     # the cached-page scan for hosted links is bounded (one run)
             hosted = cached_look(ctx, r)["hosted"]
             if not hosted:
                 continue
