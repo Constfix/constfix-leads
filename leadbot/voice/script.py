@@ -3614,7 +3614,7 @@ _KNOWN_SHORT = re.compile(
     r"you there|i'?m here|still here|can you hear me|i can hear you|"
     # BRAIN5: everyday acknowledgements are answers, not mishearings (two 'odd' turns running now end the call)
     r"then|fair enough|i suppose|i guess|not sure|exactly|true|indeed|interesting|wow|cool|nice|good|ok then|"
-    r"say (?:that|it) again|come again|you what|"
+    r"say (?:that|it) again|come again|you what|there you go|there you are|here you go|here you are|there you have it|"
     # SARAH-FLOW (Ray's test call #18: 'Myself, me' to 'who looks after contractors?' got 'did you say it's you?', and
     # 'Yeah, I did.' / 'Hi. Hi, Sarah.' were flagged too): answers about themselves, a yes to her check, her name
     r"myself|i did|i am|i was|i have|i will|that'?s me|it'?d be me|that'?d be me|that would be me|that'?s us|us|"
@@ -3627,7 +3627,10 @@ _ON_TOPIC = re.compile(
     r"ring|phone|number|busy|later|tomorrow|today|morning|afternoon|evening|week|monday|tuesday|wednesday|thursday|"
     r"friday|weekend|minutes?|time|blocks?|flats?|buildings?|propert(?:y|ies)|estates?|leaks?|doors?|roofs?|"
     r"plumb\w*|electric\w*|gas|boilers?|insurance|chas|price|cost|charge|quote|interested|need|use|handle|deal|"
-    r"look after|in charge|london|area|here|there|not|never|already|nobody|no one|someone|anyone|we|us|our)\b")
+    r"look after|in charge|london|area|not here|not there|(?:is|isn'?t|he'?s|she'?s|they'?re|nobody'?s|anyone) "
+    r"(?:here|there)|not|never|already|nobody|no one|someone|anyone|we|us|our)\b")
+# SARAH-HEARING (Ray's #23 T30: 'Here you have.' was answered with the close): 'here' / 'there' alone no longer make a
+# short line fit the call - only 'not here', 'is there', 'he's there' ... do
 _FRAGMENT = re.compile(r"(?i)^\W*(?:and|but|or|so|then|of|to|in|on|up|at|by|with|the|a|an|than|because|cos|if)\b")
 _ODD_SELF = re.compile(r"(?i)^\W*(?:so,?\s+|and\s+|but\s+)?(?:what|who|where) (?:am i|was i|do i|did i)\b"
                        r"(?!\s+(?:talking|speaking) (?:to|with)\b)")
@@ -3701,10 +3704,31 @@ _ANSWERS_EMAIL = re.compile(r"(?i)\b(?:e-?mail|address|send|post|website|web|sit
                             r"i'?ll|i will|have to|need to)\b")
 
 
+_LEAD_YES = re.compile(r"(?i)^\W*(?:(?:yes|yeah|yep|sure|ok(?:ay)?|right|um+|uh+|er+|so|well)\b[\s,.!]*)+")
+
+
 def _not_the_email(t: str, words: list[str], last_ai: str | None) -> bool:
+    """Her last line asked for an email; this short line has no address, no refusal, nothing about email / contractors
+    / who they use / waiting - it doesn't answer. SARAH-HEARING (#23 T12 'Yeah, this Saturday, we'll see'): a 'yeah'
+    in front doesn't make the rest an answer (a bare 'Yeah.' / 'Sure.' still does)."""
+    rest = _LEAD_YES.sub("", t)
     return bool(last_ai and _EMAIL_ASK.search(str(last_ai).split(".")[-1] if "?" not in str(last_ai) else
                                               str(last_ai)) and 2 <= len(words) <= 8 and "@" not in t and
-                " at " not in f" {t.lower()} " and not t.rstrip().endswith("?") and not _ANSWERS_EMAIL.search(t))
+                " at " not in f" {t.lower()} " and not t.rstrip().endswith("?") and
+                len(re.findall(r"[a-z0-9']+", rest.lower())) >= 2 and
+                not _ANSWERS_EMAIL.search(_YES_WORDS.sub(" ", rest)))
+
+
+_YES_WORDS = re.compile(r"(?i)\b(?:yes|yeah|sure|ok(?:ay)?)\b")
+# SARAH-HEARING (#23 T16 'What did he say?' was flagged unsure and got 'Sorry, what was that?'; T18 too): a request to
+# hear her again, anywhere in the line, is never a mishearing to check - she says it again
+_SAY_AGAIN_ANY = re.compile(r"(?i)\bwhat did (?:you|he|she|ya) (?:just )?say\b|\bsay (?:that|it) again\b|"
+                            r"\bcome again\b|\bpardon\b|\bwhat was that\b|\b(?:didn'?t|don'?t) (?:understand|catch|get) "
+                            r"(?:you|that|it|what)\b|\brepeat (?:that|it)\b")
+
+
+def asks_again(said: str | None) -> bool:
+    return bool(_SAY_AGAIN_ANY.search(str(said or "")))
 
 
 def surely_misheard(said: str | None, asked_to_repeat: bool = False, last_ai: str | None = None,
@@ -3716,7 +3740,8 @@ def surely_misheard(said: str | None, asked_to_repeat: bool = False, last_ai: st
     if not maybe_misheard(t, last_ai, heard):
         return False
     words = re.findall(r"[a-z0-9']+", t.lower())
-    return bool(_ODD_SELF.search(t) or (len(words) <= 3 and _FRAGMENT.match(t)) or asked_to_repeat)
+    return bool(_ODD_SELF.search(t) or (len(words) <= 3 and _FRAGMENT.match(t)) or asked_to_repeat or
+                _not_the_email(t, words, last_ai))           # SARAH-HEARING (#23 T12): asked for an email, no answer
 
 
 def calm_reaction(text: str, said: str | None, unclear: bool = False) -> str:

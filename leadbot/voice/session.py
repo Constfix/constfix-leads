@@ -1848,7 +1848,8 @@ class CallSession:
         entry = self.transcript[-1] if self.transcript else None
         if not entry or entry.get("who") != "them" or not self._sorry_on():
             return None
-        if not (entry.get("note") == "unsure" or self._surely_misheard(entry)) or self._firm_answer(entry):
+        if not (entry.get("note") == "unsure" or self._surely_misheard(entry)) or self._firm_answer(entry) or \
+                script.asks_again(entry.get("text")):
             return None
         her = next((t for t in reversed(self.transcript[:-1]) if t["who"] == "ai"), None)
         if her is None or script.is_check(her.get("text")) or self._checks_used() >= 2:
@@ -2245,7 +2246,9 @@ class CallSession:
             return
         self.turns += 1
         # SARAH-HEARING: the hearing's doubt never touches an AI question or an opt-out (always answered / honoured)
-        unsure = unsure or (heard == "unsure" and not (script.asks_if_human(said) or script.wants_out(said)))
+        # ... nor a request to hear her again (#23 T16 'What did he say?': she says it again, never 'Sorry?')
+        unsure = unsure or (heard == "unsure" and not (script.asks_if_human(said) or script.wants_out(said) or
+                                                       script.asks_again(said)))
         self._say("them", said, note="unsure" if unsure else None, heard="sure" if heard == "sure" and not unsure else None)
         self._gas_lead = False
         self._close_talk = self._end_after = False      # SARAH-FLOW (#20): set by _fixed for this turn

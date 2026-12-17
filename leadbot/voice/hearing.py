@@ -1625,7 +1625,15 @@ FIXES = (
     # turn (nobody says that alone on a call they picked up)
     (re.compile(r"(?i)^\W*(?:please,?\s+call(?:\s+in|ing)|who'?s\s+call\s+in|whose\s+calling)\W*$"),
      "Who's calling, please?", lambda t, m, e: True),
+    # SARAH-HEARING (Ray's #23 T20 'Why did you tank me?' after her 'Right, thanks.'): 'tank you / me' is 'thank' -
+    # never a water / header / fish tank ('the tank you mentioned')
+    (re.compile(r"(?i)\btank(?=\s+(?:you|me)\b)"), "thank", lambda t, m, e: not _A_TANK.search(t[:m.start()])),
+    (re.compile(r"(?i)\btanked(?=\s+(?:you|me)\b)"), "thanked", lambda t, m, e: not _A_TANK.search(t[:m.start()])),
+    # ... and T16 'What did he say?' as the whole turn: two people on the line - 'he' is a mishearing of 'you'
+    (re.compile(r"(?i)^\W*what did (?:he|she) (?:just )?say(?=\W*$)"), "What did you say",
+     lambda t, m, e: True),
 )
+_A_TANK = re.compile(r"(?i)\b(?:the|a|an|that|this|water|header|cold|hot|fish|septic|oil|storage|our|their|your)\s*$")
 
 
 def fix_words(text: str | None, expect_firm: bool = False) -> tuple[str, list[str]]:
