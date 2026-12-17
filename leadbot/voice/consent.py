@@ -388,6 +388,45 @@ def mark(ctx, cid: int, what: str, value: bool, by: str = "Ray") -> dict:
     return row_view(ctx.db.one("SELECT * FROM call_consent WHERE id=?", (cid,)))
 
 
+TEST_PHONE_NAME = "Ray (test phone)"                     # calls.sync_test_phone's company for the Settings phone
+TEST_LIFT_MARK = "Ray's own test phone (Settings), not a firm - lifted"
+
+
+def own_test_phone(r) -> bool:
+    """TESTPHONE 17 Dec: this consent row is Ray's own phone from the Settings page (VOICE_TEST_NUMBER, line 'test')
+    - not a firm, never on a call list."""
+    import os
+    try:
+        return r is not None and r["line"] == "test" and r["number"] == norm_any_number(os.environ.get("VOICE_TEST_NUMBER"))
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
+def lift_test_phone_blocks(ctx, r) -> list[int]:
+    """TESTPHONE 17 Dec (test call #16, 17:32 UK: Ray read Sarah's own 'if you'd rather we didn't call again' back to
+    her and she took it as an opt-out): Ray's own Settings phone is not a firm, so a do-not-call on its number or on
+    the name 'Ray (test phone)' is lifted and the row is callable again. The name block mattered beyond test calls:
+    its words ('ray', 'test phone') also blocked firms with those words in their names. Suppression rows are marked
+    cleared (never deleted) and the lift is logged (row id and suppression ids only - never the number)."""
+    if not own_test_phone(r):
+        return []
+    d = "".join(ch for ch in str(r["number"]) if ch.isdigit())
+    values = {d, "0" + d[2:]} if d.startswith("44") else {d}
+    rows = ctx.db.all("SELECT id FROM suppression WHERE cleared IS NULL AND ((kind='phone' AND value IN (%s)) OR "
+                      "(kind='name' AND value=?))" % ",".join("?" * len(values)),
+                      (*sorted(values), TEST_PHONE_NAME.lower()))
+    ids = [x["id"] for x in rows]
+    for sid in ids:
+        ctx.db.execute("UPDATE suppression SET cleared=? WHERE id=? AND cleared IS NULL", (TEST_LIFT_MARK, sid))
+    was = r["state"]
+    if was == "withdrawn" or r["withdrawn_at"]:          # withdrawn_why stays as the record of what happened
+        ctx.db.execute("UPDATE call_consent SET state='ok', withdrawn_at=NULL WHERE id=?", (r["id"],))
+    if ids or was == "withdrawn" or r["withdrawn_at"]:
+        ctx.db.log_event("voice_test_phone_unblocked", None, "voice", {"id": r["id"], "suppression_ids": ids,
+                                                                        "state_was": was})
+    return ids
+
+
 def withdraw(ctx, cid: int, why: str, source: str = "voice") -> None:
     """Consent withdrawn for good: the row is marked, and the number + the company name go on the suppression list
     the send gate uses (no call, form or email again). Never deleted."""

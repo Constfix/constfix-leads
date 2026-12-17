@@ -1148,7 +1148,11 @@ class CallSession:
     def _fixed(self, said: str) -> tuple[str, bool] | None:
         """The in-code answers, checked before the model on every turn (the always-rules)."""
         if script.wants_out(said):                       # any time, the close included: do-not-call at once, logged
-            consent.withdraw(self.ctx, self.call["consent_id"], f"said on the call: {said[:80]}")
+            if consent.own_test_phone(self.row):         # TESTPHONE: Ray's own Settings phone - the ending plays (so
+                self.ctx.db.log_event("voice_test_optout_kept", None, "voice",   # he can test it), no block
+                                      {"call": self.call_id})
+            else:
+                consent.withdraw(self.ctx, self.call["consent_id"], f"said on the call: {said[:80]}")
             bye = script.opt_out_close(self.ctx.limits)
             self._say("ai", bye)
             self._end("opted_out")
