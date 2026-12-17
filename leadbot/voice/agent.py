@@ -1659,6 +1659,11 @@ def quality_problems(m: dict, machine: bool = False) -> list[str]:
     pst = m.get("pitch_st_median")
     if isinstance(pst, (int, float)) and pst < 4.0:
         p.append(f"flat voice: pitch moves {pst:.1f} semitones within a sentence (Erica 5-8; under 4 sounds flat)")
+    try:                                                 # SARAH-VOICE: her pace / pauses off real people's
+        from .liveliness import pace_gaps
+        p.extend(pace_gaps(m))
+    except Exception:                                    # noqa: BLE001 - a measurement never breaks a call
+        pass
     if (m.get("caller_segments") or 0) and not gaps and not machine:
         p.append("the caller spoke but Sarah never answered")
     if (m.get("stt_empty") or 0) >= 2:
