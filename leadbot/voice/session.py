@@ -37,7 +37,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import consent, naturalness, script, style
+from . import consent, naturalness, script, social, style
 
 MAX_TURNS = 14
 # TIMING 17 Dec: a turn over length without a question says only the question that follows (at most this many
@@ -368,7 +368,62 @@ class CallSession:
 
     def _system(self) -> str:
         return script.system_prompt(self.row["company"] if self.row else None, self._who(), self.briefed(),
-                                    facts=script.company_facts(self.ctx.limits))     # COMPANY-FACTS 17 Dec
+                                    facts=script.company_facts(self.ctx.limits),     # COMPANY-FACTS 17 Dec
+                                    social_on=self._social_on(), persona=self.persona())    # HUMAN2 17 Dec
+
+    # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
+    def _voice_cfg(self) -> dict:
+        try:
+            return dict(self.ctx.limits.get("voice", default={}) or {})
+        except Exception:                                # noqa: BLE001 - a bare test context
+            return {}
+
+    def _social_on(self) -> bool:
+        return social.on(self._voice_cfg())
+
+    # notes of her lines after which Ray's persona is off for the rest of the call: the AI intro on an unbriefed
+    # call, the 'automated calling assistant' line to someone who didn't know us, the AI disclosure
+    _AI_SAID_NOTES = ("virtual assistant said", "answerer didn't know", "asked if a person")
+
+    def persona(self) -> social.Persona | None:
+        """Ray's persona (limits voice.persona) for THIS call, or None: a briefed call only (consent.team_briefed -
+        robot calls and Ray's test phone included), and never once the AI intro / the automated-assistant line / the
+        AI disclosure has been said on the call (no 'I've got two kids' after 'I'm an AI')."""
+        if not self._social_on() or not self.briefed():
+            return None
+        if any(t["who"] == "ai" and str(t.get("note") or "").startswith(self._AI_SAID_NOTES) for t in self.transcript):
+            return None
+        return social.persona_from(self._voice_cfg())
+
+    def _social_state(self) -> dict:
+        st = getattr(self, "_social", None)
+        if st is None:
+            st = self._social = {"laughed": False, "cheered": False, "small_talk": 0}
+        return st
+
+    def _social_drop(self, words: str, persona, persona_left: bool, her_before: str, small_said: bool) -> str | None:
+        """HUMAN2: why a model sentence is not said (or None): a persona detail nobody asked for / beyond one a call,
+        a score / forecast / news stated as true, a view on politics or religion, a joke at someone's expense, a
+        stock phrase already said this call, a second small-talk line in one turn."""
+        if persona is not None and persona.claims(words) and script.LIFE_CLAIM.search(words) and not persona_left:
+            return "persona"
+        if social.changing_fact(words):
+            return "a fact that changes (score, forecast, news)"
+        if social.opinion(words):
+            return "an opinion on politics or religion"
+        if social.put_down(words):
+            return "at someone's expense"
+        rep = social.repeats_phrase(words, her_before)
+        if rep and len(words.split()) <= 8 and not words.rstrip().endswith("?"):
+            return f"said '{rep}' already this call"
+        if small_said and social.is_small_talk(words):
+            return "a second small-talk line"
+        return None
+
+    def _persona_said(self, persona) -> int:
+        """Her lines on this call that said something from the persona."""
+        return sum(1 for t in self.transcript if t["who"] == "ai" and persona is not None and
+                   persona.claims(t.get("text")))
 
     # ---------------------------------------------------------------- LATENCY 17 Dec: the model, sooner
     def prewarm(self) -> dict | None:
@@ -493,9 +548,7 @@ class CallSession:
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
-            out = self.llm(script.system_prompt(self.row["company"] if self.row else None, self._who(), b,
-                                                facts=script.company_facts(self.ctx.limits)),
-                           script.opening_task(b))
+            out = self.llm(self._system(), script.opening_task(b))     # HUMAN2: the call's own prompt (cached)
             text = out if isinstance(out, str) else "".join(p for p in out if p)
         except Exception as e:                           # noqa: BLE001 - the classic line instead
             self._note_opening({"opening_natural": f"failed: {type(e).__name__}"})
@@ -797,7 +850,7 @@ class CallSession:
             if script.ends(snt):
                 self._move_on_ended = True                # BRAIN5: nothing left to ask - the close follows
                 break
-            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits))
+            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits), persona=self.persona())
             if why or not words:
                 continue
             words = script.drop_unclear_name(words, callers)
@@ -890,6 +943,9 @@ class CallSession:
         if self._wrap_up(last):
             notes.append(f"They may be wrapping up (\"{said[:60]}\"). Don't pitch and don't ask about contractors: "
                          "at most check in a few words whether to leave it there, or add [END] if they're done.")
+        if self._social_on():                            # HUMAN2: their mood, small talk, a personal question
+            st = self._social_state()
+            notes += social.notes(said, st["small_talk"], st["laughed"], st["cheered"])
         if not self._time_ok():
             notes.append("They haven't clearly said now's a good time" +
                          (f" ('{said[:40]}' is not a yes)" if script.weak_answer(said) else "") +
@@ -1321,11 +1377,26 @@ class CallSession:
         # STYLE 17 Dec: fresh reactions, an 'um' after the reaction on about half her turns (never two running),
         # contractions, plain words, a light tag on a reaction now and then - per sentence, as it streams
         sty = self._style(said, self._unclear(self.transcript[-1]))
+        # HUMAN2 17 Dec: their mood (tags, no 'um' when annoyed / rushed / sad), one small-talk line a turn, Ray's
+        # persona only on a briefed call and only when asked / in small talk, no life of her own otherwise
+        soc = self._social_on()
+        persona = self.persona()
+        mood = social.mood(said) if soc else None
+        sst = self._social_state()
+        personal_q = social.personal(said) if soc else None
+        persona_left = persona is not None and (personal_q is not None or (
+            bool(social.small_talk(said)) and self._persona_said(persona) < 1))
+        her_before = " ".join(str(t.get("text") or "") for t in self.transcript if t["who"] == "ai")
+        life_dropped = small_said = False
+        if mood in ("annoyed", "rushed", "sad"):
+            sty.um_wanted = False
         um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
             out = self._model(self._system(), self._prompt())       # LATENCY: maybe started ahead
+            if soc and social.small_talk(said):
+                sst["small_talk"] += 1                   # HUMAN2: their small-talk turns (the note shortens after 2)
             pieces = iter([out]) if isinstance(out, str) else out
             buf = ""
             for piece in itertools.chain(pieces, [None]):
@@ -1338,7 +1409,23 @@ class CallSession:
                     if script.ends(snt):
                         end = True
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None,
-                                                    facts=facts)      # COMPANY-FACTS: the facts pass
+                                                    facts=facts, persona=persona)   # HUMAN2: a life only if Ray's
+                    soc_drop = None                                                 # persona, on this call, says it
+                    if why == "human life":
+                        life_dropped = True
+                    elif soc and not why and words:
+                        soc_drop = self._social_drop(words, persona, persona_left, her_before, small_said)
+                        if soc_drop == "persona":
+                            life_dropped = True
+                        elif soc_drop is None:
+                            if social.is_small_talk(words):
+                                small_said = True
+                            if persona is not None and persona.claims(words) and script.LIFE_CLAIM.search(words):
+                                persona_left = False     # one persona detail a turn (more only when they ask again)
+                    if soc_drop:
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice", {"call": self.call_id,
+                                                                                     "why": f"social: {soc_drop}"})
+                        continue
                     if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
                         words = script.drop_unclear_name(words, callers, given)
                         words = script.drop_self_talk_lead(words) or words     # BRAIN6: 'Let me be clearer: ...'
@@ -1360,7 +1447,7 @@ class CallSession:
                                                   {"call": self.call_id, "why": drop})
                             moved_on = True
                             continue
-                    if why == "invented" or (not why and unclear and script.takes_compliment(words)) or \
+                    if why in ("invented", "human life") or (not why and unclear and script.takes_compliment(words)) or \
                             (not why and sty.on and style.fake(words)) or (not why and wrap and script.pitches(words)):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
                             "call": self.call_id, "why": why or ("fake familiarity / urgency" if style.fake(words)
@@ -1384,9 +1471,19 @@ class CallSession:
                             if not words:
                                 continue
                             words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice
-                        first = False
+                        was_first, first = first, False
                         words, kept = script.tidy_um(words, um_free)
                         words, tag = sty.sentence(words, tag)        # STYLE (fixed lines never come here)
+                        if soc:                                      # HUMAN2: the tag that fits their mood
+                            tag = tag if social.tag_ok(tag, mood, sst["laughed"], sst["cheered"]) else None
+                            want = social.tag_for(mood, sty.allow, sst["laughed"], sst["cheered"]) if was_first \
+                                else None
+                            if want and tag in (None, "[warmly]"):
+                                tag = want
+                            if tag in ("[laughs softly]", "[chuckles]"):
+                                sst["laughed"] = True
+                            elif tag == "[cheerfully]":
+                                sst["cheered"] = True
                         um_free = um_free and not kept and not style.has_um(words)
                     if why == "empty":
                         why = None
@@ -1498,6 +1595,13 @@ class CallSession:
             for t in tail + [script.close(self.ctx.limits, thanked=script.thanks_in(before))]:
                 yield t, False
             return
+        if (not spoken or (filler and len(spoken) == 1)) and not end and life_dropped:
+            # HUMAN2: all she wrote claimed a life of her own - a personal question gets the honest 'I'm an AI, so no
+            # weekend for me'; a life nobody asked about gets the truth line, as before
+            honest = social.honest_line(said) if personal_q else script.AI_TRUTH
+            spoken.append(honest)
+            tail.append(honest)
+            why = None if personal_q else "claimed a life of her own"
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)

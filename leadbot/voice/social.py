@@ -1,0 +1,414 @@
+"""Sarah's social skills, kept honest (HUMAN2 17 Dec; Ray 21:30: "sarah should have all types of knowledge, real life
+daily tasks, everything a human has: expressions, emotions, feelings, humour, happy, sad").
+
+Pure pieces, unit-tested without a phone:
+  - mood(said): the caller's mood from their words - annoyed, sad, joking, stressed, rushed, happy (or None);
+  - small_talk(said) / personal(said) / sensitive(said): everyday chat they started, a personal question about HER,
+    politics or religion;
+  - notes(said, ...): what the session tells the model this turn (match the mood, one small-talk line then back to
+    business, an honest AI answer to a personal question, no opinion);
+  - tag_for(mood, ...) / tag_ok(tag, mood, ...): the v4 emotion tag that fits their mood ([sympathetic] when they're
+    stressed or sad, [laughs softly] once a call after a joke, [cheerfully] once a call when they're happy, none when
+    they're annoyed or rushed) and the model tags that clash with it (a laugh nobody joked for, cheer at an annoyed
+    caller) - dropped;
+  - changing_fact / opinion / put_down / repeats_phrase: model sentences never said (a score, a forecast or news
+    stated as true; a view on politics or religion; a joke at someone's expense; a stock phrase said twice a call);
+    one_small_talk(): at most one small-talk sentence a turn;
+  - honest_line(said): said in code only when every sentence the model wrote claimed a life of her own;
+  - prompt_block(): the rules and the example bank (social.yaml) for the prompt's shared, cached part.
+Her human-life claims are dropped in script.check_reply (LIFE_CLAIM -> 'human life'). limits voice.social (on/off).
+"""
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+from pathlib import Path
+
+PATH = Path(__file__).with_name("social.yaml")
+MOODS = ("annoyed", "sad", "joking", "stressed", "rushed", "happy")      # the order a mixed line is read in
+
+_MOOD = {
+    "annoyed": re.compile(
+        r"(?i)\b(?:another (?:sales|cold) call|not (?:this |you )?again|how many times|(?:i'?ve )?already (?:told|said)|"
+        r"i (?:just )?said\b|waste of (?:my )?time|for (?:god'?s|christ'?s|pete'?s) sake|bloody|fed up|sick of|"
+        r"(?:don'?t|do not) have time for this|get to the point|what do you want|annoying|irritat\w*|ridiculous|"
+        r"seriously\?|piss\w*|f+u+c+k\w*|shit\w*|damn|ugh+|cold call(?:er|ing)?)\b"),
+    "sad": re.compile(
+        r"(?i)\b(?:bereave\w*|passed away|funeral|(?:has |have |just )?died|lost (?:my|our|her|his|a) (?:mum|dad|"
+        r"colleague|friend|husband|wife|son|daughter|brother|sister|nan|grandad|dog|cat)|sad (?:news|week|day|time)|"
+        r"(?:i'?m|we'?re|feeling|feel) (?:so |a bit |really )?(?:sad|upset|down|low|poorly|unwell|rough)|"
+        r"bad news|terrible news|heartbroken|in (?:the )?hospital|not (?:feeling|been) (?:great|well|good)|grieving)\b"),
+    "joking": re.compile(
+        r"(?i)(?:^|\W)(?:ha(?:ha)+|ha ha\b|hah\b|heh\b|lol\b|ha[,!.])|\b(?:(?:only|just) (?:kidding|joking)|i'?m joking|"
+        r"you'?re joking|having a laugh|can you (?:fix|sort) (?:my|me|the) (?:life|husband|wife|boss|kids|monday|"
+        r"brain|head|love life|car)|(?:fix|sort) my (?:life|monday|husband|wife|boss)|win(?:ning)? the lottery|"
+        r"(?:you|that) made me laugh)\b"),
+    "stressed": re.compile(
+        r"(?i)\b(?:nightmare|manic|mad (?:day|week|here|busy|at the moment|today)|(?:a |it'?s )?mad (?:one|in here)|"
+        r"chaos|chaotic|hectic|swamped|snowed under|stress(?:ed|ful)?|one of those days|run off (?:my|our) feet|up to "
+        r"(?:my|our) eyes|drowning|flat out|crazy (?:busy|day|week)|overwhelmed|struggling|long day|rough (?:day|week)|"
+        r"tough (?:day|week)|(?:so|really) busy|busy (?:day|week)|everything'?s going wrong)\b"),
+    "rushed": re.compile(
+        r"(?i)\b(?:quick(?:ly)?(?! question| one\b)|in a (?:rush|hurry)|hurry|make it (?:quick|fast)|(?:got|have|in) a meeting|"
+        r"(?:i'?m )?driving|on the road|on site|about to (?:go|leave|head|jump)|(?:haven'?t|not) got (?:long|much time)|"
+        r"only (?:got|have) (?:a|one|two|a couple of) (?:minutes?|secs?|seconds?)|running late|be quick|"
+        r"(?:can'?t|cannot) talk (?:long|now|right now)|(?:bit |very |too )?busy (?:right )?now)\b"),
+    "happy": re.compile(
+        r"(?i)\b(?:good mood|great (?:day|mood|news)|lovely day|brilliant news|good news|can'?t complain|"
+        r"really well|(?:i'?m |feeling )?(?:happy|chuffed|thrilled|delighted|over the moon|buzzing)|"
+        r"last day (?:before|at)|off (?:on|for) (?:holiday|christmas|the holidays)|finish(?:ed|ing) early|"
+        r"(?:it'?s|happy|thank god it'?s) friday|tgif)\b"),
+}
+
+
+def mood(said: str | None) -> str | None:
+    """The caller's mood from their words, or None. A laugh about a mad day is a joke ('Ha, you've caught me on a mad
+    day!'); anything with annoyance in it is annoyance; sad comes before a joke."""
+    t = " ".join(str(said or "").split())
+    if not t:
+        return None
+    for m in MOODS:
+        if _MOOD[m].search(t):
+            return m
+    return None
+
+
+_TOPIC = {
+    "weather": r"weather|freezing (?:out|today|outside|cold)|cold (?:out|today|outside|one|morning|snap)|"
+               r"(?:it'?s |been )?(?:raining|pouring|snowing|chucking it down)|\bsnow\b|sunny|chilly|windy|"
+               r"grey (?:day|out)|miserable (?:out|day)|nice day|lovely day (?:out|today)|frosty|cold out",
+    "christmas": r"christmas|xmas|festive|new year|santa|party season|secret santa|mince pies?",
+    "traffic": r"traffic|the roads|stuck in traffic|the tube|train strike|strikes?|congestion|m25|north circular|"
+               r"commute",
+    "school": r"kids (?:are )?off|school holidays|half term|school run|inset day|nativity",
+    "week": r"monday blues|mondays|(?:it'?s|happy|thank god it'?s) (?:monday|friday)|long week|(?:nearly|almost) "
+            r"the weekend|roll on (?:the weekend|friday)|(?:good|nice|lovely) weekend",
+    "football": r"football|the match|the game (?:last night|yesterday|tonight|on)|arsenal|chelsea|spurs|tottenham|"
+                r"west ham|man (?:city|united|utd)|liverpool|crystal palace|fulham|brentford|premier league|"
+                r"world cup|the euros|the cup|derby",
+}
+SMALL_TALK = {k: re.compile(r"(?i)\b(?:" + v + r")\b") for k, v in _TOPIC.items()}
+_SENSITIVE = re.compile(
+    r"(?i)\b(?:government|politic\w*|election|voting|labour party|tor(?:y|ies)|conservatives?|lib ?dems?|reform uk|"
+    r"starmer|sunak|farage|badenoch|trump|brexit|immigra\w*|parliament|prime minister|"
+    r"religio\w*|allah|church|mosque|synagogue|pray(?:er|ers|ing)?|bible|quran|atheis\w*)\b")
+# a line about the job, the building or our cover is business, not small talk ('frozen pipes', 'open over Christmas?')
+_PROPERTY = re.compile(
+    r"(?i)\b(?:pipes?|boilers?|heating|leaks?|damp|mould|roofs?|gutters?|flats?|blocks?|tenants?|residents?|"
+    r"leaseholders?|repairs?|maintenance|contractors?|jobs?|open|closed|cover|available|emergenc\w*|call[- ]?outs?|"
+    r"quote|price|engineers?|plumbers?|electricians?)\b")
+_PERSONAL = {
+    "weekend": r"(?:how was|did you have|had) (?:a |your )?(?:good |nice )?weekend|your weekend",
+    "christmas": r"(?:what are you|are you) (?:doing|up to) (?:for|over) christmas|your christmas|christmas plans|"
+                 r"(?:off|going away) for christmas",
+    "lunch": r"(?:had|have you had|having) (?:your |a )?(?:lunch|coffee|cuppa|tea|break)|your lunch",
+    "football": r"(?:did you|have you) (?:see|watch|catch) the (?:match|game|football)|who do you support|"
+                r"(?:are you|you) (?:a |into )?(?:football|arsenal|chelsea|spurs|west ham|liverpool)",
+    "holiday": r"(?:going|off) (?:anywhere|on holiday)|your holidays?|any holidays? (?:planned|coming)",
+    "family": r"(?:have you got|do you have|got any) (?:kids|children|a family|a husband|a partner)|are you married",
+    "where": r"where are you (?:based|from|calling from)|where did you grow up|are you from (?:london|round here)",
+    "age": r"how old are you|your age",
+    "weather_there": r"(?:what'?s|how'?s) the weather (?:like )?(?:there|where you are|your end)",
+    "tired": r"are you (?:tired|knackered|busy|having a good day)|(?:have )?you been busy",
+    "how_are_you": r"how are you|how'?s it going|how'?s your day|you (?:alright|ok(?:ay)?)\?|how are things|"
+                   r"how you doing",
+}
+PERSONAL = {k: re.compile(r"(?i)\b(?:" + v + r")") for k, v in _PERSONAL.items()}
+_THING = {"weekend": "weekend", "christmas": "Christmas plans", "lunch": "lunch breaks", "football": "football",
+          "holiday": "holidays", "family": "family", "tired": "tiredness", "weather_there": "weather",
+          "where": "home town", "age": "age"}
+
+
+def small_talk(said: str | None) -> str | None:
+    """The everyday topic they brought up ('weather', 'christmas', 'traffic', 'school', 'week', 'football'), or None."""
+    t = str(said or "")
+    if _PROPERTY.search(t):
+        return None
+    return next((k for k, rx in SMALL_TALK.items() if rx.search(t)), None)
+
+
+def personal(said: str | None) -> str | None:
+    """A personal question about HER ('weekend', 'how_are_you', 'christmas' ...), or None."""
+    t = str(said or "")
+    return next((k for k, rx in PERSONAL.items() if rx.search(t)), None)
+
+
+def sensitive(said: str | None) -> bool:
+    """Politics or religion: she never gives an opinion."""
+    return bool(_SENSITIVE.search(str(said or "")))
+
+
+# ---------------------------------------------------------------- what the model is told this turn
+_MOOD_NOTE = {
+    "annoyed": "They sound annoyed: calm, brief and polite - no chat, no cheer, no laugh, no 'um'; say sorry once if "
+               "it fits and get straight to the point, or offer to leave it.",
+    "sad": "They sound sad or upset: one gentle, warm line first ([sympathetic]), no selling; offer to leave it for "
+           "now or try another time.",
+    "joking": "They're joking: a soft laugh ([laughs softly]) and one light line back - never at anyone's expense, "
+              "never sarcasm - then why you called.",
+    "stressed": "They sound stressed or busy: one warm line first ([sympathetic], like 'Oh no, sounds like a rough "
+                "one.'), then be quick and to the point.",
+    "rushed": "They're in a hurry: no chat at all, one short point or question, or offer to try another time.",
+    "happy": "They sound happy: a touch brighter back, one short line, then why you called.",
+}
+
+
+def notes(said: str | None, small_talk_turns: int = 0, laughed: bool = False, cheered: bool = False) -> list[str]:
+    """The notes for the model on this turn (session._notes)."""
+    out = []
+    m = mood(said)
+    if m:
+        n = _MOOD_NOTE[m]
+        if m == "joking" and laughed:
+            n = "They're joking again: a light line back, no laugh tag this time (one a call), then why you called."
+        if m == "happy" and cheered:
+            n = n.replace("a touch brighter back", "friendly back (no [cheerfully] again)")
+        out.append(n)
+    p = personal(said)
+    if p:
+        out.append("They asked about you personally: answer warmly and honestly - you're an AI, so no " +
+                   (_THING.get(p, "life") if p != "how_are_you" else "life") + " of your own"
+                   + (" (for 'how are you', 'I'm good, thanks' is fine)" if p == "how_are_you" else "")
+                   + " - never invent one; then turn it back to them, and why you called.")
+    if sensitive(said):
+        out.append("Politics or religion came up: no opinion at all - one neutral, friendly line ('Ha, I'll stay out "
+                   "of that one.') and back to why you called.")
+    elif small_talk(said) and not p:
+        if small_talk_turns >= 2:
+            out.append("More small talk: just a word back this time, then why you called.")
+        else:
+            out.append("They made small talk (" + small_talk(said) + "): one short friendly line back - nothing that "
+                       "changes stated as true (no scores, results, forecasts or news) and nothing you've done or "
+                       "felt yourself - then why you called, in the same turn.")
+    return out
+
+
+# ---------------------------------------------------------------- emotion tags that fit the mood
+_LAUGH = ("[laughs softly]", "[chuckles]")
+
+
+def tag_for(m: str | None, allow: tuple, laughed: bool = False, cheered: bool = False) -> str | None:
+    """The reaction tag their mood calls for (from `allow`), or None: sympathy for stressed / sad, a soft laugh once
+    a call after a joke, cheer once a call when they're happy; nothing when they're annoyed or rushed."""
+    want = {"sad": "[sympathetic]", "stressed": "[sympathetic]",
+            "joking": None if laughed else "[laughs softly]", "happy": None if cheered else "[cheerfully]"}.get(m or "")
+    return want if want and want in allow else None
+
+
+def tag_ok(tag: str | None, m: str | None, laughed: bool = False, cheered: bool = False) -> bool:
+    """A model tag that fits their mood: never a laugh unless they joked (once a call), never cheer at an annoyed,
+    sad, stressed or rushed caller (once a call otherwise), never warmth-play at an annoyed one."""
+    if not tag:
+        return True
+    if tag in _LAUGH:
+        return m == "joking" and not laughed
+    if tag == "[cheerfully]":
+        return m not in ("annoyed", "sad", "stressed", "rushed") and not cheered
+    if m == "annoyed" and tag in ("[warmly]", "[relieved]"):
+        return False
+    return True
+
+
+# ---------------------------------------------------------------- sentences she never says
+_CHANGING = re.compile(
+    r"(?i)\b(?:\d+\s*[-\u2013]\s*\d+|(?:won|lost|beat|drew|thrashed|smashed|got (?:beaten|thrashed))\b.{0,30}\b(?:"
+    r"match|game|last night|yesterday|weekend|cup|league|derby|them|us)|top of the (?:league|table)|relegat\w*|"
+    r"sacked|(?:it'?s|it is) (?:going to|gonna|meant to|supposed to) (?:rain|snow|be (?:sunny|cold|warm|wet|dry|"
+    r"freezing|nice|lovely|grim|miserable))|(?:the )?forecast (?:says|is|'s)|(?:tomorrow|later|this weekend) "
+    r"(?:it'?ll|will) (?:be|rain|snow)|(?:did you )?(?:see|hear) the news|on the news|in the news|(?:the )?"
+    r"(?:strike|strikes) (?:is|are|'s) (?:on|off|over)|(?:prices?|petrol|energy bills?|interest rates?|inflation) "
+    r"(?:are|is|have|has) (?:gone )?(?:up|down|rising|falling)|(?:it'?s|it is) (?:freezing|raining|snowing|sunny|"
+    r"lovely|grim) (?:here|outside|out there|where I am))\b")
+_OPINION = re.compile(
+    r"(?i)\b(?:(?:i|we) (?:think|reckon|feel|believe|agree)|(?:they'?re|he'?s|she'?s|it'?s) (?:useless|hopeless|"
+    r"rubbish|a joke|a disgrace|right|wrong|brilliant|great))\b[^.?!]{0,40}\b(?:government|politic\w*|labour|tor(?:y|"
+    r"ies)|conservatives?|reform uk|starmer|sunak|farage|badenoch|trump|brexit|immigra\w*|parliament|religio\w*|god|"
+    r"church|mosque|prime minister)\b|\b(?:government|labour|tor(?:y|ies)|starmer|sunak|farage|trump|brexit)"
+    r"\b[^.?!]{0,30}\b(?:useless|hopeless|rubbish|a joke|a disgrace|doing (?:well|badly|great|a good job))\b")
+_PUT_DOWN = re.compile(
+    r"(?i)\b(?:idiots?|stupid|lazy|clueless|morons?|dumb|pathetic|cowboys?|incompetent|hopeless (?:lot|bunch)|"
+    r"haven'?t a clue|can'?t do (?:their|his|her) job|yeah,? right|oh,? great,? just what)\b")
+_BUSINESS = re.compile(
+    r"(?i)\b(?:contractors?|list|repairs?|maintenance|constfix|email|details|insurance|chas|blocks?|jobs?|leaks?|"
+    r"doors?|team|quick one|why I'?m calling|calling about|the reason|we (?:do|fix|cover|can)|I'?ll be quick)\b")
+
+
+def changing_fact(text: str | None) -> bool:
+    """A score, result, forecast, news or price movement stated as true - or weather she 'sees' herself."""
+    return bool(_CHANGING.search(str(text or "")))
+
+
+def opinion(text: str | None) -> bool:
+    """A view on politics or religion (she has none)."""
+    return bool(_OPINION.search(str(text or "")))
+
+
+def put_down(text: str | None) -> bool:
+    """A joke or remark at someone's expense, or sarcasm."""
+    return bool(_PUT_DOWN.search(str(text or "")))
+
+
+def is_small_talk(sentence: str | None) -> bool:
+    """A sentence of chat (an everyday topic, nothing about why she called)."""
+    s = str(sentence or "")
+    return bool(small_talk(s)) and not _BUSINESS.search(s) and not s.rstrip().endswith("?")
+
+
+@lru_cache(maxsize=1)
+def bank() -> dict:
+    """social.yaml (rules, examples, honest lines, once-a-call phrases); an empty bank if it can't be read."""
+    try:
+        import yaml
+        with PATH.open(encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+    except Exception:                                    # noqa: BLE001 - no file: no bank, the rest still works
+        data = {}
+    clean = lambda s: " ".join(str(s or "").split())     # noqa: E731
+    return {"character": clean(data.get("character")), "rules": [clean(r) for r in data.get("rules") or []],
+            "examples": {k: clean(v) for k, v in (data.get("examples") or {}).items()},
+            "honest": {k: clean(v) for k, v in (data.get("honest") or {}).items()},
+            "once_a_call": [clean(p).lower() for p in data.get("once_a_call") or []]}
+
+
+def repeats_phrase(sentence: str | None, said_before: str) -> str | None:
+    """A once-a-call stock phrase in this sentence that she already said on this call, or None."""
+    s, before = str(sentence or "").lower(), str(said_before or "").lower()
+    return next((p for p in bank()["once_a_call"] if p in s and p in before), None)
+
+
+def honest_line(said: str | None) -> str:
+    """Her honest answer when the model's only answer claimed a life of her own."""
+    h = bank()["honest"]
+    p = personal(said)
+    if p == "how_are_you":
+        return h.get("how_are_you") or "I'm good, thanks for asking."
+    if p in _THING and h.get("thing"):
+        return h["thing"].format(thing=_THING[p])
+    return h.get("default") or "Ha, I'm an AI, so nothing like that for me, but thanks for asking."
+
+
+def prompt_block() -> str:
+    """The rules and examples for the prompt's shared (cached) part: the feel, in her own words every time."""
+    b = bank()
+    if not b["rules"] and not b["examples"]:
+        return ""
+    return ("Everyday chat, feelings and humour (you're an AI: warm and human in manner, never a life of your own):\n"
+            + (f"- {b['character']}\n" if b["character"] else "")
+            + "".join(f"- {r}\n" for r in b["rules"])
+            + ("Examples of the feel (your own words every time, never these lines):\n"
+               + "".join(f"{v}\n" for v in b["examples"].values()) if b["examples"] else ""))
+
+
+def on(cfg) -> bool:
+    """limits voice.social (default on)."""
+    from collections.abc import Mapping
+    v = (cfg or {}).get("social", True) if isinstance(cfg, Mapping) else True
+    return not (v is False or str(v).strip().lower() in ("false", "off", "0", "no"))
+
+
+# ---------------------------------------------------------------- Ray's persona (a known character, gated per call)
+# Coordinator 17 Dec (Ray: everyone on the call list signed a contract and knows Sarah is an AI; lawyers agreed):
+# limits voice.persona {enabled, text}. On a BRIEFED call only (session.persona(): off on an unbriefed call, and off for
+# the rest of a call once the AI intro / the automated-assistant line / the AI disclosure was said). She may say only
+# what the text says, only when they ask something personal or in one small-talk line, one detail a call unless they
+# ask more, never next to a pitch; 'are you a real person / an AI?' is still answered in code with the AI line.
+PERSONA_DEFAULT = ("Sarah is 34, married with two kids, originally from Chechnya and raised in London.")
+_NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+_NUM_WORDS = {v: k for k, v in _NUM.items()}
+_FAMILY = r"(?:husband|kids|children|little ones|eldest|youngest|two)"
+_FAMILY_DETAIL = re.compile(                            # anything said ABOUT them is beyond the persona text
+    r"(?i)\bmy " + _FAMILY + r"\b(?:'s|s')?(?!\s*(?:[.,!?;:\u2026-]|$|(?:and|myself|too|as well|so|but|yes|yeah|ha|"
+    r"actually|though|at home)\b))|\b(?:kids|children|little ones)\b(?:'s|s')? (?!(?:and|myself|too|as well|so|but|"
+    r"yes|yeah|ha|actually|though|at home)\b)(?=[a-z])|\bmy husband and i\b|\b(?:called|named)\b|\b(?:aged|age) \d|"
+    r"\b(?:he'?s|she'?s|they'?re) (?:\d|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b|"
+    r"\bmy (?:son|daughter|boy|girl|baby)\b|\b\d{1,2} and \d{1,2}\b")
+_LEVER = re.compile(r"(?i)\bas a (?:mum|mother|mom|parent|wife|londoner|local)\b|\bi know (?:the area|the patch|the "
+                    r"roads|london|the city|it well|how it is round)\b|\bso i know\b")
+
+
+def _decade(n: int) -> str:
+    return {2: "twenties", 3: "thirties", 4: "forties", 5: "fifties"}.get(n // 10, "")
+
+
+class Persona:
+    """Ray's persona text, read into the few things she may say about 'herself' (age, married, how many kids, where
+    she's originally from, where she was raised) - nothing else."""
+
+    def __init__(self, text: str | None):
+        self.text = " ".join(str(text or "").split())
+        t = self.text
+        m = re.search(r"\b(\d{1,3})\b", t)
+        self.age = int(m.group(1)) if m else None
+        self.married = bool(re.search(r"(?i)\bmarried\b|\bhusband\b", t))
+        k = re.search(r"(?i)\b(one|two|three|four|five|\d) (?:kids|children)\b", t)
+        self.kids = (_NUM.get(k.group(1).lower()) or int(k.group(1))) if k else None
+        o = re.search(r"(?i)\b(?:originally )?from ([A-Z][\w'-]+)", t)
+        self.origin = o.group(1) if o else None
+        r = re.search(r"(?i)\b(?:raised|grew up|brought up)(?: up)? in ([A-Z][\w'-]+)", t)
+        self.raised = r.group(1) if r else None
+        alts = []
+        if self.age:
+            from .naturalness import num_words
+            a = rf"(?:{self.age}|{num_words(self.age)}|{num_words(self.age).replace('-', ' ')})"
+            alts += [rf"\b(?:i'?m|i am) {a}(?: years old)?\b", rf"\b{a} years old\b",
+                     rf"\b(?:i'?m|i am) in my (?:early |mid[- ]|late )?{_decade(self.age)}\b"]
+        if self.married:
+            alts += [r"\b(?:i'?m|i am) married\b", r"\bmarried with\b", r"\bmy husband\b"]
+        if self.kids:
+            n = rf"(?:{self.kids}|{_NUM_WORDS.get(self.kids, self.kids)})"
+            alts += [rf"\b(?:i(?:'ve| have) (?:got )?)?{n} (?:kids|children|little ones)\b", r"\bmy (?:kids|children)\b",
+                     rf"\b(?:i'?m|i am) a (?:mum|mother)(?: of {n})?\b", rf"\ba (?:mum|mother) of {n}\b",
+                     rf"\bmy {n}\b"]
+        if self.origin:
+            alts += [rf"\b(?:i'?m|i am) (?:originally )?from {re.escape(self.origin)}\b",
+                     rf"\boriginally from {re.escape(self.origin)}\b"]
+        if self.raised:
+            pl = re.escape(self.raised)
+            alts += [rf"\b(?:i was |i'?m |i am )?(?:raised|brought up) in {pl}\b", rf"\bi grew up in {pl}\b",
+                     rf"\b{pl}[- ]raised\b"]
+            if self.raised.lower() == "london":
+                alts += [r"\b(?:i'?m|i am) a londoner\b"]
+        self._ok = re.compile("(?i)" + "|".join(alts)) if alts else None
+
+    def __bool__(self) -> bool:
+        return bool(self.text and self._ok is not None)
+
+    def allows(self, sentence: str | None) -> bool:
+        """Every life claim in the sentence is in the persona text, with nothing added (no names, ages, jobs, events,
+        stories) and nothing to sell with ('as a mum ...', a pitch in the same sentence)."""
+        from . import script
+        s = str(sentence or "")
+        if not self or _FAMILY_DETAIL.search(s) or _LEVER.search(s) or _BUSINESS.search(s):
+            return False
+        if re.search(r"(?i)\b(?:husband|kids|children|little ones|mum of|my two)\b", s) and \
+                re.search(r"(?i)\b(?:they|he|she|them|him|her|their|his)\b", s):
+            return False                                 # 'they keep me on my toes': about them = beyond the text
+        return not script.LIFE_CLAIM.search(self._ok.sub(" ", s))
+
+    def claims(self, sentence: str | None) -> bool:
+        """The sentence says something from the persona (to count them: one a call unless they ask more)."""
+        return bool(self and self._ok.search(str(sentence or "")))
+
+
+def persona_from(cfg) -> Persona | None:
+    """limits voice.persona ({enabled, text}) -> a Persona, or None when off / empty."""
+    from collections.abc import Mapping
+    p = (cfg or {}).get("persona") if isinstance(cfg, Mapping) else None
+    if not isinstance(p, Mapping) or p.get("enabled") is False or str(p.get("enabled", True)).lower() in ("false", "off",
+                                                                                                       "0", "no"):
+        return None
+    out = Persona(p.get("text") or PERSONA_DEFAULT)
+    return out if out else None
+
+
+def about_you(persona: Persona | None) -> str:
+    """The prompt's per-call 'About you' (after 'Why you called:', so the shared cached part is the same for every
+    call): Ray's persona on a briefed call, else no life of her own at all."""
+    if not persona:
+        return ("About you: you're an AI with no life of your own - never claim a family, an age, a home town, a "
+                "weekend, plans, or anything you did, ate or felt.\n")
+    return ("About you: this firm knows you're ConstFix's AI caller; Sarah is a character with this background: "
+            f"\"{persona.text}\" Use it only if they ask something personal, or for one natural small-talk line; at most "
+            "one detail a call unless they ask more; never to sell ('as a mum ...'); never add to it (no names, ages, "
+            "jobs, events, stories, nothing you did or felt today). Asked if you're a real person, an AI or a robot: "
+            "you're an AI, plainly.\n")

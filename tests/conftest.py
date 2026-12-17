@@ -186,6 +186,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "captcha_queue_off: run with the live setting forms.captcha_queue false")
     config.addinivalue_line("markers", "live_rotation: see the live forms.rotation_days value (not the tests' 14)")
     config.addinivalue_line("markers", "style_on: run with limits voice.style on (Sarah's style pass, STYLE 17 Dec)")
+    config.addinivalue_line("markers", "social_on: run with limits voice.social on (moods, small talk, persona; HUMAN2)")
     config.addinivalue_line("markers", "live_osm: see the live OpenStreetMap switch (off), not the tests' on")
     config.addinivalue_line("markers", "live_directories: see the live TPO/RICS switches (off), not the tests' on")
     config.addinivalue_line("markers", "live_voice: see the live voice switch (test calls only), not the tests' off")
@@ -439,4 +440,15 @@ def _style_off_in_tests(request, monkeypatch):
         from leadbot.voice import style as _st
         _real = _st.settings
         monkeypatch.setattr(_st, "settings", lambda cfg: {**_real(cfg), "style": False})
+    yield
+
+
+# HUMAN2 17 Dec: limits voice.social (mood notes and tags, small talk, Ray's persona on briefed calls) changes her
+# words and tags on purpose. Older voice tests pin exact words, so in tests it is off unless a test is marked
+# @pytest.mark.social_on (tests/test_human2_social.py). Her human-life claims are dropped in check_reply either way.
+@pytest.fixture(autouse=True)
+def _social_off_in_tests(request, monkeypatch):
+    if not request.node.get_closest_marker("social_on"):
+        from leadbot.voice import social as _so
+        monkeypatch.setattr(_so, "on", lambda cfg: False)
     yield

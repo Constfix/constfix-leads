@@ -502,9 +502,12 @@ def test_asked_if_human_sarah_always_says_she_is_automated_without_asking_the_mo
 
 
 def test_a_reply_claiming_to_be_a_person_or_inventing_a_life_is_replaced_by_the_truth():
-    for bad in ("Yes, I'm a real person.", "I'm not a robot, don't worry.", "I'm 28 and live in Croydon.",
-                "My kids love that area.", "My name is Emma.", "I'm based in Kent, near the office."):
+    for bad in ("Yes, I'm a real person.", "I'm not a robot, don't worry.", "My name is Emma."):
         assert script.check_reply(bad) == (script.AI_TRUTH, "claimed to be a person / personal details"), bad
+    # HUMAN2 17 Dec: a life of her own (age, home, family) is not said at all - the session says her next sentence,
+    # or the truth line / an honest 'I'm an AI, so ...' if nothing is left (tests/test_human2_social.py)
+    for bad in ("I'm 28 and live in Croydon.", "My kids love that area.", "I'm based in Kent, near the office."):
+        assert script.check_reply(bad) == ("", "human life"), bad
     assert script.check_reply("Our call-out is £120 + VAT to attend, investigate and quote.")[1] == "price"  # 14:44
     assert script.check_reply("Our call-out is £150 + VAT.") == (script.FALLBACK, "price")
     for ok in ("I'm Sarah, ConstFix's automated calling assistant.",

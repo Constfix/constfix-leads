@@ -860,9 +860,13 @@ def company_facts(limits=None) -> str:
     return ("# More about ConstFix (also true - use it the same way: one fact that fits, never the list; anything in "
             "neither list, the team will confirm)\n" + "".join(f"- {x}\n" for x in lines))
 
-def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "") -> str:
+def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "", social_on: bool = True,
+                  persona=None) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
-    after Ray's own prompt and facts (COMPANY-FACTS 17 Dec)."""
+    after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). HUMAN2: social_on - the everyday-chat rules and example
+    bank (social.yaml) in the shared part; persona - Ray's character for THIS call (a briefed call only, session.persona)
+    in the call's own tail, else 'no life of your own'."""
+    from . import social as _social
     return (
         # BRAIN 17 Dec (Ray's call 9: 'Hi again, it's Sarah from ConstFix, calling on behalf of the management team'):
         # this line and 'You may say you are calling on behalf of the management team' were where she got it - to a
@@ -880,12 +884,12 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "ConstFix's automated calling assistant and that one of the team can ring them. Never claim to be human and "
         "never imply it. Never give yourself a job title or a role: you are not a manager, staff, an employee or one "
         "of the team, you have no office and no colleagues, never say 'I work at'. You are Sarah from ConstFix: never "
-        "say you're calling on behalf of anyone, or who asked you to call. Never invent a personal life: no home, "
-        "family, age, weekend, holidays, "
-        "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
+        "say you're calling on behalf of anyone, or who asked you to call. Never invent a personal life: nothing about "
+        "you beyond 'About you' at the end - no weekend, holidays, commute, lunch, an office or desk ('I'm at my "
+        "desk'), or anything you did or felt.\n"
         + _ray_prompt() + (facts or "") + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
         "the emotion tags below.\n" + SPOKEN_TIPS + TALK_EXAMPLES + "\n"
-        + EMOTION + HOUSE_RULES +
+        + EMOTION + HOUSE_RULES + (_social.prompt_block() if social_on else "") +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
         + " agreed to hear from ConstFix (background for you only: never tell them they agreed, signed up or asked "
@@ -904,6 +908,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "When the conversation is done (they gave the address, are not interested, or it is a bad time), add [END]; "
         "no thanks or goodbye of your own: the closing line is added for you.\n"
         "If they say they never agreed, do not want calls, or want to be removed, apologise briefly and add [END]."
+        + ("\n" + _social.about_you(persona) if social_on else "")
     )
 
 
@@ -1254,7 +1259,7 @@ def _money_ok(text: str, facts: bool = False) -> bool:
 # (Ray 23:16) any human job title or role: manager, staff, employee, 'one of the team', 'from our office', colleagues,
 # 'I work at'. BRAIN 17 Dec: a model reply never says 'on behalf of the management team' (strip_invented) - to a block
 # manager it means their own management; only Ray's fixed lines still say it (an OPEN DECISION for Ray).
-CLAIMS_HUMAN = re.compile(
+CLAIMS_HUMAN = re.compile(                               # what she IS: corrected with AI_TRUTH
     r"(?i)\b(?:i'?m|i am|as) (?:a |an |the |one of (?:the |our )?)?(?:\w+ )?(?:manager|director|staff|employee|"
     r"receptionist|secretary|administrator|coordinator|co-ordinator|engineer|surveyor|colleague|team member|"
     r"member of (?:staff|the team)|staff member)s?\b|"
@@ -1263,20 +1268,48 @@ CLAIMS_HUMAN = re.compile(
     r"\bi work (?:at|for|with|in|on)\b|\bi(?:'ve| have) worked\b|"
     r"\b(?:i'?m|i am) (?:working|employed) (?:at|for|by|with)\b|"
     r"\bmy (?:job|role|manager|boss|team|position)\b|"
-    r"\bat my desk\b|\bmy (?:desk|office|shift|lunch|lunch ?break|commute|coffee)\b|"
+    r"\bat my desk\b|\bmy (?:desk|office|shift)\b|"
     r"\b(?:i'?m|i am) (?:in|at|back at|sat at|sitting at) (?:the|my) (?:office|desk)\b|"
     r"\b(?:i'?m|i am) (?:sitting|sat) (?:here|at)\b|\bi work (?:in|at|from) (?:the|an|our|my) office\b|"
     r"\b(?:i'?m|i am) (?:a |an )?(?:real |actual |live )?(?:person|human|woman|man|lady|girl)\b|"
     r"\b(?:i'?m|i am) not (?:a |an )?(?:robot|bot|ai|a\.i\.|machine|computer|recording|automated)\b|"
-    r"\b(?:i'?m|i am) \d{1,3}\b(?!%| ?per ?cent)|\b\d{1,3} years? old\b|\bmy age\b|"
-    r"\bi (?:live|grew up|was born|work from home)\b|"
-    r"\b(?:i'?m|i am) (?:based|from|living) (?:in|near)\b|\bmy (?:husband|wife|partner|kids?|children|son|daughter|"
-    r"family|mum|mom|dad|mother|father|boyfriend|girlfriend|dog|cat|home|house|flat|weekend|holiday)\b|"
-    r"\b(?:i|we) went to\b|\bmy name is (?!sarah\b)|"
-    r"\b(?:i'?ve been|i was) (?:busy|working|away|off|on holiday|out)\b|\b(?:i'?m|i am) (?:off home|heading home|"
-    r"knackered|tired|hungry|on my (?:way|break|lunch))\b|"
-    r"\bi had (?:a |my )?(?:\w+ )?(?:lunch|coffee|cuppa|tea|day off|"
-    r"holiday|weekend)\b|\bmy (?:plans|evening|morning|break|holidays?|christmas|car|train|bus)\b")
+    r"\bmy name is (?!sarah\b)")
+# HUMAN2 17 Dec (Ray 21:30 'everything a human has'; coordinator: 'check_reply keeps dropping human-life claims: my
+# husband, my children / kids, I grew up, I'm from <place>, I'm 34 / my age'). A sentence that gives her a life, a body,
+# a past, plans or a biography is not said (check_reply -> ('', 'human life'); the session says her next sentence, or
+# an honest 'I'm an AI, so ...' line if none is left) - unless Ray's persona is on for this call (social.Persona: a
+# briefed call only) and every claim in it is in his persona text (social.Persona.allows).
+LIFE_CLAIM = re.compile(
+    r"(?i)\b(?:i'?m|i am) \d{1,3}\b(?!%| ?per ?cent| (?:jobs|minutes|mins|seconds|secs|days|hours))|"
+    r"\b(?:i'?m|i am) (?:in my )?(?:twenties|thirties|forties|fifties|thirty|forty|twenty)[\w-]*\b|"
+    r"\b\d{1,3} years? old\b|\bmy (?:age|birthday)\b|"
+    r"\bi (?:live|lived|grew up|was born|was raised|was brought up|work from home|moved (?:to|here|from))\b|"
+    r"\b(?:i'?m|i am) (?:originally )?(?:based|from|living|raised|brought up) (?:in|near|out|from|round)\b|"
+    r"\b(?:i'?m|i am) (?:originally |a |an )?(?:from|londoner|local)\b|\b(?:where|the place) i(?:'m| am) from\b|"
+    r"\b(?:i'?m|i am) (?:married|single|divorced|engaged|a mum|a mother|a mom|a wife|a parent|pregnant)\b|"
+    r"\b(?:a|as a) (?:mum|mother|mom|parent) (?:of|myself)\b|\bas a (?:mum|mother|mom|parent|wife)\b|"
+    r"\bmy (?:husband|wife|partner|kids?|kiddies|little ones|children|son|daughter|baby|family|mum|mom|dad|mother|"
+    r"father|parents|nan|gran|boyfriend|girlfriend|fianc\w*|dog|cat|home|house|flat|weekend|holiday|neighbours?|"
+    r"friends?|mates?|garden|kitchen|landlord|car|train|bus|commute|lunch|lunch ?break|coffee|plans|evening|morning|"
+    r"break|holidays|christmas|birthday|street|road|area|town|upbringing|childhood|two|three)\b|"
+    r"\b(?:i|we) went (?:to|out|for|on|shopping|away)\b|\bi(?:'ve| have) been (?:to|there|away|on holiday|off)\b|"
+    r"\b(?:i'?ve been|i was) (?:busy|working|away|off|on holiday|out|up)\b|"
+    r"\b(?:i'?m|i am) (?:off home|heading home|going home|knackered|tired|exhausted|shattered|hungry|starving|"
+    r"freezing|cold|boiling|sweating|ill|poorly|sick|hungover|bored|sleepy|stuffed|on my (?:way|break|lunch)|"
+    r"stuck in traffic|off (?:tomorrow|next week|for christmas|on holiday)|going (?:on holiday|away|home))\b|"
+    r"\bi feel (?:so |a bit |really )?(?:tired|sick|ill|cold|rough|knackered|exhausted|hungry)\b|"
+    r"\bi (?:had|ate|drank|grabbed) (?:a |my |some )?(?:\w+ )?(?:lunch|coffee|cuppa|tea|breakfast|dinner|"
+    r"sandwich|day off|holiday|weekend|lie-in|nap)\b|"
+    r"\bi (?:watched|saw|caught) (?:the|that|it|a) (?:match|game|football|film|show|news|telly|programme)\b|"
+    r"\bi (?:support|follow) (?:arsenal|chelsea|spurs|tottenham|west ham|liverpool|man (?:city|united|utd)|"
+    r"a team|the [a-z]+s\b)|\bi(?:'ve| have) (?:got )?(?:one |two |three |four |a couple of |\d )?(?:kids|children|"
+    r"a husband|a family|a cold|the flu|a son|a daughter|kiddies|little ones)\b|"
+    r"\bi(?:'ll| will) be (?:spending|seeing|having|doing|visiting|going|off)\b|"
+    r"\bi slept\b|\bi woke up\b|\bi got up\b|\bi can'?t wait for (?:christmas|the weekend|the holidays|my)\b|"
+    r"\b(?:here|where i am),? it'?s (?:raining|freezing|cold|sunny|snowing|lovely|grim)\b|"
+    r"\bi remember when\b|\bwhen i was (?:a kid|little|young|growing up|at school)\b|"
+    r"\b(?:one|two|three|four|\d) (?:kids|children|little ones)\b|\b(?:keeps?|kept) me (?:busy|going|on my toes|up)\b|"
+    r"\b(?:drives?|driving) me (?:mad|crazy|up the wall)\b")
 
 
 # HUMAN-C 17 Dec: what a voice would read out but a person never says - stage directions ('*laughs*', '(chuckles)',
@@ -2248,7 +2281,8 @@ _PORTAL_FACT = re.compile(r"(?i)\bwork(?:ing)? (?:through|on|with) fixflo\b|\b(?
                           r" fixflo\b")
 
 
-def check_reply(text: str | None, called: str | None = None, facts: bool = False) -> tuple[str, str | None]:
+def check_reply(text: str | None, called: str | None = None, facts: bool = False,
+                persona=None) -> tuple[str, str | None]:
     """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
     to be a person or invents personal details becomes AI_DISCLOSURE. Stage directions / markdown are dropped first
     (HUMAN-C: a voice reading '*laughs*' or a bullet list is what sounds robotic)."""
@@ -2261,13 +2295,15 @@ def check_reply(text: str | None, called: str | None = None, facts: bool = False
     if not t:
         return FALLBACK, "empty"
     t = drop_self_vocative(t)                            # BRAIN6: 'Thanks, Sarah...' - her name is never theirs
-    if not re.search(r"[A-Za-z]{2}", t):
+    if not re.search(r"[A-Za-z]{2}|[A-Za-z]'[A-Za-z]", t):     # HUMAN2: "I'm 34." is words
         return FALLBACK, "empty"
     t, made_up = strip_invented(t)                       # BRAIN: never 'on behalf of the management team' & co
     if made_up == "invented":
         return FALLBACK, "invented"
     if CLAIMS_HUMAN.search(t):
         return AI_TRUTH, "claimed to be a person / personal details"
+    if LIFE_CLAIM.search(t) and not (persona is not None and persona.allows(t)):
+        return "", "human life"                          # HUMAN2: a life of her own is never said - the sentence goes
     if not _money_ok(t, facts):
         return FALLBACK, "price"
     if not clients_ok(t, called):

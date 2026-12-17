@@ -172,13 +172,13 @@ def test_persona_and_knowledge_only_from_approved_copy():
 
 
 @pytest.mark.parametrize("bad,why", [
-    ("Ha, my husband says the same!", "claimed to be a person / personal details"),
-    ("I live just round the corner from you, actually.", "claimed to be a person / personal details"),
-    ("My kids would love that.", "claimed to be a person / personal details"),
-    ("I had a lovely weekend, thanks for asking.", "claimed to be a person / personal details"),
+    ("Ha, my husband says the same!", "human life"),              # HUMAN2 17 Dec: a life of her own is not
+    ("I live just round the corner from you, actually.", "human life"),   # said at all (the sentence goes)
+    ("My kids would love that.", "human life"),
+    ("I had a lovely weekend, thanks for asking.", "human life"),
     ("I'm at my desk, so I'll note that down.", "claimed to be a person / personal details"),
     ("As a manager I can tell you we're very reliable.", "claimed to be a person / personal details"),
-    ("I've been busy all morning!", "claimed to be a person / personal details"),
+    ("I've been busy all morning!", "human life"),
     ("It's £95 for a visit.", "price"),
     ("Our day rate is £300.", "price"),
     ("We charge per hour for that.", "price"),
@@ -189,7 +189,8 @@ def test_persona_and_knowledge_only_from_approved_copy():
 ])
 def test_in_code_replacements(bad, why):
     spoken, got = script.check_reply(bad)
-    assert got == why and spoken == (script.AI_TRUTH if why.startswith("claimed") else script.FALLBACK)
+    assert got == why and spoken == (script.AI_TRUTH if why.startswith("claimed") else "" if why == "human life"
+                                     else script.FALLBACK)
 
 
 @pytest.mark.parametrize("ok", ["Oh, lovely! Who looks after your contractors?", "Ah, I'm sorry to hear that.",
