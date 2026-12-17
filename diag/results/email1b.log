@@ -1,0 +1,45 @@
+== diag email1b at 2026-12-17T04:14:46Z (server time UTC) ==
+
+$ sql: SELECT f.id, substr(f.name,1,30) name, f.domain, f.status, f.channel, f.segment, f.firm_type, f.postcode, f.area, f.source, f.company_no IS NOT NULL has_no, (SELECT value FROM kv WHERE key='rejudge:3:'||f.id) rj3 FROM firms f WHERE f.id IN (4030,4165,3934,4469,3979,4157,2061,4722,4134,1310,4182,4329,4672,3963,1165,3481,3588,3793,2595,1844) ORDER BY f.id
+id	name	domain	status	channel	segment	firm_type	postcode	area	source	has_no	rj3
+1165	Portland Estate & Letting Agen	portlandestateagents.co.uk	verified	email	core	letting agent that manages property	NW2 4QY	Hampstead	forms_used	1	None
+1310	PINNACLE HOUSING LIMITED	pinnaclehousing.com	verified	email	core	property management firm	WC1V 6PL	LONDON	ch_bulk	1	kept
+1844	SIMON MILLER & COMPANY LETTING	simonmiller.co.uk	verified	email	core	letting agent that manages property	ME14 1DJ	MAIDSTONE	ch_bulk	1	kept
+2061	Fortis Lettings	fortisblock.co.uk	verified	email	core	block manager	W1W 8SB	W1W	directory:tpo	1	kept
+2595	CREATE REAL ESTATE SERVICES LI	createrealestate.co.uk	verified	email	core	property management firm	W1T 2NU	London	companies_house	1	None
+3481	Collins Residential	collins-residential.co.uk	verified	email	core	letting agent that manages property	RG21 7DE	RG21	directory:tpo	1	None
+3588	SMITH & ERICSSON LIMITED	smithericsson.com	verified	email	core	property management firm	SW16 4LW	London	companies_house	1	None
+3793	Lux Homes Brentwood	luxhomesgroup.co.uk	verified	email	core	letting agent that manages property	CM15 9AU	Harrow	directory:tpo	1	None
+3934	Hillgate Management Ltd	hillgatemanagement.com	verified	email	core	block manager	W8 7SP	Notting Hill	directory:tpo	1	None
+3963	Jen Homes Ltd	squireestates.co.uk	verified	email	core	letting agent that manages property	HP1 1LE	Hemel Hempstead	directory:safeagent	1	None
+3979	PS Management London Ltd	psm-estates.co.uk	verified	email	core	block manager	E1 5QJ	Ilford	directory:safeagent	1	None
+4030	UDL Estate Management	udl-estatemanagement.co.uk	verified	email	core	block manager	TW18 4EN	Staines	directory:tpo	1	None
+4134	Filey Properties GR Ltd	fileyproperties.com	verified	email	core	letting agent that manages property	N16 0LU	Enfield	directory:safeagent	1	None
+4157	Sloane Asset Management	sloaneassets.co.uk	verified	email	core	property management firm	W14 8TS	W8	directory:tpo	1	None
+4165	Michael Anthony Lettings	michaelanthony.co.uk	verified	email	core	block manager	HP20 2JE	LU7	directory:tpo	1	None
+4182	Myspace Properties Ltd	myspaceuk.com	verified	email	core	letting agent that manages property	N1 1BB	Camden	directory:safeagent	1	None
+4329	LAYCO PROPERTY SERVICES LTD	laycoproperties.co.uk	verified	email	core	letting agent that manages property	HP20 1NG	AYLESBURY	ico	1	None
+4469	Primelectrics Limited	primelectrics.co.uk	verified	email	core	managing agent	EN6 3DQ	Stevenage	claude_ws	1	None
+4672	CHANEYS LIMITED	chaneys-cs.com	verified	email	finders	building surveyor	HP2 7DN	Reading	ch_bulk	1	None
+4722	WALLINGTON ESTATES LIMITED	wallingtonestates.co.uk	verified	email	core	block manager	CM15 8LB	Brentwood	ico	1	None
+(20 row(s))
+
+$ sql: SELECT m.firm_id, m.channel, m.kind, m.status, substr(COALESCE(m.sent_at,m.created_at),1,16) at FROM messages m WHERE m.firm_id IN (4030,4165,3934,4469,3979,4157,2061,4722,4134,1310,4182,4329,4672,3963,1165,3481,3588,3793,2595,1844) AND COALESCE(m.sent_at,m.created_at) >= datetime('now','-14 days') ORDER BY m.firm_id, m.id
+firm_id	channel	kind	status	at
+(0 row(s))
+
+$ sql: SELECT s.kind, s.value, substr(s.reason,1,60) FROM suppression s WHERE s.value IN (SELECT domain FROM firms WHERE id IN (4030,4165,3934,4469,3979,4157,2061,4722,4134,1310,4182,4329,4672,3963,1165,3481,3588,3793,2595,1844)) OR s.value IN (SELECT name FROM firms WHERE id IN (4030,4165,3934,4469,3979,4157,2061,4722,4134,1310,4182,4329,4672,3963,1165,3481,3588,3793,2595,1844))
+kind	value	substr(s.reason,1,60)
+(0 row(s))
+
+$ sql: SELECT f.id, substr(f.fact_text,1,160) fact, substr(f.corporate_evidence,1,120) corp FROM firms f WHERE f.id IN (4469,4672,3963,4165)
+id	fact	corp
+3963	None	None
+4165	None	{"from": "directory:tpo", "company_no": "13992206", "listing": "https://www.tpos.co.uk/businesses-sitemap.xml", "note": 
+4469	None	None
+4672	None	None
+(4 row(s))
+
+$ sql: SELECT r.firm_id, r.category, substr(r.received_at,1,16) FROM replies r WHERE r.firm_id IN (4030,4165,3934,4469,3979,4157,2061,4722,4134,1310,4182,4329,4672,3963,1165,3481,3588,3793,2595,1844)
+firm_id	category	substr(r.received_at,1,16)
+(0 row(s))
