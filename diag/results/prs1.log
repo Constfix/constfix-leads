@@ -1,0 +1,28 @@
+== diag prs1 at 2026-12-17T02:16:36Z (server time UTC) ==
+
+$ leadbot tools.sitepolicy --source prs --sitemaps 3
+prs: may the bot read its public listing? (read-only, nothing stored)
+  start URL: https://www.propertyredress.co.uk/agent-finder
+robots.txt (https://www.propertyredress.co.uk/robots.txt): read
+    User-agent: *
+    Disallow:
+    Sitemap: https://www.propertyredress.co.uk/sitemap.xml
+  start URL: ALLOWED
+Terms: 0 terms / legal page(s) linked
+Listing as served (no JavaScript): results stated ?, 0 profile links, 0 with a postcode
+  search form: https://www.propertyredress.co.uk/agent-finder?name-2=London -> ALLOWED
+  page 2 check (https://www.propertyredress.co.uk/agent-finder?page=2): 0 profile links, 0 not on page 1 -> same members (ignored)
+Sitemaps in robots.txt: 1
+  https://www.propertyredress.co.uk/sitemap.xml: 97 URLs, 0 child sitemaps, 0 profile pages
+Verdict
+  location search (the listing's own area filter): none allowed
+  pagination of the full list: allowed but shows the same members
+  profile pages: not allowed / none seen; in sitemaps: 0
+  terms: not found / not read - a person must read them before anything is built
+  => STOP: no allowed way to list members past the first page (0 profiles as served); nothing to build.
+
+$ leadbot finder.member_search --report
+Member-search registers (PRS / client money protection)
+Property Redress Scheme (prs): never searched
+Client Money Protect (cmp): never searched
+Money Shield (moneyshield): never searched
