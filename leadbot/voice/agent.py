@@ -438,7 +438,7 @@ def make_stt(ps: dict):
     return WhisperSTTService(model=ps["stt_model"], device="cpu", compute_type="int8", beam_size=ps["stt_beam_size"])
 
 
-async def build_services(cfg: dict) -> dict:
+async def build_services(cfg: dict, ctx=None) -> dict:
     """VOICE-B 17 Dec: speech-to-text (faster-whisper) and the Piper voice load their models when built - seconds of
     CPU per call. Built in a worker thread so the event loop (Asterisk's handshake, the audio) never waits; a
     service that insists on being built on the loop thread is built there instead."""
@@ -447,7 +447,9 @@ async def build_services(cfg: dict) -> dict:
     from .naturalness import pipeline_settings
     ps = pipeline_settings(cfg)
     out = {}
-    for name, make in (("stt", lambda: make_stt(ps)), ("tts", lambda: tts_service(cfg))):
+    # HUMAN-B: the voice check notes an added ElevenLabs voice in the database (ctx), when the call has one
+    for name, make in (("stt", lambda: make_stt(ps)),
+                       ("tts", lambda: tts_service(cfg, ctx) if ctx is not None else tts_service(cfg))):
         try:
             out[name] = await asyncio.to_thread(make)
         except RuntimeError as e:                        # e.g. 'no current event loop in thread'
@@ -456,7 +458,7 @@ async def build_services(cfg: dict) -> dict:
     return out
 
 
-def tts_service(cfg: dict):
+def tts_service(cfg: dict, ctx=None):
     """The voice: a hosted natural British voice when Ray saved its key (naturalness.tts_choice), else Piper."""
     import os
 
@@ -467,7 +469,7 @@ def tts_service(cfg: dict):
         from pipecat.services.cartesia.tts import CartesiaTTSService
         return spoken_voice(CartesiaTTSService, cfg, api_key=key, voice_id=ch["voice"])
     if ch["provider"] == "elevenlabs":
-        return elevenlabs_tts(cfg, key, ch["voice"])
+        return elevenlabs_tts(cfg, key, ch["voice"], ctx=ctx)
     if ch["provider"] == "deepgram":
         from pipecat.services.deepgram.tts import DeepgramTTSService
         return spoken_voice(DeepgramTTSService, cfg, api_key=key, voice=ch["voice"])
@@ -482,50 +484,217 @@ AUDIO_RATE = 16000
 
 # ---------------------------------------------------------------- ElevenLabs (HUMAN-B 17 Dec: 'really robotic')
 _ELEVEN_OK: dict = {}                                    # (what, id) -> True/False, per process: one check per pick
+_ELEVEN_ADDED: dict = {}                                 # library voice id -> its id in Ray's account (this process)
+_ELEVEN_ADD_TRIED: dict = {}                             # library voice id -> when this process last tried adding it
 ELEVEN_DEFAULT_MODEL = "eleven_flash_v2_5"               # proven on Ray's key (live 17 Dec); any other is checked
+ELEVEN_API = "https://api.elevenlabs.io"
+ADD_EVERY_S = 86400                                      # a failed add is tried again once a day at most
+KV_ADDED_ID, KV_ADDED_FOR, KV_ADD_TRIED = ("voice.elevenlabs_added_id", "voice.elevenlabs_added_for",
+                                           "voice.elevenlabs_add_tried")
 
 
-def _eleven_get(path: str, key: str, timeout: float = 3.0):
-    """(status, json|None) of a read-only ElevenLabs API GET; (0, None) when unreachable. The key goes in the header
-    only and is never logged."""
-    import json
-    import urllib.error
-    import urllib.request
-    req = urllib.request.Request("https://api.elevenlabs.io" + path, headers={"xi-api-key": key,
-                                                                              "accept": "application/json"})
+class ElevenAPI:
+    """The few ElevenLabs API calls the voice check needs. Ray's key goes in the xi-api-key header only and is never
+    logged; every call answers (status, json|None), (0, None) when ElevenLabs can't be reached (3 s timeout)."""
+
+    def __init__(self, key: str, transport=None, timeout: float = 3.0):
+        import httpx
+        kw = {"headers": {"xi-api-key": key, "accept": "application/json"}, "timeout": timeout}
+        if transport is not None:
+            kw["transport"] = transport
+        self.client = httpx.Client(**kw)
+
+    def _call(self, method: str, path: str, **kw):
+        import httpx
+        try:
+            r = self.client.request(method, ELEVEN_API + path, **kw)
+        except (httpx.HTTPError, OSError):
+            return 0, None
+        try:
+            return r.status_code, r.json()
+        except ValueError:
+            return r.status_code, None
+
+    def get(self, path: str, params: dict | None = None):
+        return self._call("GET", path, params=params) if params else self._call("GET", path)
+
+    def post(self, path: str, body: dict):
+        return self._call("POST", path, json=body)
+
+
+def eleven_error(body) -> str:
+    """ElevenLabs' error code ({'detail': {'status': 'voice_limit_reached', ...}}), never the message text."""
+    d = body.get("detail") if isinstance(body, dict) else None
+    if isinstance(d, dict):
+        return str(d.get("status") or d.get("code") or "error")[:60]
+    return "validation" if isinstance(d, list) else ""
+
+
+def _already(body) -> bool:
+    d = body.get("detail") if isinstance(body, dict) else None
+    words = " ".join(str(d.get(k) or "") for k in ("status", "code", "message")) if isinstance(d, dict) else str(d or "")
+    return "already" in words.lower()
+
+
+def _db(ctx):
+    return getattr(ctx, "db", None)
+
+
+def _kv_get(ctx, key: str):
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:     # fixed https host
-            return r.status, json.loads(r.read().decode("utf-8") or "null")
-    except urllib.error.HTTPError as e:
-        return e.code, None
-    except (OSError, ValueError):
-        return 0, None
+        return _db(ctx).kv_get(key) if _db(ctx) is not None else None
+    except Exception:                                    # noqa: BLE001 - a note, never a reason to fail the call
+        return None
 
 
-def eleven_pick(cfg: dict, key: str, voice: str, get=None) -> tuple[str, str]:
+def _kv_set(ctx, key: str, value: str) -> None:
+    try:
+        if _db(ctx) is not None:
+            _db(ctx).kv_set(key, value)
+    except Exception:                                    # noqa: BLE001
+        log.warning("could not save %s", key)
+
+
+def _voice_event(ctx, name: str, ok: bool, status) -> None:
+    """events type voice_added (diag reads it): the voice's name and ok / status only."""
+    try:
+        if _db(ctx) is not None:
+            _db(ctx).log_event("voice_added", None, "voice", {"voice": name, "ok": bool(ok), "status": status})
+    except Exception:                                    # noqa: BLE001
+        log.warning("could not log voice_added")
+
+
+def add_library_voice(api, vid: str, ctx=None, now=time.time) -> str | None:
+    """Ray approved 17 Dec 10:03: add the configured Voice Library voice (e.g. Grace) to his ElevenLabs account with
+    the bot's own key, so he needn't sign in. GET /v1/shared-voices finds its owner, POST /v1/voices/add/<owner>/<id>
+    {'new_name': 'Grace - Sarah'} adds it; 'already added' counts as done. At most once per process and once a day
+    (kv voice.elevenlabs_add_tried). Answers the id to speak with (the added copy's id may differ from the library
+    id: kept in kv voice.elevenlabs_added_id), None on any failure (slot limit, 401, network): Lily then, as before."""
+    from .naturalness import ELEVENLABS_VOICES
+    name = next((n for n, i in ELEVENLABS_VOICES.items() if i == vid), None)
+    if name is None or name == "lily":                   # only the named voices we chose; Lily is never 'added'
+        return None
+    t = now()
+    if t - _ELEVEN_ADD_TRIED.get(vid, -1e18) < ADD_EVERY_S:
+        return None
+    last = str(_kv_get(ctx, KV_ADD_TRIED) or "")
+    if last.startswith(vid + "|"):
+        try:
+            if t - float(last.split("|", 1)[1]) < ADD_EVERY_S:
+                return None
+        except ValueError:
+            pass
+    _ELEVEN_ADD_TRIED[vid] = t
+    _kv_set(ctx, KV_ADD_TRIED, f"{vid}|{int(t)}")
+    title = name.title()
+
+    def failed(status, body=None, why=""):
+        log.warning("ElevenLabs: adding %s failed (HTTP %s %s%s): using Lily", title, status, eleven_error(body), why)
+        _voice_event(ctx, name, False, status)
+
+    st, body = api.get("/v1/shared-voices", {"search": title, "page_size": 100})
+    if st != 200:
+        return failed(st, body)
+    owner = next((v.get("public_owner_id") for v in (body or {}).get("voices") or []
+                  if isinstance(v, dict) and v.get("voice_id") == vid and v.get("public_owner_id")), None)
+    if not owner:
+        return failed("not_shared", why=" - not in the Voice Library search")
+    new_name = f"{title} - Sarah"
+    st, body = api.post(f"/v1/voices/add/{owner}/{vid}", {"new_name": new_name})
+    if st == 200 and isinstance(body, dict) and body.get("voice_id"):
+        got = str(body["voice_id"])
+    elif st and _already(body):                          # added before (by hand or an earlier run): find the copy
+        got = _find_added(api, vid, new_name, title)
+        if got is None:
+            return failed(st, body, why=" - already added but not found in the account")
+    else:
+        return failed(st, body)
+    _ELEVEN_ADDED[vid] = got
+    _ELEVEN_OK[("voice", got)] = True
+    if got != vid:
+        _kv_set(ctx, KV_ADDED_FOR, vid)
+        _kv_set(ctx, KV_ADDED_ID, got)
+    _voice_event(ctx, name, True, st)
+    log.info("ElevenLabs: %s is in the account (HTTP %s)", title, st)
+    return got
+
+
+def _find_added(api, vid: str, new_name: str, title: str) -> str | None:
+    st, body = api.get("/v1/voices")
+    for v in (body or {}).get("voices") or [] if st == 200 else []:
+        if not isinstance(v, dict) or not v.get("voice_id"):
+            continue
+        if v["voice_id"] == vid or (v.get("sharing") or {}).get("original_voice_id") == vid \
+                or v.get("name") in (new_name, title):
+            return str(v["voice_id"])
+    return None
+
+
+def prewarm_voice(cfg: dict, ctx=None, start=None) -> None:
+    """At the agent's start-up, in a thread: check the configured ElevenLabs voice once and add it from the Voice
+    Library when the account lacks it, so the first call already speaks with it (never delays start-up)."""
+    import os
+
+    from .naturalness import tts_choice
+    ch = tts_choice(cfg)
+    if ch["provider"] != "elevenlabs":
+        return
+    key = os.environ.get(ch["key_env"] or "", "")
+
+    def run():
+        try:
+            eleven_pick(cfg, key, ch["voice"], ctx=ctx, spawn=lambda fn: fn())
+        except Exception:                                # noqa: BLE001 - the first call checks again
+            log.warning("ElevenLabs voice check at start-up failed")
+    (start or _in_background)(run)
+
+
+def _in_background(fn):
+    """The voice is added in a thread: this call goes ahead with Lily at once (no dead air), the next uses Grace."""
+    import threading
+    threading.Thread(target=fn, name="eleven-add", daemon=True).start()
+
+
+def _usable_voice(api, vid: str, ctx=None, spawn=None, now=time.time) -> str | None:
+    """The id to speak with for the configured voice, None (-> Lily) when the account doesn't have it yet; then it
+    is added from the Voice Library in the background (add_library_voice)."""
+    cands = [_ELEVEN_ADDED.get(vid)]
+    if _kv_get(ctx, KV_ADDED_FOR) == vid:
+        cands.append(_kv_get(ctx, KV_ADDED_ID))
+    for cand in dict.fromkeys([c for c in cands if c] + [vid]):
+        ok = _ELEVEN_OK.get(("voice", cand))
+        if ok is None:
+            st, body = api.get("/v1/voices/" + cand)
+            ok = st == 200
+            if st in (200, 400, 404):                    # a real answer: remember it (not a timeout / 5xx / 401)
+                _ELEVEN_OK[("voice", cand)] = ok
+            elif not ok:
+                log.warning("ElevenLabs voice check failed (HTTP %s %s): using Lily", st, eleven_error(body))
+                return None                              # no answer / no permission: Lily, nothing added
+        if ok:
+            return cand
+    log.warning("ElevenLabs voice %s is not in the account yet: Lily for now, adding it", vid)
+    return (spawn or _in_background)(lambda: add_library_voice(api, vid, ctx, now))
+
+
+def eleven_pick(cfg: dict, key: str, voice: str, api=None, ctx=None, spawn=None, now=time.time) -> tuple[str, str]:
     """(voice id, model) the call uses. Lily on eleven_flash_v2_5 (the live, proven pair) is used as is; any other
     voice (limits voice.elevenlabs_voice: a name from naturalness.ELEVENLABS_VOICES or an id) or model is checked
     once against Ray's key (GET /v1/voices/<id>, GET /v1/models) and falls back to Lily / flash when the key can't
-    use it - e.g. a Voice Library voice not yet added to 'My Voices' - so a wrong pick never leaves Sarah silent."""
+    use it, so a wrong pick never leaves Sarah silent. A chosen Voice Library voice missing from the account is added
+    (add_library_voice, Ray approved 17 Dec) for the next call."""
     from .naturalness import ELEVENLABS_VOICES, elevenlabs_voice_id, settings
-    get = get or _eleven_get
     lily = ELEVENLABS_VOICES["lily"]
     vid = elevenlabs_voice_id(voice)
     model = str(settings(cfg).get("elevenlabs_model") or ELEVEN_DEFAULT_MODEL).strip()
+    if (vid != lily or model != ELEVEN_DEFAULT_MODEL) and api is None:
+        api = ElevenAPI(key)
     if vid != lily:
-        ok = _ELEVEN_OK.get(("voice", vid))
-        if ok is None:
-            st, _ = get("/v1/voices/" + vid, key)
-            ok = st == 200
-            if st in (200, 400, 404):                    # a real answer: remember it (not a timeout / 5xx / 401)
-                _ELEVEN_OK[("voice", vid)] = ok
-            if not ok:
-                log.warning("ElevenLabs voice %s not usable with this key (HTTP %s): using Lily", vid, st)
-        vid = vid if ok else lily
+        vid = _usable_voice(api, vid, ctx, spawn, now) or lily
     if model != ELEVEN_DEFAULT_MODEL:
         ok = _ELEVEN_OK.get(("model", model))
         if ok is None:
-            st, body = get("/v1/models", key)
+            st, body = api.get("/v1/models")
             ok = st == 200 and any(isinstance(m, dict) and m.get("model_id") == model
                                    and m.get("can_do_text_to_speech", True) for m in (body or []))
             if st == 200:
@@ -549,7 +718,7 @@ def speak_transforms() -> list:
     return [("*", spoken)]
 
 
-def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, get=None):
+def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None, spawn=None):
     """ElevenLabs through Pipecat 1.18's Settings API (voice_id= / model= are deprecated): the natural phone-voice
     settings from limits (naturalness.elevenlabs_voice_settings), PCM at exactly the pipeline's 16 kHz (the rate
     Asterisk's slin16 carries: one resample, Asterisk's to the 8 kHz phone line, never two) and the spoken-form
@@ -557,7 +726,7 @@ def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, get=None):
     from .naturalness import elevenlabs_voice_settings
     if cls is None:
         from pipecat.services.elevenlabs.tts import ElevenLabsTTSService as cls
-    vid, model = eleven_pick(cfg, key, voice, get=get)
+    vid, model = eleven_pick(cfg, key, voice, api=api, ctx=ctx, spawn=spawn)
     vs = elevenlabs_voice_settings(cfg)
     S = getattr(cls, "Settings", None)
     if S is not None:
@@ -907,6 +1076,7 @@ def _run() -> int:
     ctx = build_context()
     ensure(ctx.db)
     c = voice_cfg(ctx)
+    prewarm_voice(c, ctx)                                # HUMAN-B: Grace checked / added before the first call
     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
 
     Worker, Runner, Params = pipeline_runtime()
@@ -926,7 +1096,7 @@ def _run() -> int:
         bridge.defer = lambda fn: on_lane(fn)            # a barge-in's transcript note, queued (not awaited)
         on_lane(bridge.session.add_metrics, {"amd": params.get("amd"), "amd_why": params.get("amd_why"),   # VOICE-A
                                              "voicemail_left": bridge.machine or None})
-        services = await build_services(c)               # model loading off the loop
+        services = await build_services(c, ctx)          # model loading off the loop
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
         from .naturalness import tts_choice
         on_lane(bridge.session.add_metrics, {"tts": tts_choice(c)["provider"]})   # which voice (never the key)

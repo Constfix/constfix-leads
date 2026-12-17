@@ -104,7 +104,7 @@ def test_models_load_in_a_worker_thread_and_fall_back_to_the_loop(monkeypatch):
 def test_the_call_handler_keeps_database_work_off_the_loop():
     src = inspect.getsource(agent._run)
     for must in ("asyncio.to_thread(TurnBridge", "await on_lane(bridge.first_words)", "await on_lane(bridge.tick)",
-                 "await on_lane(bridge.closed)", "build_services(c)", "bridge.defer"):
+                 "await on_lane(bridge.closed)", "build_services(c, ctx)", "bridge.defer"):
         assert must in src, must
     assert "bridge.closed()" not in src and "bridge.tick()" not in src
     assert "run_in_executor(bridge.lane, produce)" in inspect.getsource(agent.build_pipeline)

@@ -127,17 +127,39 @@ class OldEleven:                                                    # a Pipecat 
 
 @pytest.fixture(autouse=True)
 def _fresh_checks():
-    A._ELEVEN_OK.clear()
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED):
+        memo.clear()
     yield
-    A._ELEVEN_OK.clear()
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED):
+        memo.clear()
 
 
-def no_network(path, key):
-    raise AssertionError("the proven Lily + flash pair must not call the API")
+class FakeAPI:
+    """ElevenAPI stand-in: get(path, params) / post(path, body) -> (status, json)."""
+
+    def __init__(self, get=None, post=None):
+        self._get, self._post, self.calls = get, post, []
+
+    def get(self, path, params=None):
+        self.calls.append(("GET", path))
+        if self._get is None:
+            raise AssertionError("the proven Lily + flash pair must not call the API")
+        return self._get(path)
+
+    def post(self, path, body):
+        self.calls.append(("POST", path))
+        return self._post(path, body) if self._post else (500, None)
+
+
+NO_NETWORK = FakeAPI()
+
+
+def inline(fn):                                                      # run the voice add now (not in a thread)
+    return fn()
 
 
 def test_elevenlabs_built_with_settings_api_at_pipeline_rate():
-    tts = A.elevenlabs_tts({}, "k", N.ELEVENLABS_VOICES["lily"], cls=FakeEleven, get=no_network)
+    tts = A.elevenlabs_tts({}, "k", N.ELEVENLABS_VOICES["lily"], cls=FakeEleven, api=NO_NETWORK)
     assert tts.sample_rate == A.AUDIO_RATE == 16000                 # = Asterisk slin16: PCM 16 kHz, no 2nd resample
     assert tts.settings.kw == {"voice": "pFZP5JQG7iQjIQuC4Bku", "model": "eleven_flash_v2_5", "stability": 0.4,
                                "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": True, "speed": 1.0}
@@ -148,43 +170,42 @@ def test_elevenlabs_built_with_settings_api_at_pipeline_rate():
 
 
 def test_elevenlabs_old_pipecat_falls_back_to_the_old_arguments():
-    tts = A.elevenlabs_tts({}, "k", "lily", cls=OldEleven, get=no_network)
+    tts = A.elevenlabs_tts({}, "k", "lily", cls=OldEleven, api=NO_NETWORK)
     assert (tts.voice_id, tts.model, tts.sample_rate) == ("pFZP5JQG7iQjIQuC4Bku", "eleven_flash_v2_5", 16000)
 
 
 def test_normalising_can_be_switched_off():
-    tts = A.elevenlabs_tts({"speak_normalise": False}, "k", "lily", cls=FakeEleven, get=no_network)
+    tts = A.elevenlabs_tts({"speak_normalise": False}, "k", "lily", cls=FakeEleven, api=NO_NETWORK)
     assert tts.text_transforms is None
 
 
 def test_a_picked_library_voice_is_used_when_the_key_has_it():
-    calls = []
-
-    def get(path, key):
-        calls.append(path)
-        return 200, {"voice_id": "LZAcK8Cx5QjdQhfBsJQZ"}
-    assert A.eleven_pick({}, "k", "grace", get=get) == ("LZAcK8Cx5QjdQhfBsJQZ", "eleven_flash_v2_5")
-    assert A.eleven_pick({}, "k", "grace", get=get)[0] == "LZAcK8Cx5QjdQhfBsJQZ"
-    assert calls == ["/v1/voices/LZAcK8Cx5QjdQhfBsJQZ"]             # checked once per process
+    api = FakeAPI(get=lambda p: (200, {"voice_id": "LZAcK8Cx5QjdQhfBsJQZ"}))
+    assert A.eleven_pick({}, "k", "grace", api=api) == ("LZAcK8Cx5QjdQhfBsJQZ", "eleven_flash_v2_5")
+    assert A.eleven_pick({}, "k", "grace", api=api)[0] == "LZAcK8Cx5QjdQhfBsJQZ"
+    assert api.calls == [("GET", "/v1/voices/LZAcK8Cx5QjdQhfBsJQZ")]  # checked once per process
 
 
 @pytest.mark.parametrize("status", [404, 400, 401, 403, 500, 0])
 def test_a_voice_the_key_cannot_use_falls_back_to_lily(status):
-    assert A.eleven_pick({}, "k", "olivia", get=lambda p, k: (status, None))[0] == N.ELEVENLABS_VOICES["lily"]
+    api = FakeAPI(get=lambda p: (status, None))
+    assert A.eleven_pick({}, "k", "olivia", api=api, spawn=inline)[0] == N.ELEVENLABS_VOICES["lily"]
+    if status in (401, 403, 500, 0):                                 # no answer / no permission: nothing is added
+        assert api.calls == [("GET", "/v1/voices/hirW4m9pmnP4XSEykXGe")]
 
 
 def test_model_option_checked_and_falls_back_to_flash():
     models = [{"model_id": "eleven_flash_v2_5", "can_do_text_to_speech": True},
               {"model_id": "eleven_v4_turbo", "can_do_text_to_speech": True}]
-    ok = A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "k", "lily", get=lambda p, k: (200, models))
+    ok = A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "k", "lily", api=FakeAPI(get=lambda p: (200, models)))
     assert ok == (N.ELEVENLABS_VOICES["lily"], "eleven_v4_turbo")
     A._ELEVEN_OK.clear()
     missing = A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "k", "lily",
-                            get=lambda p, k: (200, models[:1]))
+                            api=FakeAPI(get=lambda p: (200, models[:1])))
     assert missing[1] == "eleven_flash_v2_5"
     A._ELEVEN_OK.clear()
     assert A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "k", "lily",
-                         get=lambda p, k: (0, None))[1] == "eleven_flash_v2_5"
+                         api=FakeAPI(get=lambda p: (0, None)))[1] == "eleven_flash_v2_5"
 
 
 def test_tts_service_routes_elevenlabs_through_the_new_builder(monkeypatch):
@@ -192,23 +213,148 @@ def test_tts_service_routes_elevenlabs_through_the_new_builder(monkeypatch):
     monkeypatch.setenv("ELEVENLABS_API_KEY", "k")
     for k in ("CARTESIA_API_KEY",):
         monkeypatch.delenv(k, raising=False)
-    monkeypatch.setattr(A, "elevenlabs_tts", lambda cfg, key, voice: seen.update(key=key, voice=voice) or "tts")
-    assert A.tts_service({}) == "tts"
-    assert seen == {"key": "k", "voice": "LZAcK8Cx5QjdQhfBsJQZ"}                  # Grace by default
+    monkeypatch.setattr(A, "elevenlabs_tts",
+                        lambda cfg, key, voice, ctx=None: seen.update(key=key, voice=voice, ctx=ctx) or "tts")
+    assert A.tts_service({}, ctx="the call's ctx") == "tts"
+    assert seen == {"key": "k", "voice": "LZAcK8Cx5QjdQhfBsJQZ", "ctx": "the call's ctx"}   # Grace by default
 
 
 def test_grace_by_default_and_lily_if_she_is_not_in_my_voices():
-    tts = A.elevenlabs_tts({}, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven, get=lambda p, k: (200, {}))
+    tts = A.elevenlabs_tts({}, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven, api=FakeAPI(get=lambda p: (200, {})))
     assert tts.settings.kw["voice"] == "LZAcK8Cx5QjdQhfBsJQZ"
     A._ELEVEN_OK.clear()
-    tts = A.elevenlabs_tts({}, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven, get=lambda p, k: (404, None))
-    assert tts.settings.kw["voice"] == "pFZP5JQG7iQjIQuC4Bku"                 # never silent: Lily
+    tts = A.elevenlabs_tts({}, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven,
+                           api=FakeAPI(get=lambda p: (404, None)), spawn=lambda fn: None)   # add runs in background
+    assert tts.settings.kw["voice"] == "pFZP5JQG7iQjIQuC4Bku"                 # never silent: Lily on this call
 
 
 def test_no_key_ever_logged(caplog):
     caplog.set_level("DEBUG")
-    A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "sk_secret_123", "ella", get=lambda p, k: (401, None))
+    A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "sk_secret_123", "ella",
+                  api=FakeAPI(get=lambda p: (401, None)))
     assert "sk_secret_123" not in caplog.text
+
+
+# ---------------------------------------------------------------- adding Grace to Ray's account (approved 17 Dec)
+GRACE = "LZAcK8Cx5QjdQhfBsJQZ"
+KEY = "sk_test_never_logged"
+
+
+class FakeDB:
+    def __init__(self):
+        self.kv, self.events = {}, []
+
+    def kv_get(self, key, default=None):
+        return self.kv.get(key, default)
+
+    def kv_set(self, key, value):
+        self.kv[key] = value
+
+    def log_event(self, type_, firm_id=None, source=None, data=None):
+        self.events.append((type_, source, data))
+
+
+def eleven_mock(add_status=200, add_body=None, shared=None, account=None, seen=None):
+    """httpx.MockTransport playing ElevenLabs: Grace not in the account, then the Voice Library and the add."""
+    import json as _json
+
+    import httpx
+    shared = [{"voice_id": "someone-else", "public_owner_id": "o0"},
+              {"voice_id": GRACE, "public_owner_id": "owner-g", "name": "Grace"}] if shared is None else shared
+
+    def handler(request):
+        path = request.url.path
+        (seen if seen is not None else []).append((request.method, path, dict(request.url.params),
+                                                   request.headers.get("xi-api-key"), request.content or b""))
+        if request.method == "GET" and path == "/v1/voices/" + GRACE:
+            return httpx.Response(404, json={"detail": {"status": "voice_not_found", "message": "not found"}})
+        if request.method == "GET" and path.startswith("/v1/voices/"):
+            return httpx.Response(200, json={"voice_id": path.rsplit("/", 1)[1]})
+        if request.method == "GET" and path == "/v1/shared-voices":
+            return httpx.Response(200, json={"voices": shared, "has_more": False})
+        if request.method == "POST" and path == f"/v1/voices/add/owner-g/{GRACE}":
+            if request.content:                                       # real httpx: the JSON body
+                assert _json.loads(request.content) == {"new_name": "Grace - Sarah"}
+            return httpx.Response(add_status, json=add_body if add_body is not None else {"voice_id": "grace-copy-1"})
+        if request.method == "GET" and path == "/v1/voices":
+            return httpx.Response(200, json={"voices": account or []})
+        return httpx.Response(418, json={})
+    return httpx.MockTransport(handler)
+
+
+def pick(transport, db, now=lambda: 1_000_000.0):
+    from types import SimpleNamespace
+    api = A.ElevenAPI(KEY, transport=transport)
+    return A.eleven_pick({}, KEY, "grace", api=api, ctx=SimpleNamespace(db=db), spawn=inline, now=now)[0]
+
+
+def test_grace_added_from_the_voice_library(caplog):
+    caplog.set_level("DEBUG")
+    db, seen = FakeDB(), []
+    assert pick(eleven_mock(seen=seen), db) == "grace-copy-1"         # the added copy's id is what she speaks with
+    steps = [(m, p) for m, p, *_ in seen]
+    assert steps == [("GET", "/v1/voices/" + GRACE), ("GET", "/v1/shared-voices"),
+                     ("POST", f"/v1/voices/add/owner-g/{GRACE}")]
+    assert seen[1][2] == {"search": "Grace", "page_size": "100"}
+    assert all(k == KEY for *_, k, _b in seen)                        # the key only ever travels in the header
+    assert db.kv["voice.elevenlabs_added_id"] == "grace-copy-1" and db.kv["voice.elevenlabs_added_for"] == GRACE
+    assert db.events == [("voice_added", "voice", {"voice": "grace", "ok": True, "status": 200})]
+    assert KEY not in caplog.text
+    # the next call in this process: no more requests; a new process: the stored copy, checked once, no add
+    assert pick(eleven_mock(seen=(again := [])), db) == "grace-copy-1" and again == []
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED):
+        memo.clear()
+    assert pick(eleven_mock(seen=(fresh := [])), db) == "grace-copy-1"
+    assert [(m, p) for m, p, *_ in fresh] == [("GET", "/v1/voices/grace-copy-1")]
+
+
+def test_grace_already_added_counts_as_done():
+    db = FakeDB()
+    copy = {"voice_id": "grace-mine", "name": "Grace - Sarah", "sharing": {"original_voice_id": GRACE}}
+    got = pick(eleven_mock(add_status=400, add_body={"detail": {"status": "voice_already_added", "message": "x"}},
+                           account=[{"voice_id": "other", "name": "Rachel"}, copy]), db)
+    assert got == "grace-mine"
+    assert db.events == [("voice_added", "voice", {"voice": "grace", "ok": True, "status": 400})]
+
+
+def test_grace_not_in_the_voice_library_search_means_lily():
+    db, seen = FakeDB(), []
+    got = pick(eleven_mock(shared=[{"voice_id": "someone-else", "public_owner_id": "o0"}], seen=seen), db)
+    assert got == N.ELEVENLABS_VOICES["lily"]
+    assert not any(m == "POST" for m, *_ in seen)                     # nothing added
+    assert db.events == [("voice_added", "voice", {"voice": "grace", "ok": False, "status": "not_shared"})]
+
+
+def test_voice_slot_limit_means_lily_and_says_why(caplog):
+    caplog.set_level("DEBUG")
+    db = FakeDB()
+    got = pick(eleven_mock(add_status=400, add_body={"detail": {"status": "voice_limit_reached",
+                                                               "message": "You have reached your voice limit"}}), db)
+    assert got == N.ELEVENLABS_VOICES["lily"]
+    assert db.events == [("voice_added", "voice", {"voice": "grace", "ok": False, "status": 400})]
+    assert "voice_limit_reached" in caplog.text and "400" in caplog.text and KEY not in caplog.text
+    assert "voice.elevenlabs_added_id" not in db.kv
+
+
+def test_a_failed_add_is_tried_at_most_once_a_day():
+    db, slot_full = FakeDB(), {"detail": {"status": "voice_limit_reached"}}
+    assert pick(eleven_mock(add_status=400, add_body=slot_full), db) == N.ELEVENLABS_VOICES["lily"]
+    seen = []
+    assert pick(eleven_mock(add_status=400, add_body=slot_full, seen=seen), db) == N.ELEVENLABS_VOICES["lily"]
+    assert seen == []                                                 # same process: not again
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED):
+        memo.clear()
+    pick(eleven_mock(seen=(restart := [])), db, now=lambda: 1_000_000.0 + 3600)
+    assert not any(p == "/v1/shared-voices" for _m, p, *_ in restart)  # a restart within the day: not again
+    pick(eleven_mock(seen=(tomorrow := [])), db, now=lambda: 1_000_000.0 + 86_401)
+    assert any(m == "POST" for m, *_ in tomorrow)                     # a day later: tried once more
+    assert len(db.events) == 2
+
+
+def test_the_add_never_holds_up_the_call():
+    started = []
+    got = A.eleven_pick({}, KEY, "grace", api=A.ElevenAPI(KEY, transport=eleven_mock()), spawn=started.append)
+    assert got[0] == N.ELEVENLABS_VOICES["lily"] and len(started) == 1   # Lily now; the add runs in the background
 
 
 # ---------------------------------------------------------------- the other voices say it the same way
@@ -253,3 +399,17 @@ def test_a_voice_without_text_transforms_still_speaks():
         def __init__(self, voice_id):
             self.voice_id = voice_id
     assert A.spoken_voice(Plain, {}, voice_id="v").voice_id == "v"
+
+
+def test_startup_checks_and_adds_the_voice_before_the_first_call(monkeypatch):
+    seen = []
+    monkeypatch.setenv("ELEVENLABS_API_KEY", KEY)
+    monkeypatch.delenv("CARTESIA_API_KEY", raising=False)
+    monkeypatch.setattr(A, "eleven_pick", lambda cfg, key, voice, ctx=None, spawn=None: seen.append(
+        (key == KEY, voice, ctx, spawn(lambda: "added"))))
+    A.prewarm_voice({}, ctx="ctx", start=inline)
+    assert seen == [(True, GRACE, "ctx", "added")]                  # the add runs inside the start-up thread
+    monkeypatch.delenv("ELEVENLABS_API_KEY")
+    A.prewarm_voice({}, ctx="ctx", start=inline)
+    assert len(seen) == 1                                           # no ElevenLabs key: nothing to check
+    assert "prewarm_voice(c, ctx)" in __import__("inspect").getsource(A._run)
