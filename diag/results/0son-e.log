@@ -1,0 +1,67 @@
+== diag 0son-e at 2026-12-17T15:23:36Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,400) v FROM kv WHERE key IN ('job_last:cqc','job_last:schools','job_last:member_search','cqc_loaded_on','cqc_rules','schools_loaded_on','cqc_last_load')
+key	v
+cqc_last_load	{"on": "2026-12-17", "steps": {"care-home locations": 14914, "not NHS / council": 14098, "ownership Organisation": 13315, "Companies House number": 13164, "in our area": 5463, "providers (one firm each)": 2265, "1-9 care homes": 1532, "with a website (not a listing)": 850}, "skipped": {"charity numb
+cqc_loaded_on	2026-12-17
+cqc_rules	2
+job_last:cqc	2026-12-17T15:14:52.400085+00:00
+job_last:member_search	2026-12-17T14:56:31.997919+00:00
+job_last:schools	2026-12-17T13:59:28.129532+00:00
+(6 row(s))
+
+$ sql: SELECT source, status, channel, COUNT(*) n FROM firms WHERE source IN ('cqc','schools','directory:prs') OR segment='subcontract_partner' GROUP BY source, status, channel
+source	status	channel	n
+ch_bulk	contacted	form	1
+ch_bulk	found	None	158
+ch_bulk	rejected	None	61
+ch_bulk	verified	email	1
+cqc	found	None	150
+directory:prs	rejected	None	2
+directory:prs	verified	email	3
+directory:prs	verified	form	2
+(8 row(s))
+
+$ sql: SELECT type, source, COUNT(*) n, MAX(ts) last, substr(MAX(data),1,300) d FROM events WHERE ts > '2026-12-17 15:10' AND (source LIKE 'member_search%' OR source IN ('cqc','schools')) GROUP BY type, source
+type	source	n	last	d
+cqc_load	cqc	1	2026-12-17 15:15:10	{"steps": {"care-home locations": 14914, "not NHS / council": 14098, "ownership Organisation": 13315, "Companies House number": 13164, "in our area": 5463, "providers (one firm each)": 2265, "1-9 care homes": 1532, "with a website (not a listing)": 850}, "skipped": {"charity number only": 143, "grou
+duplicate_skipped	cqc	1	2026-12-17 15:15:10	{"name": "Hightown Housing Association Limited", "domain": "hpcha.org.uk"}
+found	cqc	150	2026-12-17 15:15:10	{"keyword": "cqc:WD", "name_placeholder": false, "site_hints": {"care_homes": 3, "beds": 74}}
+(3 row(s))
+
+$ leadbot finder.cqc --measure
+CQC care directory ('This service uses CQC information (Care Quality Commission, Open Government Licence v3.0)') - independent care-home operators, companies only. Switch: finder.cqc.enabled = True
+file: https://www.cqc.org.uk/system/files/2026-12/01%20December%202026%20HSCA%20Active%20Locations.ods (the CQC page)
+  -> 24,240,240 bytes (1 s)
+header (122 columns): Location ID, Location HSCA start date, Dormant (Y/N), Care home?, Location Name, Location ODS Code, Location Telephone Number, Location Web Address, Care homes beds, Location Type/Sector, Location Primary Inspection Category, Location Latest Overall Rating, Publication Date, Inherited Rating (Y/N), Location Region, Location NHS Region, Location Local Authority, Location ONSPD CCG Code, Location ONSPD CCG, Location Commissioning CCG Code, Location Commissioning CCG, Location Street Address, Location Address Line 2, Location City, Location County, Location Postal Code, Location PAF ID, Location UPRN ID, Location Latitude, Location Longitude, Location Parliamentary Constituency, Brand ID, Brand Name, Provider Companies House Number, Provider Charity Number, Provider ID, Provider Name, Provider HSCA start date, Provider Type/Sector, Provider Primary Inspection Category, Provider Ownership Type, Provider Telephone Number, Provider Web Address, Provider Street Address, Provider Address Line 2, Provider City, Provider County, Provider Postal Code, Provider PAF ID, Provider UPRN ID, Provider Local Authority, Provider Region, Provider NHS Region, Provider Latitude, Provider Longitude, Provider Parliamentary Constituency
+  not matched: none
+   14,914  care-home locations
+   14,098  not NHS / council
+   13,315  ownership Organisation
+   13,164  Companies House number
+    5,463  in our area
+    2,265  providers (one firm each)
+    1,532  1-9 care homes
+      850  with a website (not a listing)
+  skipped: charity number only 143, groups of 10+ care homes 733, of which a brand / website group of several providers 634
+Kept: 850 providers; already a firm we know (same website): 217
+  Jewish Care | NW | jewishcare.org | 9 home(s), 512 beds | company 02447900
+  Pressbeau Limited | SL | pressbeau.co.uk | 9 home(s), 491 beds | company 01787750
+  Elizabeth Finn Homes Limited | GU | efhl.co.uk | 8 home(s), 447 beds | company 05225008
+  Qualia Care Limited | WC | qualiacare.co.uk | 7 home(s), 447 beds | company 10060267
+  Oakland Opco B Limited | BR | oaklandcare.com | 6 home(s), 446 beds | company 13400013
+  Oakland Primecare Limited | EN | oaklandprimcare.com | 5 home(s), 356 beds | company 10127904
+  Forest Care Limited | GU | forestcare.co.uk | 5 home(s), 300 beds | company 01851273
+  Marigold MG1 Ltd | CM | agecare.uk.com | 6 home(s), 282 beds | company 01383875
+  EQ Care Group Limited | W | bracebridgecare.org | 4 home(s), 277 beds | company 13224548
+  Ashberry Healthcare Limited | AL | ashberry-care-homes.co.uk | 7 home(s), 276 beds | company 04886239
+  Friends of the Elderly | CR | fote.org.uk | 7 home(s), 273 beds | company 00133850
+  Milkwood Care Ltd | GU | elderlycare.co.uk | 8 home(s), 238 beds | company 03729130
+  Mission Care Management | SE | missioncare.org.uk | 5 home(s), 238 beds | company 03732148
+  Rockley Dene Homes Limited | HA | tlc-group.net | 3 home(s), 234 beds | company 02108777
+  Nightingale Hammerson | N | nightingalehouse.org.uk | 2 home(s), 231 beds | company 07990530
+  Jasmine Care Holdings Limited | RG | maplehousecare.co.uk | 3 home(s), 220 beds | company 07144939
+  AHC Lakes Limited | EC | kinlycare.co.uk | 2 home(s), 214 beds | company 16691099
+  Bramley Health Limited | E | bramleyhealth.co.uk | 6 home(s), 202 beds | company 03255953
+  Woodlands & Hill Brow Limited | GU | woodlands-hillbrow.co.uk | 4 home(s), 197 beds | company 03944030
+  Wilton House Limited | HP | wiltonhouseltd.co.uk | 3 home(s), 197 beds | company 01997746
