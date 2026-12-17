@@ -1,0 +1,2 @@
+sql: SELECT f.domain, e.ts, json_extract(e.data,'$.reason'), substr(json_extract(f.form_notes,'$.form_url'),1,120) FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_skipped' AND e.ts >= '2026-12-16 02:00' AND e.data LIKE '%never books%' AND f.domain IN ('huntpropertyservices.co.uk','claughtons.net','theprocuro.com','jacobliproperties.co.uk','huxleysurveyors.co.uk')
+sql: SELECT f.domain, substr(json_extract(f.form_notes,'$.fields'),1,900) FROM firms f WHERE f.domain IN ('huntpropertyservices.co.uk','claughtons.net')
