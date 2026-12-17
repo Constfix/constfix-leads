@@ -56,8 +56,8 @@ tag=release/20261217-$(TZ=Asia/Tbilisi date +%H%M); git push github HEAD:main HE
 ### 0.6 Work in flight (17:55 UK; restart these as agents in the new session; branches are pushed to GitHub)
 | Task | Branch | State / next |
 |---|---|---|
-| HEARING-11 | wip/hearing11 (+ wip/hearing10 notes) | after 2145 is voice up: `leadbot voice.hearbench --rescore --detail email`, then `--detail short`; fix spelled-letter emails (emails are the weak spot: realtime 25%, batch 45%); re-score free; release |
-| ACKGUARD | wip/ackguard (WIP, tests not yet run) | backchannel never during Smart Turn hold / within BC_GAP_S of an ack clip; whisper early words read by ending_heard. Run tests + voice suite, bench, release |
+| HEARING-11 | wip/hearing11 RELEASED (NOTES-hearing11.md) | emails ~60% (domains misheard); next: after a denied read-back ask them to spell the domain; measure `leadbot voice.hearbench --run --set quick --wait 540` for rt_v2_fb (background filter, off by default) |
+| ACKGUARD | wip/ackguard RELEASED 2203 | no backchannel into the post-speech pause or after a goodbye; CALL-TEST benching it |
 | CALL-TEST | wip/calltest (NOTES-calltest.md) | bench every new release on Scribe + whisper paths (12 scenarios) |
 | Robot reports | (no branch) | after each voice release: `leadbot voice.loopback --summary`, `--bugs`, `--call N`; fix the top bug type |
 | Tradify | (Ray's laptop only) | read-only aggregates taken 17 Dec: 3,445 jobs in Tradify, 1,095 active. Never names. |
