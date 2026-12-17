@@ -429,3 +429,46 @@ for a specific job." For no gas or boilers, she says plainly that it's not somet
 Sources (summarised): [FLAT] https://www.flat-living.co.uk/preventative-maintenance-avoiding-long-term-costs-in-shared-spaces/ ·
 [SSIP] https://ssip.org.uk/deem-to-satisfy · [DB] https://www.designingbuildings.co.uk/wiki/Rams · ConstFix facts:
 config/company_profile.yaml (from Ray's certificates and docs/MEMORY.md)
+
+## Research 2.9 - The "just email info@" brush-off: honest replies that still find the right person (17 Dec)
+
+**What the research says**
+- "Just email us" is often a polite way to end the call. Sales trainers say to agree straight away, then ask one
+  easy question so that what gets sent is relevant [CLO][SG]. If they don't want questions, thank them and leave it.
+- Shared inboxes such as info@ are often there so nothing gets missed when one person is away. Someone triages them
+  and passes them on [ANT]. So info@ isn't a dead end. It just needs a clear subject line and a person or role to mark
+  it for.
+- A named person's work email is still personal data under UK GDPR. Ray's email must say clearly who it's from and
+  offer an opt-out, and a "no" is final (ICO, see 2.4).
+
+**How Sarah handles it (agree first, then at most two light questions, then stop)**
+1. Agree: "Of course, happy to." Never argue that a phone call is better.
+2. Address: "Is info@ the best one, or is there a separate address for contractors or maintenance?"
+3. Who to mark it for: "Who should Ray mark it for, so it gets to the right person?" If they won't give a name,
+   ask for a role: "Is that the property managers, or someone in compliance?"
+4. Make it relevant (optional, one question): "So we send the right thing, is it mostly day-to-day repairs across
+   your blocks?"
+5. Subject line: "Ray will put 'ConstFix – contractor details' in the subject, so it's easy to spot."
+6. Close warmly: repeat the address back once, thank them (by name if they gave it), and end the call.
+
+**Phrases that sound natural in a UK office**
+- "Could you point me to whoever looks after contractors?"
+- "Who'd be best to mark it for?"
+- "Lovely, thank you."
+- "No problem at all."
+
+**Don't**
+- Ask for a personal mobile, or a direct line that wasn't offered.
+- Ask the same thing twice, or claim the manager is expecting us.
+- Say "I'll email you". It's always Ray who sends.
+- Imply urgency to get past them.
+
+**What to log for Ray**
+- The address given.
+- The person or role to mark it for, and the subject line agreed.
+- What they said they want (documents, the portal, a small job).
+- Any "not now" date.
+
+Sources (summarised): [CLO] https://close.com/blog/send-more-info · [SG]
+https://salesgravy.com/the-best-way-to-handle-an-email-brush-off/ · [ANT]
+https://antropy.co.uk/blog/why-email-new-requests-to-our-info-email · ICO B2B rules as cited in 2.4
