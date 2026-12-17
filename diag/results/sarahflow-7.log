@@ -1,0 +1,25 @@
+== diag sarahflow-7 at 2026-12-17T19:54:58Z (server time UTC) ==
+
+$ sql: SELECT j.key, json_extract(j.value,'$.who'), json_extract(j.value,'$.note'), json_extract(j.value,'$.heard_upto'), json_extract(j.value,'$.text') FROM voice_calls v, json_each(v.transcript) j WHERE v.id=18
+key	json_extract(j.value,'$.who')	json_extract(j.value,'$.note')	json_extract(j.value,'$.heard_upto')	json_extract(j.value,'$.text')
+0	ai	team briefed (Ray): no assistant line; natural opening; interrupted	Hi, it's	Hi, it's Sarah from ConstFix, have you got two minutes?
+1	ai	opening said again (the caller greeted over it)	None	Hi, sorry, it's Sarah from ConstFix.
+2	them	None	None	Hi. Hi, Sarah.
+3	ai	trimmed (stopped at the question / turn length)	None	Got it. Hi there, yeah, it's Sarah, calling from ConstFix. Is now alright for a quick chat?
+4	them	None	None	Yeah, sure. Let's have a talk.
+5	ai	trimmed (stopped at the question / turn length)	None	Brilliant, thanks for making time. So, um, who looks after contractors on your side at the moment?
+6	them	None	None	Myself, me
+7	ai	trimmed (stopped at the question / turn length)	None	Sorry, I didn't quite catch that, did you say it's you who handles contractors?
+8	them	None	None	Yeah, I did.
+9	ai	trimmed (stopped at the question / turn length)	None	Okay, thanks, so it's you who looks after contractors.
+10	them	None	None	Yes, I do.
+11	ai	trimmed (stopped at the question / turn length)	None	Okay. Thanks, so you're the one who looks after contractors. Quick one then: how does someone usually get set up on your approved list?
+(12 row(s))
+
+$ sql: SELECT id, state, outcome, test, json_extract(metrics,'$.stt_model'), json_extract(metrics,'$.stt_provider'), json_extract(metrics,'$.unsure_turns'), json_extract(metrics,'$.first_turn'), json_extract(metrics,'$.reply_gaps_s'), json_extract(metrics,'$.barge_ins') FROM voice_calls WHERE id=18
+id	state	outcome	test	json_extract(metrics,'$.stt_model')	json_extract(metrics,'$.stt_provider')	json_extract(metrics,'$.unsure_turns')	json_extract(metrics,'$.first_turn')	json_extract(metrics,'$.reply_gaps_s')	json_extract(metrics,'$.barge_ins')
+18	done	talked	1	base.en	scribe	None	{"prepared":4,"missed":"words"}	[2.23,1.26,1.53,1.24,0.75]	1
+(1 row(s))
+
+$ sql: SELECT ts, kind, substr(json_extract(data,'$.why'),1,80) FROM events WHERE kind IN ('voice_reply_filtered') AND json_extract(data,'$.call')=18 ORDER BY id
+(error: OperationalError: no such column: kind)

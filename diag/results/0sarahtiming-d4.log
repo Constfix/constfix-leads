@@ -1,0 +1,2 @@
+== diag 0sarahtiming-d4 at 2026-12-17T19:54:58Z (server time UTC) ==
+REJECTED (nothing ran): logs: service must be one of leadbot, webapp, settings, caddy, voice-agent, asterisk

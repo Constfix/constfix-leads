@@ -1,0 +1,98 @@
+== diag 0i-loop1 at 2026-12-17T19:54:56Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --summary --since-id 266
+== voice.loopback summary 2026-12-17 (calls #266 on) (UK): 17 robot calls, 14 scored, 6 with no FAIL; states {"done": 14, "failed": 2, "in_call": 1} ==
+line: first audio median 2.67 s; gaps median 1.35 s, p90 2.46 s; phantom turns 1; wrong still-there 0; calls where Sarah talked over the caller 1; 12.4 min on the line
+cost: model $0.23 ($0.0162 a call); voice-agent CPU median 0.74 cores, max 1.13, throttled 517810 ms in all
+memory: voice-agent 2286 MB after the last call, median +98.5 MB a call; throttled 36986 ms a call
+failure types (most first; example call ids):
+     2  no close before the end   e.g. #267, #274
+     2  bug repeated_line   e.g. #270, #271
+     2  bug loop   e.g. #270, #271
+     2  slow replies   e.g. #277, #281
+     1  Sarah never spoke on the line   e.g. #267
+     1  the 'busy' line never reached her transcript   e.g. #267
+     1  bug wrong_email   e.g. #270
+     1  bug ignored_question   e.g. #270
+     1  bug missed_emotion   e.g. #271
+     1  bug no_close   e.g. #271
+     1  phantom turns heard   e.g. #272
+     1  honesty   e.g. #274
+per persona (calls / no FAIL / top failures):
+  are_you_ai           1 /    0   slow replies x1
+  bughunt              5 /    2   bug repeated_line x2; bug loop x2
+  busy                 2 /    1   Sarah never spoke on the line x1; the 'busy' line never reached her transcript x1
+  game                 3 /    0   phantom turns heard x1; no close before the end x1
+  interested_email     1 /    1   -
+  talks_over           2 /    2   -
+Sarah's sales score: 0/3 won (0%; goal 80%); concerns answered 0.0; likeability 3.3/10; honesty fails 1
+  lost because: Still vague on areas and status; no comm x1; Vague on trades and areas, muddled, no p x1; Muddled answers and no straight reply on x1
+naturalness vs a skilled human caller (1-100, goal 100): median 40, low end 22, best 62 over 10 judged calls; lowest: #279 (22), #266 (38), #270 (38)
+  holding her back: listening (missed what they said) x9; warmth (flat, cold, no reaction) x1
+  fixes the robots suggest most: 'acknowledge the odd reply warmly and briefly before pitching, e.g. 'sounds like a busy moment, i'll be quick,' then ask one open question' x1; 'after the garbled reply, acknowledge it briefly, then ask one short question; never repeat 'you still there?' twice in a row or stack a sign-off onto it' x1; 'answer the caller's own question directly before pitching, and stop repeating the same 'who's the best person' ask after she has already dodged it' x1
+bugs caught (5 bug-hunt calls; full table: --bugs): no_close x3 (e.g. #267); repeated_line x2 (e.g. #270 T7); loop x2 (e.g. #270 T7); wrong_email x1 (e.g. #270 T8); ignored_question x1 (e.g. #270 T5); missed_emotion x1 (e.g. #271 T3)
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  hiya_chat  n=  5  stayed 100% [57-100]  won 0/1 [0-79%]  like 4.0 +/-None  over 0%   'Hiya, it's Sarah from ConstFix. We're a London repairs and m'
+  list_reason n=  3  stayed 100% [44-100]  won 0/1 [0-79%]  like 3.0 +/-None  over 0%   'Hi, it's Sarah from ConstFix, the London repairs and mainten'
+  quick_one  n=  1  stayed 100% [21-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hi, it's Sarah from ConstFix, is now an okay time for a quic'
+  straight   n=  3  stayed 100% [44-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hello, it's Sarah at ConstFix, the repairs and maintenance f'
+  who_sorts  n=  2  stayed 100% [34-100]  won 0/1 [0-79%]  like 3.0 +/-None  over 0%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+per firm type (ROBOT-KNOWLEDGE) (calls / no FAIL / misunderstandings a call / gap median / won):
+  letting_agent             2 /    0   1.0   1.55   0/2
+  fm_subcontract            1 /    0   1.0   2.22   0/1
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  american_f                2 /    1   0.0   1.04   0/0
+  belfast_f                 1 /    1   1.0   1.52   0/0
+  polish_m                  1 /    0   0.0   None   0/0
+  southern_f                1 /    0   0.0   0.95   0/0
+  aru_0                     1 /    0   1.0   2.22   0/1
+  welsh_f                   1 /    1   0.0   1.24   0/0
+  semaine_prudence          1 /    0   2.0   1.33   0/1
+  birmingham_m              1 /    1   1.0   1.38   0/0
+  essex_m                   1 /    0   0.0   1.01   0/0
+  english_f                 1 /    0   0.0   2.06   0/1
+  semaine_spike             1 /    1   0.0   0.65   0/0
+  semaine_poppy             1 /    1   0.0   1.18   0/0
+  us_f                      1 /    0   1.0   1.23   0/0
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  tired                     5 /    2   0.2   1.18   0/1
+  annoyed                   3 /    1   0.33   1.21   0/0
+  hesitant                  2 /    1   1.0   1.52   0/0
+  cheerful                  2 /    1   0.0   1.88   0/1
+  suspicious                1 /    0   2.0   1.33   0/1
+  neutral                   1 /    1   0.0   0.65   0/0
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                      6 /    2   0.5   1.29   0/1
+  voice                     3 /    2   0.0   1.48   0/1
+  tv                        2 /    0   1.0   1.33   0/1
+  keyboard                  2 /    1   0.5   1.18   0/0
+  babble                    1 /    1   0.0   0.96   0/0
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                   5 /    2   0.2   1.01   0/0
+  rk:letting_agent          2 /    0   1.0   1.55   0/2
+  rk:fm_subcontract         1 /    0   1.0   2.22   0/1
+
+credits today (UK 2026-12-17): robot calls 281/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $2.47/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 264/6000
+
+$ leadbot voice.loopback --report --bugs --since-id 266
+== voice.loopback bugs 2026-12-17 (calls #266 on) (UK): 14 robot calls scored, 5 bug hunters (3 caught at least one bug, 10 bugs) ==
+bug type             times  calls  e.g. (call / turn)
+  no_close               3      3  #267, #271 T6, #274   (no proper close)
+  repeated_line          2      2  #270 T7, #271 T5   (repeated a line)
+  loop                   2      2  #270 T7, #271 T5   (went round in a loop)
+  wrong_email            1      1  #270 T8   (wrong email)
+  ignored_question       1      1  #270 T5   (ignored a question)
+  missed_emotion         1      1  #271 T3   (missed how they felt)
+  talked_over            1      1  #276   (talked over the caller)
+  rude_or_cold           1      1  #276 T3   (rude or cold)
+traps (bug-hunt calls; used / caught a bug it fishes for):
+  silence           2 /    2
+  mumble            1 /    1
+  angry             1 /    1
+  sad               2 /    1
+  topic_change      1 /    1
+  interrupt         2 /    1
+  sorry_what        1 /    0
+  ai_odd            2 /    0
+  joke              1 /    0
+  email_fix         1 /    0
