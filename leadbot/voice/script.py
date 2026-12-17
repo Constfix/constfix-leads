@@ -1345,8 +1345,46 @@ def straight_note(said: str | None) -> str | None:
         parts.append(f"what we do: {TRADES_ANSWER} (up to six, the ones that fit them)")
     if not parts:
         return None
-    return ("Answer straight, first, one clean sentence each, nothing vague and no other fact: " + "; and ".join(parts)
+    return ("Answer straight, first, one clean sentence each, nothing vague and no list of other facts: "
+            + "; and ".join(parts)
             + ". Then stop, or one short question that goes back to their problem or the ask.")
+
+
+# SARAH-PITCH teach-2 (the teacher's lesson #2: 'What's this about?' got her name and 'have you got two minutes?'
+# again 19 times, robot calls #272 T3 ... #326 T5 - the who line; Ray's test call #23 asked three times: T4 'Yeah, sure.
+# What is this call about?' got 'we're a London repairs and maintenance firm. How does that work on your side?', T26 'I
+# don't even know what the call is about.'). Real people answer 'what's it about?' with the reason in 11-22 words
+# (SARAH-TEACH's human reference). On a briefed call such a question is not the who question: the model answers with
+# the reason FIRST (never her name again, never the time again). Unbriefed calls are unchanged (they hear what she is).
+_ASKS_REASON = re.compile(
+    r"(?i)\bwhat(?:'s| is| was) (?:this|it|that|the call|this call|your call)(?: call)? (?:about|regarding|concerning|"
+    r"in (?:relation|regards?) to|for)\b|\bwhat are you (?:calling|ringing|phoning) (?:about|for)\b|"
+    r"\bwhy (?:are|were|did) you (?:calling|ringing|phoning|call|ring|phone)\b|\bwhat do you want\b|"
+    r"\bwhat can i do for you\b|\bwhat(?:'s| is) it you want\b|\bwhat are you after\b|"
+    r"\b(?:don'?t|do not|didn'?t) (?:even |really )?(?:know|understand|get) what (?:the|this|your) call is (?:about|for)\b|"
+    r"\bwhat(?:'s| is) the (?:reason|purpose) (?:for|of) (?:the|this|your) call\b")
+_ASKS_WHO = re.compile(r"(?i)\bwho(?:'s| is| are) (?:this|that|it|calling|you|speaking)\b|\bsarah who\b|"
+                       r"\b(?:what|which) (?:company|firm)\b|\bwho did you say\b|\byour name\b")
+
+
+def asks_reason(said: str | None) -> bool:
+    """'What's this about?' / 'What is this call about?' / 'Why are you calling?' / 'I don't even know what the call is
+    about.' - they want the reason for the call."""
+    return bool(_ASKS_REASON.search(" ".join(str(said or "").split())))
+
+
+def asks_who(said: str | None) -> bool:
+    return bool(_ASKS_WHO.search(" ".join(str(said or "").split())))
+
+
+def reason_note(said: str | None, hook: str | None = None) -> str:
+    """Their 'what's this about?': the reason first, 11-22 words, then one short question (the hook, with the coach)."""
+    who = ("They asked who you are too: 'Sarah from ConstFix' in a few words, then " if asks_who(said) else
+           "Never your name again, ")
+    return ("They asked what this call is about: your FIRST sentence is the reason, plainly, about 11 to 22 words - "
+            "you're calling to get ConstFix, a London repairs and maintenance firm, on their approved contractor list. "
+            + who + "never ask for two minutes again, and no 'Got it' first. Then one short question"
+            + (f": '{hook}'." if hook else "."))
 
 
 def pain_hook(ftype: str | None, i: int = 0) -> tuple[str, str]:
@@ -1504,9 +1542,16 @@ def why_us_note(ftype: str | None, facts: bool, proofs: list[str], ask: str | No
             + (f"the ask, one short question: {ask}" if ask else "stop and let them talk.") + " Under 30 words.")
 
 
+# the coach turns with one fixed shape (who + list + hook; a hook; the why-us reason; the ask; the reason for the call):
+# no seasonal line on these (9/); it is offered on the next turn where it fits (a straight answer, a tie), as the proof
+FOCUS_NOTES = ("Now the pitch", "You've said why you're calling", "Lead the call", "They want the pitch",
+               "They decide on contractors", "They asked what this call is about")
+SEASONAL_AS_PROOF = ("If you say the seasonal line above, it is your one extra line this turn (it can be the proof); no "
+                     "other fact on top.")
 # the coach notes whose line ends on the ask (session: that turn gets the whole 30 words, the ask is never cut)
 ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors",
-               "They want the pitch", "Lead the call", "They've told you about their problem", "Answer straight")
+               "They want the pitch", "Lead the call", "They've told you about their problem", "Answer straight",
+               "They asked what this call is about")
 
 
 # SARAH-PITCH 4/ (the lead: every proof or angle she can say must trace to a line in COMPANY_FACTS or Ray's approved
