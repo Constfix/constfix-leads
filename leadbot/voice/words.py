@@ -12,6 +12,10 @@ the set is used anywhere): see NOTES-sarahwords.md. What this does, one lesson a
      sentences, and so is a statement with its examples tacked on ('We do the day-to-day repairs, leaks, doors, that
      sort of thing.' -> '... repairs. Leaks, doors, that sort of thing.'). Still one question: an either-or question
      ('..., or would ...?') is never split. Nothing is added.
+  3. British, never overdone: the British office word where the meaning is the same ("I'm ringing about", 'Have you
+     got a form?', 'pass that on', 'at the weekend'); at most one British marker a turn (brilliant, lovely, cheers, no
+     worries, to be honest ...) and each set phrase once a call ('a quick one', 'I'll keep it quick', 'that sort of
+     thing', 'basically'): a repeat becomes the plain word or goes.
 
 Never touched (the sentence is returned as it came): Ray's fixed lines (APPROVED_TEXTS, RAY_PROMPT - they never pass
 through here anyway), anything about being an AI / automated / an assistant / a real person, the opt-out and do-not-
@@ -156,8 +160,8 @@ def shorter(text: str, over: int = SHORT_OVER_WORDS) -> str:
             if _n(head) < 5 or _SUBORD.match(head) or not _HAS_SUBJ.search(head) or len(script._PLACES.findall(t)) >= 2:
                 continue
             body = re.sub(r"(?i)^(?:so|like|things like|mainly|mostly|mostly things like|stuff like)\s+", "", tail)
-            if body == tail and not script._LIST_TAIL.search(re.split(r",\s*", tail.rstrip(".!"))[-1] + ".") and \
-                    not re.search(r"(?i)\b(?:stuff|work|repairs|maintenance|firm|company|things|jobs|bits)$", head):
+            if body == tail and not re.search(r"(?i)\b(?:stuff|work|repairs|maintenance|firm|company|things|jobs|"
+                                              r"bits)$", head):
                 break                                    # 'We send photos, an invoice and a report.' is one list
             items = [x for x in re.split(r"(?i)\s*,\s*|\s+(?:and|or)\s+", body.rstrip(".!")) if x.strip()]
             if len(items) >= 2 and all(_n(x) <= 4 for x in items) and not re.search(
@@ -173,6 +177,44 @@ def shorter(text: str, over: int = SHORT_OVER_WORDS) -> str:
                     len(script._PLACES.findall(tail)) < 2:
                 return shorter(head.rstrip(" ,;") + ".", over) + " " + shorter(_cap(tail), over)
     return script.split_long(t, over)
+
+
+# ---------------------------------------------------------------- 3. British, never overdone
+_UK = tuple((re.compile(rx, re.I), rep) for rx, rep in (
+    (r"\b(I'?m|I am|we'?re|we are|it'?s Sarah) (just )?calling (about|to|because|from|round)\b", r"\1 \2ringing \3"),
+    (r"\bdo you have (a|an|any|someone|anyone|somebody)\b", r"have you got \1"),
+    (r"\bpass (that|it|this) along\b", r"pass \1 on"),
+    (r"\ba couple (?=things|questions|minutes|bits|of)", "a couple "),
+    (r"\ba couple (?=things|questions|minutes|bits)", "a couple of "),
+    (r"\bon the weekend\b", "at the weekend"), (r"\bdifferent than\b", "different from"),
+    (r"\banyways\b", "anyway"),
+))
+# a British marker: (its key, pattern, what a repeat becomes)
+_MARKERS = tuple((k, re.compile(rx, re.I), rep) for k, rx, rep in (
+    ("brilliant", r"\bbrilliant\b", "great"), ("lovely", r"\blovely\b", "great"),
+    ("cheers", r"\bcheers\b", "thanks"), ("no worries", r"\bno worries(?: at all)?\b", "no problem"),
+    ("to be honest", r",?\s*\bto be honest\b,?", ""), ("bits and bobs", r"\bbits and bobs\b", "bits"),
+    ("bread and butter", r"\bour bread and butter\b", "our main work"),
+    ("basically", r"\bbasically\b,?\s*", ""),
+    ("that sort of thing", r",?\s*(?:and |or )?(?:all )?that (?:sort|kind) of (?:thing|stuff)\b", ""),
+    ("quick", r"^quick one(?: then)?[,.:]\s*|\b(?:just )?a quick one (?=about|on|re)|\bquick (?=chat|word|question)", ""),
+    ("quick", r"^(?:so,? |okay,? |right,? )?I'?ll (?:keep it (?:quick|short|brief)|be quick)(?: then)?[.!,:]?$", ""),
+))
+_SET_PHRASES = {"bread and butter", "basically", "that sort of thing", "quick", "to be honest",
+                "bits and bobs"}
+
+
+def uk_words(text: str) -> str:
+    """Lesson 3: "I'm calling about getting on your list." -> "I'm ringing about ..."; 'Do you have a contractor
+    form?' -> 'Have you got a contractor form?'"""
+    t = text
+    for rx, rep in _UK:
+        t = rx.sub(rep, t)
+    return t
+
+
+def markers(text: str | None) -> set:
+    return {k for k, rx, _rep in _MARKERS if rx.search(str(text or ""))}
 
 
 # ---------------------------------------------------------------- the tidy step
@@ -194,16 +236,44 @@ class Tidy:
 
     def __init__(self, transcript: list | None = None):
         self.mine = [str(t.get("text") or "") for t in (transcript or []) if t.get("who") == "ai"]
+        self.call_markers = set().union(*(markers(x) for x in self.mine)) if self.mine else set()
+        self.turn_markers: set = set()
+        self.first = True
         self.changed = 0
+
+    def _british(self, t: str, first: bool) -> str:
+        """Lesson 3: the British word; one marker a turn, each set phrase once a call. The reaction a turn opens with
+        is ACKS's: it counts, but is never changed here."""
+        from . import style
+        head, body = "", t
+        m = style._REACT.match(t) if first else None
+        if m:
+            head, body = t[:m.end()], t[m.end():]
+        body = uk_words(body)
+        self.turn_markers |= markers(head)
+        for k, rx, rep in _MARKERS:
+            if not rx.search(body):
+                continue
+            again = k in self.call_markers if k in _SET_PHRASES else (k in self.call_markers or bool(self.turn_markers))
+            if again:
+                body = rx.sub(rep, body)
+            else:
+                self.turn_markers.add(k)
+        out = head + body
+        return out if _n(out) else ""
 
     def sentence(self, words: str) -> str:
         """The sentence as she says it ('' = nothing of it is said)."""
+        first, self.first = self.first, False
         if not words or protected(words):
+            self.turn_markers |= markers(words)
             return words
         t = ai_tells(words)
         if t != words:
             t = _clean(t)
-        t = shorter(t) if t else t
+        t = self._british(t, first) if t else t
+        t = shorter(_clean(t)) if t else t
+        self.call_markers |= markers(t)
         if t == words:
             return words
         out = _clean(t)

@@ -516,7 +516,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # SARAH-WORDS 18 Dec (NOTES-sarahwords.md): her own model sentences tidied after the reply shape - AI tells the
   # earlier filters let through ('I appreciate that' -> 'Thanks for that', 'Just to confirm' -> 'Just to check',
   # "That's a great question." goes); 2/ short sentences like real people (a statement glued to its question, a colon
-  # or dash between clauses, examples tacked on: said as two; never an either-or question, never the areas list).
+  # or dash between clauses, examples tacked on: said as two; never an either-or question, never the areas list);
+  # 3/ British, never overdone ("I'm ringing about", 'Have you got ...?'; one British marker a turn, each set phrase
+  # - 'a quick one', 'that sort of thing', 'basically' - once a call; her opening reaction is ACKS's, left alone).
   # Never a fixed line, the AI truth / disclosure, the opt-out or the email.
   # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
   words_tidy: robot

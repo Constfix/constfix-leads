@@ -153,3 +153,46 @@ def test_her_turn_comes_in_short_sentences_on_a_robot_call(ctx):
     out = _say(s, "What sort of work do you do?")
     assert "maintenance. Leaks, doors, that sort of thing." in out
     assert out.count("?") == 1
+
+
+# ---------------------------------------------------------------- 3. British, never overdone
+@pytest.mark.parametrize("text,want", [
+    ("I'm calling about getting ConstFix on your contractor list.",
+     "I'm ringing about getting ConstFix on your contractor list."),
+    ("Do you have a contractor form we could fill in?", "Have you got a contractor form we could fill in?"),
+    ("I'll pass that along.", "I'll pass that on."),
+    ("Would a couple things help?", "Would a couple of things help?"),
+    ("Is the office open on the weekend?", "Is the office open at the weekend?"),
+])
+def test_the_british_office_word(text, want):
+    assert words.tidy(text) == want
+
+
+def test_one_british_marker_a_turn_and_the_reaction_is_left_to_acks():
+    t = words.Tidy([])
+    assert t.sentence("Brilliant, that's lovely, cheers.") == "Brilliant, that's great, thanks."   # 'Brilliant,' kept
+    t = words.Tidy([])
+    assert t.sentence("No worries at all.") == "No worries at all."
+    assert t.sentence("That's brilliant, thanks.") == "That's great, thanks."
+
+
+@pytest.mark.parametrize("before,text,want", [
+    ("Quick one, are you the person who looks after contractors?", "I'll keep it quick.", ""),
+    ("Quick one, are you the person who looks after contractors?", "Is now alright for a quick chat?",
+     "Is now alright for a chat?"),
+    ("So we do leaks, damp, that sort of thing.", "We cover leaks, damp, doors, that sort of thing.",
+     "We cover leaks, damp, doors."),
+    ("So basically, we do the repairs.", "So basically we take on the day-to-day repairs.",
+     "So we take on the day-to-day repairs."),
+    ("Ah, leaks, yeah, that's our bread and butter.", "Damp's our bread and butter too.", "Damp's our main work too."),
+])
+def test_each_set_phrase_once_a_call(before, text, want):
+    assert words.Tidy([{"who": "ai", "text": before}]).sentence(text) == want
+    assert words.Tidy([]).sentence(text) == text                 # the first time it's said as written
+
+
+def test_a_robot_call_never_says_its_set_phrase_twice(ctx):
+    s = _session(ctx, "I'll keep it quick. Who looks after contractors there?",
+                 history=[("them", "Hello?"), ("ai", "Quick one, I'll keep it quick, is now okay?")])
+    out = _say(s, "Yeah, go on then.")
+    assert "quick" not in out.lower() and "Who looks after contractors there?" in out
