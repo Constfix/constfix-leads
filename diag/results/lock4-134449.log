@@ -1,0 +1,22 @@
+== diag lock4-134449 at 2026-12-17T13:46:47Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,300) FROM kv WHERE key LIKE 'voice.lock%' OR key LIKE 'voice.unavail%' OR key LIKE 'voice.elevenlabs_resolved'
+key	substr(value,1,300)
+voice.elevenlabs_resolved	{"want": "LZAcK8Cx5QjdQhfBsJQZ|eleven_v4_turbo", "voice": "LZAcK8Cx5QjdQhfBsJQZ", "model": "eleven_v4_turbo", "how": "spoken check (text-to-dialogue websocket)", "transport": "dialogue", "at": 1797514668}
+voice.locked	{"voice_id": "LZAcK8Cx5QjdQhfBsJQZ", "name": "Grace", "since": 1797514608, "by": "first spoken check (Grace, automatic)"}
+(2 row(s))
+
+$ leadbot supply --report
+Supply report Thu 17 Dec 13:46 (UK)
+Today: 60/1000 forms · firms tried 191 · real sends per firm tried 0.31
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Pool: 611 firms can take a form (15 never sent one) · rotation every 7 d, due: Thu 8 · Fri 0 · Sat 0 · Sun 0 · Mon 13 · Tue 241 · Wed 269
+Ceiling: ~71 accepted a day from this pool (81% of Send clicks accepted, 7 d) · 1000 a day needs ~8,611 firms in the pool (14x today)
+Lane: top pace 931/h (6 workers) · actual 2/h (last 3 h) · 10.22 h of window left
+Checker: 0 waiting (limit 6480) · 17 checked/h · +2.7 form-ready/h · form-ready rate 13.7%
+Finder last 3 h: brave 31, claude_ws 16
+Accepted by the sites today: 60 of 60 real sends · accept rate 100% (today)
+Forecast: 68/1000 (capacity 9515, from supply 9), ~68 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 14:14 · bulk widened yes
+Last run 13:34: short of firms - did: finder sped up, more bulk-file groups

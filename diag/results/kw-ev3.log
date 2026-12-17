@@ -1,0 +1,202 @@
+== diag kw-ev3 at 2026-12-17T13:46:47Z (server time UTC) ==
+
+$ sql: SELECT source, channel, COUNT(*) n, COUNT(DISTINCT domain) doms, MIN(contacted_on) a, MAX(contacted_on) b, SUM(replied) rep FROM contact_history GROUP BY 1,2 ORDER BY 3 DESC LIMIT 20
+source	channel	n	doms	a	b	rep
+ray_sent	email_ray	860	764	2026-10-16	2026-12-17	0
+forms_used:worked_not_sent	form	505	505	2026-12-08	2026-12-10	0
+forms_used:sent	form	343	343	2026-12-08	2026-12-10	0
+forms_used:filled_for_ray	form	258	258	2026-12-09	2026-12-10	0
+ray_inbox	email_ray	235	137	2026-07-21	2026-12-17	235
+forms_used:probably_sent	form	224	224	2026-12-08	2026-12-10	0
+whatsapp_log:sent	whatsapp	48	0	2026-12-12	2026-12-12	0
+whatsapp_log:auto_reply	whatsapp	11	0	2026-12-12	2026-12-12	0
+forms_used:replied	form	6	6	2026-12-08	2026-12-10	6
+whatsapp_log:needs_ray	whatsapp	3	0	2026-12-12	2026-12-12	0
+whatsapp_log:not_on_whatsapp	whatsapp	2	0	2026-12-12	2026-12-12	0
+dup:1155:msg:30	form	1	1	2026-12-15	2026-12-15	0
+dup:1273:msg:62	form	1	1	2026-12-15	2026-12-15	0
+dup:1655:msg:96	form	1	1	2026-12-15	2026-12-15	0
+dup:2017:msg:129	form	1	1	2026-12-15	2026-12-15	0
+dup:3357:msg:630	form	1	1	2026-12-16	2026-12-16	0
+dup:674:ch:560	form	1	1	2026-12-09	2026-12-09	0
+dup:879:ch:765	form	1	1	2026-12-09	2026-12-09	0
+whatsapp_log:skipped	whatsapp	1	0	2026-12-12	2026-12-12	0
+(19 row(s))
+
+$ sql: SELECT lo.kind, lo.first_touch, lo.domain, substr(COALESCE(f.name,'-'),1,50) name, COALESCE(f.segment,'-') seg, substr(COALESCE(f.firm_type,'-'),1,30) ft, f.source, f.postcode FROM lead_outcomes lo LEFT JOIN firms f ON f.id=lo.firm_id OR (lo.firm_id IS NULL AND f.domain=lo.domain) WHERE lo.kind IN ('job','approved','positive','complaint','stop') ORDER BY lo.kind, lo.domain LIMIT 200
+kind	first_touch	domain	name	seg	ft	source	postcode
+complaint	ray_form_dec	managedpartnerships.co.uk	Managed Partnerships	-	-	forms_used	None
+complaint	ray_form_dec	managedpartnerships.co.uk	Managed Partnerships	-	-	forms_used	None
+complaint	ray_form_dec	pm-estates.co.uk	PM Estates	-	-	forms_used	None
+complaint	ray_form_dec	smithbaxter.co.uk	Smith Baxter	finders	building surveyor	forms_used	TW1 1RF
+complaint	ray_form_dec	smithbaxter.co.uk	Smith Baxter	finders	building surveyor	forms_used	TW1 1RF
+job	ray_email	arrowlm.co.uk	-	-	-	None	None
+job	ray_email	awjconstruction.co.uk	-	-	-	None	None
+job	ray_email	barosa.co.uk	-	-	-	None	None
+job	ray_email	barosa.co.uk	-	-	-	None	None
+job	bot_form	dampmouldsolutions.co.uk	Damp & Mould Solutions UK Limited	finders	damp and mould surveyor	brave	SE9 4LL
+job	ray_form_dec	elmgroup.org.uk	ELM Group	-	-	forms_used	None
+job	ray_email	fiscouk.com	-	-	-	None	None
+job	ray_form_dec	fullergilbert.co.uk	Fuller Gilbert	core	letting agent that manages pro	forms_used	SW7 4QT
+job	ray_form_dec	gppmgroup.co.uk	Great Portland Property Group	core	property management firm	forms_used	None
+job	ray_form_dec	gppmgroup.co.uk	Great Portland Property Group	core	property management firm	forms_used	None
+job	ray_form_dec	gppmgroup.co.uk	Great Portland Property Group	core	property management firm	forms_used	None
+job	ray_form_dec	gppmgroup.co.uk	Great Portland Property Group	core	property management firm	forms_used	None
+job	ray_form_dec	gppmgroup.co.uk	Great Portland Property Group	core	property management firm	forms_used	None
+job	ray_form_dec	gppmgroup.co.uk	Great Portland Property Group	core	property management firm	forms_used	None
+job	ray_form_dec	hazardfreesafety.co.uk	Hazard Free Safety	-	-	forms_used	None
+job	ray_email	instantmaintenanceservices.com	-	-	-	None	None
+job	ray_email	londonfireriskanddoors.co.uk	-	-	-	None	None
+job	ray_form_dec	lysshomes.co.uk	Lyss Homes	-	-	forms_used	None
+job	ray_email	mayfords.com	-	-	-	None	None
+job	ray_email	northwooduk.com	-	-	-	None	None
+job	ray_email	reactikservicesltd.com	-	-	-	None	None
+job	ray_form_dec	stpancrasalmshouses.org	St Pancras Almshouses	-	-	forms_used	None
+job	ray_form_dec	stpancrasalmshouses.org	St Pancras Almshouses	-	-	forms_used	None
+job	ray_form_dec	synergyllp.co.uk	Synergy Construction & Property Consultants	-	-	forms_used	None
+job	ray_email	urang.co.uk	-	-	-	None	None
+job	ray_form_dec	xl-property.co.uk	XL@Property	-	-	forms_used	None
+job	ray_form_dec	xl-property.co.uk	XL@Property	-	-	forms_used	None
+job	ray_form_dec	xl-property.co.uk	XL@Property	-	-	forms_used	None
+positive	ray_form_dec	allpropertyclaims.co.uk	All Property Claims (Allpropertyclaims Ltd)	-	-	forms_used	None
+positive	ray_email	arrowlm.co.uk	-	-	-	None	None
+positive	ray_email	arrowlm.co.uk	-	-	-	None	None
+positive	ray_form_dec	b3living.org.uk	B3Living	-	-	forms_used	None
+positive	ray_form_dec	bakersfiresafetyconsultancyltd.com	Bakers Fire Safety Consultancy	-	-	forms_used	None
+positive	ray_form_dec	cstodd.co.uk	C. S. Todd & Associates	finders	fire risk assessor	forms_used	GU10 2DH
+positive	bot_form	dampmouldsolutions.co.uk	Damp & Mould Solutions UK Limited	finders	damp and mould surveyor	brave	SE9 4LL
+positive	bot_form	dampmouldsolutions.co.uk	Damp & Mould Solutions UK Limited	finders	damp and mould surveyor	brave	SE9 4LL
+positive	ray_form_dec	dayandbell.co.uk	Day and Bell	-	-	forms_used	None
+positive	ray_form_dec	elmgroup.org.uk	ELM Group	-	-	forms_used	None
+positive	ray_form_dec	elmgroup.org.uk	ELM Group	-	-	forms_used	None
+positive	ray_form_dec	elmgroup.org.uk	ELM Group	-	-	forms_used	None
+positive	ray_form_dec	elmgroup.org.uk	ELM Group	-	-	forms_used	None
+positive	ray_form_dec	elmgroup.org.uk	ELM Group	-	-	forms_used	None
+positive	ray_email	fiscouk.com	-	-	-	None	None
+positive	ray_email	fiscouk.com	-	-	-	None	None
+positive	ray_email	fiscouk.com	-	-	-	None	None
+positive	ray_email	fiscouk.com	-	-	-	None	None
+positive	ray_email	genapm.com	-	-	-	None	None
+positive	ray_form_dec	gppmgroup.co.uk	Great Portland Property Group	core	property management firm	forms_used	None
+positive	ray_email	hammondproperties.co.uk	-	-	-	None	None
+positive	ray_form_dec	harveywheeler.com	Harvey & Wheeler	-	-	forms_used	None
+positive	ray_form_dec	hazardfreesafety.co.uk	Hazard Free Safety	-	-	forms_used	None
+positive	ray_form_dec	homesofheaven.co.uk	Homes of Heaven	-	-	forms_used	None
+positive	ray_form_dec	houghtonestates.com	Houghton Estates	-	-	forms_used	None
+positive	ray_form_dec	houghtonestates.com	Houghton Estates	-	-	forms_used	None
+positive	ray_form_dec	houghtonestates.com	Houghton Estates	-	-	forms_used	None
+positive	ray_form_dec	londonfiredoorconsultants.co.uk	London Fire Door Consultants	-	-	forms_used	None
+positive	ray_form_dec	londonfiredoorconsultants.co.uk	London Fire Door Consultants	-	-	forms_used	None
+positive	ray_email	mayfords.com	-	-	-	None	None
+positive	ray_form_dec	medwaypremierhomes.com	Medway Premier Homes	core	block manager	forms_used	ME4 4TZ
+positive	bot_form	mu-property.com	Michael Usher Sales & Lettings	core	letting agent that manages pro	directory:tpo	GU16 7JD
+positive	ray_email	nichollsresidential.co.uk	Nicholls Residential	-	-	forms_used	None
+positive	ray_email	northwooduk.com	-	-	-	None	None
+positive	ray_form_dec	oakandacreestateagents.com	Oak & Acre Estate Agents	core	letting agent that manages pro	forms_used	TN13 3QG
+positive	ray_email	omnicroft.co.uk	-	-	-	None	None
+positive	ray_email	pettyson.co.uk	Petty Son & Prestwich	-	-	forms_used	None
+positive	ray_email	pettyson.co.uk	Petty Son & Prestwich	-	-	forms_used	None
+positive	ray_email	pettyson.co.uk	Petty Son & Prestwich	-	-	forms_used	None
+positive	ray_form_dec	quadrisinsurance.co.uk	Quadris Insurance Brokers	-	-	forms_used	None
+positive	ray_form_dec	quadrisinsurance.co.uk	Quadris Insurance Brokers	-	-	forms_used	None
+positive	ray_email	reactikservicesltd.com	-	-	-	None	None
+positive	ray_email	reactikservicesltd.com	-	-	-	None	None
+positive	ray_email	reactikservicesltd.com	-	-	-	None	None
+positive	ray_email	reactikservicesltd.com	-	-	-	None	None
+positive	ray_form_dec	rentmyblock.co.uk	Rent My Block	-	-	forms_used	None
+positive	ray_email	rhwestates.co.uk	RHW Estates	-	-	forms_used	None
+positive	ray_email	rightio.co.uk	-	-	-	None	None
+positive	ray_email	rightio.co.uk	-	-	-	None	None
+positive	ray_email	rightio.co.uk	-	-	-	None	None
+positive	ray_email	serviceteam.co.uk	-	-	-	None	None
+positive	ray_email	serviceteam.co.uk	-	-	-	None	None
+positive	ray_email	shproperties.net	S.H. Properties	-	-	forms_used	None
+positive	bot_form	stayzenpm.co.uk	STAYZEN PROPERTY MANAGEMENT LTD	core	property management firm	ch_bulk	EC2A 4NA
+positive	bot_form	stayzenpm.co.uk	STAYZEN PROPERTY MANAGEMENT LTD	core	property management firm	ch_bulk	EC2A 4NA
+positive	ray_form_dec	stpancrasalmshouses.org	St Pancras Almshouses	-	-	forms_used	None
+positive	ray_form_dec	stpancrasalmshouses.org	St Pancras Almshouses	-	-	forms_used	None
+positive	ray_form_dec	stpancrasalmshouses.org	St Pancras Almshouses	-	-	forms_used	None
+positive	ray_email	tnsales.co.uk	-	-	-	None	None
+positive	ray_email	wearepreferred.co.uk	Preferred Management Solutions (Preferred)	-	-	forms_used	None
+positive	ray_email	wearepreferred.co.uk	Preferred Management Solutions (Preferred)	-	-	forms_used	None
+positive	ray_email	wearepreferred.co.uk	Preferred Management Solutions (Preferred)	-	-	forms_used	None
+positive	ray_email	wearepreferred.co.uk	Preferred Management Solutions (Preferred)	-	-	forms_used	None
+positive	ray_form_dec	xl-property.co.uk	XL@Property	-	-	forms_used	None
+positive	ray_form_dec	xl-property.co.uk	XL@Property	-	-	forms_used	None
+stop	ray_email	abprop.co.uk	-	-	-	None	None
+stop	bot_email	courtneygreen.co.uk	Courtney Green Block & Estate Management	core	letting agent that manages pro	directory:tpi	RH12 1EE
+stop	ray_email	eastendsparerooms.com	-	-	-	None	None
+stop	bot_form	lathamsmith.co.uk	LATHAM SMITH LTD	core	letting agent that manages pro	ch_bulk	WD3 3DH
+stop	bot_form	lathamsmith.co.uk	LATHAM SMITH LTD	core	letting agent that manages pro	ch_bulk	WD3 3DH
+stop	bot_form	longbowproperty.london	LONGBOW PROPERTY LIMITED	core	letting agent that manages pro	companies_house	SE24 9LR
+stop	bot_form	longbowproperty.london	LONGBOW PROPERTY LIMITED	core	letting agent that manages pro	companies_house	SE24 9LR
+stop	ray_form_dec	msrsurveying.co.uk	MSR Surveying	finders	building surveyor	forms_used	E12 6SL
+stop	ray_form_dec	msrsurveying.co.uk	MSR Surveying	finders	building surveyor	forms_used	E12 6SL
+stop	bot_form	payinlesspm.co.uk	PAYINLESS PROPERTY MANAGEMENT LIMITED	core	property management firm	ch_bulk	HP1 1HG
+stop	ray_email	wsrealestates.co.uk	-	-	-	None	None
+stop	bot_form	yattendon.co.uk	YATTENDON ESTATES LIMITED	core	estate farming and property bu	ico	RG18 0UY
+(110 row(s))
+
+$ sql: WITH h AS (SELECT DISTINCT domain, firm_name FROM contact_history WHERE source NOT LIKE 'bot%' AND domain IS NOT NULL), x AS (SELECT h.domain, lower(COALESCE(h.firm_name,'')||' '||h.domain) t FROM h) SELECT CASE WHEN t LIKE '%block%' OR t LIKE '%leasehold%' OR t LIKE '%rtm%' OR t LIKE '%freehold%' THEN 'block/leasehold' WHEN t LIKE '%almshouse%' OR t LIKE '%housing%' OR t LIKE '%homes%' THEN 'housing/almshouse/homes' WHEN t LIKE '%surveyor%' OR t LIKE '%fire%' OR t LIKE '%safety%' OR t LIKE '%damp%' OR t LIKE '%leak%' OR t LIKE '%asbestos%' OR t LIKE '%eicr%' OR t LIKE '%electrical%' THEN 'finders' WHEN t LIKE '%letting%' OR t LIKE '%lets%' OR t LIKE '%rent%' THEN 'lettings' WHEN t LIKE '%property management%' OR t LIKE '%pm%' OR t LIKE '%management%' OR t LIKE '%estates%' OR t LIKE '%property%' OR t LIKE '%properties%' THEN 'property/estates mgmt' WHEN t LIKE '%maintenance%' OR t LIKE '%build%' OR t LIKE '%construct%' OR t LIKE '%services%' THEN 'contractor/fm' ELSE 'other' END kind, COUNT(*) n, SUM(EXISTS (SELECT 1 FROM lead_outcomes lo WHERE lo.domain=x.domain AND lo.kind IN ('job','approved'))) job, SUM(EXISTS (SELECT 1 FROM lead_outcomes lo WHERE lo.domain=x.domain AND lo.kind='positive')) pos, SUM(EXISTS (SELECT 1 FROM lead_outcomes lo WHERE lo.domain=x.domain AND lo.kind IN ('stop','complaint'))) neg FROM x GROUP BY 1 ORDER BY 2 DESC
+kind	n	job	pos	neg
+other	1198	11	28	7
+property/estates mgmt	568	5	17	3
+housing/almshouse/homes	152	4	6	0
+finders	91	4	7	0
+block/leasehold	68	0	2	0
+lettings	60	0	0	0
+contractor/fm	45	3	1	0
+(7 row(s))
+
+$ sql: SELECT lo.kind, lo.first_touch, COUNT(DISTINCT lo.domain) doms FROM lead_outcomes lo GROUP BY 1,2 ORDER BY 1,2
+kind	first_touch	doms
+complaint	ray_form_dec	3
+job	bot_form	1
+job	ray_email	10
+job	ray_form_dec	8
+neutral	bot_email	2
+neutral	bot_form	3
+neutral	ray_email	13
+neutral	ray_form_dec	14
+positive	bot_form	3
+positive	ray_email	16
+positive	ray_form_dec	18
+stop	bot_email	1
+stop	bot_form	4
+stop	ray_email	3
+stop	ray_form_dec	1
+(15 row(s))
+
+$ sql: SELECT f.segment, f.source, COUNT(*) n FROM firms f WHERE f.status IN ('verified','contacted','replied') AND f.channel='form' AND f.created_at >= datetime('now','-3 days') GROUP BY 1,2 ORDER BY 3 DESC LIMIT 30
+segment	source	n
+core	ch_bulk	170
+core	forms_used	103
+core	companies_house	100
+finders	ch_bulk	47
+core	ico	38
+core	directory:safeagent	29
+finders	forms_used	21
+operators	ch_bulk	21
+finders	claude_ws	20
+core	brave	16
+operators	companies_house	14
+finders	brave	13
+core	directory:tpo	12
+event_driven	forms_used	10
+finders	companies_house	5
+finders	ico	5
+event_driven	ch_bulk	4
+core	agent_relink	3
+core	claude_ws	3
+core	directory:tpi	3
+finders	directory:rics	3
+core	directory:lca	2
+core	rsh	2
+finders	directory:lca	2
+operators	forms_used	2
+core	directory:fia	1
+core	rmc_agent	1
+core	rmc_self	1
+event_driven	companies_house	1
+operators	directory:lca	1
+(30 row(s))

@@ -1,0 +1,65 @@
+== diag a-src-4 at 2026-12-17T13:46:47Z (server time UTC) ==
+
+$ sql: SELECT postcode, COUNT(*) n, MAX(company_no) newest_no FROM rmc_self WHERE office='shared' GROUP BY postcode ORDER BY n DESC LIMIT 12
+postcode	n	newest_no
+CR0 2RF	2431	17606248
+CM20 2FB	803	17070657
+EN11 0DR	799	17638298
+HP2 7DN	564	17631447
+BR1 1LR	483	17566918
+KT22 7TE	226	16144325
+NW1 9QS	218	17585797
+W1W 5PF	186	17571278
+GU15 3DW	179	17550247
+GU22 7XH	179	17636743
+UB9 4BF	168	17585004
+SG1 3LL	152	16944089
+(12 row(s))
+
+$ sql: SELECT p.postcode, p.n, (SELECT company_no FROM rmc_self r WHERE r.postcode=p.postcode AND r.office='shared' ORDER BY COALESCE(incorporated,'') DESC LIMIT 1) no FROM (SELECT postcode, COUNT(*) n FROM rmc_self WHERE office='shared' GROUP BY postcode) p WHERE p.n BETWEEN 3 AND 9 ORDER BY substr(p.postcode,2) LIMIT 15
+postcode	n	no
+N1 0EN	3	02204779
+N1 0NU	6	17259707
+E1 1EJ	4	17627277
+N1 1RL	3	14697429
+E1 2BJ	3	17374322
+N1 2HJ	5	17105916
+E1 2PS	3	12351474
+E1 4UN	6	17585337
+E1 5NF	5	17285875
+E1 6PJ	5	13604421
+E1 6RA	4	04882074
+N1 7AA	4	17561234
+N1 7SR	3	15095723
+E1 8EY	6	13999821
+E1 8PA	3	14520146
+(15 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(status IN ('verified','contacted','replied')) good, SUM(status IN ('verified','contacted','replied') AND channel='form') form FROM firms WHERE segment='core'
+n	good	form
+3267	1518	484
+(1 row(s))
+
+$ sql: SELECT COUNT(*) FROM firms WHERE status IN ('verified','contacted','replied') AND channel='form' AND COALESCE(form_notes,'') NOT LIKE '%"captcha": true%'
+COUNT(*)
+655
+(1 row(s))
+
+$ sql: SELECT substr(reject_reason,1,60) r, COUNT(*) n FROM firms WHERE status='rejected' AND created_at >= datetime('now','-3 days') GROUP BY r ORDER BY n DESC LIMIT 15
+r	n
+not confirmed corporate (PECR)	895
+no target segment fit (site doesn't show a target type)	335
+site unreachable or blocks bots (blocked)	237
+outside area (London and the towns within about an hour of i	148
+site unreachable or blocks bots (ConnectError)	99
+area unknown	99
+no usable form without CAPTCHA, no email	93
+no usable form without CAPTCHA, no email (form has a CAPTCHA	88
+site unreachable or blocks bots (blocked HTTP 403)	73
+site unreachable or blocks bots (ConnectTimeout)	63
+repair contractor that competes with us	57
+looks inactive: files dormant accounts at Companies House (n	48
+segment 'sellers' is switched off	41
+not a firm type that hires contractors (property sourcing / 	36
+segment check failed (AI error), retry later	32
+(15 row(s))
