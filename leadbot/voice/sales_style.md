@@ -1328,3 +1328,49 @@ Sources (summarised): [CL] https://www.constructionline.co.uk/products-services/
 https://www.achilles.com/features/uvdb-membership-pricing-and-features · [PLEN] https://www.plentific.com/providers/product/marketplace ·
 [FIX2] https://fixflo.com/features/contractor-marketplace · [ART] https://www.arthuronline.co.uk/feature/work-order-management/ ·
 [PI] https://propertyinspect.com/?p=622
+
+## Research 2.28 - Which firm types are likely to convert best: a suggested call order (for HUMAN-D's scorecard; Ray decides) (17 Dec)
+
+**Evidence and reasoning**
+- **Who we're built for.** Our capability statement targets block managers, managing agents, landlords, housing
+  providers and insurers. Our current clients are managing agents (names are never said on calls).
+- **Block and residential managing agents.** The property manager or maintenance coordinator places reactive jobs
+  directly. New firms get in through small jobs, and bigger works go through Section 20 (2.1). This means quick
+  decisions and repeat volume, so it fits best.
+- **RMC/RTM blocks that manage themselves.** The directors pick contractors directly. They're advised to meet on
+  site, get at least 2 quotes and check insurance. Contracts of 12 months or less don't need Section 20
+  consultation [LEASE-C]. Decisions are quick but volume per firm is low, and directors are often volunteers.
+- **Housing associations and councils.** Responsive repairs mostly go through frameworks and tenders. For example,
+  Procurement for Housing appointed 75 firms to a three-year, £725m reactive-repairs framework [PFH]. Cold calls
+  rarely open that. Better routes are Plentific (2.27) or subcontracting to framework firms.
+- **Commercial FM companies.** They pick subcontractors through prequalification such as SSIP or Constructionline
+  (2.27). The volume is real, but entry is slower and needs paperwork.
+- **Lettings agents with managed portfolios.** High volume of reactive jobs in flats, often run through Fixflo or
+  Arthur (2.3, 2.27). A good fit, though more price-sensitive.
+- **Firm size (our reasoning, not tested):**
+  - Mid-size independents (several property managers, tens to a few hundred blocks) combine volume with local
+    decisions.
+  - Large national agents often approve contractors centrally, which is slower, so start with the London branch.
+  - Very small agents decide fast but have little volume.
+
+**Suggested call order (a suggestion only; Ray decides)**
+1. Independent London block and residential managing agents, mid-size.
+2. Lettings agents with managed portfolios, especially Fixflo or Arthur users.
+3. Large national block managers, at their London branch.
+4. Commercial FM firms and insurers' repair or reinstatement networks (escape of water with photo reports is in
+   our capability statement).
+5. RMC and RTM directors who manage their own blocks (only if they're on call_consent).
+6. Housing associations and councils: through frameworks and Plentific, not calls.
+
+**How to test it (HUMAN-D)**
+- Tag every firm on call_consent with a segment and a rough size.
+- Show these per segment, next to the scorecard:
+  - reached;
+  - next step agreed;
+  - added to list (confirmed by Ray);
+  - days to first job.
+- Re-rank only after about 30 reached calls per segment. Smaller samples are noise (see 2.11).
+
+Sources (summarised): [LEASE-C] https://www.lease-advice.org/building-management/right-to-manage/running-a-right-to-manage-company/dealing-with-contractors/ ·
+[PFH] https://www.pbctoday.co.uk/news/building-control-news/75-contractors-appointed-to-pfhs-reactive-repairs-framework/164349/ ·
+ConstFix: docs/company/capability_statement.pdf · earlier sections 2.1, 2.3, 2.11, 2.27
