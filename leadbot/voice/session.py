@@ -885,11 +885,14 @@ class CallSession:
         said_now, n = [], 0
         sentences, rest = naturalness.split_sentences(naturalness.strip_tags(text))
         self._move_on_ended = False
+        self._move_on_client = False
         for snt in sentences + ([rest.strip()] if rest.strip() else []):
             if script.ends(snt):
                 self._move_on_ended = True                # BRAIN5: nothing left to ask - the close follows
                 break
             words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits), persona=self.persona())
+            if why == "client named":                    # SARAH-FLOW: a client's name dropped here never ends the
+                self._move_on_client = True              # call (hear_stream)
             if why or not words:
                 continue
             words = script.drop_unclear_name(words, callers)
@@ -1771,6 +1774,7 @@ class CallSession:
                                                                  else "pitch after a wrap-up" if wrap and
                                                                  script.pitches(words) else
                                                                  "compliment on unclear words")})
+                        client_dropped = client_dropped or why == "client named"   # SARAH-FLOW: never the end
                         moved_on = moved_on or why == "client named"   # Ray's #19: never 'The team will confirm
                         why = None                       # BRAIN: that sentence is not said; her next one may be
                         continue                         # that for you.' for a name - she moves on (_move_on)
@@ -1854,11 +1858,6 @@ class CallSession:
                             elif n_said:                 # said something real already: this one is not started
                                 trimmed = True
                                 break
-                    if why == "client named":            # SARAH-FLOW (Ray's test call #19: 'Got it, thanks. The team
-                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # will confirm that for you.'
-                                              {"call": self.call_id, "why": why})       # after 'Urang.'): only that
-                        why, moved_on, client_dropped = None, True, True               # sentence goes - the rest is
-                        continue                                                       # said, then the next step
                     if busy and why and why not in ("empty", "gas"):   # SARAH-FLOW (robot #256: a call-back time
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # for a caller who can't talk
                                               {"call": self.call_id, "why": why})       # -> 'The team will confirm that
@@ -1944,6 +1943,7 @@ class CallSession:
                 spoken.append(words)
                 tail.append(words)
                 trimmed = True
+            client_dropped = client_dropped or getattr(self, "_move_on_client", False)
             if getattr(self, "_move_on_ended", False) or (not any(len(x.split()) > 3 for x in more) and
                                                           not client_dropped):
                 end = True                               # BRAIN5: nothing left to ask - the close, never FALLBACK
