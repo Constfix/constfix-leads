@@ -338,6 +338,8 @@ class Bench:
         self.rng = np.random.default_rng(1234)
         self.utts: dict[str, dict] = {}                  # key -> {'text', 'frames', 'words': [(f0, f1, word)]}
         self.frame_of: dict[bytes, tuple[str, int]] = {}  # hash of a 20 ms frame of Sarah's audio -> (utt, index)
+        self.order: list[str] = []                       # utterance keys, as registered
+        self.last_lab: tuple | None = None               # the last played frame's label (for continuation)
         self.in_frames: dict[bytes, int] = {}            # hash of a caller-input frame -> its index
         self.in_labels: list[dict] = []                  # per caller-input frame: what was in it
         self.clips = {s.clip: _gain_to(_trim(read_wav(FIXTURES / f"{s.clip}.wav")), sc.line.caller_dbfs)
@@ -360,7 +362,10 @@ class Bench:
 
     # ---- Sarah's utterances (as the TTS sent them): recognised again by content when they play
     def register(self, key: str, text: str, pcm: bytes) -> None:
-        u = self.utts.setdefault(key, {"text": "", "frames": 0, "words": []})
+        u = self.utts.setdefault(key, {"text": "", "frames": 0, "words": [], "pcm": bytearray()})
+        if key not in self.order:
+            self.order.append(key)
+        u["pcm"] += pcm[: len(pcm) // FRAME_BYTES * FRAME_BYTES]
         f0 = u["frames"]
         n = len(pcm) // FRAME_BYTES
         for i in range(n):
@@ -375,7 +380,42 @@ class Bench:
         u["frames"] = f0 + n
 
     def label(self, frame: bytes):
-        return self.frame_of.get(_hash(frame))
+        """Which utterance / frame of Sarah's this played frame is: by exact content, else (a branch may change her
+        level between the voice and the line: phone-audio's LevelMatch) by shape - cosine similarity with the frame
+        expected next, or with the first frames of recent utterances. Call once per played frame, in order."""
+        hit = self.frame_of.get(_hash(frame))
+        if hit is None:
+            hit = self._by_shape(frame)
+        self.last_lab = hit
+        return hit
+
+    def _ref(self, key: str, idx: int):
+        u = self.utts.get(key)
+        if not u or idx < 0 or (idx + 1) * FRAME_BYTES > len(u["pcm"]):
+            return None
+        np = _np()
+        return np.frombuffer(bytes(u["pcm"][idx * FRAME_BYTES:(idx + 1) * FRAME_BYTES]), dtype=np.int16).astype(float)
+
+    def _by_shape(self, frame: bytes):
+        np = _np()
+        x = np.frombuffer(frame, dtype=np.int16).astype(float)
+        nx = float(np.sqrt((x * x).sum()))
+        cands = []
+        if self.last_lab is not None:
+            cands.append((self.last_lab[0], self.last_lab[1] + 1))
+        for k in self.order[-12:]:
+            cands += [(k, i) for i in range(4)]
+        for key, idx in cands:
+            ref = self._ref(key, idx)
+            if ref is None:
+                continue
+            nr = float(np.sqrt((ref * ref).sum()))
+            if self.last_lab is not None and (key, idx) == (self.last_lab[0], self.last_lab[1] + 1) and \
+                    nx < 40 * math.sqrt(len(x)) and nr < 40 * math.sqrt(len(x)):
+                return key, idx                          # a quiet frame where the utterance carries on
+            if nx > 0 and nr > 0 and float((x * ref).sum()) / (nx * nr) > 0.97:
+                return key, idx
+        return None
 
     def words_upto(self, key: str, frame_idx: int) -> list[str]:
         """The words of utterance `key` fully played once frame `frame_idx` has played."""
@@ -494,8 +534,8 @@ class FakeAsterisk:
         elif self.remote:                                # a partial tail plays padded
             played = bytes(self.remote) + bytes(FRAME_BYTES - len(self.remote))
             self.remote.clear()
-        self._track_play(played, now)
-        self.echo_line.append(played)
+        plab = self._track_play(played, now)
+        self.echo_line.append((played, plab) if played is not None else None)
         if len(self.echo_line) > 64:
             del self.echo_line[0]
         out = np.zeros(FRAME_BYTES // 2, dtype=np.float64)
@@ -503,9 +543,9 @@ class FakeAsterisk:
         if line.echo_ms is not None:
             d = int(round(line.echo_ms / 1000 / FRAME_S))
             if len(self.echo_line) > d and self.echo_line[-1 - d] is not None:
-                e = self.echo_line[-1 - d]
+                e, elab = self.echo_line[-1 - d]
                 out += np.frombuffer(e, dtype=np.int16) * (10 ** (line.echo_db / 20.0))
-                lab["echo"] = b.label(e)
+                lab["echo"] = elab
         for p in b.pending:                              # the caller's scripted lines
             s = p["say"]
             if p["start"] is None:
@@ -557,12 +597,14 @@ class FakeAsterisk:
     def _track_play(self, played: bytes | None, now: float) -> None:
         b = self.b
         lab = b.label(played) if played is not None else None
+        if played is None:
+            b.last_lab = None
         audible = played is not None and (lab is not None or dbfs(played) > -55)
         if not audible:
             self.quiet_frames += 1
             if self.cur is not None:
                 self._end_cur()
-            return
+            return lab
         if self.quiet_frames * FRAME_S >= self.TURN_GAP_S or self.turn_start is None:
             self.turns += 1
             self.turn_start = now
@@ -576,6 +618,7 @@ class FakeAsterisk:
             u = b.utts.get(key, {})
             b.ev("play_start", utt=key, text=u.get("text", "(unrecognised audio)"), from_frame=idx)
         self.last_idx = idx
+        return lab
 
     def _end_cur(self, cut: bool = False) -> None:
         if self.cur is None:
@@ -865,10 +908,17 @@ def run_scenario(name: str, stt: str = "oracle", voice: Voice | None = None, ove
         agent.dialler_round = lambda *a, **k: None
         agent.tts_service = bench_voice
         agent.resolve_transport = lambda configured=None: ("callbench", AsteriskWebsocketTransport)
-        agent.ack_clips = lambda cfg, *a, **k: {t: _pad_align(b.voice.pcm(t), seed=i + 77)
-                                                for i, t in enumerate((*agent.ACK_PHRASES, agent.HOLD_PHRASE))}
-        for i, t in enumerate((*agent.ACK_PHRASES, agent.HOLD_PHRASE)):
-            b.register(f"ack:{t}", t, _pad_align(b.voice.pcm(t), seed=i + 77))
+        acks = {t: _pad_align(b.voice.pcm(t), seed=i + 77) for i, t in enumerate((*agent.ACK_PHRASES,
+                                                                                  agent.HOLD_PHRASE))}
+        try:                                             # a branch that levels the clips (phone-audio): the same here
+            from .phoneaudio import normalise_clip
+            from .calls import cfg as _vcfg
+            acks = {t: _pad_align(normalise_clip(p, _vcfg(ctx)), seed=i + 177) for i, (t, p) in enumerate(acks.items())}
+        except ImportError:
+            pass
+        agent.ack_clips = lambda cfg, *a, **k: dict(acks)
+        for t, p in acks.items():
+            b.register(f"ack:{t}", t, p)
 
         async def no_events(*a, **k):
             await asyncio.Event().wait()
