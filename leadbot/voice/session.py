@@ -338,9 +338,10 @@ class CallSession:
             self._say("ai", script.GOODBYE)
             self._end("talked")
             return script.GOODBYE, True
-        if last is not None and "interrupted" in str(last.get("note") or "") and \
-                str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
+        if last is not None and str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
                 script.just_greeting(said):              # VOICE-A: 'Hello?' over the opening -> the opening again
+            # TALK-FIX 17 Dec (Ray's test #7): a bare 'Hello' right after the opening means they didn't hear it -
+            # interrupted or not; said again once in code (the model re-introduced itself as an assistant)
             text = self.opening_text or script.opening(self.briefed())
             self._say("ai", text, note="opening said again (the caller greeted over it)")
             return text, False
