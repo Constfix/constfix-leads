@@ -207,3 +207,17 @@ def test_call_metrics_show_her_real_talk_time(ctx):
     m = json.loads(ctx.db.one("SELECT metrics FROM voice_calls ORDER BY id DESC LIMIT 1")["metrics"])
     assert m["sarah_talk_s"] == 12.0 and m["bot_frames_talk_s"] == 0.3 and m["sarah_play_s"] == 12.0
     assert m["play_runs"] == 3 and m["flush_unsent"] == 1 and m["end_wait_ms"] == 2100
+
+
+def test_playout_keeps_at_most_the_lead_queued_at_asterisk(ctx):
+    clk = Clock()
+    b = _bridge(ctx, clk)
+    assert b.pace_wait() == 0.0                          # nothing playing: send at once
+    b.audio_out(_secs(4.0), RATE)                        # a 4 s sentence from v4, all at once
+    assert abs(b.pace_wait() - (4.0 - agent.PLAY_LEAD_S)) < 1e-9   # the next frame waits until 1 s is left
+    clk.at(3.5)
+    assert b.pace_wait() == 0.0
+    assert _bridge(ctx, clk, {"play_lead_s": 99}).play_lead_s == 20.0   # 20 = pacing off (Asterisk's own ~20 s)
+    src = inspect.getsource(agent.build_pipeline)
+    po = src[src.index("class Playout"):]
+    assert po.index("bridge.pace_wait()") < po.index("await asyncio.sleep(wait)") < po.index("bridge.audio_out(")

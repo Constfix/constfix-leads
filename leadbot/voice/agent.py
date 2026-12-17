@@ -72,8 +72,14 @@ MEDIA_GRACE_S = 3.0                                      # never in the first se
 # OPENING-FIX 17 Dec (call #7: Sarah spoke 0.19 s after pick-up, over Ray's 'Hello'): after the answer she waits for
 # the callee's first words to finish (VAD stop), or OPEN_WAIT_S if they say nothing (limits voice.open_wait_s; Ofcom:
 # a live voice within ~2 s), never longer than OPEN_MAX_S (a long greeting / a noisy line)
-OPEN_WAIT_S = 1.5
-OPEN_MAX_S = 6.0
+OPEN_WAIT_S = 1.7                                        # TIMING 17 Dec (call 9: she opened 1.6 s in, nobody had
+OPEN_WAIT_MAX_S = 1.75                                   # spoken): as long a chance for their 'Hello?' as Ofcom allows
+OPEN_MAX_S = 6.0                                         # - the voice reaches the ear ~0.2 s after it is queued
+# TIMING: a voice starting on the line (Ear's level) holds the opening a moment, so she never opens over a 'Hello?'
+# the VAD has not confirmed yet (it needs ~0.2 s of speech); a line that is merely noisy opens by OPEN_ONSET_MAX_S
+ONSET_DBFS = -45.0                                       # a voice is at least this loud, and 12 dB over the line's floor
+ONSET_HOLD_S = 0.3
+OPEN_ONSET_MAX_S = 1.9
 PRE_OPEN_GRACE_S = 2.5                                   # their pre-opening words arrive within this of it
 # PLAYOUT 17 Dec (Ray's call 9: 'she keeps talking and dont even listen'): Pipecat's Bot(Started|Stopped)Speaking mark
 # audio HANDED to the transport, not heard. Asterisk's chan_websocket queues up to ~1000 frames (~20 s) and plays them
@@ -84,6 +90,10 @@ LINE_DELAY_S = 0.15                                      # Asterisk -> the calle
 ECHO_TAIL_S = 0.35                                       # her echo can come back this long after she's heard to stop
                                                          # (limits voice.echo_tail_s; PHANTOM's echo gate reads it)
 END_WAIT_MAX_S = 25.0                                    # hang-up waits for her last words to play (never longer)
+# TIMING: Playout keeps at most this much of her audio queued ahead at Asterisk (limits voice.play_lead_s; 20 = off):
+# a barge-in then stops her within ~1 s even where FLUSH_MEDIA cannot be sent, and Pipecat's own 'bot stopped' comes
+# about when she really stops. Big enough that a busy moment on the agent never leaves a gap in her voice.
+PLAY_LEAD_S = 1.0
 _ACKS: dict = {}                                         # phrase -> 16 kHz PCM (ack_clips, at agent start)
 
 
@@ -208,10 +218,8 @@ class TurnBridge:
         self._open_t0: float | None = None
         self.pre_open = 0                                # the callee's utterances that ended before the opening
         self.pre_open_heard = 0                          # ... whose words arrived (not answered: the opening is)
-        try:
-            self.open_wait_s = min(2.0, max(0.5, float((vcfg or {}).get("open_wait_s", OPEN_WAIT_S))))
-        except (TypeError, ValueError):
-            self.open_wait_s = OPEN_WAIT_S
+        # TIMING 17 Dec: never above OPEN_WAIT_MAX_S - the opening is heard within Ofcom's 2 s of pick-up
+        self.open_wait_s = _num((vcfg or {}).get("open_wait_s"), OPEN_WAIT_S, 0.5, OPEN_WAIT_MAX_S)
         try:
             self.still_there_s = max(3.0, float((vcfg or {}).get("still_there_s", STILL_THERE_S)))
         except (TypeError, ValueError):
@@ -227,6 +235,24 @@ class TurnBridge:
         self.end_wait_ms: int | None = None
         self.line_delay_s = _num((vcfg or {}).get("line_delay_s"), LINE_DELAY_S, 0.0, 0.6)
         self.echo_tail_s = _num((vcfg or {}).get("echo_tail_s"), ECHO_TAIL_S, 0.0, 1.5)
+        self.play_lead_s = _num((vcfg or {}).get("play_lead_s"), PLAY_LEAD_S, 0.3, 20.0)
+        # TIMING 17 Dec: the callee's line from real audio (Ear: every inbound frame's level), the opening's why /
+        # when, and the call's timeline (numbers only) for voice_calls.metrics
+        self.in_at: float | None = None                  # first inbound audio frame after MEDIA_START
+        self.loud_at: float | None = None                # last inbound frame loud enough to be a voice starting
+        self.first_loud_at: float | None = None
+        self._in_levels: list = []                       # the first few seconds' levels: the line's own floor
+        self.open_reason: str | None = None              # 'callee_spoke' | 'silence' | 'cap'
+        self.callee_done_at: float | None = None         # their first words before the opening ended (VAD stop)
+        self.opening_start: float | None = None          # the opening's first audio, as heard (clock)
+        self.opening_end: float | None = None            # ... and its end
+        self.talked_over_opening = 0                     # the callee began talking while the opening played
+        self.turns_since_filler = 99                     # acknowledgement / holding line: never two turns running
+        self._floor = -90.0
+        self._opening_live = False
+        self.tl = {"still_there_after_silence_ms": [], "still_there_after_play_end_ms": [],
+                   "fillers_after_play_end_ms": [], "fillers_after_caller_ms": [], "bot_stop_early_ms": [],
+                   "timer_start_vs_play_end_ms": []}
         self.media_on = False                            # Asterisk's MEDIA_START seen (audio can flow both ways)
         self.on_media = None                             # callback (the call's asyncio.Event.set)
         # VOICE-B 17 Dec: the session's database work (transcript, outcome, metrics) blocks; during a live call it
@@ -292,7 +318,16 @@ class TurnBridge:
             return 0.0
         return max(0.0, end - (self._now() if now is None else now))
 
-    def audio_out(self, nbytes: int, rate: int, channels: int = 1) -> None:
+    def pace_wait(self, now: float | None = None) -> float:
+        """TIMING: seconds Playout holds the next audio frame so Asterisk never has more than play_lead_s of her
+        queued (0: send now)."""
+        pe = getattr(self, "play_end", None)
+        if pe is None:
+            return 0.0
+        now = self._now() if now is None else now
+        return max(0.0, pe - now - getattr(self, "play_lead_s", PLAY_LEAD_S))
+
+    def audio_out(self, nbytes: int, rate: int, channels: int = 1, clip: bool = False) -> None:
         """The Playout stage: an audio frame on its way to Asterisk (just before transport.output()). It plays once
         everything before it has played: play_end moves on by its length, from now if Asterisk's queue had run dry.
         Nothing before MEDIA_START counts (pipecat-asterisk drops that audio)."""
@@ -306,6 +341,18 @@ class TurnBridge:
             self.play_runs = getattr(self, "play_runs", 0) + 1
         self.play_end = pe + secs
         self.play_s = getattr(self, "play_s", 0.0) + secs
+        heard_from = pe + getattr(self, "line_delay_s", LINE_DELAY_S)     # TIMING: the callee hears it from here
+        if getattr(self, "_opening_live", False):        # the opening, as heard (its start and end)
+            if self.opening_start is None:
+                self.opening_start = heard_from
+            self.opening_end = self.heard_end()
+        t = getattr(self, "turn", None)
+        if t is not None and t.get("heard") and "first_at" not in t:
+            t["first_at"] = heard_from                   # caller's last sound -> first audio heard (clip or reply)
+        if not clip and getattr(self, "_gap_from", None) is not None:
+            self.q["reply_gaps"].append(round(heard_from - self._gap_from, 2))   # caller stopped -> reply heard
+            self._gap_from = None
+            self.latency.first_audio()
 
     def flushed(self, sent: bool) -> None:
         """A barge-in. sent: Asterisk was told FLUSH_MEDIA (its queue is dropped, she stops at the phone now); not
@@ -317,6 +364,22 @@ class TurnBridge:
                 self.play_end = now
         else:
             self.flush_unsent = getattr(self, "flush_unsent", 0) + 1
+
+    def timeline_metrics(self) -> dict:
+        """TIMING 17 Dec: proof on the next test call that every timer runs from the phone's real silence - the
+        opening (opening_metrics), each 'still there?' (ms of true silence before it; ms after her audio ended),
+        each acknowledgement / holding line (ms after her audio ended, after the caller's last sound), each silence
+        timer's start against her playback end (0 = started exactly when the callee heard her stop), and how far
+        ahead of the phone Pipecat's 'bot stopped' came (what the old timers used)."""
+        out = dict(self.opening_metrics()) if hasattr(self, "opening_metrics") else {}
+        for k, v in (getattr(self, "tl", None) or {}).items():
+            if v:
+                out[k] = v[:40]
+        early = sorted((getattr(self, "tl", None) or {}).get("bot_stop_early_ms") or [])
+        if early:
+            out["bot_stop_early_ms_median"], out["bot_stop_early_ms_max"] = early[len(early) // 2], early[-1]
+            out.pop("bot_stop_early_ms", None)
+        return out
 
     def playout_metrics(self) -> dict:
         """Numbers only: her real talk time (audio sent, as played at the phone), how often audio started on a quiet
@@ -342,16 +405,61 @@ class TurnBridge:
 
     def open_due(self) -> bool:
         """OPENING-FIX: time to say the opening? Once the callee's first words have finished (the VAD stopped), or
-        after open_wait_s with nothing from them, or OPEN_MAX_S at the latest."""
+        after open_wait_s with nothing from them, or OPEN_MAX_S at the latest. TIMING 17 Dec: 'nothing from them'
+        is read from the line itself too - a voice just starting (Ear's level, before the VAD can confirm it) holds
+        the opening up to OPEN_ONSET_MAX_S, so she never opens over their 'Hello?'."""
         now = self.clock()
         if self._open_t0 is None:
             self._open_t0 = self.media_at if self.media_at is not None else now
         waited = now - self._open_t0
         if waited >= OPEN_MAX_S:
-            return True
-        if self.caller_talking:
+            why = "cap"
+        elif self.caller_talking:
             return False
-        return bool(self.vad_segments) or waited >= self.open_wait_s
+        elif self.vad_segments:
+            why = "callee_spoke"
+        elif waited >= self.open_wait_s and not (self.voice_starting(now) and waited < OPEN_ONSET_MAX_S):
+            why = "silence"
+        else:
+            return False
+        self.open_reason = getattr(self, "open_reason", None) or why
+        return True
+
+    def audio_in(self, level: float) -> None:
+        """TIMING (Ear): an inbound audio frame's level (dBFS). A frame well over the line's own floor (and at least
+        ONSET_DBFS) is a voice starting; the VAD says later whether it was speech."""
+        if not self.media_on:
+            return
+        now = self.clock()
+        if self.in_at is None:
+            self.in_at = now
+        lv = self._in_levels
+        if len(lv) < 150:                                # the line's floor from its first ~3 s (20 ms frames)
+            lv.append(float(level))
+            self._floor = sorted(lv)[len(lv) // 2]
+        if level >= max(ONSET_DBFS, getattr(self, "_floor", -90.0) + 12.0):
+            self.loud_at = now
+            if self.first_loud_at is None:
+                self.first_loud_at = now
+
+    def voice_starting(self, now: float | None = None) -> bool:
+        """A voice may be starting on the callee's line right now (loud within ONSET_HOLD_S)."""
+        la = getattr(self, "loud_at", None)
+        return la is not None and (self.clock() if now is None else now) - la < ONSET_HOLD_S
+
+    def opening_metrics(self) -> dict:
+        """TIMING: the opening's timeline in ms from MEDIA_START - why she opened, when it was queued / heard, how long
+        after the callee's own first words she began (open_after_callee_ms), whether they talked over it."""
+        m0 = self.media_at
+
+        def ms(t, base=m0):
+            return round((t - base) * 1000) if t is not None and base is not None else None
+        out = {"open_reason": self.open_reason, "open_wait_ms": ms(self.opened_at), "open_heard_ms": ms(self.opening_start),
+               "open_end_heard_ms": ms(self.opening_end), "callee_first_sound_ms": ms(self.first_loud_at),
+               "callee_line_live_ms": ms(self.in_at),
+               "open_after_callee_ms": ms(self.opening_start, self.callee_done_at),
+               "callee_over_opening": self.talked_over_opening or None}
+        return {k: v for k, v in out.items() if v is not None}
 
     def pre_open_words(self, text: str) -> bool:
         """OPENING-FIX: the callee's words from before the opening ('Hello?', 'Oak Block Management, Jane speaking')
@@ -368,6 +476,7 @@ class TurnBridge:
     def mark_opened(self) -> None:
         """OPENING-FIX: the opening is being said now (their words from before it are answered by it)."""
         self.opened_at = self.clock()
+        self._opening_live = True                        # TIMING: audio from here to their first turn is the opening
 
     def first_words(self) -> tuple[str, bool]:
         """What to say when the line connects: the voicemail (then hang up) or the opening."""
@@ -384,6 +493,8 @@ class TurnBridge:
         self.vad_segments += 1
         self.caller_talking = True
         self.quiet_from = None                           # OPENING-FIX: the caller is talking - not silent
+        if getattr(self, "_opening_live", False) and self.speaking:
+            self.talked_over_opening += 1                # TIMING: they began while the opening was being heard
         self._over_sarah = self.speaking
         self.backchannel.caller_started()
         if self.speaking and wait:
@@ -412,6 +523,7 @@ class TurnBridge:
         self.caller_talking = False
         if self.opened_at is None:                       # OPENING-FIX: their greeting, before the opening
             self.pre_open += 1
+            self.callee_done_at = self.clock()           # TIMING: the opening is timed from here
         self._new_turn()
         self.caller_stopped()
 
@@ -448,25 +560,35 @@ class TurnBridge:
             return
         if not t.get("heard"):
             self.turns_since_ack += 1
+            self.turns_since_filler = getattr(self, "turns_since_filler", 99) + 1
         t["heard"] = True
+        self._opening_live = False                       # TIMING: a turn of theirs - the opening is over
         t.setdefault("heard_at", self.clock())          # STT-LATENCY: end of turn -> words back = speech-to-text
         said = " ".join(str(text or "").split())
-        if (script.asks_if_human(said) or script.wants_out(said) or script.just_greeting(said)
+        if (not said or script.asks_if_human(said) or script.wants_out(said) or script.just_greeting(said)
                 or getattr(self.session, "done", False)):
-            t["no_ack"] = True
+            t["no_ack"] = True                           # TIMING: nothing said -> nothing to acknowledge
 
     def due_in(self, at_s: float) -> float:
-        """Seconds until `at_s` after the caller's last sound (<= 0: now)."""
-        return (self.turn["end"] + at_s - self.clock()) if self.turn else 0.0
+        """Seconds until `at_s` after the caller's last sound (<= 0: now). TIMING 17 Dec: and after the last of
+        Sarah's own audio has played at the phone - the gap is silence on the line, not on Pipecat's side."""
+        if not self.turn:
+            return 0.0
+        base, heard = self.turn["end"], self.heard_end()
+        if heard is not None:
+            base = max(base, heard)
+        return base + at_s - self.clock()
 
     def gap_filler(self, kind: str) -> str | None:
         """The acknowledgement ('ack') or holding line ('hold') to play now, or None: never once the reply is on its
         way, while either side talks, without a clip, or twice in a turn."""
         t = self.turn
-        if t is None or not t.get("heard") or t.get("no_ack") or t.get("ready") or t.get(kind):
-            return None
+        if t is None or not t.get("heard") or t.get("no_ack") or t.get("ready") or t.get(kind) or t.get("filled"):
+            return None                                  # TIMING: one filler a turn (never 'Mm, okay.' + 'Bear with me')
         if self.speaking or self.caller_talking or getattr(self.session, "done", False) or self.on_hold is not None:
             return None
+        if getattr(self, "turns_since_filler", 99) < 2:  # TIMING (call 9): never two turns running, whatever
+            return None                                  # voice.ack_every says
         if kind == "hold":
             phrase = HOLD_PHRASE                         # STT-LATENCY: a 3 s wait gets it even without an ack
         else:
@@ -482,7 +604,19 @@ class TurnBridge:
         if phrase is None or phrase not in self.clips:
             return None
         t[kind] = True
+        t["filled"] = True
+        self.turns_since_filler = 0
+        now, heard = self.clock(), self.heard_end()      # TIMING: when, against her audio's end and their last sound
+        self._tl("fillers_after_caller_ms", round((now - t["end"]) * 1000))
+        if heard is not None:
+            self._tl("fillers_after_play_end_ms", round((now - heard) * 1000))
         return phrase
+
+    def _tl(self, key: str, value) -> None:
+        """TIMING: one number on the call's timeline (at most 40 a kind)."""
+        tl = getattr(self, "tl", None)
+        if tl is not None and len(tl.setdefault(key, [])) < 40:
+            tl[key].append(value)
 
     def answer_chunk(self, chunk: str) -> str:
         """The reply's next piece on its way to the voice: marks the turn answered (no acknowledgement after this)
@@ -565,8 +699,8 @@ class TurnBridge:
         now = self.clock()
         if self.q["first_audio_at"] is None:
             self.q["first_audio_at"] = now
-        if self._gap_from is not None:                   # caller stopped -> Sarah's first audio of the reply
-            self.q["reply_gaps"].append(round(now - self._gap_from, 2))
+        if self._gap_from is not None and getattr(self, "play_end", None) is None:   # TIMING: else Playout times it
+            self.q["reply_gaps"].append(round(now - self._gap_from, 2))   # caller stopped -> her reply's 1st audio
             self._gap_from = None
         self._sarah_from = now
         self.speaking = True
@@ -575,7 +709,7 @@ class TurnBridge:
         if self.first_word_ms is None and self.media_at is not None:
             self.first_word_ms = round((self.clock() - self.media_at) * 1000)
         t = self.turn
-        if t is not None and t.get("heard") and "first_at" not in t:
+        if t is not None and t.get("heard") and "first_at" not in t and getattr(self, "play_end", None) is None:
             t["first_at"] = self.clock()
         self.latency.first_audio()
 
@@ -605,8 +739,14 @@ class TurnBridge:
             self.q["sarah_talk"] += max(0.0, self.clock() - self._sarah_from)
             self._sarah_from = None
         self.speaking = False
+        now, heard = self.clock(), self.heard_end()
+        if heard is not None:                            # TIMING: how far ahead of the phone Pipecat's 'stopped' was
+            self._tl("bot_stop_early_ms", round(max(0.0, heard - now) * 1000))
         if not self.caller_talking:                      # OPENING-FIX: she finished; waiting for an answer from now
-            self.quiet_from = self.clock()
+            # TIMING 17 Dec (call 9): from when the callee has HEARD her finish - not when Pipecat handed it over
+            self.quiet_from = max(now, heard) if heard is not None else now
+            if heard is not None:
+                self._tl("timer_start_vs_play_end_ms", round((self.quiet_from - heard) * 1000))
 
     def backchannel_due(self) -> str | None:
         """'Mm.' / 'Yeah.' while the caller has been talking a while (not while Sarah speaks, never on hold)."""
@@ -630,20 +770,29 @@ class TurnBridge:
         finished speaking -> 'Hello? You still there?' (script.STILL_THERE), at most STILL_THERE_MAX times a call;
         silence again after the last one -> the close and goodbye, and the call ends. Never on hold, never in the
         first MEDIA_GRACE_S after MEDIA_START, never while either side talks, never while a reply is on its way
-        (an acknowledgement is part of a turn), never after the close or the goodbye."""
+        (an acknowledgement is part of a turn), never after the close or the goodbye.
+        TIMING 17 Dec (call 9: it came ~3 s after the opening had finished playing, because the silence was timed
+        from when Pipecat handed the audio over): the silence runs from when the callee HEARD her finish (Playout);
+        before the caller has said anything at all it is asked once only - silence after it is the close."""
         from . import script
         s = self.session
         if (self.quiet_from is None or self.on_hold is not None or self.speaking or self.caller_talking
                 or s.done or s._closing() or self.media_at is None):
             return None
-        now = self.clock()
-        if now - self.media_at < MEDIA_GRACE_S or now - self.quiet_from < self.still_there_s:
+        now, heard = self.clock(), self.heard_end()
+        silent_from = max(self.quiet_from, heard) if heard is not None else self.quiet_from
+        if now - self.media_at < MEDIA_GRACE_S or now - silent_from < self.still_there_s:
             return None
         t = self.turn
         if t is not None and t.get("heard") and not t.get("ready"):
             return None                                  # their words are being answered (or acknowledged)
         self.quiet_from = None                           # set again once this line has been said
-        if self.still_there_count < STILL_THERE_MAX:
+        self._opening_live = False
+        self._tl("still_there_after_silence_ms", round((now - silent_from) * 1000))
+        if heard is not None:
+            self._tl("still_there_after_play_end_ms", round((now - heard) * 1000))
+        spoke = s.turns > 0 or self.pre_open_heard > 0   # the caller has said something on this call
+        if self.still_there_count < (STILL_THERE_MAX if spoke else 1):
             self.still_there_count += 1
             s._say("ai", script.STILL_THERE, note="silence: still there?")
             return script.STILL_THERE, False
@@ -761,6 +910,7 @@ class TurnBridge:
                           "turn_gap_max_s": round(max(self.gaps), 2)})
         extra.update(self.quality())
         extra.update(self.playout_metrics())             # PLAYOUT: her real talk time, flushes, the hang-up's wait
+        extra.update(self.timeline_metrics())            # TIMING: the opening and every silence timer, as heard
         extra.update(self.hearing_metrics())
         self.session.add_metrics(extra)
 
@@ -1204,7 +1354,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
         """HUMAN-A: nothing to say yet ACK_AT_S after the caller stopped -> a short acknowledgement clip; still
         nothing by HOLD_AT_S -> the holding line, once. Clips skip the TTS: they play at once."""
         for kind, at in (("ack", getattr(bridge, "ack_at", ACK_AT_S)), ("hold", HOLD_AT_S)):
-            await asyncio.sleep(max(0.0, bridge.due_in(at)))
+            while bridge.turn is turn and bridge.due_in(at) > 0:   # TIMING: due_in moves while her audio plays
+                await asyncio.sleep(min(0.25, bridge.due_in(at)))
             if bridge.turn is not turn or getattr(bridge, "voice_lost", None):   # CREDITS: no hold once the
                 return                                   # voice is gone (the call is ending)
             phrase = bridge.gap_filler(kind)
@@ -1219,8 +1370,11 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     class Ear(FrameProcessor):                           # HUMAN-A: the caller's line level (for the VAD's floor)
         async def process_frame(self, frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
-            if audio_in is not None and isinstance(frame, audio_in) and len(bridge.levels) < 20000:
-                bridge.levels.append(dbfs(frame.audio))
+            if audio_in is not None and isinstance(frame, audio_in):
+                level = dbfs(frame.audio)
+                if len(bridge.levels) < 20000:
+                    bridge.levels.append(level)
+                bridge.audio_in(level)                   # TIMING: a voice starting holds the opening
             await self.push_frame(frame, direction)
 
     class Watch(FrameProcessor):                         # after the voice: when the real answer's audio starts
@@ -1235,13 +1389,17 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     class Playout(FrameProcessor):
         """PLAYOUT 17 Dec: the last stage before the phone. Every audio frame's length moves bridge.play_end (when
         Asterisk will have played it); the call's EndFrame waits here until her last words have played, so the
-        hang-up never cuts the close (PECR: who we are, how to reach us) still queued at Asterisk."""
+        hang-up never cuts the close (PECR: who we are, how to reach us) still queued at Asterisk. TIMING: frames
+        are let through at the pace she is heard (at most play_lead_s ahead)."""
         async def process_frame(self, frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if direction == FrameDirection.DOWNSTREAM:
                 if out_audio is not None and isinstance(frame, out_audio):
+                    wait = bridge.pace_wait()            # TIMING: never more than play_lead_s queued at Asterisk -
+                    if wait > 0:                         # an interruption cancels this wait and drops the frame
+                        await asyncio.sleep(wait)
                     bridge.audio_out(len(getattr(frame, "audio", b"") or b""), getattr(frame, "sample_rate", 0),
-                                     getattr(frame, "num_channels", 1))
+                                     getattr(frame, "num_channels", 1), clip=isinstance(frame, clip_cls))
                 elif isinstance(frame, EndFrame):
                     await wait_played(bridge)
             await self.push_frame(frame, direction)

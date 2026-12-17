@@ -33,12 +33,17 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 import time
 from datetime import datetime, timezone
 
 from . import consent, naturalness, script
 
 MAX_TURNS = 14
+# TIMING 17 Dec: a turn over length without a question says only the question that follows (at most this many
+# words, looked for in the next TRIM_Q_LOOKAHEAD sentences), so every long turn still ends by handing over
+TRIM_Q_MAX_WORDS = 16
+TRIM_Q_LOOKAHEAD = 2
 # lead 16 Dec: a call lasts at most 5 minutes (Twilio TimeLimit too); the close starts by CLOSE_AT_S so it and the wait
 # after it fit inside; after the close, CLOSE_SILENCE_S of silence -> 'Goodbye.' and hang up (tick(), every second)
 MAX_CALL_S = 300
@@ -66,6 +71,10 @@ def make_llm(ctx):
     if base is not None and getattr(base, "cap_fn", None):
         llm.cap_fn = base.cap_fn
     return lambda system, user: llm.stream(system, user, max_tokens=160, purpose="voice_call", cache_system=True)
+
+
+# TIMING: the words in front of a question that only made sense the first time ('So, um... who ...?')
+_LEAD_FILLER = re.compile(r"(?i)^(?:\s*(?:so|and|um+|uh+|er+|erm|well|right|okay|ok|oh|anyway)\b[\s,.\u2026-]*)+")
 
 
 def _now() -> str:
@@ -362,6 +371,11 @@ class CallSession:
             text = self.opening_text or script.opening(self.briefed())
             self._say("ai", text, note="opening said again (the caller greeted over it)")
             return text, False
+        if last is not None and str(last.get("note") or "").startswith("silence: still there") and \
+                script.just_greeting(said):
+            back = self._back_after_still_there()        # TIMING 17 Dec (call 9): never the model's 'Hi again ...'
+            if back is not None:
+                return back
         if script.asks_recorded(said) or script.asks_noted(said):   # Ray 17 Dec ~10:40 UK: the truth, in code
             text = " ".join(x for x in ((script.RECORDING_NO if script.asks_recorded(said) else ""),
                                         (script.NOTES_KEPT if script.asks_noted(said) else "")) if x)
@@ -389,6 +403,38 @@ class CallSession:
             return got
         if self.turns > self.max_turns or self.clock() - self.t_start >= CLOSE_AT_S:
             return self._close()                         # turns / call-length cap: the close now
+        return None
+
+    def _back_after_still_there(self) -> tuple[str, bool] | None:
+        """TIMING 17 Dec (call 9): 'Hello? You still there?' -> 'Hello' got the model's 'Hi again, it's Sarah from
+        ConstFix, calling on behalf of the management team. Have you got two minutes?' - the whole opening again,
+        with a claim nobody wrote. In code instead: if they had not said a word before, who she is in Ray's own short
+        line (OPENING_BRIEFED; a firm not briefed hears its opening again - it must say she's an assistant); if they
+        had, her own last question again, word for word. None (no question to repeat): the model answers."""
+        if not any(t["who"] == "them" for t in self.transcript[:-1]):
+            text = script.OPENING_BRIEFED if self.briefed() else (self.opening_text or script.opening(False))
+            self._say("ai", text, note="after 'still there?' they said hello: who she is, short (Ray's line)")
+            return text, False
+        q = self._last_question()
+        if not q:
+            return None
+        self._say("ai", q, note="after 'still there?' they're back: her last question again")
+        return q, False
+
+    def _last_question(self) -> str | None:
+        """The question Sarah last asked (her own words), from her last turn before 'still there?'."""
+        for t in reversed(self.transcript):
+            note = str(t.get("note") or "")
+            if t["who"] != "ai" or note.startswith("silence: still there"):
+                continue
+            from . import naturalness
+            sentences = [x.strip() for x in naturalness.split_sentences(naturalness.strip_tags(t["text"]) + " \n")[0]
+                         if x.strip()]
+            asked = [x for x in sentences if x.endswith("?")]
+            if not asked:
+                return None
+            q = _LEAD_FILLER.sub("", asked[-1]).strip()  # 'So, um... who looks after ...?' -> 'Who looks after ...?'
+            return (q[:1].upper() + q[1:]) if len(q.split()) >= 2 else None
         return None
 
     def hear_stream(self, text: str, filler: str | None = None):
@@ -421,6 +467,7 @@ class CallSession:
         end, why, total, pieces = False, None, 0, None
         n_words = n_said = 0                             # HUMAN-C: a turn stops at its question / ~2 sentences
         trimmed = False
+        want_q, skipped = False, 0                       # TIMING: long enough but no question yet -> its question only
         last_ai = next((t["text"] for t in reversed(self.transcript) if t["who"] == "ai"), None)
         last_reaction = script.reaction_of(filler) or script.reaction_of(last_ai)   # never the same twice running
         um_free = True                                   # one 'um' a turn at most
@@ -452,6 +499,18 @@ class CallSession:
                     if why == "empty":
                         why = None
                         continue
+                    if want_q:                           # TIMING 17 Dec (call 9: her turn stopped after two long
+                        is_q = not why and words and script.turn_done(words, 0, 0) and \
+                            len(words.split()) <= TRIM_Q_MAX_WORDS   # statements, its question cut - the caller
+                        if not is_q:                     # had no idea it was their turn): statements are skipped,
+                            if why:                      # the question that follows is said, and she stops there
+                                self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                      {"call": self.call_id, "why": why})
+                            why, skipped = None, skipped + 1
+                            if skipped >= TRIM_Q_LOOKAHEAD:
+                                trimmed = True
+                                break
+                            continue
                     if why or total + len(words) > 400:
                         if why:
                             self.ctx.db.log_event("voice_reply_filtered", None, "voice",
@@ -469,6 +528,10 @@ class CallSession:
                         n_words += len(words.split())
                         n_said += len(words.split()) > 3          # 'Oh, lovely.' / 'Sure.' don't count
                         trimmed = script.turn_done(words, n_words, n_said)
+                        if want_q:
+                            trimmed = True               # the question: her turn ends here
+                        elif trimmed and not end and not script.turn_done(words, 0, 0):
+                            want_q, trimmed = True, False    # over length, no question: only its question now
                     if why or not words or trimmed:
                         break
                 else:
@@ -508,7 +571,7 @@ class CallSession:
             tail.append(script.close(self.ctx.limits))
         else:
             self._say("ai", " ".join(spoken), note=f"replaced ({why})" if why and why != "empty" else
-                      "trimmed (stopped at the question / turn length)" if trimmed else None)
+                      "trimmed (stopped at the question / turn length)" if trimmed or skipped else None)
         for t in tail:                                   # the transcript is written first: a barge-in loses nothing
             yield t, False
 

@@ -66,8 +66,9 @@ DEFAULTS = {"enabled": False, "transport": "sip", "monthly_cap_gbp": 0, "est_gbp
             # caller's silence after Sarah finished speaking -> STILL_THERE (twice at most), then the close
             "still_there_s": 6,
             # OPENING-FIX 17 Dec (call #7: the opening came 0.19 s after pick-up, before Ray's 'Hello'): seconds to
-            # wait for the callee's first words before opening anyway (Ofcom: never silent beyond ~2 s)
-            "open_wait_s": 1.5,
+            # wait for the callee's first words before opening anyway (Ofcom: never silent beyond ~2 s). TIMING 17 Dec
+            # (call 9: she opened at 1.6 s, nobody had spoken): 1.7 s - heard ~1.9 s after pick-up; agent caps at 1.75
+            "open_wait_s": 1.7,
             # HUMAN-C 17 Dec: the opening - 'natural' (the model, from what it knows; guarded in code) or 'classic'
             # (Ray's fixed line). Test calls natural now; real calls stay classic until Ray says go (proposed: natural)
             "opening_style": "classic", "opening_style_test": "natural"}

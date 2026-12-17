@@ -284,7 +284,8 @@ def test_an_acknowledgement_plays_when_the_reply_is_late(ctx):
     assert b.due_in(agent.ACK_AT_S) == pytest.approx(agent.ACK_AT_S - 0.7)    # measured from their last sound
     phrase = b.gap_filler("ack")
     assert phrase in agent.ACK_PHRASES and b.gap_filler("ack") is None        # once per turn
-    assert b.gap_filler("hold") == agent.HOLD_PHRASE and b.gap_filler("hold") is None   # one holding line, once
+    # TIMING 17 Dec (call 9): one filler a turn - never 'Mm, okay.' and then 'Bear with me one sec.' as well
+    assert b.gap_filler("hold") is None
     assert b.answer_chunk("Got it. And how many of those are in London?") == "And how many of those are in London?"
     assert b.answer_chunk("Okay, and when?") == "Okay, and when?"            # only the reply's first piece
     assert b.gap_filler("ack") is None
@@ -335,15 +336,27 @@ def test_acknowledgements_rotate_never_the_same_twice_running(ctx):
     played = [x for x in seen if x]
     assert seen[0] and len(played) == 4 and all(x != y for x, y in zip(played, played[1:]))
     assert all(not (a and b) for a, b in zip(seen, seen[1:]))
-    b.ack_every = 1                                      # limits voice.ack_every 1: every turn may get one again
-    more = []
+    b.ack_every = 1                                      # limits voice.ack_every 1: more often, but TIMING 17 Dec
+    more = []                                            # (call 9): still never two turns running
     for _ in range(4):
         more.append(b.gap_filler("ack"))
         b.vad_started()
         now[0] += 1
         b.vad_stopped()
         b.turn_heard("We look after about forty blocks.")
-    assert all(more) and all(x != y for x, y in zip(more, more[1:]))
+    assert [bool(x) for x in more] == [True, False, True, False] and more[0] != more[2]
+
+
+def test_the_holding_line_alone_still_covers_a_slow_reply_but_never_two_turns_running(ctx):
+    now = [10.0]
+    b = _turn(ctx, now)
+    b.turns_since_ack = 0                                # no acknowledgement due this turn
+    assert b.gap_filler("ack") is None and b.gap_filler("hold") == agent.HOLD_PHRASE
+    b.vad_started()
+    now[0] += 1
+    b.vad_stopped()
+    b.turn_heard("About ten of them.")
+    assert b.gap_filler("hold") is None and b.gap_filler("ack") is None     # the very next turn: nothing
 
 
 def test_gap_metrics_with_and_without_an_acknowledgement(ctx):
