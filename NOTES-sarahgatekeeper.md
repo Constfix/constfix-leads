@@ -10,6 +10,7 @@ Branch `wip/sarahgatekeeper`. One commit per lesson, each merged with origin/mai
 | 4 | ce4e37c6 (c346ac46) | The screener hears who and why in one short line. This is new wording, robot calls only. |
 | merge | 5f55ee10 | origin/main (release 0043) merged in. session.py imports both `acks` (main) and `gatekeeper` (mine). For test_sarahflow.py and NOTES-sarahflow.md (not my files) main's side was taken. |
 | 5 | 9a9908d4 (d3dedea2) | The desk passes the message on, not her. Her message is one sentence and keeps her name (SARAH-TEACH #10). |
+| 7 | see git log | SARAH-TEACH #15: when reception offers to take a message - who she is and what we do in one statement, then Ray's close in code (our email, the opt-out, "Thanks, bye."). |
 | 6 | b73c5315 (c153ab45) | SARAH-QA's "hold" robot (#366, #367): the rest of a hold line keeps her quiet on hold; the receptionist back from a hold is the front desk; no selling to a desk; never ask for an email twice. |
 
 Goal: she gets through a front desk as smoothly as a good human caller. She gives a short, clear reason, waits on hold, restarts cleanly after a transfer, and leaves a brief message or asks for the best email. She never invents a name or reason and never pushes past a no.
@@ -168,9 +169,27 @@ What changed:
 - **No selling to a desk.** On a desk turn or a back-from-hold turn, a sentence with proof points or extras is dropped: accredited, CHAS, SafeContractor, DBS, photos, itemised, warranty, insured, "worth mentioning", emergencies and the like (`gatekeeper.selling`). The one-sentence message and the email ask are kept.
 - **Never ask for an email twice.** "I'll pass that on" after she has already asked for an email gets a note to thank them and [END], so the close follows. She doesn't ask again.
 
+### Lesson 7: who, what, our email, then thanks (SARAH-TEACH #15)
+
+The teacher's archive sweep found message-taking in 886 of 11,285 home-service calls and gatekeepers in 45 of 4,004 outbound calls. The robot case is #307.
+
+Their lesson: when the front desk offers to take a message, give one sentence (who and what), the email, then thanks.
+
+**Before** (lessons 1-5), on a message offer she gave one sentence, then asked for THEIR best email. That cost another turn, and after "I'll pass that on" she sometimes asked again.
+
+**Now:**
+- **Her message.** When reception offers a message ("can I take a message?", "I'll pass it on"), the model gives ONE statement: who she is and what we do. The note forbids a pitch, a question and an email ask.
+- **Then the close.** Ray's approved close follows in code: "You can email us at sales@constfix.co.uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye." That gives our email, the opt-out (PECR) and the thanks.
+- **No email ask.** An email ask in her reply on that turn is dropped (`gatekeeper.asks_email`).
+- **"She's out" with no message offer** still gets the message plus an ask for the best email (lesson 1). An email already asked is never asked again (lesson 6).
+- **After her close, "Okay, I'll pass that on."** ends the call; she already said "Thanks, bye." It is no longer sent to the model as SARAH-FLOW's "talks on after the close". This is a one-line exemption in FLOW's `_talks_on`.
+- **Never the close twice.** On a desk turn where nothing usable is left after her close was heard, FLOW's plain "Goodbye." is said, never the close again and never FALLBACK. I found this while testing: the close was being said twice.
+
+Trade-off: on a message offer we no longer get THEIR email, so there is no follow-up email for that firm. Our email is given instead, as the teacher and the lead asked.
+
 ## Tests
 
-`tests/test_sarahgatekeeper.py` has 77 tests (51 after lesson 4, 61 after lesson 5, 77 after lesson 6). Each lesson's behaviour tests were run against the commit before that lesson (a detached worktree with the module copied in):
+`tests/test_sarahgatekeeper.py` has 80 tests (51 after lesson 4, 61 after lesson 5, 77 after lesson 6, 80 after lesson 7). Lesson 7 changed what a message offer gets, so four earlier tests now expect our email and the close instead of an ask for theirs. Each lesson's behaviour tests were run against the commit before that lesson (a detached worktree with the module copied in):
 
 | lesson | tests that fail on the code before it |
 |---|---|
@@ -179,11 +198,12 @@ What changed:
 | 3 | 1 (transfer note + asked-questions reset) |
 | 4 | 5 (3 screening lines, the who-loop guard, the regarding note) |
 | 5 | 1 (#307 T9: no "I can pass it on"; the message keeps her name; the one-sentence note) |
+| 7 | 4 (a message offer gets who + what + our email + thanks; the #307 lines; the hold robot's "same" flow ends without the close twice) |
 | 6 | 6 (#366 hold tail, #367 split hold, a transfer in the tail, #367 back from hold, no CHAS to a desk, the email not asked twice in the hold robot's "same" flow) |
 
 The rest are detector tests and regression guards: ordinary lines are not desk lines, a turn that wants her answer is never a hold, the switches off give the old flow, and real calls keep BRIEFED_WHO.
 
-As the task asked, I ran only `tests/test_sarahgatekeeper.py`, `tests/test_b4_voice_briefed.py` and `tests/test_loopback.py`, plus `tests/test_sarahflow.py`: its conflict was resolved to main's side, and lesson 5 touches the intro cut. After the 0043 merge and lesson 5: 320 passed. After lesson 6: 350 passed. The hold tests in test_humana_turns, test_openingfix, test_sarahqa and test_timing_turns also pass (14). I also ran the hold tests in `tests/test_humana_turns.py` (`-k hold ...`) and `tests/test_openingfix.py -k hold`, because lesson 2 changes `hold_turn`; all pass. `script.wording_approved()` is still True. I did not run the full suite or the call bench.
+As the task asked, I ran only `tests/test_sarahgatekeeper.py`, `tests/test_b4_voice_briefed.py` and `tests/test_loopback.py`, plus `tests/test_sarahflow.py`: its conflict was resolved to main's side, and lesson 5 touches the intro cut. After the 0043 merge and lesson 5: 320 passed. After lesson 6: 350 passed. After lesson 7: 353 passed, plus 273 in test_sarahqa, test_sarahsmalltalk, test_sarahwords and test_brain4_call13 (because of the `_talks_on` touch). The hold tests in test_humana_turns, test_openingfix, test_sarahqa and test_timing_turns also pass (14). I also ran the hold tests in `tests/test_humana_turns.py` (`-k hold ...`) and `tests/test_openingfix.py -k hold`, because lesson 2 changes `hold_turn`; all pass. `script.wording_approved()` is still True. I did not run the full suite or the call bench.
 
 ## Numbers before and after
 

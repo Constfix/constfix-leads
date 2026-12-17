@@ -1416,6 +1416,8 @@ class CallSession:
         t = " ".join(str(said or "").split())
         if not t or script.says_goodbye(t) or script.asks_repeat(t) or script.asks_address(t) or script.wants_out(t):
             return False
+        if "?" not in t and gatekeeper.offers_message(t) and self._switch("gatekeeper", True):
+            return False                                 # GATEKEEPER 7: 'Okay, I'll pass that on.' after her close
         return "?" in t or script.asks_question(t) or len(re.findall(r"[a-z']+", t.lower())) >= 5
 
     _TRAILING = re.compile(r"(?i)(?:\.\.\.|\u2026|-|\b(?:has|have|had|is|are|was|were|the|a|an|to|of|and|or|but|what|which|"
@@ -2208,6 +2210,9 @@ class CallSession:
         desk = not busy and gatekeeper.front_desk(said) and self._switch("gatekeeper", True)
         held_back = not busy and not desk and self._switch("gatekeeper", True) and \
             gatekeeper.back_from_hold(self.transcript)   # GATEKEEPER 6: the same person back from the hold
+        # GATEKEEPER 7 (SARAH-TEACH #15): reception offers to take a message - her one-sentence message (who, what),
+        # then Ray's close in code (our email, the opt-out, 'Thanks, bye.'); never an ask for their email
+        desk_msg = desk and gatekeeper.offers_message(said)
         gas_seen = self._gas_said()
         gas_aside = script.gas_aside(said)
         gas_dropped = False
@@ -2407,12 +2412,14 @@ class CallSession:
                     if not why and words and ((busy and script.keeps_going(words)) or
                                               (who_again and script.same_line(words, script.BRIEFED_WHO)) or
                                               (desk and (gatekeeper.pushes(words) or gatekeeper.takes_role(words))) or
-                                              ((desk or held_back) and gatekeeper.selling(words))):
+                                              ((desk or held_back) and gatekeeper.selling(words)) or
+                                              (desk_msg and gatekeeper.asks_email(words))):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {   # GATEKEEPER 5: never the
                             "call": self.call_id, "why": "kept going after 'can't talk'" if busy else   # desk's role
                             "pushed past the front desk" if desk and gatekeeper.pushes(words) else
                             "took the front desk's role" if desk and gatekeeper.takes_role(words) else
-                            "sold to the front desk" if desk or held_back else "who line again"})
+                            "asked the desk for an email (ours follows)" if desk_msg and gatekeeper.asks_email(words)
+                            else "sold to the front desk" if desk or held_back else "who line again"})
                         continue
                     # SARAH-MOOD (#280 #298 #299 #306): busy / hold on - a few words, not 25: one tiny reaction, then
                     # (busy only) her one plain question (kept above); any other statement goes
@@ -2675,6 +2682,11 @@ class CallSession:
             for t in tail + [script.LET_GO, script.close(self.ctx.limits, thanked=script.thanks_in(before))]:
                 yield t, False
             return
+        if desk_msg and not end and any(len(x.split()) > 3 for x in spoken if x != filler):
+            end = True                                   # GATEKEEPER 7: the message is said - the close follows
+        if desk and not end and not any(len(x.split()) > 3 for x in spoken if x != filler) and self.close_heard():
+            end = True                                   # GATEKEEPER 7: the close was heard ('Okay, I'll pass that
+            # on.' after it) - SARAH-FLOW's plain goodbye below, never the close twice and never FALLBACK
         if desk and not end and not any(len(x.split()) > 3 for x in spoken if x != filler):
             # SARAH-GATEKEEPER (robot #307 T4/T6): nothing left for the front desk (a time / a push dropped): Ray's
             # close - our email and the opt-out - is the message, never 'The team will confirm that for you.'
