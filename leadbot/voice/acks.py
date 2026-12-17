@@ -362,3 +362,39 @@ def okay_filler(filler: str | None, kind: str | None, last: str | None = None) -
         return filler
     m = _PLAIN_LEAD.match(filler) or style._REACT.match(filler)
     return "Okay." if m and style._norm(m.group("r")) in PLAIN_ACKS else filler
+
+
+# ---------------------------------------------------------------- lesson 6: 'Got it' at the source
+# Ray's test call #23 T28: "Why did you say 'Got it'? Why could you not say something else, like 'Okay, let me explain
+# to you'". Real calls: under 0.3% of reactions. The prompt (SPOKEN_STYLE) listed it first and used it in its 'um'
+# example, and two notes told the model "Say 'Got it, thanks.'" - all now 'Okay' (the lead approved the wording; none
+# of it is Ray's fixed text). Two lines that skip the first-sentence path get the same rule here: the move-on reply
+# after a missed word and SARAH-FLOW's 'Got it.' when a firm's name had to go.
+def no_got_it(text: str | None, kind: str | None = None, last: str | None = None, used=()) -> str:
+    """'Got it, thanks. Would you ...?' -> 'Okay, thanks. Would you ...?' ('Right, thanks.' when her line before
+    opened with 'Okay'); before the answer to their question the 'Got it' just goes. Anything else as it was."""
+    if not text or text in _FIXED or not re.match(r"(?i)^\W*got it\b", text):
+        return text or ""
+    if kind == "question":
+        return fit(text, "question")
+    m = style._REACT.match(text)
+    rest = text[m.end():].lstrip(" ,.!-\u2013\u2014")
+    alt = plain_ack(last)
+    if not rest:
+        return alt
+    if m.group("p") == ",":
+        return alt.rstrip(".") + ", " + style._lower_first(rest)
+    return alt + " " + rest[:1].upper() + rest[1:]
+
+
+# ---------------------------------------------------------------- lesson 7: 'Got it' gone on every call
+_PLAIN_ALTS = ("Okay.", "Right.", "Ah, right.", "Fair enough.")
+
+
+def plain_ack(last: str | None = None) -> str:
+    """A plain reaction said on its own ('Okay.'), never sharing a word with the reaction her line before opened with
+    ('Mm, okay.' -> 'Right.', 'Right, okay.' -> 'Fair enough.'). Replaces the code's old 'Got it.' (SARAH-FLOW's
+    name-dropped turn, script.REACTIONS, agent.ACK_PHRASES) on every call."""
+    lead = _PLAIN_LEAD.match(last or "") or style._REACT.match(last or "")
+    taken = set(re.findall(r"[a-z]+", (lead.group("r") if lead else (opener(last) or "")).lower()))
+    return next((a for a in _PLAIN_ALTS if not set(re.findall(r"[a-z]+", a.lower())) & taken), "Fair enough.")

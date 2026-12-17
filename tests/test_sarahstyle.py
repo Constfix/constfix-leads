@@ -110,7 +110,7 @@ def test_one_reaction_a_turn_then_the_point(ctx):
     # Thanks! So on! Quick question!')
     said = _say(_session(ctx, "Got it. Brilliant, thanks. So, um, quick question: who looks after contractors at your "
                               "end?"), "Yeah. Go on.")
-    assert said.startswith("Got it.") and "Brilliant" not in said and "thanks" not in said.lower()
+    assert said.startswith("Okay.") and "Brilliant" not in said and "thanks" not in said.lower()   # ACKS 7/: 'Got it' 
     assert said.endswith("who looks after contractors at your end?")
 
 
@@ -240,7 +240,7 @@ def test_the_address_is_still_never_asked_twice(ctx):
 def test_the_reply_shape_switch_puts_it_all_back(ctx, limit):
     limit("reply_shape", False)
     said = _say(_session(ctx, "Got it. Brilliant, thanks. Who looks after contractors at your end?"), "Yeah. Go on.")
-    assert said.startswith("Got it. Brilliant, thanks.")
+    assert said.startswith("Okay. Brilliant, thanks.")                  # SARAH-ACKS 7/: 'Got it.' is 'Okay.' now
 
 
 def test_style_strip_keeps_answers_and_drops_only_stacked_reactions():
