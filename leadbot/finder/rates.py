@@ -99,6 +99,32 @@ CLEARED = {
 }
 
 
+# RATES1 17 Dec: councils whose lists were looked at and NOT cleared (evidence: diag b4-rates-p1/p2/p3, b4-r6-*, b4-r8-a,
+# 16 Dec). 'No ban sentence found' is not a re-use licence: a council is cleared only on an explicit OGL / re-use
+# statement from the council itself. Kept here so nobody re-checks them blind; a person reads the page to change one.
+NOT_CLEARED = {
+    "chelmsford": "OGL on data.gov.uk, but its NDR files are http:// only (no_relief, empties) or about money owed / "
+                  "owing (arrears, write-backs, credits: never used, DISTRESS) - OPEN DECISION",
+    "basildon": "OGL on data.gov.uk but last published 2015, http:// links only - stale",
+    "windsor and maidenhead": "OGL, but 'Business Rates Retention Update' is totals, not a ratepayer list",
+    "lambeth": "data hub page is an FOI request answered 'exempt under section 31(1)' - no list, no licence",
+    "waltham forest": "list readable (4,171 rows) but no licence / re-use statement found - unclear",
+    "croydon": "FOI lists readable but no licence / re-use statement found - unclear",
+    "islington": "publication-scheme page, no licence / re-use statement found - unclear",
+    "lewisham": "no licence / re-use statement found - unclear", "merton": "no licence / re-use statement found",
+    "kingston upon thames": "no list or licence found (privacy notice only)",
+}
+# lists about money owed or owing (arrears, write-offs / write-backs, credits, debts, insolvency): never read, whatever
+# the licence - a firm's financial trouble is not a reason to contact it (RATES1 17 Dec)
+DISTRESS = re.compile(r"(?i)arrear|write[\s_%20-]*(?:off|back)|\bcredits?\b|credit[\s_%20-]*(?:account|balance|data)|"
+                      r"\bdebts?\b|insolven|liquidat|bailiff|enforcement|summons|liability[\s_%20-]*order")
+
+
+def distress(url_or_name: str | None) -> bool:
+    """True for a business-rates file / page about money owed or owing (arrears, write-backs, credits, debts ...)."""
+    return bool(DISTRESS.search(str(url_or_name or "")))
+
+
 def cleared(council: str | None) -> dict | None:
     """The CLEARED entry for 'Brent' / 'London Borough of Brent' / 'Brent Council', else None (any other council)."""
     k = re.sub(r"(?i)\b(?:the|london|royal|borough|of|council)\b", " ", str(council or ""))
@@ -448,7 +474,7 @@ def files(ctx) -> list[dict]:
             continue
         url, page = str(f.get("url") or ""), str(f.get("page") or "")
         where = url or page
-        if not where.lower().startswith("https://") or never(str(f["council"])) or never(where):
+        if not where.lower().startswith("https://") or never(str(f["council"])) or never(where) or distress(where):
             continue
         c = cleared(str(f["council"]))
         if not c or urlparse(where).hostname not in c["hosts"]:
@@ -476,8 +502,8 @@ def page_file(fetcher, f: dict) -> tuple[str | None, str | None, list]:
     if not pg.ok:
         return None, f"page {pg.error or pg.block_why or pg.status}", []
     links = links_on(pg.text, pg.final_url)
-    u = pick_file(links, f["match"])
-    if not u or never(u) or not u.lower().startswith("https://"):
+    u = pick_file([(a, t) for a, t in links if not distress(a) and not distress(t)], f["match"])
+    if not u or never(u) or not u.lower().startswith("https://") or distress(u):
         return None, "no matching file on the page", links
     return u, None, links
 
