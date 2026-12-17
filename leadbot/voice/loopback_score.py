@@ -221,11 +221,16 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
     if expect.get("still_there_max") is not None and n["still_there"] > expect["still_there_max"]:
         fails.append(f"'still there?' {n['still_there']}x (at most {expect['still_there_max']})")
 
-    # -- phantom turns: Sarah heard words the robot never said (echo of herself, line noise, made-up STT)
+    # -- phantom turns: Sarah heard words the robot never said (echo of herself, line noise, made-up STT). Only
+    # with the robot's own record of what it said (LOOPBACK3: call #22 had none - every line counted as a phantom)
     robot_texts = [r.get("text") or "" for r in R]
+    if not R and not Sg:
+        tr_ph = []
+    else:
+        tr_ph = tr
     ai_texts = [t.get("text") or "" for t in _ai(tr)]
     phantoms, answered, misheard = [], 0, []
-    for i, t in enumerate(tr):
+    for i, t in enumerate(tr_ph):
         if t.get("who") != "them":
             continue
         txt = str(t.get("text") or "")

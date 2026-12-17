@@ -892,3 +892,87 @@ def test_diag_channel_allows_the_summary_and_grace_runs():
     assert core.parse_request("leadbot voice.loopback --report --grace --max-calls 1\n")
     with pytest.raises(core.RequestRejected):
         core.parse_request("leadbot voice.loopback --summary --day yesterday")
+
+
+# ---------------------------------------------------------------- LOOPBACK3 17 Dec: live findings after release 1917
+class StuckWS(FakeWS):
+    """Asterisk stopped reading the robot's socket (call #22: the robot hung 5 minutes and held the line)."""
+
+    async def send_bytes(self, b):
+        await asyncio.sleep(3600)
+
+
+def test_a_robot_whose_line_stops_taking_audio_ends_itself(monkeypatch):
+    monkeypatch.setattr(rb, "SEND_TIMEOUT_S", 0.2)
+    ws = StuckWS([])
+    call = rb.RobotCall(ws, rs.PERSONAS["silent"], voice=None, hear=lambda pcm: "", max_call_s=60)
+
+    async def go():
+        feeder = asyncio.create_task(ws.feed(30))
+        t0 = time.monotonic()
+        tl = await asyncio.wait_for(call.run(), timeout=10)
+        feeder.cancel()
+        return tl, time.monotonic() - t0
+    tl, took = asyncio.run(go())
+    assert took < 3 and "stopped taking audio" in tl["hangup_by"]
+
+
+def test_the_watchdog_ends_a_robot_call_whose_line_stopped_moving(monkeypatch):
+    monkeypatch.setattr(rb, "WATCHDOG_MARGIN_S", 0.3)
+
+    class Quiet(FakeWS):
+        async def feed(self, total):                                           # MEDIA_START, then nothing at all
+            await self.q.put({"type": "websocket.receive", "text": "MEDIA_START format:alaw ptime:20"})
+
+    ws = Quiet([])
+    call = rb.RobotCall(ws, rs.PERSONAS["silent"], voice=None, hear=lambda pcm: "", max_call_s=0.5)
+    call.engine.next_action = lambda t: None                                    # the engine never hangs up by itself
+
+    async def go():
+        asyncio.create_task(ws.feed(0))
+        return await asyncio.wait_for(call.run(), timeout=10)
+    tl = asyncio.run(go())
+    assert "watchdog" in tl["hangup_by"] and "HANGUP" in ws.text
+
+
+def test_sarahs_piper_voice_is_loaded_once_for_the_process(tmp_path, monkeypatch):
+    """15:24-15:32 UTC: the voice-agent grew 1.2 -> 2.4 GB in ~6 robot calls (a fresh Piper model per call) and
+    restarted. The loaded voice is now reused."""
+    import types
+    loads = []
+
+    class PV:
+        @staticmethod
+        def load(path, use_cuda=False):
+            loads.append(path)
+            return object()
+    mod = types.SimpleNamespace(PiperVoice=PV)
+    assert lb.cache_piper_loads(mod) is True
+    a = mod.PiperVoice.load(tmp_path / "v.onnx", use_cuda=False)
+    b = mod.PiperVoice.load(tmp_path / "v.onnx", use_cuda=False)
+    assert a is b and len(loads) == 1
+    assert lb.cache_piper_loads(mod) is True and mod.PiperVoice.load(tmp_path / "w.onnx") is not a
+    lb._PIPER_LOADED.clear()
+
+
+def test_a_call_without_the_robots_timeline_has_no_phantoms():
+    """Call #22: no timeline from the robot, so every caller line looked 'never said'."""
+    tr = [{"who": "ai", "text": "Hi, it's Sarah."}, {"who": "them", "text": "Okay."},
+          {"who": "ai", "text": "Who handles contractors?"}]
+    s = ls.score({}, {"transcript": tr})
+    assert s["n"]["phantom_turns"] == 0 and not [f for f in s["fails"] if "phantom" in f]
+
+
+def test_the_robots_own_ears_use_two_threads(monkeypatch):
+    from leadbot.voice import agent
+    import numpy as np
+    seen = {}
+
+    class M:
+        def transcribe(self, x, **kw):
+            return iter(()), None
+    monkeypatch.setattr(agent, "whisper_cached", lambda name: True)
+    monkeypatch.setattr(agent, "shared_whisper", lambda name, threads=None, **kw: seen.update(name=name,
+                                                                                               threads=threads) or M())
+    assert rb.whisper_hear(np.zeros(800, np.int16), "tiny.en") == ""
+    assert seen == {"name": "tiny.en", "threads": 2}

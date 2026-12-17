@@ -242,6 +242,7 @@ def piper_tts(c: dict, name: str, cls=None):
     from .agent import spoken_voice
     if cls is None:
         from pipecat.services.piper.tts import PiperTTSService as cls
+        cache_piper_loads()
     v = robot_voice(name)
     v.fetch_files()
     kw: dict = {"download_dir": Path(v.dir)}
@@ -255,6 +256,40 @@ def piper_tts(c: dict, name: str, cls=None):
     if pol is not None:
         pol.voice = f"piper {name} (robot test voice)"
     return svc
+
+
+_PIPER_LOADED: dict = {}
+
+
+def cache_piper_loads(module=None) -> bool:
+    """LOOPBACK3 17 Dec (the voice-agent grew from 1.2 to 2.4 GB in ~6 robot calls and restarted at 15:32 UTC):
+    Pipecat's PiperTTSService loads the voice model afresh for every call. Robot calls build one each call, so the
+    loaded voice is kept and reused (one per voice file, for the process). Only Piper is affected - Sarah's real
+    calls never use it. -> True once patched."""
+    import threading
+    if module is None:
+        import pipecat.services.piper.tts as module
+    pv = getattr(module, "PiperVoice", None)
+    if pv is None or getattr(pv, "_leadbot_cached", False):
+        return bool(pv is not None)
+    lock = threading.Lock()
+    real = pv.load
+
+    class CachedPiperVoice:
+        _leadbot_cached = True
+
+        @staticmethod
+        def load(path, *a, **kw):
+            key = (str(path), repr(a), repr(sorted(kw.items())))
+            with lock:
+                if key not in _PIPER_LOADED:
+                    _PIPER_LOADED[key] = real(path, *a, **kw)
+                return _PIPER_LOADED[key]
+
+        def __getattr__(self, name):                     # pragma: no cover - only .load is used by Pipecat
+            return getattr(pv, name)
+    module.PiperVoice = CachedPiperVoice
+    return True
 
 
 def _rid(rdb, token: str | None) -> int | None:
@@ -939,8 +974,8 @@ async def handle_ws(websocket, ctx) -> None:
     cpu0 = cpu_now()
     try:
         line = await call.run()
-    except Exception as e:                               # noqa: BLE001 - one robot call never stops the agent
-        why = f"robot: {type(e).__name__}: {str(e)[:100]}"
+    except BaseException as e:                           # noqa: BLE001 - one robot call never stops the agent; a
+        why = f"robot: {type(e).__name__}: {str(e)[:100]}"   # cancelled one is still written down
         line = call.timeline()
     try:
         cpu = json.dumps(cpu_used(cpu0, cpu_now()))

@@ -27,6 +27,9 @@ PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
 SPEECH_DBFS = -42.0                                      # Sarah audible on the line above this
 START_FRAMES = 2                                         # 40 ms of sound starts her stretch of speech
 END_S = 0.6                                              # 600 ms of quiet ends it
+SEND_TIMEOUT_S = 2.0                                     # LOOPBACK3: a socket write longer than this = the line is gone
+WATCHDOG_MARGIN_S = 20.0                                 # LOOPBACK3: the call's own limit + this, then hang up
+ROBOT_STT_THREADS = 2                                    # LOOPBACK3: the robot's own whisper (tiny.en) - CPU threads
 
 
 # ---------------------------------------------------------------- G.711 (a-law / mu-law), numpy only
@@ -318,7 +321,9 @@ def whisper_hear(pcm8k, model: str | None = None) -> str:
     from . import agent
     name = model if model and agent.whisper_cached(model) else agent.resolve_stt(agent._STT_ACTIVE.get("name")
                                                                                  or "base.en")
-    m = agent.shared_whisper(name)
+    # LOOPBACK3: the robot's own model (tiny.en) on 2 CPU threads - 8 threads in a 2.5-CPU container were throttled
+    # 20-38 s a call (cgroup cpu.stat); Sarah's own model keeps its threads
+    m = agent.shared_whisper(name, threads=ROBOT_STT_THREADS) if model and name == model else agent.shared_whisper(name)
     m = getattr(m, "_m", m)                              # the bare model: never counted in Sarah's hearing numbers
     x = resample(pcm8k, RATE, 16000).astype(np.float32) / 32768.0
     segs, _ = m.transcribe(x, language="en", beam_size=1, without_timestamps=True, condition_on_previous_text=False)
@@ -389,7 +394,13 @@ class RobotCall:
             self.engine.answer(0.0)
             recv = asyncio.create_task(self._receiver())
             send = asyncio.create_task(self._sender())
-            done, pending = await asyncio.wait({recv, send}, return_when=asyncio.FIRST_COMPLETED)
+            # LOOPBACK3 17 Dec (robot call #22 hung 5 min and held the line): never longer than the call may last -
+            # a socket Asterisk stopped reading / writing can't keep the robot (and the scheduler) waiting
+            done, pending = await asyncio.wait({recv, send}, return_when=asyncio.FIRST_COMPLETED,
+                                               timeout=self.engine.max_call_s + WATCHDOG_MARGIN_S)
+            if not done:
+                self.hangup_by = self.hangup_by or "robot: watchdog (the line stopped moving)"
+                await self.hangup(self.hangup_by)
             for p in pending:
                 p.cancel()
             for d in done:
@@ -519,7 +530,12 @@ class RobotCall:
                 next_t = loop.time()                     # fell far behind: start the clock again
 
     async def _send(self, frame) -> None:
-        await self.ws.send_bytes(self.codec.encode(frame))
+        try:                                             # LOOPBACK3: a send that can't go out in 2 s = the line is gone
+            await asyncio.wait_for(self.ws.send_bytes(self.codec.encode(frame)), timeout=SEND_TIMEOUT_S)
+        except asyncio.TimeoutError:
+            self.closed = True
+            self.hangup_by = self.hangup_by or "robot: the line stopped taking audio"
+            return
         self.frames_out += 1
 
     async def _act(self) -> None:
@@ -597,24 +613,23 @@ class RobotCall:
         return np.clip(np.round(x), -32768, 32767).astype(np.int16)
 
     async def hangup(self, why: str) -> None:
-        if self.closed:
+        if self.closed and self.hangup_by:
             return
-        self.hangup_by = why
+        self.hangup_by = self.hangup_by or why
         if self.cur is not None:
             self.cur["end"], self.cur["cut"] = round(self.now(), 3), True
             self.events.append(self.cur)
             self.cur = None
         try:
-            await self.ws.send_text(self.command("HANGUP"))
-        except Exception:                                # noqa: BLE001
+            await asyncio.wait_for(self.ws.send_text(self.command("HANGUP")), timeout=SEND_TIMEOUT_S)
+        except Exception:                                # noqa: BLE001 - a timeout included
             pass
         await asyncio.sleep(0.3)
         self.closed = True
         try:
-            await self.ws.close()
+            await asyncio.wait_for(self.ws.close(), timeout=SEND_TIMEOUT_S)
         except Exception:                                # noqa: BLE001
             pass
-
 
 _RID = re.compile(r"^\d{1,9}$")
 
