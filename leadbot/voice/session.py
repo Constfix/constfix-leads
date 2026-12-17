@@ -1660,7 +1660,8 @@ class CallSession:
                                 continue
                             words = rest
                     if shape and not why and words:
-                        words = script.short_list(words)                     # SARAH-STYLE: never a list read out
+                        words = script.split_long(script.short_list(words))  # SARAH-STYLE: never a list read
+                                                                             # out; short sentences, like people
                     if not why and words and script.pleasantry(words):   # BRAIN2: 'Thanks for your time, bye for
                         if end:                          # now.' + the close = thanks twice (robot #4/#5/#14): with
                             continue                     # [END] it is dropped; else held until we know

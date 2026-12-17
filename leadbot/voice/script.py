@@ -842,7 +842,7 @@ ANSWER_TIPS = (
     "- Three examples at most ('leaks, damp and doors'), never a list.\n"
     "- Asked again, or 'be specific'? One concrete fact in new words. Never talk about the call ('as I said').\n"
     "- Hard news ('awful day'): one kind line about it first, then keep it short.\n"
-    "- Two short sentences beat one long one.\n")
+    "- Short sentences, most under ten words. A plain 'Okay.' or 'Right.' is a fine reaction.\n")
 
 
 # SARAH-STYLE 17 Dec (Ray 23:29: learn from real callers; the lead: honest persuasion). What good human B2B callers do,
@@ -2565,6 +2565,32 @@ def _cut_list(segs, seps, run, max_items, end) -> str:
     out = (head + listed + tail).strip()
     out = re.sub(r"\s*,\s*,", ",", out).rstrip(" ,;:")
     return out + (end or ".")
+
+
+# SARAH-STYLE 17 Dec (the lead: 1,998 real home-service calls - people speak in short sentences, median 5 words, 75%
+# <= 10, 90% <= 16): a long statement joined by ', and we ...' / ', so it's ...' / ', but they ...' is said as two
+# sentences. Nothing is added; only the joining comma becomes a full stop ('and' goes, 'so' / 'but' start the next).
+SPLIT_OVER_WORDS = 12                                    # 75% of human sentences are <= 10 words
+_JOIN = re.compile(r",\s+(?:(and)\s+|(so|but)\s+)(?=(?:we|we're|we've|we'll|we'd|i|i'm|i'll|i've|it|it's|that|that's|"
+                   r"they|they're|you|you're|there's|our|the team)\b)", re.I)
+
+
+def split_long(sentence: str, over: int = SPLIT_OVER_WORDS) -> str:
+    """'We're a London repairs and maintenance firm, and we'd like to get on your contractor list.' -> 'We're a London
+    repairs and maintenance firm. We'd like to get on your contractor list.' Only a statement over `over` words, only at
+    a comma before 'and' / 'so' / 'but' + a subject, and only where both halves keep four words or more."""
+    t = " ".join(str(sentence or "").split())
+    if spoken_count(t) <= over or t.endswith("?"):
+        return t
+    for m in _JOIN.finditer(t):
+        head, tail = t[:m.start()], t[m.end():]
+        if len(head.split()) >= 4 and len(tail.split()) >= 4:
+            if m.group(1):                                  # ', and we ...' -> '. We ...'
+                tail = tail[:1].upper() + tail[1:]
+            else:                                           # ', so it's ...' -> '. So it's ...'
+                tail = m.group(2)[:1].upper() + m.group(2)[1:] + " " + tail
+            return head.rstrip(" ,;") + ". " + split_long(tail, over)
+    return t
 
 
 # robot call #178 T9: 'would an email with our details be easier?' ... 'Honestly, just send me an email.' -> her

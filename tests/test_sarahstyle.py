@@ -255,7 +255,7 @@ def test_answer_tips_sit_after_the_spoken_tips_and_rays_text_stays_word_for_word
     assert script.RAY_PROMPT in p and script.RAY_FACTS in p and script.wording_approved()
     assert p.index(script.SPOKEN_TIPS) < p.index(script.ANSWER_TIPS) < p.index(script.TALK_EXAMPLES)
     assert script.ANSWER_TIPS not in script.system_prompt("Oakfield Estates Ltd", None, True)
-    assert len(p.split()) <= 2900                         # PROMPT-35's cap 2860 + ~110 words of tips
+    assert len(p.split()) <= 2915                         # PROMPT-35's cap 2860 + ~120 words of tips
     for rule in ("in your first sentence", "One reaction at most", "Three examples at most",
                  "Never talk about the call"):
         assert rule in script.ANSWER_TIPS, rule
@@ -365,3 +365,31 @@ def test_an_open_caller_gets_the_small_step_in_the_turns_notes(ctx, limit):
 def test_their_pain_gets_the_true_fact_that_answers_it(said, topic, fact):
     notes = script.concern_notes(said)
     assert notes and notes[0].startswith(f"They raised {topic}") and fact in notes[0]
+
+
+# ---------------------------------------------------------------- 5. short sentences, like people on the phone
+@pytest.mark.parametrize("text,want", [
+    ("We're a London repairs and maintenance firm, and we'd like to get on your contractor list.",
+     "We're a London repairs and maintenance firm. We'd like to get on your contractor list."),
+    ("We cover all the London boroughs and the towns around them, so it's no problem for your Essex blocks.",
+     "We cover all the London boroughs and the towns around them. So it's no problem for your Essex blocks."),
+    ("Every job gets before-and-after photos and an itemised invoice, but the team will confirm the rest.",
+     "Every job gets before-and-after photos and an itemised invoice. But the team will confirm the rest."),
+    # short already, a question, or no clean joint: as written
+    ("We do leaks, and we do damp.", "We do leaks, and we do damp."),
+    ("We do the day-to-day repairs, so who looks after contractors at your end at the moment then?",
+     "We do the day-to-day repairs, so who looks after contractors at your end at the moment then?"),
+    ("Leaks and leak detection, escape of water make-safe and repairs, and damp and mould across London.",
+     "Leaks and leak detection, escape of water make-safe and repairs, and damp and mould across London."),
+])
+def test_a_long_statement_is_said_as_two_short_sentences(text, want):
+    assert script.split_long(text) == want
+    out = script.split_long(text)                         # nothing added; at most the joining 'and' goes
+    assert script.spoken_count(text) - 1 <= script.spoken_count(out) <= script.spoken_count(text)
+
+
+def test_her_long_sentence_is_split_on_the_line(ctx):
+    said = _say(_session(ctx, "We're a London repairs and maintenance firm, and we'd like to get on your contractor "
+                              "list. How does that work your side?"), "Yeah, go on, what's it about?")
+    assert said.startswith("We're a London repairs and maintenance firm. We'd like to get on your contractor list.")
+    assert "short sentences" in script.ANSWER_TIPS.lower() and "under ten words" in script.ANSWER_TIPS
