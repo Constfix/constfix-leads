@@ -93,3 +93,4 @@
 2026-12-17T13:44:31Z {"result": "voice voice up", "tag": "release-20261217-1737"}
 2026-12-17T14:00:07Z {"tag": "release-20261217-1756", "result": "deployed", "title": "Release: AI firm search keyword bank (46 firm types x ~450 places, by measured yield, 7-day skips, no repeats) + new sources built OFF (schools register\u2026"}
 2026-12-17T14:02:42Z {"result": "voice voice up", "tag": "release-20261217-1756"}
+2026-12-17T14:16:40Z {"tag": "release-20261217-1814", "result": "deployed", "title": "Release: calm Telegram chat (only things to act on; the rest in the app), Brave keyword bank by measured yield, form answer-page fixes (map text, Netlify\u2026"}
