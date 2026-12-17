@@ -1,0 +1,71 @@
+== diag qa1b at 2026-12-17T03:53:56Z (server time UTC) ==
+
+$ sql: SELECT ts, substr(data,1,300) FROM events WHERE type='source_error' AND ts>=datetime('now','-6 hours') ORDER BY id DESC LIMIT 5
+ts	substr(data,1,300)
+2026-12-17 03:38:11	{"status": 429, "path": "/search/companies", "params": {"q": "YLH ESTATES LTD", "items_per_page": 5}, "answer": ""}
+(1 row(s))
+
+$ sql: SELECT ts, firm_id, substr(json_extract(data,'$.reason'),1,90) FROM events WHERE type='form_skipped' AND json_extract(data,'$.reason') LIKE '%booking%' AND ts>=datetime('now','-8 hours') ORDER BY id
+ts	firm_id	substr(json_extract(data,'$.reason'),1,90)
+2026-12-16 19:55:20	4336	a booking form (it asks 'Yes') - the bot never books or requests anything
+2026-12-16 19:55:20	4309	a booking form (it asks 'Move-in date') - the bot never books or requests anything
+2026-12-17 00:01:28	2227	a booking form (it asks 'Start date') - the bot never books or requests anything
+2026-12-17 00:02:01	3165	a booking / request form ('Request Free Survey') - the bot never books or requests anythin
+2026-12-17 00:06:34	360	a booking form (it asks 'WHAT’S YOUR ENQUIRY ABOUT? Select... Por') - the bot never books 
+2026-12-17 00:06:37	722	a booking form (it asks 'Subject *') - the bot never books or requests anything
+(6 row(s))
+
+$ sql: SELECT substr(ts,1,15) t10, type, COUNT(*) n FROM events WHERE ts>=datetime('now','-90 minutes') GROUP BY t10, type HAVING n>=3 ORDER BY t10, n DESC
+t10	type	n
+2026-12-17 02:2	discovery_run	3
+2026-12-17 02:3	dup	15
+2026-12-17 02:3	excluded	13
+2026-12-17 02:3	found	7
+2026-12-17 02:3	rejected	6
+2026-12-17 02:3	form_refind	6
+2026-12-17 02:3	dup_restored	6
+2026-12-17 02:3	discovery_run	5
+2026-12-17 02:4	discovery_run	5
+2026-12-17 02:5	contact_name_cleared	6
+2026-12-17 02:5	discovery_run	5
+2026-12-17 03:0	discovery_run	5
+2026-12-17 03:0	rejected	4
+2026-12-17 03:0	form_refind	4
+2026-12-17 03:2	rejected	3
+2026-12-17 03:2	discovery_run	3
+2026-12-17 03:3	found	33
+2026-12-17 03:3	rejected	30
+2026-12-17 03:3	form_refind	6
+2026-12-17 03:3	discovery_run	4
+2026-12-17 03:4	rejected	8
+2026-12-17 03:4	found	6
+2026-12-17 03:4	discovery_run	5
+(23 row(s))
+
+$ sql: SELECT substr(ts,1,13) h, COUNT(*) n FROM events WHERE type='rejected' AND ts>=datetime('now','-5 hours') AND data LIKE '%429%' GROUP BY h ORDER BY h
+h	n
+2026-12-17 00	2
+2026-12-17 03	22
+(2 row(s))
+
+$ sql: SELECT k, substr(v,1,200) FROM kv WHERE k LIKE '%ch_%' OR k LIKE '%companies_house%' OR k LIKE '%budget%' OR k LIKE '%allowance%' ORDER BY k LIMIT 40
+(error: OperationalError: no such column: k)
+
+$ sql: SELECT ts, type, substr(data,1,200) FROM events WHERE type IN ('started','rejudge','rejudge_done','checker_rejudge') OR type LIKE 'rejudge%' ORDER BY id DESC LIMIT 12
+ts	type	substr(data,1,200)
+2026-12-17 03:47:03	started	{"dry_run": false, "limits_sha256": "8489fbbe498a640fafce45ef9b08ee828637bb87b196acbabec<phone>df"}
+2026-12-17 03:32:59	started	{"dry_run": false, "limits_sha256": "8489fbbe498a640fafce45ef9b08ee828637bb87b196acbabec<phone>df"}
+2026-12-17 03:25:07	rejudge	{"looked": 200, "dropped": 3, "kept": 197, "no_site": 0, "rules": {"out_district": 3}}
+2026-12-17 03:04:22	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-17 02:25:39	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-17 01:51:32	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-17 01:38:14	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 22:14:40	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 22:13:12	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:43:07	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:34:11	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:32:10	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+(12 row(s))
+
+$ sql: SELECT substr(ts,1,13) h, source, COUNT(*) n FROM firms WHERE created_at>=datetime('now','-8 hours') GROUP BY h, source ORDER BY h
+(error: OperationalError: no such column: ts)
