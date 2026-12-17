@@ -321,3 +321,11 @@ def test_a_gas_question_alone_is_still_rays_line_in_code(ctx):
     s = _session(ctx, [])                                            # the model is never asked
     s.opening()
     assert s.hear("Do you do boilers?") == (script.GAS_LINE, False)
+
+
+def test_busy_a_blocked_call_back_time_is_not_replaced_by_the_fallback_robot_256(ctx):
+    s = _session(ctx, ["Right, of course, no problem at all. I'll give you a ring back tomorrow at ten."])
+    s.opening()
+    reply, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
+    assert script.FALLBACK not in reply and "tomorrow" not in reply
+    assert reply.endswith(LET_GO_CLOSE) and not end
