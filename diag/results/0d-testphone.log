@@ -1,0 +1,22 @@
+== diag 0d-testphone at 2026-12-17T18:39:16Z (server time UTC) ==
+
+$ sql: SELECT id, state, test, line, withdrawn_at, withdrawn_why, last_outcome, attempts FROM call_consent WHERE test=1 OR line='test'
+id	state	test	line	withdrawn_at	withdrawn_why	last_outcome	attempts
+1	ok	1	test	None	None	talked	8
+2	withdrawn	1	test	2026-12-17 17:35:09	said on the call: Yeah. It said you can email us at sales@constfix.co.uk. And then it said, "If yo	opted_out	8
+(2 row(s))
+
+$ sql: SELECT id, consent_id, outcome, state, started_at FROM voice_calls WHERE test=1 ORDER BY id DESC LIMIT 5
+id	consent_id	outcome	state	started_at
+16	2	opted_out	done	2026-12-17 17:32:39
+15	1	talked	done	2026-12-17 17:02:27
+14	2	talked	done	2026-12-17 16:14:09
+13	1	talked	done	2026-12-17 15:42:38
+12	2	talked	done	2026-12-17 15:08:06
+(5 row(s))
+
+$ sql: SELECT id, kind, reason, source, created_at, cleared FROM suppression WHERE reason LIKE 'do not call%' OR reason LIKE 'asked us not to call%' ORDER BY id DESC LIMIT 5
+id	kind	reason	source	created_at	cleared
+623	name	asked us not to call / contact them (said on the call: Yeah. It said you can email us at sales@constfix.co.uk. And th)	voice	2026-12-17 17:35:09	None
+622	phone	do not call: said on the call: Yeah. It said you can email us at sales@constfix.co.uk. And then it said, "If yo	voice	2026-12-17 17:35:09	None
+(2 row(s))
