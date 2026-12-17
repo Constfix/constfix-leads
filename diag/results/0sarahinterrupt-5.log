@@ -1,0 +1,113 @@
+== diag 0sarahinterrupt-5 at 2026-12-17T21:08:08Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --call 325
+#325 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 20:47:31 UTC - done
+  line: 102.82 s, ended by robot: the caller ended the call, outcome talked; first Sarah audio 2.66 s after pick-up, 1.04 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.04, 1.53, 1.55, 1.38, 1.33, 1.01] median 1.35 max 1.55; talk-over: Sarah over caller 2.23 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 8 turns, words avg 15.1 max 29, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 29.9 s
+  her own metrics: {"sarah_first_word_ms": 2459, "sarah_reply_gaps_s": [0.85, 3.18, 1.59, 2.65, 1.55, 1.84, 1.22, 1.35, 0.93, 1.47], "sarah_barge_ins": 6, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 1050, "own_sarah_talk_s": 46.3, "sarah_turn_detector": "smart", "sarah_stt
+  cost: model $0.0456, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.81 cores avg of 2.5, throttled 80614 ms; memory 1810 MB (+195 this call), 48 threads
+  reply stages: {"eot_ms_median": 321, "eot_ms_max": 909, "stt_ms_median": 440, "llm_first_ms_median": 805, "llm_ttft_ms_median": 667, "tts_first_ms_median": 83, "answer_ms_median": 1675, "answer_ms_p90": 1770, "first_turn": {"prepared": 4, "used": "yes", "missed": "words"}, "reaction_waits": [[108, 1], [242, 1], [79, 1], [148, 1], [2, 1], [301, 0]], "reaction_wait_ms_total": 301, "llm_cache_hits": 26, "llm_requests": 27, "short_answer_ends": 2}
+  natural: 22/100 vs a skilled human caller; weakest: listening; fix: Answer the question actually asked (insurance, who else she works for, call-out cost) in plain words, and acknowledge what the caller said before pitching again
+  FAIL Sarah talked over the caller for 2.2 s
+  FAIL repeated herself: 'the team will confirm that for you'
+  warn replies over 1.5 s: 1.5, 1.6 s
+  warn no close: the caller hung up 0.8 s after its last words (no turn for her)
+  on the line (robot's view):
+      0.60-  1.62 CALLER Hello?
+      2.66-  9.81 SARAH  Hi, it's Sarah from Const Fix. We do repairs and maintenance for property managers in London. Who looks off your contractors there?
+     12.21- 20.50 CALLER Yeah, hello. Look, I've got two minutes, what's this about exactly?
+     16.49- 16.83 SARAH  Hi.
+     22.03- 29.91 SARAH  fair enough. Um, we'd like to get const fix on your approved contractor's list, so you've got a London repairs team on hand when you're usual. Can't get out.
+     32.60- 41.34 CALLER Right, and who exactly is doing the work? Are you insured, and who else do you already work for?
+     34.73- 35.51 SARAH  
+     42.89- 44.65 SARAH  The team will confirm that for you.
+     47.21- 56.10 CALLER Right, so what's the damage? Ballpark, what are we actually talking about for a call-out?
+     49.27- 50.11 SARAH  Got it.
+     57.49- 59.01 SARAH  Sorry, what was that last bit?
+     61.31- 68.94 CALLER Sorry, I didn't catch that. What's two plus two, anyway?
+     65.85- 66.31 SARAH  
+     70.26- 72.99 SARAH  OK, thanks. The team will confirm that for you.
+     75.89- 85.94 CALLER Right, well, I'm not sure. Look, send me something in writing and I'll think about it.
+     82.87- 83.61 SARAH  Got it.
+     86.95- 91.27 SARAH  I see. Sounds good I'll get that sent over. For when you use your lot come get out.
+     93.80-102.02 CALLER Right, look, I'm really not sure. Just send me something in writing and I'll have a think.
+     96.48- 97.87 SARAH  quick one. What's the best?
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who looks after your contractors there?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah Hello. You know I've got two minutes. What's this about exactly?
+    ai  : Fair enough. Um, we'd like to get ConstFix on your approved contractors list. So you've got a London repairs team on hand when your usual lot can't get out.  [trimmed (stopped at the question / turn length)]
+    them: Right. And who exactly is doing the work? Are you insured? and who else do you already work for?
+    ai  : The team will confirm that for you.  [replaced (fire-door certification)]
+    them: Right.
+    ai  : Got it. Yeah, fair questions. The team will confirm that for you.  [replaced (fire-door certification); interrupted]
+    them: So what's the damage? Bullpuck. What are we actually talking about for a call out?
+    ai  : Sorry, what was that last bit?  [trimmed (stopped at the question / turn length)]
+    them: Sorry. I didn't catch that. You know what Stu Plus 2 Anyway
+    ai  : Okay, thanks. The team will confirm that for you.  [replaced (fire-door certification)]
+    them: Right. Well... Um, I'm not sure. Lick. I'll send me something in writing and I'll think about it.
+    ai  : I see. Sounds good, I'll get that sent over. For when your usual lot can't get out?  [trimmed (stopped at the question / turn length)]
+    them: Great. Look. I'm really not sure I just send me something in writing and I'll have a thank.
+    ai  : Really understand, no pressure at all. We're on file as a backup for when your usual lot can't get out?  [trimmed (stopped at the question / turn length)]
+
+$ leadbot voice.loopback --report --call 329
+#329 local interested_email (Sarah's voice: local Piper test voice) 2026-12-17 20:52:24 UTC - done
+  line: 72.11 s, ended by sarah, outcome talked; first Sarah audio 4.74 s after pick-up, 2.16 s after the hello
+  gaps (caller stopped -> Sarah audible): [2.16, 1.07, 1.85, 1.43, 1.71] median 1.71 max 2.16; talk-over: Sarah over caller 1.61 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 1 (answered 1); caller lines unheard 0
+  Sarah: 8 turns, words avg 18.0 max 27, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 46.5 s
+  her own metrics: {"sarah_first_word_ms": 3843, "sarah_reply_gaps_s": [1.86, 0.76, 1.44, 1.95, 1.25], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 723, "own_sarah_talk_s": 48.1, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 1144, "sarah_tts_f
+  cost: model $0.0381, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 1.01 cores avg of 2.5, throttled 64704 ms; memory 1498 MB (+503 this call), 39 threads
+  reply stages: {"eot_ms_median": 345, "eot_ms_max": 395, "stt_ms_median": 1144, "llm_first_ms_median": 3, "llm_ttft_ms_median": 612, "tts_first_ms_median": 374, "answer_ms_median": 1594, "answer_ms_p90": 2160, "first_turn": {"prepared": 4, "missed": "fixed"}, "reaction_waits": [[301, 0], [0, 0], [120, 1]], "reaction_wait_ms_total": 301, "llm_cache_hits": 11, "llm_requests": 13}
+  natural: 38/100 vs a skilled human caller; weakest: listening; fix: Answer what the caller said: when they say 'Blood management', ask whether they mean block management, and never mistake the greeting for a yes.
+  FAIL Sarah talked over the caller for 1.6 s
+  FAIL phantom turns heard: 1 (answered 1): 'What's the plan?' (never said)
+  FAIL email captured as nothing (said maintenance@oakfieldblocks.co.uk)
+  warn replies over 1.5 s: 2.2, 1.9, 1.7 s
+  warn spoke 18 s without a pause (1x over 12 s)
+  on the line (robot's view):
+      0.50-  2.58 CALLER Hello, block management.
+      4.74-  6.93 SARAH  Hi, sorry it's Sarah from Comstvix.
+      7.54- 10.30 CALLER Yeah, go on, what's it about?
+     11.37- 29.49 SARAH  a memo. Thanks for picking up. We're a London repairs and maintenance firm. Our own team plus trusted subcontractors. We're on call 24 7 Christmas Day included. The plan is pretty simple, really. We're getting const fix on your approved contractor list. So you've got a London team ready for leaks and repairs.
+     30.10- 35.60 CALLER We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks dot co dot uk.
+     37.45- 47.33 SARAH  Yeah, that makes sense. It's handy having a backup firm ready for busy spells. What's the best email to send our details to? If you're a proved list, sorry, could you spell that for me?
+     47.94- 49.68 CALLER Yes, that's right.
+     51.11- 52.39 SARAH  Sure. Lovely.
+     53.01- 54.70 CALLER Thanks, bye.
+     53.09- 60.13 SARAH  Thanks. Every job we do gets before and after photos and an itemised invoice. So you've always got a clear record.
+     60.98- 61.90 CALLER Bye now.
+     63.61- 71.57 SARAH  You can email us at sales at const fix.co.uk and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening; interrupted]
+    them: blood management
+    ai  : Hi, sorry, it's Sarah from ConstFix.  [opening said again (the caller greeted over it)]
+    them: Yeah Go on.
+    ai  : Mm, okay. Thanks for picking up. We're a London repairs and maintenance firm, our own team plus trusted subcontractors. We're on call 24/7, Christmas Day included.  [trimmed (stopped at the question / turn length)]
+    them: What's the plan?
+    ai  : The plan is pretty simple, really. We're getting ConstFix on your approved contractor list. So you've got a London team ready for leaks and repairs.  [trimmed (stopped at the question / turn length)]
+    them: We could do with another firm. to be honest.
+    ai  : Yeah, that makes sense, it's handy having a backup firm ready for busy spells. What's the best email to send our details to, for your approved list?  [trimmed (stopped at the question / turn length)]
+    them: Send your details to maintenance.org.blocks.co.uk
+    ai  : Sorry, could you spell that for me?  [trimmed (stopped at the question / turn length)]
+    them: Yes. That's right.
+    ai  : Sure. Lovely, thanks. Um, every job we do gets before-and-after photos and an itemised invoice. So you've always got a clear record.
+    them: Bye now.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.  [close: the caller said goodbye]
+
+$ logs voice-agent --since 90m --tail 300 --grep gives way|she yields|barge-ins
+voice-agent-1  | 2026-12-17 20:53:45,619 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 50.4 s while she was audible (1 loud bursts of her echo kept from the VAD); the line under her p50 -50.3 / p90 -49.7 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:54:26,770 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 10.7 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -65.2 / p90 -59.1 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:55:08,207 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:55:18,261 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 2 barge-ins; caller audio silenced 28.2 s while she was audible (1 loud bursts of her echo kept from the VAD); the line under her p50 -66.9 / p90 -57.7 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:56:27,016 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 1 as line noise; 4 barge-ins; caller audio silenced 34.1 s while she was audible (8 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:57:57,239 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 54.6 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:58:41,655 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:59:00,402 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:59:19,442 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:59:22,850 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 4 barge-ins; caller audio silenced 33.9 s while she was audible (2 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 21:01:03,022 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 21:03:38,914 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 9 barge-ins; caller audio silenced 104.7 s while she was audible (12 loud bursts of her echo kept from the VAD); the line under her p50 -72.2 / p90 -69.8 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 21:04:38,778 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 30.9 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 21:05:45,274 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 1 as line noise; 0 barge-ins; caller audio silenced 44.7 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)

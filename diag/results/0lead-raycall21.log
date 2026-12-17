@@ -1,0 +1,211 @@
+== diag 0lead-raycall21 at 2026-12-17T21:08:07Z (server time UTC) ==
+
+$ sql: SELECT id, started_at, ended_at, state, outcome, test FROM voice_calls ORDER BY id DESC LIMIT 3
+id	started_at	ended_at	state	outcome	test
+21	2026-12-17 20:59:21	2026-12-17 21:03:38	done	talked	1
+20	2026-12-17 20:42:57	2026-12-17 20:46:25	done	talked	1
+19	2026-12-17 19:59:11	2026-12-17 20:00:04	done	talked	1
+(3 row(s))
+
+$ sql: SELECT j.key AS n, json_extract(j.value,'$.who') AS who, json_extract(j.value,'$.text') AS text, substr(json_extract(j.value,'$.note'),1,90) AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id=(SELECT max(id) FROM voice_calls WHERE test=1)
+n	who	text	note
+0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening
+1	them	Hi, Sarah. Yeah, how's it going?	None
+2	ai	Yeah, um, not bad, thanks for asking. We're a London repairs and maintenance firm, our own team plus trusted subcontractors, 24/7, even Christmas Day.	trimmed (stopped at the question / turn length)
+3	them	That's good. What do you want me to do?	None
+4	ai	Sorry, I'll keep it quick. We're a London repairs and maintenance firm. I'm calling to get ConstFix on your approved contractor list.	trimmed (stopped at the question / turn length); interrupted
+5	them	Can we have a normal conversation and then... Move on because you sound very human, you know?	None
+6	ai	Fair enough, and I'm an automated calling assistant. So I'm not a person, but I'm happy to keep it relaxed.	trimmed (stopped at the question / turn length)
+7	them	Yeah, let's talk about that. So what, uh, do you do for life?	None
+8	ai	No life of my own, I'm an AI, so the calls are my whole day.	trimmed (stopped at the question / turn length)
+9	them	Uh, where did-- I heard you have two kids.	None
+10	ai	That's the Sarah character's backstory, not mine, I'm an AI, so no kids to speak of. What's the best email to send our details to?	trimmed (stopped at the question / turn length)
+11	them	Mm-hmm. Why do you want to give me your email?	None
+12	ai	Fair question. It's so we can send over our insurance, CHAS certificate and a capability statement. So you can see what we do before anything else. Would that help?	trimmed (stopped at the question / turn length); interrupted
+13	them	Let's get back to... Stop, stop, stop. Let's get back to talking I want everything.	None
+14	ai	Mm, okay. Ask away, what would you like to know?	trimmed (stopped at the question / turn length); interrupted
+15	them	You know, this is a test co-- this is a test call, you know? So, I want to-- I want you to learn everything, you know? So, for example, you take so much long time before- Mm-hmm ... replying back to me, and you keep going over to the emails, this, that, this, that. You know your job is to be like a 	None
+16	ai	Fair point, I'll be quicker. Um, our operatives are all DBS checked. So you've got that covered on site.	trimmed (stopped at the question / turn length)
+17	them	Mm-hmm ... person. You need to sound like an actual person, you know? So, um, let's start everything over again, and let's try it again.	None
+18	ai	That makes sense, let's start again. Every job gets before-and-after photos and an itemised invoice. So you always see where the money went.	trimmed (stopped at the question / turn length); interrupted
+19	them	I never said that. I never said that. Listen to myself. Go back to how we started the conversation.	None
+20	ai	Let's go back to the start: we're a London repairs firm, all day-to-day maintenance. Did you want to know how getting on your contractor list works?	trimmed (stopped at the question / turn length); interrupted
+21	them	No, no, no, no. Go back all the way. Introduce yourself first, then start	None
+22	ai	Okay, fair enough, let's restart properly. Hi, it's Sarah from ConstFix, I'm an automated calling assistant. So you're talking to an AI.	interrupted
+23	them	Why you telling me automated call assist-- assistant? I told you, you never need to mention this. Unless you ask- Two. So why did you mention that at the start?	None
+24	ai	Fair point, I'll drop that. I'm an AI, so the honest answer on that's no, you didn't ask for me to say it. But I'll keep it natural from here.	trimmed (stopped at the question / turn length)
+25	them	So go at the start again and start.	None
+26	ai	Sure. Let's go back to the start.	None
+27	them	Okay, waiting.	None
+28	ai	Sorry, I'm not sure I caught that, could you say again?	trimmed (stopped at the question / turn length)
+29	them	So, okay, I'm waiting for you to start.	None
+30	ai	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.	interrupted close
+31	them	You know, you're really annoying because you're not doing what we are asking you to do, you know? And you keep talking about an email, and you keep talking about this and that. This is not how you need to... You need to act as humanly as possible, you know? So start again. So I can hear you.	None
+32	ai	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.	interrupted close
+33	them	Why you talking about an email?	None
+34	ai	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.	interrupted close
+35	them	Why on earth are you talking about an email?	None
+36	ai	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.	close: contact details + opt-out offer
+(37 row(s))
+
+$ leadbot voice.quality --report --n 1
+Conversion funnel (real calls, by UTC day, last 14 days; target 80% next step agreed among decision-makers reached; 'on their list' and 'first job' are Ray's taps)
+  no real calls yet
+Test calls (Ray's phone, not counted above): next step agreed with 0% of decision-makers reached (0 of 3; target 80%) · dialled 21 → reached 18 → decision-maker 3 → next step agreed 0 → on their list (Ray) 0 → first job (Ray) 0
+
+AI call quality (last 1 calls; numbers only)
+#21 test 2026-12-17 20:59:21 -> 2026-12-17 21:03:38 done/talked
+   result: talked, no next step
+   vs Erica: reply gap median 1.28 s, fastest 0.39 s, max 6.24 s, over 3 s: 1 (Erica ~2 / 0.9 / <=3 s / 0) · pitch 9.6 st in a sentence over 59 sentences (Erica 5-8; flat under 4) · pace 3.5 words/s (Erica 3-4) · 182 words a minute, 9.5 pauses per 100 words (real people 183-206, ~5) · ums 0.11 per turn
+   line open -> audio start (ms): 301
+   audio start -> Sarah's first word (ms): 1806
+   reply gap median (ms): 1131
+   reply gap worst (ms): 6094
+   reply gaps (s): [1.46, 1.28, 2.86, 1.03, 1.17, 1.79, 2.6, 6.24, 2.91, 2.07, 1.66, 1.05, 1.28, 0.86, 0.41, 0.43, 0.39, 0.39]
+   caller speech segments: 26
+   turns: 18
+   barge-ins: 9
+   speech-to-text empty: 0
+   caller talked (s): 114.1
+   Sarah talked (s): 120.8
+   backchannels: 8
+   voice: elevenlabs
+   voice model: eleven_v4_turbo
+   segments dropped as Sarah's echo: 0
+   segments dropped as line noise: 0
+   caller line silenced under Sarah (s): 104.7
+   echo bursts kept from the VAD: 12
+   line under Sarah p90 (dBFS): -69.8
+   PROBLEM: 1.8 s of silence before Sarah's first word
+   PROBLEM: 1 reply after more than 3 s of silence (worst 6.2 s; Erica stays under ~3 s)
+   PROBLEM: the caller talked over Sarah 9 times
+
+$ logs voice-agent --since 40m --grep selftest|restarting|build|started|model
+voice-agent-1  | 2026-12-17 20:52:27,735 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 20:52:27,735 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 20:52:27,735 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 20:52:27,735 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 20:52:27,735 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 20:52:27,735 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | pipecat.pipeline.worker:PipelineWorker: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | pipecat.workers.runner:WorkerRunner: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | pipecat.pipeline.task:PipelineTask: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | pipecat.pipeline.runner:PipelineRunner: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | fastapi:FastAPI: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | uvicorn:Server: ok
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | offload pipecat.services.piper.tts:PiperTTSService: ok (worker thread)
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | hearing: VAD silero (pipecat built-in model) ok; the 'silero-vad' pip package is not needed
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | hearing: VAD speech confidence >= 0.6, loudness >= 0.5 (= -60 LUFS; Pipecat's 0.6 could miss a quiet phone line)
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | hearing: echo guard on - while Sarah is audible the caller counts only 8 dB over her echo (>= -42 dBFS) for 0.4 s; a segment under 0.2 s at -55 dBFS is not a turn
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | hearing: caller noticed after 0.20 s of speech, turn ends after 0.70 s of silence; whisper base.en beam 1, shared by every call, segments kept below no-speech 0.8
+voice-agent-1  | 2026-12-17 20:52:27,736 INFO leadbot.voice.agent: selftest | hearing: whisper base.en cached on disk (loaded offline at start)
+voice-agent-1  | 2026-12-17 20:52:29,229 INFO leadbot.voice.agent: warm-up: speech models ready in 1.2 s
+voice-agent-1  | 2026-12-17 20:52:29,692 INFO leadbot.voice.agent: speech-to-text: scribe reachable (session_started, 42 keyterms) - calls hear the caller with it
+voice-agent-1  | 2026-12-17 20:52:38,417 INFO leadbot.voice.agent: turn: speech-to-text 1141 ms, model first sentence 35 ms, voice first audio 516 ms; caller stopped -> answer 2068 ms
+voice-agent-1  | 2026-12-17 20:52:45,118 INFO leadbot.voice.agent: turn: speech-to-text None ms, model first sentence None ms, voice first audio 206 ms; caller stopped -> answer 966 ms
+voice-agent-1  | 2026-12-17 20:53:11,106 INFO leadbot.voice.agent: turn: speech-to-text 1189 ms, model first sentence -273 ms, voice first audio 374 ms; caller stopped -> answer 1594 ms
+voice-agent-1  | 2026-12-17 20:53:25,713 INFO leadbot.voice.agent: turn: speech-to-text 928 ms, model first sentence 808 ms, voice first audio 68 ms; caller stopped -> answer 2160 ms
+voice-agent-1  | 2026-12-17 20:53:37,124 INFO leadbot.voice.agent: turn: speech-to-text 436 ms, model first sentence 3 ms, voice first audio 579 ms; caller stopped -> answer 1313 ms
+voice-agent-1  | 2026-12-17 20:53:45,619 INFO leadbot.voice.agent: call ended: heard 11 speech segments, 11 transcribed, 0 dropped as no speech; first word 3843 ms after MEDIA_START; caller stopped -> first audio median 1745 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1594 ms (speech-to-text 860 ms, model 3 ms, voice 374 ms; base.en)
+voice-agent-1  | 2026-12-17 20:53:54,497 INFO leadbot.voice.agent: turn: speech-to-text 446 ms, model first sentence 5 ms, voice first audio 231 ms; caller stopped -> answer 1020 ms
+voice-agent-1  | 2026-12-17 20:54:04,319 INFO leadbot.voice.agent: turn: speech-to-text 515 ms, model first sentence 961 ms, voice first audio 230 ms; caller stopped -> answer 2002 ms
+voice-agent-1  | 2026-12-17 20:54:26,770 INFO leadbot.voice.agent: call ended: heard 4 speech segments, 4 transcribed, 0 dropped as no speech; first word 3802 ms after MEDIA_START; caller stopped -> first audio median 1352 ms (1 acknowledgements, 0 holding lines), -> answer audio median 2002 ms (speech-to-text 515 ms, model 961 ms, voice 231 ms; base.en)
+voice-agent-1  | 2026-12-17 20:54:46,823 INFO leadbot.voice.agent: turn: speech-to-text 414 ms, model first sentence 681 ms, voice first audio 326 ms; caller stopped -> answer 2067 ms
+voice-agent-1  | 2026-12-17 20:54:53,619 INFO leadbot.voice.agent: turn: speech-to-text 502 ms, model first sentence 783 ms, voice first audio 401 ms; caller stopped -> answer 1978 ms
+voice-agent-1  | 2026-12-17 20:55:07,705 INFO leadbot.voice.agent: turn: speech-to-text 499 ms, model first sentence -77 ms, voice first audio 77 ms; caller stopped -> answer 844 ms
+voice-agent-1  | 2026-12-17 20:55:09,900 INFO leadbot.voice.agent: turn: speech-to-text 622 ms, model first sentence 1 ms, voice first audio 574 ms; caller stopped -> answer 1519 ms
+voice-agent-1  | 2026-12-17 20:55:18,262 INFO leadbot.voice.agent: call ended: heard 9 speech segments, 9 transcribed, 0 dropped as no speech; first word 2556 ms after MEDIA_START; caller stopped -> first audio median 1675 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1978 ms (speech-to-text 499 ms, model 7 ms, voice 401 ms; base.en)
+voice-agent-1  | 2026-12-17 20:55:33,220 INFO leadbot.voice.agent: turn: speech-to-text 561 ms, model first sentence 1 ms, voice first audio 258 ms; caller stopped -> answer 1168 ms
+voice-agent-1  | 2026-12-17 20:55:52,803 INFO leadbot.voice.agent: turn: speech-to-text 464 ms, model first sentence 739 ms, voice first audio 124 ms; caller stopped -> answer 1611 ms
+voice-agent-1  | 2026-12-17 20:56:09,412 INFO leadbot.voice.agent: turn: speech-to-text 445 ms, model first sentence 2 ms, voice first audio 267 ms; caller stopped -> answer 1060 ms
+voice-agent-1  | 2026-12-17 20:56:21,514 INFO leadbot.voice.agent: turn: speech-to-text 2 ms, model first sentence 2 ms, voice first audio 428 ms; caller stopped -> answer 1942 ms
+voice-agent-1  | 2026-12-17 20:56:27,017 INFO leadbot.voice.agent: call ended: heard 7 speech segments, 6 transcribed, 0 dropped as no speech; first word 2125 ms after MEDIA_START; caller stopped -> first audio median 1352 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1611 ms (speech-to-text 464 ms, model 2 ms, voice 267 ms; base.en)
+voice-agent-1  | 2026-12-17 20:56:43,116 INFO leadbot.voice.agent: turn: speech-to-text 99 ms, model first sentence 7 ms, voice first audio 380 ms; caller stopped -> answer 1095 ms
+voice-agent-1  | 2026-12-17 20:56:57,544 INFO leadbot.voice.agent: turn: speech-to-text 1 ms, model first sentence 4 ms, voice first audio 29 ms; caller stopped -> answer 1543 ms
+voice-agent-1  | 2026-12-17 20:57:16,217 INFO leadbot.voice.agent: turn: speech-to-text 2 ms, model first sentence 819 ms, voice first audio 485 ms; caller stopped -> answer 2816 ms
+voice-agent-1  | 2026-12-17 20:57:26,818 INFO leadbot.voice.agent: turn: speech-to-text 2 ms, model first sentence 860 ms, voice first audio 86 ms; caller stopped -> answer 2457 ms
+voice-agent-1  | 2026-12-17 20:57:36,520 INFO leadbot.voice.agent: turn: speech-to-text 437 ms, model first sentence 5 ms, voice first audio 359 ms; caller stopped -> answer 1138 ms
+voice-agent-1  | 2026-12-17 20:57:44,624 INFO leadbot.voice.agent: turn: speech-to-text 417 ms, model first sentence 1 ms, voice first audio 595 ms; caller stopped -> answer 1343 ms
+voice-agent-1  | 2026-12-17 20:57:57,239 INFO leadbot.voice.agent: call ended: heard 8 speech segments, 8 transcribed, 0 dropped as no speech; first word 1820 ms after MEDIA_START; caller stopped -> first audio median 1662 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1543 ms (speech-to-text 2 ms, model 7 ms, voice 380 ms; base.en)
+voice-agent-1  | 2026-12-17 20:58:20,220 INFO leadbot.voice.agent: turn: speech-to-text 184 ms, model first sentence 755 ms, voice first audio 523 ms; caller stopped -> answer 2072 ms
+voice-agent-1  | 2026-12-17 20:58:41,462 INFO leadbot.voice.agent: turn: speech-to-text 411 ms, model first sentence 303 ms, voice first audio 32 ms; caller stopped -> answer 1076 ms
+voice-agent-1  | 2026-12-17 20:58:43,207 INFO leadbot.voice.agent: turn: speech-to-text 411 ms, model first sentence 1021 ms, voice first audio 74 ms; caller stopped -> answer 1795 ms
+voice-agent-1  | 2026-12-17 20:58:46,717 INFO leadbot.voice.agent: turn: speech-to-text 185 ms, model first sentence 800 ms, voice first audio 76 ms; caller stopped -> answer 1670 ms
+voice-agent-1  | 2026-12-17 20:58:59,913 INFO leadbot.voice.agent: turn: speech-to-text 433 ms, model first sentence 922 ms, voice first audio 61 ms; caller stopped -> answer 1726 ms
+voice-agent-1  | 2026-12-17 20:59:03,106 INFO leadbot.voice.agent: turn: speech-to-text 4 ms, model first sentence 586 ms, voice first audio 100 ms; caller stopped -> answer 2191 ms
+voice-agent-1  | 2026-12-17 20:59:12,228 INFO leadbot.voice.agent: turn: speech-to-text 101 ms, model first sentence 745 ms, voice first audio 47 ms; caller stopped -> answer 1502 ms
+voice-agent-1  | 2026-12-17 20:59:18,909 INFO leadbot.voice.agent: turn: speech-to-text 361 ms, model first sentence 38 ms, voice first audio 106 ms; caller stopped -> answer 843 ms
+voice-agent-1  | 2026-12-17 20:59:21,905 INFO leadbot.voice.agent: turn: speech-to-text 416 ms, model first sentence 632 ms, voice first audio 58 ms; caller stopped -> answer 1458 ms
+voice-agent-1  | 2026-12-17 20:59:22,850 INFO leadbot.voice.agent: call ended: heard 15 speech segments, 15 transcribed, 0 dropped as no speech; first word 3211 ms after MEDIA_START; caller stopped -> first audio median 1653 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1670 ms (speech-to-text 411 ms, model 745 ms, voice 74 ms; base.en)
+voice-agent-1  | 2026-12-17 20:59:26,975 INFO leadbot.voice.agent: ElevenLabs voice LZAcK8Cx5QjdQhfBsJQZ, model eleven_v4_turbo
+voice-agent-1  | 2026-12-17 20:59:37,648 INFO leadbot.voice.agent: turn: speech-to-text 495 ms, model first sentence 739 ms, voice first audio 72 ms; caller stopped -> answer 1916 ms
+voice-agent-1  | 2026-12-17 20:59:55,523 INFO leadbot.voice.agent: turn: speech-to-text 167 ms, model first sentence 876 ms, voice first audio 85 ms; caller stopped -> answer 1411 ms
+voice-agent-1  | 2026-12-17 21:00:11,118 INFO leadbot.voice.agent: turn: speech-to-text 62 ms, model first sentence 2568 ms, voice first audio 84 ms; caller stopped -> answer 4220 ms
+voice-agent-1  | 2026-12-17 21:00:24,884 INFO leadbot.voice.agent: turn: speech-to-text 796 ms, model first sentence 7 ms, voice first audio 72 ms; caller stopped -> answer 1191 ms
+voice-agent-1  | 2026-12-17 21:00:35,210 INFO leadbot.voice.agent: turn: speech-to-text 182 ms, model first sentence 757 ms, voice first audio 80 ms; caller stopped -> answer 1296 ms
+voice-agent-1  | 2026-12-17 21:00:50,981 INFO leadbot.voice.agent: turn: speech-to-text 596 ms, model first sentence 955 ms, voice first audio 86 ms; caller stopped -> answer 3147 ms
+voice-agent-1  | 2026-12-17 21:01:02,027 INFO leadbot.voice.agent: turn: speech-to-text 171 ms, model first sentence 862 ms, voice first audio 75 ms; caller stopped -> answer 1472 ms
+voice-agent-1  | 2026-12-17 21:01:34,540 INFO leadbot.voice.agent: turn: speech-to-text 803 ms, model first sentence 9614 ms, voice first audio 81 ms; caller stopped -> answer 12007 ms
+voice-agent-1  | 2026-12-17 21:01:36,473 INFO leadbot.voice.agent: turn: speech-to-text 804 ms, model first sentence 837 ms, voice first audio 70 ms; caller stopped -> answer 3220 ms
+voice-agent-1  | 2026-12-17 21:01:52,045 INFO leadbot.voice.agent: turn: speech-to-text 802 ms, model first sentence 1048 ms, voice first audio 69 ms; caller stopped -> answer 2212 ms
+voice-agent-1  | 2026-12-17 21:02:03,624 INFO leadbot.voice.agent: turn: speech-to-text 680 ms, model first sentence 763 ms, voice first audio 70 ms; caller stopped -> answer 1807 ms
+voice-agent-1  | 2026-12-17 21:02:26,500 INFO leadbot.voice.agent: turn: speech-to-text 167 ms, model first sentence 660 ms, voice first audio 73 ms; caller stopped -> answer 1226 ms
+voice-agent-1  | 2026-12-17 21:02:42,974 INFO leadbot.voice.agent: turn: speech-to-text 171 ms, model first sentence 889 ms, voice first audio 70 ms; caller stopped -> answer 2639 ms
+voice-agent-1  | 2026-12-17 21:02:50,413 INFO leadbot.voice.agent: turn: speech-to-text 152 ms, model first sentence 489 ms, voice first audio 72 ms; caller stopped -> answer 1059 ms
+voice-agent-1  | 2026-12-17 21:02:59,845 INFO leadbot.voice.agent: turn: speech-to-text 156 ms, model first sentence 3 ms, voice first audio 102 ms; caller stopped -> answer 1772 ms
+voice-agent-1  | 2026-12-17 21:03:20,927 INFO leadbot.voice.agent: turn: speech-to-text 166 ms, model first sentence 46 ms, voice first audio 71 ms; caller stopped -> answer 1073 ms
+voice-agent-1  | 2026-12-17 21:03:27,841 INFO leadbot.voice.agent: turn: speech-to-text 166 ms, model first sentence 1 ms, voice first audio 72 ms; caller stopped -> answer 1747 ms
+voice-agent-1  | 2026-12-17 21:03:35,845 INFO leadbot.voice.agent: turn: speech-to-text 163 ms, model first sentence 1 ms, voice first audio 77 ms; caller stopped -> answer 1750 ms
+voice-agent-1  | 2026-12-17 21:03:38,914 INFO leadbot.voice.agent: call ended: heard 26 speech segments, 26 transcribed, 0 dropped as no speech; first word 1806 ms after MEDIA_START; caller stopped -> first audio median 1898 ms (3 acknowledgements, 0 holding lines), -> answer audio median 1772 ms (speech-to-text 171 ms, model 763 ms, voice 73 ms; base.en)
+voice-agent-1  | 2026-12-17 21:03:44,439 WARNING leadbot.voice.loopback: voice-agent memory 2386 MB (65 threads) over 2300 MB and the line is free: restarting in place
+voice-agent-1  | 2026-12-17 21:03:46,365 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.pipeline.worker:PipelineWorker: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.workers.runner:WorkerRunner: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.pipeline.task:PipelineTask: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.pipeline.runner:PipelineRunner: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | fastapi:FastAPI: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | uvicorn:Server: ok
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | offload pipecat.services.piper.tts:PiperTTSService: ok (worker thread)
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | hearing: VAD silero (pipecat built-in model) ok; the 'silero-vad' pip package is not needed
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | hearing: VAD speech confidence >= 0.6, loudness >= 0.5 (= -60 LUFS; Pipecat's 0.6 could miss a quiet phone line)
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | hearing: echo guard on - while Sarah is audible the caller counts only 8 dB over her echo (>= -42 dBFS) for 0.4 s; a segment under 0.2 s at -55 dBFS is not a turn
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | hearing: caller noticed after 0.20 s of speech, turn ends after 0.70 s of silence; whisper base.en beam 1, shared by every call, segments kept below no-speech 0.8
+voice-agent-1  | 2026-12-17 21:03:46,366 INFO leadbot.voice.agent: selftest | hearing: whisper base.en cached on disk (loaded offline at start)
+voice-agent-1  | 2026-12-17 21:03:47,707 INFO leadbot.voice.agent: warm-up: speech models ready in 1.0 s
+voice-agent-1  | 2026-12-17 21:03:48,148 INFO leadbot.voice.agent: speech-to-text: scribe reachable (session_started, 42 keyterms) - calls hear the caller with it
+voice-agent-1  | 2026-12-17 21:04:02,832 INFO leadbot.voice.agent: turn: speech-to-text 825 ms, model first sentence 11 ms, voice first audio 289 ms; caller stopped -> answer 1479 ms
+voice-agent-1  | 2026-12-17 21:04:18,113 INFO leadbot.voice.agent: turn: speech-to-text 463 ms, model first sentence 823 ms, voice first audio 517 ms; caller stopped -> answer 2100 ms
+voice-agent-1  | 2026-12-17 21:04:30,503 INFO leadbot.voice.agent: turn: speech-to-text 944 ms, model first sentence 52 ms, voice first audio 494 ms; caller stopped -> answer 1810 ms
+voice-agent-1  | 2026-12-17 21:04:38,778 INFO leadbot.voice.agent: call ended: heard 6 speech segments, 6 transcribed, 0 dropped as no speech; first word 2045 ms after MEDIA_START; caller stopped -> first audio median 1695 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1810 ms (speech-to-text 463 ms, model 52 ms, voice 494 ms; base.en)
+voice-agent-1  | 2026-12-17 21:04:52,201 INFO leadbot.voice.agent: turn: speech-to-text 431 ms, model first sentence 7 ms, voice first audio 166 ms; caller stopped -> answer 956 ms
+voice-agent-1  | 2026-12-17 21:05:09,104 INFO leadbot.voice.agent: turn: speech-to-text 454 ms, model first sentence 1553 ms, voice first audio 294 ms; caller stopped -> answer 2599 ms
+voice-agent-1  | 2026-12-17 21:05:24,217 INFO leadbot.voice.agent: turn: speech-to-text 282 ms, model first sentence 1029 ms, voice first audio 92 ms; caller stopped -> answer 2013 ms
+voice-agent-1  | 2026-12-17 21:05:36,797 INFO leadbot.voice.agent: turn: speech-to-text 425 ms, model first sentence 1 ms, voice first audio 559 ms; caller stopped -> answer 1312 ms
+voice-agent-1  | 2026-12-17 21:05:45,274 INFO leadbot.voice.agent: call ended: heard 7 speech segments, 7 transcribed, 0 dropped as no speech; first word 2491 ms after MEDIA_START; caller stopped -> first audio median 1466 ms (1 acknowledgements, 0 holding lines), -> answer audio median 2013 ms (speech-to-text 429 ms, model 1029 ms, voice 294 ms; base.en)
+voice-agent-1  | 2026-12-17 21:06:08,097 INFO leadbot.voice.agent: turn: speech-to-text 537 ms, model first sentence 21 ms, voice first audio 323 ms; caller stopped -> answer 1203 ms
+voice-agent-1  | 2026-12-17 21:06:21,416 INFO leadbot.voice.agent: turn: speech-to-text 611 ms, model first sentence 1037 ms, voice first audio 257 ms; caller stopped -> answer 2201 ms
+voice-agent-1  | 2026-12-17 21:06:36,708 INFO leadbot.voice.agent: turn: speech-to-text 972 ms, model first sentence 995 ms, voice first audio 36 ms; caller stopped -> answer 2332 ms
+voice-agent-1  | 2026-12-17 21:06:52,236 INFO leadbot.voice.agent: turn: speech-to-text None ms, model first sentence None ms, voice first audio 36 ms; caller stopped -> answer 1141 ms
+voice-agent-1  | 2026-12-17 21:07:13,995 INFO leadbot.voice.agent: turn: speech-to-text 446 ms, model first sentence 799 ms, voice first audio 32 ms; caller stopped -> answer 1560 ms
+voice-agent-1  | 2026-12-17 21:07:27,904 INFO leadbot.voice.agent: turn: speech-to-text None ms, model first sentence None ms, voice first audio 185 ms; caller stopped -> answer 489 ms
+voice-agent-1  | 2026-12-17 21:07:46,619 INFO leadbot.voice.agent: turn: speech-to-text 435 ms, model first sentence 17 ms, voice first audio 565 ms; caller stopped -> answer 1325 ms
+voice-agent-1  | 2026-12-17 21:08:06,021 INFO leadbot.voice.agent: turn: speech-to-text 426 ms, model first sentence -3 ms, voice first audio 371 ms; caller stopped -> answer 1131 ms
