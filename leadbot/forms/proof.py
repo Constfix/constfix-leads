@@ -74,7 +74,9 @@ NOT_FORM = re.compile(
     # BUG1: click/page-view trackers that POST on every click - never our message leaving for their form
     r"posthog|amplitude|umami|vercel-insights|/_vercel/(?:insights|speed-insights)|statsig|featuregates|"
     r"logrocket|smartlook|mouseflow|luckyorange|crazyegg|browser-intake|bugsnag|datadoghq|m\.stripe\.com|"
-    r"r\.stripe\.com|firestore\.googleapis\.com/.*/listen/channel|/web-vitals|/vitals\b", re.I)
+    r"r\.stripe\.com|firestore\.googleapis\.com/.*/listen/channel|/web-vitals|/vitals\b|"
+    # ENH-B3 17 Dec (live resadore.com, a Framer site): Framer's own page-view counter, never the form
+    r"events\.framer\.com", re.I)
 # resource types that are never a form's own request (sendBeacon pings, images, scripts ...): BUG1
 QUIET_TYPES = ("ping", "image", "stylesheet", "font", "script", "media", "manifest", "texttrack")
 # third-party form services (other hosts are ignored unless they are one of these)
@@ -82,13 +84,17 @@ FORM_HOSTS = re.compile(r"hsforms\.(?:com|net)|hubspot\.com|hubapi\.com|formspre
                         r"docs\.google\.com|forms\.office\.com|forms\.microsoft\.com|"
                         r"squarespace\.com|netlify|typeform\.com|zoho(?:public)?\.|forms\.zoho|123formbuilder|"
                         r"cognitoforms|formstack|paperform|tally\.so|basin\.|getform\.io|formsubmit\.co|formcarry|"
-                        r"web3forms|staticforms|kwesforms|formbold|(?:^|\.)webflow\.com", re.I)
+                        r"web3forms|staticforms|kwesforms|formbold|(?:^|\.)webflow\.com|"
+                        # ENH-B3 17 Dec: Framer's form endpoint (live resadore.com: HTTP 201 not seen -> 'failed' ->
+                        # sent again), EmailJS (live 412s ignored -> 'form unchanged'), Formspark
+                        r"(?:^|\.)api\.framer\.com|(?:^|\.)emailjs\.com|submit-form\.com", re.I)
 # BUG1 (16 Dec: 13 of 45 'thank-you on the page' proofs didn't say WHAT took the message): what our details look like
 # in a request body - our email (net.email) or 'constfix' (our name, company, website and signature all carry it)
 OUR_MARK = "constfix"
 # who answered the request that carried our message: a form service by its host (or path / server name), else the
 # firm's own site, else the other host itself
 CARRIERS = (
+    (r"(?:^|\.)api\.framer\.com", "Framer forms"),
     (r"formspree\.io", "Formspree"), (r"getform\.io", "Getform"), (r"hsforms\.|hubspot\.com|hubapi\.com", "HubSpot"),
     (r"jotform", "Jotform"), (r"usebasin\.com|(?:^|\.)basin\.", "Basin"), (r"formsubmit\.co", "FormSubmit"),
     (r"docs\.google\.com", "Google Forms"), (r"script\.google\.com", "Google Apps Script"),
@@ -306,7 +312,8 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
         return out("gravity", "reject" if http_bad else "posted", f"Gravity Forms: HTTP {status}", http_bad)
     for rx, name in ((r"hsforms\.|hubspot\.com|hubapi\.com", "HubSpot"), (r"formspree\.io", "Formspree"),
                      (r"formsubmit\.co", "FormSubmit"),
-                     (r"getform\.io|formcarry|web3forms|staticforms|basin\.|kwesforms|formbold", "form service")):
+                     (r"getform\.io|formcarry|web3forms|staticforms|basin\.|kwesforms|formbold|submit-form\.com",
+                      "form service")):
         if re.search(rx, host):
             words = (_msg_of(d) if d is not None else _plain(body)) or ""
             if SVC_HOLD.search(words):        # BUG1: held until the owner activates it - never reached them
@@ -319,6 +326,20 @@ def classify_response(url: str, method: str, status: int, ctype: str, body: str 
                 m = said(d) if d else ""
                 return out(name.lower(), "reject", f"{name} refused it (HTTP {status}" + (f": '{m}')" if m else ")"), True)
             return out(name.lower(), "accept", f"{name}: accepted (HTTP {status})")
+    if host == "api.framer.com" or host.endswith(".api.framer.com"):   # ENH-B3: Framer's own form endpoint
+        if not re.search(r"form|submit", p.path, re.I):
+            return None                                    # another Framer call, not the form
+        if http_bad or (isinstance(d, dict) and (_no(d.get("success")) or _no(d.get("ok")) or d.get("errors")
+                                                 or d.get("error") not in (None, False, "", 0))):
+            m = said(d) if d else ""
+            return out("framer", "reject", f"Framer forms refused it (HTTP {status}" + (f": '{m}')" if m else ")"),
+                       True)
+        return out("framer", "accept", f"Framer forms: accepted (HTTP {status})")
+    if host.endswith("emailjs.com"):                       # ENH-B3: EmailJS answers 'OK' (200) or its refusal (4xx)
+        if http_bad:
+            m = _no_echo(_short(_plain(body) or "", 60), echo) if body else ""
+            return out("emailjs", "reject", f"EmailJS refused it (HTTP {status}" + (f": '{m}')" if m else ")"), True)
+        return out("emailjs", "accept", f"EmailJS: accepted (HTTP {status})")
     if host.endswith("webflow.com") and "/form" in p.path:      # BUG1: Webflow's own form endpoint (its sites post here)
         if isinstance(d, dict) and not http_bad and d.get("code") in (200, "200"):    # what webflow.js itself checks
             return out("webflow", "accept", "Webflow forms: accepted")
@@ -416,6 +437,7 @@ class NetLog:
         self._status: dict[int, int] = {}        # per POST: the HTTP status it got (0 = failed in the browser)
         self._ours: dict[int, bool] = {}         # per POST with a readable body: did it carry our details? (BUG1)
         self._server: dict[int, str] = {}        # per POST: the answering server's own name header (Netlify ...)
+        self._noise: set[int] = set()            # ENH-B3: a WordPress call that isn't a form (heartbeat ...)
         self.email = ""
         self._answered: set[int] = set()
         self._handlers: list = []
@@ -473,7 +495,7 @@ class NetLog:
 
     def _real(self, i: int) -> bool:
         p = urlparse(self._posts.get(i, ""))
-        return self._loud(i) and not NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query)
+        return self._loud(i) and i not in self._noise and not NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query)
 
     def carried(self) -> bool | None:
         """BUG1: did a request after the click carry our details? None when no request body could be read."""
@@ -489,8 +511,11 @@ class NetLog:
         rank = {True: 0, None: 1, False: 2}
         ids.sort(key=lambda i: rank[(lambda s: None if s is None else 0 < s < 400)(self._status.get(i))])
         i = ids[0]
+        p = urlparse(self._posts[i])
+        # ENH-B3: a plain web page (thank-you.html) can't read a message - never proof on its own ('static': True)
+        static = bool(STATIC_PAGE.search(p.path or "") and not FORM_HOSTS.search(p.hostname or ""))
         return {"who": carrier_name(self._posts[i], self.page_host, self._server.get(i, "")),
-                "status": self._status.get(i)}
+                "status": self._status.get(i), **({"static": True} if static else {})}
 
     def refusal(self) -> tuple[str, int] | None:
         """BUG1 (live 16 Dec #432 ecolionhousing: 'Success!' on the page, the only request refused with HTTP 405):
@@ -553,6 +578,11 @@ class NetLog:
                         # BUG1: our message, name, company or address in it ('constfix' is in all of them)
                         self._ours[id(req)] = bool(self._carry.get(id(req))) or OUR_MARK in low or \
                             any(v in low for v in _email_forms(self.email))
+                    u = urlparse(req.url)        # ENH-B3: WordPress's own calls (heartbeat ...) are never the form
+                    if u.path.endswith("admin-ajax.php") or "wc-ajax=" in u.query:
+                        act = _ajax_action(body) or (parse_qs(u.query).get("action") or [""])[0]
+                        if act and not AJAX_FORM_ACTION.search(act):
+                            self._noise.add(id(req))
             except Exception:
                 pass
 
