@@ -212,6 +212,9 @@ REOPEN_AFTER_S = 0.8
 REOPEN_STT_WAIT_S = 1.5            # her held answer goes on if the rest never comes back as words
 
 
+DEAF_SEGMENTS = 3                # SARAH-HEARING: caller speech segments with no words at all -> the hearing is deaf
+
+
 class TurnBridge:
     """Text in (what speech-to-text heard), text out (what to speak) with the call's rules - and what makes the call
     sound natural (naturalness.py): replies streamed sentence by sentence, barge-in (the caller talks over Sarah:
@@ -1132,6 +1135,28 @@ class TurnBridge:
             self.callee_done_at = self.clock()           # TIMING: the opening is timed from here
         self._new_turn()
         self.caller_stopped()
+        self.deaf_check()
+
+    def deaf_check(self) -> bool:
+        """SARAH-HEARING (Ray's #24: the VAD heard him three times, no words ever came back, she said 'still there?'
+        and closed): DEAF_SEGMENTS speech segments and not one transcript -> the hosted hearing is switched off for
+        this call (whisper hears the rest), logged at once (event voice_stt_deaf, metric stt_deaf) - never words."""
+        if getattr(self, "stt_deaf", False) or self.vad_segments < DEAF_SEGMENTS or self.transcripts > 0:
+            return False
+        self.stt_deaf = True
+        col = getattr(self, "hearing", None)
+        switched = bool(col is not None and not getattr(col, "dead", True))
+        if switched:
+            col.die(f"{self.vad_segments} caller speech segments, no words at all")
+        log.warning("speech-to-text: %d caller speech segments and no words at all (provider %s)%s", self.vad_segments,
+                    getattr(col, "provider", "whisper"), " - whisper for the rest of the call" if switched else "")
+        try:
+            self.session.ctx.db.log_event("voice_stt_deaf", None, "voice", {
+                "call": self.session.call_id, "segments": self.vad_segments, "switched_to_whisper": switched,
+                "provider": getattr(col, "provider", "whisper"), "why": getattr(col, "dead_why", None)})
+        except Exception:                                # noqa: BLE001 - a log line never breaks the call
+            pass
+        return True
 
     def reaction_joined(self, ms: int, joined: bool) -> None:
         """LATENCY3: a reply's first reaction ('Brilliant, thanks.') waited `ms` for the sentence after it - said with
@@ -3387,6 +3412,8 @@ def call_hearing(bridge) -> dict:
     out = {"speech_segments": int(getattr(bridge, "vad_segments", 0)),
            "transcripts": int(getattr(bridge, "transcripts", 0)),
            "stt_dropped_no_speech": int(_WHISPER_STATS.get("dropped_no_speech", 0))}
+    if getattr(bridge, "stt_deaf", False):               # SARAH-HEARING: speech heard, no words (Ray's #24)
+        out["stt_deaf"] = 1
     if getattr(bridge, "first_word_ms", None) is not None:
         out["first_word_ms"] = int(bridge.first_word_ms)
     if getattr(bridge, "backchannels_heard", 0):

@@ -43,6 +43,8 @@ SETTLE_S = {"scribe": 0.05, "deepgram": 0.25}            # scribe commits once p
 FINALIZE_WAIT_S = 1.2           # the caller stopped, no words by then -> this turn through whisper
 NO_VAD_FLUSH_S = 1.5            # words arrived but the VAD never said 'stopped' (it missed it): let them through
 MISS_LIMIT = 2                  # turns without words before the call switches to whisper for good
+CONNECT_WAIT_S = 1.0            # SARAH-HEARING (Ray's #24, zero caller turns): the hosted service not connected this
+                                # long after the call's first audio -> whisper for the whole call (stt_fallback)
 RECHECK_S = 600                 # a failed start-up check is tried again after 10 minutes
 PREROLL_S = 0.4                 # audio kept from just before the VAD noticed the caller (the first syllable)
 MAX_TURN_S = 30                 # at most this much of one turn's audio is kept (memory) - never written anywhere
@@ -533,6 +535,8 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
             self._lb_partial = ""                        # the service's latest partial words this turn
             self._lb_second = None                       # (task, started at) - this turn's second listen
             self._lb_ctx = None                          # the context keyterms now in force
+            self._lb_audio_at = None                     # SARAH-HEARING: the call's first audio (connect watchdog)
+            self._lb_connected = False
 
         def _kind(self):
             fn = self.leadbot_kind
@@ -625,10 +629,24 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
                 fr = tf_cls(text, getattr(last, "user_id", "") or "", getattr(last, "timestamp", "") or "")
             await Svc.push_frame(self, fr, FrameDirection.DOWNSTREAM)
 
+        def _connect_check(self):
+            """SARAH-HEARING (Ray's #24: audio came in, no words ever reached a turn): the hosted service's socket is
+            not open CONNECT_WAIT_S after the call's first audio -> whisper hears the whole call (logged)."""
+            col = self.leadbot_hearing
+            if col.dead or self._lb_connected or self._lb_audio_at is None or not hasattr(self, "_websocket"):
+                return
+            ws = getattr(self, "_websocket", None)
+            if ws is not None and getattr(getattr(ws, "state", None), "name", "OPEN") == "OPEN":
+                self._lb_connected = True
+                return
+            if col.clock() - self._lb_audio_at >= CONNECT_WAIT_S:
+                col.die(f"{provider} not connected {CONNECT_WAIT_S:g} s after the call's audio began")
+
         async def _leadbot_loop(self):
             col = self.leadbot_hearing
             while True:
                 await asyncio.sleep(0.05)
+                self._connect_check()
                 act = col.due()
                 if act == "flush":
                     text = await self._second_pass(col.take())
@@ -652,6 +670,8 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
             col = self.leadbot_hearing
             self._tick_running()
             if isinstance(frame, audio_cls) and direction == FrameDirection.DOWNSTREAM:
+                if self._lb_audio_at is None:
+                    self._lb_audio_at = col.clock()      # SARAH-HEARING: the connect watchdog starts here
                 col.audio(getattr(frame, "audio", b"") or b"", getattr(frame, "sample_rate", None))
                 if col.dead:                             # the service is gone: whisper hears this call from now on
                     return
