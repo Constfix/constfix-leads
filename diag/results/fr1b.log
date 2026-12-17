@@ -1,0 +1,81 @@
+== diag fr1b at 2026-12-17T03:21:36Z (server time UTC) ==
+
+$ sql: SELECT json_extract(data,'$.message_id') mid, substr(json_extract(data,'$.net_after_send'),1,260) net_after, substr(json_extract(data,'$.net'),1,160) net, substr(json_extract(data,'$.evidence'),1,120) ev, json_extract(data,'$.secs') secs FROM events WHERE type='form_failed' AND ts >= datetime('now','-3 days') AND json_extract(data,'$.detail') LIKE 'no confirmation and the form is unchanged%' ORDER BY id DESC LIMIT 50
+mid	net_after	net	ev	secs
+1064	no request left the browser		flagged: ctl00$ContentPlaceHolder1$txtcNumber (text; ours: '020 3290 8568'; they said: Enter Numeric Value for Telephone	77.8
+1034	no request left the browser		flagged: E-mail (email; ours: left empty; they said: This field cannot be blank.; aria-invalid)	101.3
+1032	no request left the browser			84.2
+1038	api.web3forms.com: 1 (POST; fetch; failed: net::ERR_FAILED)			34.5
+1014	api.emailjs.com: 1 (POST; xhr; 412)			55.9
+1001	api.framer.com: 1 (POST; fetch; 201) · events.framer.com: 1 (POST; ping; 200) · blob:https://resador: 1 (GET; script; 200)			34.1
+891	None		None	35.4
+869	None		None	76.8
+864	None		None	56.4
+785	None		None	83.6
+780	None		None	34.9
+730	None		None	37.0
+715	None		None	33.7
+668	None		None	36.2
+665	None		None	74.5
+637	None		None	41.4
+626	None		None	89.1
+603	None		None	36.0
+553	None		None	72.8
+541	None		None	33.6
+535	None		None	73.6
+533	None		None	74.0
+502	None		None	74.0
+483	None		None	35.3
+471	None		None	32.6
+451	None		None	40.2
+448	None		None	36.7
+449	None		None	34.8
+436	None		None	37.7
+419	None		None	33.9
+412	None		None	36.7
+400	None		None	38.6
+395	None		None	66.6
+394	None		None	33.8
+368	None		None	68.3
+367	None		None	34.4
+363	None		None	33.1
+342	None		None	64.5
+339	None		None	33.7
+334	None		None	70.3
+312	None		None	33.9
+313	None		None	33.6
+310	None		None	69.1
+309	None		None	73.7
+307	None		None	66.3
+304	None		None	66.9
+295	None		None	64.4
+291	None		None	34.2
+289	None		None	35.4
+271	None		None	67.8
+(50 row(s))
+
+$ sql: SELECT json_extract(data,'$.message_id') mid, substr(json_extract(data,'$.detail'),1,120) d, substr(json_extract(data,'$.net_after_send'),1,240) net_after, substr(json_extract(data,'$.url'),1,90) url FROM events WHERE type='form_failed' AND ts >= datetime('now','-3 days') AND json_extract(data,'$.detail') LIKE 'nothing was sent:%' ORDER BY id DESC LIMIT 20
+mid	d	net_after	url
+1029	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn'	no request left the browser	https://ejstewartproperties.co.uk/contact-us
+1027	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn'	no request left the browser	https://goldlandsurveyors.co.uk/contact
+1024	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn'	backend.leadconnectorhq.com: 1 (POST; fetch; 200)	https://krisleakdetection.co.uk/
+1019	nothing was sent: their page went to another page, but no request left the browser	mdlettings.com: 1 (GET; script; 200)	https://mdlettings.com/contact-us/
+1016	nothing was sent: their page went to another page, but no request left the browser	region1.google-analytics.com: 1 (POST; fetch; 204) · www.googletagmanager.com: 1 (GET; script; 200) · www.google-analytics.com: 2 (GET, POST; script, xhr; 200) · moritaestates.com: 30 (GET; document, stylesheet, script, image; 200) · w.shar	https://moritaestates.com/contact-form.html
+1004	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn'	no request left the browser	https://www.snedition.co.uk/contact
+1006	nothing was sent: their page went to another page, but no request left the browser	fonts.gstatic.com: 4 (GET; font; 200) · fonts.googleapis.com: 3 (GET; stylesheet; 200) · maps.googleapis.com: 14 (GET; script, xhr, image; 200) · maps.gstatic.com: 1 (GET; script; 200) · www.google.com: 1 (GET; document; 200) · cdn.jsdelivr	https://step4property.co.uk/contact.html
+988	nothing was sent: their page went to another page, but no request left the browser	region1.google-analytics.com: 1 (POST; fetch; 204) · www.googletagmanager.com: 1 (GET; script; 200) · www.google-analytics.com: 2 (GET, POST; script, xhr; 200) · moritaestates.com: 30 (GET; document, stylesheet, script, image; 200) · w.shar	https://moritaestates.com/contact-form.html
+938	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn'	None	https://dagenhamestates.com/contact/
+798	nothing was sent: their page went to another page, but no request left the browser	None	https://mdlettings.com/contact-us/
+788	nothing was sent: their page went to another page, but no request left the browser	None	https://step4property.co.uk/contact.html
+736	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn'	None	https://ejstewartproperties.co.uk/contact-us
+727	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn'	None	https://www.snedition.co.uk/contact
+703	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn'	None	https://www.ainsleywilmot.co.uk/
+687	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn'	None	https://goldlandsurveyors.co.uk/contact
+624	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn'	None	https://krisleakdetection.co.uk/
+529	nothing was sent: their page went to another page, but no request left the browser	None	https://mcrosesolutions.co.uk/
+(17 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(CASE WHEN m2.id IS NOT NULL THEN 1 ELSE 0 END) later_sent FROM messages m LEFT JOIN messages m2 ON m2.firm_id=m.firm_id AND m2.channel='form' AND m2.id>m.id AND m2.status='sent' WHERE m.channel='form' AND m.status='failed' AND m.created_at >= datetime('now','-3 days') AND m.blocked_reason LIKE 'no confirmation and the form is unchanged%'
+n	later_sent
+61	10
+(1 row(s))
