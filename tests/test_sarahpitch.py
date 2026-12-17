@@ -89,18 +89,20 @@ def test_the_angles_and_proofs_are_true_facts_with_no_price_time_or_client():
 
 
 # ---------------------------------------------------------------- 2. Ray's call #19: the pitch after 'yes / go on'
-def test_after_yes_the_pitch_has_who_we_are_why_it_matters_to_their_firm_type_and_the_ask(ctx):
+def test_after_yes_the_pitch_says_who_we_are_and_leads_with_their_firm_types_hook(ctx):
+    # lesson 1 (Ray's #19: pitch, don't interrogate) + ray22 (Ray's #22: lead - get them interested with their problem)
     s = _session(ctx, what="Care home", history=[("them", "Yeah, go on.")])
     notes = s._notes()
     pitch = [n for n in notes if n.startswith("Now the pitch")]
     assert pitch and script.PITCH_NOTE not in notes
     p = pitch[0]
-    assert "a London repairs and maintenance firm" in p and "DBS checked" in p and "a care home" in p
-    assert "how does that work their side?" in p and "No question about them before the ask" in p
+    assert "a London repairs and maintenance firm" in p and "approved list" in p and "a care home" in p
+    assert script.pain_hook("care_home")[1] in p and "Not a list of facts" in p and "you lead the call" in p
+    assert p.index("who we are") < p.index("approved list") < p.index("hook them")
     h = _session(ctx, what="Housing association", history=[("them", "Yeah, sure.")])._notes()
     assert any("Awaab's Law" in n for n in _coach(h))
     f = _session(ctx, what="Facilities management", history=[("them", "Go on then.")])._notes()
-    assert any("eight vans" in n for n in _coach(f))
+    assert any("subcontractors" in n for n in _coach(f))
 
 
 def test_real_calls_keep_the_released_pitch_note_until_the_switch_is_flipped(ctx, limit, monkeypatch):
@@ -178,17 +180,23 @@ PITCHED = [("them", "Yeah, go on."),
                   "approved contractor list. How does that work your side?")]
 
 
-def test_once_they_engage_she_advertises_one_new_proof_that_fits_them(ctx):
+def test_once_they_engage_she_leads_with_a_hook_then_ties_one_new_proof_to_their_answer(ctx):
     s = _session(ctx, what="Care home", history=PITCHED + [("them", "Okay, the home manager signs off new firms.")])
-    notes = [n for n in s._notes() if n.startswith("Advertise us")]
-    assert len(notes) == 1
-    n = notes[0]
-    assert "DBS checked" in n and "CHAS" not in n           # the care home's first proof; never one she's said
-    assert script.EMAIL_ASK in n                            # then the ask: the address, with what it's for
-    s.transcript += [{"who": "ai", "text": "All our operatives are DBS checked. Could we send our details over?"},
-                     {"who": "them", "text": "We'd want your insurance documents first, honestly."}]
-    later = " ".join(s._notes())
-    assert "Advertise us" not in later or "DBS" not in later.split("Advertise us")[1]
+    lead = [n for n in s._notes() if n.startswith("Lead the call")]
+    assert len(lead) == 1 and script.pain_hook("care_home")[1] in lead[0]      # ray22: a hook, not one more fact
+    s.transcript += [{"who": "ai", "text": "Makes sense. How do you find getting reliable trades in at the moment?"},
+                     {"who": "them", "text": "Honestly, half of them never turn up and nobody reports back."}]
+    tie = [n for n in s._notes() if n.startswith("They've told you about their problem")]
+    assert len(tie) == 1
+    n = tie[0]
+    assert "before-and-after photos" in n and "CHAS" not in n             # answers their words; never one she's said
+    assert script.EMAIL_ASK in n                                           # then the ask
+    assert not [x for x in s._notes() if x.startswith("They raised")]     # no second fact note on top of the tie
+    s.transcript += [{"who": "ai", "text": "Ah, that's the worst bit. Every job gets photos and a short report. "
+                                           "What's the best email to send our details to?"},
+                     {"who": "them", "text": "Hmm, tell me more."}]
+    second = [n for n in s._notes() if n.startswith("Lead the call")]
+    assert second and script.pain_hook("care_home", 1)[1] in second[0]   # the next hook, never the same one
 
 
 def test_a_bare_okay_or_a_no_gets_no_advert(ctx):
@@ -368,7 +376,7 @@ def test_myself_gets_the_address_ask_and_never_twice(ctx):
     s.transcript += [{"who": "ai", "text": "Oh, perfect. What's the best email to send our details to?"},
                      {"who": "them", "text": "Okay, the home manager signs off new firms."}]
     later = " ".join(s._notes())
-    assert script.EMAIL_ASK not in later and "Then stop and let them talk." in later   # asked once: never again
+    assert script.EMAIL_ASK not in later and "Lead the call" in later   # asked once: never again - she leads on
 
 
 # ---------------------------------------------------------------- 10. Ray's own test call #20 (20:42 UTC), turn by turn
@@ -434,8 +442,8 @@ def test_ray20_t7_after_his_yes_the_pitch_comes_before_any_email_ask(ctx, monkey
     notes = _ray20(ctx, monkeypatch, 7)._notes()
     pitch = [n for n in notes if n.startswith(("Now the pitch", "You've said why you're calling"))]
     assert pitch, notes                                  # her 'sorry?' lines before his yes are not pitch tries
-    assert "a London repairs and maintenance firm" in pitch[0] and "why that matters to them" in pitch[0]
-    assert pitch[0].index("who we are") < pitch[0].index("why that matters") < pitch[0].index("the ask")
+    assert "a London repairs and maintenance firm" in pitch[0] and "hook them" in pitch[0]
+    assert pitch[0].index("who we are") < pitch[0].index("approved list") < pitch[0].index("hook them")
     assert script.EMAIL_ASK not in " ".join(notes)
 
 
@@ -479,3 +487,133 @@ def test_a_firm_on_the_list_still_gets_the_released_why_us_note(ctx):
                                              ("them", "So why should we choose you?")])
     notes = s._notes()
     assert [n for n in notes if n.startswith("They asked why us")] and not _coach(notes)
+
+
+# ---------------------------------------------------------------- 11. Ray's own test call #22 (21:25 UTC): she leads
+RAY22 = [
+    ("ai", "Hi there, it's Sarah from ConstFix, have you got two minutes?",
+     "team briefed (Ray): no assistant line; natural opening"),
+    ("them", "I ain't said, uh...", None),
+    ("ai", "Sorry, didn't quite catch that, say again?", "trimmed"),
+    ("them", "Hello, sir. I have ten minutes", None),                                                         # T3
+    ("ai", "Sure. Brilliant, thanks, that's plenty of time. It's just about getting ConstFix on your contractor list, "
+           "a London repairs firm. Is now alright to chat?", "trimmed"),
+    ("them", "Do you want to talk?", "unsure"),
+    ("ai", "Sorry, was that \"do you want to talk\" or something else?", "trimmed; interrupted"),
+    ("them", "There was this call about. I don't understand who you are, what you do, anything. I don't understand "
+             "why you're calling me.", None),                                                                  # T7
+    ("ai", "Okay. I'm sorry, that's a lot of calls to get. We're a London repairs firm. We fix things in blocks of "
+           "flats like leaks, damp, doors and electrics.", None),
+    ("them", "What else?", None),                                                                              # T9
+    ("ai", "Our operatives are all DBS checked, and we're CHAS and SafeContractor accredited. What's the best email "
+           "to send our details to, for your approved list?", "trimmed"),
+    ("them", "Mm. Did they even say you're gonna get approved?", None),
+    ("ai", "Fair question. No, nobody's said we'll get approved, it's just us asking to be considered.",
+     "trimmed; interrupted"),
+    ("them", "First tell me why I should accept your smart contract, but then we'll think about letting you on, so...",
+     None),                                                                                                    # T13
+    ("ai", "Fair enough. Um, every job gets before-and-after photos and an itemised invoice. So you can see exactly "
+           "what was done and what it cost.", None),
+    ("them", "Let's have a conversation first.", None),                                                        # T15
+    ("ai", "Got it. Let's have a chat. We've got a 12-month workmanship warranty on everything we do. So you're "
+           "covered if anything comes back.", None),
+    ("them", "Mm. Interesting.", None),                                                                        # T17
+    ("ai", "Happy to chat. Um, is there anything in particular you'd like to know about how we work?", "trimmed"),
+    ("them", "Well, I was...", None),
+    ("ai", "Mm, okay. Did you want to ask about something in particular?", "trimmed"),
+    ("them", "I'm simply interested in telling me more about ConstFix", None),                                 # T21
+    ("ai", "Right. Of course. Um, we're a London repairs and maintenance firm, around thirty tradespeople of our own "
+           "plus trusted subcontractors, with eight vans.", "trimmed"),
+    ("them", "Okay Well, as-", None),
+    ("ai", "Did you want to say something about it?", "trimmed"),
+    ("them", "I said, \"What else do you do? Tell me everything.\"", None),                                    # T25
+    ("ai", "Mm, okay. Sorry, I know that's a lot. We cover pretty much all the day-to-day stuff, leaks, damp and "
+           "doors.", "trimmed"),
+    ("them", "Yes, I'm just gonna tell you what I'm good in, though. You are not passionate with product.", None),  # T27
+]
+
+
+def _ray22(ctx, monkeypatch, upto, reply="Okay.", extra=()):
+    monkeypatch.setenv("VOICE_TEST_NUMBER", "020 7946 0999")
+    calls.ensure(ctx.db)
+    consent.ensure(ctx.db)
+    row = ctx.db.one("SELECT id FROM call_consent WHERE number='+442079460999'")
+    cid = row["id"] if row else ctx.db.insert(
+        "INSERT INTO call_consent(number, company, state, test, line, team_briefed, consent_source, imported_at) "
+        "VALUES ('+442079460999', 'Ray (test phone)', 'ok', 1, 'test', 1, 'x', datetime('now'))")
+    _N[0] += 1
+    vid = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at) "
+                        "VALUES (?, ?, 'sip', 'c22', 1, 'dialing', datetime('now'))", (cid, f"tok-ray22-{_N[0]}"))
+    replies = list(reply) if isinstance(reply, (list, tuple)) else [reply]
+    s = CallSession(ctx, vid, llm=lambda system, user: iter([replies.pop(0) if replies else "Okay."]))
+    s._first = {}
+    s.transcript = [{"who": w, "text": t, **({"note": n} if n else {})} for w, t, n in RAY22[:upto + 1]]
+    s.transcript += [{"who": w, "text": t} for w, t in extra]
+    assert s.ray_test_phone() and s._pitch_coach()
+    return s
+
+
+def _hook(i=0):
+    return script.pain_hook(None, i)[1]                  # Ray's test-phone row has no firm type: the general hook
+
+
+def test_ray22_t3_i_have_ten_minutes_is_a_yes_and_gets_the_pitch_that_leads():
+    assert script.clear_yes("Hello, sir. I have ten minutes") and script.clear_yes("I've got ten minutes, go on")
+
+
+def test_ray22_t3_the_pitch_leads_with_a_hook(ctx, monkeypatch):
+    notes = _ray22(ctx, monkeypatch, 3)._notes()
+    pitch = [n for n in notes if n.startswith("Now the pitch")]
+    assert pitch and _hook() in pitch[0] and "you lead the call" in pitch[0]
+    assert not [n for n in notes if "haven't clearly said now's a good time" in n]   # live T4: the time asked again
+
+
+@pytest.mark.parametrize("i", [7, 9, 15, 17, 21, 25])
+def test_ray22_each_turn_he_engaged_gets_a_hook_not_one_more_flat_fact(ctx, monkeypatch, i):
+    # live: T8 what we do, T10 DBS+CHAS, T16 warranty, T22 30 trades + 8 vans, T26 trades - one flat fact a turn
+    notes = _ray22(ctx, monkeypatch, i)._notes()
+    lead = [n for n in _coach(notes) if n.startswith(("Now the pitch", "You've said why", "Lead the call"))]
+    assert len(lead) == 1, (RAY22[i][1], notes)
+    assert _hook() in lead[0] or _hook(1) in lead[0]
+    assert not [n for n in notes if n.startswith("Advertise us")]
+
+
+@pytest.mark.parametrize("i", [13, 27])
+def test_ray22_why_accept_you_and_not_passionate_get_the_pitch(ctx, monkeypatch, i):
+    assert script.wants_the_pitch(RAY22[i][1])
+    why = [n for n in _ray22(ctx, monkeypatch, i)._notes() if n.startswith("They want the pitch")]
+    assert len(why) == 1 and "no list of facts or numbers" in why[0]
+
+
+def test_ray22_when_he_answers_her_hook_she_ties_one_proof_to_it_then_the_ask(ctx, monkeypatch):
+    s = _ray22(ctx, monkeypatch, 3, extra=[
+        ("ai", "We're a London repairs and maintenance firm, after a spot on your approved list. " + _hook()),
+        ("them", "To be honest they never report back, I'm always chasing them.")])
+    tie = [n for n in s._notes() if n.startswith("They've told you about their problem")]
+    assert len(tie) == 1 and "a short report" in tie[0] and tie[0].endswith(f"{script.EMAIL_ASK} Under 30 words, never a list.")
+    happy = _ray22(ctx, monkeypatch, 3, extra=[("ai", "We're a London repairs firm. " + _hook()),
+                                               ("them", "They're fine, no complaints really.")])._notes()
+    t2 = [n for n in happy if n.startswith("They've told you about their problem")]
+    assert t2 and "24/7" in t2[0]                           # a happy answer: the backup proof (out of hours)
+
+
+def test_ray22_the_hook_turn_keeps_its_question(ctx, monkeypatch):
+    reply = ("Lovely. We're a London repairs and maintenance firm, after a spot on your approved list. "
+             "How do you find your current contractors on turning up and reporting back?")
+    s = _ray22(ctx, monkeypatch, 3, reply=reply)
+    said = " ".join(p for p, _end in s.hear_stream(RAY22[3][1]) if p)
+    assert said.rstrip().endswith("on turning up and reporting back?") and "approved list" in said, said
+
+
+def test_the_hooks_are_about_them_and_claim_nothing_about_us():
+    for ft in list(script.PAIN_HOOKS) + [None]:
+        for i in (0, 1):
+            pain, q = script.pain_hook(ft, i)
+            assert script.is_hook_question(q) and q.endswith("?"), q
+            assert not re.search(r"(?i)\b(?:we|we're|our|us|constfix)\b", pain + " " + q), (pain, q)
+            assert len(q.split()) <= 14, q
+    assert set(script.PAIN_HOOKS) == set(script.PITCH_ANGLES)
+    for rx, keys in script.PAIN_PROOFS:                   # every proof a tie can use is a backed PROOFS line
+        for k in keys:
+            fact = dict((p[0], p[2]) for p in script.PROOFS)[k]
+            assert script.unbacked_claims(fact) == [], fact

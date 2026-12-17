@@ -798,6 +798,18 @@ class CallSession:
                      and script.ASKS_TIME.search(str(t.get("text") or ""))), default=None)
         if asked is None:
             return True
+        # SARAH-PITCH (Ray's #22: 'I have ten minutes' at T3, her T4 asked again, and T7 'I don't understand who you
+        # are' then got 'check now's alright' a third time): a yes they gave to an earlier time question stands - her
+        # asking again doesn't take it back (a 'still there?' after a silence still needs a fresh answer)
+        if not re.search(r"(?i)\bstill there\b", str(self.transcript[asked].get("text") or "")):
+            seen = False
+            for t in self.transcript[:asked]:
+                text = str(t.get("text") or "")
+                if t["who"] == "ai" and self._time_ask(text):
+                    seen = True
+                elif t["who"] == "them" and seen and t.get("note") != "unsure" and script.clear_yes(text) and \
+                        not script.cant_talk(text) and not script.wants_out(text):
+                    return True
         for t in self.transcript[asked + 1:]:
             said = str(t.get("text") or "")
             if t["who"] != "them" or t.get("note") == "unsure":
@@ -1152,7 +1164,10 @@ class CallSession:
         if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last):
             step = script.next_step_note(said, self._email_taken())   # SARAH-STYLE: the small step, never a push
             if coach:                                    # SARAH-PITCH: pitch, proof, backup, the ask (step inside)
-                notes += self._coach_notes(said, bool(concerns), step)
+                more = self._coach_notes(said, bool(concerns), step)
+                if any(n.startswith("They've told you about their problem") for n in more):
+                    notes = [n for n in notes if n not in concerns]   # ray22: the tie carries the proof for it
+                notes += more
             else:
                 notes += self._pitch_notes(said)         # Ray's call #19: the pitch first, then one question
                 if step:
@@ -1555,6 +1570,15 @@ class CallSession:
         ask_made = any(script.made_the_ask(x) for x in own)
         asked = self._asked_questions()
         email_asked = any(script.asks_email_address(q) or "an email" in script.question_intents(q) for q in asked)
+        hooks = [q for q in asked if script.is_hook_question(q)]      # Ray's #22: she leads with a hook question
+        yes_at = next((i for i, x in enumerate(self.transcript) if x["who"] == "them" and script.clear_yes(x.get("text"))),
+                      len(self.transcript))
+        tries = sum(1 for x in self.transcript[yes_at + 1:] if x["who"] == "ai" and str(x.get("text") or "") in own
+                    and "a good time" not in script.question_intents(x.get("text"))     # Ray's #22: a time check or a
+                    and not script.asks_to_clarify(x.get("text")))                      # 'sorry?' is not a pitch try
+        if (script.confused(t) or script.who_confused(t)) and not hooks and tries < 2:   # Ray's #22 T7: 'I don't
+            return [script.pitch_coach_note(ftype, facts, reason_said=reason)]   # understand who you are ... why you're
+                                                                                 # calling' - the pitch, which leads
         if script.wants_the_pitch(t):                    # Ray's #20: 'you haven't sold me the pitch', 'why choose you?'
             ask = None if email_asked and any("adding us" in script.question_intents(q) for q in asked) else \
                 script.LIST_ASK if email_asked else script.EMAIL_ASK
@@ -1567,18 +1591,25 @@ class CallSession:
             who = script.WHO_WE_ARE[0 if facts else 1]
             return [script.DECIDER_NOTE + f" First, in two short sentences, who we are ({who}) and why it matters to "
                     f"them (they're {kind}: {angle} - the one point that fits)."]
+        last_ai = next((x for x in reversed(self.transcript) if x["who"] == "ai"), None)
+        if last_ai is not None and script.is_hook_question(last_ai.get("text")) and not pushback:
+            ask = None if email_asked and any("adding us" in script.question_intents(q) for q in asked) else \
+                script.LIST_ASK if email_asked else script.EMAIL_ASK   # they answered her hook: tie us to it
+            return [script.tie_note(script.pain_proofs(t, ftype, used, facts), ask)]
         if pushback or concerns or script.asks_why_us(t):   # SARAH-OBJECTIONS' lane / their own notes carry the facts
             return [step] if step else []
-        yes_at = next((i for i, x in enumerate(self.transcript) if x["who"] == "them" and script.clear_yes(x.get("text"))),
-                      len(self.transcript))
-        tries = sum(1 for x in self.transcript[yes_at + 1:] if x["who"] == "ai" and str(x.get("text") or "") in own)
-        if not (reason and used) and tries < 2:          # the pitch (twice at most after their yes: never a third go;
-            return [script.pitch_coach_note(ftype, facts, reason_said=reason)]   # Ray's #20: her 'sorry?' lines
-                                                                                 # before the yes don't count)
-        if step:                                         # open -> the small step; unsure -> make it easy, no push
+        if not (reason and used) and tries < 2 and not hooks:    # the pitch, which leads with a hook question
+            return [script.pitch_coach_note(ftype, facts, reason_said=reason)]   # (twice at most after their yes)
+        engaged = len(re.findall(r"[A-Za-z']+", t)) >= 3 or "?" in t or script.wants_more(t)
+        lead = engaged and len(hooks) < 2 and (not hooks or ask_made)
+        if lead and script.wants_more(t):                # Ray's #22 ('What else?', 'Mm. Interesting.', 'tell me more'):
+            return [script.hook_note(ftype, len(hooks))]     # she leads with a hook, not one more flat fact
+        if step and not email_asked:                     # open -> the small step; unsure -> make it easy, no push
             return [step]
         out = []
-        if len(re.findall(r"[A-Za-z']+", t)) >= 3 or "?" in t:   # they engaged: advertise, one proof a turn
+        if lead:
+            return [script.hook_note(ftype, len(hooks))]
+        if engaged:                                      # they engaged: advertise, one proof a turn
             note = script.proof_note(script.next_proofs(ftype, used, facts), ask_made,
                                      email_asked=any(script.asks_email_address(q) for q in asked))
             if note:

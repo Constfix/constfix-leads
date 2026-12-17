@@ -1158,6 +1158,8 @@ PROOFS = (
      "all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
      "Bedfordshire", None),
     ("insurance", re.compile(r"(?i)\bzurich\b|\binsured\b"), "insured with Zurich", "insured with Zurich"),
+    ("damp", re.compile(r"(?i)\bfind the cause\b|\bredecorat"),
+     "damp and mould: we find the cause, fix it, treat it and redecorate", None),
 )
 # which proof fits which firm type first (the rest follow in PROOFS' order)
 PROOF_ORDER = {
@@ -1194,16 +1196,132 @@ def next_proofs(ftype: str | None, said: set[str], facts: bool = True, most: int
     return out
 
 
-def pitch_coach_note(ftype: str | None, facts: bool = True, reason_said: bool = False) -> str:
-    """The turn note after 'yes / go on' (or once she has said why she's calling but not why it matters to them)."""
-    kind, angle = pitch_angle(ftype, facts)
+def pitch_coach_note(ftype: str | None, facts: bool = True, reason_said: bool = False, hook: int = 0) -> str:
+    """The turn note after 'yes / go on' (or once she has said why she's calling but not who we are): she LEADS -
+    who we are, the list, then a hook question about a problem their kind of firm often has (Ray's #22)."""
+    kind, _angle = pitch_angle(ftype, facts)
+    pain, question = pain_hook(ftype, hook)
     who = WHO_WE_ARE[0 if facts else 1]
-    return (("Now the pitch, like a top salesperson - honest, short, confident. " if not reason_said else
-             "You've said why you're calling but not why it matters to them: pitch now. ")
-            + f"Your own words, two or three short sentences, under 30 words in all: who we are ({who}), why that "
-            f"matters to them (they're {kind}: {angle} - pick the one point that fits), then the ask at the end, short "
-            "and concrete: getting ConstFix on their approved contractor list - how does that work their side? No "
-            "question about them before the ask.")
+    return (("Now the pitch - you lead the call: warm and confident, like you believe in it. " if not reason_said else
+             "You've said why you're calling but not who we are: pitch now, and lead. ")
+            + f"Your own words, two or three short sentences, under 30 words in all: who we are ({who}), that you'd "
+            f"like to be on their approved list, then hook them with a problem {kind}s often have ({pain}) as ONE "
+            f"short question that gets them talking about it, like '{question}'. Not a list of facts, and don't say "
+            "it's everyone's problem.")
+
+
+# SARAH-PITCH ray22 (Ray's test call #22, 21:25 UTC: 'You are not passionate with product.', 'You should be pitching
+# to me. Why are you asking me what you'd like to know? You need to get me to ask you some questions. You should get me
+# interested.' She said one flat fact a turn (DBS/CHAS, photos+invoice, warranty, 30 trades + 8 vans, 24/7), then handed
+# the call back). She leads: a hook about a problem their kind of firm often has (ROBOT-KNOWLEDGE's researched daily
+# pressures; Awaab's Law from Ray's approved seasonal line), as ONE question that gets them talking; when they answer,
+# she ties ConstFix to their words with ONE proof (PROOFS, all backed by PITCH_CLAIMS) and the ask. The hooks are about
+# THEM, never a claim about us (a test checks there's no 'we' / 'our' in them).
+PAIN_HOOKS = {
+    "block_manager": (("contractors who don't turn up or don't report back",
+                       "How do you find your current lot on turning up and reporting back?"),
+                      ("leak and damp complaints from leaseholders",
+                       "How are you getting on with leaks and damp this winter?")),
+    "letting_agent": (("landlords chasing for updates while tenants wait on repairs",
+                       "How do you find your contractors on keeping you and the landlords updated?"),
+                      ("repairs out of hours and over the holidays",
+                       "How do you cover repairs out of hours at the moment?")),
+    "rmc_rtm_director": (("chasing repairs and justifying every bill to the other leaseholders",
+                          "How easy is it to get repairs done and show everyone what they cost?"),
+                         ("contractors who don't report back",
+                          "How do you find your current contractors on reporting back?")),
+    "housing_association": (("damp and mould cases, with Awaab's Law timelines",
+                             "How are you finding damp and mould cases at the moment?"),
+                            ("the repairs backlog over the winter",
+                             "How's the repairs backlog looking this winter?")),
+    "care_home": (("getting checked, reliable trades in without upsetting residents",
+                   "How do you find getting reliable trades in at the moment?"),
+                  ("urgent repairs out of hours",
+                   "How do you cover urgent repairs out of hours?")),
+    "school_estates": (("getting repairs done safely outside school hours",
+                        "How do you get repairs done outside school hours at the moment?"),
+                       ("safeguarding paperwork for every contractor",
+                        "How do you find contractors on safeguarding paperwork?")),
+    "fm_subcontract": (("reliable subcontractors across London and the counties",
+                        "How are you finding subcontractors for trades work at the moment?"),
+                       ("subcontractors who don't report back to the helpdesk",
+                        "How do your current subcontractors do on reporting back?")),
+}
+GENERIC_HOOKS = (("contractors who don't turn up or don't report back",
+                  "How do you find your current contractors on turning up and reporting back?"),
+                 ("repairs out of hours and over the holidays",
+                  "How do you cover repairs out of hours at the moment?"))
+_HOOK_Q = re.compile(r"(?i)\bhow (?:do|did) (?:you|your [a-z ]{1,30}) (?:find|cover|get|manage|handle|do)\b|"
+                     r"\bhow are you (?:finding|getting on)\b|\bhow easy is it\b|\bhow'?s (?:the|your|it|that)\b[^?]{0,40}"
+                     r"\b(?:looking|going)\b|\bis that (?:a|the) (?:headache|problem|pain)\b")
+# their answer -> the proofs that answer it (PROOFS keys), first match first; a happy answer -> the backup proofs
+PAIN_PROOFS = (
+    (re.compile(r"(?i)\bturn(?:s|ing)? up\b|\bshow(?:s|ing)? up\b|\bno-?shows?\b|\breport(?:s|ing)? back\b|\bupdat|"
+                r"\bchas\w*|\bhear back\b|\bcommunicat|\breliab|\blet (?:us|me) down\b|\bslow\b|\bages\b|\bwaiting\b"),
+     ("photos", "team", "fast")),
+    (re.compile(r"(?i)\bleaks?\b|\bdamp\b|\bmou?ld\b|\bcondensation\b|\bawaab|\bwater\b|\bburst\b"),
+     ("damp", "hours", "fast")),
+    (re.compile(r"(?i)\bcosts?\b|\bbills?\b|\binvoic|\bleaseholders?\b|\bjustify|\bmoney\b|\bexpensive\b|\bbudget"),
+     ("photos", "warranty")),
+    (re.compile(r"(?i)\bout of hours\b|\bweekends?\b|\bnights?\b|\bevenings?\b|\bholidays?\b|\bchristmas\b|"
+                r"\bemergenc|\burgent\b"), ("hours", "fast")),
+    (re.compile(r"(?i)\bpaperwork\b|\bcompliance\b|\binsurance\b|\baccredit|\bdbs\b|\bsafeguard|\bvett|\bchecks?\b|"
+                r"\brams\b"), ("accredited", "dbs", "insurance")),
+    (re.compile(r"(?i)\bfine\b|\bgood\b|\bokay\b|\bno (?:problems?|issues?|complaints?)\b|\bhappy\b|\bdecent\b"),
+     ("hours", "photos")),
+)
+# they want more or say it's interesting: she leads (a hook / the next point), never 'what would you like to know?'
+_MORE = re.compile(r"(?i)\bwhat else\b|\btell me (?:more|everything|about)\b|\bmore about\b|\binteresting\b|\bgo on\b|"
+                   r"\bcarry on\b|\bkeep going\b|\bi'?m listening\b|\blet'?s have a (?:conversation|chat)\b|"
+                   r"\bconversation first\b")
+
+
+def pain_hook(ftype: str | None, i: int = 0) -> tuple[str, str]:
+    """(their kind of firm's usual problem, a question that gets them talking about it) - the i-th, wrapping."""
+    hooks = PAIN_HOOKS.get(ftype or "", GENERIC_HOOKS)
+    return hooks[i % len(hooks)]
+
+
+def is_hook_question(text: str | None) -> bool:
+    """Her line asks about their experience of a problem ('How do you find your current lot on reporting back?')."""
+    t = str(text or "")
+    return "?" in t and bool(_HOOK_Q.search(t))
+
+
+def wants_more(said: str | None) -> bool:
+    """'What else?' / 'Tell me more about ConstFix' / 'Mm. Interesting.' / 'Let's have a conversation first.'"""
+    return bool(_MORE.search(str(said or "")))
+
+
+def pain_proofs(said: str | None, ftype: str | None, used: set, facts: bool = True, most: int = 2) -> list[str]:
+    """The proofs that answer the problem in their words (not said yet), then their firm type's own order."""
+    by = {p[0]: p for p in PROOFS}
+    keys = [k for rx, ks in PAIN_PROOFS if rx.search(str(said or "")) for k in ks]
+    out = []
+    for key in keys:
+        fact = by[key][2] if facts else by[key][3]
+        if key not in used and fact and fact not in out:
+            out.append(fact)
+        if len(out) >= most:
+            return out
+    return out + [p for p in next_proofs(ftype, used, facts, most=most) if p not in out][:most - len(out)]
+
+
+def hook_note(ftype: str | None, hook: int = 0) -> str:
+    """An engaged turn with no hook asked yet (Ray's #22: 'What else?', 'Mm. Interesting.'): she leads."""
+    kind, _angle = pitch_angle(ftype)
+    pain, question = pain_hook(ftype, hook)
+    return ("Lead the call, don't hand it back: if they asked something, answer it in a few words; then hook them "
+            f"with a problem {kind}s often have ({pain}) as ONE short question that gets them talking, like "
+            f"'{question}'. Warm and confident, not a list of facts. Never 'what would you like to know?'.")
+
+
+def tie_note(proofs: list[str], ask: str | None) -> str:
+    """They've answered her hook question: tie ConstFix to their words with ONE proof, then the ask."""
+    return ("They've told you about their problem: tie ConstFix to it, warm and confident - one line that picks up "
+            "their words, then ONE proof that answers it (" + "; or ".join(proofs) + "), then "
+            + (f"the ask, one short question: {ask}" if ask else "stop and let them talk.")
+            + " Under 30 words, never a list.")
 
 
 # SARAH-PITCH 5/ (11,400 real home-service calls, AIxBlock; counts only, no line copied): sending something by email is
@@ -1254,20 +1372,25 @@ _HAS_CONTRACTORS = re.compile(r"(?i)\b(?:already|got|have|use|using) (?:got )?(?
 # text and the other tips (limits voice.pitch_coach). The answers after pushback are SARAH-OBJECTIONS' (not here).
 PITCH_EXAMPLES = (
     "Selling ConstFix (honest, short, confident; true facts only - never a price, a time or a client):\n"
-    "- After a yes: what we do in about eight words, why it matters to them, then the ask. Under 30 words in all.\n"
+    "- You lead the call. After a yes: what we do in about eight words, then hook them with ONE short question about "
+    "a problem their kind of firm often has. When they answer: pick up their words, one proof that answers it, then "
+    "the ask. Under 30 words a turn. Never hand it back ('what would you like to know?').\n"
     "- The ask is short and concrete: what happens next - our details to whoever adds contractors, or their "
     "supplier form. For our details, ask for the address straight out, with what it's for - not 'would you like us "
     "to send ...?' first.\n"
     "- Once they engage: one proof a turn that fits what they just said, never one you've already said, never a "
     "list.\n"
-    "- Plain and sure: 'we're', 'we do', 'every job gets'. No hype and no urgency; a no is a no.\n"
+    "- Warm and sure, like you believe in it: 'we're', 'we do', 'every job gets'. No hype and no urgency; a no is a "
+    "no.\n"
     "Examples of the feel (your own words every time, never these lines):\n"
-    "Them: Yeah, go on. / You: We're a London repairs and maintenance firm, 24/7, even Christmas Day. I'm calling to "
-    "get us on your approved list. How does that work your side?\n"
+    "Them: Yeah, go on. / You: We're a London repairs and maintenance firm, after a spot on your approved list. How "
+    "do you find your current lot on turning up and reporting back?\n"
+    "Them: Honestly, they never report back. / You: Ah, that's the worst bit. Every job gets photos and a short "
+    "report, so you see exactly what was done. What's the best email for our details?\n"
     "Them: Go on then. / You: So, we're a London repairs firm. Every job gets photos and an itemised invoice, handy "
     "for leaseholders. How do we get on your approved list?\n"
-    "Them: Sure, what's it about? / You: We're a London repairs firm, handy as a backup for busy spells and out of "
-    "hours. Could we get on your contractor list?\n"
+    "Them: Sure, what's it about? / You: We're a London repairs firm, 24/7, handy as a backup for busy spells. "
+    "Could we get on your contractor list?\n"
     "Them: We look after six care homes. / You: Oh, nice. All our operatives are DBS checked, so that's covered. "
     "What's the best email for our details?\n"
     "Them: New firms go through our compliance team. / You: Makes sense. We're CHAS and SafeContractor accredited, "
@@ -1286,7 +1409,9 @@ _SELL_ME = re.compile(r"(?i)\bsold me\b|\bsell (?:it|me|yourself|yourselves|this
                       r"\bwhy should (?:i|we) (?:agree|listen|bother|care|believe|trust|go with|work with|use|choose|pick|"
                       r"add)\b|\bwhy (?:would|do) (?:i|we) (?:need|want) (?:you|constfix|another)\b|\bwhy choose\b|"
                       r"\bbenefits? of (?:constfix|const fix|you|using you|your (?:firm|company))\b|\bwhat'?s in it for\b|"
-                      r"\bwhat makes you (?:different|better|special|stand out)\b")
+                      r"\bwhat makes you (?:different|better|special|stand out)\b|\bnot passionate\b|\bno passion\b|"
+                      r"\bget me interested\b|\bpitch(?:ing)? to me\b|\bwhy should (?:i|we) accept\b|"
+                      r"\bwhy (?:i|we) should (?:accept|agree|add|choose|use|pick|go with|bother|listen|trust)\b")
 LIST_ASK = "would they be happy to add us to their approved list?"
 
 
@@ -1308,7 +1433,7 @@ def why_us_note(ftype: str | None, facts: bool, proofs: list[str], ask: str | No
 
 # the coach notes whose line ends on the ask (session: that turn gets the whole 30 words, the ask is never cut)
 ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors",
-               "They want the pitch")
+               "They want the pitch", "Lead the call", "They've told you about their problem")
 
 
 # SARAH-PITCH 4/ (the lead: every proof or angle she can say must trace to a line in COMPANY_FACTS or Ray's approved
@@ -3471,7 +3596,7 @@ _CLEAR_YES = re.compile(
     r"lovely|perfect|brilliant|fine|no problem|go for it|ok(?:ay)?,? (?:go|sure|yes|yeah|fine|then))\b|"
     r"\b(?:go on|go ahead|sounds good|i'?m interested|we'?re interested|happy to|add (?:you|ya)|yes please|"
     r"that'?d be (?:great|good|lovely|fine)|(?:is|that'?s|it'?s) (?:fine|okay|ok|alright|good)|"
-    r"i(?:'ve| have) got (?:a|two|a couple of|five|a few) (?:minutes?|mins?|sec(?:ond)?s?))\b")
+    r"i(?:'ve| have)(?: got)? (?:a|two|a couple of|five|a few|ten|some|plenty of) (?:minutes?|mins?|sec(?:ond)?s?))\b")
 _WEAK = re.compile(r"(?i)^\W*(?:(?:ok(?:ay)?|alright|all right|right|mm+|m-?hm+|hmm+|uh-?huh|hello|hi|hiya|er+|um+|"
                    r"oh|ah|i see|thank you|thanks)\W*){1,3}$")
 _KNOWN_SHORT = re.compile(
