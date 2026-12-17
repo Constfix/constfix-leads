@@ -3,8 +3,11 @@
 Ray moved the form rotation from 14 to 7 days (16 Dec 15:14 UK). This job watches whether the repeat ('rotation')
 forms annoy people more than first contacts, and tells the lead and Ray once there is enough evidence. It CHANGES NO
 SETTING: forms.rotation_days is Ray's decision, and the existing brakes (complaint_halves_cap, complaints_to_stop)
-keep acting on their own. It only writes an event ('rotation_watch'), its own kv marks (rotation_watch_*) and one
-app-only notice (kind 'supply', no chat message).
+keep acting on their own. It only writes an event ('rotation_watch'), its own kv marks (rotation_watch_*) and ONE
+Telegram message to Ray (lead 17 Dec, BOARD backlog #2: the daily supply watch now runs inside the bot and alerts Ray;
+notice kind 'rotation' - Settings -> Notifications, 'ping' by default, Ray can make it silent or app-only). The message
+carries the supply watch's own 7-day lines (supply_watch.watch) for context. No alert = no message; at most one message
+per UK day per cause (W1 / W2 / W3): a cause already reported today waits for the next day's run, nothing is lost.
 
 Counting is the daily supply watch's own (leadbot/supply_watch.py: form_clicks, stops, after_what) - called, not
 copied, so B6's fixes to it (what counts as a complaint) apply here too. All per FIRM:
@@ -35,6 +38,8 @@ RATIO = 2.0                                # x the first-contact stop rate
 MIN_STOPS = 5
 WINDOW = timedelta(days=7)
 KV = "rotation_watch_"
+NOTICE_KIND = "rotation"                   # appsettings.NOTIFY_KINDS: Ray picks ping / silent / app-only
+CAUSES = ("W1", "W2", "W3")
 
 
 def _ts(dt: datetime) -> str:
@@ -139,6 +144,10 @@ def rules(m: dict) -> list[tuple[str, str]]:
     return out
 
 
+# what each rule means, in Ray's words (the first lines of the Telegram message)
+PLAIN = {"W1": "Someone complained after a repeat (rotation) form.",
+         "W2": f"{STOP_RATE:g} or more in every 100 repeat forms got a 'stop' reply.",
+         "W3": f"Repeat forms get 'stop' replies at {RATIO:g}x the first-contact rate or more."}
 WHY = {"W1": "a complaint after a rotation (repeat) form",
        "W2": f"stops >= {STOP_RATE:g} per 100 accepted rotation forms",
        "W3": f"rotation stop rate >= {RATIO:g}x the first-contact rate (>= {MIN_STOPS} stops)"}
@@ -153,34 +162,66 @@ def line(m: dict) -> str:
             f"({m['stop_f']:g}/100, {m['first_window']}) | ratio {ratio} | {status}")
 
 
-def notice(m: dict, fired: list[str]) -> str:
+def notice(m: dict, fired: list[str], context: str = "") -> str:
     variants = ", ".join(f"{v} {a}/{s}" for v, (a, s) in sorted(m["by_variant"].items()))
-    return ("Rotation watch ALERT: " + "; ".join(f"{r} {WHY[r]}" for r in fired) + "\n" + line(m)
+    return (" ".join(PLAIN[r] for r in fired) + "\n"
+            + "Rotation watch ALERT: " + "; ".join(f"{r} {WHY[r]}" for r in fired) + "\n" + line(m)
             + (f"\n  by variant (accepted/stops): {variants}" if variants else "")
             + "\nNothing was changed: forms.rotation_days (7 or 14) is Ray's decision; the complaint brakes act on "
-              "their own.")
+              "their own."
+            + (f"\n\n{context}" if context else ""))
+
+
+def short(m: dict, fired: list[str]) -> str:
+    """The one chat line (the full text is in the app's Messages)."""
+    return (f"Rotation watch: {PLAIN[fired[0]]}" + (f" (+{len(fired) - 1} more)" if len(fired) > 1 else "")
+            + f" {m['s_r']} stops, {m['c_r']} complaints / {m['a_r']} repeat forms. Nothing changed.")[:200]
+
+
+def supply_context(ctx) -> str:
+    """The daily supply watch's own 7-day totals + wave lines (supply_watch.watch), for the alert. '' on any error."""
+    try:
+        from . import supply_watch
+        lines = supply_watch.watch(ctx).splitlines()
+        return "Supply watch, last 7 days:\n" + "\n".join(lines[-2:])
+    except Exception:                                    # noqa: BLE001 - the alert goes out without it
+        return ""
+
+
+def uk_day(ctx) -> str:
+    from .context import UK
+    return ctx.now().astimezone(UK).date().isoformat()
 
 
 def run(ctx) -> dict:
-    """Job rotation_watch: measure, then each rule that holds and was not alerted for its bucket yet -> one event +
-    one app-only notice. Never changes a setting."""
+    """Job rotation_watch: measure, then each rule that holds and was not alerted for its bucket / complaint yet ->
+    one event + ONE Telegram message to Ray (kind 'rotation'). At most one message per UK day per cause: a cause
+    already reported today keeps its new keys for the next run. Never changes a setting."""
     m = measure(ctx, write=True)
-    new = []
-    for key, rule in rules(m):
-        k = f"{KV}alert:{m['since']}:{key}"
-        if ctx.db.kv_get(k):
-            continue
-        ctx.db.kv_set(k, _ts(ctx.now()))
-        new.append(rule)
-    out = {**m, "fired": new}
-    if not new:
+    day = uk_day(ctx)
+    ctx.db.kv_set(KV + "checked", json.dumps({"at": _ts(ctx.now()), "a_r": m["a_r"], "s_r": m["s_r"],
+                                              "c_r": m["c_r"], "a_f": m["a_f"], "s_f": m["s_f"]}))
+    today = {r for r in CAUSES if ctx.db.kv_get(f"{KV}day:{day}:{r}")}
+    go = [(key, rule) for key, rule in rules(m)
+          if rule not in today and not ctx.db.kv_get(f"{KV}alert:{m['since']}:{key}")]
+    fired = list(dict.fromkeys(rule for _, rule in go))
+    out = {**m, "fired": fired}
+    if not fired:
         return out
-    fired = list(dict.fromkeys(new))
+    stamp = _ts(ctx.now())
+    for key, _rule in go:
+        ctx.db.kv_set(f"{KV}alert:{m['since']}:{key}", stamp)
+    for rule in fired:
+        ctx.db.kv_set(f"{KV}day:{day}:{rule}", stamp)
     ctx.db.log_event("rotation_watch", data={**{k: v for k, v in m.items() if k != "complaints"}, "rules": fired,
                                              "complaint_firms": [c["firm_id"] for c in m["complaints"]]})
-    ctx.db.kv_set(KV + "last", json.dumps({"at": _ts(ctx.now()), "rules": fired, "a_r": m["a_r"]}))
-    from . import notify
-    notify.store(ctx.db, "supply", notice(m, fired), [], "app")        # app only: no chat message, no sound
+    ctx.db.kv_set(KV + "last", json.dumps({"at": stamp, "rules": fired, "a_r": m["a_r"]}))
+    text = notice(m, fired, supply_context(ctx))
+    try:
+        ctx.notifier.alert(text, kind=NOTICE_KIND, short=short(m, fired))      # Ray only (internal)
+    except Exception:                                    # noqa: BLE001 - never lose it: the app's Messages
+        from . import notify
+        notify.store(ctx.db, NOTICE_KIND, text, [], "app")
     return out
 
 
@@ -188,8 +229,9 @@ def report(ctx) -> str:
     m = measure(ctx, write=False)
     held = [r for _, r in rules(m)]
     last = ctx.db.kv_get(KV + "last")
+    checked = ctx.db.kv_get(KV + "checked")
     return line(m) + ("\n  would alert now: " + ", ".join(dict.fromkeys(held)) if held else "\n  no rule holds") + \
-        (f"\n  last alert: {last}" if last else "")
+        (f"\n  last alert: {last}" if last else "") + (f"\n  last daily check: {checked}" if checked else "")
 
 
 def main(argv: list[str] | None = None) -> int:
