@@ -518,7 +518,16 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     robot_voice: en_GB-northern_english_male-medium   # the robot's own local Piper voice (never ElevenLabs)
     max_call_s: 120                # the robot hangs up by then
     llm_calls_per_call: 6          # the 'llm' persona's model replies
-    llm_calls_per_day: 60
+    llm_calls_per_day: 6000        # ROBOT-PLUS: robot model replies a day (game callers ~8 a call); $ cap above rules
+    llm_share: 0.4                 # ROBOT-PLUS: share of robot calls played by the model (the persuasion game: a hidden
+                                   # openness + concerns; won only with honest, likeable, brief answers)
+    game_turns: 12                 # its replies a call at most
+    persona_gen_per_day: 8         # new persona cards the cheap model writes a day (so callers keep changing)
+    background_share: 0.5          # calls with something behind the caller: a second voice (trap words 'yes' / 'no' /
+                                   # 'bye' NOT for Sarah), office babble, traffic, keyboard, TV, hiss
+    accents: true                  # callers in ~40 accents (local Piper voices; non-English ones only if intelligible)
+    voices_loaded: 3               # Piper voices kept in memory at once (least recently used dropped)
+    voices_disk_mb: 1200           # the robot voices' download budget
     recycle_mb: 2300               # LOOPBACK4: the voice-agent grows ~40 MB a robot call (3 GB container limit): over
                                    # this, no new robot call, and once the line is free it restarts itself in place
     keep_days: 14                  # robot calls kept this long, then deleted (~1,000 a day)
