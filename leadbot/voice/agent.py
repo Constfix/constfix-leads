@@ -594,9 +594,12 @@ class TurnBridge:
         PHANTOM 17 Dec: 'Sarah speaks' = her audio is audible at the phone (the playout clock), not 'the voice is
         still making audio' - that ended seconds before the phone stopped playing it (call 9)."""
         self.vad_segments += 1
-        how = self.carry_window() if self.carry is None else None
+        withdraw = self.opening_unheard()                # SARAH-TIMING: still greeting - the opening waits for them
+        how = self.carry_window() if self.carry is None and not withdraw else None
         if how == "pending":                             # TIMING4: they carry on before her answer is out
             self.start_carry(how)
+        if withdraw:
+            self.withdraw_opening()
         self.caller_talking = True
         self.quiet_from = None                           # OPENING-FIX: the caller is talking - not silent
         speaking = self.sarah_audible()
@@ -610,7 +613,37 @@ class TurnBridge:
             self.barge_at = self.clock()
             return False
         self.caller_started()
-        return speaking
+        return speaking or withdraw
+
+    def opening_unheard(self, now: float | None = None) -> bool:
+        """SARAH-TIMING 17 Dec (robot calls #188 / #212: 'Hello, Oakfield.' - the opening went out after 'Hello,', the
+        callee carried on, TIMING4 took it for a carried-on turn and dropped the queued opening without a word in the
+        history; her first words were the model's 'Sorry, what was that?'): the opening is queued but none of it has
+        reached the callee yet, and they talk again - they are still greeting, not answering it."""
+        if not getattr(self, "_opening_live", False) or self.opened_at is None or self.machine or \
+                getattr(self, "opening_withdrawn", False) or self.reopen is not None or \
+                not getattr(self, "media_on", False):
+            return False
+        now = self.clock() if now is None else now
+        if now - self.opened_at > PRE_OPEN_GRACE_S:      # their greeting goes on right away; later, the old rules
+            return False
+        if self.sarah_audible(now, 0.0):
+            return False                                 # some of it is playing: the barge-in rules (TIMING5)
+        start = getattr(self, "opening_start", None)
+        return start is None or start > now
+
+    def withdraw_opening(self) -> None:
+        """SARAH-TIMING: the queued opening is dropped before anyone heard it (the stage interrupts it) and said again
+        once they have finished: from their words (session: who she is again, short; a firm not briefed hears its
+        whole assistant opening) or, when no words come, by TIMING5's re-open. Never a silent drop: the history marks
+        it as unheard."""
+        now = self.clock()
+        self.opening_withdrawn = True
+        self.opening_withdrawals = getattr(self, "opening_withdrawals", 0) + 1
+        # TIMING5's re-open, counting this segment as one whose words may still come (REOPEN_STT_WAIT_S after it)
+        self.reopen = {"at": now, "segs": self.vad_segments - 1}
+        (self.defer or (lambda fn: fn()))(lambda: self.session.interrupted(heard_words=0))
+        log.info("opening: the callee was still greeting - the queued opening waits for them (said again after)")
 
     def vad_speaking(self) -> bool:
         """The caller is still talking (Pipecat's UserSpeakingFrame, ~every 0.2 s). True = a real barge-in: stop."""
