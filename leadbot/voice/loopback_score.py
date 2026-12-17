@@ -433,6 +433,8 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
                [r.get("text") or "" for r in R if r.get("voice") == 2])
     hold_checks(line, tr, R, Sg, n, fails, warns)
     ray20_checks(tr, n, fails, warns)
+    from . import objection_score                        # SARAH-OBJECTIONS 6: after pushback - answer first, one
+    objection_score.check(tr, n, fails, warns)           # clear honest try, a second no let go, no apologies
     return {"n": n, "fails": fails, "warns": warns}
 
 

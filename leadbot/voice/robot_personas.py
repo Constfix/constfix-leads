@@ -202,7 +202,8 @@ def system_prompt(card: dict, facts: str | None = None, seed=None) -> str:
         f"objections {pack.get('objections')}; what would interest you {pack.get('buying_signals')}; deal-breakers "
         f"{pack.get('deal_breakers')}; words you use {pack.get('phrases')}.\n"
         + caller_block(card_seed(card) if seed is None else seed) + "\n"
-        f"HIDDEN (never say these numbers): openness {card['openness']}/100; concerns {card['concerns']}.\n"
+        + _objection_block(card)                          # SARAH-OBJECTIONS 6: its pushback this call ('' for none)
+        + f"HIDDEN (never say these numbers): openness {card['openness']}/100; concerns {card['concerns']}.\n"
         "THE GAME: you agree to add ConstFix to your contractor list, or give your email "
         f"('{card['email_spoken']}'), ONLY when Sarah has honestly answered your concerns with real facts, kept it "
         "brief and been likeable - each good, honest answer raises openness by 10-25, waffle or pushiness lowers "
@@ -372,6 +373,11 @@ GAME_RULES = (
     "\"reason\": a few words on why you'd say no (if you would)}}")
 
 
+def _objection_block(card: dict) -> str:
+    from .robot_objections import game_block
+    return game_block(card.get("objection"))
+
+
 def rk_sample(rk_args: dict):
     from . import robot_knowledge as rk
     return rk.sample(rk_args["firm_type"], seed=rk_args["seed"], with_gatekeeper=bool(rk_args.get("with_gatekeeper")))
@@ -407,6 +413,7 @@ def rk_system(card: dict, seed=None) -> str:
     return (rk.brief(s, max_chars=4500) + f"\n\nYour mood today: {card.get('mood')}.\nYour private worries, numbered:\n"
             + (worries or "1. none in particular") + "\n\n"
             + caller_block(card_seed(card) if seed is None else seed) + "\n\n"
+            + _objection_block(card)                      # SARAH-OBJECTIONS 6: its pushback this call ('' for none)
             + GAME_RULES.format(openness=card.get("openness", 40), email=card.get("email_spoken") or ""))
 
 

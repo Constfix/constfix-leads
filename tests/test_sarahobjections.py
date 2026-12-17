@@ -458,3 +458,119 @@ def test_the_clear_ask_is_never_cut_to_a_fragment(ctx):
     said = _say(_session(ctx, long, history=WHAT), "I don't even know what the call is about.")
     assert not said.endswith("For your approved list?")
     assert said.endswith(script.CLEAR_ASK) or said.endswith(script.CLEAR_ASK_SHORT) or "?" not in said
+
+
+# ---------------------------------------------------------------- lesson 6: robots that object, and the checks
+import random as _random
+
+from leadbot.voice import loopback_score as _ls, objection_score as _os, robot_objections as _ro
+from leadbot.voice import robot_personas as _rp, robot_script as _rs
+
+
+def test_robots_raise_the_common_objections_at_the_bumped_rate_with_every_kind_tested():
+    rng = _random.Random(7)
+    got = [_ro.pick(rng) for _ in range(20000)]
+    share = sum(1 for k in got if k) / len(got)
+    assert abs(share - _ro.GAME_SHARE) < 0.02
+    kinds = {k for k in got if k}
+    assert kinds == {"price", "email", "not_now", "have", "wrong", "question"}
+    for k in kinds:
+        assert sum(1 for x in got if x == k) / sum(1 for x in got if x) >= 0.09      # every kind gets tested
+    assert _ro.pick(rng, 0.0) is None
+
+
+def test_a_game_buyer_is_told_its_pushback_and_how_to_judge_her(ctx):
+    key = next(iter(_rp.LIBRARY))
+    card = _rp.make_card(key, _random.Random(3), None, _rp.LIBRARY[key])
+    assert "YOUR PUSHBACK" not in _rp.system_prompt(card)
+    card["objection"] = "have"
+    prompt = _rp.system_prompt(card)
+    assert "YOUR PUSHBACK ON THIS CALL" in prompt and "already got contractors" in prompt
+    assert "pressure after your no" in prompt and "second try after your second no" in prompt
+    from leadbot.voice import robot_knowledge as _rk
+    rk = _rp.rk_card(_rk.firm_types()[0], "2026-12-18:1", False, _random.Random(4))
+    rk["objection"] = "question"
+    assert "Fixflo" in _rp.rk_system(rk) and "answers it first" in _rp.rk_system(rk)
+
+
+@pytest.mark.parametrize("kind", ["price", "email", "not_now", "have", "wrong", "question"])
+def test_the_decider_obj_flow_raises_it_then_a_second_no_or_an_ask(kind):
+    p = _rs.decider("Urang", "plain", 1.0, "obj", kind)
+    says = [s["say"] for s in p["steps"]]
+    first, second = _ro.DECIDER[kind]
+    assert says[:3] == ["Hello?", "Yeah, sure.", first] and says[-2:] == ["Okay, thanks. Bye.", "Bye."]
+    assert (second in says) if second else ("Okay. Send me something, then." in says or kind == "email")
+    assert p["expect"]["objection"] == kind and not p["expect"]["answers_why"] and not p["close_pushback"]
+    assert first in _rs.robot_lines(p)                    # pre-synthesised like every scripted line
+    obj_step = next(s for s in p["steps"] if s["say"] == first)
+    assert obj_step.get("react") is False                 # said even if she asked something (a real objector)
+    if kind == "wrong":
+        assert p["reacts"][0]["say"] == ["Not me. The office manager looks after that."]
+
+
+def test_rays_own_flows_are_unchanged_and_obj_is_a_third_of_decider_calls():
+    assert dict(_rs.DECIDER_FLOWS) == {"19": 0.35, "20": 0.35, "obj": 0.3}
+    p19 = _rs.decider("Urang", "plain", 1.0, "19")
+    assert [s["say"] for s in p19["steps"]][2] == "Okay. So what do you actually do?" and p19["expect"]["answers_why"]
+    assert p19["objection"] is None and p19["close_pushback"]
+
+
+GOOD = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed"},
+        {"who": "them", "text": "Yeah, sure."},
+        {"who": "ai", "text": "We're a London repairs firm, and I'm ringing to get on your approved list."},
+        {"who": "them", "text": "Before that, are you on Fixflo?"},
+        {"who": "ai", "text": "Yes, we already work through Fixflo. Who looks after contractors there?"},
+        {"who": "them", "text": "We've already got contractors we're happy with."},
+        {"who": "ai", "text": "Fair enough. We're a handy backup when your usual firm can't get out. " + script.CLEAR_ASK},
+        {"who": "them", "text": "No, honestly, we're fine with who we've got."},
+        {"who": "ai", "text": "No worries. You can email us at sales at constfix dot co dot uk, and if you'd rather we "
+                              "didn't call again, just say and we'll take you off our list. Thanks, bye.",
+         "note": "close: contact details + opt-out offer"}]
+
+
+def test_a_good_call_passes_every_objection_check():
+    n, fails, warns = {}, [], []
+    _os.check(GOOD, n, fails, warns)
+    assert fails == []
+    assert n["objection"] == {"pushbacks": 2, "first_tries": 1, "tries_ok": 1, "second_nos": 1, "let_go": 1,
+                              "direct_qs": 1, "answered_first": 1, "apologies": 0, "weak_asks": 0}
+
+
+def test_a_bad_call_fails_each_check():
+    bad = [dict(t) for t in GOOD]
+    bad[4]["text"] = "Sure. Who looks after contractors there?"                                  # #277: not answered
+    bad[6]["text"] = ("Sorry, I think I've been muddling things up. Would you be open to adding us to your list? "
+                      "Or shall I just send our details over?")                                    # #23 T25 / T19
+    bad[8] = {"who": "ai", "text": "No worries. Could we just keep your details on file as a backup?"}   # 2nd push
+    n, fails, warns = {}, [], []
+    _os.check(bad, n, fails, warns)
+    text = " | ".join(fails)
+    assert "their question not answered first: T4" in text
+    assert "after pushback not one clear, honest try (more than one question, a weak / exit ask, an apology)" in text
+    assert "apologised for herself: T7" in text
+    assert "kept pushing after a second no: T8" in text
+
+
+def test_the_robot_scorer_runs_the_checks_on_every_call_and_the_summary_has_a_line():
+    r = _ls.score({"events": []}, {"transcript": GOOD})
+    assert r["n"]["objection"]["let_go"] == 1
+    agg = _os.aggregate([r["n"]["objection"], {}])
+    line = _os.summary_line(agg)[0]
+    assert line.startswith("pushback (SARAH-OBJECTIONS): 1/2 calls had some; one clear honest try 1/1; second no "
+                           "let go 1/1; their direct question answered first 1/1; apologies for herself 0")
+    assert _os.summary_line({}) == []
+
+
+def test_the_decider_obj_flow_plays_out_on_the_line():
+    from tests.test_sarahqa import _her, _run
+    e = _rs.PersonaEngine(_rs.decider("Urang", "plain", 1.0, "obj", "have"), max_call_s=120)
+    said, _hung = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?",
+                                "We're a London repairs firm, ringing to get on your approved list. Who looks after "
+                                "contractors there?",
+                                "Fair enough. We're a handy backup. What's the best email to send our details to?",
+                                "No worries. You can email us at sales at constfix dot co dot uk. Thanks, bye."]),
+                       until=60)
+    texts = [x[1] for x in said]
+    first, second = _ro.DECIDER["have"]
+    assert texts[:4] == ["Hello?", "Yeah, sure.", first, second]   # it objects over her question, then a 2nd no
+    assert "Myself, me." not in texts                     # the objection, not the answer to 'who looks after'
