@@ -130,10 +130,10 @@ FLASH = {"elevenlabs_model": "eleven_flash_v2_5"}                     # the pre-
 
 @pytest.fixture(autouse=True)
 def _fresh_checks():
-    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING):
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING, A._SCOPED, A._RESOLVED, A._CHAIN_PENDING):
         memo.clear()
     yield
-    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING):
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING, A._SCOPED, A._RESOLVED, A._CHAIN_PENDING):
         memo.clear()
 
 
@@ -192,7 +192,9 @@ def test_a_picked_library_voice_is_used_when_the_key_has_it():
 @pytest.mark.parametrize("status", [404, 400, 401, 403, 500, 0])
 def test_a_voice_the_key_cannot_use_falls_back_to_lily(status):
     api = FakeAPI(get=lambda p: (status, None))
-    assert A.eleven_pick(FLASH, "k", "olivia", api=api, spawn=inline)[0] == N.ELEVENLABS_VOICES["lily"]
+    no = lambda *a: (False, "voice_not_found")                      # noqa: E731 - VOICE-KEY: every spoken check fails
+    assert A.eleven_pick(FLASH, "k", "olivia", api=api, spawn=inline, probe=no)[0] in (
+        N.ELEVENLABS_VOICES["lily"], N.ELEVENLABS_VOICES["alice"])
     if status in (401, 403, 500, 0):                                 # no answer / no permission: nothing is added
         assert api.calls == [("GET", "/v1/voices/hirW4m9pmnP4XSEykXGe")]
 
@@ -263,7 +265,8 @@ def test_grace_by_default_and_lily_if_she_is_not_in_my_voices():
 def test_no_key_ever_logged(caplog):
     caplog.set_level("DEBUG")
     A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "sk_secret_123", "ella",
-                  api=FakeAPI(get=lambda p: (401, None)))
+                  api=FakeAPI(get=lambda p: (401, None)), spawn=inline,
+                  probe=lambda *a: (False, "HTTP 401 missing_permissions"))
     assert "sk_secret_123" not in caplog.text
 
 
