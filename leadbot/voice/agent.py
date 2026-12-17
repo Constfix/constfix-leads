@@ -617,9 +617,13 @@ def warm_models(cfg: dict) -> None:
     ps = pipeline_settings(cfg)
     t = time.monotonic()
     try:
-        import numpy as np
         m = shared_whisper(ps["stt_model"], "cpu", "int8", int(ps["stt_beam_size"]))
-        segs, _ = m.transcribe(np.zeros(8000, dtype="float32"))
+        try:                                             # half a second of silence: the first real turn is warm
+            import numpy as np
+            silence = np.zeros(8000, dtype="float32")
+        except ImportError:                              # (tests: no numpy)
+            silence = [0.0] * 8000
+        segs, _ = m.transcribe(silence)
         list(segs)
         _WHISPER_STATS.update({"segments": 0, "kept": 0, "dropped_no_speech": 0})
     except Exception as e:                               # noqa: BLE001
