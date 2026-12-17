@@ -1,0 +1,45 @@
+== diag net1c at 2026-12-17T03:23:56Z (server time UTC) ==
+
+$ sql: SELECT reject_reason, CASE WHEN website LIKE 'https://www.%' THEN 'https-www' WHEN website LIKE 'https://%' THEN 'https-bare' WHEN website LIKE 'http://www.%' THEN 'http-www' WHEN website LIKE 'http://%' THEN 'http-bare' ELSE 'other' END shape, CASE WHEN website LIKE 'http%://%/_%' THEN 'deep' ELSE 'root' END path, COUNT(*) n FROM firms WHERE status='rejected' AND (reject_reason LIKE '%ConnectError)' OR reject_reason LIKE '%ConnectTimeout)' OR reject_reason LIKE '%(HTTP 404)' OR reject_reason LIKE '%(HTTP 5__)') AND updated_at >= datetime('now','-2 days') GROUP BY 1,2,3 ORDER BY n DESC LIMIT 40
+reject_reason	shape	path	n
+site unreachable or blocks bots (ConnectError)	https-bare	root	51
+site unreachable or blocks bots (ConnectTimeout)	https-bare	root	40
+site unreachable or blocks bots (ConnectError)	http-www	root	27
+site unreachable or blocks bots (ConnectError)	https-www	root	22
+site unreachable or blocks bots (ConnectTimeout)	http-www	root	8
+site unreachable or blocks bots (ConnectTimeout)	https-www	root	8
+site unreachable or blocks bots (HTTP 404)	https-www	root	5
+site unreachable or blocks bots (HTTP 404)	http-www	root	4
+site unreachable or blocks bots (HTTP 500)	http-www	root	2
+site unreachable or blocks bots (HTTP 500)	https-bare	root	2
+site unreachable or blocks bots (HTTP 503)	https-www	root	2
+site unreachable or blocks bots (ConnectError)	http-bare	root	1
+site unreachable or blocks bots (ConnectTimeout)	http-bare	root	1
+site unreachable or blocks bots (HTTP 404)	https-bare	root	1
+site unreachable or blocks bots (HTTP 500)	http-bare	root	1
+site unreachable or blocks bots (HTTP 502)	https-www	root	1
+site unreachable or blocks bots (HTTP 503)	https-bare	root	1
+site unreachable or blocks bots (HTTP 522)	https-bare	root	1
+(18 row(s))
+
+$ sql: SELECT substr(data,1,160) d, COUNT(*) n FROM events WHERE type='second_chance' AND ts >= datetime('now','-14 days') GROUP BY substr(data,1,60) ORDER BY n DESC LIMIT 15
+d	n
+(0 row(s))
+
+$ sql: SELECT ts, substr(data,1,200) FROM events WHERE type='second_chance_run' ORDER BY id DESC LIMIT 10
+ts	substr(data,1,200)
+(0 row(s))
+
+$ sql: SELECT COUNT(*) total, SUM(CASE WHEN e.data LIKE '%ConnectError%' THEN 1 ELSE 0 END) ce, SUM(CASE WHEN e.data LIKE '%Timeout%' THEN 1 ELSE 0 END) ct, SUM(CASE WHEN e.data LIKE '%HTTP 404%' THEN 1 ELSE 0 END) h404 FROM events e WHERE e.type='second_chance' AND e.ts >= datetime('now','-30 days')
+total	ce	ct	h404
+0	None	None	None
+(1 row(s))
+
+$ sql: SELECT COUNT(DISTINCT firm_id) FROM events WHERE type='rejected' AND data LIKE '%ConnectError%' AND ts >= datetime('now','-14 days')
+COUNT(DISTINCT firm_id)
+104
+(1 row(s))
+
+$ sql: SELECT f.status, COUNT(*) n FROM firms f WHERE f.id IN (SELECT firm_id FROM events WHERE type='second_chance' AND ts >= datetime('now','-30 days')) GROUP BY f.status
+status	n
+(0 row(s))
