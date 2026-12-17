@@ -170,9 +170,23 @@ def _flat(d: dict, depth: int = 0) -> list[tuple[str, object]]:
     return out
 
 
+# PRS1 17 Dec: the Property Redress Scheme's own member API (www.portal.propertyredress.co.uk/propertyagent/
+# GetMemberByAPI, the call its agent-finder page makes) names every field with an 'fd' prefix (fdCompanyName,
+# fdPostCode, fdId ...): the prefix is dropped before the name / postcode / website / id keys are matched. Its person
+# fields (fdTitle, fdFirstName, fdLastName) and address lines are never read (no key test matches them).
+_KEY_PREFIX = re.compile(r"^fd(?=[A-Z])")
+PERSON_KEY = re.compile(r"(?i)^(?:first_?name|last_?name|sur_?name|fore_?names?|given_?name|family_?name)$")
+
+
+def _key(k: str) -> str:
+    return _KEY_PREFIX.sub("", k.split(".")[-1])
+
+
 def _record(d: dict, own_hosts: tuple[str, ...]) -> dict | None:
-    flat = _flat(d)
+    flat = [(_key(k), v) for k, v in _flat(d)]
     names = [(k, str(v)) for k, v in flat if NAME_KEY.match(k.split(".")[-1]) and isinstance(v, str) and v.strip()]
+    if any(PERSON_KEY.match(k) for k, _ in flat):        # a record with a person's name: 'title' is Mr / Mrs, never
+        names = [(k, v) for k, v in names if k.lower() != "title"]          # the firm (the person is never read)
     if not names:
         return None
     pc = next((norm_pc(str(v)) for k, v in flat if PC_KEY.search(k.split(".")[-1]) and norm_pc(str(v))), None)
