@@ -76,3 +76,4 @@
 2026-12-17T11:03:35Z {"tag": "release-20261217-1500", "result": "deployed", "title": "Release: Sarah humanising bundle - hears quiet lines (VAD 0.3, shared preloaded Whisper, beam 1), instant 'Got it' ack, barge-in, no AMD silence (Ofcom)\u2026"}
 2026-12-17T11:06:12Z {"result": "voice voice up", "tag": "release-20261217-1500"}
 2026-12-17T12:04:04Z {"tag": "release-20261217-1601", "result": "deployed", "title": "Release: Sarah fixes after Ray's 11:14 test - voice found by test-speaking (Grace v4 first) with a speech-only key, test phone hears the signed opening, waits\u2026"}
+2026-12-17T12:06:42Z {"result": "voice voice up", "tag": "release-20261217-1601"}
