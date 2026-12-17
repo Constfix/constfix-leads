@@ -85,7 +85,8 @@ def test_the_audio_copy_is_capped_and_safe_on_a_bare_bridge(ctx):
 
 def test_the_pipeline_copies_tts_audio_without_measuring_it_live():
     src = inspect.getsource(agent.build_pipeline)
-    assert "tts, Tap(),\n                     transport.output()" in src
+    import re
+    assert re.search(r"tts, (?:Watch\(\), )?Tap\(\),\n\s+transport\.output\(\)", src)   # after the voice (HUMAN-A's Watch may sit between)
     tap = src[src.index("class Tap"):src.index("class Bridge")]
     assert "bridge.tts_audio_in" in tap and "pitch" not in tap and "benchmarks" not in tap
 
