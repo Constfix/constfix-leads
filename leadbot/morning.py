@@ -39,6 +39,12 @@ OPEN_DECISIONS: tuple[tuple[str, str], ...] = (
     ("prs_members", "PRS member list: read it as a lead source (company name, postcode, website only)? (built, OFF)"),
     ("rotation_pause", "Rotation watch: when it spots trouble, also pause repeat forms by itself? (now it only "
                        "messages you)"),
+    # SOURCES 17 Dec (wip/sources): new firm sources, built OFF (config/limits.yaml finder.schools /
+    # finder.block_secretaries); dry runs 'leadbot finder.schools --report' / 'finder.block_secretaries --report'
+    ("schools", "Independent schools near London as leads (DfE school register: name + website only)? About 700 "
+                "new firms, ~100 with a usable form (built, OFF)"),
+    ("block_secretaries", "Block managers that Companies House lists as company secretary of block companies "
+                          "(companies only)? Small: ~100 firms, ~10-15 with a usable form (built, OFF)"),
     # DECIDE1 17 Dec (VALUE1: the 8,000 Companies House searches a day ran out on 16 Dec; ICO used 1,352)
     ("ico_searches", "ICO searches: cut ICO to 400 Companies House searches per backlog run so more of the 8,000 "
                      "daily allowance goes to sources that turn into forms? (ready, not released)"),

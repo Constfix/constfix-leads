@@ -151,15 +151,50 @@ def ods_rows(path: Path, sheet: int = 0):
                 yield row
 
 
+HEADER_SHEETS = 6        # SOURCES 17 Dec (live measure: 'header (0 columns)' - the data is not on the first sheet)
+
+
+def _is_ods(path: Path) -> bool:
+    return zipfile.is_zipfile(path) and "content.xml" in zipfile.ZipFile(path).namelist()
+
+
 def rows_with_header(path: Path):
-    """The data rows after the header row (the first row that has a 'Location ID' cell; preamble lines skipped)."""
-    it = ods_rows(path) if zipfile.is_zipfile(path) and "content.xml" in zipfile.ZipFile(path).namelist() \
-        else rf.rows(path)
-    for row in it:
-        if any(rf.norm_header(c) == "location_id" for c in row):
-            yield row
-            yield from it
-            return
+    """The data rows after the header row (the first row that has a 'Location ID' cell; preamble lines skipped). The
+    December 2026 file keeps its data on a LATER sheet (a notes / cover sheet first): the first HEADER_SHEETS sheets
+    are tried in turn; only the sheet with the header is read."""
+    if not _is_ods(path):
+        it = rf.rows(path)
+        for row in it:
+            if any(rf.norm_header(c) == "location_id" for c in row):
+                yield row
+                yield from it
+                return
+        return
+    for sheet in range(HEADER_SHEETS):
+        it = ods_rows(path, sheet)
+        seen = False
+        for row in it:
+            seen = True
+            if any(rf.norm_header(c) == "location_id" for c in row):
+                yield row
+                yield from it
+                return
+        if not seen and sheet > 0:
+            return                                       # no such sheet: stop
+
+
+def sheet_names(path: Path) -> list[str]:
+    """The ODS sheets' names (for --measure when no header is found)."""
+    if not _is_ods(path):
+        return []
+    out = []
+    with zipfile.ZipFile(path) as zf, zf.open("content.xml") as fh:
+        for _ev, el in ET.iterparse(fh, events=("start",)):
+            if el.tag == _T + "table":
+                out.append(el.get(_T + "name") or "?")
+                if len(out) >= 20:
+                    break
+    return out
 
 
 # ---------------------------------------------------------------- filters (no network)
@@ -347,6 +382,13 @@ def measure(ctx, out=print, path: Path | None = None) -> dict:
         header = next(rows_with_header(path), [])
         found = rf.columns(header, c["columns"])
         out(f"header ({len(header)} columns): {', '.join(h for h in header[:60] if not PERSON.search(h))}")
+        if not header:
+            out(f"  sheets: {', '.join(sheet_names(path)) or '-'}")
+            for i in range(HEADER_SHEETS):          # the first cells of each sheet's first rows (no person columns)
+                for j, r in enumerate(ods_rows(path, i)):
+                    out(f"  sheet {i} row {j}: {' | '.join(x[:30] for x in r[:12] if not PERSON.search(x))}")
+                    if j >= 2:
+                        break
         miss = [f for f in c["columns"] if f not in found]
         out(f"  not matched: {', '.join(miss) or 'none'}"
             + ("  <- REQUIRED, set finder.cqc.columns" if set(miss) & set(REQUIRED) else ""))

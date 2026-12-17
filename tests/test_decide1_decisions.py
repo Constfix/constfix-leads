@@ -72,7 +72,8 @@ def snapshot(ctx):
 
 def test_seven_decisions_with_stable_ids_ico_included():
     ids = [d for d, _ in morning.OPEN_DECISIONS]
-    assert len(ids) == len(set(ids)) == 7 and ids[-1] == "ico_searches"
+    assert len(ids) == len(set(ids)) == 9 and ids[-1] == "ico_searches"
+    assert {"schools", "block_secretaries"} <= set(ids)          # SOURCES 17 Dec
     assert "400 Companies House searches" in dict(morning.OPEN_DECISIONS)["ico_searches"]
     for did in ids:                                    # button data fits Telegram's 64 bytes
         for _label, data in D.buttons_for(did)[0]:
@@ -83,11 +84,11 @@ def test_decisions_command_lists_each_open_decision_with_three_buttons(ctx):
     bot, n = make(ctx)
     bot.handle_update(msg(111, "/decisions"))
     items = [(t, kw) for t, kw in n.sent if t.startswith("🧭 ") and kw.get("buttons")]
-    assert len(items) == 7
+    assert len(items) == len(morning.OPEN_DECISIONS)
     t, kw = items[0]
     assert t.startswith("🧭 1. Surveyors")
     assert [lbl for lbl, _ in kw["buttons"][0]] == ["✅ Yes", "❌ No", "⏸ Later"]
-    assert any("7 decisions waiting for you" in t for t, _ in n.sent)
+    assert any(f"{len(morning.OPEN_DECISIONS)} decisions waiting for you" in t for t, _ in n.sent)
     assert "/decisions" in HELP
 
 
@@ -111,11 +112,11 @@ def test_later_keeps_it_open_and_no_closes_it(ctx):
     bot.handle_update(tap(111, "dec:email_pace:l"))
     bot.handle_update(tap(111, "dec:prs_members:n"))
     still = [d for d, _ in D.open_decisions(ctx)]
-    assert "email_pace" in still and "prs_members" not in still and len(still) == 6
+    assert "email_pace" in still and "prs_members" not in still and len(still) == len(morning.OPEN_DECISIONS) - 1
     assert "I'll ask again" in n.edits[0][2] and "Noted - Claude will apply it" in n.edits[1][2]
     n.sent.clear()
     bot.handle_update(msg(111, "/decisions"))
-    assert sum(1 for t, kw in n.sent if kw.get("buttons")) == 6
+    assert sum(1 for t, kw in n.sent if kw.get("buttons")) == len(morning.OPEN_DECISIONS) - 1
 
 
 def test_only_ray_and_only_known_decisions(ctx):
@@ -150,7 +151,7 @@ def test_digest_lists_only_open_decisions_and_carries_the_button(ctx):
 def test_digest_button_opens_the_list(ctx):
     bot, n = make(ctx)
     bot.handle_update(tap(111, "dec_list"))
-    assert sum(1 for t, kw in n.sent if kw.get("buttons")) == 7
+    assert sum(1 for t, kw in n.sent if kw.get("buttons")) == len(morning.OPEN_DECISIONS)
 
 
 def test_edit_payload_drops_the_buttons(ctx):
