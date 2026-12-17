@@ -1,0 +1,1210 @@
+== diag fspd-r3 at 2026-12-17T13:15:38Z (server time UTC) ==
+
+$ sql: SELECT status, COALESCE(proof_level,'-') p, COUNT(*) n FROM messages WHERE channel='form' AND created_at >= '2026-12-17 02:30:00' GROUP BY 1,2 ORDER BY 3 DESC
+status	p	n
+sent	server	10
+sent	page	8
+sent	unconfirmed	5
+failed	failed	4
+(4 row(s))
+
+$ sql: SELECT id, substr(mailbox,1,60) url, status, COALESCE(proof_level,'-') p, substr(blocked_reason,1,150) r FROM messages WHERE channel='form' AND created_at >= '2026-12-17 02:30:00' AND NOT (status='sent' AND proof_level IN ('page','server','email')) ORDER BY id
+id	url	status	p	r
+1085	https://www.labukltd.co.uk/get-in-touch/	sent	unconfirmed	sent_unconfirmed: their page emptied the form after our request went out (WordPress form: HTTP 200), then flagged the empty boxes - probably sent, nev
+1092	https://elmstoneestates.co.uk/?page_id=141	failed	failed	the site said no (Elementor: 'Your submission failed because of a server error. Your submi
+1093	http://askestates.co.uk/	sent	unconfirmed	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))
+1096	https://paviourpropertyservices.co.uk/contact-us/	failed	failed	error shown: gravity:There was a problem with your submission. Please review the fields below.
+1097	https://divinewillestates.co.uk/contact	sent	unconfirmed	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))
+1104	https://energyperformancecertificates.co.uk/eicr	sent	unconfirmed	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → /eicr))
+1124	https://cjaelectrical.co.uk/contact/	failed	failed	their form said 'Sorry, something went wrong sending your message. Please cal' (generic) – one more try on a freshly loaded page in 15 minutes
+1125	https://intelectricalsolutions.com/contact/	sent	unconfirmed	sent_unconfirmed: result unknown (time limit hit (site hung))
+1126	https://cjaelectrical.co.uk/contact/	failed	failed	their form refused it again on a freshly loaded page ('Sorry, something went wrong sending your message. Please cal') – their form is marked broken
+(9 row(s))
+
+$ sql: SELECT date(m.created_at) d, COUNT(*) n FROM messages m WHERE m.channel='form' AND m.created_at >= datetime('now','-3 days') AND m.blocked_reason LIKE '%confirm you%human%' GROUP BY 1
+d	n
+2026-12-15	12
+2026-12-16	18
+(2 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.error'),1,40) e, json_extract(data,'$.after_click') ac, COUNT(*) n FROM events WHERE type='form_error' AND ts >= datetime('now','-3 days') GROUP BY 1,2 ORDER BY n DESC LIMIT 10
+e	ac	n
+time limit hit (site hung)	0	29
+time limit hit (site hung)	1	14
+TimeoutError: Locator.evaluate: Timeout 	0	3
+TimeoutError: Locator.fill: Timeout 1500	0	3
+TimeoutError: Locator.select_option: Tim	0	3
+Error: Locator.check: Element is outside	0	2
+Error: Locator.evaluate: TypeError: obje	0	2
+RuntimeError: tick box could not be tick	0	2
+Error: Locator.check: Clicking the check	0	1
+Error: Locator.check: Element is not vis	0	1
+(10 row(s))
+
+$ sql: SELECT e.firm_id, e.ts, substr(f.website,1,50) site, substr(json_extract(e.data,'$.reason'),1,60) r FROM events e LEFT JOIN firms f ON f.id=e.firm_id WHERE e.type='form_skipped' AND e.ts >= datetime('now','-3 days') AND json_extract(e.data,'$.reason') LIKE 'time limit%' ORDER BY e.ts LIMIT 30
+firm_id	ts	site	r
+1276	2026-12-15 15:01:24	https://rapiddwellings.co.uk/	time limit hit (site hung) (will retry another day)
+1507	2026-12-15 15:13:41	https://curasurveys.co.uk/	time limit hit (site hung) (will retry another day)
+1700	2026-12-15 15:35:28	https://bluegateestates.co.uk/	time limit hit (site hung) (will retry another day)
+7	2026-12-15 19:08:55	https://prestigeengineers.co.uk/	time limit hit (site hung) (will retry another day)
+2738	2026-12-15 20:23:33	https://lettsgetsmart.com/	time limit hit (site hung) (will retry another day)
+1936	2026-12-15 21:48:11	https://ksrbltd.co.uk/	time limit hit (site hung) (will retry another day)
+2895	2026-12-15 22:06:40	https://premiumhomemanagement.co.uk/	time limit hit (site hung) (will retry another day)
+3046	2026-12-15 22:48:56	https://startslondon.co.uk/	time limit hit (site hung) (will retry another day)
+3096	2026-12-15 23:34:28	https://mayfairpropertyservicesldn.com/	time limit hit (site hung) (will retry another day)
+2210	2026-12-15 23:50:48	https://roomsmadeeasy.co.uk/	time limit hit (site hung) (will retry another day)
+3046	2026-12-16 00:14:26	https://startslondon.co.uk/	time limit hit (site hung) (second time)
+2895	2026-12-16 00:50:08	https://premiumhomemanagement.co.uk/	time limit hit (site hung) (second time)
+1276	2026-12-16 00:51:55	https://rapiddwellings.co.uk/	time limit hit (site hung) (second time)
+1700	2026-12-16 01:00:55	https://bluegateestates.co.uk/	time limit hit (site hung) (second time)
+3096	2026-12-16 01:16:41	https://mayfairpropertyservicesldn.com/	time limit hit (site hung) (second time)
+1507	2026-12-16 01:30:27	https://curasurveys.co.uk/	time limit hit (site hung) (second time)
+1661	2026-12-16 01:43:38	https://safexservices.co.uk/	time limit hit (site hung) (will retry another day)
+2210	2026-12-16 01:49:36	https://roomsmadeeasy.co.uk/	time limit hit (site hung) (second time)
+3642	2026-12-16 07:35:27	https://goldmoveproperties.co.uk/	time limit hit (site hung) (will retry another day)
+313	2026-12-16 15:25:15	https://ltpsl.com/	time limit hit (site hung) (will retry another day)
+4484	2026-12-16 19:49:47	https://cfdsltd.co.uk/	time limit hit (site hung) (will retry another day)
+3642	2026-12-17 00:02:12	https://goldmoveproperties.co.uk/	time limit hit (site hung) (second time)
+3046	2026-12-17 00:02:52	https://startslondon.co.uk/	time limit hit (site hung) (will retry another day)
+1700	2026-12-17 00:03:28	https://bluegateestates.co.uk/	time limit hit (site hung) (will retry another day)
+3096	2026-12-17 00:04:15	https://mayfairpropertyservicesldn.com/	time limit hit (site hung) (will retry another day)
+1507	2026-12-17 00:04:41	https://curasurveys.co.uk/	time limit hit (site hung) (will retry another day)
+4484	2026-12-17 00:05:20	https://cfdsltd.co.uk/	time limit hit (site hung) (second time)
+2210	2026-12-17 00:06:12	https://roomsmadeeasy.co.uk/	time limit hit (site hung) (will retry another day)
+313	2026-12-17 00:07:00	https://ltpsl.com/	time limit hit (site hung) (second time)
+(29 row(s))
+
+$ shot 824
+saved as diag/results/fspd-r3-shot-824.jpg
+
+$ shot 1093
+saved as diag/results/fspd-r3-shot-1093.jpg
+
+$ shot 1097
+saved as diag/results/fspd-r3-shot-1097.jpg
+
+$ shot 914
+saved as diag/results/fspd-r3-shot-914.jpg
+
+$ shot 871
+saved as diag/results/fspd-r3-shot-871.jpg
+
+$ shot 1069
+saved as diag/results/fspd-r3-shot-1069.jpg
+
+$ shot 985
+saved as diag/results/fspd-r3-shot-985.jpg
+
+$ leadbot forms.outline --message 1038
+{
+ "message": 1038,
+ "site": "abelsresidential.com",
+ "reason": "no confirmation and the form is unchanged",
+ "page": "https://abelsresidential.com/contact-us",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "First Name *",
+   "type": "text",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Last Name *",
+   "type": "text",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Email *",
+   "type": "email",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Subject",
+   "type": "text",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "Your Message *",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "text",
+   "tag": "input",
+   "name": "botcheck",
+   "required": null,
+   "vis": false
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "space-y-4",
+  "action": "",
+  "novalidate": false,
+  "wrapper_levels": 2,
+  "forms_on_page": 1,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "",
+    "id": "",
+    "cls": "w-full border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:border-black tran",
+    "label": "",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "",
+    "id": "",
+    "cls": "w-full border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:border-black tran",
+    "label": "",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "",
+    "id": "",
+    "cls": "w-full border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:border-black tran",
+    "label": "",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "",
+    "id": "",
+    "cls": "w-full border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:border-black tran",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "",
+    "id": "",
+    "cls": "w-full border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:border-black tran",
+    "label": "",
+    "vis": true,
+    "req": true,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "botcheck",
+    "id": "",
+    "cls": "hidden",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "w-full py-3 bg-black text-white font-semibold hover:bg-gray-800 transition-colors disabled",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Submit Form"
+   }
+  ]
+ },
+ "placeholder_lists": [],
+ "styled_lists": [],
+ "choice_groups": []
+}
+
+$ leadbot forms.outline --message 1064
+{
+ "message": 1064,
+ "site": "llewellynandco.co.uk",
+ "reason": "no confirmation and the form is unchanged (nothing was sent to their site)",
+ "page": "https://llewellynandco.co.uk/ContactUs.aspx",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": false,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "__EVENTTARGET",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "__EVENTARGUMENT",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "__VIEWSTATE",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "hidden",
+   "tag": "input",
+   "name": "__VIEWSTATEGENERATOR",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddType",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddlprice",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddlpricemax",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddllow",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddBedroom",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddBathroom",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddArea",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddType1",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddlprice1",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddlpricemax1",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddllow1",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddBedroom1",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddBathroom1",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "",
+   "type": "select-one",
+   "tag": "select",
+   "name": "ctl00$searchl1$ddArea1",
+   "required": null,
+   "vis": false
+  },
+  {
+   "label": "*",
+   "type": "text",
+   "tag": "input",
+   "name": "ctl00$ContentPlaceHolder1$txtFName",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "*",
+   "type": "text",
+   "tag": "input",
+   "name": "ctl00$ContentPlaceHolder1$txtAddress",
+   "required": null,
+   "vis": true
+  }
+ ],
+ "outline": {
+  "form_tag": "form",
+  "form_cls": "",
+  "action": "./ContactUs.aspx",
+  "novalidate": false,
+  "wrapper_levels": 0,
+  "forms_on_page": 1,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "__EVENTTARGET",
+    "id": "__EVENTTARGET",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": false
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "__EVENTARGUMENT",
+    "id": "__EVENTARGUMENT",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": false
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "__VIEWSTATE",
+    "id": "__VIEWSTATE",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "hidden",
+    "name": "__VIEWSTATEGENERATOR",
+    "id": "__VIEWSTATEGENERATOR",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "value_set": true
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddType",
+    "id": "ctl00_searchl1_ddType",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Select PropertyType",
+     "House",
+     "Flat"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddlprice",
+    "id": "ctl00_searchl1_ddlprice",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Min Rent",
+     "ï¿¡100 Per Week",
+     "ï¿¡200 Per Week",
+     "ï¿¡300 Per Week",
+     "ï¿¡400 Per Week",
+     "ï¿¡500 Per Week",
+     "ï¿¡600 Per Week",
+     "ï¿¡700 Per Week",
+     "ï¿¡800 Per Week",
+     "ï¿¡900 Per Week"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddlpricemax",
+    "id": "ctl00_searchl1_ddlpricemax",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Max Rent",
+     "ï¿¡100 Per Week",
+     "ï¿¡200 Per Week",
+     "ï¿¡300 Per Week",
+     "ï¿¡400 Per Week",
+     "ï¿¡500 Per Week",
+     "ï¿¡600 Per Week",
+     "ï¿¡700 Per Week",
+     "ï¿¡800 Per Week",
+     "ï¿¡900 Per Week"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddllow",
+    "id": "ctl00_searchl1_ddllow",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Search Type",
+     "low to high",
+     "high to low"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddBedroom",
+    "id": "ctl00_searchl1_ddBedroom",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Bedrooms",
+     "0 Bedroom",
+     "1 Bedroom",
+     "2 Bedrooms",
+     "3 Bedrooms",
+     "4 Bedrooms",
+     "5 Bedrooms"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddBathroom",
+    "id": "ctl00_searchl1_ddBathroom",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Bathroom",
+     "1 Bathroom",
+     "2 Bathrooms",
+     "3 Bathrooms"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddArea",
+    "id": "ctl00_searchl1_ddArea",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Area",
+     "W6 - Hammersmith",
+     "W12 - Shepherds Bush",
+     "W14 - West Kensington",
+     "W4 - Chiswick",
+     "SW6 - Fulham",
+     "W3 - Acton",
+     "W5 - Ealing",
+     "SW13 - Barnes",
+     "W10 - Ladbroke Grove"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "image",
+    "name": "ctl00$searchl1$searchall",
+    "id": "ctl00_searchl1_searchall",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "image",
+    "name": "ctl00$searchl1$search",
+    "id": "ctl00_searchl1_search",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddType1",
+    "id": "ctl00_searchl1_ddType1",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Select PropertyType",
+     "House",
+     "Flat"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddlprice1",
+    "id": "ctl00_searchl1_ddlprice1",
+    "cls": "SelectBox1",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Min Price",
+     "ï¿¡100k",
+     "ï¿¡200k",
+     "ï¿¡300k",
+     "ï¿¡400k",
+     "ï¿¡500k",
+     "ï¿¡600k",
+     "ï¿¡700k",
+     "ï¿¡800k",
+     "ï¿¡900k"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddlpricemax1",
+    "id": "ctl00_searchl1_ddlpricemax1",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Max Price",
+     "ï¿¡100k",
+     "ï¿¡200k",
+     "ï¿¡300k",
+     "ï¿¡400k",
+     "ï¿¡500k",
+     "ï¿¡600k",
+     "ï¿¡700k",
+     "ï¿¡800k",
+     "ï¿¡900k"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddllow1",
+    "id": "ctl00_searchl1_ddllow1",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Search Type",
+     "low to high",
+     "high to low"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddBedroom1",
+    "id": "ctl00_searchl1_ddBedroom1",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Bedrooms",
+     "0 Bedroom",
+     "1 Bedroom",
+     "2 Bedrooms",
+     "3 Bedrooms",
+     "4 Bedrooms",
+     "5 Bedrooms"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddBathroom1",
+    "id": "ctl00_searchl1_ddBathroom1",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Bathroom",
+     "1 Bathroom",
+     "2 Bathrooms",
+     "3 Bathrooms"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "ctl00$searchl1$ddArea1",
+    "id": "ctl00_searchl1_ddArea1",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "-1",
+    "options": [
+     "Area",
+     "W6 - Hammersmith",
+     "W12 - Shepherds Bush",
+     "W14 - West Kensington",
+     "W4 - Chiswick",
+     "SW6 - Fulham",
+     "W3 - Acton",
+     "W5 - Ealing",
+     "SW13 - Barnes",
+     "W10 - Ladbroke Grove"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "image",
+    "name": "ctl00$searchl1$ImageButton2",
+    "id": "ctl00_searchl1_ImageButton2",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "image",
+    "name": "ctl00$searchl1$search2",
+    "id": "ctl00_searchl1_search2",
+    "cls": "",
+    "label": "",
+    "vis": false,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "ctl00$ContentPlaceHolder1$txtFName",
+    "id": "ctl00_ContentPlaceHolder1_txtFName",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "ctl00$ContentPlaceHolder1$txtAddress",
+    "id": "ctl00_ContentPlaceHolder1_txtAddress",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "ctl00$ContentPlaceHolder1$txtPostcode",
+    "id": "ctl00_ContentPlaceHolder1_txtPostcode",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "ctl00$ContentPlaceHolder1$txtcNumber",
+    "id": "ctl00_ContentPlaceHolder1_txtcNumber",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "ctl00$ContentPlaceHolder1$txtMobile",
+    "id": "ctl00_ContentPlaceHolder1_txtMobile",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "ctl00$ContentPlaceHolder1$txtEmail",
+    "id": "ctl00_ContentPlaceHolder1_txtEmail",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "ctl00$ContentPlaceHolder1$txtComments",
+    "id": "ctl00_ContentPlaceHolder1_txtComments",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "image",
+    "name": "ctl00$ContentPlaceHolder1$btn",
+    "id": "ctl00_ContentPlaceHolder1_btn",
+    "cls": "",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": ""
+   }
+  ]
+ },
+ "placeholder_lists": [
+  {
+   "i": "4",
+   "label": "ctl00$searchl1$ddType",
+   "name": "ctl00$searchl1$ddType",
+   "hidden": false,
+   "options": [
+    {
+     "v": "-1",
+     "t": "Select PropertyType"
+    },
+    {
+     "v": "1fc907ba-2bfc-4144-ad7e-45456d906831",
+     "t": "House"
+    },
+    {
+     "v": "bd280b00-4a07-4c2b-9479-434ee4893cfa",
+     "t": "Flat"
+    }
+   ]
+  },
+  {
+   "i": "11",
+   "label": "ctl00$searchl1$ddType1",
+   "name": "ctl00$searchl1$ddType1",
+   "hidden": true,
+   "options": [
+    {
+     "v": "-1",
+     "t": "Select PropertyType"
+    },
+    {
+     "v": "1fc907ba-2bfc-4144-ad7e-45456d906831",
+     "t": "House"
+    },
+    {
+     "v": "bd280b00-4a07-4c2b-9479-434ee4893cfa",
+     "t": "Flat"
+    }
+   ]
+  }
+ ],
+ "styled_lists": [],
+ "choice_groups": []
+}
+
+$ leadbot forms.outline --message 1032
+{
+ "message": 1032,
+ "site": "bekindliving.org.uk",
+ "reason": "no confirmation and the form is unchanged (nothing was sent to their site)",
+ "page": "https://bekindliving.org.uk/",
+ "notes": {
+  "has_form": true,
+  "usable": true,
+  "widget": true,
+  "unfillable_required": [],
+  "captcha": false
+ },
+ "fields_seen": [
+  {
+   "label": "FIRST NAME",
+   "type": "text",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "LAST NAME",
+   "type": "text",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "EMAIL ADDRESS",
+   "type": "email",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "PHONE NUMBER",
+   "type": "tel",
+   "tag": "input",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "I AM A... Please select Local Council / Housing Authority Support Worker / Social Worker Individual Seeking Support Community Organisation Other",
+   "type": "select-one",
+   "tag": "select",
+   "name": "",
+   "required": null,
+   "vis": true
+  },
+  {
+   "label": "MESSAGE",
+   "type": "textarea",
+   "tag": "textarea",
+   "name": "",
+   "required": null,
+   "vis": true
+  }
+ ],
+ "outline": {
+  "form_tag": "div",
+  "form_cls": "contact-form",
+  "action": "",
+  "novalidate": false,
+  "wrapper_levels": 2,
+  "forms_on_page": 0,
+  "controls": [
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "FIRST NAME",
+    "vis": true,
+    "req": false,
+    "ph": "Jane"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "text",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "LAST NAME",
+    "vis": true,
+    "req": false,
+    "ph": "Smith"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "email",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "EMAIL ADDRESS",
+    "vis": true,
+    "req": false,
+    "ph": "jane@example.com"
+   },
+   {
+    "in_form": true,
+    "tag": "input",
+    "type": "tel",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "PHONE NUMBER",
+    "vis": true,
+    "req": false,
+    "ph": "07700 000000"
+   },
+   {
+    "in_form": true,
+    "tag": "select",
+    "type": "select-one",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "I AM A...",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "multiple": false,
+    "value": "",
+    "options": [
+     "Please select [empty]",
+     "Local Council / Housing Author",
+     "Support Worker / Social Worker",
+     "Individual Seeking Support",
+     "Community Organisation",
+     "Other"
+    ]
+   },
+   {
+    "in_form": true,
+    "tag": "textarea",
+    "type": "textarea",
+    "name": "",
+    "id": "",
+    "cls": "",
+    "label": "MESSAGE",
+    "vis": true,
+    "req": false,
+    "ph": "Tell us how we can help..."
+   },
+   {
+    "in_form": true,
+    "tag": "button",
+    "type": "submit",
+    "name": "",
+    "id": "",
+    "cls": "form-submit",
+    "label": "",
+    "vis": true,
+    "req": false,
+    "ph": "",
+    "text": "Send Message"
+   }
+  ]
+ },
+ "placeholder_lists": [
+  {
+   "i": "4",
+   "label": "",
+   "name": "",
+   "hidden": false,
+   "options": [
+    {
+     "v": "",
+     "t": "Please select"
+    },
+    {
+     "v": "Local Council / Housing Authority",
+     "t": "Local Council / Housing Authority"
+    },
+    {
+     "v": "Support Worker / Social Worker",
+     "t": "Support Worker / Social Worker"
+    },
+    {
+     "v": "Individual Seeking Support",
+     "t": "Individual Seeking Support"
+    },
+    {
+     "v": "Community Organisation",
+     "t": "Community Organisation"
+    },
+    {
+     "v": "Other",
+     "t": "Other"
+    }
+   ]
+  }
+ ],
+ "styled_lists": [],
+ "choice_groups": []
+}

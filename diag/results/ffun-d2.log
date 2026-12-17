@@ -1,0 +1,380 @@
+== diag ffun-d2 at 2026-12-17T13:15:36Z (server time UTC) ==
+
+$ leadbot finder.doctor
+FINDER DOCTOR
+Pipeline: form-ready 1 / target 1500 (forms cap x1.5); waiting for checker 0 (limit 6480); form rate 14% -> discovery asks for 150 (below target)
+Form supply left: 0.0 h = 1 new + 0 rotation firms the forms lane can use now / 947 forms per hour (lane pace; last 3 h: 2/h)
+Checker queue: 0 firms waiting; top-up ON (short by 900: discovery runs again every 2 min, free sources between regular runs)
+Last discovery run: 0 min ago; new 0 by source {'directories': 0, 'osm': 0}
+
+Source          weight  last 24 h found/web/verified/FORM  runs/errors today  last error
+ch_bulk         1.5     37/37/20/3       8/0 (231s)  40 h ago: InvalidURL
+brave           1.0     75/75/19/9       38/0 (226s)  
+places          1.0     0/0/0/0       0/0 (0s)  
+directories     0.8     401/401/164/35      365/0 (0s)  
+hunter          0.5     0/0/0/0       0/0 (0s)  
+osm             0.3     0/0/0/0       365/0 (0s)  31 h ago: runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base Unix_Socket (backed off from 0.6: 0 no-CAPTCHA form firms from 19 found (19 checked) in 2 days)
+case_studies    0.3     0/0/0/0       0/0 (0s)  
+companies_house 0.3     0/0/0/0       8/0 (0s)  9 h ago: 429
+agent_relink    -       6/6/4/3       0/0 (0s)  
+rsh             -       9/9/6/2       0/0 (0s)  
+rmc_agent       -       4/4/2/1       0/0 (0s)  
+rmc_self        -       13/13/6/1       0/0 (0s)  
+ico             -       244/244/117/40      0/0 (0s)  
+rates           -       3/3/0/0       0/0 (0s)  
+claude_ws       -       330/330/58/24      0/0 (0s)  
+network         -       2/2/0/0       0/0 (0s)  
+
+Form-ready yield (14 d, checked firms -> no-CAPTCHA form): all 681/4956 = 14%
+  by source: agent_relink 3/6 = 50% · rmc_agent 1/4 = 25% · ch_bulk 251/1174 = 21% x1.54 · ico 44/281 = 16% · companies_house 125/800 = 16% x1.13 · member_list 1/7 = 14% · forms_used 145/1081 = 13% · rsh 2/16 = 12% · rmc_self 1/13 = 8% · claude_ws 24/330 = 7% · brave 30/422 = 7% x0.55 · directories 54/781 = 7% x0.52 · osm 0/22 = 0% x0.58 · award 0/8 = 0% · network 0/8 = 0% · rates 0/3 = 0%
+  by directory: rics 3/33 = 9% · safeagent 29/333 = 9% · tpo 13/220 = 6% · fia 1/19 = 5% · lca 5/100 = 5% · tpi 3/72 = 4% · ipla 0/4 = 0%
+  by bulk SIC: 71122 6/11 = 55% · 66210 2/5 = 40% · 70229 7/20 = 35% · 66290 1/3 = 33% · 71129 5/17 = 29% · 68310 26/106 = 25% · 68209 17/71 = 24% · 68320 140/638 = 22% · 74902 5/23 = 22% · 74909 22/102 = 22% · 68201 16/101 = 16% · 71200 2/14 = 14% · 98000 2/45 = 4% · 55900 0/8 = 0% · 66220 0/8 = 0% · 74901 0/2 = 0%
+
+Bulk file: snapshot 2026-12-16; queue 0 waiting, 34933 done; load job last ran 2 min ago
+  last bulk run 4 h ago: 0 rows, 0 websites, 0 new firms, 0.0 rows/min, skipped: name 0, CAPTCHA site 0, trades elsewhere 0
+  bulk website hit rate: 1286/31586 = 4% overall
+    by area: inner London 745/16340 = 5%; commuter belt 322/7272 = 4%; outer London 219/7974 = 3%
+    by name: agent words 214/2083 = 10%; strong (block mgmt / managing agents / lettings / estates) 339/5089 = 7%; plain 733/24414 = 3%
+    by SIC: 66290 3/14 = 21%; 74901 4/27 = 15%; 68310 128/880 = 15%; 74902 23/171 = 13%; 74909 104/942 = 11%; 71122 12/111 = 11%; 71200 15/147 = 10%; 66210 5/50 = 10%; 70229 20/216 = 9%; 66220 8/91 = 9%; 71129 17/208 = 8%; 98000 62/1080 = 6%; 55900 8/159 = 5%; 68320 692/18292 = 4%; 68209 79/2909 = 3%; 68201 106/6289 = 2%
+    best groups: 68310 WC 29% of 24; 68310 SW 27% of 52; 68310 SS 24% of 25; 68310 NW 23% of 31; 74909 SW 22% of 32
+    worst groups: 98000 CR 0% of 20; 68209 BR 0% of 35; 68209 RG 0% of 81; 68209 SL 0% of 50; 68209 NW 0% of 89
+    skipped groups (under 1% after 300 lookups): 68201 HA
+  website finder: 16+ lookups side by side (24 while topping up); DNS answers from cache 185828/1213072 = 15%; dead domains skipped 2838 (since deploy)
+Managing agents (block companies care of them): 1357 agents, 417 with 2+ blocks, 25 with new blocks (120 d), 24 took over blocks (60 d); looked up 968, in firms 158, still to look up 0
+  top: LONDON BLOCK MANAGEMENT LIMITED 59 blocks, took over 57; TRENT PARK PROPERTIES 36 blocks, took over 36 [in firms]; ISLINGTON PROPERTIES LIMITED 7 blocks, took over 7 [in firms]; NG PROPERTIES (UK) LTD 7 blocks, took over 7; PROPERTIES ACTUALLY LIMITED 5 blocks, took over 4
+  takeover 2026-12-16: MYLAKO LIMITED took over VIDEO COURT FREEHOLD COMPANY LIMITED
+  takeover 2026-12-16: RESIDENTIAL MANAGEMENT GROUP LIMITED took over CLAYTON GRANGE MANAGEMENT COMPANY LIMITE
+  takeover 2026-12-16: LONDON RESIDENTIAL MANAGEMENT LTD took over OCEAN WHARF 2000 FREEHOLD COMPANY LIMITE
+New companies (Companies House, last 3 days): last run 4 h ago: 1503 seen, 0 queued (0 block companies)
+Contract winners (award notices): last run 5 h ago: 158 notices, 6 winners, 6 new, 0 added to firms; 75 winners kept
+OpenStreetMap: ready
+Brave free searches: 39 today, 157 this month; can search now: False
+Duplicates skipped (24 h): 8
+
+Top keywords / slices by no-CAPTCHA form firms (form / found, weight):
+   19 / 58   1.00  ch_bulk: bulk:68320 E
+   17 / 66   1.00  ch_bulk: bulk:68320 WC
+   16 / 64   1.00  companies_house: sic:68320 London ~2026
+   14 / 66   1.00  ch_bulk: bulk:68320 W
+   12 / 45   1.00  ch_bulk: bulk:68320 SW
+   12 / 59   1.00  ch_bulk: bulk:68320 N
+   12 / 76   1.00  ch_bulk: bulk:68320 EC
+    9 / 51   1.00  companies_house: sic:68320 London ~2024
+    8 / 33   1.00  companies_house: sic:68320 Ilford
+    6 / 21   1.00  ch_bulk: bulk:68320 GU
+Retired keywords: 0
+
+$ leadbot finder.source_score --report --days 3
+Sources, last 3 days (firms): found -> checked -> leads -> sent -> accepted -> auto-reply -> person replied -> positive (opted out) | weight
+ALL: 4956 -> 4956 -> 1676 -> 694 -> 543 -> 43 -> 14 -> 5 (7)  (weights from priors (5 positives so far; measured from 10))
+source:ch_bulk: 1174 -> 1174 -> 469 -> 283 -> 215 (76%) -> 18 -> 6 (3%) -> 2 (3) | x1.022
+sic:68320: 638 -> 638 -> 242 -> 159 -> 120 (75%) -> 10 -> 3 (2%) -> 1 (2) | x0.8
+source:companies_house: 800 -> 800 -> 240 -> 136 -> 109 (80%) -> 14 -> 2 (2%) -> 0 (1) | x0.8
+source:forms_used: 1081 -> 1081 -> 466 -> 99 -> 84 (85%) -> 3 -> 1 (1%) -> 0 (1) | x1.016
+source:directories: 781 -> 781 -> 238 -> 71 -> 48 (68%) -> 4 -> 2 (4%) -> 1 (1) | x0.8
+source:ico: 281 -> 281 -> 114 -> 44 -> 36 (82%) -> 2 -> 1 (3%) -> 0 (1) | x0.8
+source:brave: 422 -> 422 -> 76 -> 33 -> 27 (82%) -> 1 -> 1 (4%) -> 1 (0) | x1.25
+dir:safeagent: 333 -> 333 -> 113 -> 32 -> 27 (84%) -> 1 -> 0 (0%) -> 0 (0) | x0.8
+sic:68310: 106 -> 106 -> 57 -> 29 -> 21 (72%) -> 1 -> 1 (5%) -> 0 (1) | x0.8
+sic:74909: 102 -> 102 -> 49 -> 25 -> 23 (92%) -> 2 -> 0 (0%) -> 0 (0) | x1.25
+dir:tpo: 220 -> 220 -> 88 -> 23 -> 11 (48%) -> 2 -> 1 (9%) -> 1 (0) | x0.8
+source:claude_ws: 330 -> 330 -> 53 -> 22 -> 19 (86%) -> 1 -> 1 (5%) -> 1 (0) | x1.25
+sic:68201: 101 -> 101 -> 28 -> 18 -> 12 (67%) -> 0 -> 0 (0%) -> 0 (0) | x0.804
+sic:68209: 71 -> 71 -> 30 -> 17 -> 14 (82%) -> 1 -> 1 (7%) -> 0 (0) | x0.8
+sic:98000: 45 -> 45 -> 17 -> 8 -> 1 (12%) -> 1 -> 1 (100%) -> 1 (0) | x1.022
+dir:tpi: 72 -> 72 -> 13 -> 7 -> 3 (43%) -> 1 -> 1 (33%) -> 0 (1) | x0.8
+sic:70229: 20 -> 20 -> 9 -> 7 -> 7 (100%) -> 0 -> 0 (0%) -> 0 (0) | x1.022
+sic:71122: 11 -> 11 -> 6 -> 6 -> 6 (100%) -> 2 -> 0 (0%) -> 0 (0) | x1.022
+dir:lca: 100 -> 100 -> 13 -> 5 -> 4 (80%) -> 0 -> 0 (0%) -> 0 (0) | x0.8
+sic:74902: 23 -> 23 -> 11 -> 5 -> 5 (100%) -> 1 -> 0 (0%) -> 0 (0) | x1.022
+sic:71129: 17 -> 17 -> 10 -> 4 -> 3 (75%) -> 0 -> 0 (0%) -> 0 (0) | x1.022
+dir:rics: 33 -> 33 -> 5 -> 3 -> 2 (67%) -> 0 -> 0 (0%) -> 0 (0) | x0.8
+source:agent_relink: 6 -> 6 -> 4 -> 3 -> 3 (100%) -> 0 -> 0 (0%) -> 0 (0) | x1.0
+sic:71200: 14 -> 14 -> 2 -> 2 -> 2 (100%) -> 0 -> 0 (0%) -> 0 (0) | x1.022
+sic:66210: 5 -> 5 -> 3 -> 2 -> 1 (50%) -> 0 -> 0 (0%) -> 0 (0) | x1.022
+
+$ sql: SELECT substr(created_at,1,10) d, CASE WHEN instr(source,':')>0 THEN substr(source,1,instr(source,':')-1) ELSE source END s, COUNT(*) n FROM firms WHERE created_at >= '2026-12-13' GROUP BY 1,2 ORDER BY 1,3 DESC
+d	s	n
+2026-12-15	ch_bulk	1091
+2026-12-15	forms_used	1081
+2026-12-15	companies_house	576
+2026-12-15	directory	246
+2026-12-15	brave	75
+2026-12-15	osm	19
+2026-12-15	ico	16
+2026-12-15	award	8
+2026-12-15	member_list	7
+2026-12-15	network	2
+2026-12-16	directory	535
+2026-12-16	brave	272
+2026-12-16	claude_ws	229
+2026-12-16	companies_house	224
+2026-12-16	ico	183
+2026-12-16	ch_bulk	48
+2026-12-16	rsh	16
+2026-12-16	rmc_self	12
+2026-12-16	network	6
+2026-12-16	rmc_agent	4
+2026-12-16	rates	3
+2026-12-16	osm	3
+2026-12-16	agent_relink	1
+2026-12-17	claude_ws	101
+2026-12-17	ico	82
+2026-12-17	brave	75
+2026-12-17	ch_bulk	35
+2026-12-17	agent_relink	5
+2026-12-17	rmc_self	1
+(29 row(s))
+
+$ sql: SELECT substr(checked_at,1,10) d, status, COALESCE(channel,'-') ch, COUNT(*) n FROM firms WHERE checked_at >= '2026-12-14' GROUP BY 1,2,3 ORDER BY 1,4 DESC
+d	status	ch	n
+2026-12-15	rejected	-	970
+2026-12-15	verified	email	574
+2026-12-15	contacted	form	385
+2026-12-15	verified	none	175
+2026-12-15	contacted	email	61
+2026-12-15	verified	form	61
+2026-12-15	rejected	email	45
+2026-12-15	rejected	none	23
+2026-12-15	contacted	none	14
+2026-12-15	rejected	form	11
+2026-12-15	dup	email	7
+2026-12-15	excluded	email	7
+2026-12-15	dnc	form	6
+2026-12-15	dup	none	6
+2026-12-15	dup	form	5
+2026-12-15	excluded	form	2
+2026-12-15	replied	email	2
+2026-12-15	replied	form	2
+2026-12-15	dnc	email	1
+2026-12-15	dup	ray	1
+2026-12-15	excluded	none	1
+2026-12-15	rejected	ray	1
+2026-12-15	replied	none	1
+2026-12-16	rejected	-	1320
+2026-12-16	verified	email	315
+2026-12-16	contacted	form	159
+2026-12-16	verified	none	96
+2026-12-16	rejected	email	59
+2026-12-16	contacted	email	20
+2026-12-16	rejected	none	17
+2026-12-16	verified	form	10
+2026-12-16	dup	email	6
+2026-12-16	rejected	form	6
+2026-12-16	excluded	email	5
+2026-12-16	replied	form	3
+2026-12-16	contacted	none	1
+2026-12-16	dnc	form	1
+2026-12-16	dup	form	1
+2026-12-16	dup	none	1
+2026-12-16	replied	email	1
+2026-12-17	rejected	-	483
+2026-12-17	verified	email	46
+2026-12-17	contacted	form	30
+2026-12-17	verified	none	8
+2026-12-17	verified	form	5
+2026-12-17	contacted	email	1
+2026-12-17	replied	email	1
+(47 row(s))
+
+$ sql: SELECT substr(reject_reason,1,70) r, COUNT(*) n FROM firms WHERE status='rejected' AND checked_at >= '2026-12-15' GROUP BY 1 ORDER BY 2 DESC LIMIT 30
+r	n
+not confirmed corporate (PECR)	895
+no target segment fit (site doesn't show a target type)	335
+site unreachable or blocks bots (blocked)	237
+outside area (London and the towns within about an hour of it)	148
+site unreachable or blocks bots (ConnectError)	99
+area unknown	99
+no usable form without CAPTCHA, no email	93
+site unreachable or blocks bots (blocked HTTP 403)	73
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser,	70
+site unreachable or blocks bots (ConnectTimeout)	63
+repair contractor that competes with us	57
+looks inactive: files dormant accounts at Companies House (not trading	48
+segment 'sellers' is switched off	41
+not a firm type that hires contractors (property sourcing / investment	36
+segment check failed (AI error), retry later	32
+sole trader / ordinary partnership (PECR)	29
+looks inactive: confirmation statement overdue at Companies House	28
+council / large housing association: supplier portal only, listed for 	27
+not a firm type that hires contractors (inventory clerk / referencing 	26
+not a firm type that hires contractors (finance / investment / advisor	24
+site unreachable or blocks bots (HTTP 202)	23
+looks inactive: the website is an unfinished template ('lorem ipsum' p	23
+fire-protection installer: does the same work as us (competitor)	19
+not a firm type that hires contractors (sales-only estate agent)	18
+parked or for-sale website	14
+looks inactive: accounts overdue at Companies House	13
+site isn't in English (its pages are in another language)	12
+site unreachable or blocks bots (robots.txt disallows)	11
+site unreachable or blocks bots (HTTP 404)	11
+looks inactive: Companies House shows a proposal to strike the company	11
+(30 row(s))
+
+$ sql: SELECT status, channel, form_url IS NOT NULL has_form, CASE WHEN json_valid(form_notes) THEN COALESCE(json_extract(form_notes,'$.captcha'),0) ELSE 'x' END cap, CASE WHEN json_valid(form_notes) THEN COALESCE(json_extract(form_notes,'$.tickbox'),0) ELSE 'x' END tick, is_corporate corp, COUNT(*) n FROM firms WHERE status IN ('verified','contacted','replied') GROUP BY 1,2,3,4,5,6 ORDER BY n DESC LIMIT 40
+status	channel	has_form	cap	tick	corp	n
+verified	email	1	1	0	1	581
+contacted	form	1	0	0	1	516
+verified	none	1	0	0	1	163
+verified	email	0	0	0	1	123
+verified	email	0	x	x	1	91
+verified	none	1	1	0	1	82
+verified	email	1	0	0	1	75
+verified	email	1	1	1	1	61
+contacted	form	1	0	1	1	58
+contacted	email	1	1	0	1	41
+verified	form	1	0	0	1	38
+verified	form	0	0	0	1	34
+verified	none	1	0	1	1	24
+contacted	email	0	x	x	1	16
+contacted	email	1	0	0	1	16
+contacted	none	1	0	0	1	12
+contacted	email	0	0	0	1	5
+verified	none	0	x	x	1	5
+replied	form	1	0	0	1	4
+verified	email	1	0	1	1	4
+verified	none	1	1	1	1	4
+contacted	email	1	1	1	1	3
+contacted	none	1	0	1	1	3
+replied	email	1	1	0	1	2
+verified	form	0	0	1	1	2
+verified	form	1	0	1	1	2
+contacted	email	1	0	1	1	1
+replied	email	1	0	0	1	1
+replied	email	1	1	1	1	1
+replied	form	1	0	1	1	1
+replied	none	1	1	0	1	1
+verified	none	0	0	0	1	1
+(32 row(s))
+
+$ sql: SELECT d, COUNT(*) n FROM (SELECT f.id, MAX(substr(m.sent_at,1,10)) d FROM firms f JOIN messages m ON m.firm_id=f.id AND m.channel='form' AND m.status='sent' WHERE f.status IN ('verified','contacted') GROUP BY f.id) GROUP BY d ORDER BY d
+d	n
+2026-12-15	244
+2026-12-16	290
+2026-12-17	65
+(3 row(s))
+
+$ sql: SELECT substr(source,1,30) s, MIN(contacted_on) lo, MAX(contacted_on) hi, SUM(replied) rep, COUNT(*) n FROM contact_history GROUP BY 1 ORDER BY n DESC LIMIT 20
+s	lo	hi	rep	n
+ray_sent	2026-10-16	2026-12-17	0	860
+forms_used:worked_not_sent	2026-12-08	2026-12-10	0	505
+forms_used:sent	2026-12-08	2026-12-10	0	343
+forms_used:filled_for_ray	2026-12-09	2026-12-10	0	258
+ray_inbox	2026-07-21	2026-12-17	235	235
+forms_used:probably_sent	2026-12-08	2026-12-10	0	224
+whatsapp_log:sent	2026-12-12	2026-12-12	0	48
+whatsapp_log:auto_reply	2026-12-12	2026-12-12	0	11
+forms_used:replied	2026-12-08	2026-12-10	6	6
+whatsapp_log:needs_ray	2026-12-12	2026-12-12	0	3
+whatsapp_log:not_on_whatsapp	2026-12-12	2026-12-12	0	2
+whatsapp_log:skipped	2026-12-12	2026-12-12	0	1
+dup:879:ch:765	2026-12-09	2026-12-09	0	1
+dup:674:ch:560	2026-12-09	2026-12-09	0	1
+dup:3357:msg:630	2026-12-16	2026-12-16	0	1
+dup:2017:msg:129	2026-12-15	2026-12-15	0	1
+dup:1655:msg:96	2026-12-15	2026-12-15	0	1
+dup:1273:msg:62	2026-12-15	2026-12-15	0	1
+dup:1155:msg:30	2026-12-15	2026-12-15	0	1
+(19 row(s))
+
+$ sql: SELECT COUNT(*) parked FROM kv WHERE key LIKE 'form_parked:%' AND value LIKE '{%'
+parked
+5
+(1 row(s))
+
+$ sql: SELECT COUNT(*) deferred FROM kv WHERE key LIKE 'rot_defer:%' AND value > '2026-12-17'
+deferred
+0
+(1 row(s))
+
+$ sql: SELECT (SELECT COUNT(*) FROM kv k WHERE k.key='form_try:'||f.id AND k.value='2026-12-17') tried_today, EXISTS(SELECT 1 FROM kv pk WHERE pk.key='form_parked:'||f.id AND pk.value LIKE '{%') parked, EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') sent_before, EXISTS (SELECT 1 FROM contact_history h WHERE h.domain=f.domain) hist, COUNT(*) n FROM firms f WHERE f.status='verified' AND f.channel='form' GROUP BY 1,2,3,4
+tried_today	parked	sent_before	hist	n
+0	0	0	0	1
+0	0	0	1	40
+0	1	0	0	2
+1	0	0	0	11
+1	0	0	1	19
+1	1	0	0	2
+1	1	0	1	1
+(7 row(s))
+
+$ sql: SELECT substr(CASE WHEN json_valid(form_notes) THEN COALESCE(json_extract(form_notes,'$.why'), json_extract(form_notes,'$.reason'), json_extract(form_notes,'$.status'), substr(form_notes,1,50)) ELSE substr(form_notes,1,50) END,1,60) why, COUNT(*) n FROM firms WHERE status='verified' AND channel='none' GROUP BY 1 ORDER BY 2 DESC LIMIT 25
+why	n
+no general enquiry form found	33
+{"has_form": true, "form_kind": "general", "captch	7
+None	5
+skipped: their form has no box for a message (call-back / de	3
+{"has_form": true, "form_url": "https://www.nation	2
+{"has_form": true, "form_url": "https://zeta-prope	1
+{"has_form": true, "form_url": "https://wynneestat	1
+{"has_form": true, "form_url": "https://www.yorkes	1
+{"has_form": true, "form_url": "https://www.yieldb	1
+{"has_form": true, "form_url": "https://www.woodho	1
+{"has_form": true, "form_url": "https://www.whitfi	1
+{"has_form": true, "form_url": "https://www.wfs.uk	1
+{"has_form": true, "form_url": "https://www.wayofl	1
+{"has_form": true, "form_url": "https://www.warren	1
+{"has_form": true, "form_url": "https://www.wallak	1
+{"has_form": true, "form_url": "https://www.verosa	1
+{"has_form": true, "form_url": "https://www.townco	1
+{"has_form": true, "form_url": "https://www.tehill	1
+{"has_form": true, "form_url": "https://www.supera	1
+{"has_form": true, "form_url": "https://www.strati	1
+{"has_form": true, "form_url": "https://www.snedit	1
+{"has_form": true, "form_url": "https://www.shprop	1
+{"has_form": true, "form_url": "https://www.sheneh	1
+{"has_form": true, "form_url": "https://www.samas.	1
+{"has_form": true, "form_url": "https://www.rlpm.c	1
+(25 row(s))
+
+$ sql: SELECT type, COUNT(*) n FROM events WHERE ts >= datetime('now','-6 hours') GROUP BY type ORDER BY n DESC LIMIT 45
+type	n
+discovery_run	170
+voice_error	111
+rejected	97
+found	96
+voice_test_latency	48
+send_gate	34
+forms_run	24
+supply	23
+email_sent	20
+verified	19
+registrations_run	11
+started	11
+voice_test_call	11
+warm_run	11
+email_held	10
+check_requeued	9
+form_message_shortened	9
+voice_call_placed	9
+forms_tracking_refresh	7
+renamed	6
+rmc_self_run	6
+slow_queries	6
+form_sent	5
+voice_call_done	5
+form_skipped	4
+voice_call_failed	4
+form_confirmed_email	3
+form_field_blockers	3
+ray_inbox	3
+ray_sync	3
+rejudge	3
+ch_bulk_run	2
+ch_run	2
+claude_search_skip	2
+form_failed	2
+form_sent_unconfirmed	2
+registration_found	2
+registrations_discovery	2
+segment_ai	2
+umbrella_sweep	2
+awards_run	1
+bounce_hard	1
+ch_resting	1
+channel_changed	1
+form_error	1
+(45 row(s))
+
+$ logs leadbot --since 3h --tail 150 --grep finder|discover|quota|budget|429|resting|plan|source
+
