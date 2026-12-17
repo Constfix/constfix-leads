@@ -396,6 +396,12 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   stt_second_model: scribe_v2      # scribe_v2 (best on firms / postcodes) | scribe_v3
   stt_filter_background: false     # HEARING-11: Scribe's own background filter - measured on the bench (rt_v2_fb) first
   stt_context_terms: false         # per-turn keyterms for what Sarah asked: measured, no better (11.9% / 71%) - off
+  yield_over_caller: robot         # SARAH-INTERRUPT 18 Dec: her reply / close begun while the caller is still talking
+                                   # stops after 0.3 s if they talk on (robot calls #186-#316: 11 calls where she
+                                   # talked her whole close / reply over them). robot = robot calls only | true | false
+  barge_ignores_background: robot  # SARAH-INTERRUPT 18 Dec (SARAH-TIMING's bench 'background'): in her answer's first
+                                   # second a voice whose loud end is background_db under the caller's own level (known
+                                   # after 2 turns) no longer stops her. robot = robot calls only | true | false
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
@@ -517,6 +523,13 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # script.PERSUADE_TIPS (reason first, one good question, one true fact tied
                                          # to it, agree-ask-answer on an objection, a small step: details by email /
                                          # on file as a backup; a no is final) + a note when they sound open or unsure
+  # SARAH-PITCH 18 Dec (Ray's test call #19: 'why is she not advertising ConstFix to convince them to use us?'):
+  # after 'yes / go on' who we are + why it matters to THEIR firm type (script.PITCH_ANGLES, from the call list's
+  # 'what they do') + the ask; 'I decide' -> the ask; once they engage, one new proof a turn (script.PROOFS) then the
+  # small step. Turn notes + PITCH_EXAMPLES from approved facts only (needs company_facts). test = robot calls and
+  # Ray's own test phone only (no lead hears it) until Ray / the lead sees the before/after (NOTES-sarahpitch.md);
+  # robot = robot calls only; true = every call.
+  pitch_coach: test
   # COMPANY-FACTS 17 Dec (Ray 16:34 / 16:45 UK: 'all of it' to Sarah): script.COMPANY_FACTS in her prompt after
   # Ray's own prompt and facts. company_facts_items: the keys on, in order (take one out here, no code change);
   # company_facts_extra: more lines as Ray answers open questions (each a short fact, said the same way)
@@ -593,6 +606,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     bughunt_share: 0.3             # BUG-HUNT 17 Dec (Ray 21:30 'try to catch our sarah in errors'): share of robot calls
                                    # played by a bug hunter (2-3 traps a call, robot_bugs.py) - model-played, so only
                                    # while the day's robot model budget (llm_usd_per_day) has room
+    decider_share: 0.15            # SARAH-QA 18 Dec: share of robot calls that play Ray's own test calls ('decider':
+                                   # 'Yeah, sure', 'Myself, me', names a client of ours, 'So what do you actually do?',
+                                   # 'Why would I use you?') - scripted, no robot model; inside per_day like the rest
     focus_share: 0.4               # LOOPBACK6 WEAK-SPOT (Ray 16:53): share of model-played calls on the firm type Sarah
                                    # did worst with (worked out once a day; the day's worst fail type's personas x3)
     opening_test: true             # LOOPBACK6: robot calls A/B test openings (loopback.OPENINGS: Ray's approved line +
