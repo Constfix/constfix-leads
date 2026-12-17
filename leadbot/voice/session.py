@@ -1291,9 +1291,14 @@ class CallSession:
             self._end("opted_out")
             return bye, True
         last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
+        heard_close = False
         if last is not None and last.get("note") == "interrupted close":
-            return self._close()                         # they talked over the close: say it again
-        if self._closing():                              # after the close: goodbye
+            if not script.opt_out_offered(last.get("heard_upto")):
+                return self._close()                     # they talked over the close: say it again
+            heard_close = True                           # SARAH-FLOW (robot #165: 'That's right.' over its last words
+            # got the whole close again): the opt-out offer had gone out (the transport's cautious estimate) - it is
+            # never said twice; their words are answered as after the close
+        if self._closing() or heard_close:               # after the close: goodbye
             if script.asks_address(said) and not script.says_goodbye(said):   # BRAIN2: the address when asked
                 text = script.contact_line(self.ctx.limits)
                 self._say("ai", text, note="close: they asked for our address")
@@ -1301,7 +1306,8 @@ class CallSession:
                 return text, False
             if script.asks_repeat(said) and not script.says_goodbye(said):
                 return self._close()                     # 'Sorry, what was the email?': the close again
-            bye = "" if self._close_said_bye() else script.GOODBYE   # BRAIN2: 'Thanks, bye.' was said: no second
+            said_bye = script.says_bye_already(last.get("heard_upto")) if heard_close else self._close_said_bye()
+            bye = "" if said_bye else script.GOODBYE     # BRAIN2: 'Thanks, bye.' was said: no second
             if bye:
                 self._say("ai", bye)
             self._end("talked")

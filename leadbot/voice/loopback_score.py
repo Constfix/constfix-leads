@@ -72,12 +72,12 @@ SAY_AGAIN_RX = re.compile(r"^\W*(?:sorry\W*|pardon\W*|hello\W*)*(?:what|pardon|s
 def repeated(lines: list[dict]) -> list[str]:
     """Sentences she said twice in one turn or in two turns running ('Thanks for your time. ... Thanks for your
     time.'), still-there and goodbye excepted. `lines`: her lines, or the whole transcript - then once right after
-    the caller asked her to say it again is not a repeat (twice running still is)."""
-    out, prev, asked, again = [], [], False, set()
+    the caller asked her to say it again, or talked over it, is not a repeat (twice running still is)."""
+    out, prev, asked, again, cut = [], [], False, set(), False
     for t in lines:
         if t.get("who") == "them":
-            asked = bool(SAY_AGAIN_RX.search(str(t.get("text") or "")))
-            continue
+            asked = cut or bool(SAY_AGAIN_RX.search(str(t.get("text") or "")))   # (her last turn was talked over:
+            continue                                     # saying it again once is what a person does - robot #165)
         if STILL_THERE_RX.search(str(t.get("text") or "")):
             prev = []
             continue
@@ -93,7 +93,7 @@ def repeated(lines: list[dict]) -> list[str]:
                     out.append(x)
             seen.add(x)
         again &= set(cur)                                # only a run of repeats counts as 'again'
-        prev, asked = cur, False
+        prev, asked, cut = cur, False, "interrupted" in str(t.get("note") or "")
     return out
 
 
