@@ -1450,10 +1450,20 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
                    ("; ".join(f"{p['start']:.2f}s '{p['text'][:40]}'" for p in inside) or "nothing"))
                   if a and bb else "the lines never happened")
         elif name == "pause_one_turn":
-            parts = [t for t in them if set(t.get("clips") or []) & {"pause_a", "pause_b"}]
-            both = [t for t in parts if {"pause_a", "pause_b"} <= set(t.get("clips") or [])]
-            check("both halves are one turn (one reply, to the whole sentence)", len(parts) == 1 and len(both) == 1,
-                  f"{len(parts)} turn(s): " + " | ".join(f"'{t['text']}'" for t in parts))
+            # the final history (a branch may retract a half-sentence turn once the caller carries on) and what the
+            # caller heard: one caller turn holding both halves, at most one reply played after the first half
+            a = next((c for c in caller if c["clip"] == "pause_a"), None)
+            tr = [t for t in out["transcript"] if t.get("who") == "them" and
+                  (_overlap(t.get("text", ""), "We do use a couple of firms") >= 0.6 or
+                   _overlap(t.get("text", ""), "but only for the bigger blocks") >= 0.6)]
+            both = [t for t in tr if _overlap("couple firms bigger blocks", t.get("text", "")) >= 0.99 or
+                    ("firms" in _norm(t.get("text")) and "blocks" in _norm(t.get("text")))]
+            replies = [p for p in plays if a and p["start"] >= a["start"] and not _is(p, "ack")]
+            check("both halves are one turn (one reply, to the whole sentence)",
+                  len(tr) == 1 and len(both) == 1 and len(replies) <= 1,
+                  f"history: {len(tr)} caller turn(s): " + " | ".join(f"'{t['text']}'" for t in tr) +
+                  f"; replies heard: {len(replies)}" + (" (" + " | ".join(p['text'][:30] for p in replies) + ")"
+                                                         if replies else ""))
         elif name == "one_turn_per_line":
             per: dict = {}
             for t in them:
