@@ -235,6 +235,6 @@ def test_a_bare_hello_right_after_the_opening_repeats_it_once(ctx):
     tok = _call(ctx, _row(ctx, line="test"))
     s = agent.TurnBridge(ctx, tok, amd="HUMAN", llm=lambda *a: "Sorry, who's this?").session
     first = s.opening()
-    assert s.hear("Hello?") == (first, False)            # not marked 'interrupted': still said again
+    assert s.hear("Hello?") == (script.REOPEN_SHORT, False)   # BRAIN6: said again once, short (never the full line)
     said, _ = s.hear("Hello?")
     assert said != first                                 # once only

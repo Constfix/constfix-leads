@@ -97,6 +97,9 @@ ERROR_CLOSE_SHORT = "Sorry, I'm having trouble on this line. " + CONTACT_EMAIL +
 # BRAIN5 17 Dec - coordinator ~16:20 UK (Ray's call 14: two unclear turns running -> 'wrap up politely in code: one
 # line + the short close ("I'll let you go - you can email us at ... Bye.")'): said before the close then
 LET_GO = "I'll let you go."
+# BRAIN6 17 Dec - coordinator (Ray's live call 15: the full opening said three times): the one re-open a call, short,
+# then she waits (a firm not briefed hears its assistant opening instead: it must say what she is)
+REOPEN_SHORT = "Hi, sorry, it's Sarah from ConstFix."
 # Ray 16 Dec: voicemail 'Sarah, ConstFix's assistant' (name + reason + how to reach us); a firm whose team was not
 # briefed hears 'virtual assistant', as in its opening. The address is there for PECR reg 24 (our number is not free).
 VOICEMAIL_BRIEFED = ("Hello, this is Sarah, ConstFix's assistant, calling on behalf of the management team about our "
@@ -312,7 +315,7 @@ APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSUR
                   GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
                   EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR, GAS_LINE, AI_TRUTH, READ_BACK, RECORDING_NO,
                   NOTES_KEPT, STILL_THERE, BRIEFED_WHO, CLOSE_SHORT, CONTACT_EMAIL, OPT_OUT_CLOSE_SHORT,
-                  ERROR_CLOSE_SHORT, LET_GO)
+                  ERROR_CLOSE_SHORT, LET_GO, REOPEN_SHORT)
 # Re-pinned 17 Dec 2026 (HUMAN-C): + GAS_LINE, approved by Ray in chat ~14:25 Tbilisi (relayed by the coordinator);
 # every other text unchanged (was c004b51191f9e69753ad78b742411b1de9b491ba088ef1f54a5ced1537ceddc7)
 # Re-pinned 17 Dec 2026 (HUMAN-C), Ray's decisions in chat relayed by the coordinator: AI_DISCLOSURE (SALES 2.26
@@ -335,7 +338,10 @@ APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSUR
 # (was c03971300c8bd69c14006ef436d7453c4924756f946d6621746e61d09fd12664)
 # Re-pinned 17 Dec 2026 (BRAIN5, coordinator ~16:20 UK on Ray's call 14): + LET_GO "I'll let you go." (before the close
 # when two unclear turns run); every other text unchanged (was 2f7ef6eb72e097be4c756fe3a6146f375e124d2c000d9a6a7c207f4521298ff9)
-APPROVED_SHA = "c5cc0b90e925fab292db283b98db80f97f99ab43095107b80b6565b8db76e13b"
+# Re-pinned 17 Dec 2026 (BRAIN6, coordinator on Ray's live call 15 - the opening said three times): + REOPEN_SHORT
+# "Hi, sorry, it's Sarah from ConstFix." (the one re-open a call); every other text unchanged
+# (was c5cc0b90e925fab292db283b98db80f97f99ab43095107b80b6565b8db76e13b)
+APPROVED_SHA = "4639af2f5490fd89021a393ad39ec83ee8e4d0ed9c42953265771d4d82a835bb"
 
 
 def texts_sha() -> str:
@@ -1751,7 +1757,8 @@ _Q_INTENTS = (
     ("an email", re.compile(r"(?i)\b(?:best|right|an?|which|what) (?:email|e-mail)(?: address)?\b|\bemail address\b")),
     ("how the list works", re.compile(r"(?i)\bhow (?:does|do|would) (?:that|it|getting on|the list|your list|adding|new "
                                       r"firms)\b[^?]*\b(?:work|happen|get added)\b|\bprocess for\b")),
-    ("a good time", re.compile(r"(?i)\btwo minutes\b|\b(?:good|okay|alright) time\b")),
+    ("a good time", re.compile(r"(?i)\btwo minutes\b|\b(?:good|okay|alright) time\b|\bnow (?:alright|okay|ok|a good "
+                               r"time)\b|\bgot a (?:minute|sec|second)\b")),
 )
 _REPEATABLE = {"a good time"}                            # the opening's own question may be asked again (still there?)
 
@@ -1802,7 +1809,10 @@ def winds_down(text: str | None) -> bool:
 
 
 # 'Why should I add you?' deserves facts (Ray's list) and the one ask, never a question back
-_WHY_US = re.compile(r"(?i)\bwhy (?:should|would|do|must) (?:i|we)\b[^?]*\b(?:add|use|choose|pick|go with|bother|"
+_WHY_US = re.compile(r"(?i)\bwhat'?s the (?:benefit|advantage|point)\b|\bbenefits? (?:of|for)\b|\b(?:do|does) that "
+                     r"others (?:don'?t|can'?t|won'?t)\b|\bwhat (?:do|does) (?:you|constfix) do (?:that|differently|"
+                     r"better)\b|^\W*(?:but\s+|so\s+)?why\W*$|\bbut why\b|"
+                     r"\bwhy (?:should|would|do|must) (?:i|we)\b[^?]*\b(?:add|use|choose|pick|go with|bother|"
                      r"want|need)\b|\bwhat makes you (?:different|better|special|stand out)\b|\bwhy (?:you|constfix)\b|"
                      r"\bwhat'?s in it for\b|\bwhat do you offer\b")
 
@@ -1922,6 +1932,78 @@ def seasonal_fits(said: str | None) -> bool:
     return bool(_SEASON_FITS.search(said or "")) or asks_why_us(said)
 
 
+# ---------------------------------------------------------------- BRAIN6 17 Dec (Ray's live call 15)
+_SELF_VOC_MID = re.compile(r"(?i),\s*(?:sarah|const\s?fix)\b(?=\s*(?:[,.!?]|$))")
+_SELF_VOC_AFTER = re.compile(r"(?i)\b(thanks|thank you|cheers|sorry|hi|hello|hiya),?\s+(?:sarah|const\s?fix)\b"
+                             r"(?=\s*(?:[,.!?]|$))")
+
+
+def drop_self_vocative(text: str) -> str:
+    """'Thanks, Sarah...' / 'Hello, Sarah.' - they said 'Hello, Sarah' to HER; her name (or ConstFix) is never theirs."""
+    t = _SELF_VOC_AFTER.sub(r"\1", _SELF_VOC_MID.sub("", text or ""))
+    t = re.sub(r",\s*([.!?])", r"\1", t)
+    return re.sub(r"\s+([,.!?])", r"\1", " ".join(t.split()))
+
+
+_SELF_TALK = re.compile(r"(?i)\bgoing round in circles\b|\bi'?m rambling\b|\bi'?m not explaining (?:this|it|myself)\b|"
+                        r"\bi'?m (?:not )?making (?:a mess|sense)\b")
+_SELF_TALK_LEAD = re.compile(r"(?i)^\W*(?:sorry,?\s*)?(?:let me (?:be clearer|put it (?:another way|simply)|try (?:that )?"
+                             r"again|explain)|to put it simply)\W*\s*")
+
+
+def self_talk(text: str | None) -> bool:
+    """'Sorry, I think I'm going round in circles.' - talk about herself instead of the answer."""
+    return bool(_SELF_TALK.search(text or ""))
+
+
+def drop_self_talk_lead(text: str) -> str:
+    """'Let me be clearer: we're a London repairs ...' -> 'We're a London repairs ...'."""
+    t = _SELF_TALK_LEAD.sub("", text or "", count=1)
+    return t[:1].upper() + t[1:] if t else ""
+
+
+_QUESTION = re.compile(r"(?i)\?|^\W*(?:but\s+|so\s+|and\s+)?(?:why|what|how|which|who|when|where|do you|does|did you|can "
+                       r"you|could you|is it|are you|have you)\b")
+
+
+def asks_question(said: str | None) -> bool:
+    """They asked her something (why / what / how ... or a '?') - she answers it, fully (voice.answer_max_words)."""
+    return bool(_QUESTION.search(" ".join(str(said or "").split())))
+
+
+_CONFUSED = re.compile(r"(?i)\bi don'?t (?:know|understand) what (?:it|this|that|you)\b|\bwhat is (?:it|this)\b|"
+                       r"\bi don'?t understand\b|\bwhat do you mean\b|\bwhat are you (?:on about|talking about)\b|"
+                       r"\bi'?m (?:confused|lost)\b")
+
+
+def confused(said: str | None) -> bool:
+    return bool(_CONFUSED.search(said or ""))
+
+
+_ACK_LEAD = re.compile(r"(?i)^\W*(?:mm+,?\s*(?:okay|ok)|mm+|okay|ok)\b[.,!]?\s*")
+
+
+def no_ack_before_answer(text: str, said: str | None) -> str:
+    """BRAIN6 (Ray hates it): no 'Mm, okay.' in front of the answer to their question."""
+    if not text or not asks_question(said) or not _ACK_LEAD.match(text):
+        return text
+    rest = _ACK_LEAD.sub("", text, count=1).lstrip(" ,.")
+    return rest[:1].upper() + rest[1:] if rest else ""
+
+
+ANSWER_WORDS_DEFAULT = 35
+
+
+def answer_max_words(limits=None) -> int:
+    """limits voice.answer_max_words (35): her words when she answers their direct question."""
+    try:
+        v = int(limits.get("voice", "answer_max_words", default=ANSWER_WORDS_DEFAULT)) if limits is not None else \
+            ANSWER_WORDS_DEFAULT
+    except Exception:                                    # noqa: BLE001
+        v = ANSWER_WORDS_DEFAULT
+    return max(15, min(60, v))
+
+
 # ---------------------------------------------------------------- turn length (BRAIN2 owns it; STYLE reads the same key)
 # Robot calls: 18-25 words a turn on average, up to 40 (10-18 s). limits voice.turn_max_words (default 20): a turn
 # stops at the sentence end past it, a 2nd statement past it is not said (STYLE's 'one idea'), and a single sentence
@@ -1936,6 +2018,14 @@ def turn_max_words(limits=None) -> int:
     except Exception:                                    # noqa: BLE001
         v = TURN_WORDS_DEFAULT
     return max(12, min(40, v))
+
+
+# BRAIN6 (Ray's call 15: 'Fair question, and to be honest.' - the answer cut at a comma, a fragment kept): a head that
+# ends on a word that needs more, or is only a preamble, is never what she says
+_DANGLING = re.compile(r"(?i)\b(?:and|so|but|or|because|cos|which|that|to be honest|honestly|basically|actually|well|um|"
+                       r"like|then|as|with|for|to|of|the|a|an|is|are|we|our|you|your|it|if|when|where|who)\W*$")
+_PREAMBLE = re.compile(r"(?i)^\W*(?:(?:fair|good|great) question|to be honest|honestly|well|right|okay|so)\b[^,]{0,20}"
+                       r"(?:,\s*(?:and\s+)?(?:to be honest|honestly|basically|so|well))*\W*$")
 
 
 def shorten(sentence: str, max_words: int) -> str:
@@ -1958,7 +2048,7 @@ def shorten(sentence: str, max_words: int) -> str:
         n = len(head.split())
         if n > max_words:
             break
-        if n >= 5:
+        if n >= 5 and not _DANGLING.search(head) and not _PREAMBLE.match(head):   # BRAIN6: never a fragment
             best = head
     if not best:
         return t
@@ -2028,6 +2118,8 @@ def strip_invented(text: str) -> tuple[str, str | None]:
 # What the caller said, as the code judges it before the model answers: a clear yes, a bare 'okay' / 'mm' / 'hello'
 # (not a yes), or words that may be a mishearing (speech-to-text on a phone line: 'and up.', 'I feel you're perfect.',
 # 'So what am I talking about?'). The session turns these into notes for the model and a few hard guards.
+_YES_AT_END = re.compile(r"(?i)(?:^|[.,!?]\s*|\b(?:uh|um|er|oh),?\s+)(?:yes|yeah|yep|yup|sure|go on|go ahead|of course|"
+                         r"fine)\b(?:[\s,.!]+(?:sure|go on|go ahead|fine|yeah|yes))?\W*$")
 _CLEAR_YES = re.compile(
     r"(?i)^\W*(?:yes|yeah|yep|yup|yea|sure|of course|go on|go ahead|fire away|absolutely|definitely|certainly|"
     r"please do|why not|sounds (?:good|great|fine|lovely)|that'?s (?:fine|right|it|correct|great|good|lovely)|great|"
@@ -2075,9 +2167,10 @@ _EAGER = re.compile(r"(?i)^\s*(?:oh,?\s+)?(?:brilliant|lovely|perfect|great|fant
 
 
 def clear_yes(said: str | None) -> bool:
-    """They plainly said yes / go on ('Yeah, go on.', 'Sure, two minutes is fine.') - not a bare 'okay'."""
+    """They plainly said yes / go on ('Yeah, go on.', 'Sure, two minutes is fine.', BRAIN6: 'Hello, Sarah. Uh, yeah,
+    sure.') - not a bare 'okay'."""
     t = " ".join(str(said or "").split())
-    return bool(_CLEAR_YES.search(t)) and not _NO.search(t) and not wants_out(t)
+    return bool(_CLEAR_YES.search(t) or _YES_AT_END.search(t)) and not _NO.search(t) and not wants_out(t)
 
 
 def weak_answer(said: str | None) -> bool:
@@ -2166,6 +2259,9 @@ def check_reply(text: str | None, called: str | None = None, facts: bool = False
     t = british(t)                                       # topic 14: British office words, no call-centre polish
     t = tidy_um(t, True)[0]                              # one 'um' at most; none next to a fact or the AI line
     if not t:
+        return FALLBACK, "empty"
+    t = drop_self_vocative(t)                            # BRAIN6: 'Thanks, Sarah...' - her name is never theirs
+    if not re.search(r"[A-Za-z]{2}", t):
         return FALLBACK, "empty"
     t, made_up = strip_invented(t)                       # BRAIN: never 'on behalf of the management team' & co
     if made_up == "invented":

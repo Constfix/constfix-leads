@@ -666,7 +666,7 @@ def test_after_the_opening_is_said_again_the_replies_are_written_again(ctx):
     s.opening()
     _wait_prepared(s)
     said, _ = s.hear("Hello?")                                                   # didn't hear it: the opening again
-    assert said == s.opening_text and len(m.asked) == 4 and set(s._first) == {"yes", "about"}
+    assert said == script.REOPEN_SHORT and len(m.asked) == 4 and set(s._first) == {"yes", "about"}   # BRAIN6: short
     _wait_prepared(s)
     said, _ = s.hear("Yes, go on.")
     assert said.endswith("at the moment?") and len(m.asked) == 4 and s.first_turn["used"] == "yes"

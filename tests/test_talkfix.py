@@ -65,7 +65,7 @@ def test_hello_right_after_the_opening_gets_the_opening_again_in_code(ctx):
                     "calling assistant.")
     first = s.opening()
     again, done = s.hear("Hello?")
-    assert again == first and not done and not said                  # in code, not the model
+    assert again == script.REOPEN_SHORT and not done and not said    # in code, not the model; BRAIN6: short
     nxt, _ = s.hear("Hello?")                                        # only once: the next is the model's
     assert said
 
