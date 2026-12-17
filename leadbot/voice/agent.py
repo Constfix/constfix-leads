@@ -618,6 +618,7 @@ def pick_subprotocol(offered: str | None) -> str | None:
 def asterisk_app(transport_cls, on_call):
     """The WebSocket server Asterisk connects to (one connection = one call): FastAPI, path ASTERISK_PATH."""
     from fastapi import FastAPI
+    from starlette.routing import WebSocketRoute
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -634,7 +635,7 @@ def asterisk_app(transport_cls, on_call):
         except Exception as e:                           # noqa: BLE001 - one call failing never stops the agent
             log.warning("call connection failed: %s: %s", type(e).__name__, str(e)[:120])
 
-    app.add_websocket_route(ASTERISK_PATH, asterisk_ws)
+    app.router.routes.append(WebSocketRoute(ASTERISK_PATH, asterisk_ws))   # FastAPI has no add_websocket_route
     return app
 
 
