@@ -1,0 +1,39 @@
+== diag tc1 at 2026-12-17T07:59:46Z (server time UTC) ==
+
+$ sql: SELECT id, test, state, answered_by, started_at, ended_at, duration_s, outcome, substr(provider_ref,1,60) ref, transport, substr(metrics,1,200) m FROM voice_calls ORDER BY id DESC LIMIT 5
+id	test	state	answered_by	started_at	ended_at	duration_s	outcome	ref	transport	m
+1	1	dialing	None	2026-12-17 07:57:54	None	None	None	1797494281.0	sip	None
+(1 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,400) FROM events WHERE type LIKE 'voice%' AND ts > datetime('now','-3 hours') ORDER BY id DESC LIMIT 20
+ts	type	substr(data,1,400)
+2026-12-17 07:58:43	voice_test_call	{"placed": false, "why": "another call is in progress"}
+2026-12-17 07:58:26	voice_test_call	{"placed": false, "why": "another call is in progress"}
+2026-12-17 07:57:54	voice_test_call	{"placed": true, "why": null}
+2026-12-17 07:57:54	voice_call_placed	{"call": 1, "consent": 1, "transport": "sip", "test": true}
+(4 row(s))
+
+$ sql: SELECT k, substr(v,1,200), updated_at FROM kv WHERE k LIKE 'voice%'
+(error: OperationalError: no such column: k)
+
+$ logs voice-agent --since 2h --tail 200
+
+$ logs asterisk --since 2h --tail 200
+
+$ logs leadbot --since 1h --tail 200 --grep voice|call|asterisk|originate|ami|sip|Traceback
+leadbot-1  | 2026-12-17 07:57:44,624 INFO leadbot.assist: GET /app/voice
+leadbot-1  | 2026-12-17 07:57:54,032 INFO leadbot.assist: POST /app/voice/test_call
+leadbot-1  | 2026-12-17 07:57:54,129 INFO leadbot.assist: GET /app/voice
+leadbot-1  | 2026-12-17 07:58:26,070 INFO leadbot.assist: POST /app/voice/test_call
+leadbot-1  | 2026-12-17 07:58:26,177 INFO leadbot.assist: GET /app/voice
+leadbot-1  | 2026-12-17 07:58:43,413 INFO leadbot.assist: POST /app/voice/test_call
+leadbot-1  | 2026-12-17 07:58:43,519 INFO leadbot.assist: GET /app/voice
+
+$ ps
+NAME                           IMAGE                      COMMAND                  SERVICE       CREATED        STATUS                 PORTS
+constfix-leads-asterisk-1      constfix-asterisk:latest   "/bin/sh /usr/local/…"   asterisk      3 hours ago    Up 3 hours (healthy)   
+constfix-leads-caddy-1         caddy:2                    "caddy run --config …"   caddy         43 hours ago   Up 10 hours            0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest      "python -m leadbot.m…"   leadbot       3 hours ago    Up 3 hours             
+constfix-leads-settings-1      constfix-leads:latest      "python -m leadbot.s…"   settings      3 hours ago    Up 3 hours             127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest      "python -m leadbot.v…"   voice-agent   3 hours ago    Up 3 hours             
+constfix-leads-webapp-1        constfix-leads:latest      "python -m leadbot.w…"   webapp        3 hours ago    Up 3 hours             8080/tcp
