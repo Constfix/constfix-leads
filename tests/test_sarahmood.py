@@ -27,11 +27,16 @@ def _session(ctx, replies, token="rb-mood", seen=None):
     return CallSession(ctx, call_id, llm=llm)
 
 
-def _started(ctx, replies, token="rb-mood", seen=None):
+def _started(ctx, replies, token="rb-mood", seen=None, pitched=True):
     s = _session(ctx, replies, token, seen)
     s.opening()
     s._say("them", "Yes, go on.")                         # they said now's fine (no time checks in the way)
-    s._say("ai", "Lovely, thanks. Is it alright if I tell you a bit about us?")
+    if pitched:                                           # the pitch turn is SARAH-PITCH's: these tests come after it
+        s._say("ai", "Lovely. We're a London repairs firm, and we'd like to get on your contractor list.")
+        s._say("them", "Right.")
+        s._say("ai", "Would it be alright if I sent our details over by email?")
+        s._say("them", "Maybe, yeah.")
+    s._say("ai", "Lovely, thanks. Is it alright if I tell you a bit more about us?")
     return s
 
 
@@ -78,6 +83,13 @@ def test_the_model_is_told_to_match_a_curt_or_a_chatty_caller(ctx):
     s.hear("Oh, we've had a nightmare with the last lot, honestly, nobody turned up to a leak in Camden for a week.")
     assert "touch warmer" in seen[-1][1] and "No extra length" in seen[-1][1]
     assert "answering in a word or two" not in seen[-1][1]
+
+
+def test_the_pitch_turn_stays_sarah_pitchs_for_a_curt_caller(ctx):
+    seen = []
+    s = _started(ctx, [LONG_PITCH], seen=seen, pitched=False)
+    said, _ = s.hear("Yeah.")
+    assert "answering in a word or two" not in seen[-1][1] and len(said.split()) > 16
 
 
 def test_mood_is_robot_calls_only_by_default_and_can_be_switched(ctx, monkeypatch):
