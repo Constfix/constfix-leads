@@ -128,11 +128,17 @@ class TurnBridge:
         if call is None:
             raise LookupError("no call is being dialled")
         self.session = CallSession(ctx, call["id"], llm=llm, clock=clock)
-        self.machine = is_machine(amd, amd_why, test=bool(call["test"]))
+        vcfg = cfg if cfg is not None else voice_cfg(ctx)
+        # Ray 17 Dec ~10:40: voicemail OFF (limits voice.leave_voicemail, default false). Off, a machine gets no
+        # message and the call ends at once - so AMD's verdict alone never ends a call: Sarah speaks, and only the
+        # machine's own words (voicemail_greeting) end it
+        self.leave_voicemail = bool((vcfg or {}).get("leave_voicemail", False))
+        self.voicemail_left = False
+        self.machine = is_machine(amd, amd_why, test=bool(call["test"])) and self.leave_voicemail
         self.clock = clock
         self.heard_at: float | None = None
         self.gaps: list[float] = []
-        self.nat = settings(cfg if cfg is not None else voice_cfg(ctx))
+        self.nat = settings(vcfg)
         self.fillers = FillerPolicy(float(self.nat["fillers"]), rng)
         self.backchannel = Backchannel(clock, rng=rng, on=bool(self.nat["backchannels"]))
         self.latency = Latency(clock)
@@ -192,7 +198,7 @@ class TurnBridge:
     def first_words(self) -> tuple[str, bool]:
         """What to say when the line connects: the voicemail (then hang up) or the opening."""
         if self.machine:
-            return self.session.voicemail(), True
+            return self.machine_hangup(), True
         return self.session.opening(), False
 
     # ---- events from the speech pipeline
@@ -389,10 +395,21 @@ class TurnBridge:
         return self.transcripts <= 1 and bool(NOT_AVAILABLE.search(said)) and len(said.split()) >= 6
 
     def machine_heard(self) -> str:
-        """A machine answered (its greeting's words): the voicemail (name, reason, how to reach us), then hang up."""
+        """A machine answered (its greeting's words): hang up - with the voicemail first only when
+        voice.leave_voicemail is on."""
         self.machine, self.machine_by = True, "transcript"
         self.on_hold = None
-        return self.session.voicemail()
+        return self.machine_hangup()
+
+    def machine_hangup(self) -> str:
+        """The words before hanging up on an answering machine: Ray's approved voicemail (name, reason, how to reach
+        us) when voice.leave_voicemail is on; '' (hang up at once, outcome 'voicemail', no message left) when off."""
+        if self.leave_voicemail:
+            self.voicemail_left = True
+            return self.session.voicemail()
+        self.session._say("ai", "", note="answering machine: hung up, no message left (voice.leave_voicemail off)")
+        self.session._end("voicemail")
+        return ""
 
     def after_machine(self, text: str) -> None:
         """Words after a machine decision that sound like a person ('Hello?', a short question): counted, so a
@@ -711,7 +728,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     if bridge.speaking:
                         await interrupt(self)
                     words = await loop.run_in_executor(bridge.lane, bridge.machine_heard)
-                    await self.push_frame(TTSSpeakFrame(words))
+                    if words:                            # the voicemail only when voice.leave_voicemail is on
+                        await self.push_frame(TTSSpeakFrame(words))
                     await self.push_frame(EndFrame())
                     return
                 if bridge.backchannel_only(frame.text):  # HUMAN-A: 'mm-hm' over her while she talks on: no reply
@@ -1032,6 +1050,8 @@ def call_hearing(bridge) -> dict:
         out["caller_dbfs_p50"] = round(lv[len(lv) // 2], 1)
         out["caller_dbfs_p95"] = round(lv[min(len(lv) - 1, len(lv) * 95 // 100)], 1)
     out["machine_by"] = getattr(bridge, "machine_by", None)                 # 'amd' | 'transcript' | None (a person)
+    if getattr(bridge, "machine", False):
+        out["voicemail_left"] = bool(getattr(bridge, "voicemail_left", False))
     if getattr(bridge, "human_after_machine", 0):
         out["human_after_machine"] = int(bridge.human_after_machine)
     if getattr(bridge, "held_s", 0):
@@ -1493,7 +1513,7 @@ def _run() -> int:
             return loop.run_in_executor(bridge.lane, fn, *a)
         bridge.defer = lambda fn: on_lane(fn)            # a barge-in's transcript note, queued (not awaited)
         on_lane(bridge.session.add_metrics, {"amd": params.get("amd"), "amd_why": params.get("amd_why"),   # VOICE-A
-                                             "voicemail_left": bridge.machine or None})
+                                             "voicemail_left": bridge.voicemail_left or None})
         _WHISPER_STATS.update({"segments": 0, "kept": 0, "dropped_no_speech": 0})   # one call at a time
         services = await build_services(c)               # model loading off the loop
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
@@ -1515,7 +1535,7 @@ def _run() -> int:
             except asyncio.TimeoutError:
                 log.warning("no MEDIA_START from Asterisk within %ss: speaking anyway", MEDIA_WAIT_S)
             first, end = await on_lane(bridge.first_words)           # writes the transcript: off the loop
-            await task.queue_frames([TTSSpeakFrame(first)] + ([EndFrame()] if end else []))
+            await task.queue_frames(([TTSSpeakFrame(first)] if first else []) + ([EndFrame()] if end else []))
         open_task = asyncio.create_task(opening())
 
         async def ticker():                              # 5-minute cap; 'Goodbye.' after 15 s of silence post-close;

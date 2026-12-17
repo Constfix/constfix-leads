@@ -336,6 +336,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # ~0.55 s in all (HUMAN-A: a 'mm' / 'yeah' no longer cuts her off)
   vad_stop_s: 0.7                  # the pause that ends the caller's turn: 0.35 cut callers off mid-sentence (HUMAN-A
                                    # 17 Dec); 0.6-0.9 sounds natural, kept to 0.5-1.0 in code
+  leave_voicemail: false           # Ray 17 Dec ~10:40: OFF - an answering machine (known by its greeting's words) gets
+                                   # no message: Sarah hangs up at once (outcome 'voicemail'). true = his approved
+                                   # voicemail (name, reason, how to reach us) before hanging up
   vad_min_volume: 0.3              # the VAD's loudness floor (Pipecat's 0.6 can miss a quiet phone line: HUMAN-A);
                                    # each call logs the caller's level p50/p95 dBFS to tune it
   vad_confidence: 0.6              # Silero speech confidence to count as the caller talking (Pipecat's 0.7)

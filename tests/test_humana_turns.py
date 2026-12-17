@@ -454,14 +454,41 @@ def test_a_machine_is_known_by_its_greetings_words(ctx):
     assert not b.voicemail_greeting("He's not available today, he's out on site all afternoon")
 
 
-def test_a_machine_gets_the_voicemail_and_words_after_it_are_counted(ctx):
-    b = _talking_bridge(ctx, [10.0])
-    text = b.machine_heard()
-    assert b.machine and b.machine_by == "transcript" and b.session.done and "ConstFix" in text
+def test_a_machine_is_hung_up_on_with_no_message_by_default(ctx):
+    import json
+    b = _talking_bridge(ctx, [10.0])                     # limits voice.leave_voicemail: false (Ray 17 Dec)
+    assert b.leave_voicemail is False
+    assert b.machine_heard() == ""                       # nothing said: the Bridge only ends the call
+    assert b.machine and b.machine_by == "transcript" and b.session.done
+    row = ctx.db.one("SELECT outcome, transcript FROM voice_calls WHERE token='tokM'")
+    assert row["outcome"] == "voicemail" and "no message left" in json.dumps(json.loads(row["transcript"]))
     b.after_machine("Hello? Hello?")
     b.after_machine("after the tone please record your message")      # the machine itself: not counted
     m = agent.call_hearing(b)
-    assert m["machine_by"] == "transcript" and m["human_after_machine"] == 1 and m["sarah_spoke"] is True
+    assert m["machine_by"] == "transcript" and m["voicemail_left"] is False and m["human_after_machine"] == 1
+
+
+def test_with_voicemail_on_the_approved_message_is_left(ctx):
+    from leadbot.voice import calls, consent, script
+    consent.import_rows(ctx, consent.rows_from_upload(
+        "l.csv", b"Number,Company,consent,Internal agreement\n020 7946 0000,Oak Block Management Ltd,yes,\n"))
+    calls.ensure(ctx.db)
+    cid = ctx.db.scalar("SELECT id FROM call_consent")
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                  "(?, 'tokV', 'sip', 1, 'dialing', datetime('now'))", (cid,))
+    b = agent.TurnBridge(ctx, "tokV", amd="HUMAN", llm=lambda s, u: "Ok.", cfg={"fillers": 0, "leave_voicemail": True})
+    text = b.machine_heard()
+    assert text == script.voicemail(b.session.briefed(), ctx.limits) and agent.call_hearing(b)["voicemail_left"]
+
+
+def test_a_person_is_never_hung_up_on_silently(ctx):
+    b = _talking_bridge(ctx, [10.0])
+    b.transcripts = 1
+    for person in ("Hello?", "Good morning, Oak Block Management, Jane speaking", "Yes?", "Who is this?",
+                   "Sorry, he's not available, can I take a message?", "Can you hold please?"):
+        assert not b.voicemail_greeting(person), person
+    src = inspect.getsource(agent.build_pipeline)
+    assert "if words:" in src and "bridge.voicemail_greeting(frame.text)" in src
 
 
 def test_report_shows_machines_false_hang_up_rate_and_silent_calls(ctx):
@@ -476,7 +503,8 @@ def test_report_shows_machines_false_hang_up_rate_and_silent_calls(ctx):
         ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at, metrics) VALUES "
                       "(?, ?, 'sip', 1, 'done', datetime('now'), ?)", (cid, f"r{i}", json.dumps(m)))
     rep = calls.report(ctx.db)
-    assert "answering machines: 2 (AMD 0, by their words 2); possibly a person: 1 (false hang-up rate 50%)" in rep
+    assert ("answering machines: 2 (AMD 0, by their words 2; machine, no message left 2; message left 0); "
+            "possibly a person: 1 (false hang-up rate 50%)") in rep
     assert "Sarah never spoke: 1 of 4" in rep and "first word after answering: median 900 ms" in rep
 
 
