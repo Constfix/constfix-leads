@@ -23,7 +23,7 @@ import time
 # lead 16 Dec 23:31: the most natural British female voice on each transport (limits voice.tts_voice /
 # voice.twilio_voice). Piper en_GB 'cori' (high quality model); 'en_GB-cori-medium' is the faster fallback if the
 # CPU can't keep the first-audio target. Twilio ConversationRelay: Amazon Polly 'Amy' (British English, generative).
-DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s": 0.2, "vad_stop_s": 0.35,
+DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s": 0.2, "vad_stop_s": 0.7,
             "fillers": 0.25, "backchannels": True, "twilio_tts_provider": "Amazon", "twilio_voice": "Amy-Generative",
             "first_audio_target_ms": 800, "tts_provider": "auto",
             "cartesia_voice": "79a125e8-cd45-4c13-8a67-188112f4dd22",     # Cartesia 'British Lady'
@@ -63,10 +63,11 @@ def settings(cfg: dict | None) -> dict:
 def pipeline_settings(cfg: dict | None) -> dict:
     """What the SIP agent's Pipecat pipeline is built with. Barge-in: allow_interruptions + a VAD that notices the
     caller within vad_start_s (<= 0.2 s) -> the bot's speech is cut within ~300 ms; vad_stop_s: how long a pause ends
-    the caller's turn (short = a quicker reply)."""
+    the caller's turn (HUMAN-A 17 Dec: 0.7 s, kept to 0.5-1.0 - 0.35 s cut callers off mid-sentence and Sarah answered
+    half a thought; much longer feels slow)."""
     c = settings(cfg)
     return {"allow_interruptions": True, "vad_start_s": min(float(c["vad_start_s"]), 0.2),
-            "vad_stop_s": float(c["vad_stop_s"]), "stt_model": str(c["stt_model"]), "stt_beam_size": 1,
+            "vad_stop_s": min(max(float(c["vad_stop_s"]), 0.5), 1.0), "stt_model": str(c["stt_model"]), "stt_beam_size": 1,
             "tts_voice": str(c["tts_voice"]), "backchannels": bool(c["backchannels"])}
 
 

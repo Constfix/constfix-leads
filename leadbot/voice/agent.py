@@ -75,6 +75,8 @@ class TurnBridge:
         self.backchannel = Backchannel(clock, rng=rng, on=bool(self.nat["backchannels"]))
         self.latency = Latency(clock)
         self.speaking = False                            # Sarah's audio is playing
+        self.vad_segments = 0                            # HUMAN-A: the caller's speech segments the VAD heard
+        self.transcripts = 0                             # ... and how many came back as words (log + metrics)
         self.cut = False                                 # barge-in during the current reply
         self.media_on = False                            # Asterisk's MEDIA_START seen (audio can flow both ways)
         self.on_media = None                             # callback (the call's asyncio.Event.set)
@@ -397,7 +399,11 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
         async def process_frame(self, frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if started and isinstance(frame, started):
+                was_speaking = bridge.speaking
+                bridge.vad_segments += 1
                 bridge.caller_started()
+                if was_speaking:                         # HUMAN-A: a barge-in really stops her audio now
+                    await interrupt(self)
             elif stopped and isinstance(frame, stopped):
                 bridge.caller_stopped()
             elif isinstance(frame, BotStartedSpeakingFrame):
@@ -407,6 +413,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             elif is_media_start(frame):                  # passed on below: the output transport needs it too
                 bridge.media_started()
             if isinstance(frame, TranscriptionFrame):
+                bridge.transcripts += 1
                 loop, q = asyncio.get_running_loop(), asyncio.Queue()
 
                 def produce():                           # the model streams in a thread; sentences come back here
@@ -433,9 +440,136 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                      transport.output()])
 
 
+async def interrupt(proc) -> None:
+    """HUMAN-A 17 Dec: Pipecat 1.x no longer cuts the bot's audio by itself when the caller talks (that moved to the
+    LLM user aggregator's turn strategies, which this pipeline does not use) - Sarah talked over people. A barge-in
+    broadcasts an interruption: TTS and the transport drop the rest of her sentence at once."""
+    fn = getattr(proc, "broadcast_interruption", None) or getattr(proc, "push_interruption_task_frame_and_wait", None)
+    if fn is None:
+        return
+    try:
+        await fn()
+    except Exception as e:                               # noqa: BLE001 - never breaks the call
+        log.warning("barge-in: %s", type(e).__name__)
+
+
+# HUMAN-A 17 Dec (Ray's test call 5): every call built its own WhisperSTTService, which loads faster-whisper and asks
+# Hugging Face over the network - ~8 s of silence after the answer. One model is loaded (and warmed) when the agent
+# starts and every call shares it; transcription runs beam 1, no timestamps, no carry-over between utterances.
+NO_SPEECH_MAX = 0.8        # pipecat drops a segment whose no_speech_prob is >= this (its default 0.4 dropped phone speech)
+_WHISPER: dict = {}
+_WHISPER_STATS = {"segments": 0, "kept": 0, "dropped_no_speech": 0}
+
+
+class _FastWhisper:
+    """faster-whisper's model with one-utterance phone settings; counts what pipecat will keep or drop."""
+
+    def __init__(self, model, beam: int = 1):
+        self._m, self._beam = model, beam
+
+    def transcribe(self, audio, **kw):
+        kw.setdefault("beam_size", self._beam)
+        kw.setdefault("without_timestamps", True)
+        kw.setdefault("condition_on_previous_text", False)
+        segs, info = self._m.transcribe(audio, **kw)
+
+        def counted():
+            _WHISPER_STATS["segments"] += 1
+            for seg in segs:
+                p = getattr(seg, "no_speech_prob", 0.0) or 0.0
+                _WHISPER_STATS["kept" if p < NO_SPEECH_MAX else "dropped_no_speech"] += 1
+                yield seg
+        return counted(), info
+
+    def __getattr__(self, name):
+        return getattr(self._m, name)
+
+
+def whisper_cached(name: str) -> bool:
+    """Is faster-whisper's model for this name already on disk (HF_HOME, a volume kept across rebuilds)?"""
+    if name.startswith((".", "/")):
+        return False                                     # a local path: faster-whisper reads it directly
+    try:
+        from huggingface_hub import try_to_load_from_cache
+        repo = name if "/" in name else f"Systran/faster-whisper-{name}"
+        return isinstance(try_to_load_from_cache(repo, "model.bin"), str)
+    except Exception:                                    # noqa: BLE001
+        return False
+
+
+def shared_whisper(name: str, device: str = "cpu", compute_type: str = "int8", beam: int = 1):
+    """The one faster-whisper model for every call (loaded on first use, normally at agent start)."""
+    import threading
+    lock = _WHISPER.setdefault("_lock", threading.Lock())
+    key = (str(name), device, compute_type)
+    with lock:
+        m = _WHISPER.get(key)
+        if m is None:
+            from faster_whisper import WhisperModel
+            t, local = time.monotonic(), whisper_cached(str(name))
+            try:                                         # cached in the HF_HOME volume: no Hugging Face round trip
+                m = WhisperModel(str(name), device=device, compute_type=compute_type, local_files_only=local)
+            except Exception:                            # noqa: BLE001 - a partial cache: download it once
+                if not local:
+                    raise
+                m = WhisperModel(str(name), device=device, compute_type=compute_type)
+            _WHISPER[key] = m
+            log.info("speech-to-text: whisper %s loaded in %.1f s (%s, shared by every call)", name,
+                     time.monotonic() - t, "from the local cache" if local else "downloaded")
+    return _FastWhisper(m, beam)
+
+
 def make_stt(ps: dict):
     from pipecat.services.whisper.stt import WhisperSTTService
-    return WhisperSTTService(model=ps["stt_model"], device="cpu", compute_type="int8", beam_size=ps["stt_beam_size"])
+
+    class SharedWhisperSTT(WhisperSTTService):
+        def _load(self):                                 # the agent's one model, not a fresh load per call
+            st = getattr(self, "_settings", None)
+            name = getattr(st, "model", None) or ps["stt_model"]
+            name = getattr(name, "value", name)
+            self._model = shared_whisper(str(name), getattr(self, "_device", "cpu"),
+                                         getattr(self, "_compute_type", "int8"), int(ps["stt_beam_size"]))
+            check = getattr(self, "_unsupported_language", None)
+            why = check() if callable(check) else None
+            if why:
+                raise ValueError(why)
+
+    kw = {"device": "cpu", "compute_type": "int8"}
+    settings_cls = getattr(WhisperSTTService, "Settings", None)
+    if settings_cls is not None:
+        try:
+            return SharedWhisperSTT(settings=settings_cls(model=ps["stt_model"], no_speech_prob=NO_SPEECH_MAX), **kw)
+        except TypeError:
+            pass
+    return SharedWhisperSTT(model=ps["stt_model"], no_speech_prob=NO_SPEECH_MAX, **kw)
+
+
+def warm_models(cfg: dict) -> None:
+    """At agent start (not per call): load whisper and run it once on silence, and load the Silero VAD model, so the
+    first call's first word is not seconds late. Never stops the agent."""
+    from .naturalness import pipeline_settings
+    ps = pipeline_settings(cfg)
+    t = time.monotonic()
+    try:
+        import numpy as np
+        m = shared_whisper(ps["stt_model"], "cpu", "int8", int(ps["stt_beam_size"]))
+        segs, _ = m.transcribe(np.zeros(8000, dtype="float32"))
+        list(segs)
+        _WHISPER_STATS.update({"segments": 0, "kept": 0, "dropped_no_speech": 0})
+    except Exception as e:                               # noqa: BLE001
+        log.warning("warm-up: whisper %s", type(e).__name__)
+    try:
+        vad_analyzer(cfg)
+    except Exception as e:                               # noqa: BLE001
+        log.warning("warm-up: VAD %s", type(e).__name__)
+    log.info("warm-up: speech models ready in %.1f s", time.monotonic() - t)
+
+
+def call_hearing(bridge) -> dict:
+    """What the call heard (log + metrics): the caller's speech segments, words back, segments dropped as no speech."""
+    return {"speech_segments": int(getattr(bridge, "vad_segments", 0)),
+            "transcripts": int(getattr(bridge, "transcripts", 0)),
+            "stt_dropped_no_speech": int(_WHISPER_STATS.get("dropped_no_speech", 0))}
 
 
 async def build_services(cfg: dict) -> dict:
@@ -762,10 +896,37 @@ def selftest() -> list[str]:
     """Read-only: no network, no call, no secrets - the installed voice package versions and the importable transport
     / service class names. Logged on every startup (so a crash loop shows it via the diag logs) and printed by
     `python -m leadbot.voice.agent --selftest`."""
-    lines = ["versions: " + ", ".join(_pkg_versions())] + _transport_report() + _import_checks() + _offload_report()
+    lines = (["versions: " + ", ".join(_pkg_versions())] + _transport_report() + _import_checks() + _offload_report()
+             + _hearing_report())
     for ln in lines:
         log.info("selftest | %s", ln)
     return lines
+
+
+def _hearing_report(cfg: dict | None = None) -> list[str]:
+    """HUMAN-A 17 Dec: how Sarah hears - the VAD model (Pipecat ships Silero's ONNX file itself, so the separate
+    'silero-vad' pip package showing MISSING is expected), the endpointing pause, and whether the whisper model is
+    already on disk (no Hugging Face download at start)."""
+    from .naturalness import pipeline_settings
+    try:
+        ps = pipeline_settings(cfg or {})
+    except Exception:                                    # noqa: BLE001
+        ps = pipeline_settings(None)
+    out = []
+    try:
+        import importlib.resources as ir
+        ok = ir.files("pipecat.audio.vad.data").joinpath("silero_vad.onnx").is_file()
+        out.append("hearing: VAD silero (pipecat built-in model) " + ("ok" if ok else "MISSING model file")
+                   + "; the 'silero-vad' pip package is not needed")
+    except Exception as e:                               # noqa: BLE001
+        out.append(f"hearing: VAD model check failed ({type(e).__name__})")
+    out.append(f"hearing: caller noticed after {ps['vad_start_s']:.2f} s of speech, turn ends after "
+               f"{ps['vad_stop_s']:.2f} s of silence; whisper {ps['stt_model']} beam 1, shared by every call, "
+               f"segments kept below no-speech {NO_SPEECH_MAX}")
+    name = str(ps["stt_model"])
+    out.append(f"hearing: whisper {name} " + ("cached on disk (loaded offline at start)" if whisper_cached(name) else
+                                              "NOT cached - downloaded once at start, not per call"))
+    return out
 
 
 def _configure_logging() -> None:
@@ -811,6 +972,7 @@ def _run() -> int:
     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
 
     Worker, Runner, Params = pipeline_runtime()
+    warm_models(c)                                       # HUMAN-A: once, before the first call (not per call)
 
     async def on_call(transport, params: dict):
         from pipecat.frames.frames import EndFrame, TTSSpeakFrame
@@ -827,6 +989,7 @@ def _run() -> int:
         bridge.defer = lambda fn: on_lane(fn)            # a barge-in's transcript note, queued (not awaited)
         on_lane(bridge.session.add_metrics, {"amd": params.get("amd"), "amd_why": params.get("amd_why"),   # VOICE-A
                                              "voicemail_left": bridge.machine or None})
+        _WHISPER_STATS.update({"segments": 0, "kept": 0, "dropped_no_speech": 0})   # one call at a time
         services = await build_services(c)               # model loading off the loop
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
         from .naturalness import tts_choice
@@ -870,6 +1033,10 @@ def _run() -> int:
         finally:
             tick_task.cancel()
             open_task.cancel()
+            heard = call_hearing(bridge)                 # HUMAN-A: was the caller heard at all?
+            log.info("call ended: heard %d speech segments, %d transcribed, %d dropped as no speech",
+                     heard["speech_segments"], heard["transcripts"], heard["stt_dropped_no_speech"])
+            on_lane(bridge.session.add_metrics, heard)
             try:                                         # outcome + metrics: off the loop, after every queued write
                 await on_lane(bridge.closed)
             except Exception as e:                       # noqa: BLE001 - never stops the agent

@@ -333,7 +333,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   stt_model: base.en               # SIP speech-to-text (faster-whisper, CPU int8, beam 1): fast; small.en if words
                                    # are misheard on test calls
   vad_start_s: 0.2                 # barge-in: the caller is noticed within 0.2 s, Sarah stops within ~300 ms
-  vad_stop_s: 0.35                 # the pause that ends the caller's turn (shorter = a quicker reply)
+  vad_stop_s: 0.7                  # the pause that ends the caller's turn: 0.35 cut callers off mid-sentence (HUMAN-A
+                                   # 17 Dec); 0.6-0.9 sounds natural, kept to 0.5-1.0 in code
   fillers: 0.25                    # share of model turns with a short 'Right.' / 'Okay.' first (never twice running)
   backchannels: true               # 'Mm.' / 'Yeah.' while the caller talks a while (SIP line only)
   first_audio_target_ms: 800       # caller stops -> Sarah's first audio; test calls log each turn against it
