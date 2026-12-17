@@ -457,3 +457,11 @@ def test_silence_after_still_there_is_the_close_never_still_there_twice_robot_17
     text, end = b.tick()                                             # T5 was 'Hello? You still there?' again
     assert (text, end) == (SHORT, True) and b.still_there_count == 1
     assert b.session.transcript[-1]["note"] == "close: no answer after 'still there?'"
+
+
+def test_a_boiler_at_home_never_gets_the_gas_line_even_if_the_model_mentions_it_robot_271(ctx):
+    s = _session(ctx, ["Oh, a dead boiler at four in the morning is the worst. Who looks after contractors there?"])
+    s.opening()
+    reply, _ = s.hear("Yeah, go on, but make it quick. Awful morning, the boiler's gone at home.")
+    assert script.GAS_LINE not in reply and "boiler" not in reply, reply
+    assert reply == "Who looks after contractors there?"
