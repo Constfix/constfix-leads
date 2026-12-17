@@ -666,8 +666,8 @@ HOUSE_RULES = (
     "- Listen first: one short sentence and at most one question a turn, then wait.\n"
     "- Answer what they actually said. Their words come through speech-to-text on a phone line and are often "
     "misheard: if something is unclear or doesn't fit, ask once ('Sorry, what was that?'). Never guess, never carry "
-    "on pitching, never take odd words as a compliment or a yes. Asked once already? Say what you think they meant "
-    "and check, or offer to try another time.\n"
+    "on pitching, never take odd words as a compliment or a yes. Asked once already? Don't ask again: 'Got it, "
+    "thanks.' and move on to what you need. Never blame the line, never offer to call back over a missed word.\n"
     "- Never assume a yes: a bare 'okay', 'mm' or 'hello' isn't one. No pitch until they've said now's okay, and no "
     "'Brilliant' unless they said yes.\n"
     "- Never invent: not who you call for (never 'on behalf of' anyone), who asked you to call, where we got their "
@@ -676,6 +676,9 @@ HOUSE_RULES = (
     # BRAIN2 17 Dec (robot calls #1-#16: 'Okay, that's fine, thanks. Bye.' got more pitch; 'Oh right' heard as 'Roy')
     "- Wrapping up ('okay, thanks', 'not today'): don't pitch on; at most check whether to leave it there.\n"
     "- Use a name only if they clearly gave it ('I'm Sam'); a name heard alone may be a mishearing.\n"
+    # BRAIN4 17 Dec (Ray's call 13: 'tell me the one you use most often', 'did you say ReactiQ?' four times)
+    "- Firms they mention: just acknowledge; never repeat, check or ask for a firm's name. They use several? 'Fair "
+    "enough' and ask if they'd be open to adding us to their list.\n"
     # STYLE 17 Dec (Ray's benchmark 'Erica'; code backs it: style.py)
     "- A relaxed colleague, not a salesperson: a short reaction ('[warmly] Oh, fair enough.'), never the same one "
     "twice, then one point in about 8 to 18 words. No '!'.\n")
@@ -693,8 +696,7 @@ TALK_EXAMPLES = (
     "Them: Okay, go on then. / You: Oh nice, okay. What's the best email for your supplier form?\n"
     # PROMPT-35 (research 3.5): a restart, and the second 'didn't catch it' never asks the same way twice
     "Them: Can you send your insurance? / You: Yeah, we can, well, the team can send that over.\n"
-    "Them: It's contractors at oak-whatever dot co dot uk. / You: Sorry, it's a bit of a bad line, could you spell "
-    "that for me?\n")
+    "Them: It's contractors at oak-whatever dot co dot uk. / You: Sorry, could you spell that for me?\n")
 
 
 # PROMPT-35 17 Dec (research 3.5: LiveKit / AssemblyAI / OpenAI voice-prompting guides): how a person sounds, on top of
@@ -706,8 +708,8 @@ SPOKEN_TIPS = (
     "busy or annoyed.\n"
     "- Punctuation does the acting: a comma or '...' for a pause, '?' so your voice lifts; never '!!!'.\n"
     "- Never start two replies in a row the same way.\n"
-    "- Didn't catch it? Ask once. The second time, for a name or email: 'Sorry, it's a bit of a bad line, could you "
-    "spell that for me?'; otherwise check what you think they said, or offer to try them another time.\n")
+    "- Didn't catch it? Ask once. The second time, for an email: 'Sorry, could you spell that for me?'; anything "
+    "else: 'Got it, thanks.' and carry on.\n")
 
 
 def _ray_prompt() -> str:
@@ -801,8 +803,11 @@ ASKS_HUMAN = re.compile(
 
 # VOICE-A 17 Dec: a caller who only greets ('Hello?', 'Yes?', 'Speaking', 'Hi there') - said over Sarah's opening,
 # it means they did not hear who is calling, so the opening is said again (session._fixed)
+# BRAIN4 (Ray's call 13: 'Hello, I'm here.' after 'still there?' went to the model, which re-introduced her with
+# 'Sure. Hi, sorry about that ...'): 'I'm here' / 'still here' / 'I can hear you' are greetings too
 GREETING_ONLY = re.compile(r"(?i)^\W*(?:(?:hello|hallo|hiya|hi|hey|yes|yeah|yep|speaking|good (?:morning|afternoon)|"
-                           r"there|sorry|pardon|um+|er+|uh+|oh)\W*){1,4}$")
+                           r"(?:i'?m|i am) (?:still )?here|still here|i can hear you|there|sorry|pardon|um+|er+|uh+|"
+                           r"oh)\W*){1,4}$")
 
 
 def just_greeting(text: str | None) -> bool:
@@ -1464,6 +1469,82 @@ _AREA = re.compile(r"(?i)^(?:hertfordshire|essex|kent|surrey|sussex|berkshire|bu
                    r"barnet|ealing|enfield|haringey|harrow|hounslow|newham|redbridge|merton|sutton|kingston|brent|"
                    r"bexley|havering|hillingdon|richmond|chelsea|kensington|fulham|hammersmith|tower|waltham|barking|"
                    r"holborn|stratford|brixton|clapham|peckham|putney)$")
+
+
+# ---------------------------------------------------------------- asking again (BRAIN4 17 Dec, Ray's call 13)
+# 'You rang' (Urang) and 'ReactiQ' (Reaktik) - she asked four times running, blamed the line ('a bit rough', 'cutting
+# in and out', 'a really poor line') with no sign of a bad line, pressed for 'the one you use most often' and offered
+# to ring another time over a firm's name. Code: one 'didn't catch that' a topic, never a line she made up, never a
+# firm's name back, never 'which one do you use most', never 'I'll try you another time' over a missed word.
+_CLARIFY = re.compile(
+    r"(?i)\bdid you say\b|\bwas that\b[^.?!]*\?|\bis that (?:right|what you said)\b|\b(?:say|repeat) (?:that|it|the "
+    r"(?:\w+ )?name|the \w+)(?: once)? (?:again|once more)\b|\bonce more\b|\bcould you repeat\b|\brepeat that\b|"
+    r"\bdidn'?t (?:quite )?catch\b|\bnot catching\b|\bcatch (?:that|it|the)\b|\bwhat was that\b|\bcome again\b|"
+    r"\bsay again\b|^\W*(?:sorry|pardon)\W*\?\W*$|\bdo you mean\b")
+_LINE_EXCUSE = re.compile(
+    r"(?i)\b(?:bad|poor|rough|patchy|terrible|dodgy|crackly|bit of a bad) (?:line|connection|signal)\b|"
+    r"\b(?:line|connection|signal)(?:'s| is)?(?: still)? (?:a bit |really |quite |very |pretty )?(?:rough|bad|poor|"
+    r"patchy|crackly|breaking up|cutting (?:in and )?out|dropping)\b|\bcutting (?:in and )?out\b|\bbreaking up\b|"
+    r"\b(?:hard|difficult) to hear you\b|\b(?:catching|hearing|hear) (?:it |you |that )?(?:clearly |properly |well )?"
+    r"on (?:this|the) line\b")
+_CALL_BACK_OFFER = re.compile(
+    r"(?i)\b(?:try|call|ring|phone) you (?:back |again )?(?:at )?(?:another|some other|a better) time\b|"
+    r"\b(?:try|call|ring|phone) you (?:back|again|later)\b|\banother time\b|\bleave it (?:there|for now)\b")
+_FIRM_PRESS = re.compile(
+    r"(?i)\bthe one you (?:use|go with|call|rely on)\b|\b(?:use|call|go with|rely on)\b[^.?!]{0,30}\bmost(?: often)?"
+    r"\b[^.?!]*\?|\b(?:which|what) (?:one|firm|company|contractor|business)s?\b[^.?!]{0,40}\?|"
+    r"\b(?:firm|company|contractor)(?:'s)? name\b|\bname of (?:the|that|your|their) (?:firm|company|contractor)\b")
+
+
+def asks_to_clarify(text: str | None) -> bool:
+    """She asks them to say it again / checks what they said ('Did you say ReactiQ?', 'Could you say it once more?')."""
+    return bool(_CLARIFY.search(text or ""))
+
+
+def blames_line(text: str | None) -> bool:
+    """'Sorry, that line's a bit rough.' / 'the line's cutting in and out' / 'a really poor line'."""
+    return bool(_LINE_EXCUSE.search(text or ""))
+
+
+def offers_call_back(text: str | None) -> bool:
+    return bool(_CALL_BACK_OFFER.search(text or ""))
+
+
+def presses_for_firm(text: str | None) -> bool:
+    """'Could you just tell me the one you use most often?' / 'Which company is that?' - pressing for a firm."""
+    return bool(_FIRM_PRESS.search(text or ""))
+
+
+def names_other_firm(text: str | None, caller_lines=(), called: str | None = None, given=()) -> bool:
+    """She says back a firm's (or a person's) name they mentioned ('Did you say you use ReactiQ most?', 'Did you say
+    Roy Wright?') - never (HOUSE_RULES: never name another firm; speech-to-text mangles names anyway). Their own firm
+    (the one called) and a name they clearly gave ('I'm Sam') may be said."""
+    heard = set()
+    for line in caller_lines or ():
+        for w in re.findall(r"\b[A-Z][A-Za-z]{2,}\b", str(line or "")):
+            heard.add(w)
+    own = set(re.findall(r"[A-Za-z]{3,}", str(called or "")))
+    for w in re.findall(r"(?<![.!?]\s)(?<!^)\b[A-Z][A-Za-z]{2,}\b", str(text or "")):
+        if w in heard and w not in _NOT_NAMES and w not in own and w not in given and not _AREA.match(w):
+            return True
+    return False
+
+
+_SURE = re.compile(r"(?i)^\W*(?:sure(?: thing)?|of course|course|absolutely|certainly)\b[.,!]?\s*")
+_SURE_ONLY = re.compile(r"(?i)^\W*sure(?: thing)?\b")
+_ASKED = re.compile(r"(?i)\?|\b(?:can|could|would|will) you\b|\bplease\b|\b(?:send|tell|give|email|call|ring|let me|"
+                    r"hold on|hang on|one sec|wait)\b")
+
+
+def unasked_sure(text: str, said: str | None) -> str:
+    """'Sure.' / 'Of course.' answering nothing ('Hello, I'm here.' -> 'Sure. Hi, sorry about that ...') is dropped;
+    after a question or a request it stays."""
+    if not text or _ASKED.search(said or "") or not _SURE.match(text):
+        return text
+    if not _SURE_ONLY.match(text) and not (just_greeting(said) or weak_answer(said)):
+        return text                                      # 'Of course.' to 'We're busy, sorry.' is an acknowledgement
+    rest = _SURE.sub("", text, count=1).lstrip(" ,.")
+    return rest[:1].upper() + rest[1:] if rest else ""
 
 
 # ---------------------------------------------------------------- turn length (BRAIN2 owns it; STYLE reads the same key)

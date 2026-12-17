@@ -270,6 +270,9 @@ class CallSession:
         self.unsent = False
         self.closed_at: float | None = None
         self.opening_text: str | None = None             # what she actually said first (natural or classic)
+        # BRAIN4 17 Dec (Ray's call 13: 'that line's a bit rough', 'cutting in and out', 'a really poor line' - no sign of
+        # one): she may mention a bad line only when the transport says the line is poor (hearing metrics); else never
+        self.line_poor = False
         self._ahead: Ahead | None = None                 # LATENCY: a model answer started on partial words
         self.ahead_counts = {"started": 0, "used": 0, "missed": 0}
         self.ahead_miss: dict = {}                       # LATENCY: why an early answer was not used (counts)
@@ -544,6 +547,60 @@ class CallSession:
         prev = next((t for t in reversed(self.transcript[:last]) if t["who"] == "ai"), None) if last else None
         return bool(prev and self._ASKED_REPEAT.search(str(prev.get("text") or "")))
 
+    def _clarified_recently(self) -> bool:
+        """BRAIN4: her line just before the caller's last words asked them to say it again / checked what they said
+        ('Sorry, what was that?', 'Did you say ReactiQ?') - one ask a topic: this turn moves on."""
+        last = max((i for i, t in enumerate(self.transcript) if t["who"] == "them"), default=None)
+        prev = next((t for t in reversed(self.transcript[:last]) if t["who"] == "ai"), None) if last else None
+        txt = str((prev or {}).get("text") or "")
+        return bool(prev and not str(prev.get("note") or "").startswith(("silence", "close", "email"))
+                    and (self._ASKED_REPEAT.search(txt) or script.asks_to_clarify(txt)))
+
+    def _drop_why(self, words: str, clarified: bool, unclear: bool, callers, company, given=()) -> str | None:
+        """BRAIN4 (Ray's call 13): why a model sentence is not said, or None."""
+        if script.blames_line(words) and not self.line_poor:
+            return "line excuse"
+        if clarified and script.asks_to_clarify(words):
+            return "asked again"
+        if (clarified or unclear) and script.offers_call_back(words):
+            return "call-back over a missed word"
+        if script.presses_for_firm(words):
+            return "pressed for a firm"
+        if script.names_other_firm(words, callers, company, given):
+            return "said a firm's name back"
+        return None
+
+    def _move_on(self, clarified: bool, callers, company, unclear: bool) -> list[str]:
+        """BRAIN4: every sentence of her reply was dropped (asked again, blamed the line, pressed for a firm): the
+        model once more, told to move on - its sentences through the same checks, up to its question. [] if none."""
+        note = ("You already asked once what they said: don't ask again. Say 'Got it, thanks.' and ask one question that "
+                "moves on: would they be open to adding us to their contractor list, who handles that, or an email for "
+                "our details." if clarified else
+                "If you didn't catch something, say only 'Sorry, I didn't catch that.' and ask once. Never repeat or "
+                "check a firm's name; if they use several firms, ask if they'd be open to adding us to their list.")
+        try:
+            out = self.llm(self._system(), self._prompt() + "\nNote: " + note + " Never mention the line or offer "
+                           "to call back.")
+            text = out if isinstance(out, str) else "".join(p for p in out if p)
+        except Exception:                                # noqa: BLE001 - the usual fallback then
+            return []
+        said_now, n = [], 0
+        sentences, rest = naturalness.split_sentences(naturalness.strip_tags(text))
+        for snt in sentences + ([rest.strip()] if rest.strip() else []):
+            if script.ends(snt):
+                break
+            words, why = script.check_reply(snt, company)
+            if why or not words:
+                continue
+            words = script.drop_unclear_name(words, callers)
+            if self._drop_why(words, clarified, unclear, callers, company, script.names_given(callers)):
+                continue
+            said_now.append(words)
+            n += len(words.split())
+            if words.rstrip().endswith("?") or len(said_now) >= 2 or n >= script.turn_max_words(self.ctx.limits):
+                break
+        return said_now
+
     def _surely_misheard(self, entry: dict | None) -> bool:
         """For the hard guards: the hearing said 'unsure', or script.surely_misheard."""
         return bool(entry and (entry.get("note") == "unsure" or
@@ -558,13 +615,15 @@ class CallSession:
             return []
         said = str(last.get("text") or "")
         notes = []
-        asked_again = self._asked_to_repeat()
-        if self._unclear(last):
+        if self._clarified_recently():                   # BRAIN4 (call 13: she asked four times running)
+            notes.append("You already asked once what they said: don't ask again and don't mention the line. 'Got it, "
+                         "thanks.' and move on to what you need (would they be open to adding us to their contractor "
+                         "list, who handles that, or an email for our details). Never offer to call back over a word "
+                         "you missed.")
+        elif self._unclear(last):
             notes.append(f"Their last words (\"{said[:80]}\") may be misheard on the phone line or don't fit what you "
                          "said. If they don't clearly answer what you just said, don't guess and don't carry on: ask "
-                         "what they said, briefly." + (" You already asked once: don't ask the same way again - say "
-                                                       "plainly what you think they meant and check, or offer to try "
-                                                       "them another time." if asked_again else ""))
+                         "what they said, briefly, once.")
         if self._wrap_up(last):
             notes.append(f"They may be wrapping up (\"{said[:60]}\"). Don't pitch and don't ask about contractors: "
                          "at most check in a few words whether to leave it there, or add [END] if they're done.")
@@ -949,6 +1008,10 @@ class CallSession:
         callers = self._caller_lines()
         given = script.names_given(callers)
         held = None                                      # BRAIN2: her 'Thanks so much.' - said only if no close follows
+        clarified = self._clarified_recently()           # BRAIN4: one 'didn't catch that' a topic
+        soft_unclear = self._unclear(self.transcript[-1])
+        company = self.row["company"] if self.row else None
+        moved_on = False                                 # BRAIN4: a sentence was dropped for asking again / the line
         # STYLE 17 Dec: fresh reactions, an 'um' after the reaction on about half her turns (never two running),
         # contractions, plain words, a light tag on a reaction now and then - per sentence, as it streams
         sty = self._style(said, self._unclear(self.transcript[-1]))
@@ -971,6 +1034,12 @@ class CallSession:
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None)
                     if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
                         words = script.drop_unclear_name(words, callers, given)
+                        drop = self._drop_why(words, clarified, soft_unclear, callers, company, given)
+                        if drop:                         # BRAIN4: asked again / a made-up bad line / a firm's name
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": drop})
+                            moved_on = True
+                            continue
                     if why == "invented" or (not why and unclear and script.takes_compliment(words)) or \
                             (not why and sty.on and style.fake(words)) or (not why and wrap and script.pitches(words)):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
@@ -990,6 +1059,7 @@ class CallSession:
                         if first:
                             words = script.vary_reaction(words, last_reaction)
                             words = script.calm_reaction(words, said, unclear or wrap)   # BRAIN: no 'Brilliant'
+                            words = script.unasked_sure(words, said)     # BRAIN4: no 'Sure.' when nothing was asked
                             if not words:
                                 continue
                             words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice
@@ -1081,6 +1151,11 @@ class CallSession:
             if hasattr(pieces, "close"):
                 pieces.close()                           # an early stop: the model stops writing (spend recorded)
         tail = []
+        if moved_on and not end and held is None and (not spoken or (filler and len(spoken) == 1)):
+            for words in self._move_on(clarified, callers, company, soft_unclear):   # BRAIN4: move on, don't loop
+                spoken.append(words)
+                tail.append(words)
+                trimmed = True
         if held is not None and not end:                 # BRAIN2: no close follows - her thanks is said after all
             spoken.append(held[1])
             tail.append(naturalness.with_tag(held[0], held[1]))
