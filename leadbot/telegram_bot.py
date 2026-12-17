@@ -53,6 +53,8 @@ Controls (I ask you to confirm the big ones)
 /mailcheck - the mailboxes' health check now
 /hunter_on, /hunter_off - the Hunter email look-up trial
 /assist on|off - CAPTCHA forms for you to do yourself
+/designvoices - three new Sarah voices to listen to (nothing saved)
+/voice design-A - use that design as Sarah's voice (A, B or C)
 
 Lookups
 /firm site.co.uk - everything about one firm
@@ -229,6 +231,24 @@ class TelegramNotifier(Notifier):
         except (OSError, httpx.HTTPError) as e:
             log.error("telegram file send failed: %s", type(e).__name__)
             return False
+
+
+    def send_audio(self, path: str, caption: str = "") -> bool:
+        """VOICE-DESIGN: a sound file to Ray's own chat only - as audio (plays in Telegram), else as a document."""
+        super().send_audio(path, caption)
+        chat = self.owner
+        if not chat:
+            return False
+        for method, field in (("sendAudio", "audio"), ("sendDocument", "document")):
+            try:
+                with open(path, "rb") as fh:
+                    r = self.client.post(f"{self.base}/{method}", data={"chat_id": str(chat), "caption": caption[:900]},
+                                         files={field: (Path(path).name, fh)}, timeout=60)
+                if _ok(r):
+                    return True
+            except (OSError, httpx.HTTPError) as e:
+                log.warning("telegram %s failed: %s", method, type(e).__name__)
+        return False
 
 
 def _ok(r) -> bool:
@@ -645,6 +665,18 @@ class TelegramBot:
                 reply = calls_text(ctx)
             except Exception as e:            # noqa: BLE001
                 reply = f"AI-call summary not available ({type(e).__name__})."
+        elif cmd == "/designvoices":          # VOICE-DESIGN: three bespoke Sarah voices to listen to (nothing saved)
+            from .voice.design import design_previews
+            try:
+                reply = design_previews(ctx, self.n)
+            except Exception as e:            # noqa: BLE001
+                reply = f"🎙 Voice designs failed ({type(e).__name__})."
+        elif cmd == "/voice" and arg.lower().startswith("design-"):   # VOICE-DESIGN: save the one Ray chose
+            from .voice.design import save_design
+            try:
+                reply = save_design(ctx, arg.split("-", 1)[1])
+            except Exception as e:            # noqa: BLE001
+                reply = f"🎙 Couldn't save that design ({type(e).__name__})."
         elif cmd == "/voices":                # VOICE-SAMPLES: phone-line samples of each voice, Ray's chat only
             from .voice.samples import voices_command
             reply = voices_command(ctx)

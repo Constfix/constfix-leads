@@ -2173,6 +2173,23 @@ def _recheck_scoped(api, vid: str, now=time.time, spawn=None, every: float = 60.
     (spawn or _in_background)(run)
 _RESOLVED: dict = {}                                     # (wanted voice, wanted model) -> (voice, model) this process
 _RESOLVED_AT: dict = {}                                  # (wanted voice, wanted model) -> when the chain last ran
+
+
+def _reresolve_due(ctx, want: str, model: str) -> bool:
+    """kv voice.reresolve newer than this process's last chain run (and than kv's stored result) -> run it again."""
+    import json
+    try:
+        rr = int(_kv_get(ctx, "voice.reresolve") or 0)
+    except ValueError:
+        return False
+    if not rr:
+        return False
+    last = _RESOLVED_AT.get((want, model), 0)
+    try:
+        last = max(last, int((json.loads(_kv_get(ctx, KV_RESOLVED) or "{}") or {}).get("at") or 0))
+    except (ValueError, AttributeError, TypeError):
+        pass
+    return rr > last
 _CHAIN_PENDING: set = set()
 KV_RESOLVED = "voice.elevenlabs_resolved"                # json: want, voice, model, how, at
 KV_PERM_ASKED = "voice.elevenlabs_perm_asked"            # the day Ray was last asked to widen the key
@@ -2206,11 +2223,15 @@ def http_probe(key: str, vid: str, model: str, vs: dict, timeout: float = 6.0) -
         return False, type(e).__name__
 
 
-def _chain(cfg: dict, want: str, model: str) -> list[tuple[str, str]]:
+KV_DESIGNED = "voice.designed_id"                        # VOICE-DESIGN: Ray's saved bespoke voice (tried first)
+KV_RERESOLVE = "voice.reresolve"                        # epoch s: a newer value makes the next call re-run the check
+
+
+def _chain(cfg: dict, want: str, model: str, first: str | None = None) -> list[tuple[str, str]]:
     from .naturalness import ELEVENLABS_VOICES
     lily, alt = ELEVENLABS_VOICES["lily"], ELEVENLABS_VOICES[FALLBACK_VOICE]
     out = []
-    for v in (want, alt):
+    for v in ((first,) if first else ()) + (want, alt):
         for m in (model, ELEVEN_DEFAULT_MODEL):
             if (v, m) not in out:
                 out.append((v, m))
@@ -2243,7 +2264,11 @@ def resolve_chain(cfg: dict, key: str, want: str, model: str, ctx=None, probe=No
     names = {i: n for n, i in ELEVENLABS_VOICES.items()}
     tried = []
     pick = (ELEVENLABS_VOICES["lily"], ELEVEN_DEFAULT_MODEL)
-    for vid, m in _chain(cfg, want, model):
+    designed = (_kv_get(ctx, KV_DESIGNED) or "").strip() or None   # VOICE-DESIGN: Ray's chosen design first
+    if designed:
+        names.setdefault(designed, "Sarah (designed)")
+    _RESOLVED_AT[(want, model)] = int(now())
+    for vid, m in _chain(cfg, want, model, first=designed):
         if is_dialogue_model(m):                         # V4-TTD: v3 / v4 speak only on the Text to Dialogue socket
             if v4_transport(cfg) == "off":
                 tried.append(f"{names.get(vid, vid)} on {m}: skipped (voice.v4_transport off)")
@@ -2321,6 +2346,13 @@ def scoped_pick(cfg: dict, key: str, want: str, model: str, ctx=None, spawn=None
     the chain runs via spawn (start-up: inline; a call: in the background, never delaying it) and this call uses the
     last good pair from kv for another target, else Lily on Flash."""
     hit = _RESOLVED.get((want, model)) or _kv_resolved(ctx, want, model)
+    if hit and _reresolve_due(ctx, want, model) and (want, model) not in _CHAIN_PENDING:
+        # VOICE-DESIGN: Ray saved a voice -> the spoken check runs again (start-up: inline; a call: in the background,
+        # this call keeps the last good voice - never Lily for one call, never a wait)
+        _CHAIN_PENDING.add((want, model))
+        got = (spawn or _in_background)(lambda: resolve_chain(cfg, key, want, model, ctx, probe, hprobe, now))
+        if isinstance(got, tuple):
+            return got
     if hit:
         _RESOLVED[(want, model)] = hit
         if hit != (want, model):

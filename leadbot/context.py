@@ -32,6 +32,10 @@ class Notifier:
         self.sent.append((f"[file] {path}", {"file": path, "caption": caption}))
         return True
 
+    def send_audio(self, path: str, caption: str = "") -> bool:  # VOICE-DESIGN: a sound file to RAY's own chat
+        self.sent.append((f"[audio] {path}", {"audio": path, "caption": caption}))
+        return True
+
 
 @dataclass
 class Context:
