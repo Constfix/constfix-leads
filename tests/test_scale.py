@@ -594,12 +594,14 @@ def test_monitor_overhead_is_small(tmp_path):
     import leadbot.db as dbm
     g = {"_perf": dbm._perf, "SLOW_MS": dbm.SLOW_MS, "_SLOW_PENDING": dbm._SLOW_PENDING, "_TICK": dbm._TICK}
     added = "t = _perf()\nx = (_perf() - t) * 1000.0 >= SLOW_MS or (_SLOW_PENDING[0] and not next(_TICK) & 255)"
-    added_ns = min(timeit.repeat(added, globals=g, number=200_000, repeat=7)) / 200_000 * 1e9
+    # FLAKY1 17 Dec: min over 15 repeats (a shared CI runner measured 2137 ns once); the ratio to a query on the same
+    # machine below is the real check, the absolute bound only catches a pathological regression (I/O, logging)
+    added_ns = min(timeit.repeat(added, globals=g, number=200_000, repeat=15)) / 200_000 * 1e9
     db = _fresh_db(tmp_path)
     db.execute("CREATE TABLE IF NOT EXISTS t (id INTEGER PRIMARY KEY, v TEXT)")
     db.conn.executemany("INSERT INTO t(v) VALUES (?)", [("x" * 50,) for _ in range(2000)])
     q = lambda: db.conn.execute("SELECT * FROM t WHERE id>=? LIMIT 50", (7,)).fetchall()   # noqa: E731
-    query_ns = min(timeit.repeat(q, number=500, repeat=7)) / 500 * 1e9
-    assert added_ns < 2000, added_ns                                       # measured ~0.2-0.3 us
+    query_ns = min(timeit.repeat(q, number=500, repeat=15)) / 500 * 1e9
+    assert added_ns < 5000, added_ns                                       # measured ~0.2-0.3 us (CI up to ~2 us)
     assert added_ns / query_ns < 0.02, (added_ns, query_ns)                # < 2% of a typical 50-row read
     assert db.one("SELECT v FROM t WHERE id=?", (1,))["v"] == "x" * 50    # and the wrapped methods still work

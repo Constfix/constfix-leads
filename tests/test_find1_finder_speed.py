@@ -18,7 +18,11 @@ def _items(n=64, every=8):
              "registered_office_address": {"postal_code": "E8 1AA", "locality": "London"}} for i in range(n)]
 
 
-def _setup(ctx, monkeypatch, items):
+def _setup(ctx, monkeypatch, items, target=None):
+    """target: the side-by-side count the test expects. Each lookup then waits (up to 10 s) until that many are in
+    flight at once, so a slow CI runner can't start the 8th before the 1st has finished (FLAKY1 17 Dec: peak 7 != 8).
+    A pool that really runs fewer side by side never reaches the target: the wait times out and the peak stays low,
+    so the test still fails as it should."""
     ctx.settings.companies_house_key = "chkey"
 
     def handler(req):
@@ -35,12 +39,17 @@ def _setup(ctx, monkeypatch, items):
     ctx.db.execute("UPDATE keywords SET weight=0 WHERE source='companies_house' AND query != 'sic:68320 London ~2015'")
     seen = {"now": 0, "peak": 0, "calls": 0}
     lock = threading.Lock()
+    all_in = threading.Event()
 
     def fake_guess(client, ua, name, no=None, postcode=None, **kw):   # LEAD3: discover's lookups go through the
         with lock:                                                     # rolling pool (guess.LookupPool) now
             seen["now"] += 1
             seen["calls"] += 1
             seen["peak"] = max(seen["peak"], seen["now"])
+            if target is not None and seen["now"] >= target:
+                all_in.set()
+        if target is not None:
+            all_in.wait(timeout=10)                                    # released once `target` are in flight
         time.sleep(0.2)
         with lock:
             seen["now"] -= 1
@@ -51,7 +60,7 @@ def _setup(ctx, monkeypatch, items):
 
 def test_lookups_go_in_full_batches(ctx, monkeypatch):
     ctx.tunables.set(["finder", "guess_workers"], 8, "test")      # FIND1's measurement was made at 8 (v14: 16)
-    seen = _setup(ctx, monkeypatch, _items())
+    seen = _setup(ctx, monkeypatch, _items(), target=8)
     assert CH.discover(ctx, Store(ctx), 150) == []
     assert seen == {"now": 0, "peak": 8, "calls": 8}    # all 8 lookups side by side (was 4 rounds of 2)
 
@@ -59,7 +68,7 @@ def test_lookups_go_in_full_batches(ctx, monkeypatch):
 def test_sixteen_side_by_side_from_tunables_v14(ctx, monkeypatch):
     """SOURCE1 16 Dec: live ch_run 11:44 UTC - 351 lookups, 717 s of lookup time in a 328 s run (~2 side by side: each
     batch of 8 waits for its slowest lookup). v14 runs 16 per batch: half the rounds for the same lookups."""
-    seen = _setup(ctx, monkeypatch, _items(every=2))              # 32 property names among 64 companies
+    seen = _setup(ctx, monkeypatch, _items(every=2), target=16)   # 32 property names among 64 companies
     assert CH.discover(ctx, Store(ctx), 150) == []
     assert seen["calls"] == 32 and seen["peak"] == 16              # 16 in flight (was 4 rounds of 8)
 
