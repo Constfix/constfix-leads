@@ -2004,3 +2004,34 @@ be a full paragraph (100–1000 chars) for a stable result.
 Sources: [EL-vd] https://elevenlabs.io/docs/eleven-creative/voices/voice-design ·
 [EL-ttv] https://elevenlabs.io/docs/api-reference/text-to-voice/design ·
 [EL-ttv-create] https://elevenlabs.io/docs/api-reference/text-to-voice/create
+
+### 3.3 More British female Voice Library voices to A/B against Grace
+
+Usage numbers are from json2video's ElevenLabs library mirror (ranks out of about 11,100 English voices; characters
+generated and users who added each voice in the last year). Grace (LZAcK8Cx5QjdQhfBsJQZ) is #857 [j2v-grace]. All of these
+run on Flash v2.5, which is what calls use today, and are listed with v3 (paid). Check each one on v4 Turbo with the
+start-up spoken check.
+
+| Voice | ID | How it's described | Rank / use | Fit for Sarah |
+|---|---|---|---|---|
+| **Lucy**, "Fresh & Casual" | lcMyyd2HUfFzxdCaC4Ta | energetic, youthful British; "natural, and conversational"; best for conversational | #57; 1.7B chars; 94k users | **Top pick.** Young, casual and conversational, closest to Ray's "relaxed, switched on" |
+| **Amelia**, "Enthusiastic and Expressive" | ZF6FPAbjXT4488VcRRnw | clear, studio-produced | #15; 5B chars; 515k users | very proven, but "enthusiastic" risks the hype 2.37 warns against; test at higher stability |
+| **Georgia K** | bGnz83yTAb7caZSC7BBz | warm customer-care voice, conversational and reassuring, built for helplines | #2610; 10.5M chars; 4k users; Oct 2026 | made for exactly this job; newer and less proven |
+| **Emilia** | E4IXevHtHpKGh0bvrPPr | warm, friendly, welcoming, subtle Northern accent | #534; 128.7M chars; 22k users | a friendly alternative if a slightly Northern touch is wanted |
+| **Ana**, "Warm and Expressive" | rCmVtv8cYU60uhlsOo1M | emotional, young | #86 | worth one listen for the emotional (v4) path |
+| **Sally Ford** | kBag1HOZlaVBH7ICPE8x | smooth, calm, well-spoken, mature | #68; 1.5B chars; 39k users | too narrator and mature for a 25–35 caller |
+| **Meera** / **Samara X** | 9TwzC887zQyDD4yBthzD / 19STyYD15bswVz51nqLf | professional and calm / smooth and classy, middle-aged | #158 / #14 | too formal for Ray's brief |
+| Verity | oW8bn5YtBB89X2nJ0DT9 | chatty, fast-paced storyteller | #348 | may be too fast on the phone |
+
+**Recommendation:** A/B **Grace vs Lucy vs Georgia K**, plus the best Voice Design result from 3.2, on Ray's test phone,
+all through the same voice settings. Library voices don't use custom voice slots [EL-billing], so adding all three
+costs nothing. Ray's ear decides; the per-call "vs Erica" pitch-liveliness number in /calls is the tie-breaker.
+
+Sources: [j2v] https://json2video.com/ai-voices/elevenlabs/languages/english/ (pages 1–4) and each voice's page:
+https://json2video.com/ai-voices/elevenlabs/voices/lcMyyd2HUfFzxdCaC4Ta/ ·
+https://json2video.com/ai-voices/elevenlabs/voices/ZF6FPAbjXT4488VcRRnw/ ·
+https://json2video.com/ai-voices/elevenlabs/voices/bGnz83yTAb7caZSC7BBz/ ·
+https://json2video.com/ai-voices/elevenlabs/voices/E4IXevHtHpKGh0bvrPPr/ ·
+https://json2video.com/ai-voices/elevenlabs/voices/kBag1HOZlaVBH7ICPE8x/ ·
+[j2v-grace] https://json2video.com/ai-voices/elevenlabs/voices/LZAcK8Cx5QjdQhfBsJQZ/ ·
+[EL-billing] https://elevenlabs.io/docs/overview/administration/billing
