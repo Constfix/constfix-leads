@@ -142,3 +142,4 @@
 2026-12-17T19:33:39Z {"tag": "release-20261217-2331", "result": "deployed", "title": "Release: Sarah answers worries with the right true facts, shorter replies (one reaction, no list-reading, <=30 words), never says a sentence twice in a turn"}
 2026-12-17T19:38:13Z {"tag": "release-20261217-2335", "result": "deployed", "title": "Release: Sarah opens 1 s sooner after 'Hello?', never drops her opening when the caller keeps talking, answers a second question after the gas line; robot no\u2026"}
 2026-12-17T19:41:00Z {"result": "voice voice up", "tag": "release-20261217-2335"}
+2026-12-17T19:45:27Z {"tag": "release-20261217-2341", "result": "deployed", "title": "Release: Sarah persuades honestly (reason first, one good question, one true fact tied to their answer, objections answered, a small next step) and speaks in\u2026"}
