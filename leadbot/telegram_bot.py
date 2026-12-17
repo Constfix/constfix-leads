@@ -33,7 +33,7 @@ HELP = """Daily
 /week - the last 7 days
 /replies - replies today and yesterday, by type
 /calls - the AI-call list and the last calls
-/voices - hear Sarah's voice options, as on a phone · /voice grace - pick one
+/voices - hear Sarah's voice options, as on a phone · /voice grace confirm - change her voice for good
 /decisions - decisions waiting for you: tap Yes / No / Later
 /live - the last 10 things the bot did
 /bounces - emails that bounced, and why
@@ -54,7 +54,7 @@ Controls (I ask you to confirm the big ones)
 /hunter_on, /hunter_off - the Hunter email look-up trial
 /assist on|off - CAPTCHA forms for you to do yourself
 /designvoices - three new Sarah voices to listen to (nothing saved)
-/voice design-A - use that design as Sarah's voice (A, B or C)
+/voice design-A confirm - make that design Sarah's voice for good (A, B or C)
 
 Lookups
 /firm site.co.uk - everything about one firm

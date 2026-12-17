@@ -3,9 +3,10 @@
 /designvoices (Ray only, at most once per 30 min): ElevenLabs Voice Design makes ONE preview for each of the three
 prompts below (RESEARCH-3, leadbot/voice/sales_style.md 3.2 on wip/research3) speaking the same preview text; each is
 phone-simulated (phone_sim: 8 kHz, 300-3400 Hz, mu-law) and sent to Ray as 'Design A/B/C'. Nothing is saved.
-/voice design-A (or B / C): only then the chosen preview is saved as an ElevenLabs voice ('Sarah - ConstFix', one of
-Creator's custom voice slots); its voice_id goes in kv voice.designed_id and kv voice.reresolve is set, so the voice
-agent's spoken check (agent.resolve_chain) tries it first, ahead of Grace.
+/voice design-A confirm (or B / C): only then the chosen preview is saved as an ElevenLabs voice ('Sarah - ConstFix', one
+of Creator's custom voice slots); its voice_id goes in kv voice.designed_id and becomes Sarah's ONE voice (VOICE-LOCK,
+kv voice.locked; Ray 17 Dec 12:52: never switched), kv voice.reresolve is set so the agent checks it by speaking.
+Without 'confirm' Ray is told it changes Sarah's voice for good and nothing is saved.
 The API key is read from Ray's saved keys (secrets.env) and never logged or printed.
 """
 from __future__ import annotations
@@ -22,7 +23,7 @@ log = logging.getLogger(__name__)
 API = "https://api.elevenlabs.io"
 KV_PREVIEWS = "voice.design_previews"      # json {letter: {gid, model, at, simulated}}
 KV_LAST = "voice.design_last_at"           # epoch seconds of the last /designvoices run
-KV_DESIGNED = "voice.designed_id"          # the saved designed voice's voice_id (agent tries it first)
+KV_DESIGNED = "voice.designed_id"          # the saved designed voice's voice_id (a record: the lock decides)
 KV_RERESOLVE = "voice.reresolve"           # epoch seconds: the voice agent re-runs its spoken check
 EVERY_S = 30 * 60
 PREVIEW_MAX_AGE_S = 24 * 3600              # an unsaved preview's generated_voice_id is not kept for ever
@@ -164,7 +165,7 @@ def design_previews(ctx, notifier, client=None, now=time.time) -> str:
             path.write_bytes(data)
             caption = (f"Design {letter}: {LABELS[letter]}" + (" - as heard on a phone line" if simulated else
                                                                 " - full quality, not phone-simulated")
-                       + f". To use it: /voice design-{letter}")
+                       + f". To make it Sarah's voice for good: /voice design-{letter} confirm")
             sent = notifier.send_audio(str(path), caption) if hasattr(notifier, "send_audio") else False
             kept[letter] = {"gid": prev["gid"], "model": prev["model"], "at": t, "simulated": simulated}
             lines.append(f"Design {letter}: {'sent' if sent else 'made, but sending failed'}")
@@ -180,20 +181,27 @@ def design_previews(ctx, notifier, client=None, now=time.time) -> str:
     except Exception:                                    # noqa: BLE001
         pass
     head = "🎙 Sarah voice designs (one preview each, same script). Nothing is saved until you choose."
-    return head + "\n" + "\n".join(lines) + ("\nReply /voice design-A, design-B or design-C to use one."
+    return head + "\n" + "\n".join(lines) + ("\nThese are only to listen to. To make one Sarah's voice for good: "
+                                             "/voice design-A confirm (or B / C)."
                                              if kept else "")
 
 
-def save_design(ctx, letter: str, client=None, now=time.time) -> str:
-    """Ray's /voice design-X: save that preview as an ElevenLabs voice and make it the voice Sarah tries first."""
+def save_design(ctx, letter: str, client=None, now=time.time, confirm: bool = False) -> str:
+    """Ray's /voice design-X confirm: save that preview as an ElevenLabs voice and make it Sarah's ONE voice
+    (VOICE-LOCK, kv voice.locked). Without 'confirm' he is told it changes her voice for good; nothing is saved."""
+    from .voicelock import confirm_needed, set_lock
     db = ctx.db
-    letter = (letter or "").strip().upper()
+    words = (letter or "").strip().split()
+    letter = (words[0] if words else "").upper()
+    confirm = confirm or any(w.lower() == "confirm" for w in words[1:])
     if letter not in PROMPTS:
-        return "🎙 Use /voice design-A, /voice design-B or /voice design-C."
+        return "🎙 Use /voice design-A confirm, /voice design-B confirm or /voice design-C confirm."
     prevs = _kv_json(db, KV_PREVIEWS)
     p = prevs.get(letter)
     if not p or int(now()) - int(p.get("at") or 0) > PREVIEW_MAX_AGE_S:
         return f"🎙 No recent Design {letter} preview - send /designvoices first."
+    if not confirm:
+        return confirm_needed(f"Design {letter}", f"/voice design-{letter}")
     key = api_key(ctx)
     if not key:
         return "🎙 No ElevenLabs key saved (Mini App → Settings → AI calls)."
@@ -220,6 +228,8 @@ def save_design(ctx, letter: str, client=None, now=time.time) -> str:
         log.warning("saving voice design %s failed: %s", letter, why)
         return f"🎙 Couldn't save Design {letter} ({why}). Nothing changed."
     db.kv_set(KV_DESIGNED, str(vid))
+    set_lock(ctx, str(vid), f"Sarah (Design {letter})", f"Ray (/voice design-{letter} confirm)", now)
     db.kv_set(KV_RERESOLVE, str(int(now())))
-    return (f"🎙 Design {letter} saved as '{VOICE_NAME}'. Sarah checks it by speaking and switches to it for the next "
-            "calls (if ElevenLabs refuses it she keeps her current voice). Make a test call to hear it.")
+    return (f"🎙 Design {letter} saved as '{VOICE_NAME}' and is now Sarah's voice, for good - she never switches to "
+            "another voice. It's checked by speaking within a minute; if ElevenLabs won't speak it, calls pause (no "
+            "other voice) and you're told. Make a test call to hear it.")

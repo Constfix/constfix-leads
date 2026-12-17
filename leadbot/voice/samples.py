@@ -11,9 +11,9 @@ short phone-line sample of Sarah in each voice + model his ElevenLabs key can us
 - Speech through agent._eleven_fetch (the call clips' own helper: the same voice settings and PCM 16 kHz), so a sample
   sounds like the call would. Characters count against Ray's plan: logged in spend (units = characters) and events.
 - Once per 10 minutes. Files only under <data>/voice-cache/samples, deleted straight after sending. Never the key.
-- /voice grace|lucy|georgia|amelia|alice|lily|<custom name> [flash|v4]: kv voice.elevenlabs_voice_override (+ model
-  override) which calls.cfg() reads (a custom name becomes its voice id there), and kv voice.reresolve so the voice
-  check runs again (the next start-up at the latest)."""
+- /voice grace|lucy|georgia|amelia|alice|lily|<custom name> [flash|v4] confirm: VOICE-LOCK - Ray changes Sarah's one
+  voice (kv voice.locked), only with 'confirm' (without it: 'this changes Sarah's voice for good', nothing changes);
+  kv voice.reresolve so the voice check runs again. Samples never change her voice."""
 from __future__ import annotations
 
 import io
@@ -151,10 +151,21 @@ def variants(ctx=None) -> list[tuple[str, str, str, str]]:
     """[(label, voice id, model id, file stem)]: LINEUP (Grace's added copy first), then custom voices on Flash -
     at most MAX_VARIANTS."""
     from .naturalness import ELEVENLABS_VOICES
+    from .voicelock import get_lock
     added = _kv(ctx, "voice.elevenlabs_added_id")
+    lock = get_lock(ctx)
     out = []
+    if lock:                                             # VOICE-LOCK: her current voice first, in its own id
+        for mlabel, mid in (("v4", V4), ("Flash", FLASH)):
+            out.append((f"{lock['name']} (her voice now) · {mlabel} · phone", lock["voice_id"], mid,
+                        f"sarah-now-{mlabel.lower()}-phone"))
+    mine = {lock["voice_id"]} if lock else set()
+    if lock and _kv(ctx, "voice.elevenlabs_added_id") in mine:
+        mine.add(_kv(ctx, "voice.elevenlabs_added_for"))
     for name, mlabel, mid in LINEUP:
         vid = (added or ELEVENLABS_VOICES[name]) if name == "grace" else ELEVENLABS_VOICES[name]
+        if vid in mine or ELEVENLABS_VOICES[name] in mine:
+            continue                                     # her current voice is already first
         out.append((f"{_title(name)} · {mlabel} · phone", vid, mid, f"sarah-{name}-{mlabel.lower()}-phone"))
     for name, vid in custom_voices(ctx).items():
         if name not in ELEVENLABS_VOICES:
@@ -223,8 +234,8 @@ def summary(res: dict) -> str:
     lines = [f"🎧 Sarah's voice samples: {len(res['sent'])} sent (as a caller hears her on the phone)."]
     for label, why in res["refused"].items():
         lines.append(f"• {label}: ElevenLabs said no ({why})")
-    lines.append("Pick one with /voice and its name: /voice grace, /voice lucy, /voice georgia, /voice amelia or "
-                 "/voice alice. Add v4 for the expressive model, e.g. /voice grace v4.")
+    lines.append("These are only to listen to - Sarah keeps her one voice. To change it for good: /voice <name> "
+                 "confirm (grace, lucy, georgia, amelia or alice), e.g. /voice grace v4 confirm.")
     return "\n".join(lines)
 
 
@@ -255,28 +266,55 @@ def voices_command(ctx, key_env: str = "ELEVENLABS_API_KEY", now=time.time, star
 
 
 def voice_command(ctx, arg: str) -> str:
-    """/voice grace [flash|v4]: Ray's pick, read by calls.cfg(); the voice check runs again."""
+    """/voice grace [flash|v4] confirm: Ray changes Sarah's ONE voice (VOICE-LOCK, kv voice.locked) - only with
+    'confirm'; without it he is told it changes her voice for good and nothing changes. The voice check runs again."""
+    from .voicelock import CHANGES_FOR_GOOD, confirm_needed, get_lock, set_lock
     voices = all_voices(ctx)
     parts = (arg or "").lower().split()
+    confirm = "confirm" in parts
+    parts = [p for p in parts if p != "confirm"]
     if parts and parts[0] == "georgia-k":
         parts[0] = "georgia"
     if not parts or parts[0] not in voices:
         names = ", ".join(sorted(voices))
-        cur = ctx.db.kv_get(KV_VOICE) or "the default (Grace)"
-        return f"Send it like: /voice grace (or {names}); add v4 for the expressive model. Now: {cur}."
+        lock = get_lock(ctx)
+        cur = f"{lock['name']} (locked since {_since(lock)})" if lock else "Grace, once her first voice check passes"
+        return (f"Sarah has one voice: {cur}. To change it ({CHANGES_FOR_GOOD}) send e.g. /voice grace confirm "
+                f"(or {names}); add v4 for the expressive model. /voices plays samples first.")
     name = parts[0]
     model = None
     if len(parts) > 1:
         model = {"v4": "eleven_v4_turbo", "flash": "eleven_flash_v2_5"}.get(parts[1])
         if model is None:
-            return "The model is flash or v4, e.g. /voice grace v4."
+            return "The model is flash or v4, e.g. /voice grace v4 confirm."
+    cmd = f"/voice {name}" + (f" {parts[1]}" if model else "")
+    if not confirm:
+        return confirm_needed(_title(name), cmd)
+    vid = _voice_id(ctx, name, voices)
+    lock = set_lock(ctx, vid, _title(name), f"Ray ({cmd} confirm)")
     ctx.db.kv_set(KV_VOICE, name)
-    ctx.db.kv_set(KV_MODEL, model or "")
-    ctx.db.kv_set(KV_RERESOLVE, "1")
-    ctx.db.log_event("voice_pick", data={"voice": name, "model": model or "default"})
-    return (f"✅ Sarah's voice set to {_title(name)}" + (f" on {'v4' if 'v4' in (model or '') else 'Flash'}"
-            if model else "") + ". If ElevenLabs won't speak it on a call she falls back to Alice, then Lily, "
-            "never silence. It applies after the voice check runs again (at the latest when Sarah next restarts).")
+    if model:
+        ctx.db.kv_set(KV_MODEL, model)
+    ctx.db.kv_set(KV_RERESOLVE, str(int(time.time())))
+    ctx.db.log_event("voice_pick", data={"voice": name, "model": model or "default", "locked": True})
+    return (f"✅ Sarah's voice is now {lock['name']}" + (f" on {'v4' if 'v4' in (model or '') else 'Flash'}"
+            if model else "") + ", for good - she never switches to another voice. It's checked by speaking within "
+            "a minute; if ElevenLabs won't speak it, calls pause (no other voice) and you're told.")
+
+
+def _voice_id(ctx, name: str, voices: dict) -> str:
+    """The id to lock: Grace's added copy when the account has one, else the voice's id."""
+    vid = voices[name]
+    if _kv(ctx, "voice.elevenlabs_added_for") == vid and _kv(ctx, "voice.elevenlabs_added_id"):
+        return str(_kv(ctx, "voice.elevenlabs_added_id"))
+    return vid
+
+
+def _since(lock: dict) -> str:
+    try:
+        return time.strftime("%d %b %H:%M", time.gmtime(int(lock.get("since") or 0))) + " UTC"
+    except (TypeError, ValueError):
+        return "?"
 
 
 def apply_override(ctx, c: dict) -> dict:
