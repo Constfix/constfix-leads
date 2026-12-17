@@ -1,0 +1,2 @@
+sql: SELECT f.id, f.domain, substr(f.form_notes, 560, 1400) FROM firms f WHERE f.domain IN ('noorfire.co.uk','aroncorp.co.uk','citycarers.com')
+sql: SELECT f.id, f.name, f.domain, f.firm_type, m.id, m.status, m.sent_at, m.mailbox FROM firms f LEFT JOIN messages m ON m.firm_id=f.id AND m.channel='form' WHERE f.domain LIKE '%greaterlondon%' OR f.name LIKE '%greater london%' OR f.domain LIKE '%defire%' OR f.name LIKE '%fire compliance%' OR f.domain LIKE '%gpeers%' OR f.domain LIKE '%gp-prop%' OR f.name LIKE 'G P %' OR f.name LIKE 'GP %'

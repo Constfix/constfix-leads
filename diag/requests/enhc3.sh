@@ -1,0 +1,4 @@
+sql: SELECT c.firm_id, substr(c.email, instr(c.email,'@')+1) dom, c.verify_status, c.dead, (SELECT COUNT(*) FROM suppression s WHERE s.kind='email' AND s.value=lower(c.email) AND s.cleared IS NULL) supp, f.status, f.channel FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE f.domain IN ('sajiproperty.com','hobartsproperty.co.uk','tenantcaresolutions.co.uk','brinpat.com')
+sql: SELECT domain, channel, contacted_on, source, replied FROM contact_history WHERE domain LIKE '%brinpat%' OR domain LIKE '%tenantcare%' OR domain LIKE '%royalparks%' ORDER BY contacted_on DESC LIMIT 20
+sql: SELECT ts, type, firm_id, substr(data,1,200) FROM events WHERE (type LIKE '%bounce%' OR type LIKE 'ray_inbox%' OR type='reply_matched') AND ts >= '2026-12-15' ORDER BY id DESC LIMIT 30
+sql: SELECT kind, value, substr(reason,1,50) reason, source FROM suppression WHERE kind='domain' AND (value LIKE '%saji%' OR value LIKE '%hobart%' OR value LIKE '%tenantcare%' OR value LIKE '%brinpat%')
