@@ -113,3 +113,4 @@
 2026-12-17T16:09:28Z {"result": "voice voice up", "tag": "release-20261217-2003"}
 2026-12-17T16:13:57Z {"tag": "release-20261217-2010", "result": "deployed", "title": "Release: hearing vocabulary (trade words + firm names as Scribe keyterms / whisper prompt) and safe fixes for call 13's mishearings (containers->contractors\u2026"}
 2026-12-17T16:18:54Z {"result": "voice voice up", "tag": "release-20261217-2010"}
+2026-12-17T16:24:23Z {"tag": "release-20261217-2020", "result": "deployed", "title": "Release: robot caller memory guard (recycles in place when the line is free), whisper 3 threads, robot personas wait for her real answer and correct a wrong\u2026"}
