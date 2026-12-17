@@ -525,7 +525,8 @@ def test_the_decider_obj_flow_raises_it_then_a_second_no_or_an_ask(kind):
 
 
 def test_rays_own_flows_are_unchanged_and_obj_is_a_third_of_decider_calls():
-    assert dict(_rs.DECIDER_FLOWS) == {"19": 0.35, "20": 0.35, "obj": 0.3}
+    assert dict(_rs.DECIDER_FLOWS)["obj"] == 0.3 and set(dict(_rs.DECIDER_FLOWS)) == {"19", "20", "22", "obj"}
+    assert abs(sum(dict(_rs.DECIDER_FLOWS).values()) - 1.0) < 1e-9     # SARAH-QA: + Ray's #22/#23 flow
     p19 = _rs.decider("Urang", "plain", 1.0, "19")
     assert [s["say"] for s in p19["steps"]][2] == "Okay. So what do you actually do?" and p19["expect"]["answers_why"]
     assert p19["objection"] is None and p19["close_pushback"]

@@ -588,6 +588,14 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # Never a fixed line, the AI truth / disclosure, the opt-out or the email.
   # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
   words_tidy: robot
+  # SARAH-QA 18 Dec (Teacher #3: 'The team will confirm that for you.' replaced real answers 52 times in 58 robot
+  # calls - #307 'If they're out today, could you pass a message on?' tripped the time ban, Ray's #20 T20 the fire-door
+  # ban): a limit (time / booking / price / terms / fire-door certification / promise / pressure / ...) drops only the
+  # clause that breaks it, and what is left is checked again whole; a sentence with nothing left is not said and she
+  # goes on. FALLBACK stays for a question only the team can answer. Gas (Ray's line), a client's name, an invented
+  # claim and a claim to be a person are handled as before. Never a fixed line. robot = robot calls + Ray's test phone
+  # (an OPEN DECISION for Ray: true puts it on real calls).
+  clause_drop: robot
   persuade_tips: true                    # honest persuasion from real callers (NOTES-sarahstyle.md sources):
                                          # script.PERSUADE_TIPS (reason first, one good question, one true fact tied
                                          # to it, agree-ask-answer on an objection, a small step: details by email /

@@ -1182,7 +1182,8 @@ class CallSession:
             if script.ends(snt):
                 self._move_on_ended = True                # BRAIN5: nothing left to ask - the close follows
                 break
-            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits), persona=self.persona())
+            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits), persona=self.persona(),
+                                            clause_drop=self._switch("clause_drop", "robot"))   # SARAH-QA
             if why == "client named":                    # SARAH-FLOW: a client's name dropped here never ends the
                 self._move_on_client = True              # call (hear_stream)
             if why or not words:
@@ -2561,6 +2562,12 @@ class CallSession:
         # filters let through (limits voice.words_tidy, default 'robot': robot calls only until Ray says)
         wtidy = wording.Tidy(self.transcript[:-1], busy=busy, opened=bool(filler)) \
             if self._switch("words_tidy", "robot") else None
+        # SARAH-QA 18 Dec (Teacher #3: 'The team will confirm that for you.' 52 times in 58 robot calls): a limit drops
+        # only the clause that breaks it; a sentence with nothing left is not said and she goes on - FALLBACK only when
+        # they asked something only the team can answer (limits voice.clause_drop, default 'robot')
+        clause_drop = self._switch("clause_drop", "robot")
+        team_q = clause_drop and script.asks_for_team(said)
+        cut_dropped = False
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
@@ -2579,8 +2586,19 @@ class CallSession:
                     if script.ends(snt):
                         end = True
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None,
-                                                    facts=facts, persona=persona)   # HUMAN2: a life only if Ray's
-                    soc_drop = None                                                 # persona, on this call, says it
+                                                    facts=facts, persona=persona,   # HUMAN2: a life only if Ray's
+                                                    clause_drop=clause_drop)        # persona, on this call, says it
+                    if clause_drop and why is None and getattr(words, "why", ""):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",     # SARAH-QA: a clause went,
+                                              {"call": self.call_id, "why": f"clause cut ({words.why})"})   # the rest
+                    elif clause_drop and why in script.CUT_WHYS and not words:           # is said
+                        if not team_q:                   # nothing left and nothing asked of the team: not said
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": f"sentence dropped ({why})"})
+                            why, cut_dropped, moved_on = None, True, True
+                            continue
+                        words = script.FALLBACK          # Ray: what she can't answer -> the team will confirm
+                    soc_drop = None
                     if why == "human life":
                         life_dropped = True
                     elif soc and not why and words:
@@ -3029,7 +3047,7 @@ class CallSession:
                 trimmed = True
             client_dropped = client_dropped or getattr(self, "_move_on_client", False)
             if getattr(self, "_move_on_ended", False) or (not any(len(x.split()) > 3 for x in more) and
-                                                          not client_dropped):
+                                                          not client_dropped and not cut_dropped):
                 end = True                               # BRAIN5: nothing left to ask - the close, never FALLBACK
         if gas_dropped and not gas_lead and not end and not any(len(x.split()) > 3 for x in spoken if x != filler):
             spoken.append(script.GAS_LINE)               # SARAH-FLOW: nothing else to say but a gas offer (dropped):
@@ -3091,7 +3109,7 @@ class CallSession:
             spoken.append(honest)
             tail.append(honest)
             why = None if personal_q else "claimed a life of her own"
-        if client_dropped and not end and (not spoken or (filler and len(spoken) == 1)):
+        if (client_dropped or cut_dropped) and not end and (not spoken or (filler and len(spoken) == 1)):
             ack = acks.plain_ack(filler or last_ai)      # SARAH-ACKS 7/: 'Okay.' (never 'Got it.' - Ray's #23 T28),
             spoken.append(ack)                           # SARAH-FLOW (#19): never 'The team will confirm that for
             tail.append(ack)                             # you.' for a name she may not say - 'Got it.' and go on

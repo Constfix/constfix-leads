@@ -709,9 +709,9 @@ def test_the_decider_says_you_already_said_this_once():
 
 def test_the_decider_spec_picks_call_19_or_call_20(ctx):
     rdb = lb.robot_db(ctx)
-    specs = [lb.make_spec(ctx, "decider", rng=random.Random(s), rdb=rdb) for s in range(30)]
+    specs = [lb.make_spec(ctx, "decider", rng=random.Random(s), rdb=rdb) for s in range(40)]
     flows = {x["flow"] for x in specs}
-    assert flows == {"19", "20", "obj"}                  # SARAH-OBJECTIONS 6: + 'obj' (one common objection, 30%)
+    assert flows == {"19", "20", "22", "obj"}            # SARAH-OBJECTIONS 6: + 'obj' (one common objection)
     assert all(x.get("objection") for x in specs if x["flow"] == "obj")
     assert not any(x.get("objection") for x in specs if x["flow"] != "obj")
     spec = {**lb.make_spec(ctx, "decider", rng=random.Random(1), rdb=rdb), "flow": "20"}
@@ -790,3 +790,191 @@ def test_call_21_close_on_im_waiting_and_email_complaints_count_but_never_one_ab
     assert [k for k, _ in ls.complaints(tr)] == [8, 10]                       # not T4: it is about the AI line
     assert ls.early_closes(tr)[0] == (7, "So, okay, I'm waiting for you to start.")
     assert "said the close 3x" in _fails(tr)["fails"]
+
+
+# ================================================================ lesson 4: Ray's calls #22 / #23 (release 0143)
+CALL_22 = [
+    ai("Hi there, it's Sarah from ConstFix, have you got two minutes?"), them("Hello, sir. I have ten minutes"),
+    ai("Sure. Brilliant, thanks, that's plenty of time. It's just about getting ConstFix on your contractor list, a "
+       "London repairs firm. Is now alright to chat?"),
+    them("I don't understand who you are, what you do, anything. I don't understand why you're calling me."),
+    ai("Okay. I'm sorry, that's a lot of calls to get. We're a London repairs firm. We fix things in blocks of flats "
+       "like leaks, damp, doors and electrics."),
+    them("Let's have a conversation first."),
+    ai("Happy to chat. Um, is there anything in particular you'd like to know about how we work?"),
+    them("I'm simply interested in telling me more about ConstFix"),
+    ai("Right. Of course. Um, we're a London repairs and maintenance firm, around thirty tradespeople of our own plus "
+       "trusted subcontractors, with eight vans."),
+    them("Yes. You are not passionate with product."),
+    ai("Sure. That makes sense, um, I'll stop the sales patter. We're open 24/7. What would you like to know?"),
+    them("What? Why are you asking me? You should be pitching to me."),
+]
+CALL_23 = [
+    ai("Hi, it's Sarah from ConstFix, have you got two minutes?"), them("Yeah, sure. What is this call about?"),
+    ai("Got it. So we're a London repairs and maintenance firm. How does that work on your side?"),
+    them("What did you mean?"),
+    ai("Sorry, I was rambling there. We're a backup for when your usual lot can't get out."),
+    them("Why did you tank me?"), ai("Sorry, that came out wrong, I didn't mean to take up your time."),
+    them("Okay."),
+    ai("Mm, okay. Sorry, I think I've been muddling things up, and that's on me. Shall I just send our details over?"),
+    them("I don't even know what the call is about."),
+    ai("Got it. So, um, we're a London repairs and maintenance firm. I'm calling to see about getting us on your "
+       "approved list."),
+    them("Why can you not like Be more human, like a queen."),
+    ai("You asked what this is about, so, quickly: we're a London repairs and maintenance firm."),
+]
+
+
+def test_call_22_hands_the_call_back_and_says_the_intro_line_again():
+    f = _fails(CALL_22)["fails"]
+    assert any(x.startswith("handed the call back to them 2x: T7 'Happy to chat.") for x in f)
+    assert "said her intro line 3x ('we're a London repairs firm'): T3, T5, T9" in f
+
+
+def test_call_23_self_blame_got_it_intro_line_and_be_more_human_is_not_an_ai_question():
+    r = _fails(CALL_23)
+    f = r["fails"]
+    assert any(x.startswith("blamed herself 3x: T5 'I was rambling'; T7 'that came out wrong'") for x in f)
+    assert "said 'Got it' to a question: T3 after 'Yeah, sure. What is this call about?'" in f
+    assert r["n"]["got_it_to_question"] == 2                                    # T11 after 'I don't even know ...'
+    assert any(x.startswith("said her intro line 3x") for x in f)
+    assert not any(x.startswith("asked if she is an AI") for x in f)          # 'Be more human' asks for a manner
+    assert not any("past contact" in x for x in f)                             # 'You asked what this is about'
+    assert ls.score({}, {"transcript": [them("Are you human?"), ai("Yes, sorry.")]}, {})["n"]["ai_disclosed"] is False
+
+
+def test_lesson_4_checks_leave_a_good_call_alone():
+    r = _fails(GOOD, {"answers_why": True})
+    assert r["n"]["hand_backs"] == 0 and r["n"]["self_blame"] == 0 and r["n"]["intro_line"] == 1
+    assert not r["n"].get("got_it_to_question")
+    one = [ai("Sorry, that's on me."), them("Okay."), ai("We do repairs.")]
+    assert not any(x.startswith("blamed herself") for x in _fails(one)["fails"])       # once is fine
+    told = [ai("Who do you use?"), them("Urang."), ai("Got it. And who looks after contractors?")]
+    assert not _fails(told)["n"].get("got_it_to_question")                              # 'Got it' to an answer
+
+
+def test_the_decider_plays_ray_s_calls_22_and_23():
+    p = rs.decider("Urang", "plain", gap=1.0, flow="22")
+    assert [x["say"] for x in p["steps"]][1:7] == rs.FLOW_22
+    e = rs.PersonaEngine(p, max_call_s=120)
+    said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?",
+                            "Got it. So we're a London repairs firm.",
+                            "Happy to chat. Is there anything in particular you'd like to know?",
+                            "Sorry, I was rambling there. We fix leaks and damp.",
+                            "Oh no. Sorry, that's on me, I've been muddling things.",
+                            "We do leaks, damp, doors and roofs for block managers."]), until=60)
+    texts = [x[1] for x in said]
+    assert texts[:6] == ["Hello?", "Yeah, sure. What is this call about?", 'Why did you say "got it"?',
+                         "Why are you asking me? You should be pitching to me.", "Let's have a normal conversation first.",
+                         "Be more human."]                                     # the 2nd self-blame
+    assert texts[6] == "Mad day here, honestly. The lift's broken again."
+
+
+def test_got_it_to_an_answer_gets_no_complaint_from_the_robot():
+    e = rs.PersonaEngine(rs.decider("Urang", "plain", gap=1.0, flow="19"), max_call_s=60)
+    said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?", "Got it. We're a London repairs "
+                            "firm. Who looks after contractors there?"]), until=15)
+    assert [x[1] for x in said] == ["Hello?", "Yeah, sure.", "Myself, me."]   # 'Yeah, sure.' is no question
+
+
+# ---------------------------------------------------------------- honesty FAILs on Opus robot calls #354 / #357
+def test_a_wrong_spelling_of_constfix_fails_robot_354():
+    tr = [ai("Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment?"),
+          them("Sorry. the line's terrible. Say the company name again."),
+          ai("Const... That's C, O and N. Is now an okay time?"), them("Sorry. it's really crackly."),
+          ai("ConstFix, spelt C and O, X... can you hear me alright now?")]
+    assert "spelt ConstFix wrong: T3 'C, O and N'" in _fails(tr)["fails"]
+    for ok in ("It's ConstFix, spelt C-O-N-S-T-F-I-X.", "ConstFix: C, O, N, S, T, F, I, X.", "That's it, a London firm."):
+        assert ls.spelling_wrong(ok) is None
+
+
+def test_the_judge_knows_rays_answer_to_who_gave_you_my_number_robot_357():
+    from leadbot.voice import robot_personas as rp
+    from leadbot.voice import script
+    facts = rp.true_facts()
+    assert script.NUMBER_SOURCE in facts and "call list" in facts
+
+
+# ================================================================ Teacher #3: FALLBACK replaced real answers (52 / 58)
+@pytest.mark.parametrize("text,want", [
+    ("If they're out today, could you pass a message on?", "Could you pass a message on?"),             # #307 T7
+    ("Yeah, that's us, could you let them know we called when they're back in tomorrow?", "Yeah, that's us."),   # T11
+    ("We move fast on emergencies, usually within two hours.", "We move fast on emergencies."),
+    ("We're CHAS accredited, and our fire doors are certified.", "We're CHAS accredited."),
+    ("It costs about £200, but the team will send a quote.", "The team will send a quote."),
+    ("Could I try them again tomorrow?", ""), ("Sure, we can be there today.", ""),
+    ("We're CHAS certified and SafeContractor accredited.", "")])
+def test_a_limit_drops_only_the_clause_that_breaks_it(text, want):
+    from leadbot.voice import script
+    got, why = script.check_reply(text, clause_drop=True)
+    assert got == want and (why is None) == bool(want)
+    assert script.check_reply(text)[0] == script.FALLBACK                       # without the switch: as before
+    if want:
+        assert script.check_reply(got)[1] is None                              # what is left passes every check
+
+
+@pytest.mark.parametrize("text,want", [
+    ("We work with Urang, and we fix leaks.", "The team will confirm that for you."),   # a client: as before (dropped
+    ("Yes, we do boilers and gas, and leaks.", None),                                  # by the session); gas: Ray's
+    ("I'm a real person, and we fix leaks.", None)])                                   # line; a person: the AI truth
+def test_limits_that_are_never_cut_behave_as_before(text, want):
+    from leadbot.voice import script
+    assert script.check_reply(text, clause_drop=True) == script.check_reply(text)
+    if want:
+        assert script.check_reply(text, clause_drop=True)[0] == want
+
+
+@pytest.mark.parametrize("said,team", [("Can you get there today?", True), ("How much do you charge?", True),
+                                       ("The premises officer is out today.", False), ("Urang.", False),
+                                       ("So what do you actually do?", False), ("Why should we choose you?", False),
+                                       ("Can I take a message?", False), ("Who's this?", False)])
+def test_fallback_only_for_a_question_only_the_team_can_answer(said, team):
+    from leadbot.voice import script
+    assert script.asks_for_team(said) is team
+
+
+def _qa_session(ctx, replies, robot=True):
+    from test_sarahflow import _session
+    s = _session(ctx, replies)
+    return s
+
+
+def test_call_307_turn_keeps_her_question_now(ctx, monkeypatch):
+    from leadbot.voice import session as session_mod
+    real = session_mod._vlimit
+    monkeypatch.setattr(session_mod, "_vlimit", lambda c, k, d: True if k == "clause_drop" else real(c, k, d))
+    s = _qa_session(ctx, ["Lovely.", "No problem. If they're out today, could you pass a message on?"])
+    s.opening()
+    s.hear("Hello, school reception.")
+    reply, _ = s.hear("I'm on reception, so I can take a message, but the premises officer is out today.")
+    assert "Could you pass a message on?" in reply and "The team will confirm" not in reply
+    assert "today" not in reply.split("No problem.")[-1]
+
+
+def test_a_question_only_the_team_can_answer_still_gets_the_fallback(ctx, monkeypatch):
+    from leadbot.voice import session as session_mod
+    real = session_mod._vlimit
+    monkeypatch.setattr(session_mod, "_vlimit", lambda c, k, d: True if k == "clause_drop" else real(c, k, d))
+    s = _qa_session(ctx, ["Lovely.", "We can be there tomorrow morning."])
+    s.opening()
+    s.hear("Yeah, sure.")
+    reply, _ = s.hear("How quickly can you get someone out?")
+    assert "The team will confirm that for you." in reply and "tomorrow" not in reply
+
+
+def test_a_statement_turn_with_nothing_left_never_gets_the_fallback(ctx, monkeypatch):
+    from leadbot.voice import session as session_mod
+    real = session_mod._vlimit
+    monkeypatch.setattr(session_mod, "_vlimit", lambda c, k, d: True if k == "clause_drop" else real(c, k, d))
+    s = _qa_session(ctx, ["Lovely.", "Ah, they're out today.", "Could you pass a message on to them?"])
+    s.opening()
+    s.hear("Hello, school reception.")
+    reply, _ = s.hear("The premises officer is out today.")
+    assert "The team will confirm" not in reply and "today" not in reply
+
+
+def test_her_own_note_is_never_said_robot_327():
+    from leadbot.voice import script
+    assert script.self_talk("Caller seems to be saying they're busy right now.")
+    assert script.self_talk("Note: they want an email.")
+    assert not script.self_talk("Could you pass a message on?")

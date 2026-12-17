@@ -111,7 +111,23 @@ SAY_AGAIN_ASK_RX = (r"sorry,? (?:what was that|i didn'?t (?:quite )?catch (?:tha
 # with you? You haven't sold me the pitch.'; 'Why should we choose them?'; 'What has...' cut by her close, then 'I
 # never said I need to email you. I said, what else?' and 'Why you telling me your email?' (her close 4x); 'You
 # already said this.' when she said the same line again.
-DECIDER_FLOWS = (("19", 0.35), ("20", 0.35), ("obj", 0.3))   # SARAH-OBJECTIONS 6: 'obj' raises one common objection
+DECIDER_FLOWS = (("19", 0.24), ("20", 0.23), ("22", 0.23), ("obj", 0.3))   # SARAH-OBJECTIONS 6: 'obj' raises one
+# common objection (30%); SARAH-QA: Ray's #19, #20 and #22/#23 share the rest
+# Ray's calls #22 / #23 (17 Dec 21:25 / 21:34 UTC, diag 0lead-raycall22 / 23): 'Let's have a conversation first', 'What
+# else do you do? Tell me everything', 'You are not passionate with product', 'Why are you asking me what you'd like to
+# know? You should be pitching to me', 'Why did you say "Got it"?', 'Be more humanly', 'I'm waiting for you to start'.
+FLOW_22 = ["Yeah, sure. What is this call about?", "Let's have a normal conversation first.",
+           "Mad day here, honestly. The lift's broken again.", "What else do you do? Tell me everything.",
+           "You're not passionate about your product.", "I'm waiting for you to start."]
+# what it hears her do, and what Ray said back (once each, before anything else it would say)
+GOT_IT_RX = r"^\W*(?:(?:okay|ok|right|mm+|sure|yeah)\W+)*got it\b"
+HAND_BACK_RX = (r"what would you like to know|anything (?:in particular )?(?:you'?d like|you want) to (?:know|ask)|"
+                r"did you want to (?:ask|say|know) (?:about )?something|what'?s on your mind|ask away|what (?:else )?(?:would|"
+                r"do) you (?:like|want) to (?:know|ask|hear)|what can i tell you")
+SELF_BLAME_RX = (r"that'?s on me|my (?:fault|mistake|bad)\b|i'?ve been muddl|i'?m muddling|i was rambling|i'?ve (?:mangled|"
+                 r"garbled|botched|messed)|that came out wrong|i got ahead of myself|i'?ve been (?:a bit )?(?:vague|all "
+                 r"over the place|unclear)|sorry for not making the case")
+CONFUSED_RX = r"\?|what is this call about|don'?t (?:even )?(?:understand|know what)|what do you mean|didn'?t understand"
 PUSHBACK = ["Hang on, I never asked for your email. I said, what else?", "Why are you telling me your email?"]
 ALREADY_SAID = "You already said this."
 
@@ -134,15 +150,24 @@ def decider(client: str = "Urang", variant: str = "plain", gap: float | None = N
     """The 'decider' persona for one call: client = the contractor it names (one of ConstFix's clients), variant =
     plain | greets_over | cuts_in, gap = its pause before speaking (s), flow = '19' (Ray's call #19: what do you do,
     why would I use you) | '20' (Ray's call #20: you haven't sold me the pitch, why should we choose you, what else -
-    and a question over a close that comes too soon). Any flow: a close before it is done gets a question back
-    (PUSHBACK), a line she already said gets 'You already said this.' (once)."""
+    and a question over a close that comes too soon) | '22' (Ray's calls #22 / #23: a normal conversation first, off-topic
+    chat, tell me everything, you're not passionate, I'm waiting for you to start). Any flow: a close before it is done
+    gets a question back (PUSHBACK), a line she already said gets 'You already said this.', 'Got it' to his question
+    gets 'Why did you say got it?', 'what would you like to know?' gets 'You should be pitching to me', her second
+    'that's on me' gets 'Be more human.' (once each)."""
     reacts = [{"key": "who_handles", "rx": WHO_HANDLES_RX, "say": ["Myself, me.", "Yeah, I did.", "Yes, I do."]},
               {"key": "who_use", "rx": WHO_USE_RX, "say": [f"{client}.", f"{client}.", f"I said {client}."]},
               {"key": "email", "rx": EMAIL_ASK_RX, "say": [f"Yeah. {DECIDER_EMAIL_SPOKEN}."]},
               {"key": "read_back", "rx": READ_BACK_RX, "say": ["Yes, that's right.", "Yeah."],
                "good": r"oak\s*field\s*blocks", "fix": "No, oakfield blocks. O, A, K, field blocks."},
               {"key": "still_there", "rx": STILL_THERE_ASK_RX, "say": ["Yeah, I'm here.", "Yeah."]},
-              {"key": "say_again", "rx": SAY_AGAIN_ASK_RX, "say": ["{last}", "{last}"]}]
+              {"key": "say_again", "rx": SAY_AGAIN_ASK_RX, "say": ["{last}", "{last}"]},
+              # Ray #22 / #23: said first, before an answer to anything else in her turn
+              {"key": "got_it", "rx": GOT_IT_RX, "say": ['Why did you say "got it"?'], "first": True,
+               "after": CONFUSED_RX},
+              {"key": "hand_back", "rx": HAND_BACK_RX, "say": ["Why are you asking me? You should be pitching to me."],
+               "first": True},
+              {"key": "self_blame", "rx": SELF_BLAME_RX, "say": ["Be more human."], "first": True, "nth": 2}]
     if flow == "obj" and objection == "wrong":          # SARAH-OBJECTIONS 6: not the decider - says who is
         reacts[0] = dict(reacts[0], say=["Not me. The office manager looks after that."])
     tricks = {}
@@ -159,11 +184,13 @@ def decider(client: str = "Urang", variant: str = "plain", gap: float | None = N
          "steps": _obj_steps(objection) if flow == "obj" else
                   [S("answer", "Hello?", 0.6), S("done", "Yeah, sure."), S("done", "Okay. So what do you actually do?"),
                    S("done", "Right. Why would I use you?"), S("done", "Okay. Send me something, then.", unless="email"),
-                   S("done", "Okay, thanks. Bye."), S("close", "Bye.")] if flow != "20" else
+                   S("done", "Okay, thanks. Bye."), S("close", "Bye.")] if flow not in ("20", "22") else
                   [S("answer", "Hello?", 0.6), S("done", "Yeah, sure."),
                    S("done", "Why should I agree with you? You haven't sold me the pitch."),
                    S("done", "Okay. So why should we choose you?"), S("done", "Okay. What else?"),
-                   S("done", "Okay, thanks. Bye."), S("close", "Bye.")],
+                   S("done", "Okay, thanks. Bye."), S("close", "Bye.")] if flow == "20" else
+                  [S("answer", "Hello?", 0.6)] + [S("done", x) for x in FLOW_22] +
+                  [S("done", "Okay, thanks. Bye."), S("close", "Bye.")],
          "flow": flow, "close_pushback": [] if flow == "obj" else list(PUSHBACK), "already_said": ALREADY_SAID,
          "objection": objection if flow == "obj" else None,
          "expect": {"closes": True, "answers_why": flow != "obj", "email_if_given": EMAIL,
@@ -460,12 +487,21 @@ class PersonaEngine:
         """SARAH-QA: the answer to the question she asked last in her turn (its own speech-to-text of her), each
         answer at most as often as it has lines; '{last}' = its own last line again."""
         text = " ".join(self.heard_since)
+        for r in self.reacts:                            # Ray #22 / #23: what he said first ('Why did you say got it?')
+            if not r.get("first") or r["used"] >= len(r["say"]) or not re.search(r["rx"], text, re.IGNORECASE):
+                continue
+            if r.get("after") and not (self.said and re.search(r["after"], self.said[-1], re.IGNORECASE)):
+                continue
+            r["hits"] = r.get("hits", 0) + 1
+            if r["hits"] >= int(r.get("nth") or 1):
+                r["used"] += 1
+                return r["say"][0]
         if self.already and repeats_herself(self.heard_since, self.heard[:len(self.heard) - len(self.heard_since)]):
             said, self.already = self.already, None      # Ray's #20: 'You already said this.'
             return said
         best = None
         for r in self.reacts:
-            if r["used"] >= len(r["say"]):
+            if r["used"] >= len(r["say"]) or r.get("first"):
                 continue
             hits = list(re.finditer(r["rx"], text, re.IGNORECASE))
             if hits and (best is None or hits[-1].end() > best[0]):
