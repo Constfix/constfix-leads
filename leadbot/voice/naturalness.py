@@ -51,6 +51,10 @@ ELEVENLABS_VOICES = {
     "ophelia": "YCMgeo2Dvws6xwm7kQNN",   # library: clear British customer-support voice
     "olivia": "hirW4m9pmnP4XSEykXGe",    # library: British, conversational, pleasant
     "ella": "kzu3kyvzVxdPA7NdrgD7",      # library: British, friendly, warm, articulate
+    # RESEARCH-3 17 Dec (Ray on ElevenLabs Creator: library voices work through the API) - to A/B against Grace
+    "lucy": "lcMyyd2HUfFzxdCaC4Ta",      # library: British, 'Fresh & Casual'
+    "georgia": "bGnz83yTAb7caZSC7BBz",   # library: Georgia K, British customer care
+    "amelia": "ZF6FPAbjXT4488VcRRnw",    # library: British, young, conversational
 }
 ELEVENLABS_MODELS = ("eleven_flash_v2_5", "eleven_v4_turbo", "eleven_flash_v2", "eleven_multilingual_v2")
 

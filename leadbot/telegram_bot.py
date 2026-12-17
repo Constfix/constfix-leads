@@ -33,6 +33,7 @@ HELP = """Daily
 /week - the last 7 days
 /replies - replies today and yesterday, by type
 /calls - the AI-call list and the last calls
+/voices - hear Sarah's voice options, as on a phone · /voice grace - pick one
 /decisions - decisions waiting for you: tap Yes / No / Later
 /live - the last 10 things the bot did
 /bounces - emails that bounced, and why
@@ -644,6 +645,12 @@ class TelegramBot:
                 reply = calls_text(ctx)
             except Exception as e:            # noqa: BLE001
                 reply = f"AI-call summary not available ({type(e).__name__})."
+        elif cmd == "/voices":                # VOICE-SAMPLES: phone-line samples of each voice, Ray's chat only
+            from .voice.samples import voices_command
+            reply = voices_command(ctx)
+        elif cmd == "/voice":                 # VOICE-SAMPLES: Ray picks the voice the samples played
+            from .voice.samples import voice_command
+            reply = voice_command(ctx, arg)
         elif cmd == "/decisions":             # DECIDE1: one message per open decision, Yes / No / Later buttons
             reply = self.send_decisions()
         elif cmd == "/help":
