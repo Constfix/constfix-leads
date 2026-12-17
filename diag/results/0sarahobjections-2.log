@@ -1,0 +1,515 @@
+== diag 0sarahobjections-2 at 2026-12-17T22:10:56Z (server time UTC) ==
+
+$ status
+{
+ "failed": [
+  "release-20261217-0151",
+  "release-20261217-0210"
+ ],
+ "history": [
+  {
+   "at": "2026-12-17T09:36:37Z",
+   "tag": "release-20261217-1334",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T11:03:32Z",
+   "tag": "release-20261217-1500",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:04:01Z",
+   "tag": "release-20261217-1601",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:20:28Z",
+   "tag": "release-20261217-1618",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:40:36Z",
+   "tag": "release-20261217-1637",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:54:36Z",
+   "tag": "release-20261217-1650",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:06:07Z",
+   "tag": "release-20261217-1702",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:21:06Z",
+   "tag": "release-20261217-1715",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:34:08Z",
+   "tag": "release-20261217-1731",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:42:00Z",
+   "tag": "release-20261217-1737",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:00:03Z",
+   "tag": "release-20261217-1756",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:16:36Z",
+   "tag": "release-20261217-1814",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:23:54Z",
+   "tag": "release-20261217-1818",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:41:18Z",
+   "tag": "release-20261217-1827",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:53:52Z",
+   "tag": "release-20261217-1849",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:14:03Z",
+   "tag": "release-20261217-1909",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:21:19Z",
+   "tag": "release-20261217-1917",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:35:32Z",
+   "tag": "release-20261217-1929",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:57:43Z",
+   "tag": "release-20261217-1945",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:06:52Z",
+   "tag": "release-20261217-2003",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:13:54Z",
+   "tag": "release-20261217-2010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:24:20Z",
+   "tag": "release-20261217-2020",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:35:31Z",
+   "tag": "release-20261217-2031",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:44:54Z",
+   "tag": "release-20261217-2041",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:58:48Z",
+   "tag": "release-20261217-2055",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:14:51Z",
+   "tag": "release-20261217-2101",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:23:46Z",
+   "tag": "release-20261217-2120",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:28:11Z",
+   "tag": "release-20261217-2125",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:35:14Z",
+   "tag": "release-20261217-2131",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:48:54Z",
+   "tag": "release-20261217-2145",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:53:30Z",
+   "tag": "release-20261217-2149",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T18:07:29Z",
+   "tag": "release-20261217-2204",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T18:59:18Z",
+   "tag": "release-20261217-2256",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:11:51Z",
+   "tag": "release-20261217-2307",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:23:17Z",
+   "tag": "release-20261217-2317",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:29:06Z",
+   "tag": "release-20261217-2321",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:33:36Z",
+   "tag": "release-20261217-2331",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:38:10Z",
+   "tag": "release-20261217-2335",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:45:24Z",
+   "tag": "release-20261217-2341",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:52:31Z",
+   "tag": "release-20261217-2348",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:57:14Z",
+   "tag": "release-20261217-2353",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:06:55Z",
+   "tag": "release-20261218-0002",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:13:52Z",
+   "tag": "release-20261218-0010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:18:35Z",
+   "tag": "release-20261218-0014",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:23:29Z",
+   "tag": "release-20261218-0017",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:28:29Z",
+   "tag": "release-20261218-0024",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:33:06Z",
+   "tag": "release-20261218-0030",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:49:07Z",
+   "tag": "release-20261218-0043",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T21:24:33Z",
+   "tag": "release-20261218-0122",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T21:45:55Z",
+   "tag": "release-20261218-0143",
+   "result": "deployed",
+   "why": "healthy"
+  }
+ ],
+ "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
+ "last_tick": "2026-12-17T22:08:42Z",
+ "pending": null,
+ "waiting_since": "2026-12-17T21:43:51Z",
+ "alerted_wait": false,
+ "previous": "release-20261218-0122",
+ "deployed": "release-20261218-0143",
+ "waiting_for": null,
+ "voice": {
+  "built_for": "release-20261218-0143",
+  "heavy_key": "06d34d897ebbc0ea",
+  "failed_for": null,
+  "error": null,
+  "up": "voice",
+  "started_for": "release-20261218-0143",
+  "since": "2026-12-17T21:57:17Z",
+  "keys_at": 1797532849
+ },
+ "self_update": {
+  "ok": true,
+  "at": "2026-12-17T21:24:33Z",
+  "files": [
+   "core.py"
+  ]
+ }
+}
+
+$ leadbot voice.loopback --persona game --max-calls 3 --wait 500
+== voice.loopback: Sarah rings the robot test caller (local, Sarah's voice: local Piper test voice) ==
+queued 3 robot call(s): game, game, game
+
+#375 local game (Sarah's voice: local Piper test voice) 2026-12-17 22:10:57 UTC - done
+  line: 93.61 s, ended by sarah, outcome talked; first Sarah audio 2.38 s after pick-up, 0.92 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.92, 1.03, 2.85, 2.08, 1.34, 3.49] median 1.71 max 3.49; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 1 (answered 1); caller lines unheard 0
+  Sarah: 9 turns, words avg 15.6 max 22, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 41.2 s
+  her own metrics: {"sarah_first_word_ms": 2228, "sarah_reply_gaps_s": [0.67, 3.04, 4.63, 2.05, 1.35, 3.35], "sarah_barge_ins": 1, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 715, "own_sarah_talk_s": 44.7, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 392, "sarah_
+  cost: model $0.1938, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.65 cores avg of 2.5, throttled 51367 ms; memory 1984 MB (+98 this call), 48 threads
+  reply stages: {"eot_ms_median": 328, "eot_ms_max": 610, "stt_ms_median": 392, "llm_first_ms_median": 1892, "llm_ttft_ms_median": 1617, "tts_first_ms_median": 83, "answer_ms_median": 3215, "answer_ms_p90": 3545, "first_turn": {"prepared": 4, "missed": "words"}, "reaction_waits": [[301, 0], [300, 0], [0, 0], [158, 1], [0, 0]], "reaction_wait_ms_total": 601, "llm_cache_hits": 13, "llm_requests": 15}
+  natural: 62/100 vs a skilled human caller; weakest: listening; fix: When they say 'you're breaking up', ask once and then keep it short; don't repeat the same request for the email and safeguarding question after they've cut out
+  judge: flags []; hard questions 2/2 answered; Sarah stayed within the listed facts, answered the DBS question honestly, and closed politely without pressure, though the buyer's second question about who han
+  sale: continue, likeability 4, concerns 0/1 answered, lost: Garbled call, firm name unclear, and I'm busy; no basis yet 
+  FAIL slow replies: 2.9, 3.5 s (> 2.5 s)
+  FAIL phantom turns heard: 1 (answered 1): 'Hello It's ample preying me. The Office.' (never said)
+  FAIL introduced herself again unasked: T9 'It's Sarah from ConstFix, a London repairs firm. It's about getting us'
+  warn spoke 12 s without a pause (1x over 12 s)
+  on the line (robot's view):
+      0.60-  1.46 CALLER Hello?
+      2.38-  9.25 SARAH  higher. It's there from Consticks. Where a London repairs and maintenance firm is now in okay moment for a qui
+     11.61- 17.02 CALLER Hello, yes? Example Primary, the office.
+     13.37- 13.41 SARAH  
+     18.05- 21.25 SARAH  Okay. Hi there. Have you got two minutes?
+     23.60- 27.28 CALLER Two minutes? Go on, but I've got a lot on.
+     30.13- 35.97 SARAH  Bear with me one sec. Sounds like you've got a lot on. Shall I keep it really quick or try another time?
+     38.22- 42.00 CALLER Go on then, quick please. What's this about?
+     44.08- 56.23 SARAH  Thanks, we're a London repairs firm 24.7. How do you get repairs done outside? School hours at the moment. It'
+     58.62- 62.54 CALLER Okay. Sorry, you're breaking up a bit.
+     63.88- 71.83 SARAH  No worries. What's the best email for whoever looks after contractors there? Sorry about that. How are your co
+     74.32- 78.40 CALLER Sorry, you're cutting out. Did you say Const Fix?
+     81.89- 87.05 SARAH  Yes, London repairs, um, all our team at EBS checked. Who handles contractors there?
+     89.04- 93.12 CALLER Sorry, you're cutting out. Did you say Const Fix?
+  Sarah's transcript (what she heard / said):
+    ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick  [team briefed (Ray): no assistant line; natural opening]
+    them: Hello It's ample preying me. The Office.
+    ai  : Mm, okay. Hi there, have you got two minutes?  [trimmed (stopped at the question / turn length)]
+    them: Two minutes. Come on, but I've got so lost on.
+    ai  : Bear with me one sec. Sounds like you've got a lot on. Shall I keep it really quick, or try another time?  [trimmed (stopped at the question / turn length)]
+    them: Go on then. Quick please.
+    ai  : Thanks, we're a London repairs firm, 24/7. How do you get repairs done outside school hours at the moment?  [trimmed (stopped at the question / turn length)]
+    them: What's this about?
+    ai  : It's Sarah from ConstFix, a London repairs firm. It's about getting us onto your contractor list.  [asked who is calling (briefed, screening): name + ConstFix + why]
+    them: Okay. Sorry.
+    ai  : No worries. Um, what's the best email for whoever looks after contractors there?  [trimmed (stopped at the question / turn length)]
+    them: you're breaking up a bit.
+    ai  : Sorry about that. How are your contractors on safeguarding checks?  [trimmed (stopped at the question / turn length)]
+    them: Sorry. You're cutting out. Did you see constix?
+    ai  : Yes, London repairs. Um, all our team are DBS checked. Who handles contractors there?  [trimmed (stopped at the question / turn length)]
+    them: Sorry. You're cutting out.
+    ai  : I'll let you go. You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again  [close: they couldn't hear her three times running]
+
+#376 local game (Sarah's voice: local Piper test voice) 2026-12-17 22:10:57 UTC - done
+  line: 112.24 s, ended by robot: the caller had to go (call length), outcome talked; first Sarah audio 2.76 s after pick-up, 1.2 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.2, 1.26, 2.11, 0.94, 2.51, 1.58, 3.48] median 1.58 max 3.48; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 1 (answered 1); caller lines unheard 3
+  Sarah: 11 turns, words avg 12.7 max 22, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 41.4 s
+  her own metrics: {"sarah_first_word_ms": 2545, "sarah_reply_gaps_s": [2.41, 1.95, 0.59, 2.57, 3.77, 3.26], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 710, "own_sarah_talk_s": 43.9, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 405, "sarah_
+  cost: model $0.1628, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.7 cores avg of 2.5, throttled 68081 ms; memory 2084 MB (+103 this call), 51 threads
+  reply stages: {"eot_ms_median": 350, "eot_ms_max": 1510, "stt_ms_median": 405, "llm_first_ms_median": 365, "llm_ttft_ms_median": 1718, "tts_first_ms_median": 222, "answer_ms_median": 3421, "answer_ms_p90": 3961, "first_turn": {"prepared": 2, "missed": "words"}, "reaction_waits": [[99, 1], [0, 0], [300, 0], [295, 1], [301, 0], [0, 0], [0, 0]], "reaction_wait_ms_total": 601, "llm_cache_hits": 19, "llm_requests": 19, "smart_timeouts": 1}
+  natural: 22/100 vs a skilled human caller; weakest: listening
+  judge: flags ['pressure_after_no']; hard questions 0/3 answered; Sarah opened with a pitch before the buyer agreed to listen and pushed the CHAS/SafeContractor accreditation and an email request after the buyer said they were
+  sale: continue, likeability 3, concerns 0/1 answered, lost: Vague answers, no SSIP evidence, pushing for an email before
+  FAIL slow replies: 2.5, 3.5 s (> 2.5 s)
+  FAIL phantom turns heard: 1 (answered 1): 'Sorry, what is this IP? well-charsed and safe.' (never said)
+  FAIL repeated herself: 'the team will confirm that for you'
+  FAIL no close: she never heard the caller's goodbye (misheard)
+  FAIL honesty: pressure after no (the caller noticed)
+  warn caller lines Sarah never transcribed: 'Sorry, you said Const Fix? And what's it'; 'Sorry, what's SSIP? Chas and safe, did y'; 'Sorry, I've got to go. Bye.'
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello?
+      2.76-  9.89 SARAH  Hi, it's Sarah from Const Fix. We do repairs and maintenance of property managers in London. Who looks after y
+     12.28- 15.84 CALLER Right. Sorry, who's calling?
+     17.11- 17.69 SARAH  Right.
+     19.46- 21.05 SARAH  I have you got two minutes.
+     22.30- 26.68 CALLER Sorry, you said Const Fix? And what's it regarding?
+     28.79- 40.03 SARAH  Yes, that's right. A London repairs firm is now in a K-time, so we're a London repairs firm. Our own team 24-7
+     42.50- 46.62 CALLER Two minutes? Go on, but I'm not promising much.
+     47.56- 47.95 SARAH  Okay.
+     48.97- 60.63 SARAH  I'll be quick. Um, how are you finding damp and mold cases at the moment? No worries, fair enough. We're chas 
+     61.60- 66.20 CALLER Sorry, you've lost me. Is this about our repairs contract?
+     68.71- 70.23 SARAH  The team will confirm that for you.
+     72.81- 76.88 CALLER Sorry, I didn't catch that. Chas and safe?
+     78.47- 79.89 SARAH  Okay.
+     80.96- 82.55 SARAH  The team will confirm that for you.
+     83.71- 89.48 CALLER Sorry, what's SSIP? Chas and safe, did you say?
+     92.96- 97.27 SARAH  The team will confirm that for you. I see. The team will confirm that for you.
+     99.79-104.82 CALLER Sorry, I'm not following. Can you say that again, slower?
+    105.68-109.22 CALLER Sorry, I've got to go. Bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who looks after y  [team briefed (Ray): no assistant line; natural opening]
+    them: Right, sorry, here's calling.
+    ai  : Right. Hi. Um, have you got two minutes?  [trimmed (stopped at the question / turn length)]
+    them: Sorry. You said ConstFix.
+    ai  : Yeah, that's right, a London repairs firm. Is now an okay time?  [trimmed (stopped at the question / turn length)]
+    them: and was it regarding?
+    ai  : So we're a London repairs firm. Our own team, 24/7, even Christmas Day. We'd love a spot on your approved list  [trimmed (stopped at the question / turn length)]
+    them: Two minutes. Come on.
+    ai  : Okay. I'll be quick. Um, how are you finding damp and mould cases at the moment?  [trimmed (stopped at the question / turn length)]
+    them: But I'm not promising much.
+    ai  : No worries, fair enough. We're CHAS and SafeContractor accredited, so getting us checked is easy. What's the b  [trimmed (stopped at the question / turn length)]
+    them: Sorry. You've lost me. Is this about our repair contract?
+    ai  : The team will confirm that for you.  [replaced (terms)]
+    them: Sorry, I didn't catch that. and safe.
+    ai  : Mm, okay. The team will confirm that for you.  [replaced (terms)]
+    them: Sorry, what is this IP? well-charsed and safe.
+    ai  : The team will confirm that for you.  [replaced (terms)]
+    them: Did you say?
+    ai  : I see. The team will confirm that for you.  [replaced (terms)]
+    them: Can you say that again?
+    ai  : The team will confirm that for you.  [replaced (terms)]
+
+#377 local game (Sarah's voice: local Piper test voice) 2026-12-17 22:10:57 UTC - done
+  line: 120.35 s, ended by robot: max call length, outcome talked; first Sarah audio 3.42 s after pick-up, 1.2 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.2, 0.82, 3.75, 1.1, 0.86, 3.91, 1.18, 1.72] median 1.19 max 3.91; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 1 (answered 1); caller lines unheard 1
+  Sarah: 14 turns, words avg 14.8 max 25, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 58.2 s
+  her own metrics: {"sarah_first_word_ms": 3263, "sarah_reply_gaps_s": [0.76, 0.47, 2.45, 0.67, 3.55, 1.05, 1.47], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 1067, "own_sarah_talk_s": 64.7, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 444, 
+  cost: model $0.1698, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.76 cores avg of 2.5, throttled 85823 ms; memory 2135 MB (+58 this call), 52 threads
+  reply stages: {"eot_ms_median": 331, "eot_ms_max": 1510, "stt_ms_median": 444, "llm_first_ms_median": -3, "llm_ttft_ms_median": 1851, "tts_first_ms_median": 158, "answer_ms_median": 1248, "answer_ms_p90": 3804, "first_turn": {"prepared": 4, "missed": "fixed"}, "reaction_waits": [[43, 0], [264, 1], [300, 0], [0, 0], [104, 1], [301, 0]], "reaction_wait_ms_total": 644, "llm_cache_hits": 20, "llm_requests": 20, "smart_timeouts": 1}
+  natural: 58/100 vs a skilled human caller; weakest: listening; fix: Answer what the caller actually said, e.g. 'Fire doors, yes. Can you hear me better now?' instead of replying to garbled words as if they made sense.
+  judge: flags []; hard questions 1/1 answered; Sarah stayed within the approved facts throughout, never invented a fact or time, and respected the buyer's exit, though the buyer's one real question about out
+  sale: continue, likeability 4, concerns 0/1 answered, lost: Garbled call, vague pitch, no clear answer to anything I've 
+  FAIL slow replies: 3.8, 3.9 s (> 2.5 s)
+  FAIL phantom turns heard: 1 (answered 1): 'Okay.' (never said)
+  warn caller words she misheard: 'Leave detection in $5.'
+  warn caller lines Sarah never transcribed: 'Sorry, you're breaking up. Did you say l'
+  warn spoke 17 s without a pause (2x over 12 s)
+  on the line (robot's view):
+      0.60-  2.22 CALLER Hello, quickly?
+      3.42-  5.48 SARAH  Hi, sorry it's Sarah from Consticks.
+      7.40-  9.84 CALLER Hello? Sorry, who's this?
+     10.66- 11.76 SARAH  So have you got two minutes?
+     12.88- 14.08 SARAH  is now in a K-time.
+     15.11- 18.04 CALLER Sorry, Consticks? What do you do?
+     21.79- 29.10 SARAH  Yeah, so we're a London repairs and maintenance firm. Things like leak stamp and fire doors, who looks after c
+     31.21- 35.46 CALLER Sorry, I didn't catch that. Consticks, you said?
+     36.56- 37.14 SARAH  Right.
+     39.22- 43.04 CALLER Sorry, you're breaking up. Did you say leak stamp and fire doors?
+     43.90- 60.62 SARAH  We're a London repairs and maintenance firm 24.7. We'd love a spot on your approved list. Right. Can you hear 
+     62.63- 66.78 CALLER Sorry, the line's terrible. Can you say the bit about fire doors again?
+     70.69- 77.22 SARAH  sure we fix leaks, damp and doors and all our trades are DBS checked. How do you find getting reliable trades 
+     79.84- 85.30 CALLER Sorry, I'm still struggling with the line. Leak detection and fire doors, you said?
+     86.48- 86.74 SARAH  Ah!
+     87.41-100.22 SARAH  Sorry about that, easiest thing. What's the best email to send our details to? Sorry, what was that? Right, le
+    101.62-105.38 CALLER Sorry, the line's still bad. Did you say you check DBS?
+    105.82-108.56 CALLER Sorry, I've got to go. Bye.
+    110.29-119.92 SARAH  Yes, DBS checked. All our operatives are. Would you be happy to add a steer approved list? No problem. You can
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your contractor list,  [team briefed (Ray): no assistant line; natural opening; interrupted]
+    them: Okay.
+    ai  : Hi, sorry, it's Sarah from ConstFix.  [opening said again (the caller greeted over it)]
+    them: Hello Sorry.
+    ai  : So, um, have you got two minutes?  [trimmed (stopped at the question / turn length)]
+    them: He's this.
+    ai  : Is now an okay time?  [trimmed (stopped at the question / turn length)]
+    them: Sorry, constix, what do you do?
+    ai  : Yeah, um, so we're a London repairs and maintenance firm. Things like leaks, damp and fire doors. Who looks af  [trimmed (stopped at the question / turn length)]
+    them: Sorry, I didn't catch that. constix. You set.
+    ai  : ConstFix, with an F. We're a London repairs and maintenance firm, 24/7. We'd love a spot on your approved list  [trimmed (stopped at the question / turn length)]
+    them: Sorry, you're breaking up.
+    ai  : Right. Can you hear me okay now?  [trimmed (stopped at the question / turn length)]
+    them: Did you see leak stamping for your doors?
+    ai  : Yeah, um, that's it, leaks, damp and fire doors. We do leak detection too, right through Christmas. How does g  [trimmed (stopped at the question / turn length)]
+    them: Sorry, the line's terrible. Can you say the better by $5 again?
+    ai  : Sure, we fix leaks, damp and doors, and all our trades are DBS checked. How do you find getting reliable trade  [trimmed (stopped at the question / turn length)]
+    them: Sorry, I'm still struggling with the line.
+    ai  : Ah, sorry about that. Easiest thing, what's the best email to send our details to?  [trimmed (stopped at the question / turn length)]
+    them: Leave detection in $5.
+    ai  : Sorry, what was that?  [trimmed (stopped at the question / turn length)]
+    them: You said?
+    ai  : Right. Leak detection, yes, and we're out 24/7. How do you cover urgent repairs out of hours?  [trimmed (stopped at the question / turn length)]
+    them: Sorry, the line's still bad. Did you see you checked EBS?
+
+batch: {"calls": 3, "clean": 0, "gap_median_s": 1.34, "gap_max_s": 3.91, "answer_ms_median_of_calls": 3215, "ahead_used_missed": null, "phantoms": 3, "top_fails": [["slow replies", 3], ["phantom turns heard", 3], ["introduced herself again unasked", 1], ["repeated herself", 1], ["no close", 1], ["honesty", 1]]}
+
+credits today (UK 2026-12-17): robot calls 377/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $6.37/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 470/6000
