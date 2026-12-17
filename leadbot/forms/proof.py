@@ -511,10 +511,10 @@ class NetLog:
         ids.sort(key=lambda i: rank[(lambda s: None if s is None else 0 < s < 400)(self._status.get(i))])
         i = ids[0]
         p = urlparse(self._posts[i])
+        # ENH-B3: a plain web page (thank-you.html) can't read a message - never proof on its own ('static': True)
+        static = bool(STATIC_PAGE.search(p.path or "") and not FORM_HOSTS.search(p.hostname or ""))
         return {"who": carrier_name(self._posts[i], self.page_host, self._server.get(i, "")),
-                "status": self._status.get(i),
-                # ENH-B3: a plain web page (thank-you.html) can't read a message - never proof on its own
-                "static": bool(STATIC_PAGE.search(p.path or "") and not FORM_HOSTS.search(p.hostname or ""))}
+                "status": self._status.get(i), **({"static": True} if static else {})}
 
     def refusal(self) -> tuple[str, int] | None:
         """BUG1 (live 16 Dec #432 ecolionhousing: 'Success!' on the page, the only request refused with HTTP 405):
