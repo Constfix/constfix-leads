@@ -116,7 +116,9 @@ def _on_response(response: httpx.Response) -> None:
 
 def install(client: httpx.Client) -> httpx.Client:
     """Add the limiter's hooks to an httpx client (once). Only Companies House requests are affected."""
-    hooks = client.event_hooks
+    hooks = getattr(client, "event_hooks", None)
+    if not isinstance(hooks, dict):          # a stand-in client (tests) without httpx's event hooks: leave it alone
+        return client
     req, resp = list(hooks.get("request", [])), list(hooks.get("response", []))
     if _on_request not in req:
         req.append(_on_request)
