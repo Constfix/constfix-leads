@@ -1,0 +1,293 @@
+"""KEYWORDS 17 Dec - a much wider keyword bank for the search finders (Ray 13:34 UK: "do research about which companies
+will give us leads and always jobs so find new keywords"; the AI firm search raised to $600 a month / 350 runs a day).
+
+Live (diag kw-ev1/kw-ev2, 17 Dec 13:44 UTC): the AI firm search (finder/claude_search.py) had 12 firm types x 77 places
+= 924 pairs; 94 runs done, and 6 of the 12 types were skipped for good after two mostly-known runs - at 350 runs a day
+it would run out in about a day. This bank gives it (and Brave, finder/brave.py via keywords.seed) many more
+firm types x places, all inside the segments the checker accepts today (core, finders, operators, event_driven).
+
+- PLACES: London neighbourhoods by borough ('Clapham, London'), then extra towns within an hour that sit in the postcode
+  areas the checker accepts (checker/rules.py NEAR, never OUT_DISTRICTS). A neighbourhood that has the same name as a
+  borough or town is left out (that search already exists).
+- CLAUDE_TYPES: (key, what the prompt asks for, firm_type stored, segment, prior form-capable firms per run). Priors
+  come from what the live data measured (kw-ev2: claude_ws EICR 0.71, lettings & PM 0.6, asbestos 0.5, estate managers
+  0.2, fire risk 0.15, serviced accommodation / housing associations / block managers / RMC 0); new types get the
+  family's prior. claude_search.type_scores() replaces a prior with the measured rate as runs come in.
+- NEW_SEGMENT_TYPES: kinds of buyer the checker does NOT accept today (FM firms count as competitors; nurseries, dental
+  groups, gyms, academy trusts, co-working, hotels have no segment). OFF (limits finder.keyword_bank.new_segments):
+  searching for them only makes rejects until Ray says yes and the checker gets a rule. OPEN DECISION.
+- norm_key(): the de-duplication key ('EICR testing in St Albans' == 'EICR testing company St Albans'): a search whose
+  key already ran on claude_ws or Brave is never paid for again.
+"""
+from __future__ import annotations
+
+import re
+
+# ---------------------------------------------------------------- places
+# Neighbourhoods by borough (London Plan town centres + well-known districts). Names only; the borough and town names
+# themselves are already places of their own.
+NEIGHBOURHOODS: dict[str, list[str]] = {
+    "Barking and Dagenham": ["Barking", "Dagenham", "Chadwell Heath", "Becontree"],
+    "Barnet": ["Finchley", "Hendon", "Edgware", "Golders Green", "Mill Hill", "Whetstone", "East Barnet",
+               "Totteridge", "Colindale", "Cricklewood", "New Southgate", "Hampstead Garden Suburb"],
+    "Bexley": ["Bexleyheath", "Sidcup", "Welling", "Erith", "Crayford", "Belvedere", "Blackfen"],
+    "Brent": ["Wembley", "Kilburn", "Willesden", "Harlesden", "Kingsbury", "Kensal Rise", "Queen's Park",
+              "Neasden", "Dollis Hill", "Alperton", "Stonebridge"],
+    "Bromley": ["Beckenham", "Orpington", "Chislehurst", "Penge", "West Wickham", "Hayes (Kent)",
+                "Petts Wood", "Biggin Hill", "Shortlands", "Anerley"],
+    "Camden": ["Hampstead", "Kentish Town", "Camden Town", "Holborn", "Bloomsbury", "West Hampstead",
+               "Swiss Cottage", "Belsize Park", "Primrose Hill", "King's Cross", "Highgate", "Gospel Oak",
+               "Fitzrovia"],
+    "City of London": ["Barbican", "Farringdon", "Aldgate", "Moorgate", "Smithfield"],
+    "Croydon": ["Purley", "Coulsdon", "Thornton Heath", "Norbury", "South Norwood", "Addiscombe",
+                "Selsdon", "Sanderstead", "Shirley", "New Addington", "Upper Norwood", "Kenley"],
+    "Ealing": ["Acton", "Southall", "Hanwell", "Greenford", "Northolt", "Perivale", "West Ealing",
+               "Ealing Broadway", "Pitshanger"],
+    "Enfield": ["Edmonton", "Southgate", "Palmers Green", "Winchmore Hill", "Enfield Town", "Ponders End",
+                "Cockfosters", "Bush Hill Park", "Enfield Highway"],
+    "Greenwich": ["Woolwich", "Eltham", "Blackheath", "Charlton", "Thamesmead", "Plumstead", "Abbey Wood",
+                  "Kidbrooke", "Greenwich Peninsula", "Westcombe Park"],
+    "Hackney": ["Dalston", "Stoke Newington", "Hoxton", "Shoreditch", "Homerton", "Clapton", "Hackney Wick",
+                "Stamford Hill", "London Fields", "De Beauvoir"],
+    "Hammersmith and Fulham": ["Hammersmith", "Fulham", "Shepherd's Bush", "Parsons Green", "White City",
+                               "East Acton", "Brook Green", "Sands End"],
+    "Haringey": ["Tottenham", "Wood Green", "Crouch End", "Muswell Hill", "Hornsey", "Highgate Village",
+                 "Seven Sisters", "Harringay", "Bounds Green", "Stroud Green"],
+    "Harrow": ["Pinner", "Stanmore", "Wealdstone", "Rayners Lane", "South Harrow", "Harrow on the Hill",
+               "North Harrow", "Kenton", "Hatch End"],
+    "Havering": ["Romford", "Hornchurch", "Upminster", "Rainham", "Harold Wood", "Harold Hill", "Collier Row",
+                 "Elm Park", "Gidea Park"],
+    "Hillingdon": ["Uxbridge", "Hayes", "Ruislip", "Northwood", "West Drayton", "Ickenham", "Eastcote",
+                   "Yiewsley", "Harefield", "Hillingdon Heath"],
+    "Hounslow": ["Chiswick", "Brentford", "Isleworth", "Feltham", "Hanworth", "Osterley", "Cranford",
+                 "Heston", "Bedfont"],
+    "Islington": ["Highbury", "Holloway", "Angel", "Archway", "Clerkenwell", "Canonbury", "Barnsbury",
+                  "Finsbury Park", "Tufnell Park", "Upper Holloway"],
+    "Kensington and Chelsea": ["Chelsea", "Kensington", "Notting Hill", "South Kensington", "Earl's Court",
+                               "North Kensington", "Holland Park", "Knightsbridge", "Ladbroke Grove"],
+    "Kingston upon Thames": ["Surbiton", "New Malden", "Chessington", "Tolworth", "Norbiton", "Berrylands",
+                             "Kingston Vale"],
+    "Lambeth": ["Brixton", "Clapham", "Streatham", "Stockwell", "Vauxhall", "Kennington", "West Norwood",
+                "Herne Hill", "Tulse Hill", "Waterloo", "Oval", "Brixton Hill"],
+    "Lewisham": ["Catford", "Deptford", "Forest Hill", "Sydenham", "Lee (Lewisham)", "Brockley", "New Cross",
+                 "Blackheath Village", "Hither Green", "Ladywell", "Grove Park", "Downham"],
+    "Merton": ["Wimbledon", "Mitcham", "Morden", "Raynes Park", "Colliers Wood", "South Wimbledon",
+               "Wimbledon Park", "Merton Park"],
+    "Newham": ["Stratford", "East Ham", "West Ham", "Canning Town", "Forest Gate", "Plaistow", "Beckton",
+               "Manor Park", "Custom House", "Royal Docks", "Silvertown"],
+    "Redbridge": ["Ilford", "Woodford", "Wanstead", "Gants Hill", "Barkingside", "Seven Kings", "Goodmayes",
+                  "South Woodford", "Clayhall"],
+    "Richmond upon Thames": ["Richmond", "Twickenham", "Teddington", "Barnes", "Kew", "East Sheen",
+                             "Hampton", "Whitton", "Ham (Richmond)", "Mortlake", "St Margarets"],
+    "Southwark": ["Peckham", "Bermondsey", "Camberwell", "Dulwich", "Rotherhithe", "Walworth", "Elephant and Castle",
+                  "London Bridge", "Nunhead", "East Dulwich", "Canada Water", "Surrey Quays"],
+    "Sutton": ["Cheam", "Carshalton", "Wallington", "Belmont", "Worcester Park", "Hackbridge", "Rosehill"],
+    "Tower Hamlets": ["Whitechapel", "Bethnal Green", "Bow", "Poplar", "Canary Wharf", "Wapping", "Limehouse",
+                      "Mile End", "Stepney", "Isle of Dogs", "Spitalfields", "Shadwell"],
+    "Waltham Forest": ["Walthamstow", "Leyton", "Leytonstone", "Chingford", "Highams Park", "Wood Street",
+                       "Lea Bridge"],
+    "Wandsworth": ["Battersea", "Putney", "Tooting", "Balham", "Earlsfield", "Southfields", "Roehampton",
+                   "Nine Elms", "Wandsworth Town", "Clapham Junction"],
+    "Westminster": ["Marylebone", "Mayfair", "Pimlico", "Paddington", "Victoria", "Soho", "Bayswater",
+                    "St John's Wood", "Maida Vale", "Belgravia", "Covent Garden", "Queensway", "Westbourne Park"],
+}
+
+# Towns within about an hour, in postcode areas the checker accepts (rules.NEAR; none in rules.OUT_DISTRICTS) and not
+# already in tunables areas.towns.
+EXTRA_TOWNS = ["Harpenden", "Dunstable", "Letchworth Garden City", "Baldock", "Ware", "Hoddesdon", "Potters Bar",
+               "Borehamwood", "Bushey", "Rickmansworth", "Berkhamsted", "Tring", "Chesham", "Aylesbury", "Marlow",
+               "Gerrards Cross", "Wokingham", "Camberley", "Farnham", "Godalming", "Horsham", "East Grinstead",
+               "Dorking", "Horley", "Caterham", "Oxted", "Westerham", "Edenbridge", "Swanley", "Gillingham (Kent)",
+               "Sittingbourne", "West Malling", "Billericay", "Wickford", "Rayleigh", "Leigh-on-Sea", "Canvey Island",
+               "Chipping Ongar", "Witham", "Maldon", "Egham", "Ashford (Surrey)", "Sunbury-on-Thames",
+               "Walton-on-Thames", "Esher", "Cobham", "Banstead", "Addlestone", "Chertsey", "Ascot", "Sandhurst",
+               "Crowthorne", "Sawbridgeworth", "Burgess Hill", "Haywards Heath", "Hertford Heath"]
+
+LONDON_SUFFIX = ", London"
+
+
+def _clean(name: str) -> str:
+    return re.sub(r"\s*\([^)]*\)", "", name).strip()
+
+
+def places(tunables) -> list[tuple[str, int]]:
+    """(place label, band) for the bank: band 3 = outer-London neighbourhoods, 4 = inner-London neighbourhoods,
+    5 = extra towns. Labels: 'Clapham, London' (the prompt says 'in or near Clapham, London, England'); towns as they
+    are. Names that are already a borough / town (or repeat) are left out."""
+    from .claude_search import INNER
+    boroughs = list(tunables.get("areas", "boroughs", default=[]) or [])
+    towns = list(tunables.get("areas", "towns", default=[]) or [])
+    have = {_clean(x).lower() for x in boroughs + towns}
+    out, seen = [], set(have)
+    for inner in (False, True):
+        for b in boroughs:
+            if (b in INNER) != inner:
+                continue
+            for n in NEIGHBOURHOODS.get(b, []):
+                key = n.lower()
+                if key in seen or _clean(n).lower() in have:
+                    continue
+                seen.add(key)
+                out.append((n + LONDON_SUFFIX, 4 if inner else 3))
+    for t in EXTRA_TOWNS:
+        key = t.lower()
+        if key not in seen and _clean(t).lower() not in have:
+            seen.add(key)
+            out.append((t, 5))
+    return out
+
+
+def city_of(area: str) -> str:
+    """The user_location city for a place label: 'London' for a London neighbourhood, else the place itself."""
+    return "London" if area.endswith(LONDON_SUFFIX) else _clean(area)
+
+
+# ---------------------------------------------------------------- firm types (accepted segments only)
+# (key, what the prompt asks for, firm_type stored, segment, prior form-capable firms per run)
+CLAUDE_TYPES = [
+    # finders: the best measured rate AND the best reply rate (3 positive per 100 contacted; the bot's one real job
+    # came from a damp & mould firm; Ray's inbox jobs from fire-risk / fire-door firms)
+    ("landlord safety certificates", "landlord safety certificate companies (EICR, EPC, emergency lighting and fire "
+     "alarm testing for landlords and letting agents)", "landlord safety testing company", "finders", 0.5),
+    ("electrical testing", "electrical testing and inspection companies (EICR and periodic inspection reports for "
+     "rented homes and blocks of flats)", "EICR testing company", "finders", 0.5),
+    ("asbestos management", "asbestos management survey and consultancy companies", "asbestos surveyors", "finders",
+     0.4),
+    ("damp and mould", "damp and mould survey and inspection companies (not damp-proofing contractors)",
+     "damp and mould surveyors", "finders", 0.4),
+    ("trace and access", "trace and access leak detection companies (escape of water and insurance claims)",
+     "leak detection specialists", "finders", 0.35),
+    ("EPC assessors", "domestic energy assessors and EPC companies for landlords", "EPC assessor", "finders", 0.35),
+    ("building surveyors", "independent chartered building surveying practices (condition surveys, schedules of "
+     "dilapidations, Section 20 works)", "building surveyor", "finders", 0.3),
+    ("fire safety consultants", "independent fire safety consultants for blocks of flats, HMOs and landlords",
+     "fire safety consultant", "finders", 0.3),
+    ("fire risk for flats", "fire risk assessment companies that assess blocks of flats and HMOs (type 1-4 FRAs)",
+     "fire risk assessors", "finders", 0.3),
+    ("party wall surveyors", "party wall surveyors", "building surveyor", "finders", 0.25),
+    ("health and safety consultants", "health and safety consultancies for landlords, managing agents and property "
+     "owners", "health and safety consultant", "finders", 0.2),
+    ("drain surveys", "CCTV drain survey companies (surveys and reports, not drain repair contractors)",
+     "drainage CCTV firm", "finders", 0.2),
+    ("fire door surveys", "fire door survey and inspection companies (FDIS inspectors)", "fire door inspection company",
+     "finders", 0.2),
+    # core: lettings / property managers that look after homes (measured 0.6 for lettings & PM; Ray's inbox jobs)
+    ("letting agents with management", "independent letting agents that offer full property management for landlords",
+     "lettings and property management", "core", 0.5),
+    ("estate and letting agents", "independent estate and letting agents with a lettings and property management "
+     "department", "lettings and property management", "core", 0.4),
+    ("residential property managers", "independent residential property management companies",
+     "estate / property management company", "core", 0.35),
+    ("student and HMO lettings", "student lettings and HMO letting and management agents",
+     "lettings and property management", "core", 0.3),
+    ("portfolio landlords", "family-run property companies that own and manage their own residential lettings "
+     "portfolio", "property company that lets its own homes", "core", 0.25),
+    ("commercial property managers", "commercial property management companies (offices, shops and mixed-use "
+     "buildings with flats above)", "property management firm", "core", 0.15),
+    ("supported housing", "supported housing and supported living providers that are registered companies",
+     "supported / social housing provider", "core", 0.15),
+    ("leasehold managers", "leasehold and service charge management companies", "block management company", "core",
+     0.1),
+    ("almshouse charities", "almshouse charities and their clerks (charities that run almshouse homes)",
+     "small housing association / almshouse", "core", 0.1),
+    ("housing co-ops and TMOs", "housing co-operatives and tenant management organisations",
+     "small housing association / almshouse", "core", 0.1),
+    ("retirement housing managers", "retirement and sheltered housing management companies",
+     "estate / property management company", "core", 0.1),
+    ("build to rent", "build-to-rent and private rented sector (PRS) operators with their own residential buildings",
+     "estate / property management company", "core", 0.05),
+    # event-driven: repair work after claims
+    ("loss assessors", "loss assessors and public loss adjusters for property insurance claims", "loss assessor",
+     "event_driven", 0.15),
+    ("claims repair managers", "property insurance claims management and repair management companies",
+     "insurance claims management firm", "event_driven", 0.15),
+    ("restoration", "fire and flood damage restoration companies", "restoration firm", "event_driven", 0.15),
+    ("block insurance brokers", "insurance brokers for blocks of flats, landlords and property owners",
+     "insurance broker", "event_driven", 0.1),
+    # operators (segment weight 0.2; serviced accommodation measured 0 in 13 runs)
+    ("short-let managers", "short-let and serviced apartment management companies", "serviced accommodation operator",
+     "operators", 0.1),
+    ("student accommodation", "independent student accommodation (PBSA) providers", "PBSA operator", "operators",
+     0.1),
+    ("care home groups", "independent care home and nursing home groups", "care home", "operators", 0.1),
+    ("independent schools", "independent schools and prep schools", "independent school", "operators", 0.1),
+    ("co-living operators", "co-living operators", "co-living operator", "operators", 0.05),
+]
+
+# Priors for the 12 original claude_search types (measured kw-ev2, 17 Dec; leak detection / fire door from Brave).
+OLD_PRIORS = {"EICR testing": 0.71, "lettings & PM": 0.6, "asbestos surveys": 0.5, "damp surveyors": 0.4,
+              "leak detection": 0.3, "estate managers": 0.2, "fire door inspection": 0.2, "fire risk assessors": 0.15,
+              "block managers": 0.05, "RMC/RTM agents": 0.05, "serviced accommodation": 0.0,
+              "housing associations": 0.0}
+
+# Kinds of buyer the checker does NOT accept today - OFF (limits finder.keyword_bank.new_segments); Ray's OK + a
+# checker rule first. Segment 'new:<kind>' so nothing mixes with the live segments.
+NEW_SEGMENT_TYPES = [
+    ("FM firms that subcontract", "small facilities management companies that subcontract building repairs",
+     "facilities management company", "new:fm", 0.1),
+    ("maintenance firms that subcontract", "building maintenance companies that use subcontractors",
+     "maintenance contractor (subcontracts)", "new:subcontract", 0.1),
+    ("nursery groups", "day nursery groups (several nurseries)", "nursery group", "new:nursery", 0.1),
+    ("dental groups", "private dental practice groups", "dental group", "new:dental", 0.1),
+    ("gym operators", "independent gym and fitness club operators", "gym operator", "new:gym", 0.1),
+    ("academy trusts", "multi-academy trusts and their estates teams", "academy trust", "new:academy", 0.05),
+    ("co-working operators", "independent co-working and serviced office operators", "co-working operator",
+     "new:coworking", 0.1),
+    ("hotels", "independent hotels and guest houses", "hotel", "new:hotel", 0.05),
+    ("restaurant groups", "independent restaurant and bar groups", "restaurant group", "new:hospitality", 0.05),
+]
+ACCEPTED = ("core", "finders", "operators", "event_driven")
+
+
+def settings(limits) -> dict:
+    try:
+        got = dict(limits.get("finder", "keyword_bank", default={}) or {})
+    except Exception:                                            # noqa: BLE001
+        got = {}
+    return {"claude": bool(got.get("claude", False)), "brave": bool(got.get("brave", False)),
+            "new_segments": bool(got.get("new_segments", False)),
+            "brave_per_seed": int(got.get("brave_per_seed", 4000) or 0)}
+
+
+def claude_types(limits) -> list[tuple]:
+    """Bank rows in claude_search.TYPES shape (key, text, firm_type, segment, tier); tier = 0 (the order comes from
+    claude_search.type_scores)."""
+    s = settings(limits)
+    rows = list(CLAUDE_TYPES) + (list(NEW_SEGMENT_TYPES) if s["new_segments"] else [])
+    return [(k, txt, ft, seg, 0) for k, txt, ft, seg, _p in rows]
+
+
+def prior(type_key: str) -> float:
+    for k, _t, _f, _s, p in CLAUDE_TYPES + NEW_SEGMENT_TYPES:
+        if k == type_key:
+            return p
+    return OLD_PRIORS.get(type_key, 0.2)
+
+
+# ---------------------------------------------------------------- de-duplication
+_STOP = {"in", "near", "of", "the", "and", "for", "a", "an", "ltd", "limited", "company", "companies", "firm",
+         "firms", "specialist", "specialists", "service", "services", "london", "uk", "england", "contact", "us",
+         "agency", "agencies", "or", "to", "with", "by", "&"}
+
+
+def _stem(t: str) -> str:
+    for suf, rep in (("ies", "y"), ("sses", "ss"), ("s", "")):
+        if len(t) > 3 and t.endswith(suf) and not t.endswith("ss"):
+            return t[: -len(suf)] + rep
+    return t
+
+
+def norm_key(query: str) -> str:
+    """'EICR testing in St Albans' and 'EICR testing company St Albans' give the same key."""
+    q = (query or "").lower().replace("&", " and ")
+    toks = [_stem(t) for t in re.findall(r"[a-z0-9']+", q) if t not in _STOP]
+    return " ".join(sorted(t for t in toks if t and t not in _STOP))
+
+
+def run_keys(db) -> set[str]:
+    """Keys of every search query that already ran on a paid / shared search engine (claude_ws, Brave, Places)."""
+    try:
+        rows = db.all("SELECT query FROM keywords WHERE source IN ('claude_ws','brave','places') AND runs>0")
+    except Exception:                                            # noqa: BLE001
+        return set()
+    return {norm_key(r["query"]) for r in rows}
