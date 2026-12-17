@@ -457,6 +457,11 @@ MODULES: dict[str, dict] = {
     # No --test-calls here: calls are never placed from the diag channel.
     "voice.calls": {"pos": set(), "flags": {"--report": None}},
     "voice.quality": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 50)}},   # HUMAN-D: how human calls sound
+    # SIM 17 Dec: Sarah's words against scripted callers - text only, a throwaway database with one made-up row, never
+    # dials or emails; model spend on the live database (cap), at most 120 model calls and one run per 15 min
+    "voice.simulate": {"pos": set(), "flags": {"--report": None, "--max-calls": _int(1, 120), "--persona": _choice(
+        "all", "tests", "managers", "test1", "test2", "test3", "test4", "test5", "test6", "test7", "receptionist",
+        "friendly", "fixflo", "procurement", "notinterested")}},
     # B4 16 Dec: rotation watch (rules W1-W3 over the 7-day rotation forms) - read-only numbers + which rule holds
     "rotation_watch": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
