@@ -617,18 +617,24 @@ def pick_subprotocol(offered: str | None) -> str | None:
 
 def asterisk_app(transport_cls, on_call):
     """The WebSocket server Asterisk connects to (one connection = one call): FastAPI, path ASTERISK_PATH."""
-    from fastapi import FastAPI, WebSocket
+    from fastapi import FastAPI
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
-    @app.websocket(ASTERISK_PATH)
-    async def asterisk_ws(websocket: WebSocket):
+    # VOICE-C 17 Dec: a plain WebSocket route (no FastAPI parameter injection). This module uses
+    # 'from __future__ import annotations', so an endpoint annotated 'websocket: WebSocket' with WebSocket imported
+    # here (not at module level) could not be resolved: FastAPI took 'websocket' for a required query parameter,
+    # refused every connection before accepting it and Asterisk got 'HTTP/1.1 403 Forbidden' ('Invalid response
+    # code'), so Ray's answered test calls were hung up.
+    async def asterisk_ws(websocket):
         params = call_params(websocket.query_params)
         await websocket.accept(subprotocol=pick_subprotocol(websocket.headers.get("sec-websocket-protocol")))
         try:
             await on_call(transport_cls(websocket=websocket), params)
         except Exception as e:                           # noqa: BLE001 - one call failing never stops the agent
             log.warning("call connection failed: %s: %s", type(e).__name__, str(e)[:120])
+
+    app.add_websocket_route(ASTERISK_PATH, asterisk_ws)
     return app
 
 
