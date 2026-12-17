@@ -14,7 +14,7 @@ another reaction or goes, and the rest of her sentence is kept word for word. No
 she is human.
 
 All code is in `leadbot/voice/acks.py`, wired into `session.hear_stream` (the first sentence of a model turn, and the
-filler) and `agent.TurnBridge._fitting_clips` (which Grace clip). The tests are in `tests/test_sarahacks.py` (131).
+filler) and `agent.TurnBridge._fitting_clips` (which Grace clip). The tests are in `tests/test_sarahacks.py` (155).
 
 ## What was measured
 
@@ -63,6 +63,7 @@ the lead fixed in release 0030.
 | dcdc72a0 (3/) | **The quick reaction said while she thinks fits too.** This changes WHICH words only, never when or how often (SARAH-TIMING's; SendMessage to the lead was refused, so no timing was changed). The agent's filler (about 1 turn in 4, said at once before the model's words) follows the lesson-1 table. Before an answer it is 'Right.', never 'Mm, okay.' (Ray's BRAIN6 rule, which the filler had escaped). Grace's pre-made clip (real calls only): never 'Got it.'; before an answer only 'Right.'; 'Sure.' only to a request. No new clips: nothing new is spent. | `voice.react_filler` |
 | d5516371 (4/) | **'Sorry,' only where a person says it**: to hear something again, or as the apology itself ('Sorry about the line', 'Sorry to catch you'). A bare leading 'Sorry,' on anything else goes ("Sorry, I'll keep it quick." -> "I'll keep it quick."). | `voice.react_sorry` |
 | f7d7df39 (5b/) | **'Got it' (SARAH-WORDS: 11 per 100 of her turns, real calls 0.5)** becomes 'Okay.' after anything but a question (where lesson 1 already takes it off the answer), never twice running. | `voice.react_okay` |
+| (8/, see git log) | **Teacher #10: fewer stock openers, more 'Okay'.** 'Fair point' / 'Fair question' came up 8 times on Ray's calls; on robots they sat right after her first reaction ('Mm, okay. Fair question. Um, ...'). In the real calls 'fair point' and 'fair question' open no turn at all (358,336 turns), 'good question' 0.009 a hundred, 'that's fair' 0.001, while 'Okay' opens 16 a hundred. A stock opener ('Fair question.', 'Yeah, fair point, ...', "That's fair, ...", "That's a good question.") becomes the reaction that fits: none before the answer to their question, 'Fair enough.' to a no, 'Okay.' otherwise, and her own 'Yeah,' is kept. Straight after her reaction or the filler, it just goes. To plain information 'Right.' / 'Sure.' become 'Okay.' too, never twice running (a request like 'Hang on' keeps its 'Sure'). Replayed #190-#308: 'Okay' 9% -> 32% of her reaction-led turns (real 40%); stock phrases in her first two sentences 9 -> 6 (the rest sit mid-sentence, after content). | `voice.react_stock` (stock), `voice.react_okay` (Okay) |
 | 64d56672 (7/) | **'Got it' gone on every call** (lead's approval; none of it is a fixed line). `script.REACTIONS` starts with 'Okay.' instead of 'Got it.', so `vary_reaction`'s swap is 'Okay.', or 'Ah, right.' after an 'Okay'. `agent.ACK_PHRASES` (Grace's clips) is now 'Mm, okay.', 'Right.', 'Okay.', 'Sure.', and `naturalness.ACK_TAGGED` tags 'Okay.' [warmly] in place of 'Got it.'. SARAH-FLOW's name-dropped line is `acks.plain_ack`: 'Okay.', or 'Right.' / 'Fair enough.' so it never shares a word with the filler before it. The model's own 'Got it' (first sentence and the move-on reply) becomes 'Okay' (or 'Right' after an 'Okay', or nothing before an answer) on every call. **The 'Okay.' clip costs about 14 ElevenLabs characters ('[warmly] Okay.') to make, once, and is then kept on disk by voice + model + settings + text.** It is made only once limits `voice.ack_okay_clip` is true. Until then the agent plays the other three clips, and nothing else is remade (they are on disk already). | the clip: `voice.ack_okay_clip` (default off; lead sets true after UK midnight); the rest: every call |
 | aff429ff (6/) | **'Got it' fixed at the source** (Ray's test call #23 T28: "Why did you say 'Got it'? ... like 'Okay, let me explain to you'"; the lead approved changing this shared wording). The model's prompt no longer teaches it, on every call. SPOKEN_STYLE's reaction list now follows the rules above ('Okay.' to what they tell you, 'Lovely.' / 'Great.' to a yes, 'Oh right.' to news, 'Oh no.' to a problem, 'Fair enough.' to a no, 'No worries.' when busy, no reaction before an answer, "Never 'Got it.'"), and its 'um' example is "Okay. Um, how do you ...". HOUSE_RULES, SPOKEN_TIPS and the two session notes say 'Okay, thanks.' where they said 'Got it, thanks.'; ANSWER_TIPS' don't-stack example is 'Okay. Brilliant, thanks. ...'. Two lines that skip the first-sentence path follow the same rule behind the switch: the move-on reply after a missed word ('Got it, thanks.' -> 'Okay, thanks.') and SARAH-FLOW's 'Got it.' when a firm's name had to go ('Okay.', or 'Right.' / 'Fair enough.' after a filler, never 'Mm, okay. Okay.'). wording_approved() is still true: APPROVED_TEXTS and RAY_PROMPT are unchanged, and RAY_PROMPT never had 'Got it'. | prompt: every call; the two lines: `voice.react_okay` |
 | b30458fe (5/) | **Teacher #12: 'Okay.' is her plain reaction to plain information** ('Got it.' / 'I see.' / 'Mm, okay.' / 'Right, okay.' -> 'Okay.', in her own words and in the filler; never twice running). 'Right.', 'Yeah' and the warm or sympathetic reactions stay. | `voice.react_okay` |
@@ -75,7 +76,8 @@ the lead fixed in release 0030.
 | filler turns whose filler misfits or repeats | 18 / 55 | 2 | - |
 | 'Got it' share of her own reactions (lesson 1 alone) | 27% | 2% | < 0.3% |
 | turns opening 'Got it' (lessons 1-5b, filler included) | 9.8 per 100 | 0.3 per 100 | 0.5 per 100 (SARAH-WORDS) |
-| 'Okay' share of her reaction-led turns | 9% | 22% | 40-56% |
+| 'Okay' share of her reaction-led turns (lessons 1-5) | 9% | 22% | 40-56% |
+| 'Okay' share of her reaction-led turns (lessons 1-8) | 9% | 32% | 40% |
 | same first word as her line before | 26 / 296 (8.8%) | 3 (1.0%, content words only) | - |
 | turns opening with 'Sorry' | 77 / 296 (26%) | 52 (18%) | 0.94% |
 | ... of those, not asking to hear something again | ~29 | 4 | - |
@@ -97,9 +99,9 @@ and the lead, because it is shared prompt text and other agents edit it; see OPE
 
 ## Tests
 
-- `tests/test_sarahacks.py`: 131 tests. Each lesson's in-call tests were run against a detached worktree of
+- `tests/test_sarahacks.py`: 155 tests. Each lesson's in-call tests were run against a detached worktree of
   origin/main with only `acks.py` copied in (old session and agent code); every lesson has tests that fail there
-  (lesson 1: 5, lesson 2: 2 more, lesson 3: 3 more, lesson 4: 1, lesson 5: 2; 5b: 2 fail on the lesson-5 commit; 6: 9 fail on the 5b commit; 7: 8 fail on the lesson-6 commit). The unit tests need `acks.py`, so
+  (lesson 1: 5, lesson 2: 2 more, lesson 3: 3 more, lesson 4: 1, lesson 5: 2; 5b: 2 fail on the lesson-5 commit; 6: 9 fail on the 5b commit; 7: 8 fail on the lesson-6 commit; 8: 21 fail on the lesson-7 commit). The unit tests need `acks.py`, so
   they fail on main.
 - After each merge with origin/main: test_sarahacks + test_b4_voice_briefed + test_loopback, 308 passed. Lesson
   6 also touched `tests/test_brain4_call13.py`: its fake model keys on the move-on note, which now says 'Okay,
@@ -114,15 +116,18 @@ and the lead, because it is shared prompt text and other agents edit it; see OPE
   - test_timing_turns (looks up the 'Okay.' clip).
 - The full voice set (76 files, the lead's list plus every test_sarah*.py) gave 2,381 passed and 2 failed. The 2
   fail the same way on origin/main: test_smartturn::test_the_session_loader_records_why_and_never_raises and
-  test_latency::test_robot_test_calls_use_the_same_voice_model_as_a_real_call. Also
+  test_latency::test_robot_test_calls_use_the_same_voice_model_as_a_real_call.
+- Lesson 8, full voice set after merging main (now with more files): 2,586 passed. The one failure,
+  test_smartturn::test_the_session_loader_records_why_and_never_raises, fails on main too. test_sarahmood's hold-on
+  test caught 'Sure, no rush.' -> 'Okay, no rush.' to 'Hang on'; fixed with a 'request' kind before it was pushed. Also
   test_ackguard + test_humana_turns (gap_filler), 53 passed.
 - My mistake, once: a mistyped single-test command ran the whole suite for about 6 minutes on the shared box before
   I stopped it.
 
 ## OPEN DECISIONS (for Ray, via the lead)
 
-1. Turn the five switches on for real calls (`voice.react_fit`, `react_vary`, `react_filler`, `react_sorry`,
-   `react_okay`: robot -> true)? Lead-facing words they add: 'Lovely.', 'Great.', 'Oh no.', "Ah, that's a pain.",
+1. Turn the six switches on for real calls (`voice.react_fit`, `react_vary`, `react_filler`, `react_sorry`,
+   `react_okay`, `react_stock`: robot -> true)? Lead-facing words they add: 'Lovely.', 'Great.', 'Oh no.', "Ah, that's a pain.",
    'Oh right.', 'Fair enough.', 'No worries.', 'Okay.', 'Right.'. All but 'Oh no.' are already in her reaction
    lists, and 'Oh no.' is already in style's reaction patterns.
 2. 'Um' after her reaction (Teacher #12: 18 of 47 turns): not changed. It is Ray's 'Erica' benchmark

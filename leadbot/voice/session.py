@@ -2439,6 +2439,7 @@ class CallSession:
         # 'Lovely.' to a yes, 'Oh no.' to a problem of theirs, nothing in front of an answer); limits voice.react_fit
         fit_on = acks.on(self)
         sorry_on = acks.on(self, "react_sorry")
+        stock_on = acks.on(self, "react_stock")         # SARAH-ACKS 8/ (Teacher #10): fewer stock openers
         heard = acks.heard_kind(said, unclear) if (fit_on or vary_on or okay_on) else None
         heard_any = heard if (fit_on or vary_on or okay_on) else acks.heard_kind(said, unclear)
         # HUMAN2 17 Dec: their mood (tags, no 'um' when annoyed / rushed / sad), one small-talk line a turn, Ray's
@@ -2643,6 +2644,11 @@ class CallSession:
                         moved_on = moved_on or why == "client named"   # Ray's #19: never 'The team will confirm
                         why = None                       # BRAIN: that sentence is not said; her next one may be
                         continue                         # that for you.' for a name - she moves on (_move_on)
+                    if stock_on and not why and words and not n_said and (reacted or not first) and \
+                            acks.stock_opener(words):    # SARAH-ACKS 8/: 'Mm, okay. Fair question. Um, ...' - the
+                        words = acks.no_stock(words, after_reaction=True)      # stock line after her reaction goes
+                        if not words:
+                            continue
                     if shape and not why and words and not n_said:
                         if reacted and style.opens_with_reaction(words):     # SARAH-STYLE: 'Got it. Brilliant,
                             rest = style.strip_stacked(words)                # thanks. So, um, ...' -> 'Got it. So, ...'
@@ -2695,6 +2701,10 @@ class CallSession:
                             words = acks.no_got_it(words, heard_any, last_ai)    # SARAH-ACKS 7/: every call
                             if not words:
                                 continue
+                            if stock_on and not filler:  # SARAH-ACKS 8/: no 'Fair question.' / 'Fair point,'
+                                words = acks.no_stock(words, heard_any, last_ai, sty.used)
+                                if not words:
+                                    continue
                             if okay_on and not filler:   # SARAH-ACKS 5/: plain information -> 'Okay.'
                                 words = acks.okay_first(words, heard, last_ai)
                             if vary_on and not filler:   # SARAH-ACKS 2/: not the word her last line opened with
