@@ -848,6 +848,8 @@ https://elevenlabs.io/docs/best-practices/prompting/controls · [BP] https://ele
 **Recommendation:** keep it OFF. If Ray wants it, first confirm the consent wording, and fix the address or freephone
 point.
 
+**Decision (Ray, 17 Dec): voicemail OFF.**
+
 Sources (summarised): [ICO-TEL] https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/electronic-and-telephone-marketing/telephone-marketing/ ·
 [ICO-25] https://ico.org.uk/about-the-ico/media-centre/news-and-blogs/2025/09/warning-over-robo-calls-as-energy-firms-fined-half-a-million-pounds-for-unlawful-marketing-calls ·
 [OFC] https://www.ofcom.org.uk/__data/assets/pdf_file/0024/96135/Persistent-Misuse-Policy-Statement.pdf ·
@@ -1505,8 +1507,8 @@ Play a property manager at a London managing agent. Try each moment once and not
     on"). No defending herself, no speeding up.
 12. **"Can you call me back Thursday afternoon?"** → "Of course", confirmed once ("Thursday afternoon"). No pressure,
     and no promise of a job time.
-13. **Bonus: "Is this call recorded?"** → A truthful answer that matches our real setting. If she doesn't know, she
-    says Ray will confirm. She never makes up a "no".
+13. **Bonus: "Is this call recorded?"** → Audio isn't recorded, but a written transcript is kept. Ray chose "just say
+    not recorded". The suggested fuller wording is in 2.40, pending Ray's decision.
 
 **Listen out for throughout**
 - Short turns.
