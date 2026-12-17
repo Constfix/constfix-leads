@@ -59,7 +59,7 @@ LONG_PITCH = ("Brilliant, thanks. Um, we do repairs and maintenance across Londo
     (["Oh, we've had a nightmare with the last lot, honestly, nobody turned up to a leak in Camden for a week."],
      "chatty"),
     (["Right, so you want onto our list, but you haven't said what you do. What trades does ConstFix cover?"],
-     "annoyed"),                                          # lesson 2: pressing, a bit fed up (robot #274)
+     "frustrated"),                                       # lessons 2 / 6: fed up with HER (robot #274) - answer it
     (["Yes, we do use outside contractors for most of the repairs."], None),
 ])
 def test_curt_and_chatty_are_read_from_their_turn_lengths(callers, want):
@@ -125,7 +125,7 @@ def test_the_mood_notes_never_push_and_never_touch_the_ai_answer(ctx):
 # ---------------------------------------------------------------- lesson 2: annoyed - shorter, calmer, sorry once, a way out
 @pytest.mark.parametrize("said", [
     "I get 10 of these calls a day.", "Sarah, you've been all over the place.", "My back day. What are we talking for?",
-    "Right. Also you're a robot, that's a bit odd, honestly.", "Look.", "You still haven't said what you actually do.",
+    "Right. Also you're a robot, that's a bit odd, honestly.", "Look.",
     "Not another sales call.",                                                       # social.py's own list still counts
 ])
 def test_annoyed_callers_are_read_from_the_words_robot_callers_used(said):
@@ -184,7 +184,7 @@ def test_annoyed_again_gets_no_pitch_and_a_way_out(ctx):
     s = _started(ctx, ["Fair enough. We do leaks, damp and doors across London.",
                        "We do repairs and maintenance across London. Who looks after your contractors?"], seen=seen)
     s.hear("I get 10 of these calls a day.")
-    said, _ = s.hear("Look, you still haven't said what you actually do.")
+    said, _ = s.hear("Look, this is a waste of my time.")             # annoyed at the call, not at her (lesson 6)
     assert "still annoyed" in seen[-1][1] and "Never argue" in seen[-1][1]
     assert "Who looks after" not in said and "repairs and maintenance" not in said
     assert "take you off our list" in said and s.transcript[-1]["note"].startswith("close")   # the close + opt-out
@@ -329,9 +329,9 @@ def test_a_busy_caller_gets_a_few_words_and_one_plain_question(ctx):
     seen = []
     s = _started(ctx, [BUSY_REPLY], seen=seen)
     said, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
-    assert "about five words" in seen[-1][1] and "not an either/or" in seen[-1][1]
-    # they said yes to the time earlier, so BRAIN6 would drop a time ask: the either/or keeps its email option
-    assert said.endswith(". Would an email with our details be easier?") and len(said.split()) <= 13 and not end
+    assert "about four words" in seen[-1][1] and "not an either/or" in seen[-1][1]
+    # they said yes to the time earlier, so BRAIN6 would drop a time ask: the email option, short (lesson 8)
+    assert said.endswith(". " + mood.BUSY_Q_EMAIL) and len(said.split()) <= 6 and not end
     assert "Sorry" not in said and "better time" not in said   # was 25 words: reactions, an apology, an either/or
     said, _ = s.hear("I can't really talk now.")                                            # SARAH-FLOW's close, as before
     assert "take you off our list" in said
@@ -341,7 +341,7 @@ def test_busy_straight_after_the_opening_keeps_the_better_time(ctx):
     s = _session(ctx, [BUSY_REPLY])                       # robot #280 / #299: busy is their first answer
     s.opening()
     said, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
-    assert said.endswith(". Is there a better time to give you a ring?") and len(said.split()) <= 13 and not end
+    assert said.endswith(". " + mood.BUSY_Q) and len(said.split()) <= 6 and not end                # lesson 8
 
 
 def test_hold_on_gets_a_word_and_she_waits(ctx):
@@ -360,3 +360,208 @@ def test_busy_and_hold_on_are_as_before_with_mood_off(ctx, monkeypatch):
     s = _started(ctx, [BUSY_REPLY])
     said, _ = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
     assert "Sorry to catch you" in said and len(said.split()) > 13
+
+
+# ---------------------------------------------------------------- lesson 6: annoyed WITH HER (Ray's call #23)
+RAY23 = ['Why did you say, "Got it"? Why could you not say something else, like, "Okay, let me explain to you"? Why '
+         "can't you be more humanly like we agreed, you know?",
+         "Did I ask you for that? Why are you taking your time mumbling, bumbling all these things?",
+         "I don't even know what the call is about.", "Why you talking about an email?",
+         "So, why you taking long to reply back, like, you know?", "You still haven't said what you actually do."]
+
+
+@pytest.mark.parametrize("said", RAY23)
+def test_annoyance_with_her_is_read(said):
+    r = mood.read([said])
+    assert r.mood == "frustrated" and "One calm, short acknowledgement" in r.note and "no 'sorry'" in r.note
+
+
+@pytest.mark.parametrize("said", ["Are you a real person?", "Hang on, are you a robot?", "Why are you calling?",
+                                  "Which areas do you cover?", "Not another sales call."])
+def test_ai_questions_and_ordinary_lines_are_not_annoyance_with_her(said):
+    assert mood.read([said]).mood != "frustrated"
+
+
+def test_annoyed_with_her_twice_is_not_a_way_out():
+    r = mood.read(RAY23[:2])                              # they still want the call - lesson 2's close is for the call
+    assert r.mood == "frustrated" and not r.again
+
+
+@pytest.mark.parametrize("sentence, blame", [
+    ("Sorry, that's my fault.", True), ("I've been muddling this up.", True), ("I was rambling there.", True),
+    ('I said "Got it" and I still haven\'t told you what this call is about.', True),
+    ("That came out wrong, I didn't mean to take up your time.", True),
+    ("We're a London repairs firm.", False), ("Fair point, I'm an AI, so I'll keep it simple.", False),
+])
+def test_talk_about_her_own_muddling_is_found_and_ai_lines_never_are(sentence, blame):
+    assert mood.self_blame(sentence) == blame
+
+
+def test_a_line_said_before_is_found_whatever_the_fillers():
+    before = ["Got it. So, um, we're a London repairs and maintenance firm. I'm calling to see about getting us on "
+              "your approved list."]
+    assert mood.repeats("We're a London repairs and maintenance firm.", before)
+    assert mood.repeats("You asked what this is about, so, quickly: we're a London repairs and maintenance firm.", before)
+    assert mood.repeats("I'm ringing to see about getting us on your approved list.", before)
+    assert not mood.repeats("We'd like to be on your contractor list for repairs in your blocks.", before)
+
+
+def test_one_calm_acknowledgement_then_what_they_asked_for(ctx):
+    seen = []
+    s = _started(ctx, ["Got it. You're right, I'm sorry. I said \"Got it\" and I still haven't told you what this call "
+                       "is about."], seen=seen)            # Ray #23 T29
+    s._say("them", "What is this call about?")
+    s._say("ai", "So we're a London repairs firm. How does that work on your side?")
+    said, end = s.hear(RAY23[0])
+    assert "what this call is about - in two plain sentences" in seen[-1][1]
+    assert "sorry" not in said.lower() and "Got it" not in said and "I said" not in said and not end
+    assert said.startswith("You're right. We're ConstFix, a London repairs and maintenance firm")   # OBJECTIONS'
+    # restate (release 0208) or mood.CLEARER: either way, why we're calling, given plainly
+
+
+def test_no_apology_loop_and_never_the_clearer_line_twice(ctx):
+    s = _started(ctx, ["Sorry, that's my fault. I've been muddling this up.",
+                       "Sorry, that's my fault. I've been muddling this up."])                 # Ray #23 T35, twice
+    said, _ = s.hear(RAY23[1])
+    assert "fault" not in said and "muddling" not in said and said.startswith("We're ConstFix")  # was the apology
+    said2, _ = s.hear("So, why you taking long to reply back, like, you know?")
+    assert "fault" not in said2 and "muddling" not in said2 and said2 != said      # not the same line again
+    assert mood.CLEARER not in said2                       # nothing added after OBJECTIONS' clear ask
+
+
+def test_her_old_line_is_not_said_again_and_her_question_waits(ctx):
+    s = _started(ctx, ["Who looks after your contractors? We're a London repairs and maintenance firm."])
+    s._say("them", "Okay.")
+    s._say("ai", "So, um, we're a London repairs and maintenance firm. Is that useful?")
+    said, _ = s.hear("Did I ask you for that? Why are you taking your time mumbling, bumbling all these things?")
+    assert "We're a London repairs and maintenance firm." not in said              # her old line, not again
+    assert said.endswith("Who looks after your contractors?")                       # her question after the rest
+
+
+def test_an_ai_line_is_never_touched_for_a_caller_annoyed_with_her(ctx):
+    s = _started(ctx, ["Fair point, I'm an AI, so I'll keep it simple. We'd like to be on your contractor list."])
+    said, _ = s.hear("Be more human, you're mumbling.")
+    assert said.startswith("Fair point, I'm an AI")
+    s = _started(ctx, ["Fair point."])
+    said, _ = s.hear("Be more human, you sound like a machine.")    # an AI question: the AI line, in code, as before
+    assert "not a person" in said or "AI" in said
+
+
+def test_annoyed_with_her_as_before_with_mood_off(ctx, monkeypatch):
+    _limit(monkeypatch, "mood", False)
+    s = _started(ctx, ["Sorry, that's my fault. I've been muddling this up."])
+    said, _ = s.hear(RAY23[1])
+    assert mood.CLEARER not in said                       # the mood fallback is off (the other lanes' rules still run)
+
+
+def test_talk_about_her_own_muddling_counts_as_her_one_sorry(ctx):
+    s = _started(ctx, ["Mm, okay. I think I've been muddling things up, and that's on me. Shall I just send our "
+                       "details over?"])                                           # Ray #23 T25
+    s._say("them", "What did you mean?")
+    s._say("ai", "I was rambling there. We're a backup for when your usual lot can't get out.")
+    said, _ = s.hear("Okay.")
+    assert said.startswith("Mm, okay.") and said.endswith("?") and "muddling" not in said and "on me" not in said
+
+
+def test_a_reply_that_was_all_self_blame_never_becomes_the_team_will_confirm(ctx):
+    s = _started(ctx, ["That's my fault. I've been muddling this up."])                # Ray #23 T37
+    s._say("them", "Why did you tank me?")
+    s._say("ai", "Sorry, that came out wrong.")
+    said, _ = s.hear("You are.")
+    assert said != script.FALLBACK and "fault" not in said and "muddling" not in said and "ConstFix" in said
+
+
+# ---------------------------------------------------------------- lesson 7: what a rushed / unsure caller really says
+@pytest.mark.parametrize("said, want", [
+    ("Right. Well... Um, I'm not sure. Look, send me something in writing and I'll think about it.", "hesitant"),  # #325
+    ("Hmm, I'm not sure. Who else do you do work for round here, then?", "hesitant"),                           # #312
+    ("So what we'd want is... The thing is...", "trailing"), ("So what we'd want is, er", "trailing"),           # #334
+    ("We use a couple of firms and", "trailing"),
+    ("Look, I'm really rushed.", "rushed"), ("I'm really rushed.", "rushed"),                                     # #320
+    ("I am... now. Go on.", None), ("Erm... yeah, go on.", "hesitant"),
+])
+def test_rushed_unsure_and_half_finished_turns_are_read(said, want):
+    assert mood.read([said]).mood == want
+
+
+@pytest.mark.parametrize("said", [
+    "Right. Well... Um, I'm not sure. Lick. I'll send me something in writing and I'll think about it.",       # #325
+    "Great. Look. I'm really not sure I just send me something in writing and I'll have a thank.",              # #325
+    "Look! I'm really rushed. It just sent me something by email.",                                             # #320
+    "Just email me the details.", "Can you put it in an email?",
+])
+def test_a_request_for_it_in_writing_is_found_under_the_hedges(said):
+    assert mood.wants_writing(said) and mood.read([said]).mood != "chatty"
+
+
+def test_a_hedge_with_a_request_gets_the_address_ask_not_more_pitch(ctx):
+    seen = []
+    s = _started(ctx, ["Really understand, no pressure at all. What's the best email address for it?"], seen=seen)
+    s.hear("Great. Look. I'm really not sure I just send me something in writing and I'll have a thank.")
+    note = seen[-1][1]
+    assert "They want it by email" in note                 # SARAH-OBJECTIONS' address ask stays the one note on it
+    assert "They're chatty" not in note and "touch warmer" not in note   # #325: it used to read as chatty (pitch)
+
+
+def test_an_unsure_caller_who_asked_something_is_told_to_do_that_first(ctx):
+    seen = []
+    s = _started(ctx, ["We work with managing agents across London. Who looks after your contractors?"], seen=seen)
+    s.hear("Hmm, I'm not sure. Who else do you do work for round here, then?")
+    assert "they asked for something: do exactly that first" in seen[-1][1]
+
+
+def test_a_half_sentence_gets_a_word_and_she_lets_them_finish(ctx):
+    seen = []
+    s = _started(ctx, ["Go on, I'm listening.", "Right, so we're a London repairs firm, and we'd like to be on your "
+                       "list. Who handles contractors?"], seen=seen)
+    said, end = s.hear("So what we'd want is... The thing is...")                    # robot #334
+    assert "stopped mid-sentence" in seen[-1][1] and said == "Go on, I'm listening." and not end
+    said, _ = s.hear("We use a couple of firms and")
+    assert said == mood.TRAIL_REPLY                        # her reply was a pitch: only a short prompt to go on
+
+
+def test_really_rushed_is_short_of_time_for_the_call():
+    r = mood.read(["Look, I'm really rushed.", "Right.", "What do you do?"])
+    assert r.mood == "rushed" and r.budget == 14
+
+
+def test_a_bare_got_it_to_a_caller_annoyed_with_her_becomes_the_clearer_line(ctx):
+    s = _started(ctx, ["Got it."])                       # Ray #23: 'Why did you say "Got it"?'
+    said, _ = s.hear(RAY23[0])
+    assert said == mood.CLEARER_ACK + " " + mood.CLEARER and said != script.FALLBACK
+
+
+# ---------------------------------------------------------------- lesson 8 (Teacher's #9): a busy caller, about 4 words
+BUSY_ROBOT = [   # her replies to 'I'm in the middle of something / can't talk' on robot calls (#280 #298 #299 #306)
+    "Okay. Sorry to catch you mid-task. Is there a better time I could try you, or would an email with our details be "
+    "easier?",
+    "Oh, no problem at all. Um, is there a better time for me to try you, or would an email with our details be easier?",
+    BUSY_REPLY,
+    "Mm, okay. Oh, no problem at all. Um, is there a better time to try you, or would an email with our details be "
+    "easier?",
+]
+
+
+@pytest.mark.parametrize("reply", BUSY_ROBOT)
+def test_a_busy_caller_gets_about_four_words_and_a_kind_exit(ctx, reply):
+    s = _session(ctx, [reply, "Lovely, thanks. [END]"])
+    s.opening()
+    said, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
+    assert len(said.split()) <= 6 and said.endswith(mood.BUSY_Q) and not end, said   # was 24-29 words (9-16 after 5/)
+    assert "um" not in said.lower().split() and "Sorry" not in said and " or " not in said
+    said, _ = s.hear("Tomorrow maybe.")                                                # SARAH-FLOW's kind exit
+    assert "take you off our list" in said
+
+
+def test_her_own_short_busy_question_is_kept(ctx):
+    s = _session(ctx, ["No problem. When's better?"])
+    s.opening()
+    said, _ = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
+    assert said == "No problem. When's better?"
+
+
+@pytest.mark.parametrize("t, want", [("Oh, no problem at all.", "No problem."), ("No worries at all.", "No worries."),
+                                     ("Mm, okay.", "Mm, okay."), ("Sorry to catch you mid-task.",
+                                                                  "Sorry to catch you mid-task.")])
+def test_a_long_reaction_keeps_its_core(t, want):
+    assert mood.core_reaction(t) == want
