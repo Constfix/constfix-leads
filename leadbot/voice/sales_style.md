@@ -1598,3 +1598,33 @@ Sources (summarised): [ICO-SL] https://ico.org.uk/for-organisations/uk-gdpr-guid
 [ICO-OBJ] https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-object ·
 [ICO-ER] https://ico.org.uk/for-organisations/guide-to-dp/guide-to-the-uk-gdpr/individual-rights/right-to-erasure ·
 [WAV] https://www.waverley.gov.uk/Services/Council-information/Freedom-of-information-FOI-and-data-protection/Service-specific-privacy-notices/Privacy-notice-for-call-recordings
+
+## Research 2.33 - Should the email lane pause over Christmas too? (note for Ray) (17 Dec)
+
+**Evidence**
+- **UK offices empty out.** In an Opinium survey, about a third of office workers said their office was shut between
+  Christmas and New Year. Another three in ten were on leave, so under three in ten were in that week.
+  - Attendance fell before Christmas.
+  - It was only about 51% on 2 January and about 61% by 4 January [OPI]. The survey is from an earlier year, so treat
+    the numbers as a guide.
+- **Out-of-office replies peak.** ZoomInfo's data shows the highest out-of-office day of the year was 27 December.
+  Absence runs through New Year, and out-of-office rates "plummet" only in mid-January, its suggested time to restart
+  outreach [ZI-OOO].
+- **When people do read email over the break,** it's more in the evening and on mobile. That's a consumer pattern,
+  not office work [LIT].
+
+**Recommendation (Ray decides)**
+- **Pause outbound new-contact emails and form submissions from Wed 23 Dec to Mon 4 Jan.** Calls already pause 24 Dec
+  to 1 Jan.
+  - Emails sent into the break mostly land in out-of-office replies, then get buried under the January backlog.
+- **Keep answering inbound replies and agreed next steps.** If a firm wrote to us or asked for documents, Ray replies
+  as normal. Those are expected, not cold.
+- **Restart on Tue 5 Jan, mid-morning.**
+  - Spread the queue over several days rather than one burst. A burst looks like spam to mail filters, and makes the
+    first-day pile-up worse.
+  - Expect replies to pick up from mid-January.
+- **No seasonal gimmicks:** no "Happy holidays" mass emails, and no "before the new year" urgency. The January angle
+  is in 2.20.
+
+Sources (summarised): [OPI] https://opinium.com/britains-offices-shut-for-the-festive-season · [ZI-OOO]
+https://pipeline.zoominfo.com/sales/out-of-office-reply-rates · [LIT] https://www.litmus.com/blog/holiday-email-insights
