@@ -427,7 +427,8 @@ Sources (summarised): [GCC] https://www.gong.io/blog/cold-call-stats · [GTL] ht
 - A ready-made generic RAMS template. RAMS are provided on request, per job.
 
 If a manager asks for any of these, Sarah says she'll check with Ray. For RAMS: "Yes, Ray can send RAMS for the
-job." For gas or boilers, she says plainly that it's not something we do (Ray, 17 Dec).
+job." For gas or boilers, Sarah uses Ray's exact approved line (17 Dec): "We don't do gas or boiler work, but
+we cover pretty much everything else in maintenance and repairs."
 
 Sources (summarised): [FLAT] https://www.flat-living.co.uk/preventative-maintenance-avoiding-long-term-costs-in-shared-spaces/ ·
 [SSIP] https://ssip.org.uk/deem-to-satisfy · [DB] https://www.designingbuildings.co.uk/wiki/Rams · ConstFix facts:
@@ -1037,3 +1038,400 @@ Sources (summarised): [IH] https://insidehousing.co.uk/sponsored/counting-the-co
 [P118] https://www.property118.com/poor-communication-becomes-expensive-at-scale/ · [NOTB3] see 2.3 · [FIX-24]
 https://www.fixflo.com/blog/how-stirling-ackroyd-boosted-their-level-of-service-by-improving-response-resolution-times-0 ·
 [WHICH] see 2.1 · ConstFix facts: config/company_profile.yaml and docs/company/capability_statement.pdf
+
+## Research 2.22 - Speech-to-text on phone audio, and why a call can hear "0 turns" (for HUMAN-A) (17 Dec)
+
+**How our pipeline is set up today** (read from the repo; no code changed)
+- The SIP side uses alaw/ulaw at 8 kHz. Asterisk runs `AMD()` first, then `Dial(WebSocket/...c(slin16))`. So Asterisk
+  upsamples to 16 kHz, signed-linear, for Pipecat.
+- Then Silero VAD (start 0.2 s, stop 0.35 s), then faster-whisper (`base.en`, int8, CPU), with pipecat-ai unpinned.
+
+**What the docs say**
+- **Asterisk WebSocket channel:** media arrives as raw binary frames in the `c()` codec, and control messages arrive as
+  text. `MEDIA_START` reports the format and the best frame size to send back [AST-WS].
+- **Pipecat's Asterisk serializer:** expects slin audio and takes the sample rate from `MEDIA_START` [PC-AST].
+- **Silero VAD in Pipecat:** works at 8 or 16 kHz only.
+  - Defaults are confidence 0.7, start 0.2 s, stop 0.2 s, and `min_volume` 0.6 [PC-VAD].
+  - Phone audio is often quiet, so a 0.6 volume gate can stop the VAD from ever firing. With no "user started or
+    stopped speaking", the segmented STT never runs.
+- **Pipecat's WhisperSTTService:**
+  - It converts int16 to float.
+  - It drops every segment whose `no_speech_prob` is at or above the threshold, which defaults to 0.4.
+  - It passes `initial_prompt` and `hotwords` to faster-whisper when they're set.
+  - The current constructor has no `beam_size` argument. Our `beam_size=` keyword may fail or be ignored on a new
+    Pipecat [PC-WH].
+- **faster-whisper:** int8 on CPU is much faster than fp32. In its own benchmark, the small model ran 13 minutes of
+  audio in 1m42s with int8 against 2m37s in fp32 [FW].
+- **distil-small.en:** 166M parameters, about 5.6x faster than large-v2, and within about 1% WER of Whisper on
+  short-form audio [DSE].
+
+**Likely causes of "0 turns heard", in the order to check**
+1. **VAD never fires.** Log the VAD's confidence and volume for each second of a test call. Try `min_volume` about
+   0.2-0.3 and confidence about 0.5-0.6.
+2. **Transcripts dropped by the `no_speech_prob` filter.** Log each segment's value. Try a threshold of about 0.6-0.8,
+   with the VAD doing the gating.
+3. **STT service fails to build** because of the `beam_size` keyword. Check the agent's start-up log.
+4. **Format mismatch.** Check that `MEDIA_START` says slin16, and that the bytes are 16-bit little-endian at 16 kHz.
+   The codec_ulaw, codec_alaw and codec_resample modules must be loaded. A wrong rate gives noise, and noise gives
+   high `no_speech_prob`.
+5. **Delay before Sarah is connected.** `AMD()` listens for seconds before `Dial` connects the bot, and the WebSocket
+   has a 4 s connection timeout. A person who says "Hello?" hears silence and may hang up. This is also the Ofcom
+   silent-call risk (2.17). Check `amd.conf` timings, or connect first and let the bot speak within about 2 s.
+
+**Best-practice settings to try**
+- Keep `base.en` int8 as the latency baseline. Then A/B `distil-small.en` and `small.en` on 20 recorded test calls,
+  measuring WER on names, postcodes and emails, and time from end of speech to transcript.
+- Pick the smallest model that gets an email address right.
+- `initial_prompt`: a short, plain sentence of our words, such as "ConstFix, block management, managing agent,
+  Southwark, Croydon, SE1, CR0, at, dot co dot uk."
+- `hotwords`: a few key terms only. Test it, because overuse can make the model hallucinate those words.
+- VAD stop should be about 0.6-0.8 s (2.15), not 0.35 s, so mid-sentence pauses don't split turns.
+
+Sources (summarised): [AST-WS] https://docs.asterisk.org/Configuration/Channel-Drivers/WebSocket · [PC-AST]
+https://docs.pipecat.ai/api-reference/server/services/serializers/asterisk.md · [PC-VAD]
+https://docs.pipecat.ai/api-reference/server/utilities/audio/silero-vad-analyzer.md · [PC-WH]
+https://reference-server.pipecat.ai/en/latest/_modules/pipecat/services/whisper/stt.html · [FW]
+https://raw.githubusercontent.com/SYSTRAN/faster-whisper/master/README.md · [DSE] https://huggingface.co/distil-whisper/distil-small.en ·
+[AMD] https://docs.asterisk.org/Asterisk_22_Documentation/API_Documentation/Dialplan_Applications/AMD/
+
+## Research 2.23 - Getting an email address right first time by voice (17 Dec)
+
+**What agent builders and call centres advise**
+- **Vapi:**
+  - Read the address back in parts separated by commas, saying "at", "dot", "dash" and "underscore".
+  - Spell unclear usernames or unfamiliar domains letter by letter. Say well-known domains as words.
+  - End with "is that right?". If they correct anything, repeat the whole address.
+  - Never autocorrect or guess, and don't move on until it's confirmed [VAPI-EM].
+- **AssemblyAI** gives the reasons entities get misheard:
+  - the turn ends mid-spelling, because a pause looks like the end;
+  - the speech model doesn't know an email is coming;
+  - unusual words aren't in its vocabulary;
+  - the LLM or formatter "fixes" a correct transcript.
+  - Its fixes: allow longer pauses during entity turns, give the speech model context and key terms, check the format
+    in code, and read back before acting [AAI].
+- **UK call centres:** NATO is standard, but simpler hybrids are common ("S for Sugar", "M for Monkey") because
+  callers mishear some NATO words. What matters is agreeing the letter, not the word, and mirroring the caller's own
+  word helps [CCH].
+
+**Rules for Sarah**
+1. **Ask with the reason.** "So Ray can send our documents over, what's the best email for that?" Ask first for a team
+   or role address: maintenance@, contractors@, info@. That fits the roles-only rule.
+2. **Domain first, if it's their company's.** "Is it at your company's website address?" Then ask: "dot co dot uk,
+   or dot com?" Common UK webmail domains: gmail.com, outlook.com, hotmail.co.uk, btinternet.com, yahoo.co.uk.
+3. **The part before the @:** "Could you spell that bit for me?" Stay quiet while they spell. Use patient turn-taking
+   (2.15), so pauses between letters don't end their turn.
+4. **Unclear letters:** "Was that B for Bravo or D for Delta?" / "S for Sugar?" Use the caller's own word if they gave
+   one. One clarification per unclear letter.
+5. **Read back once, in parts:** "So that's maintenance, at, harbour-estates, dot co dot uk. Is that right?" Spell
+   only the unusual part letter by letter. If they correct anything, read the whole address back again.
+6. **Never guess or tidy up** the address (no "you probably mean .com"). If it still isn't clear after two tries:
+   "No worries, Ray can send it to your main info address, marked for maintenance." Log it as unconfirmed.
+7. **Log** the address exactly as confirmed, and whether it was a team address or a personal one. The bot never
+   emails. Ray sends.
+
+**For HUMAN-A**
+- Give the speech-to-text a short context prompt that includes "at", "dot co dot uk", "dot com".
+- Check the format in code before logging: one @, a dot in the domain, no spaces.
+
+**Note for Ray**
+- Under the roles-only rule, personal addresses (firstname.surname@) contain a name.
+- Should Sarah take and log a personal address if that's the only one offered? Until Ray says, she asks for a team
+  address first.
+
+Sources (summarised): [VAPI-EM] https://docs.vapi.ai/assistants/email-address-reading · [AAI]
+https://www.assemblyai.com/blog/why-voice-agents-mishear-names-numbers-codes (vendor) · [CCH]
+https://www.callcentrehelper.com/the-uk-phonetic-alphabet-208583.htm
+
+## Research 2.24 - What the published voice-agent prompting guides agree on (ElevenLabs, Retell, Vapi, Deepgram, LiveKit) (17 Dec)
+
+**Structure**
+- Use clear sections, each rule stated once:
+  - ElevenLabs uses Personality, Environment, Tone, Goal, Guardrails and Tools [11PG].
+  - Retell uses Role, Call flow, Steps, Closing and special handling [RPG].
+- Put all non-negotiable rules in one Guardrails section, and repeat the one or two most important near the end,
+  because models favour recent context [11PG].
+- Keep it short:
+  - ElevenLabs warns that prompts over about 2,000 tokens add latency and cost [11PG].
+  - Retell's worked example cut a prompt from about 970 words to about 300, with the comment that longer isn't better.
+  - Fix the underlying instruction rather than adding one "don't" per failure [RPG].
+- Show, don't describe: short before and after examples change behaviour more than adjectives like "be
+  conversational" [LK].
+
+**Writing for the ear**
+- One or two short sentences per turn. Lead with a short first sentence, which cuts the perceived delay [DG][VAPI].
+- No markdown, bullets, brackets or symbols in the output. Write numbers, dates, money and email addresses as words
+  [DG][11PG].
+- Tool inputs still need the written form ("sales@…"), so say so in each tool's parameter description [11PG].
+- One question at a time, and at most about three options at once [VAPI].
+
+**Latency-friendly answers**
+- Answer as if the information is to hand. Avoid "let me check" in normal replies [DG].
+- For slow tools, the server plays a short holding line. The model shouldn't narrate before a tool call [DG][VAPI].
+
+**Guardrails**
+- Pair every out-of-scope rule with a fallback phrase, and always have a route to a human [DG].
+- Enforce the critical rules in code, not only in the prompt, because emphatic prompt rules aren't reliable [DG].
+- For Sarah, the rules check_reply must enforce whatever the prompt says:
+  - says she's an AI when asked;
+  - no prices except £120 + VAT;
+  - no times;
+  - no client names;
+  - no "M25" or "Home Counties";
+  - no gas, boilers or fire-door certification.
+
+**What this means for Sarah's prompt (HUMAN-C)**
+- Sections: Who Sarah is / Why we're calling / Call flow / Speaking style / Facts she may use (from the profile and
+  capability statement) / Guardrails / Tools.
+- Speaking style lives in one place: the turn-length and filler limits from 2.7 and 2.13, plus the British English
+  list from 2.14 in short form.
+- Keep the prompt to about 2,000 tokens or less. Move long research here and keep only the rules in the prompt.
+- Give 3-5 short example exchanges, chosen for the hardest moments:
+  - "are you a robot?";
+  - "send it to info@";
+  - a busy caller;
+  - a gas question;
+  - a "no".
+
+Sources (summarised): [11PG] https://elevenlabs.io/docs/eleven-agents/best-practices/prompting-guide · [RPG]
+https://docs.retellai.com/build/prompt-engineering-guide · [DG] https://developers.deepgram.com/docs/prompting-voice-agents ·
+[VAPI] https://docs.vapi.ai/prompting-guide · [LK] https://livekit.com/blog/prompting-voice-agents-to-sound-more-realistic
+
+## Research 2.25 - Measuring "sounds human" (for HUMAN-D) (17 Dec)
+
+**What the evidence says**
+- **MOS** (mean opinion score) is the average of 1-5 ratings (Excellent / Good / Fair / Poor / Bad). Its limits:
+  - Scores only mean something within one test, because listeners spread their ratings across the scale.
+  - Results from different tests shouldn't be compared [MOS-W].
+  - TTS papers often don't report the exact question, scale or instructions. Asking about "naturalness" rather than
+    "quality" changes the scores. So use one test, one fixed question, and report how it was run [KTH].
+- **Context matters most.** Sesame found listeners couldn't tell single clips from human ones, yet preferred the real
+  human once they heard the conversation around it (2.13) [SES].
+- **Automatic scores miss what matters on calls:**
+  - UTMOS predicts single-clip MOS well. Its rank correlation with human ratings is about 0.9 on challenge data
+    [UTMOS].
+  - On whole conversations, though, single-clip predictors (UTMOS, NISQA) correlated slightly *negatively* with how
+    natural people judged them. They score chatty speech low, miss turn-taking, and miss fillers [CONV].
+  - A new two-channel conversational predictor reached only about 0.5 correlation [CONV].
+  - So use UTMOS only as a sanity check on audio quality when voice settings change, not as the "human" score.
+
+**Protocol (cheap and repeatable)**
+1. **Blind paired listening, monthly or after big changes.**
+   - Use 30-60 second excerpts with both sides of the call, from recorded test calls (Ray or colleagues playing a
+     property manager).
+   - Compare version A and version B on the same scenario, in random order, with no labels.
+   - Use 8-12 listeners who aren't on the build team.
+   - Ask one fixed question: "Which caller sounds more like a natural person on the phone?" on a -3 to +3 scale.
+   - Ask one more fixed question: "Which one would you be happy to keep talking to?"
+   - Record the exact wording, the scale and the number of listeners each time.
+2. **How many judgements:** with simple preferences against a 50% coin-flip, 30 judgements need 20 or more (about
+   67%) for p<0.05. 60 need 37 or more (about 62%). 100 need 59 or more (about 59%). For example, 10 listeners × 6
+   pairs = 60.
+3. **An internal "person or AI?" guess test** on the same excerpts, where listeners know it's a test. Track the share
+   guessed as human. This is for internal measurement only. On real calls Sarah still admits she's an AI whenever
+   asked.
+4. **Automatic proxies from real calls, logged per call and reported weekly:**
+   - hang-ups in the first 20 seconds;
+   - reply gap, median and 90th percentile (target from 2.15);
+   - silences over 2 seconds;
+   - overlaps and barge-ins;
+   - Sarah's talk share (2.7);
+   - the caller's average turn length (longer usually means more engaged);
+   - how often the caller says "sorry?" or "what?" (misheard or unclear);
+   - how often "are you a robot?" comes up (a naturalness signal only, never something to hide);
+   - next steps agreed (2.6).
+5. **Decision rule:** ship a voice or prompt change only if the blind test doesn't get worse and the call proxies
+   don't regress over at least 30 reached calls. Use 2.11 for the opening A/B.
+
+Sources (summarised): [MOS-W] https://en.wikipedia.org/wiki/Mean_opinion_score · [KTH]
+https://www.speech.kth.se/connected/papers/2023_SSW_Stuck%20in%20the%20MOS%20pit%20A%20critical%20analysis%20of%20MOS%20test%20methodology%20in%20TTS%20evaluation.pdf ·
+[SES] https://sesame.com/research · [UTMOS] https://www.arxiv.org/pdf/2204.02152 · [CONV] https://arxiv.org/pdf/2603.01467 ·
+Binomial thresholds worked out by us.
+
+## Research 2.26 - What to say straight after "Yes, I'm an AI" (options for Ray's rule 13; current line unchanged) (17 Dec)
+
+**Evidence (no B2B-specific study found; the nearest is below)**
+- **Luo et al., 2019, Marketing Science.** A field experiment with about 6,200 customers of a financial-services firm,
+  who got structured sales calls from bots or from people.
+  - Undisclosed bots did as well as skilled human staff.
+  - Saying it was a bot before the conversation cut purchases by about 80%. Customers became curter and judged the
+    bot less knowledgeable and less empathetic, even though it performed just as well.
+  - Disclosing later in the call, and customers having used AI before, both reduced the effect [LUO].
+  - For us: the drop comes from perception, so the line after disclosure should show competence and care straight
+    away. This is not a reason to hide anything. Sarah always says yes when asked.
+- **Warmth works:** warm, personal language removed the trust penalty of disclosure in a chatbot sales study (2.5)
+  [EJM]. Being genuinely helpful is what users remember [AIS].
+- **Twilio** advises saying it plainly, with no apology or hedging. Say what the AI can do, and always give a way to
+  reach a person, because disclosure without an exit backfires. On voice, leave a short pause after it [TW-D].
+- **Retell:** when asked "am I talking to a robot?", answer honestly, restate who the call is for and why, and ask to
+  continue. A dodge gives them a reason to hang up. If they want a person, offer a callback from one [RET-R].
+
+**Shape of the reply (4 short beats, about 6-8 seconds)**
+1. Say yes plainly.
+2. Say who she's calling for and why.
+3. Name the person behind her (Ray).
+4. Give them the choice.
+
+Then stop and let them answer.
+
+**Options for Ray** (A is closest to the current rules; all are honest)
+- **A. Plain, with a choice:** "Yes, I am. I'm ConstFix's AI assistant, calling on Ray's behalf about getting us onto
+  your contractor list. Happy to carry on, or Ray can ring you himself if you'd rather?"
+- **B. Plain, then useful:** "Yes, I'm an AI assistant for ConstFix. I just take down what you'd need from us, and
+  Ray, our manager, follows it up personally. Is it alright if I ask a couple of things?"
+- **C. Warmer** (riskier, test it first): "Yes, I am, you're right. I'm calling for ConstFix, the repairs firm. Ray,
+  who runs things here, asked me to get in touch about your contractor list. Shall I carry on, or would you rather
+  speak to him?"
+
+**Follow-ups**
+- "I don't talk to robots": "That's completely fair. I'll ask Ray to give you a ring himself. Is there a better time?"
+  Log it for a callback from a person.
+- "Is this call recorded?" Answer truthfully from the system's real setting. Ray or HUMAN-A must confirm what that is.
+  **Flag.**
+
+**Never**
+- Apologise for being an AI ("sorry, I'm just a bot").
+- Boast ("but I sound human, right?"), joke about robots, or dodge the question.
+- Repeat the disclosure over and over.
+
+**Measure**
+- Track how many calls continue after the AI question (2.25).
+- A/B options A and B with the 2.11 protocol once Ray approves both.
+
+Sources (summarised): [LUO] https://ideas.repec.org/a/inm/ormksc/v38y2019i6p937-947.html · [EJM] see 2.5 · [AIS] see 2.5 ·
+[TW-D] https://www.twilio.com/en-us/blog/insights/how-to-disclose-ai-to-customers · [RET-R]
+https://www.retellai.com/blog/ai-caller-refusal-human-handoff
+
+## Research 2.27 - Supplier-onboarding platforms and portals: which ones ConstFix should be on (note for Ray only; Sarah never claims membership) (17 Dec)
+
+| Platform | What it is | Cost to us (published) | Fit for ConstFix | Suggestion |
+|---|---|---|---|---|
+| CHAS / SafeContractor | SSIP health-and-safety schemes | Already held | Core | Keep both renewed to Apr 2027. Get the SafeContractor certificate reissued with the right company number (2.8) |
+| Constructionline (Once For All) | Prequalification with Bronze, Silver, Gold and Platinum levels. SSIP is included at every level, and Gold meets the Common Assessment Standard [CL] | Not listed on the page | Medium: construction and refurbishment buyers. Some agents list it beside CHAS (2.1) | Consider Silver or Gold only if agents ask for it |
+| Achilles UVDB | Prequalification for utilities and infrastructure buyers. £150-£1,570 a year, plus £390-£2,730 if a site audit is needed [ACH] | Paid | Low for residential blocks | Skip unless we chase utilities work |
+| Plentific marketplace | Platform where landlords and housing providers find contractors and send work. Says it charges nothing to sign up and checks qualifications [PLEN] | Free to join (fees beyond that not stated) | Good: large landlords and housing providers | Join. Ray to check the terms first |
+| Fixflo | Agents add their own contractors, who get a welcome email and a login (2.3). Its separate marketplace is a paid add-on for agents that uses vetted contractors [FIX2] | Agent-paid. Contractor cost not stated | High: widely used by agents | Accept every agent invite. Ask Fixflo how to join the marketplace |
+| Arthur | Property-management software with a contractor app: accept jobs, send updates and photos, bid on advertised jobs [ART] | Not stated | Medium: lettings and build-to-rent | Join when an agent invites us |
+| Property Inspect | Inspection and supplier tools for agents: work orders, booking, invoicing through a client portal [PI] | Not stated | Medium | Join when invited |
+| Agents' own portals and forms | Individual onboarding forms (the form-filling work the lead bot already does) | Usually free. Some agents charge a fee to join their list (2.1) | High | Keep doing this. Never pay a joining fee without Ray agreeing |
+
+**Order for Ray**
+1. Get SafeContractor reissued.
+2. Accept every agent's Fixflo, Arthur or Property Inspect invite.
+3. Sign up to Plentific (free).
+4. Price up Constructionline Silver or Gold if more than one or two agents ask for it.
+5. Skip Achilles.
+
+**Rule for Sarah:** she only names schemes we actually hold (CHAS, SafeContractor). If an agent mentions a platform, she
+says "Ray can get us set up on that", never "we're on it".
+
+Sources (summarised): [CL] https://www.constructionline.co.uk/products-services/memberships/sub-contractor-memberships/ · [ACH]
+https://www.achilles.com/features/uvdb-membership-pricing-and-features · [PLEN] https://www.plentific.com/providers/product/marketplace ·
+[FIX2] https://fixflo.com/features/contractor-marketplace · [ART] https://www.arthuronline.co.uk/feature/work-order-management/ ·
+[PI] https://propertyinspect.com/?p=622
+
+## Research 2.28 - Which firm types are likely to convert best: a suggested call order (for HUMAN-D's scorecard; Ray decides) (17 Dec)
+
+**Evidence and reasoning**
+- **Who we're built for.** Our capability statement targets block managers, managing agents, landlords, housing
+  providers and insurers. Our current clients are managing agents (names are never said on calls).
+- **Block and residential managing agents.** The property manager or maintenance coordinator places reactive jobs
+  directly. New firms get in through small jobs, and bigger works go through Section 20 (2.1). This means quick
+  decisions and repeat volume, so it fits best.
+- **RMC/RTM blocks that manage themselves.** The directors pick contractors directly. They're advised to meet on
+  site, get at least 2 quotes and check insurance. Contracts of 12 months or less don't need Section 20
+  consultation [LEASE-C]. Decisions are quick but volume per firm is low, and directors are often volunteers.
+- **Housing associations and councils.** Responsive repairs mostly go through frameworks and tenders. For example,
+  Procurement for Housing appointed 75 firms to a three-year, £725m reactive-repairs framework [PFH]. Cold calls
+  rarely open that. Better routes are Plentific (2.27) or subcontracting to framework firms.
+- **Commercial FM companies.** They pick subcontractors through prequalification such as SSIP or Constructionline
+  (2.27). The volume is real, but entry is slower and needs paperwork.
+- **Lettings agents with managed portfolios.** High volume of reactive jobs in flats, often run through Fixflo or
+  Arthur (2.3, 2.27). A good fit, though more price-sensitive.
+- **Firm size (our reasoning, not tested):**
+  - Mid-size independents (several property managers, tens to a few hundred blocks) combine volume with local
+    decisions.
+  - Large national agents often approve contractors centrally, which is slower, so start with the London branch.
+  - Very small agents decide fast but have little volume.
+
+**Suggested call order (a suggestion only; Ray decides)**
+1. Independent London block and residential managing agents, mid-size.
+2. Lettings agents with managed portfolios, especially Fixflo or Arthur users.
+3. Large national block managers, at their London branch.
+4. Commercial FM firms and insurers' repair or reinstatement networks (escape of water with photo reports is in
+   our capability statement).
+5. RMC and RTM directors who manage their own blocks (only if they're on call_consent).
+6. Housing associations and councils: through frameworks and Plentific, not calls.
+
+**How to test it (HUMAN-D)**
+- Tag every firm on call_consent with a segment and a rough size.
+- Show these per segment, next to the scorecard:
+  - reached;
+  - next step agreed;
+  - added to list (confirmed by Ray);
+  - days to first job.
+- Re-rank only after about 30 reached calls per segment. Smaller samples are noise (see 2.11).
+
+Sources (summarised): [LEASE-C] https://www.lease-advice.org/building-management/right-to-manage/running-a-right-to-manage-company/dealing-with-contractors/ ·
+[PFH] https://www.pbctoday.co.uk/news/building-control-news/75-contractors-appointed-to-pfhs-reactive-repairs-framework/164349/ ·
+ConstFix: docs/company/capability_statement.pdf · earlier sections 2.1, 2.3, 2.11, 2.27
+
+## Research 2.29 - Ray's same-day follow-up email after an agreed next step (templates; confirmed facts only) (17 Dec)
+
+**What the data says**
+- **Boomerang (40m+ emails):**
+  - 50-125 words got the best reply rates.
+  - Plain, simple wording beat formal wording.
+  - Asking 1-3 questions beat none.
+  - Very short subject lines did well, and no subject line did badly [BOOM].
+- **LinkedIn (InMail):**
+  - Personal subject lines lifted replies by about 30%.
+  - Subject lines of about 36-50 characters did best, and very short ones worse.
+  - One follow-up lifted replies a lot [LI].
+- **Our rules:**
+  - Same day, short and specific, with one clear next step (2.4, 2.10).
+  - Say who we are, include an opt-out line (ICO), and add nothing that isn't confirmed.
+  - Mention Sarah was our AI assistant, because honesty carries through to email.
+- **Subject line:** about 4-8 words (roughly 30-50 characters), and specific to what was agreed. Never "Following up"
+  (2.4).
+
+**Template A - documents for their contractor list** (about 110 words)
+> **Subject:** ConstFix – documents for your contractor list
+> Hello,
+> Thanks for speaking with Sarah, our AI assistant, today. As agreed, attached are our insurance certificate (Zurich:
+> £5m public liability, £10m employers' liability), our CHAS certificate and our capability statement. We're also
+> SafeContractor accredited.
+> We're a multi-trade repairs and maintenance team covering all of London. Every job is quoted before work starts,
+> from a £120 + VAT call-out. You get before and after photos and an itemised invoice after every job, and our work
+> carries a 12-month warranty. RAMS are available for any job.
+> Is there a form you'd like us to complete, or anything else your list needs?
+> Ray, ConstFix · 020 3290 8568 · sales@constfix.co.uk
+> If you'd rather not hear from us, just reply "no thanks".
+
+**Template B - setting up on their portal** (Fixflo, Arthur, etc.; about 80 words)
+> **Subject:** ConstFix – ready to join your Fixflo
+> Hello,
+> Thanks for the chat with Sarah, our AI assistant. Happy to work through your portal. Please add us using this email
+> address, and we'll set up our login as soon as the invite arrives. Our insurance, CHAS certificate and capability
+> statement are attached.
+> Which kinds of job would you like us to start with?
+> Ray, ConstFix · 020 3290 8568
+> Reply "no thanks" and we won't contact you again.
+
+**Template C - they mentioned a job** (about 90 words)
+> **Subject:** ConstFix – quote for the [issue] at [block area]
+> Hello,
+> Thanks for mentioning the [issue] to Sarah, our AI assistant, today. We'd be glad to quote for it. Could you send
+> the address, how to get access, and a photo if you have one? Every job is quoted before work starts, from a £120
+> + VAT call-out. You get before and after photos and an itemised invoice afterwards, with a 12-month warranty.
+> Documents for your file are attached.
+> Ray, ConstFix · 020 3290 8568 · sales@constfix.co.uk
+> Reply "no thanks" to opt out.
+
+**Rules for all three**
+- Never put a person's name in the greeting unless Ray already has it lawfully from the firm. Roles only on our side.
+- No client names, no arrival or response times, no other prices, and no "M25" or "Home Counties".
+- Don't attach the SafeContractor certificate until it's reissued.
+
+Sources (summarised): [BOOM] https://blog.boomerangapp.com/2016/02/7-tips-for-getting-more-responses-to-your-emails-with-data/ ·
+[LI] https://business.linkedin.com/sales-solutions/cx/19/11/6-key-findings-about-sales-outreach-emails · facts:
+config/company_profile.yaml, capability statement, and Ray's confirmations of 17 Dec
