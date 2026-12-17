@@ -704,17 +704,17 @@ class OracleWhisper:
         b = BENCH
         pcm = np.clip(np.round(np.asarray(audio, dtype=np.float32) * 32768.0), -32768, 32767).astype(np.int16).tobytes()
         dur = len(pcm) / 2 / RATE
-        k0 = None
+        # every 20 ms of the caller's line that reached whisper unchanged, wherever it sits in the segment (a branch
+        # may silence parts - her echo - or replay a barge-in's start: frame boundaries can move)
+        found: set = set()
         for off in range(0, FRAME_BYTES, 2):
-            k = b.in_frames.get(_hash(pcm[off:off + FRAME_BYTES]))
-            if k is not None:
-                k0 = k - (1 if off else 0)
-                start_off = off
-                break
+            for pos in range(off, len(pcm) - FRAME_BYTES + 1, FRAME_BYTES):
+                k = b.in_frames.get(_hash(pcm[pos:pos + FRAME_BYTES]))
+                if k is not None:
+                    found.add(k)
         segs, src, text = [], "none", ""
-        if k0 is not None:
-            n = (len(pcm) - start_off) // FRAME_BYTES + 1
-            labels = b.in_labels[max(0, k0):max(0, k0) + n]
+        if found:
+            labels = [b.in_labels[k] for k in sorted(found) if k < len(b.in_labels)]
             callers: dict = {}
             echo: dict = {}
             for lab in labels:
