@@ -29,7 +29,157 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             "cartesia_voice": "79a125e8-cd45-4c13-8a67-188112f4dd22",     # Cartesia 'British Lady'
             "elevenlabs_voice": "pFZP5JQG7iQjIQuC4Bku",                    # ElevenLabs 'Lily' (British, warm)
             "elevenlabs_model": "eleven_flash_v2_5",                      # the low-latency model
-            "deepgram_voice": "aura-2-pandora-en"}                        # Deepgram Aura-2 'Pandora' (British)
+            "deepgram_voice": "aura-2-pandora-en",                        # Deepgram Aura-2 'Pandora' (British)
+            # HUMAN-B 17 Dec (Ray 09:42: 'really robotic'): ElevenLabs voice settings for a natural phone voice -
+            # a little less stable than the default 0.5 = more expressive; style 0 keeps latency down
+            "elevenlabs_stability": 0.4, "elevenlabs_similarity": 0.75, "elevenlabs_style": 0.0,
+            "elevenlabs_speaker_boost": True, "elevenlabs_speed": 1.0,
+            "speak_normalise": True}                                      # speak_text() before the voice
+# HUMAN-B 17 Dec: British female ElevenLabs voices Ray can pick by name (limits voice.elevenlabs_voice: a name below or
+# a voice id). Lily / Alice are ElevenLabs 'default' voices (ElevenLabs: default voices are replaced by Infinity voices
+# and expire 31 Dec 2026); the others are Voice Library voices: Ray adds the one he picks to 'My Voices' in ElevenLabs
+# first. A voice the key can't use falls back to Lily (agent.eleven_pick), so a wrong pick never silences Sarah.
+ELEVENLABS_VOICES = {
+    "lily": "pFZP5JQG7iQjIQuC4Bku",      # default voice: British, calm, narration (live until 17 Dec)
+    "alice": "Xb7hH8MSUJpSbSDYk0k2",     # default voice: British, confident, news
+    "grace": "LZAcK8Cx5QjdQhfBsJQZ",     # library: British, casual, calm, clear - conversational
+    "olivia": "hirW4m9pmnP4XSEykXGe",    # library: British, conversational, pleasant
+    "ella": "kzu3kyvzVxdPA7NdrgD7",      # library: British, friendly, warm, articulate
+}
+ELEVENLABS_MODELS = ("eleven_flash_v2_5", "eleven_v4_turbo", "eleven_flash_v2", "eleven_multilingual_v2")
+
+
+def elevenlabs_voice_id(name_or_id: str | None) -> str:
+    """'grace' -> its id; an id stays an id; blank -> Lily."""
+    v = str(name_or_id or "").strip()
+    return ELEVENLABS_VOICES.get(v.lower(), v) or ELEVENLABS_VOICES["lily"]
+
+
+def elevenlabs_voice_settings(cfg: dict | None) -> dict:
+    """ElevenLabs voice_settings for a natural phone voice (limits voice.elevenlabs_*), clamped to the API's ranges."""
+    c = settings(cfg)
+
+    def num(k, lo, hi):
+        try:
+            return max(lo, min(hi, float(c[k])))
+        except (TypeError, ValueError):
+            return float(DEFAULTS[k])
+    return {"stability": num("elevenlabs_stability", 0.0, 1.0), "similarity_boost": num("elevenlabs_similarity", 0.0, 1.0),
+            "style": num("elevenlabs_style", 0.0, 1.0), "use_speaker_boost": bool(c["elevenlabs_speaker_boost"]),
+            "speed": num("elevenlabs_speed", 0.7, 1.2)}
+
+
+# ---------------------------------------------------------------- how Sarah SAYS the words (HUMAN-B 17 Dec)
+# Applied only on the way to the voice (the transcript, the checks and the approved wording are unchanged): numbers,
+# prices, dates, phone numbers and the name are spoken the way a Londoner says them, not read out symbol by symbol.
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+         "seventeen eighteen nineteen").split()
+_TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_ORD = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth",
+        "twelve": "twelfth"}
+
+
+def num_words(n: int, a_hundred: bool = False) -> str:
+    """British English: 120 -> 'one hundred and twenty' ('a hundred and twenty' with a_hundred), 1500 -> 'one
+    thousand five hundred'. 0 <= n < 1,000,000."""
+    if n < 20:
+        return _ONES[n]
+    if n < 100:
+        t, o = divmod(n, 10)
+        return _TENS[t] + ("-" + _ONES[o] if o else "")
+    if n < 1000:
+        h, r = divmod(n, 100)
+        head = "a hundred" if (a_hundred and h == 1) else _ONES[h] + " hundred"
+        return head + (" and " + num_words(r) if r else "")
+    th, r = divmod(n, 1000)
+    head = "a thousand" if (a_hundred and th == 1) else num_words(th) + " thousand"
+    if not r:
+        return head
+    return head + (" and " if r < 100 else " ") + num_words(r)
+
+
+def ordinal_words(n: int) -> str:
+    """31 -> 'thirty-first', 2 -> 'second', 20 -> 'twentieth'."""
+    w = num_words(n)
+    last = re.split(r"[- ]", w)[-1]
+    if last in _ORD:
+        o = _ORD[last]
+    elif last.endswith("y"):
+        o = last[:-1] + "ieth"
+    else:
+        o = last + "th"
+    return w[: len(w) - len(last)] + o
+
+
+def _digits_spoken(group: str) -> str:
+    return "-".join("oh" if d == "0" else _ONES[int(d)] for d in group)
+
+
+_PHONE = re.compile(r"(?<![\w+])(?:\+44\s?\(?0?\)?\s?|0)\d{2,4}(?:[ -]?\d{3,4}){1,2}\b")
+_MONEY = re.compile(r"£\s?(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d{2}))?(?!\d)")
+_ORDINAL = re.compile(r"\b(\d{1,3})(?:st|nd|rd|th)\b", re.IGNORECASE)
+_TIME = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
+
+
+def _phone_spoken(m: re.Match) -> str:
+    raw = m.group(0)
+    digits = re.sub(r"\D", "", raw)
+    if raw.startswith("+44"):
+        digits = "0" + digits[2:].lstrip("0")
+    if not 10 <= len(digits) <= 11:
+        return raw
+    body = raw.removeprefix("+44")
+    groups = [g for g in re.split(r"[ -]+", body.replace("(0)", "").replace("(", "").replace(")", "").strip()) if g]
+    if raw.startswith("+44") and groups:
+        groups[0] = "0" + groups[0].lstrip("0")
+    if "".join(re.sub(r"\D", "", g) for g in groups) != digits or len(groups) < 2:
+        groups = [digits[:3], digits[3:7], digits[7:]] if digits.startswith("02") else \
+                 [digits[:5], digits[5:8], digits[8:]]
+    return ", ".join(_digits_spoken(re.sub(r"\D", "", g)) for g in groups if g)
+
+
+def _money_spoken(m: re.Match) -> str:
+    pounds = int(m.group(1).replace(",", ""))
+    pence = int(m.group(2)) if m.group(2) else 0
+    if pounds >= 1_000_000:
+        return m.group(0)
+    words = num_words(pounds, a_hundred=True) + (" pound" if pounds == 1 else " pounds")
+    if pence:
+        words += " " + num_words(pence)
+    return words
+
+
+def _time_spoken(m: re.Match) -> str:
+    h, mm = int(m.group(1)), int(m.group(2))
+    if mm == 0 and h in (0, 12):
+        return "midnight" if h == 0 else "midday"
+    h12 = h % 12 or 12
+    words = num_words(h12) + (" o'clock" if mm == 0 else " " + ("oh " + _ONES[mm] if mm < 10 else num_words(mm)))
+    if h >= 13:                                   # 17:00 stays 5 p.m., never just 'five' (meaning unchanged)
+        words = words.replace(" o'clock", "") + " p.m."
+    return words
+
+
+def speak_text(text: str) -> str:
+    """The words as Sarah should SAY them (only the voice gets this; meaning never changes):
+    '31st' -> 'thirty-first', '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '020 3290 8568' -> 'oh-two-oh,
+    three-two-nine-oh, eight-five-six-eight', 'ConstFix' -> 'Const-fix', '24/7' -> 'twenty-four seven', '9:30' -> 'nine
+    thirty', '&' -> 'and', ' - ' -> ', ' (a breath, not a hyphen read out)."""
+    t = str(text or "")
+    if not t.strip():
+        return t
+    t = re.sub(r"\bConstFix\b", "Const-fix", t, flags=re.IGNORECASE)
+    t = re.sub(r"\b(Ltd)\b\.?", "Limited", t)
+    t = re.sub(r"\b24\s?/\s?7\b", "twenty-four seven", t)
+    t = _PHONE.sub(_phone_spoken, t)
+    t = _MONEY.sub(_money_spoken, t)
+    t = re.sub(r"\s*\+\s*VAT\b", " plus VAT", t)
+    t = _ORDINAL.sub(lambda m: ordinal_words(int(m.group(1))), t)
+    t = _TIME.sub(_time_spoken, t)
+    t = re.sub(r"\be\.g\.", "for example", t, flags=re.IGNORECASE)
+    t = re.sub(r"\s&\s", " and ", t)
+    t = re.sub(r"\s+[-\u2013\u2014]\s+", ", ", t)
+    return re.sub(r"[ \t]{2,}", " ", t)
 # lead 16 Dec (Ray's test calls): the built-in Piper voice may sound robotic. A natural British voice from a hosted
 # text-to-speech service is used when Ray has saved its key on the Settings page (he signs up himself); the first key
 # present wins, in this order, unless limits voice.tts_provider names one ('piper' = never a hosted one). Only Sarah's

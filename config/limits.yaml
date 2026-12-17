@@ -344,3 +344,17 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   cartesia_voice: 79a125e8-cd45-4c13-8a67-188112f4dd22   # Cartesia 'British Lady' (check in their voice library)
   elevenlabs_voice: pFZP5JQG7iQjIQuC4Bku                  # ElevenLabs 'Lily' (British); eleven_flash_v2_5 model
   deepgram_voice: aura-2-pandora-en                       # Deepgram Aura-2 British female (check their voice list)
+  # HUMAN-B 17 Dec (Ray: 'really robotic'): how the ElevenLabs voice sounds. elevenlabs_voice takes a name or an id:
+  #   lily (now; an ElevenLabs default voice - default voices expire 31 Dec 2026), alice (default), or a Voice
+  #   Library voice Ray first adds to 'My Voices': grace (casual, conversational), olivia (conversational),
+  #   ella (warm, friendly). A voice the key can't use falls back to lily, so a wrong pick never silences Sarah.
+  elevenlabs_model: eleven_flash_v2_5    # ~75-100 ms, the lowest latency (proven live). eleven_v4_turbo: more
+                                         # expressive, similar latency - checked at call start, else flash
+  elevenlabs_stability: 0.4              # 0-1: lower = more expressive / varied (ElevenLabs default 0.5)
+  elevenlabs_similarity: 0.75            # 0-1: closeness to the original voice
+  elevenlabs_style: 0.0                  # style exaggeration: 0 keeps the latency down
+  elevenlabs_speaker_boost: true
+  elevenlabs_speed: 1.0                  # 0.7-1.2
+  speak_normalise: true                  # '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '31st' ->
+                                         # 'thirty-first', 020 numbers digit by digit (the voice only; the
+                                         # transcript and approved wording stay as written)

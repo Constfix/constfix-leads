@@ -460,15 +460,14 @@ def tts_service(cfg: dict):
     """The voice: a hosted natural British voice when Ray saved its key (naturalness.tts_choice), else Piper."""
     import os
 
-    from .naturalness import settings, tts_choice
+    from .naturalness import tts_choice
     ch = tts_choice(cfg)
     key = os.environ.get(ch["key_env"] or "", "")
     if ch["provider"] == "cartesia":
         from pipecat.services.cartesia.tts import CartesiaTTSService
         return CartesiaTTSService(api_key=key, voice_id=ch["voice"])
     if ch["provider"] == "elevenlabs":
-        from pipecat.services.elevenlabs.tts import ElevenLabsTTSService
-        return ElevenLabsTTSService(api_key=key, voice_id=ch["voice"], model=settings(cfg)["elevenlabs_model"])
+        return elevenlabs_tts(cfg, key, ch["voice"])
     if ch["provider"] == "deepgram":
         from pipecat.services.deepgram.tts import DeepgramTTSService
         return DeepgramTTSService(api_key=key, voice=ch["voice"])
@@ -479,6 +478,100 @@ def tts_service(cfg: dict):
 # Asterisk's Dial(WebSocket/constfix-agent/c(slin16)...) sends 16 kHz signed-linear audio (extensions.conf): the
 # pipeline runs at that rate in and out, so nothing is resampled twice
 AUDIO_RATE = 16000
+
+
+# ---------------------------------------------------------------- ElevenLabs (HUMAN-B 17 Dec: 'really robotic')
+_ELEVEN_OK: dict = {}                                    # (what, id) -> True/False, per process: one check per pick
+ELEVEN_DEFAULT_MODEL = "eleven_flash_v2_5"               # proven on Ray's key (live 17 Dec); any other is checked
+
+
+def _eleven_get(path: str, key: str, timeout: float = 3.0):
+    """(status, json|None) of a read-only ElevenLabs API GET; (0, None) when unreachable. The key goes in the header
+    only and is never logged."""
+    import json
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request("https://api.elevenlabs.io" + path, headers={"xi-api-key": key,
+                                                                              "accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:     # fixed https host
+            return r.status, json.loads(r.read().decode("utf-8") or "null")
+    except urllib.error.HTTPError as e:
+        return e.code, None
+    except (OSError, ValueError):
+        return 0, None
+
+
+def eleven_pick(cfg: dict, key: str, voice: str, get=None) -> tuple[str, str]:
+    """(voice id, model) the call uses. Lily on eleven_flash_v2_5 (the live, proven pair) is used as is; any other
+    voice (limits voice.elevenlabs_voice: a name from naturalness.ELEVENLABS_VOICES or an id) or model is checked
+    once against Ray's key (GET /v1/voices/<id>, GET /v1/models) and falls back to Lily / flash when the key can't
+    use it - e.g. a Voice Library voice not yet added to 'My Voices' - so a wrong pick never leaves Sarah silent."""
+    from .naturalness import ELEVENLABS_VOICES, elevenlabs_voice_id, settings
+    get = get or _eleven_get
+    lily = ELEVENLABS_VOICES["lily"]
+    vid = elevenlabs_voice_id(voice)
+    model = str(settings(cfg).get("elevenlabs_model") or ELEVEN_DEFAULT_MODEL).strip()
+    if vid != lily:
+        ok = _ELEVEN_OK.get(("voice", vid))
+        if ok is None:
+            st, _ = get("/v1/voices/" + vid, key)
+            ok = st == 200
+            if st in (200, 400, 404):                    # a real answer: remember it (not a timeout / 5xx / 401)
+                _ELEVEN_OK[("voice", vid)] = ok
+            if not ok:
+                log.warning("ElevenLabs voice %s not usable with this key (HTTP %s): using Lily", vid, st)
+        vid = vid if ok else lily
+    if model != ELEVEN_DEFAULT_MODEL:
+        ok = _ELEVEN_OK.get(("model", model))
+        if ok is None:
+            st, body = get("/v1/models", key)
+            ok = st == 200 and any(isinstance(m, dict) and m.get("model_id") == model
+                                   and m.get("can_do_text_to_speech", True) for m in (body or []))
+            if st == 200:
+                _ELEVEN_OK[("model", model)] = ok
+            if not ok:
+                log.warning("ElevenLabs model %s not available (HTTP %s): using %s", model, st, ELEVEN_DEFAULT_MODEL)
+        model = model if ok else ELEVEN_DEFAULT_MODEL
+    return vid, model
+
+
+def speak_transforms() -> list:
+    """Pipecat's text_transforms: every piece of text goes through naturalness.speak_text on its way to the voice
+    (never into the transcript, which keeps the approved wording)."""
+    from .naturalness import speak_text
+
+    async def spoken(text, text_type=None):
+        try:
+            return speak_text(text)
+        except Exception:                                # noqa: BLE001 - the words as written beat silence
+            return text
+    return [("*", spoken)]
+
+
+def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, get=None):
+    """ElevenLabs through Pipecat 1.18's Settings API (voice_id= / model= are deprecated): the natural phone-voice
+    settings from limits (naturalness.elevenlabs_voice_settings), PCM at exactly the pipeline's 16 kHz (the rate
+    Asterisk's slin16 carries: one resample, Asterisk's to the 8 kHz phone line, never two) and the spoken-form
+    text transform. Older Pipecat without Settings / text_transforms: the same voice the old way."""
+    from .naturalness import elevenlabs_voice_settings, settings
+    if cls is None:
+        from pipecat.services.elevenlabs.tts import ElevenLabsTTSService as cls
+    vid, model = eleven_pick(cfg, key, voice, get=get)
+    vs = elevenlabs_voice_settings(cfg)
+    transforms = speak_transforms() if settings(cfg).get("speak_normalise", True) else []
+    S = getattr(cls, "Settings", None)
+    if S is not None:
+        kw = {"api_key": key, "sample_rate": AUDIO_RATE,
+              "settings": S(**_only_known(S, {"voice": vid, "model": model, **vs}))}
+    else:
+        kw = {"api_key": key, "sample_rate": AUDIO_RATE, "voice_id": vid, "model": model}
+    if transforms:
+        try:
+            return cls(**kw, text_transforms=transforms)
+        except TypeError:
+            log.warning("this Pipecat has no text_transforms: words go to the voice as written")
+    return cls(**kw)
 
 
 def _fields(cls) -> set[str] | None:
