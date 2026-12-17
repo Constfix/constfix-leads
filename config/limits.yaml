@@ -330,8 +330,13 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # faster if the first-audio target is missed on Ray's test calls
   twilio_tts_provider: Amazon      # Twilio fallback (ConversationRelay): Amazon Polly 'Amy' (British English,
   twilio_voice: Amy-Generative     # generative engine) - check on the first Twilio test call
-  stt_model: base.en               # SIP speech-to-text (faster-whisper, CPU int8, beam 1): fast; small.en if words
-                                   # are misheard on test calls
+  stt_model: auto                  # SIP speech-to-text (faster-whisper, CPU int8, beam 1). STT-LATENCY 17 Dec: 'auto' =
+                                   # base.en at once, then a start-up benchmark picks the most accurate of small.en /
+                                   # distil-small.en / base.en that transcribes ~3 s of speech within stt_budget_ms
+                                   # (Ray's call 7: base.en misheard 'constricts'); or name one model to pin it
+  stt_budget_ms: 350
+  ack_at_s: 1.2                    # STT-LATENCY: the 'Mm, okay.' clip only if nothing is ready 1.2 s after the
+  ack_every: 3                     # caller's last sound, and at most one turn in 3 (9 in 14 turns sounded canned)
   vad_start_s: 0.2                 # the caller is noticed within 0.2 s; Sarah stops once they keep talking over her
                                    # ~0.55 s in all (HUMAN-A: a 'mm' / 'yeah' no longer cuts her off)
   vad_stop_s: 0.7                  # the pause that ends the caller's turn: 0.35 cut callers off mid-sentence (HUMAN-A
