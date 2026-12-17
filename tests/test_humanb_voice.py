@@ -413,3 +413,58 @@ def test_startup_checks_and_adds_the_voice_before_the_first_call(monkeypatch):
     A.prewarm_voice({}, ctx="ctx", start=inline)
     assert len(seen) == 1                                           # no ElevenLabs key: nothing to check
     assert "prewarm_voice(c, ctx)" in __import__("inspect").getsource(A._run)
+
+
+# ---------------------------------------------------------------- whole sentences to the voice (Ray's benchmark)
+def run_turn(items, delays=None, join_s=0.05, cut=lambda: False):
+    """Feed (sentence, end) items with delays (s) before each; answer what the voice got and when the call ended."""
+    async def go():
+        q, said = asyncio.Queue(), []
+
+        async def feed():
+            for i, it in enumerate([*items, None]):
+                await asyncio.sleep((delays or [])[i] if i < len(delays or []) else 0)
+                q.put_nowait(it)
+
+        async def say(c):
+            said.append(c)
+
+        async def finish():
+            said.append("<END>")
+        await asyncio.gather(feed(), A.speak_turn(q, say, finish, join_s=join_s, cut=cut))
+        return said
+    return asyncio.run(go())
+
+
+def test_a_reaction_is_said_with_the_first_sentence():
+    assert run_turn([("Got it. Um,", False), ("so who looks after repairs there?", False), ("Thanks.", True)]) == [
+        "Got it. Um, so who looks after repairs there?", "Thanks.", "<END>"]
+    assert run_turn([("Right.", False), ("That's fine.", False)]) == ["Right. That's fine."]
+
+
+def test_a_slow_sentence_does_not_hold_the_reaction_back():
+    assert run_turn([("Right.", False), ("That's fine.", False)], delays=[0, 0.2]) == ["Right.", "That's fine."]
+
+
+def test_only_the_first_short_piece_waits_and_questions_are_never_held():
+    assert run_turn([("Is that okay?", False), ("Great.", False)]) == ["Is that okay?", "Great."]
+    assert run_turn([("Yes.", True)]) == ["Yes.", "<END>"]                     # a whole answer goes at once
+    assert run_turn([("Right.", False)]) == ["Right."]                        # nothing followed: said anyway
+    assert run_turn([("Right.", False)], cut=lambda: True) == []              # the caller barged in: dropped
+
+
+def test_sentences_split_only_at_real_ends():
+    assert N.split_sentences("We start at 9 a.m. tomorrow. Is that okay? ") == (
+        ["We start at 9 a.m. tomorrow.", "Is that okay?"], "")
+    assert N.split_sentences("e.g. a lock change, then a door. Th") == (["e.g. a lock change, then a door."], "Th")
+    assert N.split_sentences("one, two, three") == ([], "one, two, three")   # never at a comma
+    assert N.split_sentences("Goodbye. [END]") == (["Goodbye."], "[END]")
+
+
+def test_questions_keep_their_question_mark_and_sentences_their_full_stop():
+    for q in ("Shall we say 9am?", "Is Mon 21 Dec okay?", "Can I ask who looks after repairs at ConstFix Ltd?",
+              "Is it £120 + VAT?", "Right?", "Is 020 3290 8568 the best number?"):
+        assert N.speak_text(q).endswith("?") and N.speak_text(q).count("?") == q.count("?")
+    for st in ("We can come on 21 Dec.", "It takes 2 hrs.", "That's ConstFix Ltd.", "Call 020 3290 8568."):
+        assert N.speak_text(st).endswith(".")
+    assert "<break" not in N.speak_text("Got it. Um, so who manages it?")   # no SSML: commas make the pauses

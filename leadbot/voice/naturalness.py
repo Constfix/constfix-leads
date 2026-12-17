@@ -131,7 +131,7 @@ _MONTH_RX = r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|
             r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
 _DAY_RX = r"(?:(mon|tues?|wed(?:s)?|thu(?:rs?)?|fri|sat|sun)(?:day|nesday|urday|rsday|sday)?\.?,?\s+)?"
 _DATE_DM = re.compile(r"\b" + _DAY_RX + r"(?:the\s+)?([0-3]?\d)(?:st|nd|rd|th)?\s+(?:of\s+)?" + _MONTH_RX +
-                      r"\b\.?(?:,?\s+((?:19|20)\d\d))?", re.IGNORECASE)
+                      r"\b(?:\.(?=\s+[a-z0-9]))?(?:,?\s+((?:19|20)\d\d))?", re.IGNORECASE)
 _DATE_NUM = re.compile(r"\b([0-3]?\d)/([01]?\d)/((?:19|20)?\d\d)\b")
 
 
@@ -223,7 +223,8 @@ def speak_text(text: str) -> str:
     if not t.strip():
         return t
     t = re.sub(r"\bConstFix\b", "Const-fix", t, flags=re.IGNORECASE)
-    t = re.sub(r"\b(Ltd)\b\.?", "Limited", t)
+    t = re.sub(r"\bLtd\b", "Limited", t)
+    t = re.sub(r"\bLimited\.(?=\s+[a-z])", "Limited", t)
     t = re.sub(r"\b24\s?/\s?7\b", "twenty-four seven", t)
     t = _PHONE.sub(_phone_spoken, t)
     t = _MONEY.sub(_money_spoken, t)
@@ -237,8 +238,8 @@ def speak_text(text: str) -> str:
     t = re.sub(r"\bi\.e\.", "that is", t, flags=re.IGNORECASE)
     t = re.sub(r"\bapprox\.?(?=\s)", "approximately", t, flags=re.IGNORECASE)
     t = re.sub(r"\bw/c\b", "week commencing", t, flags=re.IGNORECASE)
-    t = re.sub(r"\b(\d+)\s?hrs?\b\.?", lambda m: m.group(1) + (" hour" if m.group(1) == "1" else " hours"), t)
-    t = re.sub(r"\b(\d+)\s?mins?\b\.?", lambda m: m.group(1) + (" minute" if m.group(1) == "1" else " minutes"), t)
+    t = re.sub(r"\b(\d+)\s?hrs?\b(\.(?=\s+[a-z]))?", lambda m: m.group(1) + (" hour" if m.group(1) == "1" else " hours"), t)
+    t = re.sub(r"\b(\d+)\s?mins?\b(\.(?=\s+[a-z]))?", lambda m: m.group(1) + (" minute" if m.group(1) == "1" else " minutes"), t)
     t = re.sub(r"\s&\s", " and ", t)
     t = re.sub(r"\s+[-\u2013\u2014]\s+", ", ", t)
     return re.sub(r"[ \t]{2,}", " ", t)
@@ -282,13 +283,40 @@ def pipeline_settings(cfg: dict | None) -> dict:
             "tts_voice": str(c["tts_voice"]), "backchannels": bool(c["backchannels"])}
 
 
+# HUMAN-B 17 Dec: never cut a sentence after an abbreviation ('9 a.m. tomorrow', 'e.g. a lock') or before a
+# lowercase word: the voice gets whole sentences, so the pitch falls at the end and a question rises (Ray's benchmark)
+_ABBREV = {"a.m", "p.m", "am", "pm", "e.g", "i.e", "etc", "approx", "mr", "mrs", "ms", "dr", "st", "no", "vs", "ltd",
+           "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "mon", "tue", "tues",
+           "wed", "thu", "thur", "thurs", "fri", "sat", "sun", "w/c", "ref", "tel", "inc", "co"}
+
+
 def split_sentences(buf: str) -> tuple[list[str], str]:
-    """(the whole sentences in buf, what is left over). '[END]' stays with its sentence for the caller to strip."""
-    parts = _END.split(buf)
-    if len(parts) == 1:
+    """(the whole sentences in buf, what is left over). '[END]' stays with its sentence for the caller to strip.
+    Splits only at a real sentence end (. ! ?), never at a comma, after an abbreviation or before a lowercase word."""
+    done, start = [], 0
+    for m in _END.finditer(buf):
+        word = buf[start:m.start()].rsplit(None, 1)[-1] if buf[start:m.start()].strip() else ""
+        word = word.rstrip("\"')]").lower()
+        nxt = buf[m.end():m.end() + 1]
+        if word.endswith(".") and word[:-1].lstrip("(\"'") in _ABBREV or nxt.islower():
+            continue
+        piece = buf[start:m.start()].strip()
+        if piece:
+            done.append(piece)
+        start = m.end()
+    if not done and start == 0:
         return [], buf
-    done = [p.strip() for p in parts[:-1] if p.strip()]
-    return done, parts[-1]
+    return done, buf[start:]
+
+
+REACTION_JOIN_S = 0.3                                    # a reaction waits this long for the sentence after it
+
+
+def is_reaction(text: str) -> bool:
+    """A short reaction said before the answer ('Right.', 'Got it. Um,', 'Mm, okay.'): up to 4 words. It goes to the
+    voice together with the first sentence when that is ready within REACTION_JOIN_S, so it is said in one breath."""
+    t = str(text or "").strip()
+    return bool(t) and len(t.split()) <= 4 and not t.endswith("?")
 
 
 class FillerPolicy:

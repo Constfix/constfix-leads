@@ -416,12 +416,9 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     finally:
                         loop.call_soon_threadsafe(q.put_nowait, None)
                 fut = loop.run_in_executor(bridge.lane, produce)     # the call's lane: in order with its writes
-                while (item := await q.get()) is not None:
-                    chunk, end = item
-                    if chunk:
-                        await self.push_frame(TTSSpeakFrame(chunk))
-                    if end:
-                        await self.push_frame(EndFrame())
+                # HUMAN-B: whole sentences to the voice; a reaction ('Right.') goes with the first sentence
+                await speak_turn(q, lambda chunk: self.push_frame(TTSSpeakFrame(chunk)),
+                                 lambda: self.push_frame(EndFrame()), cut=lambda: bridge.cut)
                 await fut
                 return
             await self.push_frame(frame, direction)
@@ -431,6 +428,44 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     vad = vad_stage(cfg)
     return Pipeline([transport.input(), *([vad] if vad is not None else []), stt, Bridge(), tts,
                      transport.output()])
+
+
+async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: False) -> None:
+    """One reply from the queue ((sentence, end) items, None when done) to the voice: each whole sentence as one
+    TTSSpeakFrame (the voice gets the full sentence, so its pitch falls at the end and a question rises). A short
+    reaction first ('Right.', 'Got it. Um,' - naturalness.is_reaction) waits up to REACTION_JOIN_S for the first
+    sentence and is said with it in one breath; if the sentence is slower, the reaction goes alone, at once."""
+    import asyncio
+
+    from .naturalness import REACTION_JOIN_S, is_reaction
+    wait = REACTION_JOIN_S if join_s is None else join_s
+    held, first = None, True
+    while True:
+        if held is None:
+            item = await q.get()
+        else:
+            try:
+                item = await asyncio.wait_for(q.get(), wait)
+            except (asyncio.TimeoutError, TimeoutError):
+                if not cut():
+                    await say(held)
+                held = None
+                continue
+        if item is None:
+            break
+        chunk, end = item
+        if held is not None:
+            chunk, held = (held + " " + chunk).strip() if chunk else held, None
+        elif chunk and first and not end and is_reaction(chunk):
+            held, first = chunk, False
+            continue
+        if chunk:
+            first = False
+            await say(chunk)
+        if end:
+            await finish()
+    if held is not None and not cut():
+        await say(held)
 
 
 def make_stt(ps: dict):
