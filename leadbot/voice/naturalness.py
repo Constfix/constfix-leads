@@ -239,7 +239,6 @@ def speak_text(text: str) -> str:
     t = re.sub(r"\bw/c\b", "week commencing", t, flags=re.IGNORECASE)
     t = re.sub(r"\b(\d+)\s?hrs?\b\.?", lambda m: m.group(1) + (" hour" if m.group(1) == "1" else " hours"), t)
     t = re.sub(r"\b(\d+)\s?mins?\b\.?", lambda m: m.group(1) + (" minute" if m.group(1) == "1" else " minutes"), t)
-    t = re.sub(r"\bNo\.\s?(?=\d)", "number ", t)
     t = re.sub(r"\s&\s", " and ", t)
     t = re.sub(r"\s+[-\u2013\u2014]\s+", ", ", t)
     return re.sub(r"[ \t]{2,}", " ", t)
