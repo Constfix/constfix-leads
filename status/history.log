@@ -121,3 +121,4 @@
 2026-12-17T16:47:34Z {"result": "voice voice up", "tag": "release-20261217-2041"}
 2026-12-17T16:58:51Z {"tag": "release-20261217-2055", "result": "deployed", "title": "Release: Sarah's company facts (30k jobs, DBS, vans, 8568, CHAS+SafeContractor), call outcome tags, robot knowledge base, hearing bench + email parser"}
 2026-12-17T17:01:27Z {"result": "voice voice up", "tag": "release-20261217-2055"}
+2026-12-17T17:14:54Z {"tag": "release-20261217-2101", "result": "deployed", "title": "Release: seasonal line (winter + Awaab's Law, once per call, no time promises) + handover update"}
