@@ -396,3 +396,31 @@ def test_the_call_metrics_hold_each_stage(ctx):
     assert out["eot_ms_median"] == 240 and out["eot_ms_max"] == 600
     assert out["ahead_lead_ms_median"] == 200 and out["answer_ms_p90"] == 1400
     assert out["answer_ms_median"] in (980, 1400)
+
+
+# ---------------------------------------------------------------- 6. the live measurement (diag channel)
+def test_the_latency_report_times_every_case_with_numbers_only(ctx):
+    from leadbot.voice import latency
+    made = []
+
+    def make(keep):
+        m = _llm(ctx)
+        made.append(keep)
+        return m
+    out = latency.report(ctx, n=2, make=make)
+    for kind in ("A cold", "B warm", "C cached", "D shared", "E prewarm"):
+        assert kind in out
+    assert "TTFT [" in out and "prewarm ms [" in out and "Latency Test Ltd" not in out
+    assert made.count(5.0) == 2                                                  # a fresh connection each cold round
+    assert latency.report(ctx, n=2).startswith("voice.latency: ran")             # one run per 10 min
+
+
+def test_the_diag_channel_allows_the_latency_report_with_its_flags_only():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy" / "updater"))
+    import core
+    assert core.parse_request("leadbot voice.latency --report --n 3\n")
+    for bad in ("leadbot voice.latency --report --n 50\n", "leadbot voice.latency --report --dial\n"):
+        with pytest.raises(core.RequestRejected):
+            core.parse_request(bad)

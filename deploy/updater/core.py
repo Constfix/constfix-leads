@@ -467,6 +467,9 @@ MODULES: dict[str, dict] = {
         "all", "tests", "managers", "test1", "test2", "test3", "test4", "test5", "test6", "test7", "receptionist",
         "friendly", "fixflo", "procurement", "notinterested", "listen", "call9", "garbled", "confused", "busy",
         "silent")}},
+    # LATENCY 17 Dec: how fast the model / voice answer (made-up firm and call; ~$0.01 a round on the AI cap, at most
+    # 5 rounds, one run per 10 min; a few hundred ElevenLabs characters); prints numbers only, never a key or number
+    "voice.latency": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 5)}},
     # B4 16 Dec: rotation watch (rules W1-W3 over the 7-day rotation forms) - read-only numbers + which rule holds
     "rotation_watch": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
