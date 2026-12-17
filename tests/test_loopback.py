@@ -1073,3 +1073,23 @@ def test_diag_channel_allows_one_call_by_id(ctx):
     assert core.parse_request("leadbot voice.loopback --report --call 26\n")[0].args == [
         "voice.loopback", "--report", "--call", "26"]
     assert "no robot call #999" in lb.call_text(ctx, 999)
+
+
+def test_a_misheard_goodbye_is_named_and_the_robot_says_bye_once_more():
+    """2003, calls #66/#67: whisper heard 'Okay, that's fine, thanks. Bye.' as '... Five.' - no close."""
+    line = _line([R(27.4, 30.2, "Okay, that's fine, thanks. Bye.")])
+    tr = [{"who": "them", "text": "Okay, best fine thanks. Five."}, {"who": "ai", "text": "Sorry, did you say five?"}]
+    s = ls.score(line, {"transcript": tr}, {"closes": True})
+    assert "no close: she never heard the caller's goodbye (misheard)" in s["fails"]
+    e = rs.PersonaEngine(rs.PERSONAS["no_thanks"], max_call_s=120)
+    e.answer(0.0)
+    e.robot_spoke(0.6, 1.0, "Okay, that's fine, thanks. Bye.")
+    e.steps = [st for st in e.steps if st["on"] == "close"]
+    e.sarah_started(2.0)
+    e.sarah_stopped(3.0)
+    e.sarah_text("Sorry, did you say five?", 3.1)
+    assert e.next_action(3.0 + e.gap + 0.01) == ("say", "Bye now.")
+    e.robot_spoke(4.0, 0.5, "Bye now.")
+    e.sarah_started(5.0)
+    e.sarah_stopped(6.0)
+    assert e.next_action(6.0 + e.gap + 0.01) != ("say", "Bye now.")             # once only

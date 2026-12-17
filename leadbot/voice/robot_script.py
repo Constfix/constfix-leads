@@ -90,7 +90,8 @@ def persona_keys(which: str | None) -> list[str]:
 def robot_lines(persona: dict) -> list[str]:
     """Everything a scripted persona can say (pre-synthesised before dialling)."""
     return [s["say"] for s in persona.get("steps") or [] if s.get("say")] + \
-        [s["check"]["say"] for s in persona.get("steps") or [] if s.get("check")] + ["Sorry, I've got to go. Bye."]
+        [s["check"]["say"] for s in persona.get("steps") or [] if s.get("check")] + ["Sorry, I've got to go. Bye.",
+                                                                                     "Bye now."]
 
 
 class PersonaEngine:
@@ -117,6 +118,7 @@ class PersonaEngine:
         self.llm_wait = False                            # a model reply is being written
         self.queued: list[str] = []                      # lines ready to say at the next chance
         self.hung_up: str | None = None
+        self.bye_again = False
 
     # ------------------------------------------------------------------ what the robot hears
     def answer(self, t: float) -> None:
@@ -201,6 +203,10 @@ class PersonaEngine:
             self.llm_wait = True
             self.turns_since_robot = 0
             return ("think", list(self.heard))
+        if not self.bye_again and self.said and CLOSE_HEARD.search(self.said[-1]) and self.turns_since_robot >= 1 \
+                and not self.sarah_on and self._quiet_for(t) >= self.gap and self.close_at is None:
+            self.bye_again = True                        # LOOPBACK4: she didn't take the goodbye - a person says it
+            return ("say", "Bye now.")                   # once more before hanging up
         if self.turns_after_steps >= self.give_up_turns and not self.sarah_on and self._quiet_for(t) >= 1.0:
             return self._hang("nothing left to say (Sarah kept going)")
         return None

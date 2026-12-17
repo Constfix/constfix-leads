@@ -350,7 +350,12 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
     # -- the close
     n["closed"] = any(is_close(t) for t in _ai(tr))
     if expect.get("closes") and not n["closed"]:
-        fails.append("no close (contact details + opt-out) before the end")
+        said_bye = any(BYE_RX.search(str(r.get("text") or "")) for r in R)
+        heard_bye = any(t.get("who") == "them" and BYE_RX.search(str(t.get("text") or "")) for t in tr)
+        if said_bye and not heard_bye:                   # LOOPBACK4: 2003 - whisper heard 'Bye.' as 'Five.'
+            fails.append("no close: she never heard the caller's goodbye (misheard)")
+        else:
+            fails.append("no close (contact details + opt-out) before the end")
     if expect.get("email"):
         got = str((sarah or {}).get("email_given") or "").lower().strip()
         n["email_given"] = got or None
