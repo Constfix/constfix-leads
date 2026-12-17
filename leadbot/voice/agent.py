@@ -174,6 +174,13 @@ def dial_queued(ctx, originate=None) -> int:
     return n
 
 
+def dialler_round(ctx) -> None:
+    """One round of the dialler (a worker thread: each thread has its own database connection)."""
+    heartbeat(ctx)
+    dial_queued(ctx)
+    follow_lines(ctx)                                    # TC1: why a call never rang, and free the lock at once
+
+
 # TC1 17 Dec: Ray's first test call never rang and the app said 'another call is in progress' for 15 minutes.
 LINE_WHY = {
     "refused": "the phone line ended the call before it rang - the provider refused it (check the SIP line on the "
@@ -755,9 +762,11 @@ def _run() -> int:
     async def dialler():
         while True:
             try:
-                heartbeat(ctx)
-                dial_queued(ctx)
-                follow_lines(ctx)                        # TC1: why a call never rang, and free the lock at once
+                # TC1c 17 Dec: the database and Asterisk calls block; run off the event loop, so Asterisk's
+                # WebSocket handshake to this agent (and a live call's audio) never waits behind them. Ray's
+                # 12:54 / 12:56 test calls were answered but the handshake timed out ('Resource temporarily
+                # unavailable') and Asterisk hung up.
+                await asyncio.to_thread(dialler_round, ctx)
             except Exception as e:                       # noqa: BLE001 - never stops the agent
                 log.warning("dialler: %s", type(e).__name__)
             await asyncio.sleep(3)                       # TC1: often enough to see 'Ringing' (was 10 s)

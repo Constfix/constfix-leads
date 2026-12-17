@@ -118,3 +118,20 @@ def test_cause_without_sip_code_maps_from_q850():
 
 def test_603_points_at_allowed_countries():
     assert "allowed countries" in agent.cause_why({"sip": 603})
+
+
+def test_dialler_round_runs_in_a_worker_thread_with_its_own_connection(ctx):
+    import threading
+    vid = _call(ctx, ref="queued")
+    t = threading.Thread(target=agent.dialler_round, args=(ctx,))
+    t.start()
+    t.join(10)
+    assert not t.is_alive()
+    assert ctx.db.kv_get("voice_agent_seen")                                # heartbeat written from the thread
+    assert _row(ctx, vid)["state"] in ("dialing", "failed")
+
+
+def test_asterisk_waits_long_enough_for_the_agents_handshake():
+    from pathlib import Path
+    conf = (Path(__file__).resolve().parents[1] / "deploy/voice/asterisk/websocket_client.conf").read_text()
+    assert "connection_timeout=4000" in conf and "reconnect_attempts=3" in conf
