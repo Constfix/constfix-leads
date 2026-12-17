@@ -57,6 +57,17 @@ class KV:
         self.events.append(a)
 
 
+class FakeSwitcher:
+    """Pipecat's ServiceSwitcher stand-in (V4-TTD): keeps the services and the strategy's event handlers."""
+
+    def __init__(self, services, strategy_type=None):
+        self.services, self.handlers = services, {}
+        self.strategy = self
+
+    def add_event_handler(self, name, fn):
+        self.handlers[name] = fn
+
+
 class Ctx:
     def __init__(self):
         self.db = KV()
@@ -169,16 +180,21 @@ def test_models_list_401_checks_the_model_by_speaking():
 
 
 def test_http_check_only_stands_in_when_the_websocket_library_is_missing():
+    flash = {"elevenlabs_model": "eleven_flash_v2_5", "elevenlabs_voice": "grace"}
     ctx = Ctx()
-    got = A.scoped_pick(V4, KEY, GRACE, "eleven_v4_turbo", ctx=ctx, spawn=inline,
+    got = A.scoped_pick(flash, KEY, GRACE, "eleven_flash_v2_5", ctx=ctx, spawn=inline,
                         probe=lambda *a: (False, "ImportError: websockets"), hprobe=lambda *a: (True, "audio"))
-    assert got == (GRACE, "eleven_v4_turbo") and "http" in json.loads(ctx.db.kv[A.KV_RESOLVED])["how"]
+    assert got == (GRACE, "eleven_flash_v2_5") and "http" in json.loads(ctx.db.kv[A.KV_RESOLVED])["how"]
     A._RESOLVED.clear()
     ctx2 = Ctx()
-    got = A.scoped_pick(V4, KEY, GRACE, "eleven_v4_turbo", ctx=ctx2, spawn=inline,
+    got = A.scoped_pick(flash, KEY, GRACE, "eleven_flash_v2_5", ctx=ctx2, spawn=inline,
                         probe=lambda *a: (False, "ConnectionClosedError: voice_not_found"),
                         hprobe=lambda *a: (True, "audio"))
     assert got == (LILY, "eleven_flash_v2_5")                         # the call streams on the websocket
+    A._RESOLVED.clear()                                                   # V4-TTD: v4 never stands in over http
+    got = A.scoped_pick(V4, KEY, GRACE, "eleven_v4_turbo", ctx=Ctx(), spawn=inline,
+                        probe=lambda *a: (False, "ImportError: websockets"), hprobe=lambda *a: (True, "audio"))
+    assert got[1] == "eleven_flash_v2_5"
 
 
 def test_emotion_tags_follow_the_resolved_model():
@@ -196,8 +212,11 @@ def test_emotion_tags_follow_the_resolved_model():
     A._RESOLVED.clear()
     A._SCOPED.clear()
     probe, _ = speaks({(GRACE, "eleven_v4_turbo")})
-    tts = A.elevenlabs_tts(V4, KEY, "grace", cls=FakeEleven, api=ScopedAPI(), ctx=Ctx(), spawn=inline, probe=probe)
-    assert tts.settings.kw["model"] == "eleven_v4_turbo" and tts.leadbot_voice.can_tag is True
+    tts = A.elevenlabs_tts(V4, KEY, "grace", cls=FakeEleven, api=ScopedAPI(), ctx=Ctx(), spawn=inline, probe=probe,
+                           dcls=FakeEleven, switcher=(FakeSwitcher, object))      # V4-TTD: v4 on Text to Dialogue
+    assert tts.leadbot_dialogue.settings.kw["model"] == "eleven_v4_turbo" and tts.leadbot_voice.can_tag is True
+    assert tts.leadbot_flash.settings.kw == {"voice": GRACE, "model": "eleven_flash_v2_5", **{
+        k: v for k, v in tts.leadbot_flash.settings.kw.items() if k not in ("voice", "model")}}
 
 
 # ---------------------------------------------------------------- coordinator 11:22: a 401 is never final
@@ -270,6 +289,7 @@ def test_metrics_say_what_really_spoke_and_why():
     A._SCOPED.clear()
     A._WHY.clear()
     probe, _ = speaks({(GRACE, "eleven_v4_turbo")})
-    tts = A.elevenlabs_tts(V4, KEY, "grace", cls=FakeEleven, api=ScopedAPI(), ctx=Ctx(), spawn=inline, probe=probe)
+    tts = A.elevenlabs_tts(V4, KEY, "grace", cls=FakeEleven, api=ScopedAPI(), ctx=Ctx(), spawn=inline, probe=probe,
+                           dcls=FakeEleven, switcher=(FakeSwitcher, object))
     m = A.voice_metrics({"tts": tts})
     assert m["tts_voice"] == "grace" and m["tts_model"] == "eleven_v4_turbo" and "tts_fallback" not in m

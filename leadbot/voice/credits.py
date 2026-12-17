@@ -8,8 +8,10 @@ mid-month because it ran out).
   permission to read it: said once (log + Telegram), and everything else carries on.
 - /calls and the morning digest show 'ElevenLabs: X% of the month used, resets <date>' with the room left in calls.
   Ray is told in Telegram once at 80% and once at 95% of each month.
-- At 98% (or after a quota error on a call since the last reading) a call starts on the cheapest working voice: Flash
-  in the same voice, then Lily on Flash; the local Piper voice last, so a call is never silent (agent.credit_safe_voice).
+- At 98% (or after a quota error on a call since the last reading) a call starts on Flash in the SAME voice. Ray's
+  standing rule (17 Dec 12:52 UK): the voice is never switched - no other voice, no Piper. The same voice refused on
+  every model: that call ends gracefully, no new call starts ('ElevenLabs credits / voice unavailable', calls.gate),
+  Ray is told once, and calls resume by themselves once a re-check hears the voice again (agent.unblock_if_speaks).
 - Each call's credits are estimated (characters sent to the voice x the model's multiplier) into voice_calls.metrics.
 
 Credit multipliers: ElevenLabs' API pricing page (elevenlabs.io/pricing/api, read 17 Dec) prices text to speech per
@@ -32,8 +34,11 @@ KV_SUB = "voice.eleven_subscription"                     # json: the last readin
 KV_NOPERM_TOLD = "voice.eleven_sub_noperm_told"          # '1' once Ray was told the key can't read usage
 KV_ALERTED = "voice.eleven_credit_alerts"                # json {reset unix: [80, 95]} - each told once a month
 KV_QUOTA_HIT = "voice.eleven_quota_hit"                  # json {at, why}: a call was refused for quota / payment
-KV_REFUSED = "voice.eleven_refused_all"                  # json {at, why}: every ElevenLabs voice refused -> Piper
-KV_REFUSED_TOLD = "voice.eleven_refused_all_told"        # the 'at' Ray was last told about
+KV_REFUSED = "voice.eleven_refused_all"                  # json {at, why}: Sarah's voice refused on every model -> no
+KV_REFUSED_TOLD = "voice.eleven_refused_all_told"        # new calls until a re-check hears it; the 'at' Ray was told
+KV_RESUMED = "voice.eleven_resumed"                      # json {at}: the voice spoke again, calls resumed
+KV_RESUMED_TOLD = "voice.eleven_resumed_told"
+BLOCK_REASON = "ElevenLabs credits / voice unavailable"
 REFRESH_S = 1800
 ALERT_AT = (80, 95)
 CHEAP_AT = 98.0
@@ -210,6 +215,20 @@ def note_refused_all(ctx, why: str, now=time.time) -> None:
     _set(ctx, KV_REFUSED, json.dumps({"at": int(now()), "why": clean(why)[:80]}))
 
 
+def note_resumed(ctx, now=time.time) -> None:
+    _set(ctx, KV_REFUSED, "")
+    _set(ctx, KV_RESUMED, json.dumps({"at": int(now())}))
+
+
+def voice_block(ctx) -> str | None:
+    """Why no call may start (Sarah's voice refused on every model, not heard again since), else None."""
+    r = _json(_get(ctx, KV_REFUSED))
+    if not r or not r.get("at"):
+        return None
+    why = clean(r.get("why"))[:50]
+    return f"{BLOCK_REASON}" + (f" ({why})" if why else "")
+
+
 _KEYISH = re.compile(r"(sk_|xi-api-key[=: ]*)[A-Za-z0-9_\-]{6,}")
 
 
@@ -296,8 +315,10 @@ def line(ctx, now=time.time) -> str | None:
         s += f" · pace ~{p['calls_month_pace']} calls this month"
     if p.get("pace_pct") is not None:
         s += f", ~{min(p['pace_pct'], 999)}% of credits by reset"
-    if float(d["pct"]) >= CHEAP_AT:
-        s += " · calls on Flash to save credits"
+    if voice_block(ctx):
+        s += " · calls paused: voice refused (re-checked every 10 min)"
+    elif float(d["pct"]) >= CHEAP_AT:
+        s += " · calls on Flash (same voice) to save credits"
     elif not d.get("overage"):
         s += " · no overage: Flash from 98%"
     if now() - float(d.get("at") or 0) > 3 * REFRESH_S:
@@ -349,14 +370,21 @@ def bot_tick(ctx, send, now=time.time, spawn=None, key=None) -> list[str]:
             if float(d["pct"]) >= at and at not in this:
                 this.append(at)
                 _set(ctx, KV_ALERTED, json.dumps({str(d["reset"]): sorted(this)}))
-                more = (" Calls switch to the cheaper Flash voice at 98% so they never go silent."
-                        if not d.get("overage") else " Usage past 100% is billed on your plan.")
+                more = (" From 98% calls use the cheaper Flash model of the same voice; if the credits run out, "
+                        "calls pause (never another voice)." if not d.get("overage")
+                        else " Usage past 100% is billed on your plan.")
                 tell(f"⚠️ ElevenLabs: {float(d['pct']):.0f}% of this month's voice credits used ({d['tier'] or 'plan'})"
                      f", resets {_date(d['reset'])}.{more}")
                 break                                    # one message a tick (80 and 95 crossed at once: 95 next)
     r = _json(_get(ctx, KV_REFUSED))
-    if r and str(r.get("at")) != str(_get(ctx, KV_REFUSED_TOLD) or ""):
+    if r and r.get("at") and str(r.get("at")) != str(_get(ctx, KV_REFUSED_TOLD) or ""):
         _set(ctx, KV_REFUSED_TOLD, str(r.get("at")))
-        tell(f"⚠️ ElevenLabs refused every voice on a call ({clean(r.get('why'))[:80]}): Sarah finished it on the "
-             "backup computer voice (Piper). Please check the ElevenLabs plan / credits.")
+        tell(f"⚠️ ElevenLabs refused Sarah's voice on every model ({clean(r.get('why'))[:80]}). Calls are paused - "
+             "she never uses another voice. They resume by themselves once a re-check (every 10 min) hears her "
+             "voice again. Please check the ElevenLabs plan / credits.")
+    ok = _json(_get(ctx, KV_RESUMED))
+    if ok and ok.get("at") and str(ok.get("at")) != str(_get(ctx, KV_RESUMED_TOLD) or ""):
+        _set(ctx, KV_RESUMED_TOLD, str(ok.get("at")))
+        if _get(ctx, KV_REFUSED_TOLD):                   # only after Ray heard they were paused
+            tell("✅ Sarah's voice speaks again: calls have resumed.")
     return sent

@@ -14,7 +14,7 @@ from leadbot.voice import agent as A
 from leadbot.voice import credits as K
 from leadbot.voice import naturalness as N
 
-GRACE, LILY = N.ELEVENLABS_VOICES["grace"], N.ELEVENLABS_VOICES["lily"]
+GRACE, ALICE, LILY = (N.ELEVENLABS_VOICES[n] for n in ("grace", "alice", "lily"))
 KEY = "sk_live_never_shown_123456"
 NOW = 1_766_000_000.0                                    # mid-December 2025 (any fixed instant)
 RESET = NOW + 10 * 86400                                 # 10 days to the reset: ~2/3 of the month gone
@@ -174,7 +174,9 @@ def test_the_line_for_calls_and_the_digest():
     assert "pace ~6 calls this month" in s and "% of credits by reset" in s
     assert "no overage: Flash from 98%" in s and KEY not in s
     reading(ctx, 98_500)
-    assert "calls on Flash to save credits" in K.line(ctx, clock())
+    assert "calls on Flash (same voice) to save credits" in K.line(ctx, clock())
+    K.note_refused_all(ctx, "quota_exceeded", clock())
+    assert "calls paused: voice refused" in K.line(ctx, clock())
     assert K.line(Ctx(), clock()) is None
 
 
@@ -225,16 +227,24 @@ def test_bot_says_once_the_key_cant_read_usage():
     assert len(sent) == 1 and "User" in sent[0] and "Calls carry on" in sent[0]
 
 
-def test_bot_tells_ray_once_when_every_voice_refused():
+def test_bot_tells_ray_once_when_the_voice_is_refused_and_once_when_it_is_back():
     ctx, sent = Ctx(), []
     reading(ctx, 10)
     K.note_refused_all(ctx, f"ElevenLabs refused: quota_exceeded {KEY}", clock())
     for i in range(3):
         K.bot_tick(ctx, lambda t, kind=None: sent.append(t), now=clock(NOW + i), spawn=lambda fn: None, key=KEY)
-    assert len(sent) == 1 and "Piper" in sent[0] and KEY not in sent[0]
-    K.note_refused_all(ctx, "HTTP 402", clock(NOW + 100))
-    K.bot_tick(ctx, lambda t, kind=None: sent.append(t), now=clock(NOW + 101), spawn=lambda fn: None, key=KEY)
-    assert len(sent) == 2
+    assert len(sent) == 1 and "Calls are paused" in sent[0] and "never uses another voice" in sent[0]
+    assert "Piper" not in sent[0] and KEY not in sent[0]
+    assert K.voice_block(ctx).startswith(K.BLOCK_REASON)
+    K.note_resumed(ctx, clock(NOW + 600))
+    assert K.voice_block(ctx) is None
+    for i in range(3):
+        K.bot_tick(ctx, lambda t, kind=None: sent.append(t), now=clock(NOW + 601 + i), spawn=lambda fn: None,
+                   key=KEY)
+    assert len(sent) == 2 and "calls have resumed" in sent[1]
+    K.note_refused_all(ctx, "HTTP 402", clock(NOW + 900))
+    K.bot_tick(ctx, lambda t, kind=None: sent.append(t), now=clock(NOW + 901), spawn=lambda fn: None, key=KEY)
+    assert len(sent) == 3
 
 
 def test_no_elevenlabs_key_no_reads_no_messages(monkeypatch):
@@ -390,10 +400,17 @@ def test_barge_in_drops_the_owed_sentence():
     assert s.leadbot_pending == [] and s.is_usable is False
 
 
-# ------------------------------------------------------------------------------------------ the call's voice chain
-class FakePiper:
-    def __init__(self, voice_id=None, text_transforms=None):
-        self.voice_id, self.text_transforms, self.is_usable, self.settings = voice_id, text_transforms, True, None
+# ------------------------------------------------------------------------------------------ the call's voice: ONE voice
+class FakeDialogue(FakeTTS):
+    """Stands in for Pipecat's ElevenLabsDialogueTTSService (V4-TTD wraps it with dialogue_watchdog)."""
+
+    async def _handle_message(self, msg):
+        pass
+
+    async def push_error(self, error_msg, exception=None, **kw):
+        self.errors.append((error_msg, kw.get("force_treat_as_permanent", False)))
+        if kw.get("force_treat_as_permanent"):
+            self.is_usable = False
 
 
 class FakeSwitcher:
@@ -405,89 +422,183 @@ class FakeSwitcher:
         self.handlers[name] = fn
 
 
-def voice(monkeypatch, pick, ctx=None, cfg=None, switcher=(FakeSwitcher, object), spawn=None):
+@pytest.fixture
+def memo():
+    for m in (A._ELEVEN_OK, A._RESOLVED):
+        m.clear()
+    yield
+    for m in (A._ELEVEN_OK, A._RESOLVED):
+        m.clear()
+
+
+def voice(monkeypatch, pick, ctx=None, cfg=None, spawn=None):
     monkeypatch.setattr(A, "eleven_pick", lambda *a, **kw: pick)
-    return A.credit_safe_voice(cfg or {}, KEY, "grace", ctx=ctx or Ctx(), cls=FakeTTS, piper_cls=FakePiper,
-                               switcher=switcher, spawn=spawn or (lambda fn: None), now=clock())
+    return A.credit_safe_voice(cfg or {}, KEY, "grace", ctx=ctx or Ctx(), cls=FakeTTS, dcls=FakeDialogue,
+                               switcher=(FakeSwitcher, object), spawn=spawn or (lambda fn: None), now=clock())
 
 
-def chain(sw):
-    return [(getattr(s.settings, "kw", {}).get("voice"), getattr(s.settings, "kw", {}).get("model"))
-            if s.settings else ("piper", s.voice_id) for s in sw.services]
+def pairs(tts):
+    return [(s.settings.kw.get("voice"), s.settings.kw.get("model")) for s in getattr(tts, "services", [tts])]
 
 
-def test_chain_is_the_voice_then_flash_then_lily_then_piper(monkeypatch):
-    sw = voice(monkeypatch, (GRACE, "eleven_multilingual_v2"))
-    assert chain(sw) == [(GRACE, "eleven_multilingual_v2"), (GRACE, "eleven_flash_v2_5"),
-                         (LILY, "eleven_flash_v2_5"), ("piper", N.DEFAULTS["tts_voice"])]
-    assert sw.leadbot_voice is sw.services[0].leadbot_voice
-    assert all(s.leadbot_voice.sink is sw.leadbot_voice for s in sw.services[1:])
-    assert "on_service_switched" in sw.handlers and hasattr(sw, "leadbot_resay")
+def test_flash_pick_is_one_voice_one_service(monkeypatch, memo):
+    tts = voice(monkeypatch, (GRACE, "eleven_flash_v2_5"))
+    assert not hasattr(tts, "services") and pairs(tts) == [(GRACE, "eleven_flash_v2_5")]
+    assert tts.leadbot_lost is None and hasattr(tts, "leadbot_on_lost") and tts.leadbot_lazy is False
 
 
-def test_no_duplicates_when_the_call_is_already_on_flash(monkeypatch):
-    sw = voice(monkeypatch, (GRACE, "eleven_flash_v2_5"))
-    assert chain(sw)[:2] == [(GRACE, "eleven_flash_v2_5"), (LILY, "eleven_flash_v2_5")] and len(sw.services) == 3
-    sw = voice(monkeypatch, (LILY, "eleven_flash_v2_5"))
-    assert len(sw.services) == 2                                          # Lily Flash, Piper
+def test_v4_pick_is_dialogue_then_flash_in_the_same_voice_only(monkeypatch, memo):
+    tts = voice(monkeypatch, (GRACE, "eleven_v4_turbo"))
+    assert pairs(tts) == [(GRACE, "eleven_v4_turbo"), (GRACE, "eleven_flash_v2_5")]    # no Lily, no Piper
+    assert type(tts.services[0]).__name__ == "LeadbotDialogueTTS" and tts.services[1] is tts.leadbot_flash
+    assert tts.leadbot_flash.leadbot_lazy is True                          # no idle Flash socket
+    assert all(LILY not in str(p) for p in pairs(tts))
 
 
-def test_at_98_percent_the_call_starts_on_flash_in_the_same_voice(monkeypatch):
+def test_no_other_voice_anywhere_in_the_chain():
+    src = inspect.getsource(A.credit_safe_voice) + inspect.getsource(A.call_voice)
+    assert "lily" not in src.lower() and "piper" not in src.lower()
+    assert not hasattr(A, "piper_backup")
+
+
+def test_at_98_percent_a_v4_call_starts_on_flash_same_voice(monkeypatch, memo):
     ctx = Ctx()
     reading(ctx, 98_200)
-    sw = voice(monkeypatch, (GRACE, "eleven_multilingual_v2"), ctx=ctx)
-    assert chain(sw)[0] == (GRACE, "eleven_flash_v2_5") and (GRACE, "eleven_multilingual_v2") not in chain(sw)
-    assert "98%" in sw.leadbot_voice.fallback
+    tts = voice(monkeypatch, (GRACE, "eleven_v4_turbo"), ctx=ctx)
+    assert pairs(tts) == [(GRACE, "eleven_flash_v2_5")] and "98%" in tts.leadbot_voice.fallback
 
 
-def test_a_stale_reading_is_refreshed_in_the_background(monkeypatch):
+def test_the_locked_voice_wins(monkeypatch, memo):
+    ctx = Ctx()
+    ctx.db.kv[A.KV_LOCKED] = ALICE
+    tts = voice(monkeypatch, (GRACE, "eleven_v4_turbo"), ctx=ctx)
+    assert pairs(tts) == [(ALICE, "eleven_flash_v2_5")]                    # v4 never spoke for her: Flash
+    assert "locked voice" in tts.leadbot_voice.fallback
+    A._ELEVEN_OK[("model", "eleven_v4_turbo", ALICE)] = True
+    tts = voice(monkeypatch, (GRACE, "eleven_v4_turbo"), ctx=ctx)
+    assert pairs(tts) == [(ALICE, "eleven_v4_turbo"), (ALICE, "eleven_flash_v2_5")]
+    for raw in ("alice", json.dumps({"voice_id": ALICE}), json.dumps({"voice": "alice"})):
+        ctx.db.kv[A.KV_LOCKED] = raw
+        assert A.locked_voice_id(ctx) == ALICE
+    ctx.db.kv[A.KV_LOCKED] = ""
+    assert A.locked_voice_id(ctx) is None
+
+
+def test_a_stale_reading_is_refreshed_in_the_background(monkeypatch, memo):
     runs = []
     voice(monkeypatch, (GRACE, "eleven_flash_v2_5"), spawn=runs.append)
     assert len(runs) == 1                                                  # never inline
 
 
-def test_switching_updates_the_policy_resays_and_tells_ray_at_piper(monkeypatch, caplog):
-    ctx = Ctx()
-    reading(ctx, 50_000)
-    sw = voice(monkeypatch, (GRACE, "eleven_multilingual_v2"), ctx=ctx)
-    said = []
-
-    async def resay(t):
-        said.append(t)
-    sw.leadbot_resay = resay
-    first, flash, lily, piper = sw.services
-    first._lb_wait = {"c9": (1.0, "Have you got two minutes?")}
-    first._lb_give_up("ElevenLabs refused: quota_exceeded")
-    assert "quota_exceeded" in json.loads(ctx.db.kv[K.KV_QUOTA_HIT])["why"]
-    asyncio.run(sw.handlers["on_service_switched"](sw, flash))
-    pol = sw.leadbot_voice
-    assert said == ["Have you got two minutes?"] and pol.model == "eleven_flash_v2_5" and pol.can_tag is False
-    assert "switched mid-call" in pol.fallback
-    flash._lb_give_up("ElevenLabs refused: HTTP 402")
-    lily._lb_give_up("ElevenLabs refused: HTTP 402")
+def test_flash_refused_ends_the_call_and_pauses_new_calls(monkeypatch, memo, caplog):
+    ctx, ended = Ctx(), []
+    tts = voice(monkeypatch, (GRACE, "eleven_flash_v2_5"), ctx=ctx)
+    tts.leadbot_on_lost = ended.append
     caplog.set_level("WARNING")
-    asyncio.run(sw.handlers["on_service_switched"](sw, piper))
-    assert pol.voice == "piper" and pol.model is None and K.KV_REFUSED in ctx.db.kv
-    assert "Piper for the rest of this call" in caplog.text and KEY not in caplog.text
+    asyncio.run(tts.push_error_frame(FakeErrorFrame(f"ElevenLabs API error: quota_exceeded {KEY}")))
+    assert tts.leadbot_lost and ended == [tts.leadbot_lost] and "quota" in ended[0]
+    assert K.voice_block(ctx).startswith("ElevenLabs credits / voice unavailable")
+    assert K.KV_QUOTA_HIT in ctx.db.kv
+    assert "never another voice" in caplog.text and KEY not in caplog.text
 
 
-def test_no_switcher_in_this_pipecat_means_the_voice_alone(monkeypatch):
-    for name in ("pipecat", "pipecat.pipeline", "pipecat.pipeline.service_switcher"):
-        monkeypatch.setitem(sys.modules, name, None)
-    sw = voice(monkeypatch, (GRACE, "eleven_flash_v2_5"), switcher=None)
-    assert isinstance(sw, FakeTTS)
+def test_v4_refused_moves_to_flash_and_only_both_refused_ends_the_call(monkeypatch, memo):
+    ctx, ended = Ctx(), []
+    tts = voice(monkeypatch, (GRACE, "eleven_v4_turbo"), ctx=ctx)
+    tts.leadbot_on_lost = ended.append
+    lead, flash = tts.services
+    asyncio.run(flash.push_error_frame(FakeErrorFrame("HTTP 402 payment_required")))   # the standby alone: not lost
+    assert ended == [] and K.voice_block(ctx) is None
+    flash.leadbot_failed, flash.is_usable = None, True
+    asyncio.run(lead.push_error("text-to-dialogue: quota_exceeded"))
+    assert ended == [] and tts.leadbot_voice.can_tag is False                # Flash, same voice, carries on
+    assert K.KV_QUOTA_HIT in ctx.db.kv
+    asyncio.run(flash.push_error_frame(FakeErrorFrame("HTTP 402 payment_required")))
+    assert ended and K.voice_block(ctx)
 
 
-def test_piper_backup_can_be_switched_off(monkeypatch):
-    sw = voice(monkeypatch, (GRACE, "eleven_multilingual_v2"), cfg={"piper_backup": False})
-    assert all(s.settings for s in sw.services) and len(sw.services) == 3
+def test_a_lazy_standby_opens_its_socket_only_when_used():
+    class Conn(FakeTTS):
+        connects = 0
+
+        async def setup(self, setup):
+            await self._connect()
+
+        async def _connect(self):
+            self.connects += 1
+
+        async def run_tts(self, text, context_id):
+            if not self.connects:
+                await self._connect()
+            yield "frame"
+    G = A.quota_watchdog(Conn)
+    lazy, eager = G(), G()
+    lazy.leadbot_lazy = True
+    asyncio.run(lazy.setup(None))
+    asyncio.run(eager.setup(None))
+    assert lazy.connects == 0 and eager.connects == 1
+
+    async def speak():
+        return [f async for f in lazy.run_tts("Sorry, where were we?", "c1")]
+    asyncio.run(speak())
+    assert lazy.connects == 1
 
 
-def test_limits_carry_the_switches():
+def test_calls_resume_when_the_same_voice_speaks_again(monkeypatch, memo):
+    ctx, seen = Ctx(), []
+    monkeypatch.setattr(A, "eleven_pick", lambda *a, **kw: (GRACE, "eleven_v4_turbo"))
+    monkeypatch.setattr(K, "refresh", lambda *a, **kw: None)
+    A._UNBLOCK.clear()
+
+    def probe(key, vid, model, vs):
+        seen.append((vid, model))
+        return (len(seen) > 1, "quota_exceeded")
+    assert not A.unblock_if_speaks({}, ctx, KEY, "grace", probe=probe, now=clock()) and seen == []   # not paused
+    K.note_refused_all(ctx, "quota_exceeded", clock())
+    assert not A.unblock_if_speaks({}, ctx, KEY, "grace", probe=probe, now=clock(NOW + 1))
+    assert seen == [(GRACE, "eleven_flash_v2_5")] and K.voice_block(ctx)    # still refused: stays paused
+    assert not A.unblock_if_speaks({}, ctx, KEY, "grace", probe=probe, now=clock(NOW + 300)) and len(seen) == 1
+    assert A.unblock_if_speaks({}, ctx, KEY, "grace", probe=probe, now=clock(NOW + 700))
+    assert K.voice_block(ctx) is None and K.KV_RESUMED in ctx.db.kv
+    ctx.db.kv[A.KV_LOCKED] = ALICE                                          # the locked voice is the one checked
+    K.note_refused_all(ctx, "x", clock(NOW + 800))
+    A.unblock_if_speaks({}, ctx, KEY, "grace", probe=probe, now=clock(NOW + 1400))
+    assert seen[-1] == (ALICE, "eleven_flash_v2_5")
+
+
+def test_the_refresh_loop_runs_the_resume_check():
+    calls = []
+    A.voice_refresh_loop({}, Ctx(), KEY, "grace", sleep=lambda s: None, now=clock(), rounds=2,
+                         once=lambda *a: (None, None), unblock=lambda *a: calls.append(a))
+    assert len(calls) == 2
+
+
+def test_the_dialler_gate_says_why():
+    from leadbot.voice import calls as C
+
+    class Limits:
+        def get(self, k, default=None):
+            return {"enabled": True} if k == "voice" else default
+    ctx = Ctx()
+    ctx.paused, ctx.limits = False, Limits()
+    K.note_refused_all(ctx, "quota_exceeded", clock())
+    assert C.gate(ctx, test=True).startswith("ElevenLabs credits / voice unavailable")
+    assert C.gate(ctx, test=False).startswith("ElevenLabs credits / voice unavailable")
+
+
+def test_the_call_ends_gracefully_without_a_holding_line():
+    src = inspect.getsource(A.build_pipeline)
+    assert 'hasattr(tts, "leadbot_on_lost")' in src and "bridge.voice_lost = why" in src
+    assert 'getattr(bridge, "voice_lost", None)' in src                    # fill_gap: no hold once it's gone
+    run = inspect.getsource(A._run)
+    assert "VOICE_LOST_HANGUP_S" in run and "EndFrame()" in run and "ended_voice_unavailable" in run
+
+
+def test_limits_carry_the_switch():
     import yaml
     with open("config/limits.yaml") as f:
         v = yaml.safe_load(f)["voice"]
-    assert float(v["eleven_cheap_at_pct"]) == 98 and v["piper_backup"] is True
+    assert float(v["eleven_cheap_at_pct"]) == 98 and "piper_backup" not in v
 
 
 def test_tts_service_goes_through_the_credit_safe_chain():

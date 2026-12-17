@@ -123,7 +123,9 @@ def cfg(ctx) -> dict:
     from collections.abc import Mapping
     from ..limits import thaw
     v = ctx.limits.get("voice", default=None)
-    return {**DEFAULTS, **(thaw(v) if isinstance(v, Mapping) else {})}
+    c = {**DEFAULTS, **(thaw(v) if isinstance(v, Mapping) else {})}
+    from .samples import apply_override                  # VOICE-SAMPLES: Ray's /voice pick (kv) over limits
+    return apply_override(ctx, c)
 
 
 def _hm(s: str) -> int:
@@ -177,6 +179,13 @@ def gate(ctx, test: bool = False, transport=None, now: datetime | None = None) -
         return "the bot is paused"
     if not c.get("enabled"):                             # test calls too (lead 16 Dec 23:31): switch + line needed
         return "voice calls are OFF (limits voice.enabled)"
+    try:                                                 # CREDITS: Sarah's voice refused on every model - test calls
+        from .credits import voice_block                 # too (never another voice); resumes after a re-check
+        why = voice_block(ctx)
+    except Exception:                                    # noqa: BLE001 - the gate never fails on this
+        why = None
+    if why:
+        return why
     if not test:                                         # test numbers: any time, beyond per_day (Ray's own phone)
         if c.get("test_only", True):                     # lead 16 Dec: only Ray's test numbers until the lead flips it
             return "test-only mode (limits voice.test_only): only the numbers marked 'test' are called"

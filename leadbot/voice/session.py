@@ -372,9 +372,15 @@ class CallSession:
             self._say("ai", text, note="asked if a person: AI disclosed")
             return text, False
         if script.unbriefed_answerer(said):              # Ray 16 Dec: they weren't briefed - say what she is first
-            line = script.unbriefed_line()
-            self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
-            return line, False
+            if not self.briefed():
+                line = script.unbriefed_line()
+                self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
+                return line, False
+            if script.who_confused(said):                # SIM 17 Dec: a briefed firm - who + what, short (not the
+                line = script.briefed_who_line()         # full assistant line); 'a robot?' is answered above
+                self._say("ai", line, note="asked who is calling (briefed): name + ConstFix")
+                return line, False
+            # a briefed firm asking 'is this a sales call?' / 'what arrangement?': the model answers, honestly
         if script.asks_about_gas(said):                  # Ray 17 Dec ~14:25: his gas line, word for word
             self._say("ai", script.GAS_LINE, note="gas / boilers: Ray's line")
             return script.GAS_LINE, False
@@ -439,6 +445,7 @@ class CallSession:
                     if not why and words:
                         if first:
                             words = script.vary_reaction(words, last_reaction)
+                            words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice
                         first = False
                         words, kept = script.tidy_um(words, um_free)
                         um_free = um_free and not kept

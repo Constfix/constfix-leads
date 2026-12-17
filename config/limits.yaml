@@ -341,6 +341,13 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # ~0.55 s in all (HUMAN-A: a 'mm' / 'yeah' no longer cuts her off)
   vad_stop_s: 0.7                  # the pause that ends the caller's turn: 0.35 cut callers off mid-sentence (HUMAN-A
                                    # 17 Dec); 0.6-0.9 sounds natural, kept to 0.5-1.0 in code
+  turn_detector: smart             # SMART-TURN 17 Dec: when the caller has finished. 'smart' = Pipecat's Smart Turn v3
+                                   # (a small local model in the pipecat-ai package, no download): asked after a
+                                   # smart_vad_stop_s pause, it says if the sentence sounds finished - yes: Sarah
+                                   # answers at once; no: she keeps listening, turn_cap_s of silence at most. Falls
+                                   # back to the plain vad_stop_s pause if the model can't load. 'vad' = the plain pause
+  smart_vad_stop_s: 0.25
+  turn_cap_s: 1.5
   leave_voicemail: false           # Ray 17 Dec ~10:40: OFF - an answering machine (known by its greeting's words) gets
                                    # no message: Sarah hangs up at once (outcome 'voicemail'). true = his approved
                                    # voicemail (name, reason, how to reach us) before hanging up
@@ -366,10 +373,12 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # follows emotion tags. Used only after a start-up check on Ray's key with
                                          # this voice (a short 'Hi there.' must come back as audio); refused or not
                                          # checked yet -> eleven_flash_v2_5 (proven live; tags then never spoken)
+  v4_transport: dialogue          # V4-TTD 17 Dec: v4 speaks on ElevenLabs' Text to Dialogue websocket (the TTS socket
+                                   # refuses v3 / v4), used only once its 'Hi there.' probe speaks; Flash same voice backs
+                                   # it up mid-call. 'off': Flash voices only
+  reresolve_s: 600                 # V4-TTD: re-check the voice this often while it isn't the wanted one (doubles to 2 h)
   eleven_cheap_at_pct: 98                # CREDITS 17 Dec: from this % of the month's ElevenLabs credits a call
-                                         # starts on Flash (same voice); Ray told at 80% and 95% (Telegram)
-  piper_backup: true                     # CREDITS: the local Piper voice last in every call's voice chain
-                                         # (ElevenLabs refuses everything -> robotic, never silent)
+                                         # starts on Flash in the SAME voice; Ray told at 80% and 95% (Telegram)
   emotion: true                          # false: no emotion tags at all
   emotion_tags: [warmly, cheerfully, laughs softly, chuckles, sympathetic, apologetically, curious, relieved,
                  thoughtful]             # take one out here if it sounds wrong on a test call (no code change)
