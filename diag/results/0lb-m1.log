@@ -1,0 +1,232 @@
+== diag 0lb-m1 at 2026-12-17T16:04:36Z (server time UTC) ==
+
+$ stats
+constfix-leads-asterisk-1 cpu 5.57% mem 55.89MiB / 512MiB (10.92%) pids 83
+constfix-leads-voice-agent-1 cpu 18.54% mem 1.685GiB / 3GiB (56.15%) pids 62
+constfix-leads-settings-1 cpu 0.02% mem 9.844MiB / 256MiB (3.85%) pids 1
+constfix-leads-webapp-1 cpu 0.02% mem 25.98MiB / 256MiB (10.15%) pids 2
+constfix-leads-leadbot-1 cpu 0.02% mem 206.7MiB / 6GiB (3.36%) pids 18
+sw-b4bw2r-run-a1-fetch-1 cpu 8.58% mem 69.39MiB / 512MiB (13.55%) pids 2
+sw-b4bres-run-a1-run-1 cpu 4.92% mem 112.3MiB / 512MiB (21.93%) pids 2
+constfix-leads-caddy-1 cpu 0.00% mem 54.45MiB / 128MiB (42.54%) pids 13
+arb-scanner cpu 0.00% mem 143.3MiB / 600MiB (23.89%) pids 1
+paper-bot cpu 0.00% mem 62.62MiB / 1.465GiB (4.17%) pids 9
+shadow-sniper cpu 0.00% mem 132.9MiB / 31.34GiB (0.41%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.01% mem 10.46MiB / 256MiB (4.09%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 17.83MiB / 31.34GiB (0.06%) pids 1
+status-web-web-1 cpu 0.01% mem 12.02MiB / 256MiB (4.70%) pids 1
+paper cpu 0.32% mem 13.93MiB / 31.34GiB (0.04%) pids 3
+sniper-analyzer cpu 0.00% mem 63.85MiB / 31.34GiB (0.20%) pids 1
+
+$ ps
+NAME                           IMAGE                      COMMAND                  SERVICE       CREATED         STATUS                   PORTS
+constfix-leads-asterisk-1      constfix-asterisk:latest   "/bin/sh /usr/local/…"   asterisk      4 minutes ago   Up 4 minutes (healthy)   
+constfix-leads-caddy-1         caddy:2                    "caddy run --config …"   caddy         2 days ago      Up 18 hours              0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest      "python -m leadbot.m…"   leadbot       8 minutes ago   Up 8 minutes             
+constfix-leads-settings-1      constfix-leads:latest      "python -m leadbot.s…"   settings      8 minutes ago   Up 8 minutes             127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest      "python -m leadbot.v…"   voice-agent   4 minutes ago   Up 4 minutes             
+constfix-leads-webapp-1        constfix-leads:latest      "python -m leadbot.w…"   webapp        8 minutes ago   Up 8 minutes             8080/tcp
+
+$ leadbot voice.loopback --report --max-calls 0
+== voice.loopback: Sarah rings the robot test caller (local, Sarah's voice: local Piper test voice) ==
+
+#47 local hello_first (Sarah's voice: local Piper test voice) 2026-12-17 15:55:29 UTC - done
+  why: the robot leg did not end by itself
+  line: None s, ended by None, outcome None; first Sarah audio None s after pick-up
+  gaps (caller stopped -> Sarah audible): [] median None max None; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 1 turns, words avg 10.0 max 10, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line None s
+  cost: model $0.0008, ElevenLabs characters 0, Telnyx £0.00
+  FAIL no audio timeline from the robot (the call never connected both ways)
+  FAIL Sarah never spoke on the line
+  FAIL no close (contact details + opt-out) before the end
+  on the line (robot's view):
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+
+#48 local noise (Sarah's voice: local Piper test voice) 2026-12-17 16:00:31 UTC - done
+  line: 30.55 s, ended by sarah, outcome talked; first Sarah audio 2.59 s after pick-up, 1.03 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.03, 1.21, 0.46] median 1.03 max 1.21; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 3 turns, words avg 17.5 max 25, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 19.3 s
+  her own metrics: {"sarah_tts_chars": 345}
+  cost: model $0.0024, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.76 cores avg of 2.5, throttled 19603 ms
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello?
+      2.59-  5.11 SARAH  Hi, it's Sarah from Const Fix. Have you got two minutes?
+      6.02-  7.02 CALLER Yeah, go on.
+      8.23- 17.33 SARAH  Got it! Brilliant! Thanks! So, um, we're repairs and maintenance contractor here in London, who looks after co
+     18.24- 21.72 CALLER Okay. Not today, thanks. Bye.
+     22.18- 29.91 SARAH  You can email us at sales at constfix.co.uk and if you'd rather we didn't call again, just say it will take yo
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on.
+    ai  : Got it. Brilliant, thanks. So, um, we're a repairs and maintenance contractor here in London. Who looks after   [trimmed (stopped at the question / turn length)]
+    them: Okay. Not today, thanks.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+#49 local interested_email (Sarah's voice: local Piper test voice) 2026-12-17 16:01:08 UTC - done
+  line: 44.89 s, ended by sarah, outcome talked; first Sarah audio 3.09 s after pick-up, 0.86 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.86, 1.0, 1.32, 0.9] median 0.95 max 1.32; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 4 turns, words avg 14.3 max 21, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 23.8 s
+  her own metrics: {"sarah_first_word_ms": 2951, "sarah_reply_gaps_s": [2.68, 1.07, 0.76], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 428, "own_sarah_talk_s": 25.2, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 662, "sarah_tts_first_ms_media
+  cost: model $0.0024, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.56 cores avg of 2.5, throttled 21523 ms
+  reply stages: {"eot_ms_median": 323, "eot_ms_max": 380, "stt_ms_median": 662, "llm_first_ms_median": 24, "llm_ttft_ms_median": 829, "tts_first_ms_median": 163, "answer_ms_median": 1241, "answer_ms_p90": 1879, "llm_cache_hits": 2, "llm_requests": 2}
+  FAIL email captured as maintenance@oakfieldbox.co.uk (said maintenance@oakfieldblocks.co.uk)
+  on the line (robot's view):
+      0.50-  2.22 CALLER Hello, block management.
+      3.09-  5.84 SARAH  Hi, it's Sarah from Comstvix. Have you got two minutes?
+      6.74-  8.60 CALLER Yeah, go on, what's it about?
+      9.60- 16.88 SARAH  Okay, so basically we do repairs and maintenance across London. Usually looks after that side of things for yo
+     17.78- 23.76 CALLER We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks dot co dot uk
+     25.09- 29.10 SARAH  So that's maintenance at ocfieldbox.co.uk. Is that right?
+     30.00- 31.48 CALLER Yes, that's right.
+     32.39- 42.14 SARAH  Thank you, we'll email the details to that address. You can email us at sales at constfix.co.uk and if you'd r
+     43.04- 44.20 CALLER Thanks, bye.
+     44.20- 44.89 CALLER Bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, I'll go on what's it about?
+    ai  : Mm, okay. So basically we do repairs and maintenance across London. Who usually looks after that side of thing  [trimmed (stopped at the question / turn length)]
+    them: we could do with another firm to be honest. Send your details to maintenance at oakfieldbox.co.uk
+    ai  : So that's maintenance, at, oakfieldbox, dot co dot uk. Is that right?  [email: read back]
+    them: Yes, that's right.
+    ai  : Thank you, we'll email the details to that address. You can email us at sales at constfix dot co dot uk, and i  [close: contact details + opt-out offer]
+    them: Thanks for bye.
+
+#50 local who_is_this (Sarah's voice: local Piper test voice) 2026-12-17 16:01:55 UTC - done
+  line: 42.35 s, ended by sarah, outcome talked; first Sarah audio 2.66 s after pick-up, 1.1 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.1, 1.85, 1.99, 0.56] median 1.48 max 1.99; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 4 turns, words avg 21.0 max 34, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 26.7 s
+  her own metrics: {"sarah_first_word_ms": 2514, "sarah_reply_gaps_s": [1.83, 1.86, 1.17], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 348, "own_sarah_talk_s": 28.0, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 586, "sarah_tts_first_ms_media
+  cost: model $0.0017, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.55 cores avg of 2.5, throttled 21529 ms
+  reply stages: {"eot_ms_median": 452, "eot_ms_max": 1510, "stt_ms_median": 586, "llm_first_ms_median": 7, "llm_ttft_ms_median": 809, "tts_first_ms_median": 291, "answer_ms_median": 2383, "answer_ms_p90": 2383, "llm_cache_hits": 1, "llm_requests": 1, "smart_timeouts": 1}
+  FAIL 1 turn(s) over 30 words (max 34)
+  warn replies over 1.5 s: 1.9, 2.0 s
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello?
+      2.66-  5.72 SARAH  Hi there, it's Sarah from Comst Fix. Have you got two minutes?
+      6.62-  8.30 CALLER Sorry, who is this?
+     10.15- 16.34 SARAH  Got it! It's Sarah from Const Fix. We're a London repair and maintenance company. Have you got two minutes?
+     17.24- 18.66 CALLER And what's it about?
+     20.65- 30.44 SARAH  sure, um, it's about getting constricts on your approved contractor list for the day-to-day repairs and mainte
+     31.34- 33.59 CALLER Okay, thanks. Bye.
+     34.15- 41.78 SARAH  You can email us at sales at const fix.co.uk and if you'd rather we didn't call again, just say it will take y
+  Sarah's transcript (what she heard / said):
+    ai  : Hi there, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Sorry, who's this?
+    ai  : Got it. It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix]
+    them: and what's it about?
+    ai  : Sure, um, it's about getting ConstFix on your approved contractor list, for the day-to-day repairs and mainten  [trimmed (stopped at the question / turn length)]
+    them: Okay, bye.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+#51 local who_is_this (Sarah's voice: local Piper test voice) 2026-12-17 16:02:41 UTC - done
+  line: 42.83 s, ended by sarah, outcome talked; first Sarah audio 2.76 s after pick-up, 1.2 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.2, 1.78, 2.45, 2.04] median 1.91 max 2.45; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 4 turns, words avg 19.7 max 31, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 25.2 s
+  her own metrics: {"sarah_first_word_ms": 2602, "sarah_reply_gaps_s": [2.22, 2.2, 2.65], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 336, "own_sarah_talk_s": 26.7, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 851, "sarah_tts_first_ms_median
+  cost: model $0.0016, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.58 cores avg of 2.5, throttled 21066 ms
+  reply stages: {"eot_ms_median": 609, "eot_ms_max": 1508, "stt_ms_median": 851, "llm_first_ms_median": 724, "llm_ttft_ms_median": 513, "tts_first_ms_median": 471, "answer_ms_median": 2493, "answer_ms_p90": 2493, "llm_cache_hits": 1, "llm_requests": 1, "smart_timeouts": 1}
+  FAIL 1 turn(s) over 30 words (max 31)
+  warn replies over 1.5 s: 1.8, 2.5, 2.0 s
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello?
+      2.76-  5.18 SARAH  Hi, it's Sarah from Constvix. Have you got two minutes?
+      6.08-  7.76 CALLER Sorry, who is this?
+      9.55- 16.28 SARAH  Okay, it's Sarah from Const Fix. We're a London Repairs and Maintenance Company. Have you got two minutes?
+     17.18- 18.60 CALLER And what's it about?
+     21.05- 29.54 SARAH  your arm, I'm calling to see where the const fix could go on your approved contractor's list for day-to-day re
+     30.44- 32.66 CALLER Okay, thanks. Bye.
+     34.70- 42.26 SARAH  You can email us at sales at constfix.co.uk and if you'd rather we didn't call again, just say and we'll take 
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Sorry, who's this?
+    ai  : Mm, okay. It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix]
+    them: and what's it about?
+    ai  : Sure, um, I'm calling to see whether ConstFix could go on your approved contractors list, for day-to-day repai  [trimmed (stopped at the question / turn length)]
+    them: Okay, bye.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+#52 local noise (Sarah's voice: local Piper test voice) 2026-12-17 16:03:27 UTC - done
+  line: 33.11 s, ended by sarah, outcome talked; first Sarah audio 2.74 s after pick-up, 1.18 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.18, 1.18, 0.65] median 1.18 max 1.18; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 3 turns, words avg 20.0 max 30, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 21.3 s
+  her own metrics: {"sarah_tts_chars": 387}
+  cost: model $0.0023, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.61 cores avg of 2.5, throttled 18656 ms
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello?
+      2.74-  5.32 SARAH  Hi, it's Sarah from Const Fix. Have you got two minutes?
+      6.22-  7.22 CALLER Yeah, go on.
+      8.40- 19.48 SARAH  Got it! Brilliant! Thanks! So, um, we're alundant repairs and maintenance contractor, and we're looking to get
+     20.38- 23.85 CALLER Okay. Not today, thanks. Bye.
+     24.50- 32.12 SARAH  you can email us at sales at constix.co.uk and if you'd rather we didn't call again, just say and we'll take y
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on.
+    ai  : Got it. Brilliant, thanks. So, um, we're a London repairs and maintenance contractor, and we're looking to get  [trimmed (stopped at the question / turn length)]
+    them: Okay. Not today, thanks.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+#53 local noise (Sarah's voice: local Piper test voice) 2026-12-17 16:04:01 UTC - done
+  line: 21.52 s, ended by sarah, outcome talked; first Sarah audio 2.44 s after pick-up, 0.88 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.88, 1.17] median 1.02 max 1.17; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 3 turns, words avg 16.5 max 23, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 10.7 s
+  her own metrics: {"sarah_first_word_ms": 2388, "sarah_reply_gaps_s": [1.75], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 185, "own_sarah_talk_s": 11.4, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 474, "sarah_tts_first_ms_median": 200}
+  cost: model $0.0016, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.68 cores avg of 2.5, throttled 12548 ms
+  reply stages: {"eot_ms_median": 375, "eot_ms_max": 609, "stt_ms_median": 474, "llm_first_ms_median": 831, "llm_ttft_ms_median": 708, "tts_first_ms_median": 200, "answer_ms_median": 1797, "answer_ms_p90": 1797, "llm_cache_hits": 1, "llm_requests": 1}
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello?
+      2.44-  5.05 SARAH  Hi, it's Sarah from Comst Fix. Have you got two minutes?
+      5.96-  6.96 CALLER Yeah, go on.
+      8.13- 16.24 SARAH  Right, brilliant. Thanks. I'll be quick. We do repairs and maintenance around London. Who usually looks after 
+     17.16- 20.58 CALLER Okay. Not today, thanks. Bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on.
+    ai  : Right. Brilliant, thanks. I'll be quick. We do repairs and maintenance around London. Who usually looks after   [trimmed (stopped at the question / turn length)]
+    them: Okay, not today, thanks.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+#54 local echo (Sarah's voice: local Piper test voice) 2026-12-17 16:04:26 UTC - in_call
+
+still running / waiting: [54] - run --max-calls 0 for their scores
+
+batch: {"calls": 7, "clean": 3, "gap_median_s": 1.17, "gap_max_s": 2.45, "answer_ms_median_of_calls": 2090, "ahead_used_missed": null, "phantoms": 0, "top_fails": [["# turn(s) over # words (max #)", 2], ["no audio timeline from the robot (the call never connected b", 1], ["Sarah never spoke on the line", 1], ["no close (contact details + opt-out) before the end", 1], ["email captured as maintenance@oakfieldbox#co#uk (said mainte", 1]]}
+
+credits today (UK 2026-12-17): robot calls 54/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $0.11/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
+
+$ leadbot voice.loopback --report --summary
+== voice.loopback summary 2026-12-17 (UK): 54 robot calls, 48 scored, 9 with no FAIL; states {"done": 48, "failed": 5, "in_call": 1} ==
+line: first audio median 2.81 s; gaps median 1.18 s, p90 1.86 s; phantom turns 10; wrong still-there 0; calls where Sarah talked over the caller 4; 34.5 min on the line
+cost: model $0.11 ($0.0023 a call); voice-agent CPU median 0.61 cores, max 0.97, throttled 785953 ms in all
+failure types (most first; example call ids):
+    19  # turn over # words   e.g. #1, #2, #3, #4, #5
+    17  no close before the end   e.g. #17, #19, #21, #25, #26
+     7  phantom turns heard   e.g. #12, #19, #21, #22, #25
+     7  'who is this?' never reached her transcript   e.g. #14, #26, #27, #28, #30
+     6  email captured as maintenance@oakfieldbox.co.uk   e.g. #23, #24, #42, #43, #45
+     4  opened # s after the hello   e.g. #1, #2, #4, #7
+     4  Sarah talked over the caller for # s   e.g. #3, #6, #26, #28
+     4  no audio timeline from the robot   e.g. #22, #30, #40, #47
+     4  Sarah never spoke on the line   e.g. #22, #30, #40, #47
+     3  slow replies   e.g. #12, #28, #41
+     1  repeated herself   e.g. #18
+per persona (calls / no FAIL / top failures):
+  are_you_ai           7 /    2   no close before the end x4; # turn over # words x2
+  echo                 2 /    0   Sarah talked over the caller for # s x1; # turn over # words x1
+  hello_first         10 /    0   # turn over # words x6; opened # s after the hello x4
+  interested_email     7 /    0   email captured as maintenance@oakfieldbox.co.uk x6; # turn over # words x3
+  no_thanks            1 /    1   -
+  noise                7 /    4   no close before the end x2; repeated herself x1
+  silent               2 /    2   -
+  talks_over           5 /    0   'who is this?' never reached her transcript x4; no close before the end x4
+  who_is_this          7 /    0   no close before the end x4; 'who is this?' never reached her transcript x3
+
+credits today (UK 2026-12-17): robot calls 54/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $0.11/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
