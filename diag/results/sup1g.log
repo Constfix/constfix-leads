@@ -1,0 +1,63 @@
+== diag sup1g at 2026-12-17T02:32:36Z (server time UTC) ==
+
+$ sql: SELECT f.name, f.website, f.postcode, substr(e.data,1,2500) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-24 hours') AND json_extract(e.data,'$.reason')='not confirmed corporate (PECR)' AND f.source IN ('ch_bulk','companies_house') AND f.segment='core' ORDER BY e.id DESC LIMIT 3
+name	website	postcode	d
+ARCHMARK ABODES LIMITED	https://archmarkabodes.co.uk/	RM14 2RS	{"secs": {"crawl": 9.2, "rules": 0.0, "area": 0.0, "corporate": 9.1, "total": 18.3}, "pages": ["https://archmarkabodes.co.uk/"], "phones": [], "sic_record": "Companies House: ARCHMARK ABODES LIMITED is registered as SIC 68320 (property management)", "segment_by": "none", "postcodes": ["RM14 2RS"], "
+AVALON PRIME LTD	https://avalonprime.co.uk/	KT12 3PD	{"secs": {"crawl": 13.9, "rules": 0.0, "area": 0.0, "corporate": 3.0, "total": 17.0}, "pages": ["https://avalonprime.co.uk/", "https://avalonprime.co.uk/legal/terms.html"], "phones": [], "sic_record": "Companies House: AVALON PRIME LTD is registered as SIC 68320 (property management)", "segment_by":
+TONBRIDGE IT LTD	https://tonbridgeit.co.uk/	TN9 2PJ	{"secs": {"crawl": 6.6, "rules": 0.0, "area": 0.0, "corporate": 6.1, "total": 12.8}, "pages": ["https://tonbridgeit.co.uk/", "https://tonbridgeit.co.uk/it-support", "https://tonbridgeit.co.uk/printer-install-service", "https://tonbridgeit.co.uk/laptop-computer-repair-in-tonbridge"], "phones": ["4417
+(3 row(s))
+
+$ sql: SELECT j.key k, COUNT(*) n FROM events e, json_each(e.data) j WHERE e.type='rejected' AND e.ts >= datetime('now','-24 hours') AND json_extract(e.data,'$.reason')='not confirmed corporate (PECR)' GROUP BY 1 ORDER BY n DESC LIMIT 40
+k	n
+segment_by	686
+reason	686
+postcodes	686
+phones	686
+pages	686
+ndp	686
+legal_pages	686
+closeness	686
+secs	585
+segment_score	496
+segment	496
+finder_segment	496
+competitor_score	496
+ndp_more	62
+area_how	50
+postcodes_more	30
+sic_record	27
+firm_type_rank	26
+firm_type_kept	19
+segment_from	17
+segment_record	13
+relabel	12
+ch_agent	9
+area_more	7
+portals	5
+landlord	1
+(26 row(s))
+
+$ sql: SELECT json_array_length(json_extract(e.data,'$.pages')) pages, COUNT(*) n FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-24 hours') AND json_extract(e.data,'$.reason')='not confirmed corporate (PECR)' AND f.company_no IS NOT NULL AND f.company_no!='' GROUP BY 1 ORDER BY 1
+pages	n
+1	93
+2	70
+3	145
+4	45
+5	34
+6	17
+7	1
+(7 row(s))
+
+$ sql: SELECT substr(json_extract(e.data,'$.legal_pages'),1,80) lp, COUNT(*) n FROM events e WHERE e.type='rejected' AND e.ts >= datetime('now','-24 hours') AND json_extract(e.data,'$.reason')='not confirmed corporate (PECR)' GROUP BY 1 ORDER BY n DESC LIMIT 10
+lp	n
+["https://thebest100hotels.com/politica-de-cookies/","https://thebest100hotels.c	3
+["https://zeneliterealestate.com/privacy-policy","https://zeneliterealestate.com	2
+["https://www.whitelabelproperty.com/privacy-policy","https://www.whitelabelprop	2
+["https://www.trustedcommunityhousing.co.uk/privacy-policy","https://www.trusted	2
+["https://www.tmbestate.co.uk/privacy-policy","https://www.tmbestate.co.uk/priva	2
+["https://www.threefoldpartners.com/news/unpacking-the-impact-key-legal-implicat	2
+["https://www.taylorjamesproperty.com/privacy-policy","https://www.taylorjamespr	2
+["https://www.swifteicrs.co.uk/privacy-policy","https://www.swifteicrs.co.uk/pri	2
+["https://www.stepsrealestate.co.uk/privacy-policy","https://www.stepsrealestate	2
+["https://www.sr-buildingconsult.com/privacy-policy","https://www.sr-buildingcon	2
+(10 row(s))

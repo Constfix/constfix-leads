@@ -1,0 +1,241 @@
+== diag enha2-3 at 2026-12-17T02:32:36Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.domain, f.segment, f.firm_type, f.postcode, f.status, f.checked_at FROM firms f WHERE f.status IN ('verified','contacted','replied') AND f.checked_at >= '2026-12-16 03:00' AND (lower(f.name) LIKE '%care%' OR lower(f.name) LIKE '%security%' OR lower(f.name) LIKE '%guard%' OR lower(f.name) LIKE '%cctv%' OR lower(f.name) LIKE '%alarm%' OR lower(f.name) LIKE '%park%' OR lower(f.name) LIKE '%council%' OR lower(f.name) LIKE '%stays%' OR lower(f.name) LIKE '%expert%' OR lower(f.firm_type) LIKE '%care%') ORDER BY f.id DESC LIMIT 60
+id	name	domain	segment	firm_type	postcode	status	checked_at
+4701	VANGUARD RESIDENTIAL LTD	vanguardresidential.co.uk	core	letting agent that manages property	DA16 3QQ	verified	2026-12-17 01:17:01
+4464	PARKES ESTATES AGENT LIMITED	parkesestates.com	core	letting agent that manages property	SW7 4RB	contacted	2026-12-16 21:42:31
+4421	Spycon Security Ltd	spyconsecurity.co.uk	finders	fire risk assessor	IG11 0EG	verified	2026-12-16 19:09:59
+4383	Avocet Care & Support Ltd	avocetcaresupport.com	core	supported / social housing provider	SS4 1BB	contacted	2026-12-16 18:22:43
+4370	Parkwood Management Company (London) Limited	parkwoodman.co.uk	core	property management firm	N12 9RT	verified	2026-12-16 18:06:02
+4320	COOKE ESTATES WOODBERRY PARK LIMITED	cookestates.co.uk	core	letting agent that manages property	AL7 3EZ	verified	2026-12-16 17:40:12
+3829	Hobbs Parker Estate Agents	hobbsparker.co.uk	core	letting agent that manages property	TN30 6QX	verified	2026-12-16 13:12:37
+3580	ABLE & YOUNG LIMITED	ableyoung.co.uk	core	managing agent (block companies registered care of it)	CR0 0XZ	contacted	2026-12-16 05:39:48
+3565	GCS REGAL STAYS LTD	gcsregalstays.co.uk	core	letting agent that manages property	W1W 5PF	verified	2026-12-16 05:29:49
+3555	MK LUX STAYS LTD	mkluxstays.com	core	property management firm	WC2H 9JQ	verified	2026-12-16 05:17:23
+3534	OZ STAYS LTD	ozstays.co.uk	operators	serviced accommodation operator	SE17 1GX	verified	2026-12-16 05:00:52
+1945	VELOSTAYS LTD	velostays.co.uk	core	letting agent that manages property	E17 3NU	contacted	2026-12-16 04:35:55
+(12 row(s))
+
+$ sql: SELECT upper(substr(postcode,1,instr(postcode||' ',' ')-1)) district, status, COUNT(*) n FROM firms WHERE status IN ('verified','contacted','replied') AND postcode IS NOT NULL AND (upper(postcode) LIKE 'GU%' OR upper(postcode) LIKE 'RG%' OR upper(postcode) LIKE 'CO%' OR upper(postcode) LIKE 'MK%' OR upper(postcode) LIKE 'SG%' OR upper(postcode) LIKE 'LU%' OR upper(postcode) LIKE 'HP%' OR upper(postcode) LIKE 'SL%' OR upper(postcode) LIKE 'TN%' OR upper(postcode) LIKE 'CM%') GROUP BY district, status ORDER BY district
+district	status	n
+CM1	verified	1
+CM11	verified	2
+CM12	verified	3
+CM13	contacted	1
+CM13	verified	2
+CM14	contacted	1
+CM14	verified	2
+CM15	verified	3
+CM16	contacted	1
+CM17	contacted	1
+CM17	verified	1
+CM2	verified	6
+CM20	verified	1
+CM22	contacted	1
+CM23	contacted	1
+CM23	verified	3
+CM3	contacted	1
+CM3	verified	3
+CM4	verified	3
+CM5	contacted	1
+CM6	verified	2
+CM7	contacted	1
+CM77	contacted	1
+CM8	verified	1
+CM9	contacted	2
+CM9	verified	1
+CO15	verified	1
+CO16	verified	1
+CO2	contacted	1
+CO2	verified	1
+CO3	verified	1
+CO5	verified	2
+CO7	verified	2
+GU1	contacted	1
+GU1	verified	3
+GU10	verified	2
+GU11	verified	1
+GU12	verified	1
+GU14	verified	2
+GU15	contacted	1
+GU15	verified	1
+GU16	contacted	2
+GU16	verified	1
+GU17	contacted	1
+GU19	contacted	1
+GU19	verified	1
+GU2	verified	1
+GU21	contacted	2
+GU21	verified	1
+GU23	contacted	1
+GU27	verified	1
+GU31	contacted	1
+GU32	verified	1
+GU34	contacted	1
+GU35	contacted	1
+GU4	verified	1
+GU5	verified	1
+GU52	contacted	1
+GU6	verified	2
+GU7	verified	1
+GU8	verified	1
+GU9	contacted	1
+GU9	verified	1
+HP1	verified	2
+HP10	verified	1
+HP11	contacted	1
+HP12	contacted	1
+HP14	verified	1
+HP15	verified	1
+HP18	contacted	1
+HP18	verified	1
+HP2	contacted	2
+HP2	verified	2
+HP20	verified	4
+HP22	verified	2
+HP27	contacted	2
+HP3	verified	2
+HP4	contacted	1
+HP4	verified	1
+HP5	contacted	1
+HP5	verified	1
+HP9	verified	2
+LU1	contacted	2
+LU1	verified	9
+LU2	contacted	1
+LU2	verified	3
+LU3	contacted	2
+LU3	verified	1
+LU4	contacted	1
+LU4	verified	4
+LU5	verified	1
+LU6	contacted	2
+LU7	contacted	1
+LU7	verified	4
+MK11	verified	1
+MK40	contacted	1
+MK40	verified	1
+MK41	contacted	1
+MK41	verified	2
+MK42	verified	1
+MK45	verified	1
+RG1	replied	1
+RG1	verified	3
+RG10	verified	1
+RG14	verified	1
+RG18	contacted	1
+RG2	contacted	2
+RG2	verified	1
+RG20	verified	2
+RG21	verified	3
+RG24	contacted	2
+RG26	verified	1
+RG27	verified	1
+RG30	verified	1
+RG31	contacted	1
+RG4	verified	1
+RG40	contacted	1
+RG40	verified	2
+RG41	contacted	1
+RG42	verified	1
+RG5	contacted	1
+RG6	verified	1
+RG8	verified	1
+RG9	contacted	1
+SG1	contacted	4
+SG1	verified	3
+SG12	contacted	1
+SG12	verified	1
+SG18	verified	1
+SG19	contacted	1
+SG19	verified	1
+SG2	contacted	1
+SG2	verified	2
+SG5	contacted	1
+SG5	verified	2
+SG6	contacted	1
+SG6	verified	2
+SG8	verified	3
+SL1	contacted	2
+SL1	verified	1
+SL4	contacted	2
+SL4	verified	3
+SL5	verified	2
+SL6	contacted	2
+SL6	verified	2
+TN1	contacted	3
+TN1	verified	1
+TN11	contacted	1
+TN11	verified	2
+TN12	verified	1
+TN13	verified	1
+TN17	verified	1
+TN2	verified	2
+TN22	verified	2
+TN23	contacted	1
+TN23	verified	1
+TN24	verified	2
+TN25	verified	2
+TN3	contacted	1
+TN30	verified	1
+TN31	verified	1
+TN37	verified	1
+TN39	contacted	2
+TN4	verified	3
+TN40	verified	2
+TN6	verified	1
+TN8	verified	2
+TN9	verified	1
+(168 row(s))
+
+$ sql: SELECT f.firm_type, f.status, COUNT(*) n FROM firms f WHERE lower(f.firm_type) LIKE '%surveyor%' AND f.status IN ('verified','contacted','replied','dnc') GROUP BY f.firm_type, f.status ORDER BY n DESC LIMIT 30
+firm_type	status	n
+building surveyor	verified	73
+building surveyor	contacted	41
+asbestos surveyor	verified	9
+asbestos surveyor	contacted	5
+damp and mould surveyor	verified	3
+building surveyor	dnc	2
+asbestos surveyors / asbestos consultancy	contacted	1
+building surveyor (rights of light, daylight/sunlight and party wall consultant)	verified	1
+building surveyors	verified	1
+damp and mould surveyor	contacted	1
+damp and mould surveyor	replied	1
+measured building and topographical surveyors (laser scanning, BIM)	verified	1
+party wall surveyor	contacted	1
+party wall surveyors	verified	1
+residential building surveyor	verified	1
+(15 row(s))
+
+$ sql: SELECT r.category, COUNT(*) n FROM replies r JOIN firms f ON f.id=r.firm_id WHERE lower(f.firm_type) LIKE '%surveyor%' GROUP BY r.category
+category	n
+autoack	6
+job	1
+price	1
+stop	1
+(4 row(s))
+
+$ sql: SELECT f.segment, r.category, COUNT(*) n FROM replies r JOIN firms f ON f.id=r.firm_id GROUP BY f.segment, r.category ORDER BY f.segment, n DESC
+segment	category	n
+core	autoack	28
+core	stop	4
+core	bounce	4
+core	other	2
+core	ooo	1
+core	interested	1
+event_driven	autoack	3
+event_driven	other	1
+finders	autoack	7
+finders	stop	1
+finders	price	1
+finders	job	1
+operators	autoack	2
+(13 row(s))
+
+$ sql: SELECT segment, COUNT(DISTINCT f.id) contacted FROM firms f JOIN messages m ON m.firm_id=f.id AND m.status='sent' GROUP BY segment
+segment	contacted
+core	495
+event_driven	17
+finders	100
+operators	39
+(4 row(s))

@@ -1,0 +1,76 @@
+== diag eb2c at 2026-12-17T02:32:36Z (server time UTC) ==
+
+$ sql: SELECT e.firm_id, f.domain, e.ts, json_extract(e.data,'$.message_id') mid, substr(json_extract(e.data,'$.send_button'),1,80) sb, substr(json_extract(e.data,'$.net'),1,160) net, substr(json_extract(e.data,'$.net_after_send'),1,200) nas, substr(json_extract(e.data,'$.evidence'),1,300) ev, substr(json_extract(e.data,'$.fixes'),1,200) fx, json_extract(e.data,'$.submitted') sub FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_failed' AND e.ts >= datetime('now','-1 days') AND json_extract(e.data,'$.detail') LIKE 'no confirmation and the form is unchanged%' ORDER BY e.id DESC LIMIT 14
+firm_id	domain	ts	mid	sb	net	nas	ev	fx	sub
+825	llewellynandco.co.uk	2026-12-17 00:08:12	1064	{"found":true,"text":"","inside":true,"count":5,"aspnet":true}		no request left the browser	flagged: ctl00$ContentPlaceHolder1$txtcNumber (text; ours: '020 3290 8568'; they said: Enter Numeric Value for Telephone; asp.net validator); ctl00$ContentPlaceHolder1$txtMobile (text; ours: '020 3290 8568'; they said: Enter Numeric Value for Mobile; asp.net validator)	["before Send, answered: ctl00$searchl1$ddType1","pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: other, other	1
+3488	mandmproperties.co.uk	2026-12-17 00:06:11	1034	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}		no request left the browser	flagged: E-mail (email; ours: left empty; they said: This field cannot be blank.; aria-invalid)	["after 'This field cannot be blank.': answered: Next, Next, Number of people who require t, What rent level","pressed Send again via the form's own submit (nothing had left the browser)","nothing had	1
+2029	bekindliving.org.uk	2026-12-17 00:05:59	1032	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}		no request left the browser		["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: first_name, last_name, email, phone, message"]	1
+459	abelsresidential.com	2026-12-17 00:05:53	1038	{"found":true,"text":"Submit Form","inside":true,"count":1,"aspnet":false}		api.web3forms.com: 1 (POST; fetch; failed: net::ERR_FAILED)		[]	1
+4222	vvproperties.co.uk	2026-12-17 00:02:47	1014	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}		api.emailjs.com: 1 (POST; xhr; 412)		[]	1
+3560	resadore.com	2026-12-17 00:01:22	1001	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}		api.framer.com: 1 (POST; fetch; 201) · events.framer.com: 1 (POST; ping; 200) · blob:https://resador: 1 (GET; script; 200)		[]	1
+459	abelsresidential.com	2026-12-16 15:23:52	891	{"found":true,"text":"Submit Form","inside":true,"count":1,"aspnet":false}		None	None	[]	1
+4238	bearestateagents.co.uk	2026-12-16 15:00:04	869	{"found":true,"text":"OK","inside":true,"count":37,"aspnet":false}		None	None	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: name, email, phone, message"]	1
+4222	vvproperties.co.uk	2026-12-16 14:58:34	864	{"found":true,"text":"Submit","inside":true,"count":1,"aspnet":false}		None	None	[]	1
+2029	bekindliving.org.uk	2026-12-16 11:41:37	785	{"found":true,"text":"Send Message","inside":true,"count":1,"aspnet":false}		None	None	["pressed Send again via the form's own submit (nothing had left the browser)","nothing had left the browser: typed our details key by key: first_name, last_name, email, phone, message"]	1
+3729	alixproperty.co.uk	2026-12-16 11:38:09	780	{"found":true,"text":"Send message","inside":true,"count":1,"aspnet":false}		None	None	[]	1
+3622	coverahousing.co.uk	2026-12-16 07:20:10	730	{"found":true,"text":"Send","inside":true,"count":1,"aspnet":false}		None	None	["after 'Sorry, that didn't send. Please try again, or call': answered: Postcode"]	1
+3560	resadore.com	2026-12-16 05:24:29	715	{"found":true,"text":"SEND MESSAGE","inside":true,"count":1,"aspnet":false}		None	None	[]	1
+(13 row(s))
+
+$ sql: SELECT e.firm_id, f.domain, json_extract(e.data,'$.message_id') mid FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_failed' AND json_extract(e.data,'$.detail') LIKE 'error or validation message: ''Please select an interest''%' ORDER BY e.id DESC LIMIT 4
+firm_id	domain	mid
+4226	lreo.co.uk	865
+4105	glenhall.co.uk	853
+4080	nextmove.com	849
+3857	khp.me	812
+(4 row(s))
+
+$ sql: SELECT e.firm_id, f.domain, e.ts, json_extract(e.data,'$.message_id') mid, substr(json_extract(e.data,'$.detail'),1,160) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_failed' AND e.ts >= datetime('now','-3 days') AND (json_extract(e.data,'$.detail') LIKE '%greyed out%' OR json_extract(e.data,'$.detail') LIKE '%re-drew the whole form%' OR json_extract(e.data,'$.detail') LIKE 'nothing was sent:%') ORDER BY e.id DESC LIMIT 25
+firm_id	domain	ts	mid	d
+4714	swakeleysestates.co.uk	2026-12-17 01:42:01	1082	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+3660	ejstewartproperties.co.uk	2026-12-17 00:04:58	1029	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried agai
+1552	goldlandsurveyors.co.uk	2026-12-17 00:04:42	1027	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried agai
+2003	krisleakdetection.co.uk	2026-12-17 00:03:50	1024	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried agai
+4279	kingsclere-estates.co.uk	2026-12-17 00:02:57	1022	their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent
+1780	mdlettings.com	2026-12-17 00:02:54	1019	nothing was sent: their page went to another page, but no request left the browser
+4451	moritaestates.com	2026-12-17 00:02:33	1016	nothing was sent: their page went to another page, but no request left the browser
+3604	snedition.co.uk	2026-12-17 00:01:58	1004	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried agai
+3741	step4property.co.uk	2026-12-17 00:01:31	1006	nothing was sent: their page went to another page, but no request left the browser
+3765	retailtrust.org.uk	2026-12-17 00:00:32	996	their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent
+4451	moritaestates.com	2026-12-16 21:42:52	988	nothing was sent: their page went to another page, but no request left the browser
+4382	hyelm.com	2026-12-16 18:23:19	953	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+4279	kingsclere-estates.co.uk	2026-12-16 17:38:47	944	their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent
+4274	dagenhamestates.com	2026-12-16 17:22:17	938	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried agai
+1780	mdlettings.com	2026-12-16 12:28:50	798	nothing was sent: their page went to another page, but no request left the browser
+3765	retailtrust.org.uk	2026-12-16 12:23:27	796	their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent
+3741	step4property.co.uk	2026-12-16 11:44:56	788	nothing was sent: their page went to another page, but no request left the browser
+2745	burstone.com	2026-12-16 11:24:09	776	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+3660	ejstewartproperties.co.uk	2026-12-16 07:38:10	736	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything
+3604	snedition.co.uk	2026-12-16 06:55:59	727	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything
+2493	ainsleywilmot.co.uk	2026-12-16 04:39:23	703	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything
+1552	goldlandsurveyors.co.uk	2026-12-16 02:38:19	687	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything
+2003	krisleakdetection.co.uk	2026-12-16 01:25:12	624	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything
+2133	nationalbuildingconsultants.co.uk	2026-12-16 01:15:10	610	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+2745	burstone.com	2026-12-16 00:31:41	537	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+(25 row(s))
+
+$ sql: SELECT e.firm_id, f.domain, e.ts, substr(json_extract(e.data,'$.reason'),1,200) FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_skipped' AND e.ts >= datetime('now','-3 days') AND (json_extract(e.data,'$.reason') LIKE 'required fields we can''t fill honestly: Message%' OR json_extract(e.data,'$.reason') LIKE 'required fields we can''t fill honestly: HOW CAN%' OR json_extract(e.data,'$.reason') LIKE '%no box for our message%') ORDER BY e.id DESC LIMIT 12
+firm_id	domain	ts	substr(json_extract(e.data,'$.reason'),1,200)
+4199	kyx-homes.com	2026-12-16 14:55:33	skipped: no box for our message on this form
+2388	mashki.co.uk	2026-12-16 00:17:53	no box for our message on this form
+1133	hestia.org	2026-12-16 00:00:19	no box for our message on this form
+2396	nettaquarters.co.uk	2026-12-15 19:10:46	required fields we can't fill honestly: MESSAGE
+2555	nemekrealestate.co.uk	2026-12-15 19:10:45	required fields we can't fill honestly: Message *
+2520	mckaypropertysolutions.co.uk	2026-12-15 18:53:55	required fields we can't fill honestly: HOW CAN WE HELP?
+1915	doganpropertycompliance.com	2026-12-15 16:33:07	required fields we can't fill honestly: Message *
+1895	shivraksha.co.uk	2026-12-15 16:20:25	required fields we can't fill honestly: Message *
+1836	northstoneestates.com	2026-12-15 16:03:19	required fields we can't fill honestly: Message*
+1781	snlettings.co.uk	2026-12-15 15:52:43	required fields we can't fill honestly: HOW CAN WE HELP?
+1723	avenorstays.com	2026-12-15 15:36:14	required fields we can't fill honestly: How can we help? *
+1703	keellettings.com	2026-12-15 15:33:58	required fields we can't fill honestly: Message
+(12 row(s))
+
+$ sql: SELECT COUNT(*) n, MIN(e.ts), MAX(e.ts) FROM events e WHERE e.type='form_failed' AND e.ts >= datetime('now','-1 days') AND json_extract(e.data,'$.detail') LIKE 'no confirmation and the form is unchanged%'
+n	MIN(e.ts)	MAX(e.ts)
+13	2026-12-16 05:24:29	2026-12-17 00:08:12
+(1 row(s))
