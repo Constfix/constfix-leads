@@ -2296,7 +2296,8 @@ class CallSession:
         ceiling = script.turn_ceiling(self.ctx.limits, answering) if shape else 0
         # SARAH-WORDS 18 Dec (robot calls vs 11,407 real calls): her own sentences without the AI tells the earlier
         # filters let through (limits voice.words_tidy, default 'robot': robot calls only until Ray says)
-        wtidy = wording.Tidy(self.transcript[:-1], busy=busy) if self._switch("words_tidy", "robot") else None
+        wtidy = wording.Tidy(self.transcript[:-1], busy=busy, opened=bool(filler)) \
+            if self._switch("words_tidy", "robot") else None
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)

@@ -382,3 +382,90 @@ def test_the_robot_scorer_never_sees_two_questions_and_the_ask_stays(ctx):
     assert "open to" not in out and " or " not in out
     model = [t for t in s.transcript if t.get("who") == "ai" and not loopback_score.is_fixed(t)]   # QA's rule:
     assert model and all(str(t.get("text") or "").count("?") <= 1 for t in model)              # <= 1 '?' a turn
+
+
+# ---------------------------------------------------------------- 8. one opener a turn (Ray's #22, #21)
+@pytest.mark.parametrize("reply,want", [
+    ("Brilliant, thanks, that's plenty of time.", "That's plenty of time."),                      # #22 T4 after 'Sure.'
+    ("Of course.", ""),                                                                          # #22 T22 after 'Right.'
+    ("Of course. Um, we're a London repairs and maintenance firm.", "Um, we're a London repairs and maintenance firm."),
+    ("Sorry, I know that's a lot. We cover pretty much all the day-to-day stuff.",
+     "We cover pretty much all the day-to-day stuff."),                                          # #22 T26 'Mm, okay.'
+    ("That makes sense, um, I'll stop the sales patter.", "I'll stop the sales patter."),        # #22 T28 'Sure.'
+    ("Yeah, um, not bad, thanks.", "Not bad, thanks."),                                          # #21 T2
+])
+def test_after_the_clip_no_second_reaction(reply, want):
+    assert words.after_clip(reply) == want
+
+
+@pytest.mark.parametrize("reply", [
+    "We're a London repairs firm.", "Ah, that's a pain, sorry to hear that.", script.AI_DISCLOSURE, script.OPT_OUT_CLOSE,
+    "Yes, we do.", script.REOPEN_SHORT,
+])
+def test_after_the_clip_content_sympathy_and_fixed_lines_stay(reply):
+    assert words.after_clip(reply) == reply
+
+
+def _robot_turn(ctx, now, token):
+    from leadbot.voice import agent
+    consent.import_rows(ctx, consent.rows_from_upload("list.csv", LIST.encode()))
+    calls.ensure(ctx.db)
+    cid = ctx.db.one("SELECT id FROM call_consent")["id"]
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
+                  "(?,?,?,?,datetime('now'))", (cid, token, "sip", "dialing"))
+    b = agent.TurnBridge(ctx, token, amd="HUMAN", llm=lambda s, u: "Okay.", cfg={"fillers": 0}, clock=lambda: now[0])
+    b.defer = lambda fn: None
+    b.audio_started()
+    b.audio_stopped()
+    b.clips = {p: b"\0\0" * 80 for p in agent.ACK_PHRASES}
+    b.vad_started()
+    now[0] += 2
+    b.vad_stopped()
+    b.turn_heard("Yes, I've got ten minutes.")
+    return b
+
+
+def test_the_bridge_drops_the_replys_own_reaction_after_a_clip_on_robot_calls(ctx):
+    now = [10.0]
+    b = _robot_turn(ctx, now, loopback.TOKEN_PREFIX + "w8a")
+    from leadbot.voice import agent
+    assert b.gap_filler("ack") in agent.ACK_PHRASES
+    assert b.answer_chunk("Brilliant, thanks, that's plenty of time.") == "That's plenty of time."
+    assert b.answer_chunk("Brilliant, we're a London firm.") == "Brilliant, we're a London firm."   # first piece only
+
+
+def test_real_calls_keep_the_old_clip_strip(ctx):
+    now = [10.0]
+    b = _robot_turn(ctx, now, "tok-w8b")
+    b.gap_filler("ack")
+    assert b.answer_chunk("Brilliant, thanks, that's plenty of time.") == "Brilliant, thanks, that's plenty of time."
+
+
+def test_inside_a_turn_one_opener_then_the_content():
+    t = words.Tidy([])
+    assert [t.sentence("Mm, okay."), t.sentence("Sorry, I know that's a lot."),
+            t.sentence("We cover leaks, damp and doors."), t.sentence("Um, who looks after contractors?")] == \
+        ["Mm, okay.", "", "We cover leaks, damp and doors.", "Who looks after contractors?"]
+    t = words.Tidy([], opened=True)                       # the quick filler said 'Right.' already
+    assert [t.sentence("No worries."), t.sentence("We're a London repairs firm.")] == \
+        ["", "We're a London repairs firm."]
+    t = words.Tidy([])
+    assert t.sentence("Yeah, um, we cover all of London.") == "Yeah, um, we cover all of London."   # one um, first
+
+
+def test_rays_22_turn_26_in_a_session(ctx):
+    s = _session(ctx, "Mm, okay. Sorry, I know that's a lot. We cover pretty much all the day-to-day stuff, leaks, "
+                      "damp and doors.")
+    out = _say(s, "What else do you do? Tell me everything.")
+    assert "a lot" not in out and "Sorry" not in out and "day-to-day stuff" in out
+
+
+def test_no_second_reaction_after_the_clip_or_after_the_content():
+    assert words.after_clip("Ah, I get that, sorry to add to the pile.") == "Sorry to add to the pile."   # #270
+    t = words.Tidy([])
+    assert [t.sentence("Yeah, um, we cover all of London, plus Hertfordshire and Essex."), t.sentence("Got it, thanks."),
+            t.sentence("Could you add us to your contractors list?")] == \
+        ["Yeah, um, we cover all of London, plus Hertfordshire and Essex.", "",
+         "Could you add us to your contractors list?"]                                                     # #274
+    t = words.Tidy([])
+    assert [t.sentence("We cover London."), t.sentence("Thanks so much.")] == ["We cover London.", "Thanks so much."]

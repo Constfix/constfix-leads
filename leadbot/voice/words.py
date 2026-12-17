@@ -39,6 +39,13 @@ the set is used anywhere): see NOTES-sarahwords.md. What this does, one lesson a
      rule, which runs before this and has usually chosen already). 'Would you be open to adding us to your list?' ->
      'Could you add us to your list?'; '... open to us sending our details over?' -> "What's the best email to send
      our details to?" (PITCH's straight ask); 'Would you be open to that?' -> 'Would that be okay?'.
+  8. One opener a turn, then the content (Ray's #22: 'Sure. Brilliant, thanks, that's plenty of time', 'Right. Of
+     course. Um, we're ...', 'Mm, okay. Sorry, I know that's a lot.', 'Sure. That makes sense, um, I'll stop ...';
+     #21: 'Yeah, um, not bad'). The quick acknowledgement clip (TIMING / ACKS) IS the opener: after it, the reply's
+     own opening reactions go, and an 'um' glued to them goes too (`after_clip`, called by agent.answer_chunk and
+     for the transcript). Inside a turn, after a reaction, a filler line ('I know that's a lot.', 'No worries.',
+     'Happy to chat.') goes; and an 'um' is only ever in the first sentence with content. ACKS still chooses which
+     word comes first; this only removes the second one.
 
 Never touched (the sentence is returned as it came): Ray's fixed lines (APPROVED_TEXTS, RAY_PROMPT - they never pass
 through here anyway), anything about being an AI / automated / an assistant / a real person, the opt-out and do-not-
@@ -356,6 +363,42 @@ def plain_question(text: str) -> str:
     return t
 
 
+# ---------------------------------------------------------------- 8. one opener a turn
+_FILL_LINE = re.compile(
+    r"(?i)^(?:(?:sorry|oh|ah|yeah|right|okay),?\s+)?(?:i know|i get (?:that|it)|i understand|i hear you|i can imagine)"
+    r"(?:,? (?:that'?s|it'?s) (?:a lot|loads|plenty|a bit much|busy|hectic|a pain))?[.!]?$|"
+    r"^(?:(?:sorry|oh|ah),?\s+)?(?:that'?s|it'?s) (?:a lot|totally fine|fine|understandable|no problem|"
+    r"completely fine)[.!]?$|^happy to (?:chat|help)[.!]?$|^no (?:worries|problem)(?: at all)?[.!]?$|"
+    r"^let'?s have a (?:chat|quick chat)[.!]?$|^(?:sure|of course),? (?:no problem|happy to)[.!]?$")
+_UM_LEAD = re.compile(r"(?i)^(?:u+m+|u+h+|e+r+m*)(?:\.\.\.|,)?\s+")
+
+
+def after_clip(text: str | None) -> str:
+    """Lesson 8: after the acknowledgement clip ('Sure.', 'Right.', 'Mm, okay.', 'Got it.') the reply's own opening
+    reactions go: 'Brilliant, thanks, that's plenty of time.' -> "That's plenty of time."; 'Of course.' -> '';
+    'That makes sense, um, I'll stop the sales patter.' -> "I'll stop the sales patter."; 'Sorry, I know that's a
+    lot. We cover ...' -> 'We cover ...'. An AI / opt-out / fixed line is never touched."""
+    from . import style
+    t = " ".join(str(text or "").split())
+    if not t or protected(t):
+        return t
+    m = re.match(r"^(.*?[.!?])(?:\s+|$)", t)
+    first, rest = (m.group(1), t[m.end():]) if m else (t, "")
+    out = style.strip_stacked(first)
+    oh = re.match(r"(?i)^(?:ah|oh),\s+(.*?),\s+(?=\S)", out)
+    if oh and _FILL_LINE.match(oh.group(1) + "."):       # 'Ah, I get that, ...' after the clip: the rest
+        out = out[oh.end():]
+        out = out[:1].upper() + out[1:]
+    if out != first and not first[:len(first) - len(out)].rstrip().endswith((".", "!", "?")):
+        out = _UM_LEAD.sub("", out)                      # 'That makes sense, um, I'll ...' -> "I'll ..."
+    if _FILL_LINE.match(out.strip()):
+        out = ""
+    if out == first:
+        return t
+    out = (out + " " + rest).strip()
+    return out[:1].upper() + out[1:] if out else ""
+
+
 # ---------------------------------------------------------------- the tidy step
 def _clean(t: str) -> str:
     t = " ".join(t.split())
@@ -373,7 +416,7 @@ class Tidy:
     """One model turn's wording tidy, sentence by sentence as the reply streams (built per turn from the call's
     transcript, like style.TurnStyle; it keeps no state between turns)."""
 
-    def __init__(self, transcript: list | None = None, busy: bool = False):
+    def __init__(self, transcript: list | None = None, busy: bool = False, opened: bool = False):
         self.mine = [str(t.get("text") or "") for t in (transcript or []) if t.get("who") == "ai"]
         self.call_markers = set().union(*(markers(x) for x in self.mine)) if self.mine else set()
         self.turn_markers: set = set()
@@ -383,6 +426,8 @@ class Tidy:
         self.blamed = any(_BLAME.search(x) for x in self.mine)        # a slip owned already on this call
         self.blame_dropped = False
         self.busy = busy                                 # they can't talk now (script.cant_talk)
+        self.opened = opened                             # a reaction (or the quick filler) opened this turn
+        self.content = False                             # a sentence with content was said this turn
         self.first = True
         self.changed = 0
 
@@ -505,12 +550,30 @@ class Tidy:
             return "Sorry, " + (rest if re.match(r"I\b|I'", rest) else rest[:1].lower() + rest[1:])
         return t
 
+    def _one_opener(self, t: str) -> str:
+        """Lesson 8: after a reaction, no filler line before the content; an 'um' only in the first sentence with
+        content."""
+        from . import style
+        if not self.content and self.opened and _FILL_LINE.match(t.strip()):
+            return ""                                    # 'Mm, okay.' + 'I know that's a lot.' -> 'Mm, okay.'
+        if self.content and not style.strip_stacked(t) and style._REACT.match(t):
+            return ""                                    # 'We cover London. Got it, thanks. Could you ...?' (#274)
+        if style.is_reaction_only(t) or not style.strip_stacked(t) or (not self.content and _FILL_LINE.match(t.strip())):
+            self.opened = True
+            return t
+        if self.content and style.has_um(t):             # 'um' after the first sentence with content: it goes
+            t = re.sub(r"(?i)(?:,\s*)?(?<![\w'])(?:u+m+|u+h+|e+r+m+)(?![\w'])(?:\.\.\.|,)?\s*", " ", t)
+            t = re.sub(r"\s+([,.!?])", r"\1", " ".join(t.split()))
+        self.content = True
+        return t
+
     def sentence(self, words: str) -> str:
         """The sentence as she says it ('' = nothing of it is said)."""
         first, self.first = self.first, False
         if not words or protected(words):
             self.turn_markers |= markers(words)
             self.turn_sorry = self.turn_sorry or bool(_SORRY.search(words or ""))
+            self.content = self.content or bool(words)
             return words
         t = ai_tells(words)
         if t != words:
@@ -523,6 +586,7 @@ class Tidy:
         t = self._british(t, first) if t else t
         t = _clean(self._sorry(t)) if t else t
         t = _clean(self._one_question(t)) if t else t
+        t = _clean(self._one_opener(t)) if t else t
         t = shorter(_clean(t)) if t else t
         self.call_markers |= markers(t)
         if t == words:
