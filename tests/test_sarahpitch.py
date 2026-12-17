@@ -1,0 +1,221 @@
+"""SARAH-PITCH 18 Dec (Ray's test call #19: 'why is she not advertising ConstFix to convince them to use us?', 'what kind
+of sales is that'): after 'yes / go on' Sarah pitches like a top salesperson - who we are + why it matters to THEIR
+firm type + the ask - goes straight to the ask when they decide themselves, and once they engage adds one new true proof
+a turn. Pushback answers are SARAH-OBJECTIONS' lane. Robot calls only until the switch is flipped (voice.pitch_coach).
+Fake firms and a fake model only: nothing leaves the machine."""
+import pytest
+
+from leadbot.voice import calls, consent, loopback as lb, robot_knowledge as rk, robot_personas as rp, script
+from leadbot.voice import session as session_mod
+from leadbot.voice.session import CallSession
+
+_N = [0]
+
+
+def _session(ctx, what="Block management", company="Oakfield Estates Ltd", reply="Okay.", robot=True, history=()):
+    _N[0] += 1
+    data = ("Number,What they do,Company,Who to call,consent,Team briefed\n"
+            f"020 7946 {1000 + _N[0]:04d},{what},{company},property manager,yes,yes\n")
+    consent.import_rows(ctx, consent.rows_from_upload("list.csv", data.encode()))
+    calls.ensure(ctx.db)
+    cid = ctx.db.one("SELECT id FROM call_consent ORDER BY id DESC LIMIT 1")["id"]
+    token = (lb.TOKEN_PREFIX if robot else "tok-pitch-") + str(_N[0])
+    call = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
+                         "(?,?,?,?,datetime('now'))", (cid, token, "sip", "dialing"))
+    replies = list(reply) if isinstance(reply, (list, tuple)) else [reply]
+    s = CallSession(ctx, call, llm=lambda system, user: iter([replies.pop(0) if replies else "Okay."]))
+    s.opening()
+    s._first = {}                                        # no reply written in advance
+    for who, text in history:
+        s.transcript.append({"who": who, "text": text})
+    return s
+
+
+def _say(s, said):
+    return " ".join(p for p, _end in s.hear_stream(said) if p)
+
+
+@pytest.fixture
+def limit(monkeypatch):
+    real = session_mod._vlimit
+    vals = {}
+
+    def setter(key, value):
+        vals[key] = value
+        monkeypatch.setattr(session_mod, "_vlimit",
+                            lambda ctx, k, default: vals[k] if k in vals else real(ctx, k, default))
+    return setter
+
+
+def _coach(notes):
+    return [n for n in notes if n.startswith(script.ROOMY_NOTES)]
+
+
+# ---------------------------------------------------------------- 1. the firm type, from the call list's row
+@pytest.mark.parametrize("what, want", [
+    ("Block management", "block_manager"), ("Managing agent", "block_manager"),
+    ("Residential leasehold management", "block_manager"), ("Letting agent", "letting_agent"),
+    ("Lettings and property management", "letting_agent"), ("Housing association", "housing_association"),
+    ("Council housing repairs", "housing_association"), ("RTM company", "rmc_rtm_director"),
+    ("Residents' management company", "rmc_rtm_director"), ("Care home", "care_home"),
+    ("Nursing home group", "care_home"), ("Academy trust", "school_estates"), ("Independent school", "school_estates"),
+    ("Facilities management", "fm_subcontract"), ("FM subcontractor", "fm_subcontract")])
+def test_the_firm_type_comes_from_what_they_do(what, want):
+    assert script.firm_type(what) == want
+
+
+def test_every_robot_knowledge_firm_type_is_known_and_has_its_own_angle():
+    types = set(rk.firm_types())
+    assert set(script.PITCH_ANGLES) == types == set(script.PROOF_ORDER)
+    for ft in types:                                     # the robots' own label -> the same type (robot calls)
+        assert script.firm_type(rk.load()["firm_types"][ft]["label"]) == ft, ft
+    assert script.firm_type("", "") is None and script.firm_type("Plumbing supplies") is None
+    assert script.firm_type("", "Example Court RTM Company Ltd") == "rmc_rtm_director"   # the name when no type
+
+
+def test_the_angles_and_proofs_are_true_facts_with_no_price_time_or_client():
+    texts = [a for _kind, full, ray in script.PITCH_ANGLES.values() for a in (full, ray)]
+    texts += [script.GENERIC_ANGLE[1], script.GENERIC_ANGLE[2], *script.WHO_WE_ARE]
+    texts += [p[2] for p in script.PROOFS] + [p[3] for p in script.PROOFS if p[3]]
+    for t in texts:
+        assert "£" not in t and "price" not in t.lower() and not script.NEVER_NAME.search(t), t
+        for bad in ("within", "same day", "hour response", "guarantee", "always on time", "free"):
+            assert bad not in t.lower(), (bad, t)
+        words, why = script.check_reply(t, None, facts=True)
+        assert why is None, (why, t)
+    assert script.wording_approved()                     # RAY_PROMPT and the fixed lines: word for word
+
+
+# ---------------------------------------------------------------- 2. Ray's call #19: the pitch after 'yes / go on'
+def test_after_yes_the_pitch_has_who_we_are_why_it_matters_to_their_firm_type_and_the_ask(ctx):
+    s = _session(ctx, what="Care home", history=[("them", "Yeah, go on.")])
+    notes = s._notes()
+    pitch = [n for n in notes if n.startswith("Now the pitch")]
+    assert pitch and script.PITCH_NOTE not in notes
+    p = pitch[0]
+    assert "a London repairs and maintenance firm" in p and "DBS checked" in p and "a care home" in p
+    assert "how does that work their side?" in p and "No question about them before the ask" in p
+    h = _session(ctx, what="Housing association", history=[("them", "Yeah, sure.")])._notes()
+    assert any("Awaab's Law" in n for n in _coach(h))
+    f = _session(ctx, what="Facilities management", history=[("them", "Go on then.")])._notes()
+    assert any("eight vans" in n for n in _coach(f))
+
+
+def test_real_calls_keep_the_released_pitch_note_until_the_switch_is_flipped(ctx, limit, monkeypatch):
+    s = _session(ctx, robot=False, history=[("them", "Yeah, go on.")])
+    assert script.PITCH_NOTE in s._notes() and not _coach(s._notes())
+    limit("pitch_coach", True)
+    assert _coach(s._notes()) and script.PITCH_NOTE not in s._notes()
+    limit("pitch_coach", False)
+    r = _session(ctx, history=[("them", "Yeah, go on.")])
+    assert script.PITCH_NOTE in r._notes() and not _coach(r._notes())
+    limit("pitch_coach", "robot")
+    monkeypatch.setattr(script, "facts_on", lambda limits=None: False)   # its proofs are COMPANY_FACTS: off with them
+    assert script.PITCH_NOTE in r._notes() and not _coach(r._notes())
+
+
+def test_the_pitch_turn_says_who_why_and_the_ask_without_losing_one(ctx):
+    # the 20-word 'one idea a turn' rule used to skip the second statement: who we are, then straight to the question
+    reply = ("Lovely. We're a London repairs and maintenance firm, our own team. Every job gets photos and an itemised "
+             "invoice, handy for leaseholders. How does getting on your list work?")
+    s = _session(ctx, reply=reply, history=[("them", "Yeah, go on.")])
+    said = _say(s, "Yeah, go on.")
+    assert "repairs and maintenance firm" in said and "itemised invoice" in said, said
+    assert said.rstrip().endswith("How does getting on your list work?"), said
+    assert script.spoken_count(said) <= script.TURN_HARD_MAX_WORDS
+
+
+def test_a_too_long_pitch_still_ends_on_the_ask(ctx):
+    reply = ("So, we're a London repairs and maintenance firm, with our own team plus trusted subcontractors. We're "
+             "twenty-four seven, Christmas Day included, and every job gets photos and an itemised invoice. How does "
+             "getting on your approved list work?")
+    s = _session(ctx, reply=reply, history=[("them", "Yeah, go on.")])
+    said = _say(s, "Yeah, go on.")
+    assert said.rstrip().endswith("How does getting on your approved list work?"), said
+    assert script.spoken_count(said) <= script.TURN_HARD_MAX_WORDS
+
+
+def test_the_pitch_is_tried_twice_at_most(ctx):
+    s = _session(ctx, history=[("them", "Yeah, go on."), ("ai", "We'd love to get on your contractor list. Is that okay?"),
+                               ("them", "Right, what do you mean?")])
+    assert any(n.startswith("You've said why you're calling") for n in s._notes())   # no proof yet: once more
+    s.transcript += [{"who": "ai", "text": "We're hoping to be on your list for repairs. Would that work?"},
+                     {"who": "them", "text": "Hmm, go on."}]
+    assert not any(n.startswith(("Now the pitch", "You've said why")) for n in s._notes())   # never a third go
+
+
+# ---------------------------------------------------------------- 3. 'Myself' / 'I decide' -> the ask
+@pytest.mark.parametrize("said", ["Myself", "I'm the one who decides.", "That'd be me.", "I make the decisions on that.",
+                                  "It's my call, really.", "Me, I choose the contractors."])
+def test_they_decide_themselves(said):
+    assert script.decides_myself(said)
+
+
+@pytest.mark.parametrize("said", ["My colleague decides.", "The board makes the decisions.", "We use Urang.",
+                                  "Who decides? Not me."])
+def test_someone_else_decides(said):
+    assert not script.decides_myself(said)
+
+
+def test_myself_goes_straight_to_the_ask_with_why_it_matters(ctx):
+    # Ray's call #19 [3]: 'Myself' got 'Nice one, so who are you using at the moment for repairs?'
+    s = _session(ctx, history=[("them", "Yeah, sure, Sara."),
+                               ("ai", "Brilliant, thanks. Um, so who looks after contractors at your place?"),
+                               ("them", "Myself")])
+    notes = _coach(s._notes())
+    assert len(notes) == 1 and notes[0].startswith(script.DECIDER_NOTE) and "leaseholders" in notes[0]
+    s.transcript += [{"who": "ai", "text": "We're CHAS accredited. Could we send our details over?"},
+                     {"who": "them", "text": "I'm the one who decides, yeah."}]
+    assert not any(n.startswith(script.DECIDER_NOTE) for n in s._notes())   # the ask is made: never again
+
+
+# ---------------------------------------------------------------- 4. once they engage: one new proof a turn
+PITCHED = [("them", "Yeah, go on."),
+           ("ai", "We're a London repairs firm, CHAS and SafeContractor accredited. I'm calling to get us on your "
+                  "approved contractor list. How does that work your side?")]
+
+
+def test_once_they_engage_she_advertises_one_new_proof_that_fits_them(ctx):
+    s = _session(ctx, what="Care home", history=PITCHED + [("them", "Okay, the home manager signs off new firms.")])
+    notes = [n for n in s._notes() if n.startswith("Advertise us")]
+    assert len(notes) == 1
+    n = notes[0]
+    assert "DBS checked" in n and "CHAS" not in n           # the care home's first proof; never one she's said
+    assert "could we send our details over" in n            # then the small step
+    s.transcript += [{"who": "ai", "text": "All our operatives are DBS checked. Could we send our details over?"},
+                     {"who": "them", "text": "We'd want your insurance documents first, honestly."}]
+    later = " ".join(s._notes())
+    assert "Advertise us" not in later or "DBS" not in later.split("Advertise us")[1]
+
+
+def test_a_bare_okay_or_a_no_gets_no_advert(ctx):
+    for said in ("Okay.", "Mm.", "No thanks, we're not interested.", "Take us off your list."):
+        s = _session(ctx, history=PITCHED + [("them", said)])
+        assert not [n for n in s._notes() if n.startswith("Advertise us")], said
+
+
+@pytest.mark.parametrize("said", ["We've already got contractors.", "We use a few local firms, to be honest.",
+                                  "Just send us an email.", "Are you insured?", "Why should we add you?"])
+def test_pushback_is_left_to_its_own_notes(ctx, said):
+    # SARAH-OBJECTIONS owns the answers after pushback: no pitch, no advert, no decider note from here
+    s = _session(ctx, history=PITCHED + [("them", said)])
+    assert not _coach(s._notes()), said
+    assert script.has_contractors("We've already got contractors.") and not script.has_contractors("Not interested.")
+
+
+# ---------------------------------------------------------------- 5. robot calls: Sarah knows the persona's firm
+def test_a_game_robot_call_row_says_what_the_persona_firm_does(ctx):
+    import random
+    rdb = lb.robot_db(ctx)
+    card = rp.rk_card("care_home", "2026-12-18:7", False, random.Random(1), "southern_f")
+    spec = {"card": card, "card_key": card["key"], "firm_type": "care_home"}
+    s = rp.rk_sample(card["rk"])
+    cid = lb._consent_row(rdb, spec)
+    row = rdb.one("SELECT * FROM call_consent WHERE id=?", (cid,))
+    assert row["company"] == s["firm_name"] and script.firm_type(row["what_they_do"]) == "care_home"
+    assert row["team_briefed"] == 1 and row["test"] == 1
+    assert lb._consent_row(rdb, spec) == cid             # one row per invented firm, reused
+    assert lb._consent_row(rdb) != cid                   # the scripted personas keep Oakfield
+    from leadbot.voice.robot_script import FIRM
+    assert rdb.one("SELECT company FROM call_consent WHERE id=?", (lb._consent_row(rdb),))["company"] == \
+        FIRM["company"]

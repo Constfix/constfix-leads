@@ -1031,9 +1031,9 @@ def made_the_ask(text: str | None) -> bool:
 
 # ---------------------------------------------------------------- SARAH-PITCH 18 Dec (Ray's test call #19: 'why is she
 # not advertising ConstFix to convince them to use us?', 'what kind of sales is that'). The lead's coaching: right after
-# 'yes / go on', who we are + why that matters to THEM + the ask; when they engage, ONE proof a turn tied to what they
-# said; 'we've got contractors' -> agree, the backup angle, one proof, 'could we send our details over?'; 'send an
-# email' -> 'Sure, what's the best address?'; 'I decide' -> straight to the ask; a clear no -> thank them and close.
+# 'yes / go on', who we are + why that matters to THEM (their firm type) + the ask; 'I decide' -> straight to the ask;
+# when they engage, ONE proof a turn tied to what they said, then the small step. Answers after pushback ('we've got
+# contractors', 'just email us', a worry) are SARAH-OBJECTIONS' lane (persuade_tips / answer_tips), not this one.
 # Guidance only (turn notes and the prompt's PITCH_EXAMPLES, after Ray's text): never a fixed spoken line, every fact
 # is in RAY_FACTS / COMPANY_FACTS, never a price, a time or a client. limits voice.pitch_coach (default 'robot').
 
@@ -1179,9 +1179,10 @@ def pitch_coach_note(ftype: str | None, facts: bool = True, reason_said: bool = 
     who = WHO_WE_ARE[0 if facts else 1]
     return (("Now the pitch, like a top salesperson - honest, short, confident. " if not reason_said else
              "You've said why you're calling but not why it matters to them: pitch now. ")
-            + f"Your own words, short sentences, 30 words at most: who we are ({who}), why that matters to them "
-            f"(they're {kind}: {angle} - pick the one point that fits), then the ask: getting ConstFix on their "
-            "approved contractor list - how does that work their side? No question about them before the ask.")
+            + f"Your own words, two or three short sentences, under 30 words in all: who we are ({who}), why that "
+            f"matters to them (they're {kind}: {angle} - pick the one point that fits), then the ask at the end, short "
+            "and concrete: getting ConstFix on their approved contractor list - how does that work their side? No "
+            "question about them before the ask.")
 
 
 def proof_note(proofs: list[str], ask_made: bool) -> str | None:
@@ -1190,15 +1191,10 @@ def proof_note(proofs: list[str], ask_made: bool) -> str | None:
         return None
     return ("Advertise us: add ONE proof that fits what they just said, in their words, one you haven't said yet - "
             + "; or ".join(proofs) + ". One short sentence, never the list. "
-            + ("Then the next step if it fits (the best email for our details), else stop and let them talk."
+            + ("Then, if it fits, the next small step: could we send our details over (the best email for that)?"
                if ask_made else "Then the small step: could we send our details over, or get on their list?"))
 
 
-BACKUP_NOTE = ("They've already got contractors: agree it makes sense (never knock their firm), then why add us anyway - "
-               "a backup for busy spells, out of hours, trades their usual firm doesn't cover, or proving the work to "
-               "leaseholders - with ONE proof that fits ({proof}). Then: could we send our details over?")
-EMAIL_ASK_NOTE = ("They want it by email: 'Sure' and ask for the best address, in a few words. No pitch, no other "
-                  "question.")
 DECIDER_NOTE = ("They decide on contractors themselves: no questions about them. Go straight to the ask, in one short "
                 "sentence: could we send our details over to get on their approved list?")
 _DECIDER = re.compile(r"(?i)\b(?:i'?m|i am) the (?:one|person) (?:who|that) (?:decides|deals|handles|looks after|sorts|"
@@ -1216,8 +1212,7 @@ _HAS_CONTRACTORS = re.compile(r"(?i)\b(?:already|got|have|use|using) (?:got )?(?
 
 
 # the coach notes whose line ends on the ask (session: that turn gets the whole 30 words, the ask is never cut)
-ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They've already got contractors",
-               "They decide on contractors")
+ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors")
 
 
 def decides_myself(said: str | None) -> bool:
@@ -1247,7 +1242,7 @@ def next_step_note(said: str | None, email_done: bool = False) -> str | None:
     return None
 
 
-def concern_notes(said: str | None, facts: bool = True, most: int = 2, skip: tuple = ()) -> list[str]:
+def concern_notes(said: str | None, facts: bool = True, most: int = 2) -> list[str]:
     """SARAH-STYLE: the turn's notes for the worries in their words (at most `most`): what answers each, from the
     approved facts only - COMPANY_FACTS' lines when they are on, else RAY_FACTS' (a worry RAY_FACTS can't answer gets
     no note: the prompt's 'the team will confirm' covers it)."""
@@ -1256,7 +1251,7 @@ def concern_notes(said: str | None, facts: bool = True, most: int = 2, skip: tup
         return []
     out = []
     for name, rx, full, ray in _CONCERNS:
-        if name in skip or not rx.search(t):              # SARAH-PITCH: a worry its own note answers better
+        if not rx.search(t):
             continue
         fact = full if facts else ray
         if not fact:

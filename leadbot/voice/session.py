@@ -977,8 +977,7 @@ class CallSession:
         coach = self._pitch_coach()                      # SARAH-PITCH: sell like a top salesperson (voice.pitch_coach)
         concerns = []
         if self._switch("answer_tips", True) and not script.asks_why_us(said):   # SARAH-STYLE: their worry ->
-            concerns = script.concern_notes(said, script.facts_on(self.ctx.limits),  # the approved facts that answer
-                                            skip=("already having contractors",) if coach else ())   # it
+            concerns = script.concern_notes(said, script.facts_on(self.ctx.limits))  # the approved facts that answer it
             notes += concerns
         if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last):
             step = script.next_step_note(said, self._email_taken())   # SARAH-STYLE: the small step, never a push
@@ -1281,15 +1280,16 @@ class CallSession:
 
     def _coach_notes(self, said: str, concerns: bool, step: str | None) -> list[str]:
         """Ray's call #19 ('why is she not advertising ConstFix to convince them to use us?'), the lead's coaching:
-        after 'yes / go on' who we are + why it matters to THEM (their firm type's angle) + the ask; when they engage,
-        ONE new proof a turn tied to what they said, then the small step; 'we've got contractors' -> agree, the backup
-        angle, one proof, 'could we send our details over?'; 'send an email' -> the address; 'I decide' -> the ask. A
-        clear no, a wrap-up, 'I can't talk' or an address already given: nothing (their own notes / the close)."""
+        after 'yes / go on' who we are + why it matters to THEM (their firm type's angle) + the ask; 'I decide' ->
+        straight to the ask; when they engage (no worry, no pushback), ONE new proof a turn tied to what they said,
+        then the small step. Pushback ('we've got contractors', 'just email us', a worry, unsure) is SARAH-OBJECTIONS'
+        lane (persuade_tips / answer_tips notes): nothing from here then. A clear no, 'I can't talk' or an address
+        already given: nothing (their own notes / the close)."""
         t = " ".join(str(said or "").split())
         if not t or self._email_taken() or script.wants_out(t) or script.cant_talk(t) or self._after_busy() or \
                 re.search(r"(?i)\bnot interested\b|\bno,? thanks?\b|\bno thank you\b|\bnot for us\b", t):
             return []
-        mine = [t2 for t2 in self.transcript if t2["who"] == "ai"]
+        mine = [x for x in self.transcript if x["who"] == "ai"]
         own = [str(x.get("text") or "") for x in mine if not str(x.get("note") or "").startswith(
             ("team briefed", "virtual assistant", "opening", "silence", "close", "email:"))]
         facts, ftype = script.facts_on(self.ctx.limits), self.firm_type()
@@ -1297,23 +1297,17 @@ class CallSession:
                      for x in [str(m.get("text") or "") for m in mine])
         used = script.proofs_said(own)
         ask_made = any(script.made_the_ask(x) for x in own)
-        asked = self._asked_questions()
-        if script.email_go_ahead(t) and not script.email_in(t):
-            if self._email_follow_through(t, asked) or any(script.asks_email_address(q) for q in asked):
-                return []                                # SARAH-STYLE's note asks for it / she already has
-            return [script.EMAIL_ASK_NOTE]
-        if script.decides_myself(t) and not ask_made:
+        pushback = script.has_contractors(t) or (script.email_go_ahead(t) and not script.email_in(t))
+        if script.decides_myself(t) and not ask_made and not pushback:
             if used:
                 return [script.DECIDER_NOTE]
             kind, angle = script.pitch_angle(ftype, facts)
             return [script.DECIDER_NOTE + f" First, in one short sentence, why it matters to them (they're {kind}: "
                     f"{angle} - the one point that fits)."]
-        if script.has_contractors(t):
-            return [script.BACKUP_NOTE.format(proof=" or ".join(script.next_proofs(ftype, used, facts, most=2)))]
-        if not (reason and used) and len(own) < 2:      # the pitch (twice at most: never a third go)
-            return [] if concerns else [script.pitch_coach_note(ftype, facts, reason_said=reason)]
-        if concerns or script.asks_why_us(t):            # their own notes carry the facts that answer it
+        if pushback or concerns or script.asks_why_us(t):   # SARAH-OBJECTIONS' lane / their own notes carry the facts
             return [step] if step else []
+        if not (reason and used) and len(own) < 2:      # the pitch (twice at most: never a third go)
+            return [script.pitch_coach_note(ftype, facts, reason_said=reason)]
         if step:                                         # open -> the small step; unsure -> make it easy, no push
             return [step]
         out = []
@@ -1321,7 +1315,7 @@ class CallSession:
             note = script.proof_note(script.next_proofs(ftype, used, facts), ask_made)
             if note:
                 out.append(note)
-        if not ask_made and not out and any(script.question_intents(q) & {"who they use"} for q in asked):
+        if not ask_made and not out and any(script.question_intents(q) & {"who they use"} for q in self._asked_questions()):
             out.append(script.ASK_NOW_NOTE)
         return out
 
