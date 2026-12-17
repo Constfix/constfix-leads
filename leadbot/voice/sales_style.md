@@ -850,3 +850,50 @@ Sources (summarised): [ICO-TEL] https://ico.org.uk/for-organisations/direct-mark
 [OFC] https://www.ofcom.org.uk/__data/assets/pdf_file/0024/96135/Persistent-Misuse-Policy-Statement.pdf ·
 [GVM] https://www.gong.io/blog/should-you-leave-voicemails-when-cold-calling-heres-what-the-data-says ·
 [ORUM] https://www.orum.com/blog/voicemails-influence-prospect-engagement
+
+## Research 2.18 - Hold, transfers and keypad menus at managing agents (for HUMAN-A) (17 Dec)
+
+**How other agent builders handle it (vendor docs and examples)**
+- **Telnyx's hold-agent example:**
+  - It spots hold three ways: the network's hold event, the agent flagging it, or hold phrases in the live
+    transcript.
+  - It then stops the talking assistant, so nothing is said over music or menus, and keeps a transcript-only listener
+    running.
+  - A human is detected by the unhold event, or by a greeting phrase such as a name and department. A fresh turn then
+    starts with the goal, the context and how long the hold lasted [TNX-HOLD].
+- **Keypad menus:**
+  - Spoken menus can be answered in words. Keypad (DTMF) menus need a "press digit" tool [RET-IVR]. Telnyx's call
+    control has a send-DTMF command [TNX-DTMF].
+  - LiveKit's IVR recipe tells the agent to listen carefully, choose the best option, and blocks presses less than 3
+    seconds apart [LK-IVR].
+
+**Rules for Sarah**
+1. **Keypad menu:**
+   - Listen to the whole menu before pressing anything. At most one press per menu, with presses at least 3 seconds
+     apart.
+   - Order of preference: suppliers or contractors, then property or block management, then maintenance, then
+     reception, operator or general enquiries.
+   - **Never** choose emergency, out-of-hours or resident repair-reporting lines. They're for residents, and using
+     them for sales would be wrong.
+   - Never choose payments, and never key in an extension, account or reference number.
+   - If nothing fits, choose the operator, or stay on the line if the menu says so. If the menu loops twice with no
+     fit, end the call and log "IVR, no route".
+2. **Spoken menu** ("say 'property management'"): say the option name once, clearly.
+3. **"Can you hold?"** "Yes, of course." Then go completely silent.
+   - Never talk over music or recorded messages.
+   - Ignore messages like "your call is important to us".
+   - If there's plain silence with no music for about 30-45 seconds, one quiet "Hello?" is fine.
+   - Maximum wait about 3 minutes (our suggestion). Then end the call politely if anyone is there, otherwise just
+     hang up. Log "held too long, try another time".
+4. **Picked up after hold or transfer:** treat it as a new conversation with a new person.
+   - Short re-introduction: "Hi, thanks for picking up. It's Sarah from ConstFix. I was being put through to whoever
+     looks after contractors."
+   - Use the opening disclosure rule for this new person (they never heard the first one). Admit she's an AI straight
+     away if asked.
+   - Restate the reason for the call in one line. Don't assume they know why she's calling.
+5. **Transferred to someone's voicemail:** voicemail is OFF (2.17). Hang up and log "reached voicemail via transfer".
+6. **The receptionist says "I'll put you through"** but it rings out: don't call back the same day. Log it.
+
+Sources (summarised): [TNX-HOLD] https://raw.githubusercontent.com/team-telnyx/telnyx-code-examples/main/outbound-hold-agent-python/README.md ·
+[RET-IVR] https://docs.retellai.com/build/telephony/navigate-ivr · [TNX-DTMF]
+https://developers.telnyx.com/api-reference/call-commands/send-dtmf.md · [LK-IVR] https://docs.livekit.io/reference/recipes/ivr-navigator
