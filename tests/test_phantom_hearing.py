@@ -309,7 +309,8 @@ def test_the_vad_has_a_real_loudness_floor():
 
 def test_scribe_turns_come_only_from_committed_words():
     src = inspect.getsource(hearing.make_stt)
-    assert "isinstance(frame, tf_cls)" in src and "Interim" not in src     # partials pass by, never a turn
+    assert "isinstance(frame, tf_cls)" in src                               # partials pass by, never a turn
+    assert "self._lb_partial = str(" in src and "_leadbot_out(self._lb_partial" not in src  # HEARING-10: only noted
     assert '"commit_strategy": manual' in inspect.getsource(hearing._base)  # our VAD's 'stopped' commits a turn
 
 

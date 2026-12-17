@@ -24,6 +24,7 @@ Spend: the audio seconds sent to the hosted service are written to the spend tab
 their own budget line - budget.OWN_LINES) when a call ends."""
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -78,12 +79,17 @@ def month_spend_gbp(ctx, c: dict) -> float:
     return usd * float(c.get("usd_gbp") or 0.79)
 
 
-def record_spend(ctx, seconds: float, call_id=None, provider: str = "deepgram", premium: float = 1.0) -> float:
+def record_spend(ctx, seconds: float, call_id=None, provider: str = "deepgram", premium: float = 1.0,
+                 usd_h: float | None = None) -> float:
     """The seconds of caller audio sent to the hosted speech-to-text on one call -> spend (USD). Returns the cost.
-    premium: HEARING-VOCAB - ElevenLabs adds 20% to audio transcribed with keyterms."""
+    premium: HEARING-VOCAB - ElevenLabs adds 20% to audio transcribed with keyterms. usd_h: HEARING-10 - another price
+    per hour (Scribe batch, the second listens)."""
     if ctx is None or getattr(ctx, "db", None) is None or seconds <= 0:
         return 0.0
-    cost = round(seconds / 60.0 * USD_PER_MIN[provider] * max(1.0, float(premium or 1.0)), 6)
+    if usd_h is not None:
+        cost = round(seconds / 3600.0 * float(usd_h), 6)
+    else:
+        cost = round(seconds / 60.0 * USD_PER_MIN[provider] * max(1.0, float(premium or 1.0)), 6)
     ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
                    (provider, max(1, int(round(seconds))), cost, f"voice call {call_id}" if call_id else "voice call"))
     return cost
@@ -275,6 +281,10 @@ class TurnCollector:
         self.turns_whisper = 0
         self.keyterms = 0                                # HEARING-VOCAB: keyterms sent with this call's audio
         self.premium = 1.0                               # ... and what they add to the audio's price
+        self.second_tried = self.second_used = self.second_late = 0      # HEARING-10: two-pass final words
+        self.second_ms: list[int] = []
+        self.second_s = 0.0                              # audio sent for a second listen (Scribe batch: spend)
+        self.context_updates = 0                         # HEARING-10: per-turn context keyterms sent
 
     # -- what the pipeline sees
     def audio(self, pcm: bytes, sample_rate: int | None = None) -> None:
@@ -370,6 +380,12 @@ class TurnCollector:
             out["stt_fallback"] = self.dead_why
         if self.keyterms:
             out["stt_keyterms"] = self.keyterms
+        if self.second_tried:                            # HEARING-10
+            out.update({"stt_second_tried": self.second_tried, "stt_second_used": self.second_used,
+                        "stt_second_late": self.second_late, "stt_second_ms": self.second_ms[:20],
+                        "stt_second_s": round(self.second_s, 1)})
+        if self.context_updates:
+            out["stt_context_updates"] = self.context_updates
         return out
 
 
@@ -430,10 +446,12 @@ def _base(provider: str, c: dict, key_: str, terms: list[str] | None = None):
     return Svc, init
 
 
-def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms: list[str] | None = None):
+def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms: list[str] | None = None,
+             second: dict | None = None):
     """The provider's Pipecat service wrapped so a call gets ONE transcript per turn, falls back to whisper_text(pcm)
     for a turn the service didn't answer and for the rest of the call once it fails, and never passes an error on as
-    fatal. .leadbot_hearing is the call's TurnCollector (metrics, spend). terms: the call's vocabulary."""
+    fatal. .leadbot_hearing is the call's TurnCollector (metrics, spend). terms: the call's vocabulary. second:
+    HEARING-10 second_settings() - the two-pass final words and the per-turn context keyterms (Scribe only)."""
     import asyncio
 
     from pipecat.frames import frames as F
@@ -445,11 +463,15 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
                                 getattr(F, "VADUserStoppedSpeakingFrame", None)) if x)
     audio_cls = getattr(F, "InputAudioRawFrame", None) or getattr(F, "AudioRawFrame")
     error_cls = getattr(F, "ErrorFrame", None)
+    interim_cls = getattr(F, "InterimTranscriptionFrame", None)
     tf_cls = F.TranscriptionFrame
     if provider == "scribe" and _st("scribe").get("keyterms_ok") is False:
         terms = []                                       # HEARING-VOCAB: its start-up check refused our keyterms
     Svc, init = _base(provider, c, key_, terms)
     n_terms = len(list(KEYTERMS) if terms is None else terms)
+    sp = {**SECOND_DEFAULTS, **(second or {})} if provider == "scribe" else dict(SECOND_DEFAULTS, stt_second_pass=False,
+                                                                                 stt_context_terms=False)
+    base_terms = list(KEYTERMS if terms is None else terms)
 
     class HearingSTT(Svc):
         def __init__(self):
@@ -461,6 +483,87 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
                 self.leadbot_hearing.premium = KEYTERM_PREMIUM
             self._leadbot_tick = None
             self._leadbot_last = None
+            self.leadbot_kind = None                     # HEARING-10: () -> what Sarah just asked (agent sets it)
+            self._lb_partial = ""                        # the service's latest partial words this turn
+            self._lb_second = None                       # (task, started at) - this turn's second listen
+            self._lb_ctx = None                          # the context keyterms now in force
+
+        def _kind(self):
+            fn = self.leadbot_kind
+            try:
+                return fn() if callable(fn) else None
+            except Exception:                            # noqa: BLE001
+                return None
+
+        def _second_start(self):
+            """At the caller's 'stopped': a second, more accurate listen to this turn's audio (Scribe batch) when it
+            holds a name / address / number, or Sarah just asked for one."""
+            col = self.leadbot_hearing
+            if not sp["stt_second_pass"] or col.dead or not key_:
+                return
+            kind = self._kind()
+            pcm = bytes(col.buf)
+            if len(pcm) < int(0.3 * col.rate) * 2:
+                return
+            if kind in ("email", "firm") or needs_second_pass(self._lb_partial):
+                wait = True                              # a name / address: worth waiting for (up to the budget)
+            elif len(pcm) <= int(SHORT_TURN_S * col.rate) * 2:
+                wait = False                             # a short answer: only if the realtime words never come
+            else:
+                return
+            col.second_tried += 1
+            col.second_s += len(pcm) / 2.0 / col.rate
+            self._lb_second = (asyncio.get_running_loop().create_task(asyncio.to_thread(
+                batch_text, pcm, key_, sp["stt_second_model"], context_terms(base_terms, kind))), col.clock(), kind,
+                wait)
+
+        async def _second_pass(self, text: str) -> str:
+            """The realtime words, or the second listen's if it came within the budget (and suits what was asked)."""
+            got, self._lb_second = self._lb_second, None
+            self._lb_partial = ""
+            if got is None:
+                return text
+            task, at, kind, wait = got
+            col = self.leadbot_hearing
+            if not wait and text.strip() and not task.done():
+                return text                              # a short answer heard in time: never held for the batch
+            left = sp["stt_second_budget_ms"] / 1000.0 - (col.clock() - at)
+            try:
+                other = await asyncio.wait_for(asyncio.shield(task), max(0.0, left))
+            except (asyncio.TimeoutError, TimeoutError):
+                col.second_late += 1
+                return text
+            except Exception as e:                       # noqa: BLE001 - the realtime words stand
+                log.info("speech-to-text: second listen failed (%s)", type(e).__name__)
+                return text
+            if len(col.second_ms) < 30:
+                col.second_ms.append(round((col.clock() - at) * 1000))
+            pick, which = choose_words(text, other, kind, base_terms)
+            if which == "second":
+                col.second_used += 1
+            return pick
+
+        async def _context(self):
+            """HEARING-10: Sarah asked for an address / a firm / a yes-no: the keyterms for the answer stress it. Sent
+            between turns (any waiting silence committed first, so they apply to the very next turn)."""
+            col = self.leadbot_hearing
+            if not sp["stt_context_terms"] or col.dead or col.speaking or col.parts or col.stopped_at is not None:
+                return
+            kind = self._kind() or "open"
+            if kind == self._lb_ctx:
+                return
+            ws = getattr(self, "_websocket", None)
+            if ws is None:
+                return
+            self._lb_ctx = kind
+            try:
+                await ws.send(json.dumps({"message_type": "input_audio_chunk", "audio_base_64": "", "commit": True,
+                                          "sample_rate": 16000}))
+                await ws.send(json.dumps({"message_type": "update_keyterms",
+                                          "keyterms": context_terms(base_terms, kind)}))
+                col.context_updates += 1
+            except Exception as e:                       # noqa: BLE001 - the call's vocabulary stays
+                log.info("speech-to-text: context keyterms not sent (%s)", type(e).__name__)
 
         def _tick_running(self):
             if self._leadbot_tick is None or self._leadbot_tick.done():
@@ -481,18 +584,22 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
                 await asyncio.sleep(0.05)
                 act = col.due()
                 if act == "flush":
-                    text = col.take()
+                    text = await self._second_pass(col.take())
                     if text:
                         await self._leadbot_out(text)
                 elif act == "whisper":
                     pcm = col.take_audio()
-                    try:
-                        text = await asyncio.to_thread(whisper_text, pcm)
-                    except Exception as e:               # noqa: BLE001 - a lost turn, never a dead call
-                        log.warning("speech-to-text: whisper fallback %s", type(e).__name__)
-                        text = ""
+                    text = await self._second_pass("")       # HEARING-10: Scribe batch beats whisper when it came
+                    if not text:
+                        try:
+                            text = await asyncio.to_thread(whisper_text, pcm)
+                        except Exception as e:           # noqa: BLE001 - a lost turn, never a dead call
+                            log.warning("speech-to-text: whisper fallback %s", type(e).__name__)
+                            text = ""
                     if text:
                         await self._leadbot_out(text)
+                else:
+                    await self._context()
 
         async def process_frame(self, frame, direction):
             col = self.leadbot_hearing
@@ -505,6 +612,7 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
                 col.started()
             elif stopped and isinstance(frame, stopped):
                 col.stopped()
+                self._second_start()                     # HEARING-10: a second listen, in parallel with the commit
             if col.dead and not isinstance(frame, audio_cls):
                 await Svc.push_frame(self, frame, direction)   # past the dead service, untouched
                 return
@@ -519,10 +627,12 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
                 self._leadbot_last = frame
                 col.final(getattr(frame, "text", ""))    # held until the turn is over (one transcript a turn)
                 if col.at_once and col.due() == "flush":     # LATENCY: the turn is over and these are its words
-                    text = col.take()
+                    text = await self._second_pass(col.take())
                     if text:
                         await self._leadbot_out(text)
                 return
+            if interim_cls is not None and isinstance(frame, interim_cls):
+                self._lb_partial = str(getattr(frame, "text", "") or "")      # HEARING-10: decides a second listen
             await super().push_frame(frame, direction)
 
         async def push_error(self, *a, **kw):            # every Pipecat version: an error never ends the call
@@ -1389,3 +1499,152 @@ def fix_words(text: str | None, expect_firm: bool = False) -> tuple[str, list[st
         if out:
             t = "".join(out) + t[pos:]
     return t, fixed
+
+
+# ---------------------------------------------------------------- HEARING-10 17 Dec: the final words, made surer
+# Ray 16:44 UK: "Hearing needs to be 10/10". Measured on the hearing bench (hearbench.py) before a default changes:
+#   - two-pass final words (limits voice.stt_second_pass): at the caller's 'stopped', a turn with a name / address /
+#     number in its partial words - or any answer to 'who looks after...?' / 'what's the best email?' - is also sent
+#     to Scribe batch (more accurate on names and spelled letters), in parallel with the realtime commit; its words
+#     are used if they come within voice.stt_second_budget_ms of the stop and suit what was asked (choose_words);
+#   - per-turn context keyterms (voice.stt_context_terms): when Sarah asks for an address / a firm / a yes-no, the
+#     keyterms for the answer put those words first (Scribe update_keyterms, sent between turns).
+# hearing bench run 1 (17 Dec 17:28 UTC, 126 clips): Scribe v2 Realtime 11.5% word errors / 72% entities (firms 83%,
+# postcodes 58%) at 176 ms; Scribe batch v2 5.6% / 87% (firms 100%, postcodes 92%) at 573 ms median, 808 ms p90; the
+# two-pass at 400 ms almost never got the batch words in time, at 800 ms nearly always (7.2% / 84.5%). Context keyterms
+# did not help (11.9% / 71%): off.
+SHORT_TURN_S = 1.6                                       # a turn this short (with its pre-roll) is a short answer
+SECOND_DEFAULTS = {"stt_second_pass": True, "stt_second_model": "scribe_v2", "stt_second_budget_ms": 800,
+                   "stt_context_terms": False}
+BATCH_URL = "https://api.elevenlabs.io/v1/speech-to-text"
+BATCH_USD_H = 0.20 + 0.05                                # Scribe batch + keyterms, per hour of audio
+
+
+def second_settings(cfg: dict | None) -> dict:
+    c = cfg or {}
+    out = dict(SECOND_DEFAULTS)
+    for k in ("stt_second_pass", "stt_context_terms"):
+        v = c.get(k)
+        if v not in (None, ""):
+            out[k] = str(v).strip().lower() not in ("0", "false", "no", "off")
+    m = str(c.get("stt_second_model") or "").strip()
+    if m in ("scribe_v2", "scribe_v3"):
+        out["stt_second_model"] = m
+    try:
+        out["stt_second_budget_ms"] = int(min(max(float(c.get("stt_second_budget_ms", 800)), 100), 3000))
+    except (TypeError, ValueError):
+        pass
+    return out
+
+
+_SELF = {"I", "I'm", "I'll", "I've", "I'd"}
+
+
+def needs_second_pass(text: str, ctx: str | None = None) -> bool:
+    """A segment worth a second, more accurate listen: an address / number / spelled letters / an acronym / a name
+    mid-sentence is in it, or Sarah just asked for a firm or an address."""
+    if ctx in ("email", "firm"):
+        return True
+    t = str(text or "")
+    if "@" in t or re.search(r"\d", t) or re.search(r"(?i)\bat\b.*\bdot\b|\b(?:underscore|hyphen)\b", t):
+        return True
+    if re.search(r"\b[A-Z]{2,}\b", t) or re.search(r"(?i)\b[a-z](?:[ ,.-]+[a-z]\b){2,}", t):
+        return True
+    return any(w[:1].isupper() and w.strip(",.?!") not in _SELF for w in t.split()[1:])
+
+
+CTX_TERMS = {
+    # what Sarah just asked -> keyterms to stress for the answer (the call's vocabulary follows them)
+    "email": ["at", "dot", "dot co dot uk", "dot com", "underscore", "hyphen", "all one word", "info", "contractors",
+              "maintenance", "repairs", "admin", "accounts"],
+    "firm": [],                                          # the firm names come first instead
+    "yesno": ["yes", "no", "go on", "not interested"],
+}
+
+
+def context_terms(base: list[str] | tuple, ctx: str | None) -> list[str]:
+    """The call's vocabulary re-ordered / topped up for what Sarah just asked (within Scribe's 100 / 1,000 limits)."""
+    base = list(base or [])
+    extra = CTX_TERMS.get(ctx or "", [])
+    if ctx == "firm":
+        firms = [t for t in base if t not in TRADE_TERMS]
+        first = firms + [t for t in base if t not in firms]
+    else:
+        first = extra + [t for t in base if t not in extra]
+    out, used = [], 0
+    for t in first:
+        if len(out) >= SCRIBE_MAX_TERMS or used + len(t) > SCRIBE_MAX_CHARS:
+            continue
+        out.append(t)
+        used += len(t)
+    return out
+
+
+_ASKS_EMAIL = re.compile(r"(?i)\b(?:e-?mail|address)\b[^.!]*\?|\bwhere (?:should|can|could) (?:i|we) send\b|"
+                         r"\bwho should (?:i|we) (?:send|email)\b")
+_YESNO = re.compile(r"(?i)(?:^|[.!?]\s+)(?:so,?\s+|and\s+|um,?\s+)?(?:have|has|do|does|did|is|are|was|were|can|could|"
+                    r"would|will|shall|should|may|might)\b[^?]*\?\s*$")
+
+
+def turn_kind(said: str | None) -> str:
+    """What Sarah's last line asked for: 'email' | 'firm' | 'yesno' | 'open'."""
+    t = str(said or "")
+    if _ASKS_EMAIL.search(t):
+        return "email"
+    if asks_for_firm(t):
+        return "firm"
+    if _YESNO.search(t):
+        return "yesno"
+    return "open"
+
+
+def batch_text(pcm: bytes, key_: str, model: str = "scribe_v2", terms: list[str] | None = None, http=None,
+               timeout: float = 4.0) -> str:
+    """One turn's 16 kHz audio through Scribe batch (the second listen). Never the key in an error."""
+    import io
+    import wave
+
+    import httpx
+    b = io.BytesIO()
+    with wave.open(b, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(pcm)
+    data = {"model_id": model, "language_code": "en", "tag_audio_events": "false", "timestamps_granularity": "none"}
+    files = [("file", ("turn.wav", b.getvalue(), "audio/wav"))] + [("keyterms", (None, k)) for k in (terms or [])[:100]]
+    r = (http or httpx).post(BATCH_URL, headers={"xi-api-key": key_}, data=data, files=files, timeout=timeout)
+    if r.status_code >= 400:
+        raise RuntimeError(f"Scribe batch HTTP {r.status_code}")
+    return str((r.json() or {}).get("text") or "").strip()
+
+
+def choose_words(first: str, second: str, kind: str | None, terms: list[str] | tuple = ()) -> tuple[str, str]:
+    """(the words to use, 'first' | 'second'): the second listen, unless it is empty, or the first one fits what was
+    asked and the second does not (an address that parses, a firm that is in our vocabulary)."""
+    a, b = str(first or "").strip(), str(second or "").strip()
+    if not b:
+        return a, "first"
+    if not a:
+        return b, "second"
+    if kind == "email":
+        from .script import email_in
+        ea, eb = email_in(a), email_in(b)
+        if ea and not eb:
+            return a, "first"
+        return b, "second"
+    if kind == "firm":
+        names = [t for t in terms if t not in TRADE_TERMS] or list(COMPANY_TERMS)
+
+        def has(x):
+            low = x.lower()
+            return any(n.lower() in low for n in names)
+        if has(a) and not has(b):
+            return a, "first"
+    return b, "second"
+
+
+def use_kind(svc, fn) -> None:
+    """The agent tells the speech-to-text how to read what Sarah just asked (turn_kind of her last line)."""
+    if svc is not None and fn is not None and hasattr(svc, "leadbot_kind"):
+        svc.leadbot_kind = fn

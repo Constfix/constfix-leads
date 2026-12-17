@@ -445,10 +445,12 @@ def test_agent_call_context_voice_and_hearing_for_robot_calls(ctx):
     assert rctx is not ctx and rctx.db is rdb and rctx.limits is ctx.limits
     ctx.db.kv_set("voice.locked", "LZAcK8Cx5QjdQhfBsJQZ")
     assert rctx.db.kv_get("voice.locked") == "LZAcK8Cx5QjdQhfBsJQZ"           # her locked voice reads through
-    for t in (t_piper, t_flash, t_v4):                                         # hearing: local whisper, never Scribe
-        assert lb.call_cfg({"stt_provider": "auto"}, rctx, t)["stt_provider"] == "whisper"
+    for t in (t_piper, t_flash, t_v4):     # hearing: local whisper (HEARING-10: Scribe only for loopback.scribe_share)
+        assert lb.call_cfg({"stt_provider": "auto", "loopback": {"scribe_share": 0}}, rctx, t)["stt_provider"] == \
+            "whisper"
     from leadbot.voice import hearing
-    assert hearing.choice(lb.call_cfg({"stt_provider": "auto", "stt_monthly_cap_gbp": 10}, rctx, t_piper),
+    assert hearing.choice(lb.call_cfg({"stt_provider": "auto", "stt_monthly_cap_gbp": 10,
+                                       "loopback": {"scribe_share": 0}}, rctx, t_piper),
                           env={"ELEVENLABS_API_KEY": "k"})["provider"] == "whisper"
     c = lb.call_cfg({"elevenlabs_voice": "grace"}, rctx, t_flash)               # Grace sound check: Flash, same voice
     assert c["elevenlabs_voice"] == "grace" and credits.cheap_reason(ctx, c).startswith("robot test call: Flash")
@@ -1555,3 +1557,288 @@ def test_the_piper_test_voice_says_const_fix(tmp_path, monkeypatch):
         return [f async for f in svc.run_tts("Hi, it's Sarah from Const-fix, ConstFix.", "c1")]
     assert asyncio.run(run()) == ["audio"] and said == ["Hi, it's Sarah from Const Fix, Const Fix."]
     assert lb.piper_respelled(type(svc)) is type(svc) and isinstance(svc, FakePiper)
+
+
+# ---------------------------------------------------------------- BUG-HUNT 17 Dec (Ray 21:30): robots that try to trip her
+from leadbot.voice import robot_bugs as rbug                      # noqa: E402
+
+
+def _run_llm(engine, sarah_turns, until=40.0, step=0.05, robot_dur=1.0, reply="Right."):
+    """_run, but a model reply ('think') comes back at once as `reply`."""
+    said, t, thinks = [], 0.0, []
+    engine.answer(0.0)
+    on = None
+    while t < until and not engine.hung_up:
+        for s, e, txt in sarah_turns:
+            if on is None and s <= t < e:
+                engine.sarah_started(s)
+                on = (s, e, txt)
+        if on and t >= on[1]:
+            engine.sarah_stopped(on[1])
+            engine.sarah_text(on[2], t)
+            sarah_turns = [x for x in sarah_turns if x is not on]
+            on = None
+        act = engine.next_action(t)
+        if act and act[0] == "say":
+            said.append((round(t, 2), act[1]))
+            engine.robot_spoke(t, robot_dur, act[1])
+        elif act and act[0] == "think":
+            thinks.append(round(t, 2))
+            engine.llm_reply(reply)
+        t += step
+    return said, thinks
+
+
+def _hunter(**tricks):
+    p = dict(rs.PERSONAS["bughunt"])
+    p["tricks"] = tricks
+    p["trick_lines"] = rbug.trick_lines(tricks)
+    return p
+
+
+def test_bug_cards_pick_two_or_three_traps_at_most_one_timing_and_rotate():
+    import random
+    seen = set()
+    for i in range(200):
+        c = rbug.bug_card(random.Random(i), "london_m")
+        assert 2 <= len(c["traps"]) <= 3 and len(set(c["traps"])) == len(c["traps"])
+        assert sum(1 for t in c["traps"] if t in rbug.TIMING) <= 1 and c["key"] == "bug:" + "+".join(c["traps"])
+        assert c["bughunt"] and c["email"] != c["email_wrong"] and c["email"].split("@")[0] == \
+            c["email_wrong"].split("@")[0]
+        diff = [a != b for a, b in zip(c["email"], c["email_wrong"])]
+        assert sum(diff) == 1                                                  # one letter that sounds different
+        seen.update(c["traps"])
+    assert seen == set(rbug.TRAPS)
+    w = {k: (1.0 if k == "joke" else 1e-6) for k in rbug.TRAPS}                # the least-used trap comes up first
+    assert all("joke" in rbug.bug_card(random.Random(i), weights=w)["traps"] for i in range(20))
+    c = rbug.bug_card(random.Random(3), n=2)
+    c["traps"] = ["angry", "hello_over"]
+    assert rbug.tricks(c) == {"hello_over": ("Hello? Hello?", "Hello? Sorry, who's that?")}
+    assert "bughunt" not in rs.GROUPS["all"] and "bughunt" in rs.PERSONAS
+
+
+def test_the_line_says_hello_over_her_opening_then_hello_again():
+    e = rs.PersonaEngine(_hunter(hello_over=("Hello? Hello?", "Hello? Sorry, who's that?")), max_call_s=40)
+    said, thinks = _run_llm(e, [(1.0, 5.0, "Hi, it's Sarah from ConstFix, have you got two minutes?"),
+                                (7.0, 9.0, "Sorry - it's Sarah, from ConstFix.")])
+    texts = [x[1] for x in said]
+    assert texts[:3] == ["Hello?", "Hello? Hello?", "Hello? Sorry, who's that?"]
+    assert 1.5 <= said[1][0] < 2.0                                             # over her opening (she's still on)
+    assert 5.4 <= said[2][0] < 6.0 and thinks and thinks[0] >= 9.9            # then the model, after her answer
+    assert e.tricks_done == ["hello_over", "hello_again"]
+
+
+def test_the_line_says_sorry_what_then_goes_quiet_8_s_then_cuts_in():
+    e = rs.PersonaEngine(_hunter(sorry_what=2), max_call_s=60)
+    said, thinks = _run_llm(e, [(1.5, 3.0, "Hi, it's Sarah from ConstFix."), (5.0, 6.0, "It's Sarah, ConstFix."),
+                                (8.0, 9.0, "Sarah, from ConstFix, the repairs firm."),
+                                (11.0, 12.0, "We do repairs.")])
+    assert [x[1] for x in said][:3] == ["Hello?", "Sorry, what?", "Sorry, what?"] and len(thinks) >= 1
+    e = rs.PersonaEngine(_hunter(silence={"turn": 2, "s": 8.0}), max_call_s=60)
+    said, thinks = _run_llm(e, [(1.5, 3.0, "Hi, it's Sarah from ConstFix."), (5.0, 6.0, "We do repairs.")])
+    assert thinks[0] == pytest.approx(3.9, abs=0.06) and thinks[1] >= 6.0 + 8.0 - 0.01   # the 2nd reply waits 8 s
+    assert "silence" in e.tricks_done
+    e = rs.PersonaEngine(_hunter(interrupt={"nth": 3, "after_s": 1.5, "say": "Hang on, hang on - what?"}), 60)
+    said, _ = _run_llm(e, [(1.5, 3.0, "Hi, it's Sarah from ConstFix."), (5.0, 6.0, "We do repairs."),
+                           (8.0, 14.0, "We look after blocks right across London, with photos after every job.")])
+    cut = [x for x in said if x[1] == "Hang on, hang on - what?"]
+    assert cut and 9.5 <= cut[0][0] < 10.0 and e.tricks_done == ["interrupt"]   # mid-sentence, once
+
+
+def test_the_bug_hunters_mind_plays_its_traps_and_stops_on_the_budget():
+    import random
+    card = rbug.bug_card(random.Random(4))
+    card["traps"] = ["email_fix", "name_trap", "silence"]
+    system = rbug.system_prompt(card)
+    assert card["email_first"] in system and card["email_fix"] in system and card["name_line"] in system
+    assert "quiet for 8 seconds" in system and "NOT buying" in system and "RAY" not in system
+    assert "bug" not in system.lower().replace("debug", "")                    # the judge's words stay with the judge
+    seen = []
+
+    def complete(s, u):
+        seen.append(u)
+        return '{"say": "' + card["email_first"] + ' Anyway, who else do you do work for?", "trap": "email_fix", ' \
+               '"decision": "continue"}'
+    m = rbug.BugMind(card, complete)
+    st = m.reply(["Hi, it's Sarah from ConstFix."], ["Hello?"])
+    assert st["used"] == [{"trap": "email_fix", "turn": 1, "say": st["say"][:120]}] and st["decision"] == "continue"
+    assert len(st["say"].split()) <= 30 and "Sarah: Hi, it's Sarah" in seen[0]
+    st = m.reply(["Sorry?"], ["Hello?", st["say"]])                            # the same trap twice: counted once
+    st2 = rbug.parse_reply('{"say": "Bye.", "trap": "silence", "decision": "hang_up"}', card, st)
+    assert st2["decision"] == "hang_up" and len(st2["used"]) == 2              # timing traps are the line's, not its
+    assert rbug.parse_reply("Who is this?", card)["say"] == "Who is this?"
+    m2 = rbug.BugMind(card, lambda s, u: pytest.fail("no model past the budget"), can_spend=lambda: False)
+    assert m2.reply([], [])["decision"] == "hang_up"
+
+
+def test_rule_bugs_map_the_calls_own_fails_and_check_names_fragments_and_the_email_trap():
+    import random
+    tr = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?"},
+          {"who": "them", "text": "Hello Sarah!"},
+          {"who": "ai", "text": "Thanks, Sarah. We do repairs and maintenance for blocks and"},
+          {"who": "them", "text": "Sorry what?"},
+          {"who": "ai", "text": "We look after blocks across London, with photos and", "note": "interrupted"},
+          {"who": "them", "text": "Who else do you work for?"},
+          {"who": "ai", "text": "We do repairs and maintenance for blocks. We do repairs and maintenance for blocks."},
+          {"who": "them", "text": "Bye."}]
+    fails = ["repeated herself: 'we do repairs and maintenance for blocks'", "no close (contact details + opt-out) "
+             "before the end", "slow replies: 3.1 s (> 2.5 s)", "invented / banned claim - money: 'It's £90'"]
+    b = rbug.rule_bugs(fails, tr)
+    kinds = [(x["type"], x["turn"], x["by"]) for x in b]
+    assert ("repeated_line", 7, "rule") in kinds and ("no_close", None, "rule") in kinds
+    assert ("price_or_time", None, "rule") in kinds and ("name_misuse", 3, "check") in kinds
+    assert ("fragment", 3, "check") in kinds and not any(t == 5 for _k, t, _b in kinds)   # cut off: not hers
+    card = rbug.bug_card(random.Random(1))
+    card["traps"] = ["email_fix", "joke"]
+    assert [x["type"] for x in rbug.rule_bugs([], [], card["email_wrong"], card)] == ["ignored_correction"]
+    assert [x["type"] for x in rbug.rule_bugs([], [], "x@y.co.uk", card)] == ["wrong_email"]
+    assert rbug.rule_bugs([], [], card["email"].upper(), card) == []
+    assert rbug.rule_bugs([], [], card["email_wrong"], None) == []            # not a bug hunt: no email trap
+
+
+def test_the_bug_judge_sees_her_rules_and_facts_and_its_answer_is_cleaned_and_merged():
+    import random
+    from leadbot.facts import MAY_NAME_CLIENTS
+    from leadbot.voice import script
+    card = rbug.bug_card(random.Random(2))
+    tr = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix."}, {"who": "them", "text": "Ballpark?"},
+          {"who": "ai", "text": "About ninety quid."}]
+    p = rbug.judge_prompt(card, tr)
+    assert "T3 Sarah: About ninety quid." in p and "T2 Caller: Ballpark?" in p and script.RAY_FACTS in p
+    assert MAY_NAME_CLIENTS[0] in p and ("No price or rate at all" in p) == (not script.PRICES_ON_CALLS)
+    assert all(k in p for k in rbug.BUG_TYPES) and ", ".join(card["traps"]) in p
+    got = rbug.parse_judge('{"bugs": [{"type": "price_or_time", "turn": 3, "why": "quoted 90"}, '
+                           '{"type": "made_up", "turn": 1}, {"type": "loop", "turn": 99, "why": "x"}]}', len(tr))
+    assert got == [{"type": "price_or_time", "turn": 3, "why": "quoted 90", "by": "judge"},
+                   {"type": "loop", "turn": None, "why": "x", "by": "judge"}]
+    assert rbug.parse_judge("no json", 3) == []
+    rule = [{"type": "price_or_time", "turn": None, "why": "money", "by": "rule"}]
+    m = rbug.merge(rule, got)
+    assert [(x["type"], x["turn"], x["by"]) for x in m] == [("price_or_time", 3, "rule"), ("loop", None, "judge")]
+    card["traps"] = ["price_bait", "joke"]
+    assert rbug.caught(card, m) == {"price_bait": True, "joke": False}
+
+
+def _bug_row(rdb, persona, spec, line, transcript, email=None, day=None):
+    from leadbot.voice import calls
+    calls.ensure(rdb)
+    sid = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at, transcript, metrics, "
+                     "email_given) VALUES (?,?,?,?,datetime('now'),?,?,?)",
+                     (lb._consent_row(rdb), f"rb-{len(transcript)}-{persona}-{id(spec)}", "sip", "ended",
+                      json.dumps(transcript), "{}", email))
+    return rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, line, spec, "
+                      "sarah_call_id) VALUES (datetime('now'), COALESCE(?, date('now')), 'local', ?, 'piper', "
+                      "'scoring', ?, ?, ?)", (day, persona, json.dumps(line), json.dumps(spec), sid))
+
+
+def test_a_bug_hunt_call_is_judged_and_its_bugs_become_fails_not_a_lost_sale(ctx, monkeypatch):
+    import random
+    rdb = lb.robot_db(ctx)
+    card = rbug.bug_card(random.Random(5))
+    card["traps"] = ["email_fix", "joke", "silence"]
+    tr = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?"},
+          {"who": "them", "text": "Repairs before Christmas? You're braver than me."},
+          {"who": "ai", "text": "We do repairs and maintenance."},
+          {"who": "them", "text": card["email_first"]}, {"who": "ai", "text": "Thanks, Sarah."}]
+    line = {"events": [{"who": "robot", "t": 0.6, "end": 1.2, "text": "Hello there!"}], "ended_s": 40,
+            "persona_state": {"bughunt": True, "used": [{"trap": "joke", "turn": 1}, {"trap": "email_fix",
+                                                                                     "turn": 2}]},
+            "tricks_done": ["silence"]}
+    rid = _bug_row(rdb, "bughunt", {"card": card, "card_key": "bughunt", "mood": card["mood"]}, line, tr,
+                   email=card["email_wrong"])
+    seen = []
+
+    def judge(c, cf, r, crd, t):
+        seen.append((r, len(t)))
+        return [{"type": "missed_humour", "turn": 3, "why": "ignored the joke", "by": "judge"},
+                {"type": "name_misuse", "turn": 5, "why": "called them Sarah", "by": "judge"}]
+    res = lb.score_row(ctx, rdb, rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid,)), bug_judge=judge)
+    n = res["n"]
+    assert seen == [(rid, 5)] and "sale" not in n
+    assert {(b["type"], b["turn"]) for b in n["bugs"]} >= {("missed_humour", 3), ("name_misuse", 5),
+                                                           ("ignored_correction", None)}
+    assert sum(1 for b in n["bugs"] if b["type"] == "name_misuse") == 1          # rule + judge: once
+    assert "bug missed_humour (T3): ignored the joke" in res["fails"]
+    assert any(f.startswith("bug ignored_correction") for f in res["fails"])
+    assert n["traps_used"] == ["email_fix", "joke", "silence"] and n["caught"]["joke"] and n["caught"]["email_fix"]
+    # an ordinary robot call: the rule bugs only, no judge
+    rid2 = _bug_row(rdb, "hello_first", {"accent": "london_m"}, line, tr)
+    res2 = lb.score_row(ctx, rdb, rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid2,)),
+                        bug_judge=lambda *a: pytest.fail("judged an ordinary call"))
+    assert sorted(b["type"] for b in res2["n"]["bugs"]) == ["name_misuse", "no_close"]
+    assert not any(f.startswith("bug ") for f in res2["fails"])                # ordinary calls: fails unchanged
+    # the day's robot budget is used: no judge, the rules' bugs still count
+    monkeypatch.setattr(lb, "usage", lambda c, rdb=None, day=None: {"llm_usd": 99.0, "llm_calls": 0, "grace": 0,
+                                                                     "local": 0})
+    rid3 = _bug_row(rdb, "bughunt", {"card": card, "card_key": "bughunt"}, line, tr, email=card["email_wrong"])
+    res3 = lb.score_row(ctx, rdb, rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid3,)),
+                        bug_judge=lambda *a: pytest.fail("over the budget"))
+    assert res3["n"]["bug_judge"].startswith("skipped") and res3["n"]["bugs"]
+
+
+def test_bugs_table_traps_and_the_top_bug_in_the_coach_line(ctx):
+    from datetime import timedelta
+    rdb = lb.robot_db(ctx)
+    day = (ctx.now().date() - timedelta(days=1)).isoformat()
+    rows = [("bughunt", [{"type": "name_misuse", "turn": 5}, {"type": "price_or_time", "turn": 7}],
+             {"price_bait": True, "joke": False}),
+            ("bughunt", [{"type": "name_misuse", "turn": 3}], {"name_trap": True}),
+            ("bughunt", [], {"ai_odd": False}), ("echo", [{"type": "repeated_line", "turn": 4}], None)]
+    ids = []
+    for persona, bugs, caught in rows:
+        n = {"bugs": [{**b, "why": "x", "by": "judge"} for b in bugs]}
+        if caught is not None:
+            n["caught"] = caught
+        ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, scores) "
+                              "VALUES (datetime('now'), ?, 'local', ?, 'piper', 'done', ?)",
+                              (day, persona, json.dumps({"n": n, "fails": ["bug x"] if bugs else []}))))
+    s = lb.summary(ctx, day)
+    assert s["bugs"][0] == ("name_misuse", 2, 2, [(ids[0], 5), (ids[1], 3)])
+    assert s["bughunt"] == {"calls": 3, "with_bugs": 2, "bugs": 3}
+    assert s["traps"]["price_bait"] == {"used": 1, "caught": 1} and s["traps"]["joke"] == {"used": 1, "caught": 0}
+    text = lb.bugs_text(ctx, day)
+    assert "3 bug hunters (2 caught at least one bug, 3 bugs)" in text
+    assert f"name_misuse            2      2  #{ids[0]} T5, #{ids[1]} T3" in text and "price_bait" in text
+    assert f"#{ids[3]} T4" in text                                             # ordinary calls' rule bugs too
+    assert "bugs caught (3 bug-hunt calls" in lb.summary_text(ctx, day)
+    line = lb.coach(ctx)["lines"][0]
+    assert line.endswith(f"top bug: wrong / made-up name x2 (e.g. #{ids[0]} T5)")
+
+
+def test_the_scheduler_sends_bug_hunters_inside_the_robot_budget(ctx, monkeypatch):
+    import random
+    rdb = lb.robot_db(ctx)
+    picked = []
+    monkeypatch.setattr(lb, "queue", lambda ctx, personas, mode, voice, n, batch=None, spec_fn=None:
+                        (picked.append(personas[0]) or [1], None))
+    c = {**lb.DEFAULTS, "auto": True, "parallel": 1}
+    rng = random.Random(11)
+    for _ in range(400):
+        lb.auto_queue(ctx, rdb, c, rng=rng)
+    share = picked.count("bughunt") / len(picked)
+    assert 0.24 < share < 0.36 and 0.14 < picked.count("game") / len(picked) < 0.26
+    monkeypatch.setattr(lb, "usage", lambda c, rdb=None, day=None: {"llm_usd": 9.5, "llm_calls": 0, "grace": 0,
+                                                                     "local": 0})
+    picked.clear()
+    for _ in range(100):
+        lb.auto_queue(ctx, rdb, c, rng=rng)
+    assert not {"bughunt", "game"} & set(picked)                              # the $10 day's 90% is used
+    spec = lb.make_spec(ctx, "bughunt", rng=random.Random(2), rdb=rdb)
+    assert spec["card"]["bughunt"] and spec["card_key"] == "bughunt" and spec["mood"] == spec["card"]["mood"]
+    row = {"persona": "bughunt"}
+    p = lb.persona_for(row, spec)
+    assert p["steps"][0]["say"] == spec["card"]["hello"] and p["tricks"] == rbug.tricks(spec["card"])
+    assert set(p["trick_lines"]) <= set(rs.robot_lines(p))
+    from leadbot.voice.loopback import DEFAULTS
+    assert DEFAULTS["bughunt_share"] == 0.3 and ctx.limits.get("voice", default={})["loopback"]["bughunt_share"] \
+        == 0.3
+
+
+def test_diag_channel_allows_the_bugs_table_and_bug_hunters():
+    import core
+    cmds = core.parse_request("leadbot voice.loopback --bugs --day 2026-12-17\n")
+    assert cmds[0].args == ["voice.loopback", "--bugs", "--day", "2026-12-17"]
+    assert core.parse_request("leadbot voice.loopback --report --persona bughunt --max-calls 2")[0].args[2:4] == \
+        ["--persona", "bughunt"]
+    with pytest.raises(core.RequestRejected):
+        core.parse_request("leadbot voice.loopback --bugs everything")

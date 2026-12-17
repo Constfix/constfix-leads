@@ -69,8 +69,9 @@ DEFAULTS = {"enabled": True, "per_day": 1000, "auto": True, "parallel": 1, "teln
             "max_call_s": 120, "llm_usd_per_day": 10.0, "robot_model": "", "llm_calls_per_call": 6,
             "llm_calls_per_day": 60, "queued_max_min": 15, "keep_days": 14, "robot_stt_model": "tiny.en",
             "pause_after_failures": 5, "pause_min": 30, "recycle_mb": 2300,
-            "llm_share": 0.2, "background_share": 0.5, "accents": True, "persona_gen_per_day": 8, "voices_loaded": 3,
-            "voices_disk_mb": 1200, "focus_share": 0.4, "opening_test": True}
+            "llm_share": 0.2, "bughunt_share": 0.3, "background_share": 0.5, "accents": True, "persona_gen_per_day": 8, "voices_loaded": 3,
+            "voices_disk_mb": 1200, "focus_share": 0.4, "opening_test": True, "scribe_share": 0.2,
+            "scribe_s_per_day": 1800}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_robot_calls (
   id INTEGER PRIMARY KEY,
@@ -222,15 +223,46 @@ def robot_on_line(rctx, token: str | None, wait_s: float = 3.0, sleep=time.sleep
         sleep(0.1)
 
 
+def scribe_s_today(rdb, since_utc: str) -> float:
+    """Seconds of robot-call audio Sarah heard with Scribe since since_utc (the robot database's call metrics)."""
+    try:
+        return float(rdb.scalar("SELECT SUM(COALESCE(json_extract(metrics,'$.scribe_s'), 0)) FROM voice_calls "
+                                "WHERE started_at >= ?", (since_utc,), 0.0) or 0.0)
+    except Exception:                                    # noqa: BLE001
+        return 0.0
+
+
+def robot_scribe(c: dict, rctx, token: str | None) -> bool:
+    """HEARING-10 17 Dec: a share of robot calls (voice.loopback.scribe_share, default 0.2) hear with Scribe like real
+    calls, so the robot's results reflect live hearing - picked by the call's token (the same answer every time it is
+    asked), and only while today's Scribe audio on robot calls is under scribe_s_per_day (default 30 min, ~$0.14)."""
+    lc = {**DEFAULTS, **((c or {}).get("loopback") or {})}
+    try:
+        share = max(0.0, min(1.0, float(lc.get("scribe_share") or 0)))
+        cap = float(lc.get("scribe_s_per_day") or 0)
+    except (TypeError, ValueError):
+        return False
+    if share <= 0 or cap <= 0 or not token:
+        return False
+    import hashlib
+    if int(hashlib.sha256(str(token).encode()).hexdigest()[:8], 16) % 1000 >= share * 1000:
+        return False
+    try:
+        return scribe_s_today(rctx.db, _day_start_utc(rctx)) < cap
+    except Exception:                                    # noqa: BLE001
+        return False
+
+
 def call_cfg(c: dict, rctx, token: str | None) -> dict:
-    """Sarah's config for a robot call: hearing on local whisper (never Scribe); her voice is the robot path's own
-    (tts_factory) - Grace on Flash (credits.cheap_reason reads flash_reason) only for a sound check, v4 only when the
-    batch asked. Nothing else changes, and nothing here reaches a real call."""
+    """Sarah's config for a robot call: hearing on local whisper - or, for a share of them (robot_scribe), Scribe as on
+    a real call; her voice is the robot path's own (tts_factory) - Grace on Flash (credits.cheap_reason reads
+    flash_reason) only for a sound check, v4 only when the batch asked. Nothing else changes, and nothing here reaches
+    a real call."""
     try:
         row = row_for_token(rctx.db, token)
     except Exception:                                    # noqa: BLE001
         row = None
-    out = {**c, "stt_provider": "whisper"}
+    out = {**c} if robot_scribe(c, rctx, token) else {**c, "stt_provider": "whisper"}
     tts = (row["tts"] if row is not None else None) or "piper"
     if tts == "flash":
         out["flash_reason"] = "robot test call: Flash, same voice (limits voice.loopback.grace_per_day)"
@@ -574,7 +606,7 @@ def queue(ctx, personas: list[str], mode: str = "local", voice="piper", n: int =
         if p not in PERSONAS:
             why = f"unknown persona {p!r}"
             break
-        spec = spec_fn(p) if spec_fn else (make_spec(ctx, p) if p == "game" else None)
+        spec = spec_fn(p) if spec_fn else (make_spec(ctx, p) if p in ("game", "bughunt") else None)
         ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, batch, state, token, "
                               "spec) VALUES (?,?,?,?,?,?,?,?,?)",
                               (_utc(), _today(ctx), mode, p, voice, batch, "queued",
@@ -800,7 +832,11 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
     accents = [a[0] for a in rv.ACCENTS if not a[6] or accent_ok(ctx, a[0], rdb) is not False]
     accent = rv.pick(rng, dim_weights(rdb, "accent", accents), accents)
     spec: dict = {"accent": accent}
-    if persona == "game" and rk_ok():                    # LOOPBACK6: ROBOT-KNOWLEDGE's researched firm types
+    if persona == "bughunt":                             # BUG-HUNT: 2-3 traps, the least-used ones more often
+        from . import robot_bugs as rbug
+        card = rbug.bug_card(rng, accent, weights=trap_weights(rdb))
+        spec.update(card=card, card_key="bughunt", mood=card["mood"])
+    elif persona == "game" and rk_ok():                    # LOOPBACK6: ROBOT-KNOWLEDGE's researched firm types
         from . import robot_knowledge as rk
         types = rk.firm_types()
         focus = focus_today(ctx, rdb)
@@ -998,7 +1034,7 @@ def prepare_call(ctx, rdb, row, c: dict, persona: dict, hear=None) -> dict:
             rdb.execute("UPDATE voice_robot_calls SET spec=? WHERE id=?", (json.dumps(spec), row["id"]))
     seed = int(spec.get("seed") or 1)
     voice = rv.MoodVoice(spec["accent"], spec.get("mood") or "neutral", seed, vb)
-    for line in [s2["say"] for s2 in persona.get("steps") or []]:
+    for line in [s2["say"] for s2 in persona.get("steps") or []] + list(persona.get("trick_lines") or []):
         voice.synth(line)
     bg = None
     kind = spec.get("background") or "none"
@@ -1024,6 +1060,14 @@ def persona_for(row, spec: dict) -> dict:
     mood = MOODS.get(spec.get("mood") or "neutral") or MOODS["neutral"]
     if spec:
         base["gap"] = mood["gap"]
+    if row["persona"] == "bughunt" and spec.get("card"):  # BUG-HUNT: its hello, its card, the line's timing trap
+        from . import robot_bugs as rbug
+        card = spec["card"]
+        base["steps"] = [S("answer", card.get("hello") or "Hello?", 0.6), S("close", "Bye.")]
+        base["card"] = card
+        base["tricks"] = rbug.tricks(card)
+        base["trick_lines"] = rbug.trick_lines(base["tricks"])
+        return base
     if row["persona"] == "game" and spec.get("card"):
         card = spec["card"]
         hello = {"rude": "Yeah?", "rushed": "Hello, quickly?", "cheerful": "Hello there!", "tired": "Hello...",
@@ -1059,7 +1103,11 @@ def auto_queue(ctx, rdb, c: dict, rng=None) -> int | None:
     u = usage(ctx, rdb)
     game_ok = u["llm_calls"] < int(c["llm_calls_per_day"]) * 0.9 and \
         u["llm_usd"] < float(c["llm_usd_per_day"]) * 0.9
-    if game_ok and rng.random() < float(c.get("llm_share") or 0):   # ROBOT-PLUS: a model-played caller
+    r = rng.random() if game_ok else 1.0
+    bug = float(c.get("bughunt_share") or 0)
+    if r < bug:                                          # BUG-HUNT: a caller trying to catch her out
+        persona = "bughunt"
+    elif r < bug + float(c.get("llm_share") or 0):       # ROBOT-PLUS: a model-played caller
         persona = "game"
     else:
         w = persona_weights(rdb, keys)
@@ -1370,7 +1418,9 @@ class GameMind:
         return self.state
 
 
-def game_mind(ctx, c: dict, rid: int, card: dict) -> GameMind:
+def _mind_fns(ctx, c: dict, rid: int):
+    """A model-played caller's model (robot_model; spend provider llm_robot, purpose voice_robot#<id>) and whether the
+    day's robot budget still allows a reply."""
     model = str(c.get("robot_model") or "").strip() or None
     llm = _llm(ctx, model)
 
@@ -1381,7 +1431,28 @@ def game_mind(ctx, c: dict, rid: int, card: dict) -> GameMind:
     def can_spend() -> bool:
         u = usage(ctx)
         return u["llm_usd"] < float(c["llm_usd_per_day"]) and u["llm_calls"] < int(c["llm_calls_per_day"])
-    return GameMind(card, complete, can_spend)
+    return complete, can_spend
+
+
+def game_mind(ctx, c: dict, rid: int, card: dict) -> GameMind:
+    return GameMind(card, *_mind_fns(ctx, c, rid))
+
+
+def bug_mind(ctx, c: dict, rid: int, card: dict):
+    """BUG-HUNT: the bug hunter's mind (robot_bugs.BugMind) - the same model, spend line and day's budget as the game."""
+    from .robot_bugs import BugMind
+    return BugMind(card, *_mind_fns(ctx, c, rid))
+
+
+def trap_weights(rdb, n: int = 300) -> dict:
+    """BUG-HUNT: traps used least in the recent bug-hunt calls are picked more (1 / (1 + uses))."""
+    from collections import Counter
+
+    from .robot_bugs import TRAPS
+    used: Counter = Counter()
+    for r in rdb.all("SELECT spec FROM voice_robot_calls WHERE persona='bughunt' ORDER BY id DESC LIMIT ?", (int(n),)):
+        used.update((_spec_of(r).get("card") or {}).get("traps") or [])
+    return {k: 1.0 / (1 + used[k]) for k in TRAPS}
 
 
 def generate_personas(ctx, rdb, c: dict, complete=None, rng=None) -> int:
@@ -1434,7 +1505,8 @@ async def handle_ws(websocket, ctx) -> None:
     voice = prep.get("voice") or (robot_voice(str(c["robot_voice"])) if persona.get("steps") else None)
     model = str(c.get("robot_stt_model") or "").strip() or None
     call = RobotCall(websocket, persona, voice=voice, hear=lambda pcm: whisper_hear(pcm, model),
-                     think=(game_mind(ctx, c, int(row["id"]), persona["card"]) if persona.get("card") else
+                     think=(bug_mind(ctx, c, int(row["id"]), persona["card"]) if (persona.get("card") or {}).get(
+                         "bughunt") else game_mind(ctx, c, int(row["id"]), persona["card"]) if persona.get("card") else
                             _thinker(ctx, c, int(row["id"])) if persona.get("llm") else None),
                      background=prep.get("background"), max_call_s=float(c["max_call_s"]),
                      llm_cap=int(c.get("game_turns") or 12) if persona.get("card") else int(c["llm_calls_per_call"]))
@@ -1476,7 +1548,44 @@ def _judge(ctx, c: dict, rid: int, card: dict, transcript: list) -> dict:
     return rp.parse_judge(text)
 
 
-def score_row(ctx, rdb, row, judge=None) -> dict:
+def _bug_judge(ctx, c: dict, rid: int, card: dict, tr: list) -> list:
+    from . import robot_bugs as rbug
+    llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
+    text = llm.complete("You find real bugs in recorded sales calls: strict, fair, never invented.",
+                        rbug.judge_prompt(card, tr), max_tokens=400, purpose=f"voice_robot_bugs#{rid}",
+                        spend_provider=SPEND)
+    return rbug.parse_judge(text, len(tr))
+
+
+def find_bugs(ctx, c: dict, row, res: dict, sarah: dict, card: dict | None, line: dict, bug_judge=None) -> list:
+    """BUG-HUNT: every robot call - the bugs its own checks found (free); a bug-hunt call also gets the bug judge
+    (the model, scorer side only, inside the day's robot budget) and its new bugs become fails. Sets the traps used
+    and which of them caught something."""
+    from . import robot_bugs as rbug
+    tr = [t for t in (sarah or {}).get("transcript") or [] if isinstance(t, dict)]
+    bugs = rbug.rule_bugs(res["fails"], tr, (sarah or {}).get("email_given"), card)
+    if card is None:
+        return bugs
+    if tr and bug_judge is not False:
+        u = usage(ctx)
+        if u["llm_usd"] < float(c["llm_usd_per_day"]) and u["llm_calls"] < int(c["llm_calls_per_day"]):
+            try:
+                bugs = rbug.merge(bugs, (bug_judge or _bug_judge)(ctx, c, int(row["id"]), card, tr))
+            except Exception as e:                       # noqa: BLE001
+                res["n"]["bug_judge"] = f"failed: {type(e).__name__}"
+        else:
+            res["n"]["bug_judge"] = "skipped: the day's robot model budget is used"
+    res["fails"].extend(rbug.fail_line(b) for b in bugs if b["by"] in ("check", "judge"))
+    st = line.get("persona_state") or {}
+    res["n"]["traps"] = list(card.get("traps") or [])
+    played = {"hello_again": "hello_over"}
+    res["n"]["traps_used"] = sorted({u["trap"] for u in st.get("used") or []} |
+                                    {played.get(t, t) for t in line.get("tricks_done") or []})
+    res["n"]["caught"] = rbug.caught(card, bugs)
+    return bugs
+
+
+def score_row(ctx, rdb, row, judge=None, bug_judge=None) -> dict:
     from .loopback_score import score
     from .robot_script import PERSONAS
     c = cfg(ctx)
@@ -1511,9 +1620,17 @@ def score_row(ctx, rdb, row, judge=None) -> dict:
             ps = dict(line["persona_state"])
             ps["flags"] = sorted(set(ps.get("flags") or []) | set(j["flags"]))
             line["persona_state"] = ps
-    res = score(line, sarah, expect, still_there_s=st, card=card)
+    bughunt = bool(card and card.get("bughunt"))
+    if bughunt:                                          # BUG-HUNT: not a sale - its mood only (politeness check)
+        res = score({**line, "persona_state": None}, sarah, expect, still_there_s=st, card={"mood": card.get("mood")})
+    else:
+        res = score(line, sarah, expect, still_there_s=st, card=card)
     if line.get("judge"):
         res["n"]["judge"] = line["judge"]
+    try:
+        res["n"]["bugs"] = find_bugs(ctx, c, row, res, sarah, card if bughunt else None, line, bug_judge)
+    except Exception as e:                               # noqa: BLE001 - the call is still scored
+        log.warning("robot bugs: %s", type(e).__name__)
     if spec.get("opening"):
         res["n"]["opening"] = spec["opening"]
         res["n"]["opening_result"] = opening_result(line, res["n"])
@@ -1668,6 +1785,11 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     lost: Counter = Counter()
     lost_ex: dict = defaultdict(list)
     honesty = 0
+    bug_n: Counter = Counter()                           # BUG-HUNT: bug type -> times, calls, examples (#id T<n>)
+    bug_calls: dict = defaultdict(set)
+    bug_ex: dict = defaultdict(list)
+    hunts = {"calls": 0, "with_bugs": 0, "bugs": 0}
+    traps: dict = defaultdict(lambda: {"used": 0, "caught": 0})
     for r in done:
         try:
             sc = json.loads(r["scores"])
@@ -1717,6 +1839,19 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
                 lost[lr] += 1
                 if len(lost_ex[lr]) < 3:
                     lost_ex[lr].append(int(r["id"]))
+        bl = [b for b in n.get("bugs") or [] if isinstance(b, dict) and b.get("type")]
+        for b in bl:
+            bug_n[b["type"]] += 1
+            bug_calls[b["type"]].add(int(r["id"]))
+            if len(bug_ex[b["type"]]) < 4 and int(r["id"]) not in [x[0] for x in bug_ex[b["type"]]]:
+                bug_ex[b["type"]].append((int(r["id"]), b.get("turn")))
+        if r["persona"] == "bughunt":
+            hunts["calls"] += 1
+            hunts["with_bugs"] += 1 if bl else 0
+            hunts["bugs"] += len(bl)
+            for t, hit in (n.get("caught") or {}).items():
+                traps[t]["used"] += 1
+                traps[t]["caught"] += 1 if hit else 0
         p = per[r["persona"]]
         p["calls"] += 1
         fl = sc.get("fails") or []
@@ -1778,6 +1913,8 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
                       if sales["concern_rate"] else None, "honesty_fails": sales["honesty"],
                       "lost_reasons": lost.most_common(6),
                       "lost_examples": {k: lost_ex[k] for k, _ in lost.most_common(6)}},
+            "bugs": [(k, v, len(bug_calls[k]), bug_ex[k]) for k, v in bug_n.most_common()], "bughunt": hunts,
+            "traps": {k: dict(v) for k, v in sorted(traps.items(), key=lambda kv: -kv[1]["caught"])},
             "honesty_calls": honesty}
 
 
@@ -1815,6 +1952,10 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
                    f"concerns answered {sa['concerns_answered_avg']}; likeability {sa['likeability_avg']}/10; "
                    f"honesty fails {sa['honesty_fails']}")
         out.append("  lost because: " + "; ".join(f"{k} x{v}" for k, v in sa["lost_reasons"]))
+    if s.get("bugs"):                                    # BUG-HUNT: the top bugs (the full table: --bugs)
+        h = s["bughunt"]
+        out.append(f"bugs caught ({h['calls']} bug-hunt calls; full table: --bugs): " +
+                   "; ".join(f"{k} x{v} (e.g. {_ex(ex[:1])})" for k, v, _n, ex in s["bugs"][:6]))
     op = s.get("openings") or {}
     if op:                                               # LOOPBACK6: which opening keeps callers / wins (95% CI)
         out.append("best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at "
@@ -1835,6 +1976,30 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
                        f"{g['gap_median_s']}   {g['won']}/{g['sales']}")
     out.append("")
     out.extend(credits_lines(ctx))
+    return "\n".join(out)
+
+
+def _ex(ex) -> str:
+    return ", ".join(f"#{i}" + (f" T{t}" if t else "") for i, t in ex)
+
+
+def bugs_text(ctx, day: str | None = None, since_id: int | None = None) -> str:
+    """BUG-HUNT: the bugs the robot calls caught - type, times, calls, example call / turn (T<n> = the n-th line of
+    Sarah's transcript; --call <id> shows it) - and which traps catch her most."""
+    from .robot_bugs import BUG_WORDS
+    s = summary(ctx, None if since_id and not day else day, since_id=since_id)
+    h = s["bughunt"]
+    out = [f"== voice.loopback bugs {s['day']} (UK): {s['scored']} robot calls scored, {h['calls']} bug hunters "
+           f"({h['with_bugs']} caught at least one bug, {h['bugs']} bugs) =="]
+    out.append("bug type             times  calls  e.g. (call / turn)")
+    for k, v, ncalls, ex in s["bugs"]:
+        out.append(f"  {k:18s} {v:5d}  {ncalls:5d}  {_ex(ex)}   ({BUG_WORDS.get(k, k)})")
+    if not s["bugs"]:
+        out.append("  none")
+    if s["traps"]:
+        out.append("traps (bug-hunt calls; used / caught a bug it fishes for):")
+        for k, v in s["traps"].items():
+            out.append(f"  {k:14s} {v['used']:4d} / {v['caught']:4d}")
     return "\n".join(out)
 
 
@@ -1886,7 +2051,7 @@ def fixed_lines(ctx, limit: int = 3) -> list[str]:
 
 def coach(ctx, day: str | None = None, rdb=None) -> dict:
     """LOOPBACK6 SARAH COACH: yesterday's robot calls in 3-4 lines - calls and sales score against Ray's 80% goal,
-    honesty fails; the top 3 reasons she lost (one example call each); the firm type she did worst with and today's
+    honesty fails, the top bug the robots caught (BUG-HUNT); the top 3 reasons she lost (one example call each); the firm type she did worst with and today's
     focus; what was fixed (releases since yesterday that mention Sarah). Cached per day in the robot database."""
     from datetime import timedelta
     if not robot_db_path(ctx).exists():
@@ -1909,7 +2074,8 @@ def coach(ctx, day: str | None = None, rdb=None) -> dict:
                   "lost": [(k, v, (sa.get("lost_examples") or {}).get(k, [])[:1]) for k, v in
                            (sa.get("lost_reasons") or [])[:3]],
                   "weakest": [wk, ft[wk]["won"], ft[wk]["sales"]] if wk else None,
-                  "top_fail": s["types"][0][:2] if s["types"] else None}
+                  "top_fail": s["types"][0][:2] if s["types"] else None,
+                  "top_bug": ([s["bugs"][0][0], s["bugs"][0][1], list(s["bugs"][0][3][0])] if s.get("bugs") else None)}
         try:
             rdb.kv_set(key, json.dumps(cached))
         except Exception:                                # noqa: BLE001 - a read-only copy: just not cached
@@ -1925,8 +2091,12 @@ def coach(ctx, day: str | None = None, rdb=None) -> dict:
     else:
         sale = (f"sales score {cached['won']}/{cached['sales']} won ({round(100 * cached['won'] / cached['sales'])}%, "
                 f"goal {int(SALES_GOAL * 100)}%)" if cached["sales"] else "no sales-game calls")
+        tb = cached.get("top_bug")                       # BUG-HUNT: the bug the robots caught most
+        from .robot_bugs import BUG_WORDS
+        bug = (f"; top bug: {BUG_WORDS.get(tb[0], tb[0])} x{tb[1]} (e.g. #{tb[2][0]}" +
+               (f" T{tb[2][1]}" if tb[2][1] else "") + ")") if tb else ""
         lines.append(f"Sarah coach: {cached['scored']} robot calls yesterday, {cached['clean']} clean; {sale}; "
-                     f"honesty fails {cached['honesty']}")
+                     f"honesty fails {cached['honesty']}{bug}")
         if cached["lost"]:
             lines.append("Lost because: " + "; ".join(f"{k} x{v}" + (f" (e.g. #{ex[0]})" if ex else "")
                                                        for k, v, ex in cached["lost"]))
@@ -2004,6 +2174,7 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     ap.add_argument("--day", default=None, help="UK day for --summary (YYYY-MM-DD; default today)")
     ap.add_argument("--since-id", type=int, default=None, help="--summary of the robot calls from this id on")
     ap.add_argument("--call", type=int, default=None, help="print one robot call by id (LOOPBACK4)")
+    ap.add_argument("--bugs", action="store_true", help="BUG-HUNT: the bugs the robots caught (--day / --since-id)")
     ap.add_argument("--persona", default=None)
     ap.add_argument("--max-calls", type=int, default=3)
     ap.add_argument("--mode", default="local", choices=("local", "telnyx"))
@@ -2015,6 +2186,9 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     ctx = build_context()
     if a.call:
         print(call_text(ctx, a.call))
+        return 0
+    if a.bugs:
+        print(bugs_text(ctx, a.day, a.since_id))
         return 0
     if a.summary:
         print(summary_text(ctx, a.day, a.since_id))
