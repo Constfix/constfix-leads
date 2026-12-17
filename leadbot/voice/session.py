@@ -981,7 +981,11 @@ class CallSession:
                          "their contractor list for repairs), then one simple question.")
         if script.cant_hear(said):
             notes.append("They can't hear you well: fewer, simpler words. Don't spell anything out.")
-        if script.gas_aside(said) or (script.gas_recap(said) and self._gas_said()):   # SARAH-FLOW (#206-#218)
+        her = self.transcript[-1] if self.transcript and self.transcript[-1]["who"] == "ai" else None
+        if her is not None and str(her.get("note") or "").startswith("gas / boilers: Ray's line, then"):
+            notes.append("You've just said Ray's gas line (above). Don't mention gas, boilers or heating again: answer "
+                         "only the rest of what they said, in one short sentence.")
+        elif script.gas_aside(said) or (script.gas_recap(said) and self._gas_said()):   # SARAH-FLOW (#206-#218)
             notes.append("They mentioned a boiler or gas of their own in passing, not asking us to do it: be kind in a "
                          "few words if it fits, and don't mention gas, boilers or heating yourself." if
                          script.gas_aside(said) else
@@ -1382,9 +1386,11 @@ class CallSession:
             self._say("ai", text, note="asked for our address")
             return text, False
         if script.asks_about_gas(said) and not (script.gas_recap(said) and self._gas_said()):   # Ray 17 Dec ~14:25:
-            self._say("ai", script.GAS_LINE, note="gas / boilers: Ray's line")   # his gas line, word for word (SARAH-
-            # FLOW: not for a boiler of their own in passing, nor when they only say it back - 'Right, so no gas.')
-            return script.GAS_LINE, False
+            if script.more_than_gas(said):               # his gas line, word for word (SARAH-FLOW: not for a boiler
+                self._gas_lead = True                    # of their own in passing, nor when they only say it back -
+            else:                                        # 'Right, so no gas.'; with another question in their line,
+                self._say("ai", script.GAS_LINE, note="gas / boilers: Ray's line")   # the model answers that after
+                return script.GAS_LINE, False                                         # it - hear_stream)
         got = self._after_read_back(said) or self._email(said)
         if got is not None:
             return got
@@ -1486,7 +1492,9 @@ class CallSession:
             return
         self.turns += 1
         self._say("them", said, note="unsure" if unsure else None)
+        self._gas_lead = False
         fixed = self._fixed(said)
+        gas_lead, self._gas_lead = bool(self._gas_lead) and fixed is None, False
         if fixed is not None:
             self.cancel_ahead("fixed")                   # LATENCY: an in-code answer - no model this turn
             if self._first and not script.didnt_hear_opening(said):
@@ -1495,6 +1503,12 @@ class CallSession:
             self.gaps.append(self.clock() - t0)
             yield fixed
             return
+        if gas_lead:                                     # SARAH-FLOW: Ray's gas line first, in code, as its own line
+            filler = None                                # (the model sees it); then the model answers the rest
+            self._say("ai", script.GAS_LINE, note="gas / boilers: Ray's line, then the rest of what they said")
+            self.cancel_ahead("fixed")
+            self.gaps.append(self.clock() - t0)
+            yield script.GAS_LINE, False
         spoken: list[str] = []                           # what the transport took (a barge-in stops at a yield)
         pending = None                                   # handed over, not yet confirmed by the next request
         self.unsent = False                              # the transport sets it: the last piece never went out
@@ -1798,7 +1812,7 @@ class CallSession:
                 trimmed = True
             if not any(len(x.split()) > 3 for x in more) or getattr(self, "_move_on_ended", False):
                 end = True                               # BRAIN5: nothing left to ask - the close, never FALLBACK
-        if gas_dropped and not end and not any(len(x.split()) > 3 for x in spoken if x != filler):
+        if gas_dropped and not gas_lead and not end and not any(len(x.split()) > 3 for x in spoken if x != filler):
             spoken.append(script.GAS_LINE)               # SARAH-FLOW: nothing else to say but a gas offer (dropped):
             tail.append(script.GAS_LINE)                 # Ray's line after all - safer than any other words
             why = "gas"
@@ -1831,6 +1845,8 @@ class CallSession:
             spoken.append(honest)
             tail.append(honest)
             why = None if personal_q else "claimed a life of her own"
+        if gas_lead and not spoken and not end:         # SARAH-FLOW: Ray's gas line was the turn - nothing to add
+            return
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)

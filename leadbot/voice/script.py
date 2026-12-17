@@ -1945,6 +1945,14 @@ def gas_recap(said: str | None) -> bool:
     return bool(parts) and all(_GAS_RECAP.match(p.strip()) for p in parts)
 
 
+def more_than_gas(said: str | None) -> bool:
+    """SARAH-FLOW (#206 'No gas or boilers. Do you cover Essex too?', #241 '... Then you? Same chap about the boiler
+    contract'): besides gas, their line asks or says something else - a question, or a sentence of 6+ words."""
+    parts = [p.strip() for p in re.findall(r"[^.!?]+[.!?]*", " ".join(str(said or "").split()))]
+    rest = [p for p in parts if not _ASKS_GAS.search(p)]
+    return any("?" in p or len(re.findall(r"[a-z0-9']+", p.lower())) >= 6 for p in rest)
+
+
 def gas_aside(said: str | None) -> bool:
     """A boiler / gas mentioned in passing ('I've got a boiler man due', 'the boiler's gone at home') with no ask."""
     parts = [p for p in re.findall(r"[^.!?]+[.!?]*", " ".join(str(said or "").split())) if _ASKS_GAS.search(p)]
