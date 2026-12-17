@@ -1,0 +1,35 @@
+== diag kw-live3 at 2026-12-17T14:21:16Z (server time UTC) ==
+
+$ sql: SELECT ts, ftype, area, stage, ok, in_results, added, round(cost_usd,3) c FROM claude_ws_runs WHERE ts >= datetime('now','-40 minutes') ORDER BY id DESC LIMIT 12
+ts	ftype	area	stage	ok	in_results	added	c
+2026-12-17 14:16:23	damp and mould	Luton	pilot	1	12	5	0.069
+2026-12-17 14:16:19	asbestos management	Luton	pilot	1	11	1	0.052
+2026-12-17 14:16:16	damp surveyors	Luton	pilot	1	8	7	0.05
+2026-12-17 14:16:12	letting agents with management	Luton	pilot	1	9	2	0.045
+2026-12-17 14:16:08	electrical testing	Luton	pilot	1	10	2	0.066
+2026-12-17 14:16:03	landlord safety certificates	Luton	pilot	1	15	6	0.069
+2026-12-17 13:55:09	serviced accommodation	Guildford	pilot	1	15	8	0.067
+2026-12-17 13:55:04	EICR testing	Guildford	pilot	1	15	6	0.07
+2026-12-17 13:55:01	housing associations	Crawley	pilot	1	3	2	0.061
+2026-12-17 13:54:58	serviced accommodation	Crawley	pilot	1	8	6	0.047
+(10 row(s))
+
+$ sql: SELECT substr(ts,1,16) t, type, substr(data,1,200) d FROM events WHERE (type LIKE 'claude_search%' OR type='keywords_seeded' OR (type='source_error' AND source LIKE 'keywords%')) AND ts >= datetime('now','-60 minutes') ORDER BY id DESC LIMIT 12
+t	type	d
+2026-12-17 14:16	claude_search_skip	{"type": "leak detection", "band": 0, "why": "last 2 runs over 80% known firms; again after 7 days"}
+2026-12-17 14:16	claude_search_skip	{"type": "fire risk assessors", "band": 0, "why": "last 2 runs over 80% known firms; again after 7 days"}
+2026-12-17 14:16	claude_search_skip	{"type": "fire door inspection", "band": 0, "why": "last 2 runs over 80% known firms; again after 7 days"}
+2026-12-17 14:16	claude_search_skip	{"type": "block managers", "band": 1, "why": "last 2 runs over 80% known firms; again after 7 days"}
+2026-12-17 14:16	claude_search_skip	{"type": "asbestos surveys", "band": 0, "why": "last 2 runs over 80% known firms; again after 7 days"}
+2026-12-17 14:16	claude_search_skip	{"type": "RMC/RTM agents", "band": 1, "why": "last 2 runs over 80% known firms; again after 7 days"}
+2026-12-17 14:15	keywords_seeded	{"bank": "brave", "added": 8131, "skipped_repeats": 727}
+(7 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'job_last:claude%' OR key LIKE 'job:claude%' OR key LIKE 'kwbank%' LIMIT 10
+key	value
+job_last:claude_search	2026-12-17T14:16:03.391718+00:00
+kwbank_brave_sig	b852eab5d619c6e00ea0894eef205992aaeed2e3e1f768c6dfecf02909a096ad
+(2 row(s))
+
+$ logs leadbot --since 30m --tail 25 --grep claude search|Traceback|kwbank|job claude
+leadbot-1  | 2026-12-17 14:16:27,323 INFO leadbot: claude search (pilot): 6 runs, 23 new firms, $0.350
