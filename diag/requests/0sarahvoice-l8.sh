@@ -1,0 +1,4 @@
+# SARAH-VOICE lesson 8 (Teacher #12): where the little pauses come from on Ray #21/#22 - her own lines and pause numbers only
+sql: SELECT id, started_at, json_extract(metrics,'$.tts_model') AS model, json_extract(metrics,'$.pace_wpm') AS wpm, json_extract(metrics,'$.pauses_per_100w') AS p100, json_extract(metrics,'$.pause_ms_median') AS pms, json_extract(metrics,'$.pause_ms_p75') AS p75, json_extract(metrics,'$.sentence_gap_ms_median') AS sgap, json_extract(metrics,'$.tags_spoken') AS tags, json_extract(metrics,'$.reset_st_median') AS reset, json_extract(metrics,'$.flow_replies') AS flow FROM voice_calls WHERE id >= 19 ORDER BY id DESC LIMIT 8
+sql: SELECT v.id, j.key, json_extract(j.value,'$.text') FROM voice_calls v, json_each(v.transcript) j WHERE json_extract(j.value,'$.who')='ai' AND v.id IN (21, 22) ORDER BY v.id, j.key
+sql: SELECT v.id, json_extract(metrics,'$.delivery') FROM voice_calls v WHERE v.id >= 21 ORDER BY v.id DESC LIMIT 4

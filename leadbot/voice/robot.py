@@ -388,7 +388,7 @@ class RobotCall:
             seed = robot_params(getattr(ws, "query_params", None) or {}).get("rid")
         except Exception:                                # noqa: BLE001 - a test double
             seed = None
-        self.chat = ChatLayer(chat_plan(persona, seed if seed is not None else id(self)))
+        self.chat = ChatLayer(chat_plan(persona, seed) if seed is not None else {})   # no call id: no small talk
 
     def command(self, name: str) -> str:
         """A control command in the format Asterisk used for MEDIA_START (plain text, or JSON)."""

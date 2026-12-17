@@ -438,3 +438,81 @@ def test_the_new_scale_is_a_new_judge_version_so_it_can_be_calibrated_again(ctx)
     asked = []
     res = rn.calibrate(ctx, 1, ask=lambda u, p: asked.append(p) or '{"natural": 95}')
     assert asked and res["version"] == rn.JUDGE_VERSION != "cal-4" and res["human"]["median"] == 95
+
+
+# ---------------------------------------------------------------- 9. Ray's own test calls on the same judge (the lead)
+RAY = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?"},
+       {"who": "them", "text": "Yeah, go on."},
+       {"who": "ai", "text": "We do repairs for block managers in London. Who sorts your contractors?"},
+       {"who": "them", "text": "That's me. Send me an email."},
+       {"who": "ai", "text": "Okay, will do. Thanks, bye."}]
+
+
+def _test_call(ctx, transcript=RAY, test=1, token=None, state="done", metrics=None):
+    from leadbot.voice import calls
+    calls.ensure(ctx.db)
+    return ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at, transcript, "
+                         "metrics, outcome) VALUES (1, ?, 'sip', ?, ?, '2026-12-17 21:00:00', ?, ?, 'talked')",
+                         (token or f"t-{next(_TOK)}", test, state, json.dumps(transcript),
+                          json.dumps(metrics or {"media_to_first_audio_ms": 1900, "reply_gaps_s": [1.2, 2.8, 1.6]})))
+
+
+def test_the_score_test_calls_line_passes_the_allowlist_capped_at_10():
+    from deploy.updater import core
+    assert core.parse_request("leadbot voice.robot_natural --report --score-test-calls 10\n")[0].args == [
+        "voice.robot_natural", "--report", "--score-test-calls", "10"]
+    for bad in ("11", "0"):
+        with pytest.raises(core.RequestRejected):
+            core.parse_request(f"leadbot voice.robot_natural --report --score-test-calls {bad}")
+
+
+def test_rays_test_calls_are_judged_newest_first_once_per_judge_version_read_only(ctx, monkeypatch):
+    ids = [_test_call(ctx) for _ in range(12)]
+    _test_call(ctx, test=0)                                          # not a test call
+    _test_call(ctx, token="rb-x1")                                   # a robot call: never
+    _test_call(ctx, transcript=RAY[:1])                              # nobody answered: nothing to judge
+    _test_call(ctx, state="in_call")
+    before = [tuple(r) for r in ctx.db.all("SELECT * FROM voice_calls ORDER BY id")]
+    seen = []
+
+    def ask(user, purpose):
+        seen.append((user, purpose))
+        return '{"natural": 71, "weakest": "wording", "fix": "Shorter sentences."}'
+    res = rn.score_test_calls(ctx, 50, ask=ask)                      # asked for 50: capped at 10 in code
+    assert [p for _, p in seen] == [f"voice_robot_natural_test#c{i}" for i in sorted(ids, reverse=True)[:10]]
+    user = seen[0][0]
+    assert "Sarah: We do repairs for block managers in London." in user and "Them: That's me." in user
+    assert "first words 1.9 s after pick-up" in user and "reply gap median 1.6 s, longest 2.8 s" in user
+    assert "What the caller actually said" not in user                # a real call has no robot record
+    assert "The 'Them' lines are speech-to-text" in user and "never lower the score for it" in user
+    assert res["waiting"] == 2 and len(res["new"]) == 10
+    stored = rn.test_scores(lb.robot_db(ctx))[rn.JUDGE_VERSION]
+    assert stored[str(ids[-1])] == {"natural": 71, "weakest": "wording", "fix": "Shorter sentences.",
+                                    "v": rn.JUDGE_VERSION, "at": "2026-12-17 21:00"}
+    assert [tuple(r) for r in ctx.db.all("SELECT * FROM voice_calls ORDER BY id")] == before     # read-only
+    seen.clear()
+    rn.score_test_calls(ctx, 10, ask=ask)                            # only the 2 left; nothing judged twice
+    assert [p for _, p in seen] == [f"voice_robot_natural_test#c{i}" for i in sorted(ids)[:2][::-1]]
+    seen.clear()
+    assert rn.score_test_calls(ctx, 10, ask=ask)["new"] == [] and not seen
+    monkeypatch.setattr(rn, "JUDGE_VERSION", "next")                 # a new judge scores them again
+    assert len(rn.score_test_calls(ctx, 3, ask=ask)["new"]) == 3
+
+
+def test_the_report_prints_each_calls_score_and_top_fault_and_the_median(ctx, monkeypatch):
+    a, b = _test_call(ctx), _test_call(ctx)
+    scores = iter(['{"natural": 64, "weakest": "listening", "fix": "Answer what Ray asked before pitching."}',
+                   '{"natural": 80, "weakest": "timing", "fix": "Reply a bit sooner."}'])
+    res = rn.score_test_calls(ctx, 10, ask=lambda u, p: next(scores))
+    rdb = lb.robot_db(ctx)
+    text = rn.test_calls_text(res, rdb)
+    assert f"  #{b} 2026-12-17 21:00: 64/100  (new); top fault: listening (missed what they said) - Answer what " \
+           "Ray asked before pitching." in text
+    assert f"  #{a} 2026-12-17 21:00: 80/100  (new); top fault: timing (gaps, talking over)" in text
+    assert "real-phone naturalness: median 72, " in text and "(2 scored)" in text
+    assert "robot calls on the same judge: none scored by this prompt version yet" in text
+    assert "cost: $0.0000 for 2 judged now" in text
+    monkeypatch.setattr(lb, "usage", lambda *a, **k: {"llm_usd": 9.999, "llm_calls": 0})
+    _test_call(ctx)
+    res = rn.score_test_calls(ctx, 10, ask=lambda u, p: 1 / 0)
+    assert "robot model budget" in res["refused"] and res["new"] == []

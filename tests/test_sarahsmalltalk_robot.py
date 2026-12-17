@@ -157,3 +157,13 @@ def test_a_wish_after_the_close_answered_and_the_score_carries_it():
 def test_calls_without_small_talk_are_scored_as_before():
     out = ls.score({"events": []}, {"transcript": _tr(("ai", "Hi."), ("them", "Hello?"))})
     assert "smalltalk" not in out["n"]
+
+
+def test_no_robot_call_id_no_small_talk():
+    class _WS:
+        query_params = {}
+    call = robot.RobotCall(_WS(), PERSONAS["game"])
+    assert not call.chat.active()
+    class _WS2:
+        query_params = {"rid": "412", "token": "rb-x", "leg": "local"}
+    assert robot.RobotCall(_WS2(), PERSONAS["game"]).chat.plan == robot.chat_plan(PERSONAS["game"], 412)

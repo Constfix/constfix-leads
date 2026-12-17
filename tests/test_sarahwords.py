@@ -123,8 +123,8 @@ def test_the_ai_answer_is_never_reworded(ctx, limit):
      "We'd just like to get on your approved contractors list. Would that be okay?"),
     ("Um, it's just a quick one about contractors, so would now be alright?",
      "Um, it's just a quick one about contractors. So would now be alright?"),
-    ("I'll keep it quick: would you be open to adding us to your contractor list?",
-     "I'll keep it quick. Would you be open to adding us to your contractor list?"),
+    ("I'll keep it quick: would you be happy to add us to your contractor list?",
+     "I'll keep it quick. Would you be happy to add us to your contractor list?"),
     ("We cover all of London \u2014 and we have our own van.", "We cover all of London. And we have our own van."),
     ("So, um, we do the day-to-day repairs and maintenance, leaks, doors, that sort of thing.",
      "So, um, we do the day-to-day repairs and maintenance. Leaks, doors, that sort of thing."),
@@ -136,7 +136,7 @@ def test_long_sentences_are_said_as_two(text, want):
 
 
 @pytest.mark.parametrize("text", [
-    "Is there a better time to try you, or would an email with our details be easier?",   # one question, never two
+    "Are you in London or Kent?",                                                       # a plain choice, one q
     "If it's easier for you, could we just send our details over by email?",              # 'If ...' is no sentence
     "We send before and after photos, an itemised invoice and a short report.",          # one list
     "Yeah, um, we cover all London boroughs, plus Hertfordshire, Essex, Kent and Surrey.",  # the areas, whole
@@ -248,7 +248,7 @@ def test_a_robot_call_does_not_keep_apologising(ctx):
     ("Sorry, I think I've missed that.", "Sorry, didn't catch that."),            # a statement stays one: never a
     ("Right, okay. Sorry, I didn't catch that last bit.", "Sorry, didn't catch that."),   # 2nd question in a turn
     ("Sorry, I didn't quite catch that last bit, did you say you'd rather go, or something else?",
-     "Sorry, did you say you'd rather go, or something else?"),                                  # the check stays
+     "Sorry, did you say you'd rather go?"),                                  # the check stays (one option: 7/)
     ("Sorry, I didn't quite catch that. Is this the office for the property side?",
      "Sorry, is this the office for the property side?"),
 ])
@@ -280,3 +280,194 @@ def test_a_robot_call_asks_again_in_a_word_or_two(ctx):
     s = _session(ctx, "Sorry, I'm not sure I caught that last bit, could you say it again for me?")
     out = _say(s, "Mm the flob thing yeah.")
     assert len(out.split()) <= 3 and out.endswith("?"), out
+
+
+# ---------------------------------------------------------------- 6. no self-blame runs (Ray's test call #23)
+@pytest.mark.parametrize("text,want", [
+    ("Sorry, I think I've been muddling things up, and that's on me.", "My mistake."),
+    ("Sorry, I was rambling there.", "My mistake."),
+    ("Sorry, that came out wrong, I didn't mean to take up your time.", "My mistake."),
+    ("Sorry, that's my fault.", "My mistake."),
+    ("Sorry, I was rambling there, we're a backup for when your usual lot can't get out.",
+     "We're a backup for when your usual lot can't get out."),                     # the answer stays
+    ("Sorry, my mistake.", "Sorry, my mistake."),                                    # already short: hers stays
+])
+def test_the_first_slip_of_a_call_is_owned_in_two_words(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Sorry, that's my fault.", ""), ("I've been muddling this up.", ""), ("Sorry, my mistake.", ""),
+    ("I said 'Got it' and I still haven't told you what this call is about.", ""),
+    ("Mm, okay, I've made a mess of that, shall I just send our details over?", "Mm, okay, shall I just send our "
+                                                                                 "details over?"),
+])
+def test_every_later_slip_goes(text, want):
+    before = [{"who": "ai", "text": "My mistake. We're a London repairs firm."}]
+    assert words.Tidy(before).sentence(text) == want
+
+
+def test_plain_answers_and_sympathy_are_not_self_blame():
+    for text in ("We're a backup for when your usual lot can't get out.", "Ah, sorry to hear that.",
+                 "That's on the list we send over.", "It's not your fault the lift broke."):
+        assert words.tidy(text) == text
+
+
+def test_rays_call_23_slip_becomes_my_mistake_and_the_question_stays(ctx):
+    s = _session(ctx, "Mm, okay. Sorry, I think I've been muddling things up, and that's on me. Shall I just send "
+                      "our details over so you can have a look when you're free?")
+    out = _say(s, "Okay.")
+    # LEAD 18 Dec bundle: with SARAH-OBJECTIONS' clear ask (exit offers and 'open to' become the email ask)
+    assert "Shall I just send" not in out and "best email" in out.lower()
+    assert "muddl" not in out and "on me" not in out and "sorry" not in out.lower()
+
+
+def test_a_second_slip_never_leaves_her_with_nothing_or_the_stock_line(ctx):
+    s = _session(ctx, ["Sorry, that's my fault. I've been muddling this up.",
+                       "Got it, thanks. Would you be open to adding us to your contractor list?"],
+                 history=[("them", "What?"), ("ai", "My mistake. We're a London repairs firm.")])
+    out = _say(s, "And why did I ask you for that?")
+    assert "fault" not in out and "muddl" not in out and script.FALLBACK not in out
+    assert out.count("?") == 1 and ("contractor list?" in out or "best email" in out.lower())   # LEAD: + OBJECTIONS
+
+
+def test_the_prompt_says_it_on_robot_calls_only(ctx):
+    assert script.WORDS_TIPS in _session(ctx, "Okay.")._system()
+    assert script.WORDS_TIPS not in _session(ctx, "Okay.", robot=False)._system()
+
+
+# ---------------------------------------------------------------- 7. one plain question (either/or 9.9 / 100 turns,
+# 'would you be open to' 7.4 / 100; real calls: almost none)
+@pytest.mark.parametrize("text,want", [
+    ("Is there a better time to try you, or would an email with our details be easier?",
+     "Is there a better time to try you?"),                                       # the first option
+    ("Is now alright, or should I try another time?", "Is now alright?"),
+    ("Shall I leave it there, or is there something else you'd like to know first?", "Shall I leave it there?"),
+    ("Would you be open to adding us to your contractor list, or who's the best email for our details?",
+     "Who's the best email for our details?"),                                    # SARAH-PITCH: the address ask wins
+    ("So, um, would you be open to adding us to your contractor list?",
+     "So, um, could you add us to your contractor list?"),
+    ("Would you be open to having ConstFix on your contractors list as a backup?",
+     "Could we go on your contractors list as a backup?"),
+    ("Would you be open to us sending our details over by email?",
+     "What's the best email to send our details to?"),                            # PITCH's straight ask
+    ("Would you be open to that?", "Would that be okay?"),
+    ("Is that something you'd be open to?", "Would that be okay?"),
+])
+def test_one_plain_question(text, want):
+    assert words.tidy(text) == want
+
+
+def test_a_busy_caller_keeps_the_better_time():
+    t = words.Tidy([], busy=True)
+    assert t.sentence("Would an email be easier, or is there a better time to try you?") == \
+        "Is there a better time to try you?"
+    assert words.tidy("Would an email be easier, or is there a better time to try you?") == "Would an email be easier?"
+
+
+@pytest.mark.parametrize("text", [
+    "Are you in London or Kent?", "Is it you or someone else who looks after that?",
+    "Are you asking if this is about a job, or whether we're a new supplier?",          # 'whether': one question
+    "Is that the office for the flats?",
+])
+def test_plain_choices_stay(text):
+    assert words.tidy(text) == text
+
+
+def test_the_robot_scorer_never_sees_two_questions_and_the_ask_stays(ctx):
+    from leadbot.voice import loopback_score
+    s = _session(ctx, "Got it. Would you be open to adding us to your contractor list, or would an email with "
+                      "our details be easier?")
+    out = _say(s, "We've got a few contractors already.")
+    assert out.count("?") == 1 and ("could you add us to your contractor list?" in out.lower() or
+                                    "best email" in out.lower())   # LEAD: OBJECTIONS' clear ask may win
+    assert "open to" not in out and " or " not in out
+    model = [t for t in s.transcript if t.get("who") == "ai" and not loopback_score.is_fixed(t)]   # QA's rule:
+    assert model and all(str(t.get("text") or "").count("?") <= 1 for t in model)              # <= 1 '?' a turn
+
+
+# ---------------------------------------------------------------- 8. one opener a turn (Ray's #22, #21)
+@pytest.mark.parametrize("reply,want", [
+    ("Brilliant, thanks, that's plenty of time.", "That's plenty of time."),                      # #22 T4 after 'Sure.'
+    ("Of course.", ""),                                                                          # #22 T22 after 'Right.'
+    ("Of course. Um, we're a London repairs and maintenance firm.", "Um, we're a London repairs and maintenance firm."),
+    ("Sorry, I know that's a lot. We cover pretty much all the day-to-day stuff.",
+     "We cover pretty much all the day-to-day stuff."),                                          # #22 T26 'Mm, okay.'
+    ("That makes sense, um, I'll stop the sales patter.", "I'll stop the sales patter."),        # #22 T28 'Sure.'
+    ("Yeah, um, not bad, thanks.", "Not bad, thanks."),                                          # #21 T2
+])
+def test_after_the_clip_no_second_reaction(reply, want):
+    assert words.after_clip(reply) == want
+
+
+@pytest.mark.parametrize("reply", [
+    "We're a London repairs firm.", "Ah, that's a pain, sorry to hear that.", script.AI_DISCLOSURE, script.OPT_OUT_CLOSE,
+    "Yes, we do.", script.REOPEN_SHORT,
+])
+def test_after_the_clip_content_sympathy_and_fixed_lines_stay(reply):
+    assert words.after_clip(reply) == reply
+
+
+def _robot_turn(ctx, now, token):
+    from leadbot.voice import agent
+    consent.import_rows(ctx, consent.rows_from_upload("list.csv", LIST.encode()))
+    calls.ensure(ctx.db)
+    cid = ctx.db.one("SELECT id FROM call_consent")["id"]
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
+                  "(?,?,?,?,datetime('now'))", (cid, token, "sip", "dialing"))
+    b = agent.TurnBridge(ctx, token, amd="HUMAN", llm=lambda s, u: "Okay.", cfg={"fillers": 0}, clock=lambda: now[0])
+    b.defer = lambda fn: None
+    b.audio_started()
+    b.audio_stopped()
+    b.clips = {p: b"\0\0" * 80 for p in agent.ACK_PHRASES}
+    b.vad_started()
+    now[0] += 2
+    b.vad_stopped()
+    b.turn_heard("Yes, I've got ten minutes.")
+    return b
+
+
+def test_the_bridge_drops_the_replys_own_reaction_after_a_clip_on_robot_calls(ctx):
+    now = [10.0]
+    b = _robot_turn(ctx, now, loopback.TOKEN_PREFIX + "w8a")
+    from leadbot.voice import agent
+    assert b.gap_filler("ack") in agent.ACK_PHRASES
+    assert b.answer_chunk("Brilliant, thanks, that's plenty of time.") == "That's plenty of time."
+    assert b.answer_chunk("Brilliant, we're a London firm.") == "Brilliant, we're a London firm."   # first piece only
+
+
+def test_real_calls_keep_the_old_clip_strip(ctx):
+    now = [10.0]
+    b = _robot_turn(ctx, now, "tok-w8b")
+    b.gap_filler("ack")
+    assert b.answer_chunk("Brilliant, thanks, that's plenty of time.") == "Brilliant, thanks, that's plenty of time."
+
+
+def test_inside_a_turn_one_opener_then_the_content():
+    t = words.Tidy([])
+    assert [t.sentence("Mm, okay."), t.sentence("Sorry, I know that's a lot."),
+            t.sentence("We cover leaks, damp and doors."), t.sentence("Um, who looks after contractors?")] == \
+        ["Mm, okay.", "", "We cover leaks, damp and doors.", "Who looks after contractors?"]
+    t = words.Tidy([], opened=True)                       # the quick filler said 'Right.' already
+    assert [t.sentence("No worries."), t.sentence("We're a London repairs firm.")] == \
+        ["", "We're a London repairs firm."]
+    t = words.Tidy([])
+    assert t.sentence("Yeah, um, we cover all of London.") == "Yeah, um, we cover all of London."   # one um, first
+
+
+def test_rays_22_turn_26_in_a_session(ctx):
+    s = _session(ctx, "Mm, okay. Sorry, I know that's a lot. We cover pretty much all the day-to-day stuff, leaks, "
+                      "damp and doors.")
+    out = _say(s, "What else do you do? Tell me everything.")
+    assert "a lot" not in out and "Sorry" not in out and "day-to-day stuff" in out
+
+
+def test_no_second_reaction_after_the_clip_or_after_the_content():
+    assert words.after_clip("Ah, I get that, sorry to add to the pile.") == "Sorry to add to the pile."   # #270
+    t = words.Tidy([])
+    assert [t.sentence("Yeah, um, we cover all of London, plus Hertfordshire and Essex."), t.sentence("Got it, thanks."),
+            t.sentence("Could you add us to your contractors list?")] == \
+        ["Yeah, um, we cover all of London, plus Hertfordshire and Essex.", "",
+         "Could you add us to your contractors list?"]                                                     # #274
+    t = words.Tidy([])
+    assert [t.sentence("We cover London."), t.sentence("Thanks so much.")] == ["We cover London.", "Thanks so much."]

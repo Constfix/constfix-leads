@@ -27,6 +27,25 @@ the set is used anywhere): see NOTES-sarahwords.md. What this does, one lesson a
      quite catch that last bit, did you say ...?' -> 'Sorry, did you say ...?'); a second ask in a turn goes. A check
      of what they said, an email / name / spelling ask and Ray's own 'Sorry, didn't quite catch that, say again?'
      stay as written.
+  6. No self-blame runs (Ray's test call #23: 'Sorry, I was rambling there', 'Sorry, that came out wrong', 'Sorry, I
+     think I've been muddling things up, and that's on me', "Sorry, that's my fault. I've been muddling this up").
+     People own a slip in two or three words and move on: the first slip of a call is 'My mistake.' (a short one she
+     wrote - 'Sorry, my mistake.' - stays as it is), every later one goes; the rest of the sentence (the answer)
+     stays. 'My mistake.' has no 'sorry', so SARAH-MOOD's sorry-once budget is untouched.
+  7. One plain question (hers on #266-#308: an either/or 9.9 a hundred turns, 'Would you be open to ...?' 7.4; real
+     calls: almost none of either). An either/or keeps its first option ('Is there a better time to try you, or would
+     an email be easier?' -> 'Is there a better time to try you?'), except: the option that asks for the email address
+     (SARAH-PITCH's EMAIL_ASK) wins, and for a caller who can't talk the 'better time' option wins (SARAH-MOOD's busy
+     rule, which runs before this and has usually chosen already). 'Would you be open to adding us to your list?' ->
+     'Could you add us to your list?'; '... open to us sending our details over?' -> "What's the best email to send
+     our details to?" (PITCH's straight ask); 'Would you be open to that?' -> 'Would that be okay?'.
+  8. One opener a turn, then the content (Ray's #22: 'Sure. Brilliant, thanks, that's plenty of time', 'Right. Of
+     course. Um, we're ...', 'Mm, okay. Sorry, I know that's a lot.', 'Sure. That makes sense, um, I'll stop ...';
+     #21: 'Yeah, um, not bad'). The quick acknowledgement clip (TIMING / ACKS) IS the opener: after it, the reply's
+     own opening reactions go, and an 'um' glued to them goes too (`after_clip`, called by agent.answer_chunk and
+     for the transcript). Inside a turn, after a reaction, a filler line ('I know that's a lot.', 'No worries.',
+     'Happy to chat.') goes; and an 'um' is only ever in the first sentence with content. ACKS still chooses which
+     word comes first; this only removes the second one.
 
 Never touched (the sentence is returned as it came): Ray's fixed lines (APPROVED_TEXTS, RAY_PROMPT - they never pass
 through here anyway), anything about being an AI / automated / an assistant / a real person, the opt-out and do-not-
@@ -271,6 +290,115 @@ def _short_ask(said: list[str], sorry_said: bool) -> str:
     return SHORT_ASKS[0]
 
 
+# ---------------------------------------------------------------- 6. no self-blame runs
+_BLAME = re.compile(
+    r"(?i)\bi (?:was|'?m|am|have been|'?ve been|keep) (?:just )?(?:rambling|going on|waffling|babbling|all over the place|"
+    r"going round in circles|muddling|confusing (?:things|you|this))\b|\brambl(?:ing|ed) (?:on|there|a bit)\b|"
+    r"\b(?:that|it) (?:came|come|has come) out (?:wrong|badly|all wrong|a bit wrong)\b|"
+    r"\b(?:that|it) didn'?t come out (?:right|well)\b|"
+    r"\b(?:i'?ve|i have|i)(?: think i'?ve| think i)? (?:been |gone and )?(?:muddl|mix|mess|muck)(?:ed|ing) (?:things|this|"
+    r"it|that|everything|you) up\b|\b(?:muddl|mix)(?:ed|ing) (?:things|this|it) up\b|\bthat'?s (?:all |totally )?on me\b|"
+    r"\b(?:that'?s|it'?s|totally|entirely|all) my (?:fault|bad|mistake)\b|\bmy (?:fault|bad|mistake)\b|"
+    r"\bi (?:got|'?ve got|have got) (?:that|it|this|things) (?:wrong|muddled|mixed up)\b|"
+    r"\bi(?:'ve| have)? (?:made|'?ve made) a (?:mess|hash|muddle) of (?:that|it|this|things)\b|"
+    r"\bi (?:put|said) (?:that|it) badly\b|\bbadly put\b|\bthat was (?:a bit )?(?:clumsy|confusing|unclear) of me\b|"
+    r"\bi (?:wasn'?t|haven'?t been|'?ve not been) (?:very |at all |being )?clear\b|"
+    r"\bi (?:haven'?t|didn'?t|'?ve not) explained (?:that|it|this|myself|things) (?:well|properly|very well|clearly)\b|"
+    r"\bi didn'?t mean to (?:take up|waste) your time\b|"
+    r"\bi (?:still )?haven'?t (?:told you|said|explained) what (?:this|the|my) call is (?:about|for)\b|"
+    r"\bi (?:apologi[sz]e|'?m sorry) (?:for|if|about) (?:the|any|that|my|all) (?:confusion|muddle|rambling|mix-up)\b")
+_BARE_SORRY = re.compile(r"(?i)^(?:(?:oh|ah|okay|ok|right|mm|look|and|but|so),?\s+)*(?:i'?m\s+)?(?:so\s+|really\s+|very\s+)?"
+                         r"sorry(?: about that| for that| for the confusion)?$|^(?:i )?apologi[sz]e$|^apologies$")
+_OWN_SHORT = re.compile(r"(?i)^(?:(?:oh|ah|sorry),?\s+)?(?:my (?:mistake|fault|bad)|i got that wrong|that'?s my mistake)[.!]?$")
+MY_MISTAKE = "My mistake."
+
+
+# ---------------------------------------------------------------- 7. one plain question
+_EITHER = re.compile(r"(?i)^(.*?\w.*?)\s*(?:,|\s-|\s\u2014)\s*or (?:would|should|shall|is|are|do|does|did|can|could|"
+                     r"will|maybe|perhaps|if|i could|we could|an?|just|who|who's|what|what's|which|where|when|how|"
+                     r"something else|anything else)\b([^?]*)\?\s*$")
+_TIME_OPT = re.compile(r"(?i)\b(?:better|another|other|later|good) time\b|\b(?:try|ring|call) (?:you )?(?:back|later|again)\b|"
+                       r"\bwhen (?:would|might|is) (?:be )?(?:better|good|best)\b")
+_GERUND = {"adding": "add", "putting": "put", "having": "have", "getting": "get", "taking": "take", "keeping": "keep",
+           "giving": "give", "trying": "try", "using": "use", "looking": "look", "considering": "consider",
+           "passing": "pass", "sharing": "share", "receiving": "receive", "chatting": "chat", "speaking": "speak",
+           "talking": "talk", "seeing": "see", "checking": "check", "letting": "let", "including": "include",
+           "popping": "pop", "forwarding": "forward"}
+_OPEN = r"(?:would|are|were) you (?:be )?(?:at all )?open to"
+_OPEN_WHOLE = tuple((re.compile(r"(?i)^(" + _LEAD + r")" + rx + r"\s*\??$"), rep) for rx, rep in (
+    (_OPEN + r" (?:us |me )?(?:sending|emailing|popping|getting) (?:you )?(?:over )?our (?:details|info|information)"
+             r"(?: over| across)?(?: by email| to you)?",
+     "What's the best email to send our details to?"),                        # SARAH-PITCH: ask for the address
+    (_OPEN + r" hearing (?:a (?:bit|little) )?more(?: about (?:us|what we do|constfix))?", "Can I tell you a bit more?"),
+    (_OPEN + r" (?:that|it|this|the idea)", "Would that be okay?"),
+    (r"(?:is )?that something you'?d be open to", "Would that be okay?"),
+    (_OPEN + r" a (quick )?(chat|word)(?: about (?:it|that|this))?", r"Could we have a \2\3?"),
+))
+_OPEN_PART = tuple((re.compile(r"(?i)\b" + rx), rep) for rx, rep in (
+    (_OPEN + r" having (?:us|constfix) (on|as)\b", r"could we go \1"),
+    (_OPEN + r" (?:us )?(?:being|going|getting) (on|onto|added to)\b", r"could we go \1"),
+))
+_OPEN_GERUND = re.compile(r"(?i)\b" + _OPEN + r" (\w+ing)\b")
+
+
+def _cased_q(lead: str, rep: str) -> str:
+    return (lead + rep[:1].lower() + rep[1:]) if lead.strip() else rep
+
+
+def plain_question(text: str) -> str:
+    """Lesson 7: 'Would you be open to adding us to your contractor list?' -> 'Could you add us to your contractor
+    list?'; 'Would you be open to that?' -> 'Would that be okay?'"""
+    t = text
+    if not re.search(r"(?i)\bopen to\b", t):
+        return t
+    for rx, rep in _OPEN_WHOLE:
+        m = rx.match(t.strip())
+        if m:
+            return _cased_q(m.group(1), m.expand(rep))
+    for rx, rep in _OPEN_PART:
+        t = rx.sub(rep, t)
+    m = _OPEN_GERUND.search(t)
+    if m and m.group(1).lower() in _GERUND:
+        t = t[:m.start()] + "could you " + _GERUND[m.group(1).lower()] + t[m.end():]
+    return t
+
+
+# ---------------------------------------------------------------- 8. one opener a turn
+_FILL_LINE = re.compile(
+    r"(?i)^(?:(?:sorry|oh|ah|yeah|right|okay),?\s+)?(?:i know|i get (?:that|it)|i understand|i hear you|i can imagine)"
+    r"(?:,? (?:that'?s|it'?s) (?:a lot|loads|plenty|a bit much|busy|hectic|a pain))?[.!]?$|"
+    r"^(?:(?:sorry|oh|ah),?\s+)?(?:that'?s|it'?s) (?:a lot|totally fine|fine|understandable|no problem|"
+    r"completely fine)[.!]?$|^happy to (?:chat|help)[.!]?$|^no (?:worries|problem)(?: at all)?[.!]?$|"
+    r"^let'?s have a (?:chat|quick chat)[.!]?$|^(?:sure|of course),? (?:no problem|happy to)[.!]?$")
+_UM_LEAD = re.compile(r"(?i)^(?:u+m+|u+h+|e+r+m*)(?:\.\.\.|,)?\s+")
+
+
+def after_clip(text: str | None) -> str:
+    """Lesson 8: after the acknowledgement clip ('Sure.', 'Right.', 'Mm, okay.', 'Got it.') the reply's own opening
+    reactions go: 'Brilliant, thanks, that's plenty of time.' -> "That's plenty of time."; 'Of course.' -> '';
+    'That makes sense, um, I'll stop the sales patter.' -> "I'll stop the sales patter."; 'Sorry, I know that's a
+    lot. We cover ...' -> 'We cover ...'. An AI / opt-out / fixed line is never touched."""
+    from . import style
+    t = " ".join(str(text or "").split())
+    if not t or protected(t):
+        return t
+    m = re.match(r"^(.*?[.!?])(?:\s+|$)", t)
+    first, rest = (m.group(1), t[m.end():]) if m else (t, "")
+    out = style.strip_stacked(first)
+    oh = re.match(r"(?i)^(?:ah|oh),\s+(.*?),\s+(?=\S)", out)
+    if oh and _FILL_LINE.match(oh.group(1) + "."):       # 'Ah, I get that, ...' after the clip: the rest
+        out = out[oh.end():]
+        out = out[:1].upper() + out[1:]
+    if out != first and not first[:len(first) - len(out)].rstrip().endswith((".", "!", "?")):
+        out = _UM_LEAD.sub("", out)                      # 'That makes sense, um, I'll ...' -> "I'll ..."
+    if _FILL_LINE.match(out.strip()):
+        out = ""
+    if out == first:
+        return t
+    out = (out + " " + rest).strip()
+    return out[:1].upper() + out[1:] if out else ""
+
+
 # ---------------------------------------------------------------- the tidy step
 def _clean(t: str) -> str:
     t = " ".join(t.split())
@@ -288,13 +416,18 @@ class Tidy:
     """One model turn's wording tidy, sentence by sentence as the reply streams (built per turn from the call's
     transcript, like style.TurnStyle; it keeps no state between turns)."""
 
-    def __init__(self, transcript: list | None = None):
+    def __init__(self, transcript: list | None = None, busy: bool = False, opened: bool = False):
         self.mine = [str(t.get("text") or "") for t in (transcript or []) if t.get("who") == "ai"]
         self.call_markers = set().union(*(markers(x) for x in self.mine)) if self.mine else set()
         self.turn_markers: set = set()
         self.intruded = any(_INTRUDE.search(x) for x in self.mine)     # 'sorry to catch you ...' said on this call
         self.turn_sorry = False
         self.asked_again = self.kept_sorry = False
+        self.blamed = any(_BLAME.search(x) for x in self.mine)        # a slip owned already on this call
+        self.blame_dropped = False
+        self.busy = busy                                 # they can't talk now (script.cant_talk)
+        self.opened = opened                             # a reaction (or the quick filler) opened this turn
+        self.content = False                             # a sentence with content was said this turn
         self.first = True
         self.changed = 0
 
@@ -343,6 +476,51 @@ class Tidy:
             self.turn_sorry = True
         return t
 
+    def _one_question(self, t: str) -> str:
+        """Lesson 7: an either/or keeps one option (the first; the email ask or, for a busy caller, the better time
+        if that's the other one); 'would you be open to ...' becomes a plain question."""
+        m = _EITHER.match(t.strip()) if "?" in t else None
+        if m and _n(m.group(1)) >= 3:
+            from . import script
+            first = m.group(1).rstrip(" ,;-\u2014") + "?"
+            second = t.strip()[len(m.group(1)):].lstrip(" ,;-\u2014")
+            second = re.sub(r"(?i)^or\s+", "", second)
+            second = second[:1].upper() + second[1:]
+            keep = first
+            if _n(second) >= 3 and not re.match(r"(?i)(?:something|anything) else\b|an?\b|just\b|if\b|maybe\b|"
+                                                   r"perhaps\b", second):
+                if script.asks_email_address(second) and not script.asks_email_address(first):
+                    keep = second                        # SARAH-PITCH: the address ask wins
+                elif self.busy and _TIME_OPT.search(second) and not _TIME_OPT.search(first):
+                    keep = second                        # SARAH-MOOD's busy rule: the better time
+            t = keep
+        return plain_question(t)
+
+    def _self_blame(self, t: str) -> str:
+        """Lesson 6: 'Sorry, I think I've been muddling things up, and that's on me.' -> 'My mistake.' the first time
+        on a call, '' after that; "Sorry, I was rambling there, we're a backup for ..." -> "We're a backup for ..."."""
+        if not _BLAME.search(t):
+            return t
+        if _OWN_SHORT.match(t.strip()) and not self.blamed:
+            self.blamed = True                           # her own short 'Sorry, my mistake.' - the one a call
+            return t
+        end = "?" if t.rstrip().endswith("?") else "."
+        parts = [x.strip() for x in re.split(r"\s*[,;:]\s*|(?<=[.!?])\s+|\s+-\s+", t.strip()) if x.strip()]
+        kept = []
+        for x in parts:
+            y = re.sub(r"[.!?]+$", "", x).strip()
+            if _BLAME.search(y) or _BARE_SORRY.match(y):
+                continue
+            kept.append(re.sub(r"(?i)^(?:and|so|but)\s+", "", y) if not kept else y)
+        if kept and _n(" ".join(kept)) >= 2:
+            out = ", ".join(kept)
+            return out[:1].upper() + out[1:] + ("" if out[-1:] in ".?!" else end)
+        self.blame_dropped = True
+        if self.blamed:
+            return ""
+        self.blamed = True
+        return MY_MISTAKE
+
     def _ask_again(self, t: str) -> str:
         """Lesson 5: 'Sorry, I didn't quite catch that last bit, could you say it again?' -> 'Sorry?' (or another
         short ask, not the one she said last); 'Sorry, I didn't quite catch that, did you say X?' -> 'Sorry, did you
@@ -372,22 +550,43 @@ class Tidy:
             return "Sorry, " + (rest if re.match(r"I\b|I'", rest) else rest[:1].lower() + rest[1:])
         return t
 
+    def _one_opener(self, t: str) -> str:
+        """Lesson 8: after a reaction, no filler line before the content; an 'um' only in the first sentence with
+        content."""
+        from . import style
+        if not self.content and self.opened and _FILL_LINE.match(t.strip()):
+            return ""                                    # 'Mm, okay.' + 'I know that's a lot.' -> 'Mm, okay.'
+        if self.content and not style.strip_stacked(t) and style._REACT.match(t):
+            return ""                                    # 'We cover London. Got it, thanks. Could you ...?' (#274)
+        if style.is_reaction_only(t) or not style.strip_stacked(t) or (not self.content and _FILL_LINE.match(t.strip())):
+            self.opened = True
+            return t
+        if self.content and style.has_um(t):             # 'um' after the first sentence with content: it goes
+            t = re.sub(r"(?i)(?:,\s*)?(?<![\w'])(?:u+m+|u+h+|e+r+m+)(?![\w'])(?:\.\.\.|,)?\s*", " ", t)
+            t = re.sub(r"\s+([,.!?])", r"\1", " ".join(t.split()))
+        self.content = True
+        return t
+
     def sentence(self, words: str) -> str:
         """The sentence as she says it ('' = nothing of it is said)."""
         first, self.first = self.first, False
         if not words or protected(words):
             self.turn_markers |= markers(words)
             self.turn_sorry = self.turn_sorry or bool(_SORRY.search(words or ""))
+            self.content = self.content or bool(words)
             return words
         t = ai_tells(words)
         if t != words:
             t = _clean(t)
+        t = self._self_blame(t) if t else t
         t = self._ask_again(t) if t else t
         if not t:
             self.changed += 1
             return ""
         t = self._british(t, first) if t else t
         t = _clean(self._sorry(t)) if t else t
+        t = _clean(self._one_question(t)) if t else t
+        t = _clean(self._one_opener(t)) if t else t
         t = shorter(_clean(t)) if t else t
         self.call_markers |= markers(t)
         if t == words:

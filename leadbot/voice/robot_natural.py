@@ -475,20 +475,175 @@ def coach_line(nat: dict, talk: dict | None = None, cal: dict | None = None) -> 
     return out
 
 
+# ---------------------------------------------------------------- SARAH-CALIBRATE: Ray's own test calls
+# The lead (18 Dec): score Ray's real test calls (#20-#23 and every new one) with the same judge, so the board shows a
+# real-phone naturalness number next to the robot one. Read-only on voice_calls (the live database); the scores are
+# kept in the robot database (kv voice.natural.test_calls), per judge version, so a call is judged once per version.
+TEST_KEY = "voice.natural.test_calls"
+TEST_MAX = 10
+TEST_PURPOSE = "voice_robot_natural_test"
+
+
+def real_numbers(metrics: dict | None) -> dict:
+    """A real call's own measurements in the judge's terms (timing_words): first words, reply gaps."""
+    import statistics
+    m = metrics if isinstance(metrics, dict) else {}
+    out: dict = {}
+    if isinstance(m.get("media_to_first_audio_ms"), (int, float)):
+        out["first_audio_s"] = round(m["media_to_first_audio_ms"] / 1000, 2)
+    gaps = [g for g in (m.get("reply_gaps_s") or []) if isinstance(g, (int, float))]
+    if gaps:
+        out["gap_median_s"], out["gap_max_s"] = round(statistics.median(gaps), 2), round(max(gaps), 2)
+    return out
+
+
+def test_calls(ctx, limit: int = 300) -> list[dict]:
+    """Ray's test calls where both sides talked, newest first (live database, read-only; robot calls left out)."""
+    from .loopback import is_robot_token
+    import sqlite3
+    out = []
+    try:
+        rows = ctx.db.all("SELECT id, token, started_at, transcript, metrics FROM voice_calls WHERE test=1 AND "
+                          "state='done' AND transcript IS NOT NULL ORDER BY id DESC LIMIT ?", (int(limit),))
+    except sqlite3.Error:                                # no AI calls table yet: no test calls
+        rows = []
+    for r in rows:
+        if is_robot_token(r["token"]):
+            continue
+        try:
+            tr = [t for t in json.loads(r["transcript"] or "[]") if isinstance(t, dict)]
+            m = json.loads(r["metrics"] or "{}") or {}
+        except (TypeError, ValueError):
+            continue
+        if judged(tr):
+            out.append({"id": int(r["id"]), "at": str(r["started_at"] or "")[:16], "transcript": tr, "metrics": m})
+    return out
+
+
+def test_scores(rdb) -> dict:
+    """{judge version: {call id: score}} of Ray's test calls."""
+    try:
+        d = json.loads(rdb.kv_get(TEST_KEY) or "{}")
+    except ValueError:
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
+def score_test_calls(ctx, n: int, ask=None, rdb=None) -> dict:
+    """Judge up to n (<= TEST_MAX) of Ray's test calls this judge version hasn't scored yet, newest first."""
+    from datetime import datetime, timezone
+
+    from . import loopback as lb
+    n = max(1, min(TEST_MAX, int(n or 0)))
+    rdb = rdb or lb.robot_db(ctx)
+    c = lb.cfg(ctx)
+    allv = test_scores(rdb)
+    done = allv.get(JUDGE_VERSION) or {}
+    todo = [x for x in test_calls(ctx) if str(x["id"]) not in done][:n]
+    res = {"version": JUDGE_VERSION, "new": [], "errors": 0}
+    if todo:
+        u = lb.usage(ctx, rdb)
+        if u["llm_usd"] + len(todo) * CAL_USD_EACH >= float(c["llm_usd_per_day"]):
+            res["refused"] = (f"the robot model budget can't take {len(todo)} judge calls today (${u['llm_usd']:.2f} "
+                              f"of ${float(c['llm_usd_per_day']):.2f} used)")
+            todo = []
+    if todo:
+        ask = ask or _asker(ctx, c)
+        res["model"] = getattr(ask, "model", None)
+    t0 = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    for x in todo:
+        if res["errors"] >= 3:                           # the model is failing: stop spending
+            break
+        try:
+            got = parse(ask(prompt(x["transcript"], real_numbers(x["metrics"]), seed=f"test:{x['id']}"),
+                            f"{TEST_PURPOSE}#c{x['id']}"))
+        except Exception:                                # noqa: BLE001 - counted, the run goes on
+            res["errors"] += 1
+            continue
+        if not got:
+            continue
+        done[str(x["id"])] = {**got, "v": JUDGE_VERSION, "at": x["at"]}
+        res["new"].append(x["id"])
+    if res["new"]:
+        allv[JUDGE_VERSION] = done
+        rdb.kv_set(TEST_KEY, json.dumps(allv))
+    try:
+        res["cost_usd"] = float(ctx.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE note LIKE ? AND ts>=?",
+                                              (f"{TEST_PURPOSE}#%", t0), 0.0) or 0.0)
+    except Exception:                                    # noqa: BLE001
+        res["cost_usd"] = None
+    res["calls"] = done
+    res["waiting"] = max(0, len([x for x in test_calls(ctx) if str(x["id"]) not in done]))
+    return res
+
+
+def _robot_median(rdb) -> dict:
+    """Robot calls scored by this judge version (free: their stored scores)."""
+    xs = []
+    for r in rdb.all("SELECT scores FROM voice_robot_calls WHERE state='done' AND scores LIKE ? ORDER BY id DESC "
+                     "LIMIT 500", (f'%"v": "{JUDGE_VERSION}"%',)):
+        try:
+            nat = ((json.loads(r["scores"] or "{}") or {}).get("n") or {}).get("natural") or {}
+        except ValueError:
+            continue
+        if nat.get("v") == JUDGE_VERSION and nat.get("natural"):
+            xs.append(int(nat["natural"]))
+    return spread(xs)
+
+
+def test_calls_text(res: dict, rdb=None) -> str:
+    calls = res.get("calls") or {}
+    out = [f"== Ray's test calls, naturalness on the robots' judge (prompt {res.get('version')}; real phone, real "
+           "person) =="]
+    if res.get("refused"):
+        out.append(f"not scored now: {res['refused']}")
+    for cid in sorted(calls, key=lambda k: -int(k)):
+        x = calls[cid]
+        out.append(f"  #{cid} {x.get('at', '')}: {x.get('natural')}/100{'  (new)' if int(cid) in res.get('new', []) else ''}"
+                   f"; top fault: {AREA_WORDS.get(x.get('weakest'), x.get('weakest'))}"
+                   + (f" - {x['fix']}" if x.get("fix") else ""))
+    sp = spread([x.get("natural") for x in calls.values()])
+    out.append(f"real-phone naturalness: {_sp(sp)}" if sp.get("n") else "real-phone naturalness: no test call scored "
+               "yet")
+    if rdb is not None:
+        rb = _robot_median(rdb)
+        out.append(f"robot calls on the same judge: {_sp(rb)}" if rb.get("n") else
+                   "robot calls on the same judge: none scored by this prompt version yet")
+    last = (last_calibration(rdb) or {}) if rdb is not None else {}
+    if last.get("version") == res.get("version") and (last.get("human") or {}).get("n"):
+        out.append(f"real people (short exchanges) on the same judge: median {last['human']['median']:g}")
+    if res.get("waiting"):
+        out.append(f"{res['waiting']} more test call(s) not yet scored by this judge (run again; at most "
+                   f"{TEST_MAX} a run)")
+    if res.get("new") or res.get("errors"):
+        cost = res.get("cost_usd")
+        out.append(f"cost: {'?' if cost is None else f'${cost:.4f}'} for {len(res.get('new') or [])} judged now "
+                   f"(provider llm_robot, inside the robot day budget)"
+                   + (f"; errors {res['errors']}" if res.get("errors") else ""))
+    return "\n".join(out)
+
+
 def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CLI
     import argparse
     ap = argparse.ArgumentParser(prog="python -m leadbot.voice.robot_natural", description="naturalness judge")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--calibrate", type=int, default=None,
                     help=f"run the judge on N real exchanges + N robot re-scores (N <= {CAL_MAX}); else print the last")
+    ap.add_argument("--score-test-calls", type=int, default=None,
+                    help=f"judge up to N (<= {TEST_MAX}) of Ray's test calls not yet scored by this judge version")
     a = ap.parse_args(argv)
     from ..context import build_context
     from .loopback import robot_db
     ctx = build_context()
+    rdb = robot_db(ctx)
+    if a.score_test_calls:
+        print(test_calls_text(score_test_calls(ctx, a.score_test_calls, rdb=rdb), rdb))
+        return 0
     if a.calibrate:
         print(calibration_text(calibrate(ctx, a.calibrate)))
     else:
-        print(calibration_text(last_calibration(robot_db(ctx))))
+        print(calibration_text(last_calibration(rdb)))
+        print(test_calls_text({"version": JUDGE_VERSION, "calls": test_scores(rdb).get(JUDGE_VERSION) or {}}, rdb))
     return 0
 
 

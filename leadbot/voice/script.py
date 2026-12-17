@@ -581,10 +581,12 @@ PERSONA = ("You are warm, friendly and easy to talk to, with a light, gentle sen
 SPOKEN_STYLE = (
     "How you talk (this is a phone call, every word is spoken aloud - we want a friendly British office voice, aged "
     "about 25 to 35, that sounds like a real person):\n"
-    "- First react to what they just said, in a word or two: 'Got it.', 'Ah, right.', 'That makes sense.', 'Fair "
-    "enough.', 'No worries.', 'Oh, lovely.', 'Brilliant.', 'Perfect.', 'Oh right, okay.' Never the same one as your "
-    "last reply. Better still, react to their actual words ('Oh, fair enough, so it's mostly the Croydon blocks?').\n"
-    "- When you then start a new point, a light 'um,' after the reaction sounds natural ('Got it. Um, how do you "
+    "- First react to what they just said, in a word or two, the way people do on the phone: 'Okay.' to what they "
+    "tell you, 'Lovely.' or 'Great.' to a yes, 'Oh right.' to news, 'Oh no.' to a problem of theirs, 'Fair enough.' to "
+    "a no, 'No worries.' when they're busy. Their question gets no reaction: answer it first. Never 'Got it.'. Never "
+    "the same one as your last reply. Better still, react to their actual words ('Oh, fair enough, so it's mostly "
+    "the Croydon blocks?').\n"
+    "- When you then start a new point, a light 'um,' after the reaction sounds natural ('Okay. Um, how do you "
     "usually find contractors at the moment?'). At most one 'um' a turn. Never in a short confirmation, a read-back, "
     "a goodbye, when you say you're an AI, or next to a fact (price, insurance, accreditations, areas).\n"
     "- Short spoken sentences that flow, one to three a turn - not choppy fragments. Contractions always (we're, "
@@ -823,7 +825,7 @@ HOUSE_RULES = (
     "- Listen first: one short sentence and at most one question a turn, then wait.\n"
     "- Answer what they actually said. Their words come through speech-to-text on a phone line and are often "
     "misheard: if something is unclear or doesn't fit, ask once ('Sorry, what was that?'). Never guess, never carry "
-    "on pitching, never take odd words as a compliment or a yes. Asked once already? Don't ask again: 'Got it, "
+    "on pitching, never take odd words as a compliment or a yes. Asked once already? Don't ask again: 'Okay, "
     "thanks.' and move on to what you need. Never blame the line, never offer to call back over a missed word.\n"
     "- Never assume a yes: a bare 'okay', 'mm' or 'hello' isn't one. No pitch until they've said now's okay, and no "
     "'Brilliant' unless they said yes.\n"
@@ -869,7 +871,7 @@ SPOKEN_TIPS = (
     "- Punctuation does the acting: a comma or '...' for a pause, '?' so your voice lifts; never '!!!'.\n"
     "- Never start two replies in a row the same way.\n"
     "- Didn't catch it? Ask once. The second time, for an email: 'Sorry, could you spell that for me?'; anything "
-    "else: 'Got it, thanks.' and carry on.\n")
+    "else: 'Okay, thanks.' and carry on.\n")
 
 
 # SARAH-STYLE 17 Dec (robot report: likeability 3.3/10, 0 of 12 won; buyers: 'no substance yet, just an opening',
@@ -880,11 +882,22 @@ ANSWER_TIPS = (
     "- Answer their question in your first sentence, plainly, with one real fact that fits. Then stop, or ask one "
     "short question.\n"
     "- 'Go on' or 'what's it about?': who we are and why you're calling in one sentence, then one question.\n"
-    "- One reaction at most, then the point; never stack them ('Got it. Brilliant, thanks. So, um, ...').\n"
+    "- One reaction at most, then the point; never stack them ('Okay. Brilliant, thanks. So, um, ...').\n"
     "- Three examples at most ('leaks, damp and doors'), never a list.\n"
     "- Asked again, or 'be specific'? One concrete fact in new words. Never talk about the call ('as I said').\n"
     "- Hard news ('awful day'): one kind line about it first, then keep it short.\n"
     "- Short sentences, most under ten words. A plain 'Okay.' or 'Right.' is a fine reaction.\n")
+
+
+# SARAH-WORDS 18 Dec (robot calls vs 11,407 real calls; Ray's test call #23): wording like a British office caller.
+# Prompt guidance only (limits voice.words_tidy, the same switch as the code that backs it: words.Tidy).
+WORDS_TIPS = (
+    "Wording like a British office caller:\n"
+    "- Slipped up? 'My mistake.' at most once a call, then straight to the answer. Never talk about your own "
+    "rambling or muddling, or say it's on you.\n"
+    "- To ask them to repeat, 'Sorry?' or 'Sorry, say again?' is enough.\n"
+    "- 'Sorry' rarely: never for the line, never in front of a plain point.\n"
+    "- 'Thanks for that', not 'I appreciate that'; 'just to check', not 'just to confirm'.\n")
 
 
 # SARAH-STYLE 17 Dec (Ray 23:29: learn from real callers; the lead: honest persuasion). What good human B2B callers do,
@@ -1160,6 +1173,8 @@ PROOFS = (
     ("insurance", re.compile(r"(?i)\bzurich\b|\binsured\b"), "insured with Zurich", "insured with Zurich"),
     ("damp", re.compile(r"(?i)\bfind the cause\b|\bredecorat"),
      "damp and mould: we find the cause, fix it, treat it and redecorate", None),
+    ("portal", re.compile(r"(?i)\bfixflo\b|\btheir portal\b|\byour portal\b"),
+     "jobs can come through their portal - we already work through Fixflo", None),
 )
 # which proof fits which firm type first (the rest follow in PROOFS' order)
 PROOF_ORDER = {
@@ -1256,8 +1271,9 @@ _HOOK_Q = re.compile(r"(?i)\bhow (?:do|did) (?:you|your [a-z ]{1,30}) (?:find|co
                      r"\b(?:looking|going)\b|\bis that (?:a|the) (?:headache|problem|pain)\b")
 # their answer -> the proofs that answer it (PROOFS keys), first match first; a happy answer -> the backup proofs
 PAIN_PROOFS = (
-    (re.compile(r"(?i)\bturn(?:s|ing)? up\b|\bshow(?:s|ing)? up\b|\bno-?shows?\b|\breport(?:s|ing)? back\b|\bupdat|"
-                r"\bchas\w*|\bhear back\b|\bcommunicat|\breliab|\blet (?:us|me) down\b|\bslow\b|\bages\b|\bwaiting\b"),
+    (re.compile(r"(?i)\bupdat|\bchas\w*|\bportal\b|\bfixflo\b|\bhear back\b"), ("photos", "portal")),
+    (re.compile(r"(?i)\bturn(?:s|ing)? up\b|\bshow(?:s|ing)? up\b|\bno-?shows?\b|\breport(?:s|ing)? back\b|"
+                r"\bcommunicat|\breliab|\blet (?:us|me) down\b|\bslow\b|\bages\b|\bwaiting\b|\bmiss\w*"),
      ("photos", "team", "fast")),
     (re.compile(r"(?i)\bleaks?\b|\bdamp\b|\bmou?ld\b|\bcondensation\b|\bawaab|\bwater\b|\bburst\b"),
      ("damp", "hours", "fast")),
@@ -1274,6 +1290,63 @@ PAIN_PROOFS = (
 _MORE = re.compile(r"(?i)\bwhat else\b|\btell me (?:more|everything|about)\b|\bmore about\b|\binteresting\b|\bgo on\b|"
                    r"\bcarry on\b|\bkeep going\b|\bi'?m listening\b|\blet'?s have a (?:conversation|chat)\b|"
                    r"\bconversation first\b")
+
+
+# Ray's #22 T18 / T20 / T28: 'is there anything in particular you'd like to know about how we work?', 'Did you want to
+# ask about something in particular?', 'What would you like to know?' - she handed the call back ('You should be
+# pitching to me. Why are you asking me what you'd like to know?'). Such a sentence is never said (session._drop_why).
+_HAND_BACK = re.compile(
+    r"(?i)\bwhat (?:else )?would you like to (?:know|ask|hear)\b|\bwhat (?:else )?do you want to know\b|"
+    r"\banything (?:else )?(?:in particular )?(?:you'?d|you would|you) (?:like|want) to (?:know|ask|hear)\b|"
+    r"\bdid you want to (?:ask|know) (?:about )?(?:something|anything)\b|\bwhat (?:else )?can i tell you\b|"
+    r"\b(?:do you have|have you got|got) any questions\b|\bany questions(?: for me)?\?|"
+    r"\bwhere would you like (?:me )?to start\b|\banything (?:else )?i can (?:tell you|help (?:you )?with)\b|"
+    r"\bwhat (?:would|do) you want me to (?:tell you|go through|cover)\b")
+
+
+def hands_back(text: str | None) -> bool:
+    """Her sentence hands the call back to them ('What would you like to know?') instead of leading it."""
+    return bool(_HAND_BACK.search(str(text or "")))
+
+
+# SARAH-PITCH 9/ (robot buyers since #266, 0 won: 'vague on areas and trades', 'pitch is a bit scattered and vague on
+# details', 'muddled answers, no straight reply'). Asked where we cover or what we do, she answers straight, in one
+# clean sentence, with the whole answer from COMPANY_FACTS / facts.py - never 'leaks, damp, that sort of thing'.
+AREAS_ANSWER = ("all London boroughs, plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
+                "Bedfordshire")
+TRADES_ANSWER = ("pretty much every repair and maintenance trade except gas and boilers: plumbing, electrics, carpentry, "
+                 "roofing, damp and mould, decorating")
+TRADES_MAX_ITEMS = 6
+_ASKS_AREAS = re.compile(r"(?i)\bwhere (?:do|d'?you) (?:you )?(?:actually )?(?:cover|work|go)\b|\bwhich areas?\b|"
+                         r"\bwhat areas?\b|\b(?:all of|whole of) london\b|\bjust central\b|\binside the m25\b|"
+                         r"\byour (?:coverage|patch|area)\b|\bwhat'?s your coverage\b|\bdo you (?:cover|go (?:to|out to)|work in) "
+                         r"(?:all of |the whole of )?(?:london|essex|kent|surrey|sussex|herts|hertfordshire|berkshire|"
+                         r"berks|bucks|buckinghamshire|bedfordshire|beds|outside london|north|south|east|west|central)\b")
+_ASKS_TRADES = re.compile(r"(?i)\bwhat (?:sort|kind|type)s? of (?:work|jobs?|repairs?|trades?)\b|\bwhat trades?\b|"
+                          r"\bwhich trades?\b|\bwhat (?:else )?(?:do|can) you (?:actually |guys )?do\b|"
+                          r"\bwhat do you cover\b|\btell me everything\b|\bwhat services\b")
+
+
+def asks_areas(said: str | None) -> bool:
+    return bool(_ASKS_AREAS.search(str(said or "")))
+
+
+def asks_trades(said: str | None) -> bool:
+    return bool(_ASKS_TRADES.search(str(said or "")))
+
+
+def straight_note(said: str | None) -> str | None:
+    """Their question about where we cover / what we do -> the whole answer, straight, in one clean sentence."""
+    t = str(said or "")
+    parts = []
+    if asks_areas(t):
+        parts.append(f"where we cover: {AREAS_ANSWER} (a place they named: yes or no for it first)")
+    if asks_trades(t):
+        parts.append(f"what we do: {TRADES_ANSWER} (up to six, the ones that fit them)")
+    if not parts:
+        return None
+    return ("Answer straight, first, one clean sentence each, nothing vague and no other fact: " + "; and ".join(parts)
+            + ". Then stop, or one short question that goes back to their problem or the ask.")
 
 
 def pain_hook(ftype: str | None, i: int = 0) -> tuple[str, str]:
@@ -1433,7 +1506,7 @@ def why_us_note(ftype: str | None, facts: bool, proofs: list[str], ask: str | No
 
 # the coach notes whose line ends on the ask (session: that turn gets the whole 30 words, the ask is never cut)
 ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors",
-               "They want the pitch", "Lead the call", "They've told you about their problem")
+               "They want the pitch", "Lead the call", "They've told you about their problem", "Answer straight")
 
 
 # SARAH-PITCH 4/ (the lead: every proof or angle she can say must trace to a line in COMPANY_FACTS or Ray's approved
@@ -1499,6 +1572,12 @@ PITCH_CLAIMS = (
      "FACTS (facts.py / approved email copy)", "no extra charge for evenings, weekends or bank holidays", True),
     ("subcontracting for trade partners", r"\bworking as their subcontractor\b", "FACTS (facts.py)",
      "and trade partners", False),
+    ("jobs through their portal (Fixflo)", r"\bjobs can come through their portal\b|\bwe already work through "
+                                           r"Fixflo\b", "COMPANY_FACTS send_a_job", "we already work through Fixflo",
+     False),
+    ("the trades", r"\bpretty much every repair and maintenance trade except gas and boilers\b|\bplumbing, electrics, "
+                   r"carpentry, roofing, damp and mould, decorating\b",
+     "FACTS (facts.py)", "plumbing, electrics, carpentry", False),
     ("a backup on their list", r"\bhandy as a backup\b|\bas a backup\b", "RAY_PROMPT",
      "handy having a backup on the list for when your usual lot can't get out", False),
 )
@@ -1544,6 +1623,7 @@ def pitch_texts() -> list[str]:
     out += [GENERIC_ANGLE[1], GENERIC_ANGLE[2], *WHO_WE_ARE]
     out += [p[2] for p in PROOFS] + [p[3] for p in PROOFS if p[3]]
     out += [ln.split(" / You: ", 1)[1] for ln in PITCH_EXAMPLES.splitlines() if " / You: " in ln]
+    out += [AREAS_ANSWER, TRADES_ANSWER]                 # 9/: the straight answers
     return out
 
 
@@ -1720,8 +1800,104 @@ def first_no_note(facts: bool = True) -> str:
     reason = ("a backup for when their usual firm can't get out" +
               ("; or 24/7, Christmas included" if facts else ""))
     return ("A polite no. Agree in two or three words (like 'Fair enough.'), then ONE true reason it could still help, "
-            f"tied to what they said ({reason}), and one easy question: could the team email our details over to keep "
-            "on file? Under 20 words in all, no pitch. If it's still no after that, let it go.")
+            f"tied to what they said ({reason}), and one clear ask: the best email to send our details to, to keep on "
+            "file. Under 20 words in all, no pitch, no apology. If it's still no after that, let it go.")
+
+
+# SARAH-OBJECTIONS 18 Dec, lesson 5 (Ray's test calls #22 and #23). In #23 she apologised for herself five times in 20
+# turns: T15 'Sorry, I was rambling there.', T21 'Sorry, that came out wrong, I didn't mean to take up your time.', T25
+# 'Sorry, I think I've been muddling things up, and that's on me.', T29 'You're right, I'm sorry. ... I still haven't
+# told you what this call is about.', T35 'Sorry, that's my fault.'. Her asks were weak or were exits: T19 'Would you be
+# open to adding us to your list?', T25 'Shall I just send our details over so you can have a look when you're free?',
+# T27 'Does that make sense?'. In #22 T11 ('Did they even say you're going to get approved?') her answer was honest,
+# but she didn't follow through with any confidence. After pushback, confusion or doubt, a good, honest salesperson
+# says plainly and confidently why ConstFix is worth a place on their list (one or two TRUE points) and then makes one
+# clear ask. SARAH-PITCH's real-call numbers back this: an ask for the address straight out, saying what it's for, got
+# the address 59% of the time; a permission offer got 42%. Turn note + code backstop, under voice.objection_tips.
+CLEAR_ASK = "What's the best email to send our details to, for your approved list?"   # SARAH-PITCH's own ask wording
+CLEAR_ASK_SHORT = "What's the best email to send our details to?"     # when the turn has no room for the whole ask
+RESTATE = ("We're ConstFix, a London repairs and maintenance firm, and we'd like a place on your approved contractor "
+           "list.")                                      # said only when her apology was all she had (robot calls)
+_GIVES_UP = re.compile(
+    r"(?i)\bthat'?s on me\b|\b(?:that'?s |it'?s )?(?:all )?my fault\b|\bmy bad\b|\bmuddl(?:ing|ed) (?:things|this|it|"
+    r"everything) up\b|\bi(?:'ve| have) been muddling\b|\bi was (?:rambling|waffling)\b|\bi'?m (?:rambling|waffling)\b|"
+    r"\bthat came out (?:wrong|badly)\b|\bi didn'?t mean to (?:take up|waste|eat into) your time\b|\bsorry (?:to|for) "
+    r"(?:take|taking|waste|wasting|eat|eating) (?:up )?your time\b|\bi still haven'?t (?:told|explained|said)\b|"
+    r"\bi(?:'ve| have)n'?t (?:explained|been clear|made (?:it|that|this) clear)\b|\bi'?m not (?:explaining|doing) (?:this|"
+    r"it|that) (?:very )?well\b|\bi'?ve (?:confused|lost) you\b|\bi'?m (?:making a hash|getting this wrong)\b")
+_EXIT_ASK = re.compile(r"(?i)\b(?:shall|should|can|could) i just (?:send|email|pop|leave)\b|\bwould it be easier if (?:i|we) "
+                       r"just\b|\b(?:shall|should) (?:i|we) (?:just )?leave it (?:there|at that)\b|\bi'?ll let you (?:go|get "
+                       r"on)\b[^.]*\?|\bwhen you'?re free\?")
+_WEAK_ASK = re.compile(r"(?i)\bwould you be (?:open|happy|interested) (?:to|in) (?:adding|having|putting|considering)\b|"
+                       r"\b(?:is that|would that be) something you'?d (?:consider|be open to|be interested in)\b|"
+                       r"\bdoes that make sense\?|\bmight that be (?:of )?interest\b")
+_DOUBT = re.compile(r"(?i)\bdid (?:they|anyone|he|she|someone) (?:even )?(?:say|tell|agree|promise)\b|\bare you (?:even |"
+                    r"already )?(?:approved|on (?:our|the|my) (?:list|panel|books))\b|\b(?:going to|gonna) (?:get|be) "
+                    r"approved\b|\bwho (?:said|told you) (?:you|we)\b|\bwhy would (?:we|i) (?:need|want|bother)\b|"
+                    r"\bwhat'?s the catch\b")
+_WHAT_ABOUT = re.compile(r"(?i)\bdon'?t (?:even )?know what (?:the|this) (?:call|is) (?:is )?about\b|\bi didn'?t (?:understand|"
+                         r"get (?:that|it|you)|follow)\b|\bwhat(?:'s| is) (?:this|"
+                         r"the) (?:call )?(?:actually )?(?:about|for)\b|\bwhat(?:'s| is) the call (?:actually )?(?:about|"
+                         r"for)\b|\bwhy are you (?:calling|ringing)\b|\bwhat do you (?:actually )?want\b")
+
+
+def refuses_address(said: str | None) -> bool:
+    """'I'm not giving you an email' / 'don't email me' - a no to the address itself."""
+    return bool(_SEND_NOT.search(" ".join(str(said or "").split())))
+
+
+def gives_up(text: str | None) -> bool:
+    """Her sentence apologises for herself or her explaining, or blames herself ('Sorry, I think I've been muddling
+    things up, and that's on me.') - never said after pushback or confusion: the plain answer is said instead."""
+    t = str(text or "")
+    return bool(_GIVES_UP.search(t)) or self_talk(t)
+
+
+def exit_ask(text: str | None) -> bool:
+    """An apologetic exit offer ('Shall I just send our details over so you can have a look when you're free?')."""
+    return "?" in str(text or "") and bool(_EXIT_ASK.search(str(text or "")))
+
+
+def weak_ask(text: str | None) -> bool:
+    """A permission-style ask in place of a clear one ('Would you be open to adding us to your list?', 'Does that make
+    sense?')."""
+    return "?" in str(text or "") and bool(_WEAK_ASK.search(str(text or "")))
+
+
+def doubts_or_lost(said: str | None) -> str | None:
+    """'doubt' (they challenge it: 'Did they even say you're going to get approved?'), 'lost' ('I don't even know what
+    the call is about' / 'what do you mean?'), else None."""
+    t = " ".join(str(said or "").split())
+    if not t or wants_out(t):
+        return None
+    if _DOUBT.search(t):
+        return "doubt"
+    if _WHAT_ABOUT.search(t) or confused(t):
+        return "lost"
+    return None
+
+
+def steady_note(kind: str) -> str:
+    """SARAH-OBJECTIONS lesson 5, when SARAH-PITCH's own pitch / hook note leads the turn: the manner only."""
+    return (("They doubt it: answer their question honestly first, in a few words (it's their decision; nothing is "
+             "agreed yet). Then " if kind == "doubt" else "")
+            + "no apology and no talk about the call or how you're explaining: say it plainly and confidently, then one "
+              "clear ask. Never offer to just send something and go.")
+
+
+def confident_note(kind: str, facts: bool = True, ask: bool = True) -> str:
+    """SARAH-OBJECTIONS lesson 5: after doubt or confusion, the plain confident why-us and one clear ask."""
+    points = ("24/7 including Christmas; CHAS and SafeContractor accredited; before-and-after photos and an itemised "
+              "invoice on every job; over thirty thousand jobs done" if facts else
+              "CHAS accredited; insured with Zurich; before-and-after photos and an itemised invoice after every job")
+    first = ("They doubt it: answer their question honestly first, in a few words (it's their decision; nothing is "
+             "agreed yet). Then, " if kind == "doubt" else "They've lost what this is about: ")
+    return (first + "no apology and no talk about the call or how you're explaining. Say it plainly and confidently: "
+            "we're ConstFix, a London repairs and maintenance firm, and we'd like a place on their approved contractor "
+            f"list because of one or two true points that fit them ({points}). "
+            + ("Then one clear ask: what's the best email to send our details to, for their approved list? "
+               if ask else "Then stop and let them talk. ")
+            + "Never offer to just send something and go.")
 
 
 def pushes_again(text: str | None) -> bool:
@@ -1909,7 +2085,7 @@ def company_facts(limits=None) -> str:
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "", social_on: bool = True,
                   persona=None, answer_tips: bool = False, persuade_tips: bool = False,
-                  pitch_examples: bool = False, character: bool = False) -> str:
+                  pitch_examples: bool = False, words_tips: bool = False, character: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
     after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). HUMAN2: social_on - the everyday-chat rules and example
     bank (social.yaml) in the shared part; persona - Ray's character for THIS call (a briefed call only, session.persona)
@@ -1939,7 +2115,8 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "desk'), or anything you did or felt.\n"
         + _ray_prompt() + (facts or "") + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
         "the emotion tags below.\n" + SPOKEN_TIPS + (ANSWER_TIPS if answer_tips else "")
-        + (PERSUADE_TIPS if persuade_tips else "") + (PITCH_EXAMPLES if pitch_examples else "") + TALK_EXAMPLES + "\n"
+        + (PERSUADE_TIPS if persuade_tips else "") + (PITCH_EXAMPLES if pitch_examples else "")
+        + (WORDS_TIPS if words_tips else "") + TALK_EXAMPLES + "\n"
         + EMOTION + HOUSE_RULES + (_social.prompt_block() if social_on else "") +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
@@ -2396,10 +2573,11 @@ def spoken(text: str | None) -> str:
     return re.sub(r"\s+([,.!?])", r"\1", " ".join(t.split()))
 
 
+# SARAH-ACKS 7/: 'Okay.' first, never 'Got it.' (Ray's #23 T28; under 0.3% of real reactions, 'Okay' 28%).
 # HUMAN-C 17 Dec - Ray's benchmark (a human-sounding sales agent): a short reaction, then often 'um,' before a new
 # point. Code keeps it honest: never the same reaction twice running, at most one 'um' a turn, none next to a fact or
 # the AI line; American / call-centre words get the British office word (topic 14), never a caricature.
-REACTIONS = ("Got it.", "Ah, right.", "That makes sense.", "Fair enough.", "No worries.", "Oh, lovely.",
+REACTIONS = ("Okay.", "Ah, right.", "That makes sense.", "Fair enough.", "No worries.", "Oh, lovely.",
              "Brilliant.", "Perfect.", "Oh right, okay.")
 _REACTION = re.compile(r"(?i)^\s*(got it|ah,? right|that makes sense|fair enough|oh,? fair enough|no worries(?: at all)?|"
                        r"oh,? lovely|lovely|brilliant|perfect|oh right,? okay|okay|ok|right|sure|of course|"
@@ -3615,7 +3793,7 @@ _KNOWN_SHORT = re.compile(
     r"you there|i'?m here|still here|can you hear me|i can hear you|"
     # BRAIN5: everyday acknowledgements are answers, not mishearings (two 'odd' turns running now end the call)
     r"then|fair enough|i suppose|i guess|not sure|exactly|true|indeed|interesting|wow|cool|nice|good|ok then|"
-    r"say (?:that|it) again|come again|you what|"
+    r"say (?:that|it) again|come again|you what|there you go|there you are|here you go|here you are|there you have it|"
     # SARAH-FLOW (Ray's test call #18: 'Myself, me' to 'who looks after contractors?' got 'did you say it's you?', and
     # 'Yeah, I did.' / 'Hi. Hi, Sarah.' were flagged too): answers about themselves, a yes to her check, her name
     r"myself|i did|i am|i was|i have|i will|that'?s me|it'?d be me|that'?d be me|that would be me|that'?s us|us|"
@@ -3628,7 +3806,10 @@ _ON_TOPIC = re.compile(
     r"ring|phone|number|busy|later|tomorrow|today|morning|afternoon|evening|week|monday|tuesday|wednesday|thursday|"
     r"friday|weekend|minutes?|time|blocks?|flats?|buildings?|propert(?:y|ies)|estates?|leaks?|doors?|roofs?|"
     r"plumb\w*|electric\w*|gas|boilers?|insurance|chas|price|cost|charge|quote|interested|need|use|handle|deal|"
-    r"look after|in charge|london|area|here|there|not|never|already|nobody|no one|someone|anyone|we|us|our)\b")
+    r"look after|in charge|london|area|not here|not there|(?:is|isn'?t|he'?s|she'?s|they'?re|nobody'?s|anyone) "
+    r"(?:here|there)|not|never|already|nobody|no one|someone|anyone|we|us|our)\b")
+# SARAH-HEARING (Ray's #23 T30: 'Here you have.' was answered with the close): 'here' / 'there' alone no longer make a
+# short line fit the call - only 'not here', 'is there', 'he's there' ... do
 _FRAGMENT = re.compile(r"(?i)^\W*(?:and|but|or|so|then|of|to|in|on|up|at|by|with|the|a|an|than|because|cos|if)\b")
 _ODD_SELF = re.compile(r"(?i)^\W*(?:so,?\s+|and\s+|but\s+)?(?:what|who|where) (?:am i|was i|do i|did i)\b"
                        r"(?!\s+(?:talking|speaking) (?:to|with)\b)")
@@ -3702,10 +3883,31 @@ _ANSWERS_EMAIL = re.compile(r"(?i)\b(?:e-?mail|address|send|post|website|web|sit
                             r"i'?ll|i will|have to|need to)\b")
 
 
+_LEAD_YES = re.compile(r"(?i)^\W*(?:(?:yes|yeah|yep|sure|ok(?:ay)?|right|um+|uh+|er+|so|well)\b[\s,.!]*)+")
+
+
 def _not_the_email(t: str, words: list[str], last_ai: str | None) -> bool:
+    """Her last line asked for an email; this short line has no address, no refusal, nothing about email / contractors
+    / who they use / waiting - it doesn't answer. SARAH-HEARING (#23 T12 'Yeah, this Saturday, we'll see'): a 'yeah'
+    in front doesn't make the rest an answer (a bare 'Yeah.' / 'Sure.' still does)."""
+    rest = _LEAD_YES.sub("", t)
     return bool(last_ai and _EMAIL_ASK.search(str(last_ai).split(".")[-1] if "?" not in str(last_ai) else
                                               str(last_ai)) and 2 <= len(words) <= 8 and "@" not in t and
-                " at " not in f" {t.lower()} " and not t.rstrip().endswith("?") and not _ANSWERS_EMAIL.search(t))
+                " at " not in f" {t.lower()} " and not t.rstrip().endswith("?") and
+                len(re.findall(r"[a-z0-9']+", rest.lower())) >= 2 and
+                not _ANSWERS_EMAIL.search(_YES_WORDS.sub(" ", rest)))
+
+
+_YES_WORDS = re.compile(r"(?i)\b(?:yes|yeah|sure|ok(?:ay)?)\b")
+# SARAH-HEARING (#23 T16 'What did he say?' was flagged unsure and got 'Sorry, what was that?'; T18 too): a request to
+# hear her again, anywhere in the line, is never a mishearing to check - she says it again
+_SAY_AGAIN_ANY = re.compile(r"(?i)\bwhat did (?:you|he|she|ya) (?:just )?say\b|\bsay (?:that|it) again\b|"
+                            r"\bcome again\b|\bpardon\b|\bwhat was that\b|\b(?:didn'?t|don'?t) (?:understand|catch|get) "
+                            r"(?:you|that|it|what)\b|\brepeat (?:that|it)\b")
+
+
+def asks_again(said: str | None) -> bool:
+    return bool(_SAY_AGAIN_ANY.search(str(said or "")))
 
 
 def surely_misheard(said: str | None, asked_to_repeat: bool = False, last_ai: str | None = None,
@@ -3717,7 +3919,8 @@ def surely_misheard(said: str | None, asked_to_repeat: bool = False, last_ai: st
     if not maybe_misheard(t, last_ai, heard):
         return False
     words = re.findall(r"[a-z0-9']+", t.lower())
-    return bool(_ODD_SELF.search(t) or (len(words) <= 3 and _FRAGMENT.match(t)) or asked_to_repeat)
+    return bool(_ODD_SELF.search(t) or (len(words) <= 3 and _FRAGMENT.match(t)) or asked_to_repeat or
+                _not_the_email(t, words, last_ai))           # SARAH-HEARING (#23 T12): asked for an email, no answer
 
 
 def calm_reaction(text: str, said: str | None, unclear: bool = False) -> str:
