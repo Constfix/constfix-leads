@@ -113,9 +113,17 @@ class CallSession:
         return bool(r is not None and "team_briefed" in r.keys() and r["team_briefed"])
 
     def ray_test_phone(self) -> bool:
-        """A test call to Ray's own test phone (the 'test' line row), never a firm's row."""
+        """A test call to Ray's own test phone, never a firm's row: the 'test' line row, or (OPENING-FIX 17 Dec - Ray's
+        11:13 test heard 'ConstFix's virtual assistant') the row holding the Settings test number, whatever its line
+        (a row made before the number was set keeps line 'landline')."""
         r = self.row
-        return bool(self.call["test"] and r is not None and "line" in r.keys() and r["line"] == "test")
+        if not (self.call["test"] and r is not None):
+            return False
+        if "line" in r.keys() and r["line"] == "test":
+            return True
+        from .calls import _settings_phone
+        num = _settings_phone()
+        return bool(num and "number" in r.keys() and r["number"] == num)
 
     def _who(self) -> str | None:
         """The role to ask for (consent.who_role): never a person's name (Ray 17 Dec: names under NDA)."""

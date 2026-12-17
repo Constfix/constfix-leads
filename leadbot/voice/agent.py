@@ -64,6 +64,10 @@ ACK_PHRASES = ("Mm, okay.", "Right.", "Got it.", "Sure.")
 HOLD_PHRASE = "Bear with me one sec."
 ACK_AT_S = 0.85                                          # caller's last sound -> acknowledgement (if nothing ready)
 HOLD_AT_S = 3.0                                          # ... -> the holding line, once per turn
+# OPENING-FIX 17 Dec (Ray 14:44): the caller silent this long after Sarah finished -> 'Hello? You still there?'
+STILL_THERE_S = 6.0                                      # limits voice.still_there_s
+STILL_THERE_MAX = 2                                      # a call; silence after the last one -> close + goodbye
+MEDIA_GRACE_S = 3.0                                      # never in the first seconds after MEDIA_START
 _ACKS: dict = {}                                         # phrase -> 16 kHz PCM (ack_clips, at agent start)
 _REACTION = re.compile(r"(?i)^\s*(?:(?:got it|okay|ok|right|sure|mm+|mm-?hm|alright|all right)\b(?:,\s*okay\b)?[.,!]\s*)+")
 
@@ -165,6 +169,14 @@ class TurnBridge:
         self.media_at: float | None = None               # HUMAN-A: MEDIA_START -> Sarah's first audio (target < 1 s)
         self.first_word_ms: int | None = None
         self.cut = False                                 # barge-in during the current reply
+        # OPENING-FIX 17 Dec (Ray 14:44 'Silence for a few seconds? "Hello? You still there?"'): Sarah finished
+        # speaking at (clock) and the caller has said nothing since; STILL_THERE at most STILL_THERE_MAX a call
+        self.quiet_from: float | None = None
+        self.still_there_count = 0
+        try:
+            self.still_there_s = max(3.0, float((vcfg or {}).get("still_there_s", STILL_THERE_S)))
+        except (TypeError, ValueError):
+            self.still_there_s = STILL_THERE_S
         self.media_on = False                            # Asterisk's MEDIA_START seen (audio can flow both ways)
         self.on_media = None                             # callback (the call's asyncio.Event.set)
         # VOICE-B 17 Dec: the session's database work (transcript, outcome, metrics) blocks; during a live call it
@@ -222,6 +234,7 @@ class TurnBridge:
         True = interrupt her audio now."""
         self.vad_segments += 1
         self.caller_talking = True
+        self.quiet_from = None                           # OPENING-FIX: the caller is talking - not silent
         self._over_sarah = self.speaking
         self.backchannel.caller_started()
         if self.speaking and wait:
@@ -383,6 +396,7 @@ class TurnBridge:
         self._sarah_from = now
         self.speaking = True
         self.spoke = True
+        self.quiet_from = None
         if self.first_word_ms is None and self.media_at is not None:
             self.first_word_ms = round((self.clock() - self.media_at) * 1000)
         t = self.turn
@@ -416,6 +430,8 @@ class TurnBridge:
             self.q["sarah_talk"] += max(0.0, self.clock() - self._sarah_from)
             self._sarah_from = None
         self.speaking = False
+        if not self.caller_talking:                      # OPENING-FIX: she finished; waiting for an answer from now
+            self.quiet_from = self.clock()
 
     def backchannel_due(self) -> str | None:
         """'Mm.' / 'Yeah.' while the caller has been talking a while (not while Sarah speaks, never on hold)."""
@@ -432,7 +448,34 @@ class TurnBridge:
             self.session.add_metrics({"held_s": round(self.held_s)})
             self.session._end("held_too_long")
             return "", True
-        return self.session.tick()
+        return self.still_there() or self.session.tick()
+
+    def still_there(self) -> tuple[str, bool] | None:
+        """OPENING-FIX 17 Dec (Ray's prompt, 14:44): the caller has said nothing for still_there_s since Sarah
+        finished speaking -> 'Hello? You still there?' (script.STILL_THERE), at most STILL_THERE_MAX times a call;
+        silence again after the last one -> the close and goodbye, and the call ends. Never on hold, never in the
+        first MEDIA_GRACE_S after MEDIA_START, never while either side talks, never while a reply is on its way
+        (an acknowledgement is part of a turn), never after the close or the goodbye."""
+        from . import script
+        s = self.session
+        if (self.quiet_from is None or self.on_hold is not None or self.speaking or self.caller_talking
+                or s.done or s._closing() or self.media_at is None):
+            return None
+        now = self.clock()
+        if now - self.media_at < MEDIA_GRACE_S or now - self.quiet_from < self.still_there_s:
+            return None
+        t = self.turn
+        if t is not None and t.get("heard") and not t.get("ready"):
+            return None                                  # their words are being answered (or acknowledged)
+        self.quiet_from = None                           # set again once this line has been said
+        if self.still_there_count < STILL_THERE_MAX:
+            self.still_there_count += 1
+            s._say("ai", script.STILL_THERE, note="silence: still there?")
+            return script.STILL_THERE, False
+        text = f"{script.close(s.ctx.limits)} {script.GOODBYE}"
+        s._say("ai", text, note="close: no answer after 'still there?'")
+        s._end("talked" if s.turns else "no_conversation")
+        return text, True
 
     # ---- HUMAN-A: machines by their words; hold / put through
     def voicemail_greeting(self, text: str) -> bool:
@@ -533,6 +576,7 @@ class TurnBridge:
         summary (caller stopped -> first audio, target <= ~800 ms) and the backchannel count -> voice_calls.metrics."""
         self.session.hung_up()
         extra = {"backchannels": self.backchannel.count or None,
+                 "still_there_count": self.still_there_count or None,
                  **self.latency.summary(int(self.nat["first_audio_target_ms"]))}
         if self.gaps:
             extra.update({"turn_gap_s": round(sum(self.gaps) / len(self.gaps), 2),
