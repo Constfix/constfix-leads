@@ -91,11 +91,13 @@ def test_a_call_records_how_it_sounded(ctx):
 
 def test_problems_name_what_sounded_wrong():
     p = agent.quality_problems({"connect_to_media_ms": 4200, "media_to_first_audio_ms": 2600,
-                                "reply_gaps_s": [0.7, 2.4, 1.9], "caller_segments": 3, "stt_empty": 2,
-                                "barge_ins": 3, "tts_provider": "elevenlabs"})
+                                "reply_gaps_s": [0.7, 3.4, 3.9], "reply_gap_median_s": 3.4, "caller_segments": 3,
+                                "stt_empty": 2, "barge_ins": 3, "tts_provider": "elevenlabs", "pitch_st_median": 2.6})
     text = " | ".join(p)
-    assert "4.2 s to start" in text and "2.6 s of silence" in text and "2 slow replies" in text
-    assert "worst 2.4 s" in text and "empty 2 times" in text and "talked over Sarah 3 times" in text
+    assert "4.2 s to start" in text and "2.6 s of silence" in text and "2 replies after more than 3 s" in text
+    assert "worst 3.9 s; Erica stays under ~3 s" in text and "median 3.4 s (Erica ~2 s)" in text
+    assert "flat voice: pitch moves 2.6 semitones" in text
+    assert "empty 2 times" in text and "talked over Sarah 3 times" in text
     assert "Piper" not in text
     assert "no MEDIA_START" in agent.quality_problems({})[0]
     assert any("never answered" in x for x in agent.quality_problems(

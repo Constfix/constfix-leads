@@ -330,6 +330,42 @@ def funnel_report(ctx, days: int = 14) -> list[str]:
     return out
 
 
+def erica_line(m: dict) -> str | None:
+    """HUMAN-D3: the call next to Ray's benchmark agent Erica (Hexcode), numbers only."""
+    from .liveliness import ERICA, FLAT_ST
+    bits = []
+    if m.get("reply_gap_median_s") is not None:
+        bits.append(f"reply gap median {m['reply_gap_median_s']} s, fastest {m.get('reply_gap_fastest_s')} s, max "
+                    f"{m.get('reply_gap_max_s')} s, over 3 s: {m.get('gaps_over_3s', 0)} (Erica ~"
+                    f"{ERICA['reply_gap_median_s']:g} / {ERICA['reply_gap_fastest_s']:g} / <={ERICA['reply_gap_max_s']:g}"
+                    " s / 0)")
+    if m.get("pitch_st_median") is not None:
+        lo, hi = ERICA["pitch_st"]
+        bits.append(f"pitch {m['pitch_st_median']} st in a sentence over {m.get('pitch_sentences', '?')} sentences "
+                    f"(Erica {lo}-{hi}; flat under {FLAT_ST:g})")
+    if m.get("words_per_s") is not None:
+        lo, hi = ERICA["wps"]
+        bits.append(f"pace {m['words_per_s']} words/s (Erica {lo:g}-{hi:g})")
+    if m.get("ums_per_turn") is not None:
+        bits.append(f"ums {m['ums_per_turn']} per turn")
+    return ("vs Erica: " + " · ".join(bits)) if bits else None
+
+
+def last_call_vs_erica(ctx) -> str | None:
+    """For /calls: the latest finished call with measured numbers, next to Erica."""
+    from .calls import ensure
+    ensure(ctx.db)
+    for r in ctx.db.all("SELECT id, test, metrics FROM voice_calls WHERE metrics IS NOT NULL AND state='done' "
+                        "ORDER BY id DESC LIMIT 5"):
+        try:
+            line = erica_line(json.loads(r["metrics"] or "{}") or {})
+        except (ValueError, TypeError):
+            continue
+        if line:
+            return f"call #{r['id']}{' (test)' if r['test'] else ''} {line}"
+    return None
+
+
 def _result(s: dict, row=None) -> str:
     bits = [LABELS.get(o, o) for o in s.get("outcomes") or []] or [LABELS.get(s.get("main"), s.get("main") or "-")]
     if s.get("callback_when"):
@@ -381,6 +417,12 @@ def report(ctx, n: int = 10) -> str:
                 f"{r['state']}/{r['outcome'] or '-'}")
         out.append(head)
         out.append(f"   result: {_result(score_of(r), r)}")
+        try:
+            erica = erica_line(json.loads(r["metrics"] or "{}") or {})
+        except (ValueError, TypeError):
+            erica = None
+        if erica:
+            out.append(f"   {erica}")
         for key, label in FIELDS:
             if m.get(key) not in (None, "", []):
                 out.append(f"   {label}: {m[key]}")
