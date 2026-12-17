@@ -1661,7 +1661,7 @@ def tts_service(cfg: dict, ctx=None):
 # unusable at once - no reconnect attempts, no dead air - and the switcher moves to the next; the sentence it owed is
 # said again on the new voice. Piper reached: one log line, and the bot tells Ray (credits.bot_tick).
 _REFUSAL = re.compile(r"quota|payment[_ ]?required|insufficient|credit|character[_ ]limit|exceeds your|"
-                      r"unauthori[sz]ed|invalid[_ ]api[_ ]key|\b40[12]\b", re.I)
+                      r"unauthori[sz]ed|invalid[_ ]api[_ ]key|\b40[12]\b", re.IGNORECASE)
 
 
 def refusal_reason(message=None, error=None) -> str | None:

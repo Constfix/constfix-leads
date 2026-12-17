@@ -228,8 +228,8 @@ def _date(unix) -> str:
     try:
         from zoneinfo import ZoneInfo
         t = t.astimezone(ZoneInfo("Europe/London"))
-    except Exception:                                    # noqa: BLE001
-        pass
+    except Exception:                                    # noqa: BLE001 - no tz data: the UTC date
+        log.debug("no Europe/London time zone data")
     return f"{t.day} {t:%b}"
 
 
@@ -272,8 +272,8 @@ def projection(ctx, d: dict, now=time.time) -> dict:
         out["calls_so_far"] = so_far
         if elapsed < period:
             out["calls_month_pace"] = round(so_far * period / elapsed)
-    except Exception:                                    # noqa: BLE001 - no reset date / no calls table
-        pass
+    except Exception as e:                               # noqa: BLE001 - no reset date / no calls table
+        log.debug("credits projection: %s", type(e).__name__)
     return out
 
 
