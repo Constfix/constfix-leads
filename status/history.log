@@ -105,3 +105,4 @@
 2026-12-17T15:21:22Z {"tag": "release-20261217-1917", "result": "deployed", "title": "Release: Mini App opens full screen on phones (Telegram 8.0+), header clears the clock and Telegram's buttons; Settings > Look > Open full screen"}
 2026-12-17T15:24:09Z {"result": "voice voice up", "tag": "release-20261217-1917"}
 2026-12-17T15:35:36Z {"tag": "release-20261217-1929", "result": "deployed", "title": "Release: Sarah hears goodbye (close at once, never pitches after bye), Ray's short close (address only if asked), no double thanks, turns capped at 20 words\u2026"}
+2026-12-17T15:38:14Z {"result": "voice voice up", "tag": "release-20261217-1929"}
