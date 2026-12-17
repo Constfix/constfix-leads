@@ -1,0 +1,71 @@
+== diag live2 at 2026-12-17T01:24:32Z (server time UTC) ==
+
+$ uptime
+ 01:24:32 up  3:10,  0 user,  load average: 0.18, 0.25, 0.32
+
+$ ps
+NAME                           IMAGE                      COMMAND                  SERVICE       CREATED        STATUS                          PORTS
+constfix-leads-asterisk-1      constfix-asterisk:latest   "/bin/sh /usr/local/…"   asterisk      4 hours ago    Up 3 hours (healthy)            
+constfix-leads-caddy-1         caddy:2                    "caddy run --config …"   caddy         36 hours ago   Up 3 hours                      0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest      "python -m leadbot.m…"   leadbot       3 hours ago    Up 3 hours                      
+constfix-leads-settings-1      constfix-leads:latest      "python -m leadbot.s…"   settings      3 hours ago    Up 3 hours                      127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest      "python -m leadbot.v…"   voice-agent   4 hours ago    Restarting (1) 47 seconds ago   
+constfix-leads-webapp-1        constfix-leads:latest      "python -m leadbot.w…"   webapp        3 hours ago    Up 3 hours                      8080/tcp
+
+$ free
+               total        used        free      shared  buff/cache   available
+Mem:           32094        2353       27421           4        2728       29741
+Swap:              0           0           0
+
+$ df
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1       387G   30G  358G   8% /
+
+$ logs leadbot --since 8h --tail 300 --grep Traceback|Error|Killed|MemoryError|started|restart
+leadbot-1  | 2026-12-16 22:13:12,121 INFO leadbot: leadbot started (dry_run=False, limits sha256=09f1a0e0106f)
+leadbot-1  | 2026-12-16 22:14:40,116 INFO leadbot: leadbot started (dry_run=False, limits sha256=09f1a0e0106f)
+leadbot-1  | 2026-12-17 00:05:47,964 WARNING leadbot.forms: form for firm 748 failed: RuntimeError: tick box could not be ticked
+leadbot-1  | 2026-12-17 01:12:26,218 ERROR leadbot.telegram: telegram poll error: ReadTimeout
+
+$ sql: SELECT COUNT(*) n, SUM(team_briefed) briefed, SUM(state='ok') ok, SUM(state='held') held, SUM(state='withdrawn') withdrawn, MAX(imported_at) last_import FROM call_consent
+n	briefed	ok	held	withdrawn	last_import
+1	0	1	0	0	2026-12-16 21:32:14
+(1 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,300) FROM events WHERE type LIKE 'voice%' ORDER BY id DESC LIMIT 25
+ts	type	substr(data,1,300)
+2026-12-16 21:42:25	voice_keys_saved	{"keys": ["SIP_PASSWORD"], "by": "Richard Milly (6908597865)"}
+2026-12-16 21:36:36	voice_test_call	{"placed": false, "why": "the voice-agent / Asterisk containers are not running (compose profile 'voice')"}
+2026-12-16 21:36:25	voice_test_call	{"placed": false, "why": "the voice-agent / Asterisk containers are not running (compose profile 'voice')"}
+2026-12-16 21:35:09	voice_test_call	{"placed": false, "why": "the voice-agent / Asterisk containers are not running (compose profile 'voice')"}
+2026-12-16 21:35:07	voice_consent_mark	{"id": 1, "test": true, "by": "Richard Milly (6908597865)"}
+2026-12-16 21:35:06	voice_consent_mark	{"id": 1, "test": false, "by": "Richard Milly (6908597865)"}
+2026-12-16 21:33:58	voice_keys_saved	{"keys": ["ASTERISK_ARI_PASSWORD"], "by": "Richard Milly (6908597865)"}
+2026-12-16 21:32:50	voice_test_call	{"placed": false, "why": "SIP line not set up (ASTERISK_ARI_PASSWORD missing)"}
+2026-12-16 21:32:49	voice_consent_mark	{"id": 1, "test": true, "by": "Richard Milly (6908597865)"}
+2026-12-16 21:32:48	voice_consent_mark	{"id": 1, "test": false, "by": "Richard Milly (6908597865)"}
+2026-12-16 21:32:22	voice_test_call	{"placed": false, "why": "SIP line not set up (ASTERISK_ARI_PASSWORD missing)"}
+2026-12-16 21:32:21	voice_consent_mark	{"id": 1, "test": true, "by": "Richard Milly (6908597865)"}
+2026-12-16 21:32:20	voice_consent_mark	{"id": 1, "test": false, "by": "Richard Milly (6908597865)"}
+2026-12-16 21:32:14	voice_test_call	{"placed": false, "why": "SIP line not set up (ASTERISK_ARI_PASSWORD missing)"}
+2026-12-16 21:31:55	voice_keys_saved	{"keys": ["ELEVENLABS_API_KEY", "SIP_CALLER_ID", "SIP_PASSWORD", "SIP_SERVER", "SIP_USER", "VOICE_TEST_NUMBER"], "by": "Richard Milly (6908597865)"}
+(15 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,200) FROM events WHERE type IN ('started','stopped','crash','mailbox_restarted') ORDER BY id DESC LIMIT 15
+ts	type	substr(data,1,200)
+2026-12-16 22:14:40	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 22:13:12	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:43:07	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:34:11	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:32:10	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:27:05	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 20:42:32	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 20:08:18	started	{"dry_run": false, "limits_sha256": "997cd7f2d6bff75edeff845046e5ed0c0503bc40e1bd8f663348ff14fb363038"}
+2026-12-16 19:40:45	started	{"dry_run": false, "limits_sha256": "91552919ea7a3b7f383bea505a63a17f38b5ebea9ba1a575b74bb7cc6616cc10"}
+2026-12-16 19:14:35	started	{"dry_run": false, "limits_sha256": "672e269e6cf5b76018cd93d69746f8bddaa4874eef1e81956598dca63b5c24ec"}
+2026-12-16 19:10:28	started	{"dry_run": false, "limits_sha256": "672e269e6cf5b76018cd93d69746f8bddaa4874eef1e81956598dca63b5c24ec"}
+2026-12-16 18:53:05	started	{"dry_run": false, "limits_sha256": "672e269e6cf5b76018cd93d69746f8bddaa4874eef1e81956598dca63b5c24ec"}
+2026-12-16 18:22:24	started	{"dry_run": false, "limits_sha256": "c2b0a148164e24d960966dad981446be9c7eceda66859c833a3c6d3f5235c0c1"}
+2026-12-16 17:19:57	started	{"dry_run": false, "limits_sha256": "a0ee7a864a9950bd39fcd9bbfc48c3db2e6b3977370f5f8db32a8def25e23a2a"}
+2026-12-16 16:36:18	started	{"dry_run": false, "limits_sha256": "a833cacfb058a30ccd49d8f2c6de4c5e3b9795ef6c4ba110ba3aa9106a5d7912"}
+(15 row(s))

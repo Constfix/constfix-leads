@@ -1,0 +1,40 @@
+== diag enhb4 at 2026-12-17T01:24:32Z (server time UTC) ==
+
+$ sql: SELECT COUNT(*) n, COUNT(DISTINCT firm_id) firms FROM events WHERE type='form_skipped' AND ts >= '2026-12-16 02:00' AND data LIKE '%never books%'
+n	firms
+25	25
+(1 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.reason'),1,110) r, COUNT(*) n FROM events WHERE type='form_skipped' AND ts >= '2026-12-16 02:00' AND data LIKE '%never books%' GROUP BY r ORDER BY n DESC LIMIT 80
+r	n
+a booking form (it asks 'Yes') - the bot never books or requests anything	1
+a booking form (it asks 'WHO CAN HELP? General enquiry Sales Lett') - the bot never books or requests anything	1
+a booking form (it asks 'WHAT’S YOUR ENQUIRY ABOUT? Select... Por') - the bot never books or requests anything	1
+a booking form (it asks 'Subject *') - the bot never books or requests anything	1
+a booking form (it asks 'Start date') - the bot never books or requests anything	1
+a booking form (it asks 'Service required Please choose… Resident') - the bot never books or requests anything	1
+a booking form (it asks 'Service Required —Please choose an optio') - the bot never books or requests anything	1
+a booking form (it asks 'Service Buying Selling Lettings Valuatio') - the bot never books or requests anything	1
+a booking form (it asks 'SUBJECT General enquiry Property to rent') - the bot never books or requests anything	1
+a booking form (it asks 'Preferred move-in date') - the bot never books or requests anything	1
+a booking form (it asks 'Number of Guests') - the bot never books or requests anything	1
+a booking form (it asks 'Move-in date') - the bot never books or requests anything	1
+a booking form (it asks 'I am a Guest Landlord Investor') - the bot never books or requests anything	1
+a booking form (it asks 'How can we help? General Enquiry Letting') - the bot never books or requests anything	1
+a booking form (it asks 'GUESTS 1–2 3–4 5–8 9–12 13+') - the bot never books or requests anything	1
+a booking form (it asks 'ENQUIRY TYPE General enquiry Property en') - the bot never books or requests anything	1
+a booking form (it asks 'CHECK-IN DATE Around this date is fine') - the bot never books or requests anything	1
+a booking form (it asks 'Arrange a viewing') - the bot never books or requests anything	1
+a booking / request form ('arrange a viewing') - the bot never books or requests anything	1
+a booking / request form ('SELL YOUR HOUSE') - the bot never books or requests anything	1
+a booking / request form ('Request your free appraisal') - the bot never books or requests anything	1
+a booking / request form ('Request Free Survey') - the bot never books or requests anything	1
+a booking / request form ('Pick a day') - the bot never books or requests anything	1
+a booking / request form ('Landlord Enquiry') - the bot never books or requests anything	1
+a booking / request form ('Book a survey') - the bot never books or requests anything	1
+(25 row(s))
+
+$ sql: SELECT COUNT(DISTINCT e.firm_id) FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_skipped' AND e.ts >= '2026-12-16 02:00' AND e.data LIKE '%never books%' AND f.status NOT IN ('contacted','replied')
+COUNT(DISTINCT e.firm_id)
+25
+(1 row(s))

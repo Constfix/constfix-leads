@@ -1,0 +1,310 @@
+== diag enhc2 at 2026-12-17T01:24:32Z (server time UTC) ==
+
+$ sql: SELECT category, handled, COUNT(*) n, MIN(received_at) first_at, MAX(received_at) last_at FROM replies WHERE received_at >= '2026-12-14' GROUP BY category, handled ORDER BY n DESC
+category	handled	n	first_at	last_at
+autoack	1	39	2026-12-15 16:57:57	2026-12-16 22:53:03
+stop	1	5	2026-12-15 15:37:37	2026-12-16 15:38:44
+bounce	1	4	2026-12-15 14:57:29	2026-12-16 10:36:12
+other	0	3	2026-12-15 22:09:47	2026-12-16 13:27:24
+interested	0	1	2026-12-15 16:07:42	2026-12-15 16:07:42
+job	0	1	2026-12-16 01:31:16	2026-12-16 01:31:16
+ooo	1	1	2026-12-15 14:57:28	2026-12-15 14:57:28
+price	0	1	2026-12-16 10:46:14	2026-12-16 10:46:14
+(8 row(s))
+
+$ sql: SELECT r.id, r.received_at, r.category, r.handled, substr(r.from_addr, instr(r.from_addr,'@')+1) dom, r.firm_id, f.status, substr(f.name,1,40) firm, substr(r.subject,1,70) subj, substr(r.snippet,1,110) snip FROM replies r LEFT JOIN firms f ON f.id=r.firm_id WHERE r.received_at >= '2026-12-15' AND r.category NOT IN ('bounce') ORDER BY r.id DESC LIMIT 90
+id	received_at	category	handled	dom	firm_id	status	firm	subj	snip
+55	2026-12-16 22:53:03	autoack	1	info.gpeersproperty.com	3053	contacted	G PEERS PROPERTY LTD	10 minutes on the phone is all it takes, Tsatiashvili	[list mail acknowledging the form] A few quick questions and we can have your cash figure ready within 48 hour
+54	2026-12-16 22:43:03	autoack	1	ora-asbestos-management.co.uk	4642	contacted	Ora Asbestos Management Limited	Thank you for your enquiry	[acknowledgement (score 6)] WPForms 
+ @media (prefers-color-scheme: light){.header-wrapper.dark-mode{display:n
+53	2026-12-16 17:39:29	autoack	1	yattendon.co.uk	4277	contacted	YATTENDON ESTATES LIMITED	Yattendon Estate: Submission Received	[acknowledgement (score 6)] Hi Ray,
+
+ Thanks for contacting us, we will be in touch shortly.
+
+ If you need ans
+52	2026-12-16 15:38:44	stop	1	msrsurveying.co.uk	847	dnc	MSR Surveying	Re: MSR Surveying Inquiry Form Submission	No thanks
+
+Siphe Bongco
+
+MSR Surveying
+P: 020 3318 9426
+E:info@msrsurveying.co.uk<mailto:info@msrsurveying.co.
+51	2026-12-16 15:28:40	autoack	1	aedifice.co.uk	465	contacted	Aedifice Partnership	Aedifice Partnership | Thanks for getting in touch!	[acknowledgement (score 8)] Aedifice Partnership | Thanks for getting in touch!
+		from sales@constfix.co.uk | 
+50	2026-12-16 14:17:53	autoack	1	ajestateltd.com	4019	contacted	AJ Estate Agent Ltd	The message was sent successfully.	The message was sent successfully. 
+                             
+                         
+                  
+49	2026-12-16 14:17:50	autoack	1	yasmeenresidential.com	4046	contacted	Yasmeen Residential	Yasmeen Residential: Get In Touch	WPForms 
+ @media(prefers-color-scheme: light){.header-wrapper.dark-mode{display:none !important}}@media(prefer
+48	2026-12-16 13:27:24	other	0	royalparks.org.uk	2740	replied	THE ROYAL PARKS LIMITED	RE: Contact Us - General - Other CRM:0839015	Dear Ray Tsatiashvili,
+
+
+
+Thank you for contacting The Royal Parks.
+
+All commercial activity within The Royal 
+47	2026-12-16 13:07:09	stop	1	longbowproperty.london	2290	dnc	LONGBOW PROPERTY LIMITED	RE: Website Message	No thanks. 
+
+Kind regards
+ 
+This transmission is confidential and intended solely for the person or organizati
+46	2026-12-16 12:57:05	autoack	1	fourkey.co.uk	1618	contacted	FOUR KEY ASSET AND BLOCK MANAGEMENT LTD	We've received your contact enquiry — Four Key	[acknowledgement (score 4)] Four Key
+
+Where Strategy Unlocks Value
+
+
+ENQUIRY RECEIVED
+
+Dear Ray,
+
+Thank you fo
+45	2026-12-16 12:16:41	autoack	1	beronhomes.co.uk	3758	contacted	BERON HOMES UK LTD	We have your message	[acknowledgement (score 3)] Thank you, Ray. We have your message.
+
+Our team will read it and reply to this ema
+44	2026-12-16 11:26:49	autoack	1	gemfproperty.co.uk	3540	contacted	GEM-F PROPERTY SERVICES LTD	Thank you for your enquiry - GEM-F Property Services Ltd	[acknowledgement (score 6)] We have received your enquiry 
+     
+        @media only screen and (max-width: 62
+43	2026-12-16 10:56:17	autoack	1	send.rivermarkproperty.com	3704	contacted	RIVERMARK PROPERTY LTD	Rivermark has received your enquiry	[acknowledgement (score 5)] Hello Ray Tsatiashvili,
+
+Thank you for your enquiry. We’ll get back to you by emai
+42	2026-12-16 10:56:17	other	0	makgudltd.co.uk	3549	replied	MAK GUD LIMITED	Re: MAK GUD - repairs and maintenance cover	Thanks and noted.
+41	2026-12-16 10:46:14	price	0	dampmouldsolutions.co.uk	3254	replied	Damp & Mould Solutions UK Limited	Re: Job request: bedroom mould, Greenford	Hi Ray,
+
+Thank you for your prompt response and your quote. Unfortunately we have
+gone with another provider o
+39	2026-12-16 09:45:40	autoack	1	knights-lettings.co.uk	1015	contacted	Knights Lettings	Automatic reply: Repairs contractor for your properties	[auto-submitted] Thank you for your email, we will respond as soon as possible.
+Tenant reporting a maintenance
+38	2026-12-16 09:15:23	autoack	1	griffingroup.co.uk	990	contacted	Griffin Group (block management arm)	Automatic reply: Repairs contractor for your blocks	[auto-submitted] Thank you for your email.
+We acknowledge receipt of your email & aim to respond to your inqui
+37	2026-12-16 09:05:20	autoack	1	charmliving.co.uk	1714	contacted	CHARM LIVING (OPCO) LIMITED	Automatic reply: Repairs contractor for your properties	[auto-submitted] Thank you for contacting Charm Living.
+
+Your request has been received and is being reviewed 
+36	2026-12-16 08:55:36	autoack	1	glidepm.co.uk	1440	contacted	Glide Property Management	 Automatic reply: Approved contractor enquiry – ConstFix Ltd	[auto-submitted] Thank you for contacting Glide Property Management, your message is important to us and will 
+35	2026-12-16 08:45:15	stop	1	payinless.co.uk	1789	dnc	PAYINLESS PROPERTY MANAGEMENT LIMITED	RE: You have a new message on your website	Hi Ray, 
+
+ 
+
+No Thanks
+
+All the best!
+
+ 
+
+
+
+This email and any files transmitted with it are confidential and 
+34	2026-12-16 07:55:39	stop	1	lathamsmith.co.uk	2987	dnc	LATHAM SMITH LTD	Re: New Message (sent by contact form at Latham Smith)	No thanks
+
+Sent from Gmail Mobile
+33	2026-12-16 05:33:28	autoack	1	gloriannaestates.co.uk	3562	contacted	GLORIANNA ESTATES LTD	We've received your enquiry — Glorianna Estates UK	[acknowledgement (score 6)] Thank you for getting in touch with Glorianna Estates UK.
+
+
+THANK YOU, RAY!
+
+Thank
+32	2026-12-16 05:33:27	autoack	1	lettingpartners.co.uk	3561	contacted	LETTING PARTNERS LTD.	We've received your enquiry — Letting Partners	[no-reply sender] Hi Ray Tsatiashvili,
+
+Thank you for getting in touch. We've received your message and will b
+31	2026-12-16 05:13:24	autoack	1	smarthomepropertyservices.com	3545	contacted	SMART HOME PROPERTY SERVICES LTD	We received your message	[acknowledgement (score 4)] Your message has been successfully sent. We appreciate you contacting us and we’ll
+30	2026-12-16 05:03:22	autoack	1	fenixos.co.uk	3535	contacted	FENIXOS LTD	Your enquiry with Fenixos · FX-20261216-8108EB79FAA4	[acknowledgement (score 5)] Thank you for getting in touch.
+
+We have received your enquiry. Sofien will be in 
+29	2026-12-16 01:51:35	autoack	1	jotform.com	2792	contacted	CITY CARERS LTD	We've received your submission – City Carers	[no-reply sender] City Carers – Contact us
+
+
+
+
+
+
+
+Full nameRay TsatiashviliEmailsales@constfix.co.ukPhone020 3
+28	2026-12-16 01:31:16	autoack	1	hikmahstays.co.uk	1485	contacted	HIKMAH STAYS LTD	Thank you for your enquiry - Hikmah Stays	[acknowledgement (score 6)] We have received your enquiry 
+     
+        @media only screen and (max-width: 62
+27	2026-12-16 01:31:16	job	0	dampmouldsolutions.co.uk	3254	replied	Damp & Mould Solutions UK Limited	Job request: bedroom mould, Greenford	Hi Ray,
+
+Thank you for getting in touch. We are a damp and mould company and we need
+subcontractors for our ov
+26	2026-12-16 01:21:14	autoack	1	noorfire.co.uk	1425	contacted	NOOR FIRE ENGINEERING LTD	Your enquiry – Noor Fire Engineering	[acknowledgement (score 3)] Dear Ray,
+
+Thank you for your enquiry. We have received the following details:
+
+Se
+25	2026-12-16 01:21:13	autoack	1	dampmouldsolutions.co.uk	3254	replied	Damp & Mould Solutions UK Limited	We've received your enquiry	[acknowledgement (score 4)] [image: Damp and Mould Solutions UK]
+
+Hi Ray,
+
+Thank you for getting in touch. We 
+24	2026-12-16 01:11:13	autoack	1	robteeservices.co.uk	2173	contacted	ROBTEE SERVICES LIMITED	We received your Robtee cleaning quote request	[acknowledgement (score 5)] Robtee Cleaning Services 
+     
+     
+         
+             
+                  
+ 
+23	2026-12-16 01:01:12	autoack	1	matthewestates.co.uk	1486	contacted	MATTHEW ESTATES LIMITED	Enquiry Received — Reference ME-MXPF98Y0-VJ59 | Matthew Estates	[no-reply sender] MATTHEW ESTATES
+
+Block Management Specialists
+
+✅ Enquiry Received
+
+Thank you for contacting 
+22	2026-12-16 00:10:59	autoack	1	notify.vellumestates.co.uk	1588	contacted	VELLUM ESTATES LTD	We have received your enquiry | Vellum Estates	[auto-submitted] VELLUM ESTATES
+
+
+THANK YOU FOR YOUR ENQUIRY
+
+Dear Ray Tsatiashvili,
+
+We have received your en
+21	2026-12-15 23:50:35	autoack	1	kpgestateagents.co.uk	3111	contacted	KPG ESTATE AGENTS LTD	We’ve received your message	[acknowledgement (score 5)] Hi Ray Tsatiashvili,
+
+
+Thank you for getting in touch with us!
+
+We have received y
+20	2026-12-15 23:50:35	autoack	1	aroncorp.co.uk	2771	contacted	ARONCORP LIMITED	We've received your enquiry — AronCorp	[acknowledgement (score 5)] Dear Ray,
+
+Thank you for your enquiry about our houses at Chapel Gardens and
+Provi
+19	2026-12-15 23:00:16	autoack	1	info.gpeersproperty.com	3053	contacted	G PEERS PROPERTY LTD	We've got your details, Tsatiashvili	[list mail acknowledging the form] The quickest way to get your cash evaluation started is a short call.
+
+Hi T
+18	2026-12-15 22:30:10	autoack	1	site.eastwaymedia.com	2823	contacted	LIMA SURVEYS LTD	Lima Surveys Ltd - Your enquiry	[acknowledgement (score 5)] <!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:
+17	2026-12-15 22:30:10	autoack	1	marshalllaurencesurveyors.com	2126	contacted	MARSHALL LAURENCE SURVEYORS LTD	Thanks for your enquiry | Marshall & Laurence	[acknowledgement (score 7)] Hi Ray,
+
+Thanks for getting in touch about a survey. We've received your details a
+16	2026-12-15 22:09:47	other	0	defoelettings.com	2565	replied	DEFOE LETTINGS LIMITED	Valuation confirmed — Wednesday 16 December at 17:00	Your valuation is booked
+
+Hi Ray,
+
+Here are the details. We've attached a calendar invite so it's in your diar
+15	2026-12-15 21:59:45	autoack	1	plan9.co.uk	2508	contacted	VINCENT'S YARD LTD	Thanks, we've got your message | Vincent's Yard	[acknowledgement (score 5)] Thanks, Ray
+
+We've got your message and we'll reply by email soon, usually within 
+14	2026-12-15 21:49:43	autoack	1	htexperts.uk	1709	contacted	H&T EXPERTS LIMITED	Security Enquiry Confirmation - H&T Experts Operational Desk	[acknowledgement (score 6)] Dear Ray,
+
+Thank you for contacting H&T Experts. We have received your enquiry for
+13	2026-12-15 21:29:39	autoack	1	silwoods.co.uk	2938	contacted	SILWOODS LIMITED	Thank you for your enquiry Ray	[no-reply sender] Thank you for your enquiry Ray 
+	 
+	 
+		Hello Ray,
+
+
+
+Thank you for your enquiry; it has bee
+12	2026-12-15 20:28:42	autoack	1	formstack.com	2740	replied	THE ROYAL PARKS LIMITED	We Have Received Your Contact Us Submission	[no-reply sender] Dear Ray Tsatiashvili
+
+Thank you for contacting The Royal Parks.
+
+This email is to confirm t
+11	2026-12-15 18:58:21	autoack	1	panekpuglesi.co.uk	2534	contacted	PANEK&PUGLESI LIMITED	Your Enquiry Has Been Received - Panek & Puglesi	[acknowledgement (score 5)] Hello,
+
+ Thank you for contacting Panek  &  Puglesi.
+
+ We have received your enqui
+10	2026-12-15 18:18:04	autoack	1	eccord.com	2092	contacted	ECCORD LIMITED	Thank you for your contact request	[acknowledgement (score 4)] Thank you for your contact request                                                
+9	2026-12-15 17:07:59	autoack	1	notify.oliverjamessurveyors.com	2096	contacted	OLIVER JAMES SURVEYORS LTD	Acknowledgement of your survey enquiry	[auto-submitted] Dear Ray,
+
+Thank you for your enquiry. We will respond within the working day with a
+fixed-fe
+8	2026-12-15 16:57:58	autoack	1	houseofhavre.com	2034	contacted	HOUSE OF HAVRE LIMITED	We've received your message	[acknowledgement (score 6)] Hello Ray,
+
+ Thank you for getting in touch with House of Havre. We'll reply withi
+7	2026-12-15 16:57:57	autoack	1	my-webform.com	1756	contacted	MOSTYN MANAGEMENT LIMITED	Submission Confirmation 	[re-classified: acknowledgement (score 5)] Name: 
+ Ray 
+ 
+ 
+ Phone: 
+ 020 3290 8568 
+ 
+ 
+ Email: 
+ sales@const
+6	2026-12-15 16:07:42	interested	0	stayzenpm.co.uk	1641	replied	STAYZEN PROPERTY MANAGEMENT LTD	Re: Contractor Services	Hi Ray,
+
+Thanks for reaching out.
+
+We're currently working on a website to handle direct bookings which should
+5	2026-12-15 15:37:37	stop	1	courtneygreen.co.uk	1392	dnc	Courtney Green Block & Estate Management	FW: Repairs contractor for Courtney Green Block & Estate Management	No thanks.
+
+Kind regards
+Bradley Smith
+
+Senior Property Manager
+Courtney Green Ltd
+
+Office number 01403 252200
+1	2026-12-15 14:57:28	ooo	1	estama.co.uk	1281	contacted	ESTAMA LTD	Automatic reply: [Newsletter] Repairs contractor for ESTAMA	I am now on annual leave and will return to work on 4th January 2027.
+
+For all enquires, please contact leasin
+(51 row(s))
+
+$ sql: SELECT id, kind, value, substr(reason,1,60) reason, source, cleared FROM suppression WHERE kind IN ('domain','name') AND (value LIKE '%msr%' OR value LIKE '%longbow%' OR value LIKE '%brinpat%' OR value LIKE '%royal%park%' OR value LIKE '%royalparks%' OR value LIKE '%saji%' OR value LIKE '%hobart%' OR value LIKE '%tenantcare%' OR value LIKE '%tenant care%' OR value LIKE '%ora asbestos%' OR value LIKE '%oraasbestos%' OR value LIKE '%yattendon%' OR value LIKE '%aston estates%' OR value LIKE '%gp prop%' OR value LIKE '%gpprop%')
+id	kind	value	reason	source	cleared
+571	domain	longbowproperty.london	asked us to stop	reply	None
+602	domain	msrsurveying.co.uk	asked us to stop	reply	None
+572	name	longbow property limited	asked us to stop	reply	None
+603	name	msr surveying	asked us to stop	reply	None
+(4 row(s))
+
+$ sql: SELECT id, substr(name,1,40) name, domain, status, segment, updated_at FROM firms WHERE name LIKE '%MSR%' OR name LIKE '%Longbow%' OR name LIKE '%Brinpat%' OR name LIKE '%Royal Parks%' OR domain LIKE '%saji%' OR domain LIKE '%hobart%' OR domain LIKE '%tenantcare%' OR name LIKE '%Ora Asbestos%' OR name LIKE '%Yattendon%' OR name LIKE '%Aston Estates%' OR name LIKE '%GP Propert%' OR name LIKE '%City Carers%'
+id	name	domain	status	segment	updated_at
+790	Hobarts	hobarts.co.uk	verified	core	2026-12-15 16:57:58
+847	MSR Surveying	msrsurveying.co.uk	dnc	finders	2026-12-16 15:38:44
+1356	SAJI PROPERTY SERVICES LIMITED	sajiproperty.com	contacted	core	2026-12-15 14:48:54
+1431	HOBARTS PROPERTY MANAGEMENT LIMITED	hobartsproperty.co.uk	contacted	core	2026-12-15 16:57:58
+2290	LONGBOW PROPERTY LIMITED	longbowproperty.london	dnc	core	2026-12-16 13:07:09
+2658	BRINPAT MANAGEMENT LTD	brinpat.com	contacted	core	2026-12-15 23:43:51
+2740	THE ROYAL PARKS LIMITED	royalparks.org.uk	replied	event_driven	2026-12-16 13:27:24
+2792	CITY CARERS LTD	citycarers.com	contacted	operators	2026-12-16 01:47:03
+4277	YATTENDON ESTATES LIMITED	yattendon.co.uk	contacted	core	2026-12-16 17:36:42
+4619	ASTON ESTATES (SK) LTD	astonestates.co.uk	contacted	core	2026-12-16 21:39:51
+4642	Ora Asbestos Management Limited	ora-asbestos-management.co.uk	contacted	finders	2026-12-16 22:34:03
+(11 row(s))
+
+$ sql: SELECT ts, type, firm_id, substr(data,1,160) FROM events WHERE type IN ('opt_out','approved','reply_stop','bounce','bot_bounce','ray_bounce','dnc') AND ts >= '2026-12-15' ORDER BY id DESC LIMIT 40
+ts	type	firm_id	substr(data,1,160)
+2026-12-16 15:38:44	opt_out	847	{"from": "info@msrsurveying.co.uk"}
+2026-12-16 14:17:53	opt_out	4019	{"from": "joe@ajestateltd.com"}
+2026-12-16 14:17:50	opt_out	4046	{"from": "website@yasmeenresidential.com"}
+2026-12-16 13:07:09	opt_out	2290	{"from": "accounts@longbowproperty.london"}
+2026-12-16 08:45:15	opt_out	1789	{"from": "info@payinless.co.uk"}
+2026-12-16 07:55:39	opt_out	2987	{"from": "rochelle@lathamsmith.co.uk"}
+2026-12-15 16:19:18	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:19:18	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:19:12	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:19:12	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:19:12	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:19:12	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:19:12	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:19:12	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:18:58	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:18:58	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:18:54	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 16:18:49	ray_bounce	None	{"dead": 1, "day": "2026-12-15"}
+2026-12-15 15:37:37	opt_out	1392	{"from": "bradley@courtneygreen.co.uk"}
+(19 row(s))
+
+$ sql: SELECT owner, COUNT(*) FROM ndr_seen GROUP BY owner
+owner	COUNT(*)
+bot	4
+ray	14
+(2 row(s))
+
+$ sql: SELECT domain, kind, cause, substr(first_seen,1,16) seen FROM ray_dead_addresses ORDER BY first_seen DESC LIMIT 30
+domain	kind	cause	seen
+tenantcaresolutions.co.uk	hard	their server only accepts mail from approved senders	2026-12-15 16:19
+btconnect.com	hard	mailbox doesn't exist	2026-12-15 16:19
+meritbold.com	hard	mailbox doesn't exist	2026-12-15 16:19
+southern-territory.com	hard	mailbox doesn't exist	2026-12-15 16:19
+westminster.org.uk	hard	mailbox doesn't exist	2026-12-15 16:19
+rowlandhill.org	hard	domain has no mail server	2026-12-15 16:19
+csdom.co.uk	hard	mailbox doesn't exist	2026-12-15 16:19
+watfordbmcalmshouses.org	hard	domain has no mail server	2026-12-15 16:19
+williampears.co.uk	hard	mailbox doesn't exist	2026-12-15 16:18
+podmanagement.co.uk	hard	mailbox doesn't exist	2026-12-15 16:18
+ids.org.uk	hard	mailbox doesn't exist	2026-12-15 16:18
+(11 row(s))
