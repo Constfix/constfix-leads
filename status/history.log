@@ -119,3 +119,4 @@
 2026-12-17T16:38:15Z {"result": "voice voice up", "tag": "release-20261217-2031"}
 2026-12-17T16:44:57Z {"tag": "release-20261217-2041", "result": "deployed", "title": "Release: smarter robot callers (~40 accents, 8 moods, background voices with trap words, office/traffic/radio noise, persuasion game with hidden concerns and\u2026"}
 2026-12-17T16:47:34Z {"result": "voice voice up", "tag": "release-20261217-2041"}
+2026-12-17T16:58:51Z {"tag": "release-20261217-2055", "result": "deployed", "title": "Release: Sarah's company facts (30k jobs, DBS, vans, 8568, CHAS+SafeContractor), call outcome tags, robot knowledge base, hearing bench + email parser"}
