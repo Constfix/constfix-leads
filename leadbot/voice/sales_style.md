@@ -493,9 +493,12 @@ https://antropy.co.uk/blog/why-email-new-requests-to-our-info-email · ICO B2B r
   - what we need from them: address, access arrangements, a photo of the problem if they have one;
   - every job is quoted before work starts, from the £120 + VAT call-out.
 - **What they get after each job:**
-  - before and after photos;
-  - an itemised invoice;
-  - our 12-month warranty.
+  - a quote before any work starts;
+  - our 12-month warranty;
+  - photo reports where the capability statement confirms them (planned visits, leak and insurance work,
+    fire stopping).
+  - Before and after photos plus an itemised invoice on every job is a recommended practice for Ray to adopt. Sarah
+    doesn't claim it until Ray confirms it's standard.
 - Our documents attached: insurance, CHAS and the capability statement.
 - One light ask: which blocks or areas, and which kinds of repair, they most often struggle to get covered.
 - No response-time promises and no prices other than the call-out. Name ConstFix clearly and include an opt-out
