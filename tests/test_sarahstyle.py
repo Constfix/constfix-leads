@@ -319,8 +319,9 @@ def test_persuasion_tips_are_honest_and_sit_with_the_other_tips():
     p = script.system_prompt("Oakfield Estates Ltd", None, True, answer_tips=True, persuade_tips=True)
     assert p.index(script.ANSWER_TIPS) < p.index(script.PERSUADE_TIPS) < p.index(script.TALK_EXAMPLES)
     assert script.RAY_PROMPT in p and script.wording_approved()
-    assert len(p.split()) <= 3050                         # + ~120 words (PERSUADE_TIPS); the prompt is cached
-    for rule in ("why you're calling early", "one good question", "one true fact", "agree it's fair",
+    assert len(p.split()) <= 3100                         # + ~170 words (PERSUADE_TIPS, Ray's #19 order); cached
+    for rule in ("the short pitch first", "why you're calling", "Then ONE question", "One question about them at most",
+                 "straight to the ask", "one true fact", "agree it's fair",
                  "Never a meeting or a time", "A clear no is final", "No urgency, guilt or flattery"):
         assert rule in script.PERSUADE_TIPS, rule
     for banned in ("how have you been", "only a few", "today only", "limited", "spaces left", "other agents use"):
@@ -495,3 +496,76 @@ def test_after_the_apology_goes_her_answer_is_said(ctx):
              "and doors, that sort of thing.")
     said = _say(_session(ctx, reply), "You haven't said what you do. What trades do you cover?")
     assert "vague" not in said and said.startswith("We're a London repairs and maintenance firm")
+
+
+# ---------------------------------------------------------------- 9. Ray's call #19: the pitch first, then one question
+OPEN19 = ("ai", "Hi there, it's Sarah from ConstFix, have you got two minutes?")
+
+
+def _call19(ctx, upto, reply="x"):
+    turns = [("them", "Yeah, sure, Sara."),
+             ("ai", "Brilliant, thanks. Um, so I'll be quick. Who looks after contractors at your place?"),
+             ("them", "Myself"),
+             ("ai", "Oh, right, so you handle contractors yourself. Nice one, so who are you using at the moment for "
+                    "repairs?"),
+             ("them", "Urang.")]
+    s = _session(ctx, reply)
+    s.transcript[-1]["text"] = OPEN19[1]
+    for who, text in turns[:upto]:
+        s.transcript.append({"who": who, "text": text})
+    return s
+
+
+def test_after_yes_the_short_pitch_comes_first(ctx):
+    # [1] 'Yeah, sure, Sara.' got 'Brilliant, thanks. Um, so I'll be quick. Who looks after contractors at your place?'
+    s = _call19(ctx, 1)
+    notes = s._notes()
+    assert script.PITCH_NOTE in notes
+    for must in ("why you're calling", "approved contractor list", "ONE strong true fact", "Then one question"):
+        assert must in script.PITCH_NOTE, must
+    p = script.PERSUADE_TIPS
+    assert p.index("the short pitch first") < p.index("Then ONE question") < p.index("One question about them at most")
+
+
+def test_myself_gets_the_ask_not_more_questions(ctx):
+    # [3] 'Myself' got 'Nice one, so who are you using at the moment for repairs?'
+    s = _session(ctx, "x")
+    s.transcript[-1]["text"] = OPEN19[1]
+    for who, text in [("them", "Yeah, sure, Sara."),
+                      ("ai", "Brilliant. We're a London repairs firm, hoping to get on your approved contractor list. "
+                             "Who looks after contractors at your place?"),
+                      ("them", "Myself")]:
+        s.transcript.append({"who": who, "text": text})
+    notes = s._notes()
+    assert script.ASK_NOTE in notes and script.PITCH_NOTE not in notes
+    for said in ("Myself", "Me.", "I do.", "That's me.", "Oh, I look after that.", "Yeah, I handle it."):
+        assert script.does_it_myself(said), said
+    for said in ("My colleague does.", "Me and Dave, mostly the maintenance team? No idea.", "We use Urang."):
+        assert not script.does_it_myself(said), said
+
+
+def test_one_question_about_them_then_the_ask(ctx):
+    s = _session(ctx, "x")
+    for who, text in [("them", "Yeah, go on."),
+                      ("ai", "We're a London repairs firm, hoping to get on your contractor list. Who do you use at "
+                             "the moment?"),
+                      ("them", "A few local firms.")]:
+        s.transcript.append({"who": who, "text": text})
+    assert script.ASK_NOW_NOTE in s._notes()
+    s.transcript += [{"who": "ai", "text": "Would you be open to adding us to your list?"}, {"who": "them", "text": "Maybe."}]
+    assert script.ASK_NOW_NOTE not in s._notes()                  # the ask is made: no more pushing it
+
+
+def test_she_never_asks_for_the_firms_name_again():
+    # [6] 'Sorry, what was that name again?'
+    for line in ("Sorry, what was that name again?", "What's the name, sorry?", "Could you say that name again?"):
+        assert script.presses_for_firm(line), line
+
+
+def test_a_client_name_is_dropped_not_replaced_with_the_team_will_confirm(ctx):
+    # [8] 'Got it, thanks. The team will confirm that for you.' (replaced: client named) - then he hung up
+    s = _call19(ctx, 5, reply="Got it, thanks, Urang are a big name. Would you be open to having us on your list as a "
+                              "backup?")
+    said = _say(s, "Urang.")
+    assert script.FALLBACK not in said and "Urang" not in said
+    assert said.endswith("Would you be open to having us on your list as a backup?")
