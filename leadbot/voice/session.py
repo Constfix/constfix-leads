@@ -877,6 +877,12 @@ class CallSession:
                 continue
             if script.LIFE_CLAIM.search(words):          # HUMAN2: moving on is business - no persona detail here
                 continue
+            if script.recap(words) and self._confirmed_her(said):   # SARAH-FLOW (#18): never says back a yes
+                continue
+            if self._intro_heard() and not script.who_confused(said):
+                words = script.drop_intro(words)         # SARAH-FLOW (#18): never her intro again
+                if not words:
+                    continue
             if not said_now:                             # BRAIN5: the same first-sentence rules as her reply
                 words = script.unasked_sure(script.calm_reaction(words, said, unclear), said)
                 if not words:
@@ -987,6 +993,12 @@ class CallSession:
                          "their contractor list for repairs), then one simple question.")
         if script.cant_hear(said):
             notes.append("They can't hear you well: fewer, simpler words. Don't spell anything out.")
+        if script.greeted_her(said) and self._intro_heard():   # SARAH-FLOW (Ray's test call #18)
+            notes.append("They've just greeted you by name, so they know who you are: don't say your name or ConstFix "
+                         "again, and no 'Got it'. A quick 'Hi!', then why you're calling in one line.")
+        if self._confirmed_her(said):
+            notes.append("They've confirmed it: don't say it back to them or check it again. Move straight on to your "
+                         "next question.")
         her = self.transcript[-1] if self.transcript and self.transcript[-1]["who"] == "ai" else None
         if her is not None and str(her.get("note") or "").startswith("gas / boilers: Ray's line, then"):
             notes.append("You've just said Ray's gas line (above). Don't mention gas, boilers or heating again: answer "
@@ -1065,6 +1077,26 @@ class CallSession:
         never says it a second time running."""
         last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
         return bool(last and str(last.get("note") or "").startswith("asked who is calling"))
+
+    def _intro_heard(self) -> bool:
+        """SARAH-FLOW (Ray's test call #18): who she is has reached them - a line of hers with Sarah + ConstFix that
+        wasn't cut before her name, or they said 'Sarah' themselves ('Hi. Hi, Sarah.')."""
+        for t in self.transcript:
+            text = str(t.get("text") or "")
+            if t["who"] == "them" and re.search(r"(?i)\bsarah\b", text):
+                return True
+            if t["who"] == "ai" and re.search(r"(?i)\bsarah\b", text) and re.search(r"(?i)\bconst\s?fix\b", text):
+                if "interrupted" not in str(t.get("note") or "") or \
+                        re.search(r"(?i)\bsarah\b", str(t.get("heard_upto") or "")):
+                    return True
+        return False
+
+    def _confirmed_her(self, said: str) -> bool:
+        """SARAH-FLOW (#18: 'Yeah, I did.' / 'Yes, I do.'): a yes to her check or her saying-back."""
+        last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
+        txt = str((last or {}).get("text") or "")
+        return script.confirms(said) and (script.is_check(txt) or any(
+            script.recap(x) for x in re.split(r"(?<=[.?!])\s+", txt)))
 
     def _gas_said(self) -> bool:
         """SARAH-FLOW (#206, #208: three times in a call): Ray's gas line was said on this call already."""
@@ -1576,6 +1608,10 @@ class CallSession:
         who_again = script.who_confused(said) and self._who_again()
         gas_seen = self._gas_said()
         gas_dropped = False
+        # SARAH-FLOW (Ray's test call #18): never her intro again once it was heard (unless they ask who / her name);
+        # never a saying-back of what they just confirmed
+        intro_known = self._intro_heard() and not (script.who_confused(said) or re.search(r"(?i)\bname\b", said))
+        confirmed = self._confirmed_her(said)
         max_sent = 1 if unclear or wrap else None
         mw = script.turn_max_words(self.ctx.limits)      # BRAIN2: limits voice.turn_max_words, style on or off
         # BRAIN6 (call 15: 'Fair question, and to be honest. Is that the kind ...?'): their direct question gets a whole
@@ -1656,6 +1692,19 @@ class CallSession:
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {"call": self.call_id,
                                                                                      "why": f"social: {soc_drop}"})
                         continue
+                    if not why and words and intro_known:    # SARAH-FLOW (#18): 'Hi there, yeah, it's Sarah,
+                        cut = script.drop_intro(words)       # calling from ConstFix.' -> 'Hi there!'
+                        if cut != words:
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": "intro again"})
+                            words = cut
+                            if not words:
+                                continue
+                    if not why and words and confirmed and script.recap(words):   # SARAH-FLOW (#18)
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                              {"call": self.call_id, "why": "said back what they confirmed"})
+                        moved_on = True
+                        continue
                     if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
                         words = script.drop_unclear_name(words, callers, given)
                         words = script.drop_self_talk_lead(words) or words     # BRAIN6: 'Let me be clearer: ...'
@@ -1719,6 +1768,9 @@ class CallSession:
                             words = script.vary_reaction(words, last_reaction)
                             words = script.calm_reaction(words, said, unclear or wrap)   # BRAIN: no 'Brilliant'
                             words = script.unasked_sure(words, said)     # BRAIN4: no 'Sure.' when nothing was asked
+                            words = script.no_ack_on_greeting(words, said)   # SARAH-FLOW (#18): no 'Got it.' to 'Hi'
+                            if not words:
+                                continue
                             words = script.no_ack_before_answer(words, said) if words else words   # BRAIN6
                             if not words:
                                 continue

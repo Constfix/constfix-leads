@@ -2032,6 +2032,72 @@ def naturalness_strip(text: str | None) -> str:
     return re.sub(r"^\s*\[[^\]]{1,30}\]\s*", "", str(text or ""))
 
 
+# Ray's test call #18: the opening cut, 'Hi, sorry, it's Sarah from ConstFix.', the caller 'Hi. Hi, Sarah.' - then
+# the model's 'Got it. Hi there, yeah, it's Sarah, calling from ConstFix. Is now alright ...?': three intros running
+_INTRO = re.compile(r"(?i)(?:,\s*|\s+|^)(?:(?:yeah|yes|so|um|oh|again|sorry),?\s+)*(?:it'?s|this is|i'?m|my name'?s|"
+                    r"sarah here)\s+(?:sarah\b(?:\s+(?:here|again))?)?(?:,?\s*(?:calling\s+|ringing\s+)?(?:from|at|with)\s+"
+                    r"const\s?fix(?:'s)?\b)?(?:,?\s*(?:we'?re|a|the)\s+(?:a\s+)?london[^.?!]*?(?:company|firm|contractor)\b)?")
+_SAYS_AI = re.compile(r"(?i)\b(?:ai|a\.i\.|assistant|automated|virtual|robot|artificial|not a (?:real )?person)\b")
+_INTRO_HAS = re.compile(r"(?i)\b(?:it'?s|this is|i'?m|my name'?s)\s+sarah\b|\bsarah here\b")
+_GREET_WORDS = {"hi", "hello", "hiya", "hey", "there", "yeah", "yes", "so", "um", "oh", "sorry", "again", "and", "well",
+                "morning", "afternoon", "good"}
+
+
+def drop_intro(text: str | None) -> str:
+    """SARAH-FLOW (#18): 'Hi there, yeah, it's Sarah, calling from ConstFix.' -> 'Hi there.' (who she is was heard
+    already); a sentence that was only her intro -> ''. Anything else is left as it is."""
+    t = str(text or "")
+    if not _INTRO_HAS.search(t) or _SAYS_AI.search(t):  # never touches a line that says what she is
+        return t
+    end = t.rstrip()[-1:] if t.rstrip()[-1:] in ".?!" else "."
+    m = _INTRO.search(t)
+    rest = (t[:m.start()] + t[m.end():]) if m else t
+    rest = re.sub(r"\s+([,.?!])", r"\1", re.sub(r"(?:,\s*)+([.?!]|$)", r"\1", rest)).strip(" ,")
+    words = re.findall(r"[a-z']+", rest.lower())
+    if not words:
+        return ""
+    if set(words) <= _GREET_WORDS:                       # only 'Hi there, yeah' left: the greeting stays
+        keep = [w for w in re.findall(r"[A-Za-z']+", rest) if w.lower() in ("hi", "hello", "hiya", "hey", "there",
+                                                                            "morning", "afternoon", "good")]
+        return (" ".join(keep) + "!") if keep else ""
+    rest = rest.rstrip(" ,")
+    rest = rest[:1].upper() + rest[1:]
+    return rest if rest[-1:] in ".?!" else rest + end
+
+
+_GREETED_HER = re.compile(r"(?i)^\W*(?:(?:hi|hello|hiya|hey|oh|yes|yeah|good (?:morning|afternoon))\W+)*(?:sarah)\W*"
+                          r"(?:(?:hi|hello|hiya|how are you|you alright)\W*)*$|^\W*(?:(?:hi|hello|hiya|hey|oh)\W+)+"
+                          r"(?:(?:hi|hello|hiya|hey)\W+)*sarah\W*$")
+_GREET_ACK = re.compile(r"(?i)^\s*(?:got it|okay|ok|right|sure|mm+|great|brilliant|perfect|lovely|no worries|of course)"
+                       r"(?:,?\s*(?:thanks|thank you))?\s*[.,!]\s*")
+
+
+def greeted_her(said: str | None) -> bool:
+    """'Hi. Hi, Sarah.', 'Hello Sarah!', 'Oh, hi Sarah.' - a greeting by her name: they know who she is."""
+    return bool(_GREETED_HER.search(" ".join(str(said or "").split())))
+
+
+def no_ack_on_greeting(text: str, said: str | None) -> str:
+    """SARAH-FLOW (#18: 'Hi. Hi, Sarah.' -> 'Got it. Hi there ...'): a greeting is not news - no 'Got it.' /
+    'Okay.' in front of her reply to one."""
+    if not text or not (greeted_her(said) or just_greeting(said)):
+        return text
+    rest = _GREET_ACK.sub("", text, count=1)
+    return rest[:1].upper() + rest[1:] if rest else ""
+
+
+# Ray's test call #18: 'did you say it's you who handles contractors?' -> 'Yeah, I did.' -> 'Okay, thanks, so it's you
+# who looks after contractors.' -> 'Yes, I do.' -> 'Okay. Thanks, so you're the one who looks after contractors.'
+_RECAP = re.compile(r"(?i)^\W*(?:(?:okay|ok|right|great|lovely|got it|thanks|thank you|brilliant|perfect|ah|oh|mm+|"
+                    r"cool|fab|sure|yeah)\W+)*so,?\s+(?:it'?s|you'?re|you|that'?s|they'?re|it|that|your)\b[^?]*$")
+
+
+def recap(text: str | None) -> bool:
+    """'Okay, thanks, so it's you who looks after contractors.' - her own words saying back what they said, no
+    question. Fine once; never straight after they confirmed it."""
+    return bool(_RECAP.match(" ".join(str(text or "").split())))
+
+
 def didnt_get_her(said: str | None) -> bool:
     """They didn't get what she said: who is calling, 'Sorry, what?', or they can't hear her."""
     return who_confused(said) or says_say_again(said) or cant_hear(said)
@@ -2772,7 +2838,11 @@ _KNOWN_SHORT = re.compile(
     r"you there|i'?m here|still here|can you hear me|i can hear you|"
     # BRAIN5: everyday acknowledgements are answers, not mishearings (two 'odd' turns running now end the call)
     r"then|fair enough|i suppose|i guess|not sure|exactly|true|indeed|interesting|wow|cool|nice|good|ok then|"
-    r"say (?:that|it) again|come again|you what)\W*)+$")
+    r"say (?:that|it) again|come again|you what|"
+    # SARAH-FLOW (Ray's test call #18: 'Myself, me' to 'who looks after contractors?' got 'did you say it's you?', and
+    # 'Yeah, I did.' / 'Hi. Hi, Sarah.' were flagged too): answers about themselves, a yes to her check, her name
+    r"myself|i did|i am|i was|i have|i will|that'?s me|it'?d be me|that'?d be me|that would be me|that'?s us|us|"
+    r"sarah)\W*)+$")
 # words a short real answer on this call uses ('We've already got contractors.', 'Mostly blocks in Croydon.',
 # 'Okay, Thursday then.') - a short line with none of them, and nothing from her last line, may be a mishearing
 _ON_TOPIC = re.compile(
