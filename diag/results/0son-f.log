@@ -1,0 +1,65 @@
+== diag 0son-f at 2026-12-17T15:53:14Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,200) v FROM kv WHERE key IN ('job_last:cqc','job_last:schools','job_last:member_search','schools_loaded_on')
+key	v
+job_last:cqc	2026-12-17T15:14:52.400085+00:00
+job_last:member_search	2026-12-17T15:26:55.986100+00:00
+job_last:schools	2026-12-17T13:59:28.129532+00:00
+(3 row(s))
+
+$ sql: SELECT source, status, COALESCE(channel,'-') ch, COUNT(*) n FROM firms WHERE source IN ('cqc','schools','directory:prs') OR segment='subcontract_partner' GROUP BY source, status, ch ORDER BY source, n DESC
+source	status	ch	n
+ch_bulk	rejected	-	157
+ch_bulk	found	-	51
+ch_bulk	verified	email	3
+ch_bulk	contacted	form	2
+cqc	found	-	150
+directory:prs	verified	email	7
+directory:prs	rejected	-	6
+directory:prs	contacted	form	3
+directory:prs	verified	form	2
+directory:prs	verified	none	1
+(10 row(s))
+
+$ sql: SELECT source, substr(reject_reason,1,50) why, COUNT(*) n FROM firms WHERE (source IN ('cqc','schools','directory:prs') OR segment='subcontract_partner') AND status='rejected' GROUP BY source, why ORDER BY n DESC LIMIT 25
+source	why	n
+ch_bulk	no target segment fit (site doesn't show a target 	69
+ch_bulk	not confirmed corporate (PECR)	31
+ch_bulk	segment 'sellers' is switched off	29
+ch_bulk	trade contractor (competitor): not a lead	11
+ch_bulk	repair contractor that competes with us	7
+ch_bulk	cleaning company: another trade, not a firm that h	2
+ch_bulk	looks inactive: the website is an unfinished templ	2
+ch_bulk	outside area (London and the towns within about an	2
+directory:prs	not confirmed corporate (PECR)	2
+ch_bulk	fire-alarm / sprinkler / security installer: anoth	1
+ch_bulk	no usable form without CAPTCHA, no email (form has	1
+ch_bulk	parked or for-sale website	1
+ch_bulk	sole trader / ordinary partnership (PECR)	1
+directory:prs	looks inactive: files dormant accounts at Companie	1
+directory:prs	no usable form without CAPTCHA, no email (form has	1
+directory:prs	not a firm type that hires contractors (property s	1
+directory:prs	not a firm type that hires contractors (sales-only	1
+(17 row(s))
+
+$ sql: SELECT register, COUNT(*) n, SUM(done) d, SUM(kept) k FROM member_search_terms GROUP BY register
+register	n	d	k
+prs	614	50	463
+(1 row(s))
+
+$ sql: SELECT state, substr(result,1,45) r, COUNT(*) n FROM member_search_members GROUP BY state, r ORDER BY n DESC LIMIT 10
+state	r	n
+done	no website found (no site names the firm)	240
+done	no website found (no domain resolves)	93
+done	no website found (time box)	39
+done	already a firm we know (same name)	32
+done	website loads a CAPTCHA everywhere	30
+done	added as a firm (checker next)	19
+done	name on the do-not-contact / client / chain l	5
+done	website already known / in contact history / 	3
+(8 row(s))
+
+$ sql: SELECT COUNT(*) n FROM firms WHERE status='found'
+n
+247
+(1 row(s))
