@@ -291,3 +291,115 @@ def run_keys(db) -> set[str]:
     except Exception:                                            # noqa: BLE001
         return set()
     return {norm_key(r["query"]) for r in rows}
+
+
+# ---------------------------------------------------------------- Brave keyword rows
+# (template, segment, prior form-capable firms per search). Measured 17 Dec (kw-ev2): Brave finders templates 13
+# form-ready firms from 14 searches (leak detection Woking 4, EICR Beaconsfield 2 ...), core 17 from 67 (lettings and
+# property management / residential property management by postcode district best), event-driven / operators /
+# sellers 0. Only phrases with prior >= BRAVE_MIN_PRIOR get rows (a long tail of weak rows would take most picks in
+# keywords.pick's weighted draw); weight = segment weight x (prior / 0.3) ** 2.
+BRAVE_PHRASES = [
+    # the measured winners, now also in every neighbourhood / extra town
+    ("leak detection company {area}", "finders", 0.9),
+    ("EICR testing company {area}", "finders", 0.7),
+    ("fire risk assessment company {area}", "finders", 0.5),
+    ("asbestos survey company {area}", "finders", 0.5),
+    ("fire door inspection {area}", "finders", 0.4),
+    ("lettings and property management {area}", "core", 0.45),
+    ("residential property management {area}", "core", 0.35),
+    # new phrasings in the words these firms use on their own sites
+    ("landlord safety certificates {area}", "finders", 0.5),
+    ("electrical testing company {area}", "finders", 0.5),
+    ("trace and access leak detection {area}", "finders", 0.45),
+    ("damp and mould survey {area}", "finders", 0.4),
+    ("asbestos management survey {area}", "finders", 0.4),
+    ("EPC assessor {area}", "finders", 0.35),
+    ("fire safety consultant {area}", "finders", 0.3),
+    ("party wall surveyor {area}", "finders", 0.25),
+    ("letting agent property management {area}", "core", 0.4),
+    ("landlord services fully managed {area}", "core", 0.3),
+    ("student lettings agent {area}", "core", 0.25),
+    ("HMO letting agent {area}", "core", 0.25),
+]
+# Exact phrases a firm that keeps an approved-contractor list writes on its own pages (Ray: 'approved contractor',
+# 'maintenance partner', 'reactive repairs', 'planned preventative maintenance'); boroughs + towns only, ON TRIAL
+# (retired by keywords.retire like any row: 4 runs and no form firm).
+BRAVE_SITE_WORDS = [
+    ('"approved contractors" "property management" {area}', "core", 0.3),
+    ('"our contractors" "block management" {area}', "core", 0.25),
+    ('"maintenance team" "letting agent" {area}', "core", 0.25),
+    ('"reactive repairs" "managing agent" {area}', "core", 0.25),
+]
+BRAVE_MIN_PRIOR = 0.25
+BRAVE_K = 5                 # a template's measured form firms per search, shrunk to 0.3 over 5 searches
+BRAVE_BASE = 0.3
+
+
+def brave_rows(tunables, segs: dict) -> list[tuple]:
+    """(query, segment, area, weight) for the bank's Brave rows: BRAVE_PHRASES x every place (boroughs, towns,
+    neighbourhoods, extra towns), BRAVE_SITE_WORDS x boroughs + towns."""
+    boroughs = list(tunables.get("areas", "boroughs", default=[]) or [])
+    towns = list(tunables.get("areas", "towns", default=[]) or [])
+    every = boroughs + towns + [p for p, _b in places(tunables)]
+    out = []
+    for group, where in ((BRAVE_PHRASES, every), (BRAVE_SITE_WORDS, boroughs + towns)):
+        for tpl, seg, pr in group:
+            if pr < BRAVE_MIN_PRIOR:
+                continue
+            seg_w = float((segs.get(seg) or {}).get("weight", 0.5))
+            if seg_w <= 0:
+                continue
+            w = round(seg_w * (pr / BRAVE_BASE) ** 2, 4)
+            out += [(tpl.replace("{area}", a), seg, a, w) for a in where]
+    return out
+
+
+def seed_brave(ctx) -> int:
+    """Insert the bank's Brave rows (limits finder.keyword_bank.brave), skipping any whose words already ran or
+    already have a row (norm_key: no money / free searches on repeats). Cheap no-op once done for this bank."""
+    if not settings(getattr(ctx, "limits", None))["brave"]:
+        return 0
+    import hashlib
+    import json
+    segs = ctx.tunables.get("segments", default={}) or {}
+    rows = brave_rows(ctx.tunables, segs)
+    sig = hashlib.sha256(json.dumps([rows[:1], len(rows), sorted(segs)], sort_keys=True).encode()).hexdigest()
+    if ctx.db.kv_get("kwbank_brave_sig") == sig:
+        return 0
+    have = {norm_key(r["query"]) for r in ctx.db.all("SELECT query FROM keywords WHERE source IN "
+                                                     "('brave','claude_ws','places')")}
+    todo, seen = [], set(have)
+    for q, seg, a, w in rows:
+        k = norm_key(q)
+        if k in seen:
+            continue
+        seen.add(k)
+        todo.append((q, seg, a, "brave", w))
+    before = ctx.db.scalar("SELECT COUNT(*) FROM keywords", default=0)
+    ctx.db.conn.execute("BEGIN")
+    ctx.db.conn.executemany("INSERT OR IGNORE INTO keywords(query, segment, area, source, weight) VALUES (?,?,?,?,?)",
+                            todo)
+    ctx.db.conn.execute("COMMIT")
+    added = ctx.db.scalar("SELECT COUNT(*) FROM keywords", default=0) - before
+    ctx.db.kv_set("kwbank_brave_sig", sig)
+    ctx.db.log_event("keywords_seeded", data={"bank": "brave", "added": added, "skipped_repeats": len(rows) - len(todo)})
+    return added
+
+
+def template_of(query: str, area: str | None) -> str:
+    return query.replace(area, "{area}") if area and area in query else query
+
+
+def brave_factors(db) -> dict[str, float]:
+    """template -> measured factor for keywords.pick: (form firms + 0.3 x K) / (searches + K) / 0.3, 0.1 .. 4. A
+    template that found form-ready firms is drawn more, one that keeps finding none fades (on top of each row's own
+    record) - so Brave's ~40-60 searches a day go to the phrasings that work, across all their places."""
+    agg: dict[str, list[int]] = {}
+    for r in db.all("SELECT query, area, runs, verified FROM keywords WHERE source='brave' AND runs>0"):
+        t = template_of(r["query"], r["area"])
+        a = agg.setdefault(t, [0, 0])
+        a[0] += int(r["runs"] or 0)
+        a[1] += int(r["verified"] or 0)
+    return {t: max(0.1, min(4.0, (v + BRAVE_BASE * BRAVE_K) / (n + BRAVE_K) / BRAVE_BASE))
+            for t, (n, v) in agg.items()}
