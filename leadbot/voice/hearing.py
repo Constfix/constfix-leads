@@ -615,14 +615,15 @@ class EchoGuard:
       - the old rule: barge_in_s of audio over the threshold with no dip longer than BARGE_GAP_S."""
 
     def __init__(self, s: dict | None = None, audible=None, caller_talking=None, clock=time.monotonic,
-                 confidence=None):
+                 confidence=None, model: EchoModel | None = None):
         self.s = {**ECHO_DEFAULTS, **(s or {})}
         self.audible = audible or (lambda now: False)
         self.caller_talking = caller_talking or (lambda: False)
         self.clock = clock
         self.confidence = confidence                     # pcm -> speech confidence 0-1 or None (a Silero scorer)
+        self.model = model                               # TIMING3: her own audio -> the echo expected now
         self.levels: deque = deque(maxlen=500)          # the line while she is audible (~10 s): her echo + noise
-        self.win: deque = deque()                        # [pcm, level, seconds, at] - the last PREROLL_MAX_S audible
+        self.win: deque = deque()                        # [pcm, level, s, at, over echo] - last PREROLL_MAX_S
         self.win_s = 0.0
         self.confs: deque = deque()                      # (at, confidence) over the last BARGE_WINDOW_S
         self.run_s = 0.0                                 # the old rule: loud audio in the current run ...
@@ -668,12 +669,23 @@ class EchoGuard:
         while self.confs and now - self.confs[0][0] > BARGE_WINDOW_S:
             self.confs.popleft()
 
+    def _over_echo(self, now: float) -> bool:
+        """TIMING3: the expected-echo rule - barge_in_s of the line REF_MARGIN_DB over the echo her own audio should
+        have made (EchoModel, measured on this call) within BARGE_WINDOW_S, pauses allowed, and speech in it."""
+        need = float(self.s["barge_in_s"])
+        got = sum(d for _, _, d, at, over in self.win if over and now - at <= BARGE_WINDOW_S)
+        if got + 1e-9 < need:
+            return False
+        if self.confidence is not None and self.confs:
+            return max(c for _, c in self.confs) >= BARGE_CONF
+        return True
+
     def _clear_speech(self, now: float, thr: float) -> bool:
         """The windowed rule: clear speech over her echo in the last BARGE_WINDOW_S (pauses between words allowed)."""
         need = float(self.s["barge_in_s"])
         sure = thr + BARGE_SURE_DB
         voiced = clear = 0.0
-        for _, lv, d, at in self.win:
+        for _, lv, d, at, _ in self.win:
             if now - at > BARGE_WINDOW_S:
                 continue
             if lv >= thr:
@@ -698,7 +710,7 @@ class EchoGuard:
             # their first syllables (the last FLUSH_MAX_S of it: anything older could be her echo) go on with this frame
             if self.was_audible and self.run_s > 0 and self.gap_s == 0.0 and not self.barged:
                 keep, got = [], 0.0
-                for chunk, _, d, _ in reversed(self.win):
+                for chunk, _, d, _, _ in reversed(self.win):
                     if got >= FLUSH_MAX_S:
                         break
                     keep.insert(0, chunk)
@@ -720,6 +732,10 @@ class EchoGuard:
         self._burst(lv, dur)
         thr = self.threshold()
         self._speech_conf(pcm, now)
+        exp = self.model.expected(now) if self.model is not None else None
+        over = exp is not None and lv >= max(exp + REF_MARGIN_DB, float(self.s["barge_floor_dbfs"]))
+        if self.model is not None and not over:
+            self.model.add_line(now, lv)                 # the line as her echo (a caller's words left out)
         # her echo's level, as before: the quiet line at once, a loud run once it dies away (no barge-in came of it -
         # her echo after all) or once it is longer than any barge-in's start (PREROLL_MAX_S)
         if lv >= thr:                                    # the old rule's run (dips up to BARGE_GAP_S bridged)
@@ -735,22 +751,27 @@ class EchoGuard:
                 if self.gap_s > BARGE_GAP_S:
                     self.levels.extend(self.run_lv)
                     self.run_s, self.gap_s, self.run_lv = 0.0, 0.0, []
-        self.win.append([pcm, lv, dur, now])             # the last PREROLL_MAX_S: the windowed rule + the replay
+        self.win.append([pcm, lv, dur, now, over])       # the last PREROLL_MAX_S: the windowed rules + the replay
         self.win_s += dur
         while self.win_s > PREROLL_MAX_S and len(self.win) > 1:
             self.win_s -= self.win.popleft()[2]
         # never before her echo on this line is measured (~0.5 s of her first words): a loud echo must not cut her off
         thr = self.threshold()
-        if lv >= thr and self.echo_dbfs() is not None and \
-                (self.run_s >= float(self.s["barge_in_s"]) or self._clear_speech(now, thr)):
-            start = next((i for i, (_, x, _, at) in enumerate(self.win) if x >= thr and now - at <= BARGE_WINDOW_S),
-                         len(self.win) - 1)          # from their first loud frame (within the window)
-            held = list(self.win)[start:]
-            out = b"".join(chunk for chunk, _, _, _ in held)
+        rule = None
+        if lv >= thr and self.echo_dbfs() is not None:
+            rule = "run" if self.run_s >= float(self.s["barge_in_s"]) else \
+                "window" if self._clear_speech(now, thr) else None
+        if rule is None and over and self._over_echo(now):
+            rule = "expected_echo"                       # TIMING3: clearly over the echo her own audio makes now
+        if rule is not None:
+            start = next((i for i, (_, x, _, at, ov) in enumerate(self.win)
+                          if (x >= thr or ov) and now - at <= BARGE_WINDOW_S), len(self.win) - 1)
+            held = list(self.win)[start:]                # from their first loud frame (within the window)
+            out = b"".join(w[0] for w in held)
             if len(self.barge_log) < 10:                 # what the barge-in looked like (numbers: tuning)
-                self.barge_log.append({"dbfs": round(_pct([x for _, x, _, _ in held if x >= thr] or [lv], 0.5), 1),
-                                       "threshold": round(thr, 1),
-                                       "rule": "run" if self.run_s >= float(self.s["barge_in_s"]) else "window",
+                self.barge_log.append({"dbfs": round(_pct([w[1] for w in held if w[1] >= thr or w[4]] or [lv], 0.5), 1),
+                                       "threshold": round(thr, 1), "rule": rule,
+                                       **({"expected_echo": round(exp, 1)} if exp is not None else {}),
                                        "after_s": round(now - held[0][3] + held[0][2], 2)})
             self.barged, self.last_barge_at = True, now
             self.barge_ins += 1
@@ -783,7 +804,126 @@ class EchoGuard:
             out["echo_dbfs_p90"] = round(_pct(lv, 0.9), 1)
         if self.barge_log:
             out["echo_barges"] = self.barge_log
+        if self.model is not None:                       # TIMING3: the echo path measured on this call
+            out.update(self.model.metrics())
         return out
+
+
+# TIMING3 17 Dec: the expected echo. The EchoGuard's threshold is her echo's 75th percentile + barge_margin_db over the
+# whole time she talks, so on a loud-echo line a caller only ~8 dB over her echo could never barge in (bench sim:
+# echo -10 dB: never; -15 dB: 2.3 s). Her own outgoing audio is known (the Playout stage hands it over with the time
+# Asterisk plays it): the echo on the line is that audio, some delay later, some dB quieter. EchoModel measures the
+# delay and gain on this call (level envelopes, 20 ms) and says what echo level the line should carry right now - in
+# her pauses between words it is little more than the line's noise, so a caller talking stands out at once.
+REF_FRAME_S = 0.02
+REF_MAX_LAG_S = 0.8              # echo delays looked for: 0 - 0.8 s (carrier round trip + the phone)
+REF_MIN_CORR = 0.6               # the line's level follows her own this closely before the model is trusted
+REF_MIN_FRAMES = 60              # ... over at least this many frames (1.2 s) of her talking
+REF_MARGIN_DB = 6.0              # a frame this much over the expected echo is the caller
+REF_SPREAD_S = (0.06, 0.02)      # the expected echo: her level (power) from lag-0.06 s to lag+0.02 s (jitter) ...
+REF_TAIL_S = 0.4                 # ... and what louder audio up to this much earlier could still be ringing,
+REF_DECAY_DB_S = 80.0            # ... decaying this fast (RT60 ~0.75 s; bench sims of 0.5 s and 1.0 s rooms: no
+                                 # false barge-in with echo up to -3 dB)
+REF_EVERY_S = 0.5                # the delay / gain re-measured this often while she talks
+
+
+class EchoModel:
+    """Her outgoing audio (20 ms levels at the time Asterisk plays them) against the caller's line while she is
+    audible: the echo's delay and gain on this call (best correlation of the level envelopes over 0-REF_MAX_LAG_S),
+    and expected(t) - the echo level the line should carry at t (None until measured). Pure logic, numbers only."""
+
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.rt: list = []                               # reference: times (Asterisk plays it) ...
+        self.rl: list = []                               # ... and levels (dBFS)
+        self.line: deque = deque(maxlen=200)             # (t, level) of the line while she is audible (~4 s)
+        self.lag: float | None = None
+        self.gain: float | None = None
+        self.corr: float | None = None
+        self._next = 0.0
+        self.measured = 0
+
+    def add_ref(self, t0: float, pcm: bytes, rate: int = 16000) -> None:
+        """Her audio frame that Asterisk plays from t0: its 20 ms levels."""
+        step = int(REF_FRAME_S * int(rate or 16000)) * 2
+        if step <= 0:
+            return
+        for k, i in enumerate(range(0, len(pcm) - step + 1, step)):
+            t = t0 + k * REF_FRAME_S
+            if self.rt and t < self.rt[-1]:
+                continue                                 # never out of order (a clock step): skipped
+            self.rt.append(t)
+            self.rl.append(level_dbfs(pcm[i:i + step]))
+        if len(self.rt) > 1500:                          # ~30 s kept
+            del self.rt[:500], self.rl[:500]
+
+    def flushed(self, now: float) -> None:
+        """FLUSH_MEDIA: what was queued after now never played."""
+        import bisect
+        i = bisect.bisect_right(self.rt, now)
+        del self.rt[i:], self.rl[i:]
+
+    def add_line(self, t: float, lv: float) -> None:
+        self.line.append((t, lv))
+        if t >= self._next:
+            self._next = t + REF_EVERY_S
+            self._estimate()
+
+    def _ref_at(self, np, times):
+        rt = np.asarray(self.rt)
+        idx = np.searchsorted(rt, times, side="right") - 1
+        ok = (idx >= 0) & (times - rt[np.clip(idx, 0, None)] < REF_FRAME_S * 1.5)
+        rl = np.asarray(self.rl)
+        return np.where(ok, rl[np.clip(idx, 0, None)], -96.0), ok
+
+    def _estimate(self) -> None:
+        if len(self.line) < REF_MIN_FRAMES or len(self.rt) < REF_MIN_FRAMES:
+            return
+        try:
+            import numpy as np
+        except ImportError:                              # pragma: no cover
+            return
+        lt = np.asarray([x for x, _ in self.line])
+        lv = np.asarray([y for _, y in self.line])
+        best = (-1.0, None, None)
+        for lag in np.arange(0.0, REF_MAX_LAG_S + 1e-9, REF_FRAME_S):
+            r, ok = self._ref_at(np, lt - lag)
+            loud = ok & (r > -60.0)                      # where she was talking (the echo has something to follow)
+            if loud.sum() < REF_MIN_FRAMES // 2 or float(np.std(r[ok])) < 1.0:
+                continue
+            c = float(np.corrcoef(lv[ok], r[ok])[0, 1])
+            if np.isfinite(c) and c > best[0]:
+                gain = float(np.median(lv[loud] - r[loud]))
+                best = (c, float(lag), gain)
+        if best[1] is not None and best[0] >= REF_MIN_CORR:
+            self.corr, self.lag, self.gain = round(best[0], 3), best[1], best[2]
+            self.measured += 1
+
+    def expected(self, t: float) -> float | None:
+        """The echo level (dBFS) the line should carry at t: her level around t - lag (power over REF_SPREAD_S) +
+        the gain, and never under what her louder audio just before could still be ringing (a tail decaying
+        REF_DECAY_DB_S - a speakerphone in a room). None until measured; -96 when she wasn't playing at all."""
+        if self.lag is None or not self.rt:
+            return None
+        import bisect
+        import math
+        c = t - self.lag
+        a = bisect.bisect_left(self.rt, c - REF_SPREAD_S[0])
+        b = bisect.bisect_right(self.rt, c + REF_SPREAD_S[1])
+        core = -96.0
+        if a < b:
+            seg = self.rl[a:b]
+            core = 10 * math.log10(sum(10 ** (x / 10) for x in seg) / len(seg))
+        z = bisect.bisect_left(self.rt, c - REF_TAIL_S)
+        tail = max((self.rl[i] - (c - self.rt[i]) * REF_DECAY_DB_S for i in range(z, a)), default=-96.0)
+        level = max(core, tail)
+        return -96.0 if level <= -95.0 else level + self.gain
+
+    def metrics(self) -> dict:
+        if self.lag is None:
+            return {}
+        return {"echo_lag_ms": round(self.lag * 1000), "echo_gain_db": round(self.gain, 1),
+                "echo_corr": self.corr}
 
 
 def speech_scorer(rate: int = 16000, analyzer=None):
