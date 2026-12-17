@@ -1628,3 +1628,46 @@ Sources (summarised): [ICO-SL] https://ico.org.uk/for-organisations/uk-gdpr-guid
 
 Sources (summarised): [OPI] https://opinium.com/britains-offices-shut-for-the-festive-season · [ZI-OOO]
 https://pipeline.zoominfo.com/sales/out-of-office-reply-rates · [LIT] https://www.litmus.com/blog/holiday-email-insights
+
+## Research 2.34 - When the caller wants a real person, right now (no warm transfer available) (17 Dec)
+
+**Evidence**
+- **Ofcom (Sept 2026):** UK consumers still value speaking to a person, especially for complex or sensitive issues.
+  Some worry they won't be able to reach one. Ofcom would be concerned if AI acted as a "gatekeeper" blocking access
+  to support, and expects human support to stay available [OFC-AI].
+- **YouGov (2019):** most UK adults preferred a human for queries and complaints [YG-H]. That's older consumer data,
+  but the direction is consistent.
+- **Retell:**
+  - A soft refusal ("I need to speak to a person") should get an immediate offer: a colleague now, or a callback
+    from a person.
+  - If a transfer isn't possible, apologise, say a person will call back, confirm the details, and end the call.
+  - A dodge gives them a reason to hang up [RET-R].
+- **Twilio:** disclosing AI without an exit to a person backfires [TW-D].
+
+**Rules for Sarah (we have no warm transfer)**
+1. **Never resist.** Don't say "I can help with that" or "can I just ask one more thing?". Agree straight away:
+   "Of course."
+2. **Offer the callback honestly:** "Of course. Ray, our manager, can ring you himself. When suits you, later today
+   or tomorrow?"
+   - Only say "today" if Ray has agreed to same-day callbacks (a setting HUMAN-C confirms with Ray). Otherwise give
+     the time they choose and say "Ray will ring you then".
+   - Never say "straight away" or "in five minutes".
+3. **Confirm in one line:** "Lovely, Ray will ring you on this number, Thursday afternoon." Use the number shown or
+   the one they give. Read a new number back.
+4. **Ask at most one thing:** "Is there anything you'd like me to pass on, so he's ready?" Then close: "Thanks, I'll
+   let you get on."
+5. **Log** "HUMAN CALLBACK REQUESTED" with the time they chose and the reason if they gave one. This is a priority
+   flag for Ray. The bot doesn't call this firm again. Ray does.
+6. **If they want to call Ray themselves:** give only the facts-pack number, read naturally: "oh two oh, three two
+   nine oh, eight five six eight".
+7. **If they're annoyed about being called by an AI:** say "That's fair". Make the callback offer and close. One
+   apology only (2.19).
+
+**Note for Ray**
+- These callbacks are the highest-value hand-offs. The caller asked to talk.
+- Decide whether same-day callbacks are realistic. If yes, Sarah can say "later today". If not, she offers the
+  time the caller picks.
+- Track the share of "human callback requested" calls that turn into a next step.
+
+Sources (summarised): [OFC-AI] https://www.ofcom.org.uk/phones-and-broadband/telecoms-infrastructure/consumers-using-ai-to-help-manage-their-telecoms-services-but-human-contact-still-valued ·
+[YG-H] https://yougov.com/articles/24200-most-uk-adults-prefer-humans-over-ai-when-customer · [RET-R] see 2.26 · [TW-D] see 2.26
