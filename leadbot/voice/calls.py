@@ -181,6 +181,12 @@ def gate(ctx, test: bool = False, transport=None, now: datetime | None = None) -
         return "voice calls are OFF (limits voice.enabled)"
     from .voicelock import gate_why                      # VOICE-LOCK: her one voice can't speak -> no call, test ones too
     why = gate_why(ctx)
+    if not why:
+        try:                                             # CREDITS: Sarah's voice refused on every model - test calls
+            from .credits import voice_block             # too (never another voice); resumes after a re-check
+            why = voice_block(ctx)
+        except Exception:                                # noqa: BLE001 - the gate never fails on this
+            why = None
     if why:
         return why
     if not test:                                         # test numbers: any time, beyond per_day (Ray's own phone)

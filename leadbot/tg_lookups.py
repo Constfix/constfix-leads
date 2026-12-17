@@ -188,6 +188,13 @@ def calls_text(ctx) -> str:
     except Exception as e:                               # noqa: BLE001 - a read-only summary never fails on this
         why = f"couldn't check ({type(e).__name__})"
     lines.append("A real call could go out now." if why is None else f"Real calls now: no - {why}.")
+    try:                                                 # CREDITS: the month's ElevenLabs credits
+        from .voice.credits import line as credits_line
+        el = credits_line(ctx)
+        if el:
+            lines.append("🔊 " + el)
+    except Exception:                                    # noqa: BLE001 - a read-only summary never fails on this
+        pass
     try:                                                 # HUMAN-D2: did Sarah get us onto their lists? counts only
         from datetime import datetime, timedelta, timezone
         from .voice.quality import summary_line

@@ -382,6 +382,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # refuses v3 / v4), used only once its 'Hi there.' probe speaks; Flash same voice backs
                                    # it up mid-call. 'off': Flash voices only
   reresolve_s: 600                 # V4-TTD: re-check the voice this often while it isn't the wanted one (doubles to 2 h)
+  eleven_cheap_at_pct: 98                # CREDITS 17 Dec: from this % of the month's ElevenLabs credits a call
+                                         # starts on Flash in the SAME voice; Ray told at 80% and 95% (Telegram)
   emotion: true                          # false: no emotion tags at all
   emotion_tags: [warmly, cheerfully, laughs softly, chuckles, sympathetic, apologetically, curious, relieved,
                  thoughtful]             # take one out here if it sounds wrong on a test call (no code change)

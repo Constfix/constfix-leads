@@ -333,6 +333,11 @@ class TelegramBot:
             self._pulse()
         except Exception:
             log.exception("pulse failed")
+        try:                                  # CREDITS: ElevenLabs usage every 30 min; 80% / 95% told once a month
+            from .voice.credits import bot_tick as credits_tick
+            credits_tick(self.ctx, self.n.send)
+        except Exception:
+            log.exception("ElevenLabs credits check failed")
         try:
             from .assist.telegram import maybe_prompt as assist_prompt
             assist_prompt(self.ctx, self.n)

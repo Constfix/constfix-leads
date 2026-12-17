@@ -1102,8 +1102,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
         nothing by HOLD_AT_S -> the holding line, once. Clips skip the TTS: they play at once."""
         for kind, at in (("ack", getattr(bridge, "ack_at", ACK_AT_S)), ("hold", HOLD_AT_S)):
             await asyncio.sleep(max(0.0, bridge.due_in(at)))
-            if bridge.turn is not turn:                  # the caller spoke again: a new turn
-                return
+            if bridge.turn is not turn or getattr(bridge, "voice_lost", None):   # CREDITS: no hold once the
+                return                                   # voice is gone (the call is ending)
             phrase = bridge.gap_filler(kind)
             if phrase is None:                           # STT-LATENCY: no ack this turn -> still the 3 s hold line
                 continue
@@ -1179,6 +1179,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
         async def resay(text: str) -> None:
             await bp.push_frame(TTSSpeakFrame(text))
         tts.leadbot_resay = resay
+    if hasattr(tts, "leadbot_on_lost"):                  # CREDITS: the voice refused on every model -> the call ends
+        def lost(why):                                   # (the ticker hangs up; no holding line meanwhile)
+            bridge.voice_lost = why
+        tts.leadbot_on_lost = lost
     return Pipeline([transport.input(), Ear(), *vad_and_gate, stt, bp, tts, Watch(), Tap(),
                      transport.output()])
 
@@ -1804,8 +1808,8 @@ def tts_service(cfg: dict, ctx=None):
     if ch["provider"] == "cartesia":
         from pipecat.services.cartesia.tts import CartesiaTTSService
         return spoken_voice(CartesiaTTSService, cfg, api_key=key, voice_id=ch["voice"])
-    if ch["provider"] == "elevenlabs":
-        return elevenlabs_tts(cfg, key, ch["voice"], ctx=ctx)
+    if ch["provider"] == "elevenlabs":                   # CREDITS: Flash / Lily / Piper behind it, never silent
+        return credit_safe_voice(cfg, key, ch["voice"], ctx=ctx)
     if ch["provider"] == "deepgram":
         from pipecat.services.deepgram.tts import DeepgramTTSService
         return spoken_voice(DeepgramTTSService, cfg, api_key=key, voice=ch["voice"])
@@ -1814,6 +1818,259 @@ def tts_service(cfg: dict, ctx=None):
         raise RuntimeError(f"{UNAVAILABLE_WHY}: no ElevenLabs key (Piper is never used instead of her voice)")
     from pipecat.services.piper.tts import PiperTTSService
     return spoken_voice(PiperTTSService, cfg, voice_id=ch["voice"])   # the fallback voice says '£120' right too
+
+
+# ---------------------------------------------------------------- CREDITS 17 Dec: credits, and the voice never switched
+# Ray is on ElevenLabs Creator (a monthly allowance). Ray 12:52 UK (standing): "voice should never be switched - we aim
+# at the best voice and keep improving it". So a call's voice is ONE voice (kv voice.locked when set, else the resolved
+# one): v4 on Text to Dialogue first (when that's the pick), Flash in the SAME voice behind it - never another voice,
+# never Piper. At 98% of the month's credits (credits.cheap_reason: the reading in kv, or a quota error since it was
+# taken) the call starts on Flash, same voice. An ElevenLabs refusal (HTTP 401 / 402, 'quota_exceeded', a 1008 close
+# for credits) marks that model unusable at once (no reconnect attempts, no dead air); the sentence it owed is said
+# again on Flash. Refused on every model: the call ends as gracefully as it can (no holding line; hang up after a
+# short wait), no new call starts ('ElevenLabs credits / voice unavailable' - calls.gate), Ray is told once, and calls
+# resume by themselves once a re-check (every 10 min) hears the same voice speak again. The Flash standby opens its
+# websocket only when it is needed (no idle sockets).
+_REFUSAL = re.compile(r"quota|payment[_ ]?required|insufficient|credit|character[_ ]limit|exceeds your|"
+                      r"unauthori[sz]ed|invalid[_ ]api[_ ]key|\b40[12]\b", re.IGNORECASE)
+
+
+def refusal_reason(message=None, error=None) -> str | None:
+    """A short reason (never the key) when an error means ElevenLabs refuses to speak for this account (quota,
+    payment, key) - not a network blip worth reconnecting for."""
+    from .credits import clean
+    parts = [str(message or "")]
+    if error is not None:
+        rcvd = getattr(error, "rcvd", None)
+        parts += [str(getattr(rcvd, "reason", "") or ""), str(error)]
+        resp = getattr(error, "response", None)
+        st = getattr(resp, "status_code", None) or getattr(error, "status_code", None)
+        if st in (401, 402):
+            parts.append(f"HTTP {st}")
+    text = " ".join(p for p in parts if p)
+    m = _REFUSAL.search(text)
+    if not m:
+        return None
+    i = max(0, m.start() - 20)
+    return clean(text[i:i + 70]).strip()
+
+
+def quota_watchdog(base):
+    """A subclass of an ElevenLabs Pipecat service that gives up on itself as soon as ElevenLabs refuses for quota /
+    payment / key (marked unusable: the failover switcher moves to Flash in the same voice), keeping the sentences
+    that got no audio yet (leadbot_pending, said again on Flash). Barge-in drops a waiting sentence. leadbot_lazy:
+    the websocket opens only when the first sentence arrives (a standby holds no idle socket)."""
+
+    class LeadbotElevenGuard(base):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            self.leadbot_failed = None
+            self.leadbot_pending: list = []
+            self.leadbot_on_fail = None
+            self.leadbot_lazy = False
+            self._lb_wait: dict = {}
+            self._lb_defer = False
+
+        async def setup(self, setup):                    # Pipecat connects here: a lazy standby waits for run_tts
+            self._lb_defer = bool(self.leadbot_lazy)
+            try:
+                await super().setup(setup)
+            finally:
+                self._lb_defer = False
+
+        async def _connect(self):
+            if self._lb_defer:
+                log.debug("Flash standby: websocket opens only if it is needed")
+                return
+            await super()._connect()
+
+        async def run_tts(self, text, context_id):
+            if self.leadbot_failed is None:
+                self._lb_wait.setdefault(context_id, (time.monotonic(), text))
+            async for frame in super().run_tts(text, context_id):
+                yield frame
+
+        async def append_to_audio_context(self, context_id, frame):
+            if type(frame).__name__ == "TTSAudioRawFrame":
+                self._lb_wait.pop(context_id, None)
+            await super().append_to_audio_context(context_id, frame)
+
+        async def on_audio_context_interrupted(self, context_id):
+            self._lb_wait.pop(context_id, None)
+            await super().on_audio_context_interrupted(context_id)
+
+        def _lb_give_up(self, why: str) -> None:
+            if self.leadbot_failed is not None:
+                return
+            self.leadbot_failed = why[:120]
+            self.leadbot_pending = [t for _, t in sorted(self._lb_wait.values(), key=lambda x: x[0])]
+            self._lb_wait.clear()
+            if callable(self.leadbot_on_fail):
+                try:
+                    self.leadbot_on_fail(self.leadbot_failed)
+                except Exception as e:                   # noqa: BLE001
+                    log.warning("voice failover note failed (%s)", type(e).__name__)
+
+        async def _maybe_try_reconnect(self, error_message, report_error, error=None):
+            ws = getattr(self, "_websocket", None)
+            why = refusal_reason(f"{error_message} {getattr(ws, 'close_reason', '') or ''}", error)
+            if why:                                      # reconnecting can't fix a refusal: fail over now
+                from pipecat.frames.frames import ErrorFrame
+                self._lb_give_up(f"ElevenLabs refused: {why}")
+                await report_error(ErrorFrame(f"ElevenLabs refused: {why}", exception=error),
+                                   force_treat_as_permanent=True)
+                return False
+            return await super()._maybe_try_reconnect(error_message, report_error, error)
+
+        async def push_error_frame(self, error, force_treat_as_permanent=False):
+            why = refusal_reason(getattr(error, "error", ""), getattr(error, "exception", None))
+            if why or force_treat_as_permanent:
+                self._lb_give_up(f"ElevenLabs refused: {why}" if why else str(getattr(error, "error", ""))[:120])
+                force_treat_as_permanent = True
+            await super().push_error_frame(error, force_treat_as_permanent)
+            if self.leadbot_failed is None and getattr(self, "is_usable", True) is False:
+                self._lb_give_up(str(getattr(error, "error", "error"))[:120])
+    LeadbotElevenGuard.__name__ = getattr(base, "__name__", "ElevenLabs")
+    return LeadbotElevenGuard
+
+
+def _eleven_one(cfg: dict, key: str, vid: str, model: str, cls):
+    """One ElevenLabs voice (vid on model) on the TTS websocket, as elevenlabs_tts builds it."""
+    from .naturalness import elevenlabs_voice_settings
+    vs = elevenlabs_voice_settings(cfg)
+    S = getattr(cls, "Settings", None)
+    kw = ({"api_key": key, "sample_rate": AUDIO_RATE,
+           "settings": S(**_only_known(S, {"voice": vid, "model": model, **vs}))} if S is not None
+          else {"api_key": key, "sample_rate": AUDIO_RATE, "voice_id": vid, "model": model})
+    svc = spoken_voice(cls, cfg, tts_model=model, **kw)
+    pol = getattr(svc, "leadbot_voice", None)
+    if isinstance(pol, VoicePolicy):
+        pol.voice = _name((vid, model)).split(" on ")[0]
+    return svc
+
+
+KV_LOCKED = "voice.locked"                               # VOICE-LOCK (another agent): Sarah's one voice, when set
+
+
+def locked_voice_id(ctx) -> str | None:
+    """kv voice.locked: a voice id, a name from naturalness.ELEVENLABS_VOICES, or json {voice_id | voice | id}."""
+    import json
+    raw = _kv_get(ctx, KV_LOCKED)
+    if not raw or not str(raw).strip():
+        return None
+    v = str(raw).strip()
+    try:
+        d = json.loads(v)
+    except ValueError:
+        d = v
+    if isinstance(d, dict):
+        d = d.get("voice_id") or d.get("voice") or d.get("id")
+    if not d or not isinstance(d, str):
+        return None
+    from .naturalness import elevenlabs_voice_id
+    return elevenlabs_voice_id(d.strip())
+
+
+def call_voice(cfg: dict, key: str, voice: str, ctx=None, **pick) -> tuple[str, str, str | None]:
+    """(voice id, model, why not the wanted pair) for a call: the locked voice when kv voice.locked is set (on the
+    resolved model only if that model spoke for this voice, else Flash), else the resolved pick."""
+    from .naturalness import elevenlabs_voice_id, settings
+    want = (elevenlabs_voice_id(voice), str(settings(cfg).get("elevenlabs_model") or ELEVEN_DEFAULT_MODEL).strip())
+    vid, model = eleven_pick(cfg, key, voice, ctx=ctx, spawn=pick.get("spawn_pick"), probe=pick.get("probe"),
+                             api=pick.get("api"))
+    lock = locked_voice_id(ctx)
+    if lock and lock != vid:
+        model = model if _ELEVEN_OK.get(("model", model, lock)) else ELEVEN_DEFAULT_MODEL
+        return lock, model, f"locked voice (the check had picked {_name((vid, model))})"[:200]
+    return vid, model, pick_reason(want[0], want[1], (vid, model))
+
+
+def credit_safe_voice(cfg: dict, key: str, voice: str, ctx=None, cls=None, dcls=None, switcher=None, spawn=None,
+                      now=time.time, **pick):
+    """The call's voice (see above): [v4 on Text to Dialogue ->] Flash, all in ONE voice. Refused on every model:
+    leadbot_lost is set, kv voice.eleven_refused_all blocks new calls, and build_pipeline's leadbot_on_lost ends
+    the call."""
+    from . import credits as K
+    from .naturalness import elevenlabs_voice_settings
+    if cls is None:
+        from pipecat.services.elevenlabs.tts import ElevenLabsTTSService as cls
+    guard = quota_watchdog(cls)
+    if K.stale(K.cached(ctx), now, ctx):                 # older than 30 min: read again, never delaying the call
+        K.refresh_in_background(ctx, key, spawn=spawn, now=now)
+    cheap = K.cheap_reason(ctx, cfg, now)
+    vid, model, why = call_voice(cfg, key, voice, ctx=ctx, **pick)
+    flash_m = ELEVEN_DEFAULT_MODEL
+    if cheap and model != flash_m:
+        log.info("ElevenLabs credits: this call on Flash, same voice (%s)", cheap)
+        model, why = flash_m, cheap
+    log.info("ElevenLabs voice %s, model %s%s", vid, model, f" ({why})" if why else "")
+    if is_dialogue_model(model):                         # V4-TTD: one switcher - v4 dialogue, then Flash same voice
+        tts = dialogue_tts(cfg, key, vid, model, elevenlabs_voice_settings(cfg), guard, why, dcls=dcls,
+                           switcher=switcher)
+        chain = list(getattr(tts, "services", None) or [tts])
+        backup = getattr(tts, "leadbot_flash", None)
+        if backup is not None and backup is not tts:
+            backup.leadbot_lazy = True                   # no idle socket: opens when the switch happens
+    else:
+        tts = _eleven_one(cfg, key, vid, model, guard)
+        pol = getattr(tts, "leadbot_voice", None)
+        if isinstance(pol, VoicePolicy):
+            pol.fallback = why
+        chain = [tts]
+    tts.leadbot_lost, tts.leadbot_on_lost = None, None
+
+    def healthy(svc) -> bool:
+        return getattr(svc, "leadbot_failed", None) is None and getattr(svc, "is_usable", True) is not False
+
+    def lost_if_none_left(why: str) -> None:
+        if any(healthy(s) for s in chain) or tts.leadbot_lost is not None:
+            return
+        tts.leadbot_lost = why[:120]
+        log.warning("ElevenLabs refused Sarah's voice on every model (%s): never another voice - this call ends, "
+                    "new calls wait until a re-check hears her", K.clean(why)[:80])
+        K.note_refused_all(ctx, why)
+        if callable(tts.leadbot_on_lost):
+            try:
+                tts.leadbot_on_lost(tts.leadbot_lost)
+            except Exception as e:                       # noqa: BLE001
+                log.warning("ending the call after the voice failed: %s", type(e).__name__)
+
+    for svc in chain:
+        prev = getattr(svc, "leadbot_on_fail", None)
+
+        def on_fail(why, prev=prev):
+            if callable(prev):
+                prev(why)                                # V4-TTD: the call's policy goes to Flash
+            if refusal_reason(why):
+                K.note_quota(ctx, why)                   # the next calls start on Flash, the plan re-read
+            lost_if_none_left(why)
+        if hasattr(svc, "leadbot_on_fail"):
+            svc.leadbot_on_fail = on_fail
+    return tts
+
+
+VOICE_LOST_HANGUP_S = 2.0                                # the voice refused mid-call: this long, then hang up
+_UNBLOCK: dict = {}
+UNBLOCK_EVERY_S = 600
+
+
+def unblock_if_speaks(cfg: dict, ctx, key: str, voice: str, probe=None, now=time.time) -> bool:
+    """Calls paused because the voice was refused: every 10 min, the SAME voice says 'Hi there.' on Flash (a few
+    credits); it speaks -> calls resume (kv cleared, the plan re-read, Ray told by the bot). True when resumed."""
+    from . import credits as K
+    from .naturalness import elevenlabs_voice_settings
+    if not K.voice_block(ctx) or now() - _UNBLOCK.get("at", 0) < UNBLOCK_EVERY_S:
+        return False
+    _UNBLOCK["at"] = now()
+    vid, _model, _why = call_voice(cfg, key, voice, ctx=ctx, spawn_pick=lambda fn: None)
+    ok, why = (probe or ws_probe)(key, vid, ELEVEN_DEFAULT_MODEL, elevenlabs_voice_settings(cfg))
+    if not ok:
+        log.info("ElevenLabs voice still refused (%s): calls stay paused", K.clean(why)[:60])
+        return False
+    K.note_resumed(ctx, now)
+    K.refresh(ctx, key, now=now)
+    log.info("ElevenLabs: %s speaks again - calls resume", _name((vid, ELEVEN_DEFAULT_MODEL)))
+    return True
 
 
 # Asterisk's Dial(WebSocket/constfix-agent/c(slin16)...) sends 16 kHz signed-linear audio (extensions.conf): the
@@ -2083,16 +2340,20 @@ def _remake_acks(cfg: dict) -> None:
 
 
 def voice_refresh_loop(cfg: dict, ctx, key: str, voice: str, sleep=time.sleep, now=time.time, rounds=None,
-                       once=None) -> None:
+                       once=None, unblock=None) -> None:
     """The background re-check (see above). rounds: stop after that many polls (tests). VOICE-LOCK: while Sarah's
     voice can't speak at all (kv voice.unavailable) it is checked every 10 min (never doubled), so calls resume soon
-    after it speaks again."""
+    after it speaks again. CREDITS: each poll also asks whether a voice refused on every model speaks again."""
     from .voicelock import unavailable
     base = float((cfg or {}).get("reresolve_s") or RERESOLVE_S)
     interval, next_at, n = base, now() + base, 0
     while rounds is None or n < rounds:
         n += 1
         sleep(60)
+        try:                                             # CREDITS: calls paused for a refused voice - heard again?
+            (unblock or unblock_if_speaks)(cfg, ctx, key, voice)
+        except Exception as e:                           # noqa: BLE001
+            log.warning("ElevenLabs voice un-pause check failed (%s)", type(e).__name__)
         try:
             flag = _kv_get(ctx, KV_RERESOLVE)
             want = sarah_voice(cfg, ctx)                 # the lock may have changed (Ray's /voice ... confirm)
@@ -2849,6 +3110,19 @@ class VoicePolicy:
         self.allow = emotion_tags(cfg) if self.can_tag else ()
         self.stats = {"tags_spoken": 0, "tags_dropped": 0}
         self.voice, self.fallback = None, None           # VOICE-KEY: the voice actually used, why not the wanted one
+        self.cfg, self.sink = cfg, None                  # CREDITS: a backup voice counts into the call's policy
+
+    def spoke(self, text: str) -> None:
+        """CREDITS: characters sent to the voice and their estimated ElevenLabs credits (credits.multiplier of the
+        model that spoke them) -> voice_calls.metrics tts_chars / tts_credits_est."""
+        n = len(text or "")
+        if not n:
+            return
+        from .credits import multiplier
+        tgt = self.sink if isinstance(self.sink, VoicePolicy) else self
+        tgt.stats["tts_chars"] = tgt.stats.get("tts_chars", 0) + n
+        tgt.stats["tts_credits_est"] = round(tgt.stats.get("tts_credits_est", 0) + n * multiplier(self.model,
+                                                                                                    self.cfg), 1)
 
     def turn(self, text: str, budget: list) -> str:
         """A turn's piece for the voice: tags kept per naturalness.voice_tags (counted), all removed on Flash."""
@@ -2867,7 +3141,7 @@ class VoicePolicy:
         return out
 
 
-def speak_transforms(model: str | None = None, allow=None, skip: tuple = ()) -> list:
+def speak_transforms(model: str | None = None, allow=None, skip: tuple = (), count=None) -> list:
     """Pipecat's text_transforms: every piece of text goes through naturalness.speak_text on its way to the voice
     (never into the transcript, which keeps the approved wording). The last guard on tags: on a model without tags
     (Flash would read '[laughs]' out) every [tag] is removed; on v4 only allowlisted ones, one a sentence."""
@@ -2877,10 +3151,16 @@ def speak_transforms(model: str | None = None, allow=None, skip: tuple = ()) -> 
 
     async def spoken(text, text_type=None):
         try:
-            return speak_text(voice_tags(text, can_tag, None, allow)[0], skip)
+            out = speak_text(voice_tags(text, can_tag, None, allow)[0], skip)
         except Exception:                                # noqa: BLE001 - the words as written beat silence
             from .naturalness import strip_tags
-            return strip_tags(text)
+            out = strip_tags(text)
+        if count is not None:                            # CREDITS: what the voice is sent (and billed for)
+            try:
+                count(out)
+            except Exception:                            # noqa: BLE001 - a count never costs a word
+                log.debug("credit count failed")
+        return out
     return [("*", spoken)]
 
 
@@ -2973,7 +3253,8 @@ def spoken_voice(cls, cfg: dict, tts_model: str | None = None, skip_respell: tup
     svc = None
     if settings(cfg).get("speak_normalise", True):
         try:
-            svc = cls(**kw, text_transforms=speak_transforms(tts_model, policy.allow, skip_respell))
+            svc = cls(**kw, text_transforms=speak_transforms(tts_model, policy.allow, skip_respell,
+                                                             count=policy.spoke))
         except TypeError:
             log.warning("%s takes no text_transforms: words go to the voice as written", getattr(cls, "__name__", "tts"))
     if svc is None:
@@ -3541,6 +3822,16 @@ def _run() -> int:
     _AGENT_CTX = ctx                                     # VOICE-LOCK: clips + benchmark read Sarah's locked voice
     c = voice_cfg(ctx)
     prewarm_voice(c, ctx)                                # HUMAN-B: Grace checked / added before the first call
+    try:                                                 # CREDITS: the plan's usage read at start (background)
+        import os
+
+        from . import credits as K
+        from .naturalness import tts_choice as _tc
+        _ch = _tc(c)
+        if _ch["provider"] == "elevenlabs":
+            K.refresh_in_background(ctx, os.environ.get(_ch["key_env"] or "", ""))
+    except Exception as e:                               # noqa: BLE001
+        log.warning("ElevenLabs usage at start: %s", type(e).__name__)
     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
 
     Worker, Runner, Params = pipeline_runtime()
@@ -3607,6 +3898,11 @@ def _run() -> int:
             n = 0                                        # 'Mm.' while the caller talks a while (every 0.5 s)
             while not bridge.session.done:
                 await asyncio.sleep(0.5)
+                if getattr(bridge, "voice_lost", None):  # CREDITS: never another voice - a short wait, hang up
+                    await asyncio.sleep(VOICE_LOST_HANGUP_S)
+                    on_lane(bridge.session.add_metrics, {"ended_voice_unavailable": str(bridge.voice_lost)[:120]})
+                    await task.queue_frames([EndFrame()])
+                    break
                 bc = bridge.backchannel_due()
                 if bc:
                     await task.queue_frames([TTSSpeakFrame(bc)])
@@ -3624,6 +3920,10 @@ def _run() -> int:
             tick_task.cancel()
             open_task.cancel()
             heard = call_hearing(bridge)                 # HUMAN-A: was the caller heard at all?
+            try:                                         # CREDITS: the whole call's characters / credits, the voice
+                heard.update(voice_metrics(services))    # it ended on (opening and goodbye lines included)
+            except Exception:                            # noqa: BLE001
+                log.debug("voice metrics at the end: not read")
             log.info("call ended: caller line level p50 %s / p95 %s dBFS; VAD starts %d", heard.get("caller_dbfs_p50"),
                      heard.get("caller_dbfs_p95"), heard["speech_segments"])
             log.info("call ended: heard %d speech segments, %d transcribed, %d dropped as no speech; first word %s ms "
