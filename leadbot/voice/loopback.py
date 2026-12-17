@@ -2115,6 +2115,148 @@ def _talk_agg(items: list, gap_median_s) -> dict:
     return aggregate(items, gap_median_s)
 
 
+# ---------------------------------------------------------------- SARAH-TEACH: the whole archive, compact
+ARCHIVE_MAX = 200                                        # calls per --archive page (then: --since-id <next>)
+_ARC_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b[a-z]+(?: dot [a-z]+)* at (?:[a-z]+ ){0,3}?[a-z]+"
+                        r"(?: dot [a-z]+)+\b", re.I)
+_ARC_DIGITS = re.compile(r"(?:\+?\d[\d ()-]{3,}\d)")
+_ARC_KEEP = {"Sarah", "ConstFix", "Const", "Fix", "London", "I", "I'm", "I'll", "I've", "I'd", "OK", "Okay", "AI",
+             "CHAS", "DBS", "SafeContractor", "Zurich", "Christmas", "Mr", "Mrs", "Ms", "Monday", "Tuesday",
+             "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Hello", "Hi", "Yeah", "Yes", "No", "Sorry"}
+_ARC_CAP = re.compile(r"(?<=[^.?!\s] )([A-Z][a-z'][\w'-]*)")
+
+
+def scrub(text, width: int = 140) -> str:
+    """One transcript line for the archive: no email addresses, no phone numbers, no names (a capital word inside a
+    sentence that isn't a known word -> [name]), cut to width."""
+    t = " ".join(str(text or "").split())
+    t = _ARC_EMAIL.sub("[email]", t)
+    t = _ARC_DIGITS.sub("[number]", t)
+    t = _ARC_CAP.sub(lambda m: m.group(1) if m.group(1) in _ARC_KEEP else "[name]", t)
+    return t[:width] + ("..." if len(t) > width else "")
+
+
+def _arc_turn(tr: list, n: int | None) -> list[str]:
+    """The fault's turn (T<n>, 1-based) and the line before it, trimmed and scrubbed."""
+    if not n or n < 1 or n > len(tr):
+        return []
+    out = []
+    for i in (n - 1, n):
+        if 1 <= i <= len(tr) and isinstance(tr[i - 1], dict):
+            t = tr[i - 1]
+            out.append(f"    T{i} {'ai  ' if t.get('who') == 'ai' else 'them'}: {scrub(t.get('text'))}")
+    return out
+
+
+def _arc_fault_turn(tr: list, fails: list, bugs: list, nat: dict) -> int | None:
+    """Which turn caused the call's main fault: a bug's turn, else the turn a FAIL or the judge's fix quotes."""
+    from .robot_bugs import turn_of
+    for b in bugs:
+        if b.get("turn"):
+            return int(b["turn"])
+    for f in list(fails) + [str((nat or {}).get("fix") or "")]:
+        for q in re.findall(r"'([^']{6,})'", str(f)):
+            n = turn_of(tr, q) or turn_of(tr, q, who="them")
+            if n:
+                return n
+    return None
+
+
+def _ray_faults(tr: list) -> tuple[list[str], int | None]:
+    """Ray's test calls have no robot scores: the faults the transcript itself shows (free, no model)."""
+    from collections import Counter
+    ai = [(i + 1, str(t.get("text") or "")) for i, t in enumerate(tr) if isinstance(t, dict) and t.get("who") == "ai"]
+    notes = [str(t.get("note") or "") for t in tr if isinstance(t, dict) and t.get("who") == "ai"]
+    rep = Counter(" ".join(x.lower().split()) for _, x in ai)
+    tags, turn = [], None
+    closes = sum(1 for _, x in ai if "sales at constfix" in x.lower() or "sales@constfix" in x.lower())
+    if closes >= 2:
+        tags.append(f"close said x{closes}")
+        turn = next(i for i, x in ai if "sales at constfix" in x.lower() or "sales@constfix" in x.lower())
+    again = [(k, v) for k, v in rep.items() if v >= 2 and "sales at constfix" not in k and "sales@constfix" not in k]
+    if again:
+        tags.append(f"same line again x{sum(v for _, v in again)}")
+        turn = turn or next(i for i, x in ai if " ".join(x.lower().split()) == again[0][0])
+    long = [i for i, x in ai if len(x.split()) > 30 and "sales at constfix" not in x.lower()]
+    if long:
+        tags.append(f"turns over 30 words x{len(long)}")
+    sorry = sum(len(re.findall(r"\bsorry\b", x, re.I)) for _, x in ai)
+    if sorry >= 3:
+        tags.append(f"sorry x{sorry}")
+    for k in ("replaced", "opening said again", "asked if a person", "interrupted"):
+        c = sum(1 for nt in notes if k in nt)
+        if c:
+            tags.append(f"{k} x{c}")
+            if turn is None and k in ("replaced", "opening said again"):
+                turn = next(i for (i, _), nt in zip(ai, notes) if k in nt)
+    return tags, turn
+
+
+def archive_text(ctx, since_id: int | None = None, max_calls: int = ARCHIVE_MAX) -> str:
+    """SARAH-TEACH 18 Dec (Ray 01:54: learn from the whole archive): every robot call (voice-robot.sqlite) and every
+    one of Ray's test calls (the main database, test=1) as a compact digest - FAIL tags, bug tags, naturalness and its
+    weakest area, the 1-2 turns behind the main fault (trimmed, no emails, numbers or names). Read-only. Robot calls
+    from since_id on, at most max_calls a page."""
+    from collections import Counter
+    out = []
+    rows = []
+    if robot_db_path(ctx).exists():
+        rdb = robot_db(ctx)
+        rows = rdb.all("SELECT * FROM voice_robot_calls WHERE id>=? AND state='done' AND scores IS NOT NULL "
+                       "ORDER BY id LIMIT ?", (int(since_id or 1), int(max_calls) + 1))
+    more = len(rows) > max_calls
+    rows = rows[:max_calls]
+    tags_all: Counter = Counter()
+    out.append(f"== voice.loopback archive: {len(rows)} scored robot calls"
+               + (f" #{rows[0]['id']}-#{rows[-1]['id']}" if rows else "") + " ==")
+    for r in rows:
+        try:
+            sc = json.loads(r["scores"] or "{}") or {}
+        except ValueError:
+            continue
+        n = sc.get("n") or {}
+        fails = [str(f) for f in sc.get("fails") or []]
+        bugs = [b for b in n.get("bugs") or [] if isinstance(b, dict) and b.get("type")]
+        nat = n.get("natural") if isinstance(n.get("natural"), dict) else {}
+        ftags = sorted({fail_type(f) for f in fails if not f.startswith("bug ")})
+        btags = sorted({b["type"] + (f" T{b['turn']}" if b.get("turn") else "") for b in bugs})
+        tags_all.update(ftags)
+        tags_all.update(f"bug {b['type']}" for b in bugs)
+        head = (f"#{r['id']} {str(r['created_at'])[:16]} {r['persona']}: "
+                + ("; ".join(ftags) or "no FAIL") + (" | bugs " + ", ".join(btags) if btags else "")
+                + (f" | natural {nat.get('natural')} {nat.get('weakest')}" if nat.get("natural") else ""))
+        out.append(head[:300])
+        tr = []
+        if r["sarah_call_id"]:
+            sr = rdb.one("SELECT transcript FROM voice_calls WHERE id=?", (r["sarah_call_id"],))
+            try:
+                tr = json.loads(sr["transcript"] or "[]") if sr is not None else []
+            except ValueError:
+                tr = []
+        out.extend(_arc_turn(tr, _arc_fault_turn(tr, fails, bugs, nat)))
+    if more:
+        out.append(f"(more: --since-id {rows[-1]['id'] + 1})")
+    if tags_all:
+        out.append("fault tags on these calls (most first): " +
+                   "; ".join(f"{k} x{v}" for k, v in tags_all.most_common(20)))
+    try:                                                 # Ray's own test calls (main database, never a firm)
+        ray = ctx.db.all("SELECT id, started_at, outcome, transcript FROM voice_calls WHERE test=1 AND transcript "
+                         "IS NOT NULL ORDER BY id")
+    except Exception:                                    # noqa: BLE001 - no calls table yet
+        ray = []
+    out.append(f"== Ray's test calls: {len(ray)} ==")
+    for r in ray:
+        try:
+            tr = json.loads(r["transcript"] or "[]") or []
+        except ValueError:
+            continue
+        tags, turn = _ray_faults(tr)
+        out.append(f"#{r['id']} {str(r['started_at'])[:16]} {r['outcome']}, {len(tr)} lines: "
+                   + ("; ".join(tags) or "no fault the transcript shows"))
+        out.extend(_arc_turn(tr, turn))
+    return "\n".join(out)
+
+
 def call_text(ctx, call_id: int) -> str:
     """LOOPBACK4: one robot call in full (the report shows only the last 8)."""
     rdb = robot_db(ctx)
@@ -2392,6 +2534,8 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     ap.add_argument("--since-id", type=int, default=None, help="--summary of the robot calls from this id on")
     ap.add_argument("--call", type=int, default=None, help="print one robot call by id (LOOPBACK4)")
     ap.add_argument("--bugs", action="store_true", help="BUG-HUNT: the bugs the robots caught (--day / --since-id)")
+    ap.add_argument("--archive", action="store_true", help="SARAH-TEACH: every robot call + Ray's test calls, compact "
+                                                          "(fault tags + the turns behind them; --since-id pages)")
     ap.add_argument("--persona", default=None)
     ap.add_argument("--max-calls", type=int, default=3)
     ap.add_argument("--mode", default="local", choices=("local", "telnyx"))
@@ -2403,6 +2547,9 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     ctx = build_context()
     if a.call:
         print(call_text(ctx, a.call))
+        return 0
+    if a.archive:
+        print(archive_text(ctx, a.since_id))
         return 0
     if a.bugs:
         print(bugs_text(ctx, a.day, a.since_id))
