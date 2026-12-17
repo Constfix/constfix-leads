@@ -340,6 +340,15 @@ def _now(ctx) -> str:
     return utc_str(now_uk(ctx))
 
 
+def _since(ctx, days: int) -> str:
+    """'YYYY-MM-DD HH:MM:SS' UTC, `days` before the app's clock (17 Dec: SQLite's datetime('now') made the report
+    tests depend on the real date - last_seen is written with ctx.now)."""
+    from datetime import timedelta
+
+    from leadbot.outreach_mail.common import now_uk, utc_str
+    return utc_str(now_uk(ctx) - timedelta(days=days))
+
+
 def _seen(ctx, ndr_id: str | None) -> bool:
     return bool(ndr_id) and bool(ctx.db.one("SELECT 1 FROM ndr_seen WHERE ndr_id=?", (ndr_id,)))
 
@@ -657,10 +666,9 @@ def rescan(ctx, days: int = 2) -> dict:
 def summary_line(ctx, days: int = 1) -> str | None:
     """One line for the daily report (None when nothing bounced)."""
     ensure_schema(ctx.db)
-    since = f"-{days} days"
-    bot = ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='bounce_hard' AND ts>=datetime('now', ?)",
-                        (since,), 0)
-    rows = ctx.db.all("SELECT cause, COUNT(*) n FROM ray_dead_addresses WHERE last_seen>=datetime('now', ?) "
+    since = _since(ctx, days)                            # the app's clock (last_seen is written with it), not SQLite's
+    bot = ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='bounce_hard' AND ts>=?", (since,), 0)
+    rows = ctx.db.all("SELECT cause, COUNT(*) n FROM ray_dead_addresses WHERE last_seen>=? "
                       "GROUP BY cause ORDER BY n DESC", (since,))
     ray = sum(r["n"] for r in rows)
     if not bot and not ray:
@@ -683,11 +691,10 @@ def _short(cause: str) -> str:
 def bounces_text(ctx, days: int = 30, per_cause: int = 12) -> str:
     """The /bounces command: dead addresses from Ray's own emails, grouped by cause, plus the bot's count."""
     ensure_schema(ctx.db)
-    since = f"-{days} days"
-    rows = ctx.db.all("SELECT address, cause, times, first_seen FROM ray_dead_addresses WHERE last_seen>="
-                      "datetime('now', ?) ORDER BY cause, first_seen DESC", (since,))
-    bot = ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='bounce_hard' AND ts>=datetime('now', ?)",
-                        (since,), 0)
+    since = _since(ctx, days)
+    rows = ctx.db.all("SELECT address, cause, times, first_seen FROM ray_dead_addresses WHERE last_seen>=? "
+                      "ORDER BY cause, first_seen DESC", (since,))
+    bot = ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='bounce_hard' AND ts>=?", (since,), 0)
     if not rows and not bot:
         return f"📭 No bounced addresses in the last {days} days."
     lines = [f"📭 Bounced addresses, last {days} days"]
