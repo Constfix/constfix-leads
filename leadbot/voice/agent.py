@@ -1242,7 +1242,9 @@ class TurnBridge:
             out["reaction_waits"] = [[ms, int(ok)] for ms, ok, _ in jl[:20]]     # sentence / 0 = alone]
             out["reaction_wait_ms_total"] = sum(ms for ms, ok, _ in jl if not ok)  # time lost waiting in vain
         nat = getattr(self, "nat", None)
-        out["stt_model"] = resolve_stt(nat.get("stt_model") if isinstance(nat, dict) else None)
+        whisper = resolve_stt(nat.get("stt_model") if isinstance(nat, dict) else None)
+        out["stt_model"] = stt_model_used(getattr(self, "hearing", None), whisper)
+        out["stt_whisper_model"] = whisper               # the backup (it hears a turn the hosted service missed)
         return {k: v for k, v in out.items() if v is not None}
 
     def caller_started(self) -> None:
@@ -2526,6 +2528,15 @@ def turn_stages(t: dict) -> dict:
            "tts_first_ms": ms("chunk_at", "answer_at"), "answer_ms": ms("end", "answer_at"),
            "ahead_lead_ms": ms("ahead_at", "heard_at")}     # LATENCY: the model started this much before the words
     return {k: v for k, v in out.items() if v is not None}
+
+
+def stt_model_used(hearing, whisper: str) -> str:
+    """SARAH-TIMING 17 Dec (Ray's test call #18 read as 'whisper' from stt_model 'base.en'): the model that heard the
+    call - the hosted one (Scribe v2 Realtime / Deepgram) while it lives, else the whisper backup. stt_provider says
+    the same; stt_turns_whisper counts turns the backup heard."""
+    if hearing is None or getattr(hearing, "dead", False):
+        return whisper
+    return str(getattr(hearing, "model", None) or getattr(hearing, "provider", None) or whisper)
 
 
 def resolve_stt(name: str | None) -> str:

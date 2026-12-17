@@ -109,3 +109,19 @@ def test_the_bridge_allows_the_wait_only_inside_the_ack_time(ctx):
 def test_the_answer_passes_the_bridges_wait_to_the_voice():
     src = inspect.getsource(agent.build_pipeline)
     assert "wait_fn=lambda: bridge.reaction_wait_s(js)" in src
+
+
+# ---------------------------------------------------------------- the metric: which model really heard the call
+def test_stt_model_names_the_hosted_model_while_it_hears_the_call():
+    from types import SimpleNamespace as NS
+
+    from leadbot.voice import hearing
+    assert agent.stt_model_used(None, "base.en") == "base.en"                       # whisper heard it
+    live = hearing.TurnCollector(provider="scribe")
+    live.model = "scribe_v2_realtime"
+    assert agent.stt_model_used(live, "base.en") == "scribe_v2_realtime"           # call #18: Scribe, not base.en
+    live.dead = True
+    assert agent.stt_model_used(live, "base.en") == "base.en"                       # Scribe failed: the backup
+    assert agent.stt_model_used(NS(provider="deepgram", dead=False), "base.en") == "deepgram"
+    src = inspect.getsource(agent.TurnBridge.turn_summary)
+    assert 'stt_model_used(getattr(self, "hearing", None), whisper)' in src and '"stt_whisper_model"' in src
