@@ -1,0 +1,145 @@
+== diag sarahqa-3 at 2026-12-17T23:24:00Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300
+== voice.loopback: Sarah rings the robot test caller (local, Sarah's voice: local Piper test voice) ==
+queued 2 robot call(s): decider, decider
+
+#424 local decider (Sarah's voice: local Piper test voice) 2026-12-17 23:24:01 UTC - done
+  line: 116.96 s, ended by sarah, outcome talked; first Sarah audio 2.48 s after pick-up, 0.88 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.88, 1.0, 1.28, 1.31, 1.1, 1.79, 2.51, 2.12, 2.49, 0.88] median 1.29 max 2.51; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.8 s (she yielded after [0.8] s)
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 13 turns, words avg 15.3 max 25, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 52.3 s
+  her own metrics: {"sarah_first_word_ms": 2316, "sarah_reply_gaps_s": [0.65, 0.61, 2.05, 0.97, 0.67, 1.75, 1.47, 2.06, 1.45, 1.31, 0.22], "sarah_barge_ins": 3, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 1037, "own_sarah_talk_s": 64.8, "sarah_turn_detector": "smart", "sar
+  cost: model $0.0281, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.7 cores avg of 2.5, throttled 78755 ms; memory 2302 MB (+171 this call), 55 threads
+  reply stages: {"eot_ms_median": 348, "eot_ms_max": 1510, "stt_ms_median": 400, "llm_first_ms_median": 712, "llm_ttft_ms_median": 649, "tts_first_ms_median": 150, "answer_ms_median": 1612, "answer_ms_p90": 2671, "first_turn": {"prepared": 2, "used": "yes"}, "reaction_waits": [[0, 1], [300, 0], [301, 0]], "reaction_wait_ms_total": 601, "llm_cache_hits": 15, "llm_requests": 15, "short_answer_ends": 2, "smart_timeouts": 2, "llm_ttft_ms": [524, 547, 550, 585, 596, 603, 641, 649, 684, 698, 735, 741, 764, 797, 959]}
+  natural: 62/100 vs a skilled human caller; weakest: repetition; fix: Stop repeating her full pitch line verbatim; when a reply is garbled, ask once briefly, then move on without restating the same line.
+  FAIL slow replies: 2.5 s (> 2.5 s)
+  FAIL email captured as maintenance@ergfieldblocks.co.uk (said maintenance@oakfieldblocks.co.uk)
+  FAIL 'The team will confirm' with nothing to confirm: T21 after 'HML'
+  FAIL asked why ConstFix - no real reason given: 'I've jumped ahead of myself. Um, does that sound u'
+  FAIL said her intro line 2x ('we're a London repairs firm'): T3, T5
+  on the line (robot's view):
+      0.60-  1.60 CALLER Hello?
+      2.48-  5.12 SARAH  Hi, it's Sarah from Come6. Have you got two minutes?
+      6.62-  8.62 CALLER Yeah, sure.
+      8.26-  8.70 SARAH  nothing
+      9.98- 10.69 SARAH  and lovely.
+     12.08- 15.38 SARAH  So we're a London reparisoned maintenance firm R&T.
+     14.58- 16.58 CALLER Yeah, yeah.
+     17.58- 19.78 SARAH  So, I'm who looks after contractors at your place.
+     21.28- 23.34 CALLER Myself, me.
+     24.62- 31.26 SARAH  Okay, so you're the one who decides what's the best email to send our details to for your approved list?
+     32.76- 37.02 CALLER Yeah. maintenance at oakfield blocks dot co dot uk.
+     38.34- 43.08 SARAH  So that's maintenance at ergfieldblocks.co.uk. Is that right?
+     44.58- 51.90 CALLER No, oakfield blocks. O, A, K, field blocks.
+     48.28- 48.32 SARAH  
+     53.00- 58.42 SARAH  Right, I might have got that wrong. Is it maintenance at kfieldblocks.co.uk?
+     59.92- 63.90 CALLER Why should I agree with you? You haven't sold me the pitch.
+     65.70- 69.06 SARAH  I've jumped ahead of myself, and does that sound useful for your blocks.
+     70.56- 73.64 CALLER Okay. So why should we choose you?
+     76.15- 82.78 SARAH  The big one for blocks like yours is where a backup when your usual lot can't get out. Where I'm called 24-7, 
+     84.28- 85.60 CALLER HML.
+     87.72- 89.32 SARAH  The team will confirm that for you.
+     90.82- 93.26 CALLER Okay. What else?
+     95.75-101.88 SARAH  every job gets before and after photos and an itemised invoice so you can see exactly what was done.
+    103.38-106.98 CALLER Okay, thanks. Bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah.
+    ai  : Oh, lovely. So, we're a London repairs and maintenance firm, our own team plus trusted subcontractors. We're o  [trimmed (stopped at the question / turn length); interrupted]
+    them: Sure.  [a backchannel - not a turn]
+    ai  : Oh, lovely. So, we're a London repairs and maintenance firm, our own team plus trusted subcontractors. We're o  [said again: what cut her off was not a turn; interrupted]
+    them: Yeah.
+    ai  : So, um, who looks after contractors at your place?  [trimmed (stopped at the question / turn length)]
+    them: Myself. Me
+    ai  : Mm, okay. So you're the one who decides. What's the best email to send our details to, for your approved list?  [trimmed (stopped at the question / turn length)]
+    them: Yeah. maintenance at ergfieldblocks.co.uk
+    ai  : So that's maintenance, at, ergfieldblocks, dot co dot uk. Is that right?  [email: read back]
+    them: No. Took field blocks.
+    ai  : Sorry, could you spell that for me?  [email: spell asked (read-back wrong); interrupted]
+    them: Close. Okay. K field blocks
+    ai  : Right. I might've got that wrong. Is it maintenance at kfieldblocks dot co dot uk?  [trimmed (stopped at the question / turn length)]
+    them: Why should I agree with you? haven't sold me the pitch.
+    ai  : I've jumped ahead of myself. Um, does that sound useful for your blocks?  [trimmed (stopped at the question / turn length)]
+    them: Okay So why should we choose you?
+    ai  : The big one for blocks like yours is we're a backup when your usual lot can't get out. We're on call 24/7, Chr  [trimmed (stopped at the question / turn length)]
+    them: HML
+    ai  : The team will confirm that for you.
+    them: Okay What else?
+    ai  : Every job gets before-and-after photos and an itemised invoice. So you can see exactly what was done.
+    them: Okay, thanks. Bye!
+
+#425 local decider (Sarah's voice: local Piper test voice) 2026-12-17 23:24:01 UTC - in_call
+
+still running / waiting: [425] - run --max-calls 0 for their scores
+
+batch: {"calls": 1, "clean": 0, "gap_median_s": 1.29, "gap_max_s": 2.51, "answer_ms_median_of_calls": 1612, "ahead_used_missed": null, "phantoms": 0, "top_fails": [["slow replies", 1], ["email captured as maintenance@ergfieldblocks#co#uk (said mai", 1], ["'The team will confirm' with nothing to confirm", 1], ["asked why ConstFix - no real reason given", 1], ["said her intro line #x ('we're a London repairs firm')", 1]]}
+
+credits today (UK 2026-12-17): robot calls 424/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $7.85/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 581/6000
+
+$ leadbot voice.loopback --report --persona hold --max-calls 1 --wait 240
+== voice.loopback: Sarah rings the robot test caller (local, Sarah's voice: local Piper test voice) ==
+queued 1 robot call(s): hold
+
+#426 local hold (Sarah's voice: local Piper test voice) 2026-12-17 23:29:02 UTC - done
+  line: 120.01 s, ended by robot: max call length, outcome talked; first Sarah audio 3.12 s after pick-up, -1.06 s after the hello (TALKED OVER IT)
+  gaps (caller stopped -> Sarah audible): [1.24, 1.47, 1.49, 1.01, 2.79, 1.97, 1.29] median 1.47 max 2.79; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 2 (answered 2); caller lines unheard 2
+  Sarah: 12 turns, words avg 11.1 max 21, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 38.1 s
+  her own metrics: {"sarah_first_word_ms": 2392, "sarah_reply_gaps_s": [3.72, 1.43, 1.48, 0.24, 1.41, 1.66, 1.05], "sarah_barge_ins": 3, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 621, "own_sarah_talk_s": 43.8, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 455, "
+  cost: model $0.0356, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.73 cores avg of 2.5, throttled 67504 ms; memory 1733 MB (+494 this call), 41 threads
+  reply stages: {"eot_ms_median": 333, "eot_ms_max": 1511, "stt_ms_median": 455, "llm_first_ms_median": 768, "llm_ttft_ms_median": 689, "tts_first_ms_median": 126, "answer_ms_median": 1618, "answer_ms_p90": 2700, "first_turn": {"prepared": 4, "missed": "words"}, "reaction_waits": [[0, 0], [0, 0], [0, 0], [0, 0], [44, 1], [0, 1]], "reaction_wait_ms_total": 0, "llm_cache_hits": 19, "llm_requests": 20, "short_answer_ends": 1, "smart_timeouts": 1, "llm_ttft_ms": [549, 555, 580, 600, 621, 634, 642, 654, 670, 689, 695, 711, 732, 769, 770, 785, 792, 829, 904]}
+  natural: 62/100 vs a skilled human caller; weakest: listening; fix: Confirm garbled or unclear words once, then move on without answering noise as if it were meaningful speech.
+  FAIL slow replies: 2.8 s (> 2.5 s)
+  FAIL phantom turns heard: 2 (answered 2): 'The south. Mayfords,' (never said); '10' (never said)
+  warn caller words she misheard: 'book field estates.'
+  warn caller lines Sarah never transcribed: 'Hold on, please, I'll see if they're fre'; 'Yeah. maintenance at oakfield blocks dot'
+  on the line (robot's view):
+      0.65-  4.18 CALLER Good morning, Oakfield Estates.
+      3.12-  3.60 SARAH  Bye.
+      5.42-  8.88 SARAH  Hi, sorry it's Sarah from Const Fix. Sorry what was that?
+      9.79- 12.97 CALLER Okay. Who did you want to speak to?
+     14.44- 17.18 SARAH  Thanks. I'm who looks after contractors on your side.
+     18.09- 22.43 CALLER Hold on, please, I'll see if they're free.
+     21.54- 21.78 SARAH  Yes.
+     58.13- 62.25 CALLER Hello, repairs desk, how can I help?
+     63.74- 68.60 SARAH  Hi there, thanks for holding. I'm after whoever looks after contractors, so I'll leave a message.
+     69.51- 71.73 CALLER Myself, me.
+     72.74- 73.12 SARAH  Sorry.
+     74.03- 75.95 CALLER Yeah, go on.
+     78.74- 86.48 SARAH  OK, thanks. We're a London repairs and maintenance firm with our own team and trusted subcontractors and we're
+     87.39- 91.05 CALLER Okay. So what do you actually do?
+     89.68- 90.00 SARAH  Right.
+     93.02-102.48 SARAH  We do pretty much every repair and maintenance trade except gas and boilers, plumbing, electrics, carpentry ro
+    103.43-107.13 CALLER Okay. Send me something, then.
+    108.42-116.80 SARAH  yet no problem and what's the best email address for that? Okay thanks. Would you be open to adding us to your
+    117.75-120.01 CALLER Yeah. maintenance at oakfield blocks dot co dot uk.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening; interrupted]
+    ai  : Hi, sorry, it's Sarah from ConstFix.  [opening said again (the caller greeted over it)]
+    them: book field estates.
+    ai  : Sorry, what was that?  [trimmed (stopped at the question / turn length)]
+    them: Okay Who did you want to speak to?
+    ai  : Thanks. Um, who looks after contractors on your side?  [trimmed (stopped at the question / turn length)]
+    them: Hold on.
+    ai  : Yes, of course.  [asked to hold: silent until someone speaks; interrupted]
+    them: Please.  [on hold: the rest of their hold line]
+    them: I'll see you stay free.  [on hold: the rest of their hold line]
+    them: Hello repairs desk How could I help?
+    ai  : Hi there, thanks for holding. I'm after whoever looks after contractors. So I'll leave a message.  [trimmed (stopped at the question / turn length)]
+    them: The south. Mayfords,
+    ai  : Sorry?  [check: their words may be misheard ('Sorry?')]
+    them: Yeah Co-on.
+    ai  : Okay, thanks. We're a London repairs and maintenance firm, with our own team and trusted subcontractors, and w  [trimmed (stopped at the question / turn length)]
+    them: Okay. So what do you actually do?
+    ai  : We do pretty much every repair and maintenance trade except gas and boilers. Plumbing, electrics, carpentry, r  [trimmed (stopped at the question / turn length)]
+    them: Okay Send me something.
+    ai  : Yeah, no problem. Um, what's the best email address for that?  [trimmed (stopped at the question / turn length)]
+    them: 10
+    ai  : Okay, thanks. Would you be open to adding us to your contractor list, so we're on file as a backup?  [trimmed (stopped at the question / turn length)]
+    them: Yeah
+    ai  : Brilliant, thanks. You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call aga  [close: contact details + opt-out offer]
+
+batch: {"calls": 1, "clean": 0, "gap_median_s": 1.47, "gap_max_s": 2.79, "answer_ms_median_of_calls": 1618, "ahead_used_missed": null, "phantoms": 2, "top_fails": [["slow replies", 1], ["phantom turns heard", 1]]}
+
+credits today (UK 2026-12-17): robot calls 426/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $7.90/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 581/6000
