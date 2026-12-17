@@ -1,0 +1,400 @@
+== diag sarahvoice-l1 at 2026-12-17T21:17:13Z (server time UTC) ==
+
+$ sql: SELECT id, test, started_at, json_extract(metrics,'$.tts_model') AS model, json_extract(metrics,'$.words_per_s') AS wps, json_extract(metrics,'$.sarah_talk_s') AS talk_s, json_extract(metrics,'$.bot_frames_talk_s') AS frames_s, json_extract(metrics,'$.tts_chars') AS chars, json_extract(metrics,'$.pitch_st_median') AS pitch, json_extract(metrics,'$.pitch_sentences') AS sents, json_extract(metrics,'$.turns') AS turns FROM voice_calls ORDER BY id DESC LIMIT 25
+id	test	started_at	model	wps	talk_s	frames_s	chars	pitch	sents	turns
+21	1	2026-12-17 20:59:21	eleven_v4_turbo	3.5	120.8	79.7	2357	9.6	59	18
+20	1	2026-12-17 20:42:57	eleven_v4_turbo	3.0	115.6	83.9	1954	8.6	52	18
+19	1	2026-12-17 19:59:11	eleven_v4_turbo	2.6	24.9	17.4	353	9.4	11	4
+18	1	2026-12-17 19:38:44	eleven_v4_turbo	2.5	38.6	26.0	548	9.2	15	5
+17	1	2026-12-17 19:08:12	None	None	None	None	None	None	None	None
+16	1	2026-12-17 17:32:39	eleven_v4_turbo	3.3	98.5	67.9	1813	8.6	48	11
+15	1	2026-12-17 17:02:27	eleven_v4_turbo	3.2	41.8	27.3	759	9.1	21	4
+14	1	2026-12-17 16:14:09	eleven_v4_turbo	2.8	79.4	49.5	1575	9.6	36	12
+13	1	2026-12-17 15:42:38	eleven_v4_turbo	2.9	63.9	43.9	934	9.2	23	7
+12	1	2026-12-17 15:08:06	eleven_v4_turbo	3.4	51.7	35.1	903	8.8	25	9
+11	1	2026-12-17 15:07:13	eleven_v4_turbo	2.4	22.1	21.7	276	8.5	10	0
+10	1	2026-12-17 14:47:27	eleven_v4_turbo	3.8	62.6	39.9	1198	8.1	33	10
+9	1	2026-12-17 13:02:55	eleven_v4_turbo	120.4	1.4	None	None	9.6	27	5
+8	1	2026-12-17 11:24:09	eleven_v4_turbo	None	0.1	None	None	9.9	7	2
+7	1	2026-12-17 11:14:18	eleven_v4_turbo	None	0.5	None	None	9.4	45	14
+6	1	2026-12-17 11:13:09	eleven_v4_turbo	None	0.1	None	None	10.0	19	5
+5	1	2026-12-17 09:41:08	None	None	None	None	None	None	None	0
+4	1	2026-12-17 08:56:15	None	None	None	None	None	None	None	None
+3	1	2026-12-17 08:54:27	None	None	None	None	None	None	None	None
+2	1	2026-12-17 08:32:04	None	None	None	None	None	None	None	None
+1	1	2026-12-17 07:57:54	None	None	None	None	None	None	None	None
+(21 row(s))
+
+$ sql: SELECT v.id, j.key, substr(json_extract(j.value,'$.text'),1,200) FROM voice_calls v, json_each(v.transcript) j WHERE json_extract(j.value,'$.who')='ai' AND (instr(json_extract(j.value,'$.text'),'@') > 0 OR instr(lower(json_extract(j.value,'$.text')),' dot ') > 0 OR instr(json_extract(j.value,'$.text'),'...') > 0) ORDER BY v.id DESC LIMIT 30
+id	key	substr(json_extract(j.value,'$.text'),1,200)
+21	30	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+21	32	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+21	34	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+21	36	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+20	30	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+20	32	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+20	34	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+20	36	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+16	20	Right. Thanks. You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Bye.
+16	22	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+16	24	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+16	26	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+16	28	Of course. I'm sorry to have troubled you. We won't call again. You can email us at sales at constfix dot co dot uk. Goodbye.
+15	4	Right. Thanks, Sarah... I'll keep it quick. It's just about ConstFix, our repairs and maintenance work, and whether you'd want us on your contractors list. Is now alright?
+11	2	Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list. Goodbye.
+9	11	Oh, that's kind of you to say. So, um... who looks after your contractors at the moment?
+9	13	Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list. Goodbye.
+7	26	Sorry, the line's been really patchy, so I'll leave it there. Thanks for your time, and have a good day. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, Lond
+6	8	Okay, no problem at all, thanks for being straight with me. I've noted that, so we won't ring again. Have a good rest of your day. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 
+(19 row(s))
+
+$ sql: SELECT v.id, j.key, substr(json_extract(j.value,'$.text'),1,160) FROM voice_calls v, json_each(v.transcript) j WHERE json_extract(j.value,'$.who')='ai' AND v.id >= 13 AND instr(json_extract(j.value,'$.text'),'?') = 0 AND (lower(json_extract(j.value,'$.text')) LIKE '%could you%' OR lower(json_extract(j.value,'$.text')) LIKE '%do you%' OR lower(json_extract(j.value,'$.text')) LIKE '%is that%' OR lower(json_extract(j.value,'$.text')) LIKE '%would you%') LIMIT 20
+id	key	substr(json_extract(j.value,'$.text'),1,160)
+(0 row(s))
+
+$ logs voice-agent --since 180m --tail 60 --grep transforming|Dialogue|TTSService|tts error|pronunciation
+
+
+$ leadbot voice.loopback --report --max-calls 0
+== voice.loopback: Sarah rings the robot test caller (local, Sarah's voice: local Piper test voice) ==
+
+#337 local game (Sarah's voice: local Piper test voice) 2026-12-17 21:05:48 UTC - done
+  line: 118.56 s, ended by sarah, outcome talked; first Sarah audio 2.65 s after pick-up, 1.13 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.13, 1.24, 1.23, 2.26, 1.21, 1.11, 0.42, 0.48] median 1.17 max 2.26; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 10 turns, words avg 21.3 max 25, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 61.5 s
+  her own metrics: {"sarah_tts_chars": 1240}
+  cost: model $0.0442, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.71 cores avg of 2.5, throttled 87729 ms; memory 1790 MB (+138 this call), 53 threads
+  natural: 42/100 vs a skilled human caller; weakest: listening; fix: Answer the question they actually asked (is this about a property or selling?) directly, then pause before pitching, and stop repeating 'Right' and 'no worries'
+  judge: flags []; hard questions 2/2 answered; Sarah answered the buyer's 'are you selling something' question honestly and stayed within true facts (accreditations, headcount, vans), but never gave the wron
+  sale: continue, likeability 4, concerns 0/1 answered, lost: Caller is vague and hasn't answered anything I care about ye
+  warn replies over 1.5 s: 2.3 s
+  warn spoke 15 s without a pause (2x over 12 s)
+  on the line (robot's view):
+      0.60-  1.52 CALLER Hello?
+      2.65-  9.63 SARAH  Hi, it's Sarah from Const Fix, the London Repairs and Maintenance firm. I'm calling about your contractor list
+     12.58- 17.90 CALLER Hello, Example Facilities, helpdesk. Who's calling?
+     19.14- 24.37 SARAH  It's Sarah from Const Fix, where a London repairs and maintenance company. Have you got two minutes?
+     26.68- 30.08 CALLER Sarah, from Const Fix. Right.
+     31.31- 37.89 SARAH  Got it! Sorry. It's about getting const fix on your approved contractor list. It's now all right for a quick c
+     40.39- 45.40 CALLER Right. Is this about a specific property, or are you selling something?
+     47.66- 55.27 SARAH  And really, um, it's not about a specific property. Just getting const fix on your approved contractor list. W
+     57.58- 62.14 CALLER Right. Contractor list's run by procurement, not me.
+     63.35- 78.45 SARAH  Okay thanks, so procurements the team descended to, where chairs and safe contractor accredited, which usually
+     80.57- 83.44 CALLER Right. Procurement's not here today.
+     84.55- 90.77 SARAH  Right, no worries. Is there a best email for procurement or a general contractor's address I could use instead
+     93.27- 98.44 CALLER Procurement's not in today. Use the general inbox, I'll pass it on.
+     98.86-112.15 SARAH  Okay, we've got around 30 trades people of our own and eight vans, so we're not short on capacity. What's the 
+    113.77-117.28 CALLER Sorry, I've got to go. Bye.
+    117.76-118.24 SARAH  You can email.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your contractor list,  [team briefed (Ray): no assistant line; natural opening]
+    them: Hello example facilities Help desk Who's calling?
+    ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix]
+    them: Sarah from ConstFix Right
+    ai  : Got it. Sorry, it's about getting ConstFix on your approved contractor list. Is now alright for a quick chat?  [trimmed (stopped at the question / turn length)]
+    them: Right. Is this about the specific property? Or are you selling something?
+    ai  : Really. Um, it's not about a specific property, just getting ConstFix on your approved contractor list. Who lo  [trimmed (stopped at the question / turn length)]
+    them: Right Contractor lists run by procurement.
+    ai  : Okay, thanks. So procurement's the team to send it to. We're CHAS and SafeContractor accredited, which usually  [trimmed (stopped at the question / turn length)]
+    them: Not me.
+    ai  : I see. Ah, no worries. Um, could you point me to the best procurement email, or should I just leave it with yo  [trimmed (stopped at the question / turn length)]
+    them: Right. Procurement's not here today.
+    ai  : Right. No worries. Is there a best email for procurement, or a general contractors address I could use instead  [trimmed (stopped at the question / turn length)]
+    them: Procurement's not in today. Use the general inbox.
+    ai  : Okay. We've got around thirty tradespeople of our own and eight vans. So we're not short on capacity. What's t  [trimmed (stopped at the question / turn length)]
+    them: I'll pass it on.
+    ai  : Right. That's kind of you. Could I ask them to send the email for the general inbox, or should I leave it with  [trimmed (stopped at the question / turn length)]
+    them: Sorry I've got to go.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+#338 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 21:07:52 UTC - done
+  line: 47.63 s, ended by sarah, outcome talked; first Sarah audio 2.16 s after pick-up, 0.72 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.72, 1.12, 1.84, 0.91, 1.02, 1.62] median 1.07 max 1.84; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.4 s (she yielded after [0.4] s)
+  still-there 0 (wrong 0); phantom turns 2 (answered 2); caller lines unheard 0
+  Sarah: 8 turns, words avg 13.0 max 22, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 14.1 s
+  her own metrics: {"sarah_first_word_ms": 1950, "sarah_reply_gaps_s": [0.95, 1.95, 2.16, 0.79, 0.24], "sarah_barge_ins": 5, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 553, "own_sarah_talk_s": 29.2, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 428, "sarah_tts_fi
+  cost: model $0.0275, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 1.26 cores avg of 2.5, throttled 59162 ms; memory 2034 MB (+158 this call), 62 threads
+  reply stages: {"eot_ms_median": 359, "eot_ms_max": 1509, "stt_ms_median": 428, "llm_first_ms_median": 670, "llm_ttft_ms_median": 691, "tts_first_ms_median": 121, "answer_ms_median": 1594, "answer_ms_p90": 2152, "first_turn": {"prepared": 2, "missed": "words"}, "reaction_waits": [[195, 1], [301, 0], [301, 0]], "reaction_wait_ms_total": 602, "llm_cache_hits": 13, "llm_requests": 13, "smart_timeouts": 1}
+  FAIL phantom turns heard: 2 (answered 2): 'You know what's the add the folder. Safe.' (never said); 'Yes sir.' (never said)
+  warn replies over 1.5 s: 1.8, 1.6 s
+  warn caller words she misheard: 'How is this?'
+  on the line (robot's view):
+      0.60-  1.44 CALLER Hello?
+      2.16-  6.25 SARAH  higher, it's there from Consticks, where London repairs and maintenance.
+      2.99-  7.14 SARAH  No, not that one, the other folder.
+      8.71- 11.18 CALLER Hello? Yeah, who's this?
+      9.03-  9.65 SARAH  Right.
+     12.10- 14.37 SARAH  Okay thanks, bye.
+     12.31- 14.21 SARAH  So if now we'll write for a quick word.
+     13.81- 16.04 CALLER Hang on, hang on - what?
+     17.88- 18.65 SARAH  What was that?
+     19.76- 21.67 SARAH  Did the leaseholder call back?
+     20.49- 23.42 CALLER Sorry, who's this? You're breaking up.
+     24.33- 26.91 SARAH  Got it! So, can you hear me okay now?
+     26.50- 29.21 SARAH  Is the lift engineer coming today?
+     28.80- 33.26 CALLER Sorry, you're breaking up. Who's calling, again?
+     33.50- 37.65 SARAH  No, not that one, the other folder.
+     34.29- 35.19 SARAH  it's there from coming.
+     37.39- 42.84 CALLER Okay, I can hear you now. Who's calling, exactly?
+     39.87- 40.33 SARAH  Come on.
+     44.46- 47.23 SARAH  I'll let you go. You can email us at sales at CompsFit.
+     45.30- 48.01 SARAH  Is the lift engineer coming today?
+  Sarah's transcript (what she heard / said):
+    ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick  [team briefed (Ray): no assistant line; natural opening; interrupted]
+    them: You know what's the add the folder. Safe.
+    ai  : So, um, is now alright for a quick word about getting ConstFix on your approved list?  [trimmed (stopped at the question / turn length)]
+    them: Yes sir.
+    ai  : Lovely, thanks. We're a London repairs and maintenance firm, our own team plus trusted subcontractors. We're o  [trimmed (stopped at the question / turn length)]
+    them: How is this?
+    ai  : Sorry, how's what?  [trimmed (stopped at the question / turn length); interrupted]
+    them: Hainonos. Hang on, Mark.
+    ai  : What was that?  [trimmed (stopped at the question / turn length)]
+    them: Sorry, post this. You're breaking up.
+    ai  : Got it. So, um, can you hear me okay now?  [trimmed (stopped at the question / turn length)]
+    them: First Engineer coming in today. Sorry, you're breaking up. Who's calling?
+    ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix]
+    them: Do you hear this? Okay, I can hear you now. Who's calling?
+    ai  : I'll let you go. You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again  [close: they couldn't hear her three times running]
+
+#339 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 21:08:45 UTC - done
+  line: 120.3 s, ended by robot: max call length, outcome talked; first Sarah audio 2.88 s after pick-up, 1.31 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.31, 1.4, 1.17, 2.81, 2.48, 2.19, 1.63, 1.43] median 1.53 max 2.81; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 8 turns, words avg 20.1 max 26, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 53.4 s
+  her own metrics: {"sarah_first_word_ms": 2729, "sarah_reply_gaps_s": [1.03, 1.42, 2.14, 1.21, 1.57, 1.34, 0.43], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 977, "own_sarah_talk_s": 60.7, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 440, "
+  cost: model $0.0295, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.82 cores avg of 2.5, throttled 95820 ms; memory 2264 MB (+232 this call), 66 threads
+  reply stages: {"eot_ms_median": 356, "eot_ms_max": 1508, "stt_ms_median": 440, "llm_first_ms_median": 590, "llm_ttft_ms_median": 614, "tts_first_ms_median": 189, "answer_ms_median": 1646, "answer_ms_p90": 2600, "first_turn": {"prepared": 2, "used": "yes"}, "reaction_waits": [[105, 1], [0, 0], [0, 0]], "reaction_wait_ms_total": 0, "llm_cache_hits": 11, "llm_requests": 11, "smart_timeouts": 1}
+  natural: 42/100 vs a skilled human caller; weakest: listening; fix: Answer the caller's actual question first (who is this, what is it about) before pitching; never repeat a long line the caller asked to hear again, and keep rep
+  FAIL slow replies: 2.8 s (> 2.5 s)
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello?
+      2.88-  8.20 SARAH  Hello, it's Sarah at Const Fix, the repairs and maintenance firm. It's now okay for a quick chat.
+     10.29- 13.56 CALLER Yeah, hello. Who's this again?
+     14.97- 20.02 SARAH  Sarah from Const Fix, where a London repairs and maintenance company. Have you got two minutes?
+     22.21- 27.82 CALLER Yeah, go on. Two minutes, mind.
+     29.00- 39.13 SARAH  Right, brilliant, thanks. So we're alumn'd and repairs and maintenance firm, with our entendent trusted subcon
+     41.11- 44.66 CALLER Okay. So what's this about, then?
+     47.47- 55.90 SARAH  Sorry, I should have been clearer there. Suck and tractors are trusted local tradespeople. We bring in the spe
+     58.00- 62.40 CALLER Right. So you want us to put you on a list, is that it?
+     64.88- 71.50 SARAH  Yeah, that's it. Um, we'd like to be on your approved contractor list, so you've got a backup for when your us
+     74.81- 78.28 CALLER Sorry, what was that? The Christmas bit.
+     80.47- 86.72 SARAH  Sorry I'll say it again, we're on call round the clock. Christmas day included, so it's handy as a backup over
+     88.89- 93.56 CALLER Sorry, what was that? The Christmas bit, I mean.
+     95.19- 97.60 SARAH  So, who looks after contractors on your side?
+     99.89-106.18 CALLER Right, that'd be me, I suppose. Who am I speaking to, then?
+    104.97-105.32 SARAH  
+    106.51-109.74 CALLER Sorry, I've got to go. Bye.
+    111.17-120.02 SARAH  And const fix is automated calling assistant. Not a person. If you prefer, I can get one of the team to ring y
+  Sarah's transcript (what she heard / said):
+    ai  : Hello, it's Sarah at ConstFix, the repairs and maintenance firm. Is now okay for a quick chat?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah. Hello, who's this again?
+    ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix]
+    them: Yeah. Co-on, 2 minutes, mind.
+    ai  : Right. Brilliant, thanks. So we're a London repairs and maintenance firm, with our own team and trusted subcon  [trimmed (stopped at the question / turn length)]
+    them: Okay. So what's the sub-as? Then
+    ai  : Sorry, I should've been clearer there. Subcontractors are trusted local tradespeople we bring in for specialis  [trimmed (stopped at the question / turn length)]
+    them: Right, so you want us to put you on a list, is that it?
+    ai  : Yeah, that's it. Um, we'd like to be on your approved contractor list. So you've got a backup for when your us  [trimmed (stopped at the question / turn length)]
+    them: Sorry, what was that? The Christmas bit.
+    ai  : Sorry, I'll say it again: we're on call round the clock, Christmas Day included. So it's handy as a backup ove  [trimmed (stopped at the question / turn length)]
+    them: Sorry, what was that? The Christmas bits? I mean
+    ai  : So, um, who looks after contractors on your side?  [trimmed (stopped at the question / turn length)]
+    them: I suppose, who am I speaking to you? Then, sorry, I've got to go. Bye.
+    ai  : I'm ConstFix's automated calling assistant, not a person. If you'd prefer, I can get one of the team to ring y  [close: the caller said goodbye]
+
+#340 local decider (Sarah's voice: local Piper test voice) 2026-12-17 21:10:27 UTC - done
+  line: 97.58 s, ended by sarah, outcome talked; first Sarah audio 2.5 s after pick-up, 0.9 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.9, 1.7, 1.1, 2.7, 2.06, 2.24, 0.98, 1.61] median 1.66 max 2.7; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 8 turns, words avg 17.7 max 25, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 51.3 s
+  her own metrics: {"sarah_first_word_ms": 2344, "sarah_reply_gaps_s": [1.57, 1.54, 1.39, 0.82, 2.86, 0.77, 0.23], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 935, "own_sarah_talk_s": 53.6, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 424, "
+  cost: model $0.0162, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.62 cores avg of 2.5, throttled 46371 ms; memory 2609 MB (+188 this call), 70 threads
+  reply stages: {"eot_ms_median": 626, "eot_ms_max": 1510, "stt_ms_median": 424, "llm_first_ms_median": 548, "llm_ttft_ms_median": 646, "tts_first_ms_median": 187, "answer_ms_median": 2176, "answer_ms_p90": 3335, "first_turn": {"prepared": 2, "missed": "words"}, "reaction_waits": [[288, 0], [0, 0], [0, 0], [300, 0]], "reaction_wait_ms_total": 588, "llm_cache_hits": 9, "llm_requests": 9, "short_answer_ends": 1, "smart_timeouts": 3}
+  natural: 62/100 vs a skilled human caller; weakest: listening; fix: When she mishears, ask a short repair question (e.g. 'Sorry, could you say that again?') instead of confirming, and pause before replying to 'Send me something'
+  FAIL slow replies: 2.7 s (> 2.5 s)
+  warn caller words she misheard: 'She'll...'
+  on the line (robot's view):
+      0.60-  1.60 CALLER Hello?
+      2.50-  5.12 SARAH  Hi, it's Sarah from Const Fix. Have you got two minutes?
+      6.20-  8.42 CALLER Yeah, sure.
+     10.12- 12.40 SARAH  Sorry, didn't quite catch that. What was that?
+     13.48- 15.70 CALLER Yeah, sure.
+     16.80- 26.38 SARAH  Right okay, oh lovely. We're alumn'd and repairs and maintenance firm. Our NTN Plus trusted subcontractors. We
+     27.46- 30.48 CALLER Okay. So what do you actually do?
+     33.18- 40.32 SARAH  Yeah, so pretty much all the day today repairs and maintenance, except gas and boilers. Damp doors and locks t
+     41.40- 44.14 CALLER Right. Why would I use you?
+     46.20- 53.88 SARAH  question. Well, we've done over 30,000 jobs since we started. We're on call 24-7 with no extra charge over Chr
+     54.96- 58.66 CALLER Okay. Send me something, then.
+     60.90- 68.52 SARAH  Sure. I'll get the team to send over our insurance, child certificate and capability statement. What's the bes
+     69.62- 74.40 CALLER Yeah. maintenance at oakfield blocks dot co dot uk.
+     75.38- 79.82 SARAH  So that's maintenance at ocfieldblocks.co.uk. Is that right?
+     80.90- 83.46 CALLER Yes, that's right.
+     85.07- 95.04 SARAH  Thank you, we'll email the details to that address. You can email us at sales at const fix.co.uk and if you'd 
+     96.00- 97.00 CALLER Bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: She'll...
+    ai  : Sorry, didn't quite catch that, what was that?  [trimmed (stopped at the question / turn length)]
+    them: Yeah!
+    ai  : Right, okay. Oh, lovely. We're a London repairs and maintenance firm, our own team plus trusted subcontractors  [trimmed (stopped at the question / turn length)]
+    them: Okay. So what do you actually do?
+    ai  : Yeah, so pretty much all the day-to-day repairs and maintenance, except gas and boilers. Damp, doors and locks  [trimmed (stopped at the question / turn length)]
+    them: Right, why would I use you?
+    ai  : Fair question. Well, we've done over thirty thousand jobs since we started, we're on call 24/7 with no extra c  [trimmed (stopped at the question / turn length)]
+    them: Okay, send me something Done!
+    ai  : Sure. I'll get the team to send over our insurance, CHAS certificate and capability statement. What's the best  [trimmed (stopped at the question / turn length)]
+    them: Yeah! Maintenance at Oakfieldblocks.co.uk
+    ai  : So that's maintenance, at, oakfieldblocks, dot co dot uk. Is that right?  [email: read back]
+    them: That's right.
+    ai  : Thank you, we'll email the details to that address. You can email us at sales at constfix dot co dot uk, and i  [close: contact details + opt-out offer]
+    them: Bye!
+
+#341 local decider (Sarah's voice: local Piper test voice) 2026-12-17 21:10:27 UTC - done
+  line: 88.29 s, ended by sarah, outcome talked; first Sarah audio 2.74 s after pick-up, 1.22 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.22, 1.95, 2.28, 1.09, 2.26, 2.23, 1.21, 1.15] median 1.58 max 2.28; talk-over: Sarah over caller 0.45 s, caller over Sarah 0.77 s (she yielded after [0.77] s)
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 1
+  Sarah: 9 turns, words avg 15.0 max 23, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 43.7 s
+  her own metrics: {"sarah_first_word_ms": 1960, "sarah_reply_gaps_s": [1.85, 0.92, 0.78, 1.67, 1.0, 1.13, 0.85, 0.76], "sarah_barge_ins": 2, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 866, "own_sarah_talk_s": 50.7, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 3
+  cost: model $0.0247, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.86 cores avg of 2.5, throttled 62451 ms; memory 1515 MB (+438 this call), 43 threads
+  reply stages: {"eot_ms_median": 356, "eot_ms_max": 1510, "stt_ms_median": 331, "llm_first_ms_median": 678, "llm_ttft_ms_median": 644, "tts_first_ms_median": 169, "answer_ms_median": 2055, "answer_ms_p90": 2352, "first_turn": {"prepared": 2, "used": "yes"}, "reaction_waits": [[0, 0], [301, 0], [301, 0], [0, 0], [67, 1]], "reaction_wait_ms_total": 602, "llm_cache_hits": 15, "llm_requests": 15, "short_answer_ends": 1, "smart_timeouts": 2}
+  natural: 52/100 vs a skilled human caller; weakest: listening; fix: Stop asking the caller to repeat 'Yeah' or 'Yeah, sure' and treat those as the agreement they are; answer what they actually asked, 'what do you actually do', w
+  warn replies over 1.5 s: 1.9, 2.3, 2.3, 2.2 s
+  warn caller lines Sarah never transcribed: 'Yes, that's right.'
+  on the line (robot's view):
+      0.60-  1.52 CALLER Hello?
+      2.74-  5.45 SARAH  Hi, it's Sarah from Const Fix. Have you got two minutes?
+      6.86-  8.80 CALLER Yeah, sure.
+     10.75- 11.83 SARAH  Sorry, what was that?
+     12.88- 14.86 CALLER Yeah, sure.
+     17.14- 20.43 SARAH  Not at thanks, so, we're London repairs and maintenance.
+     19.66- 21.44 CALLER Yeah, yeah.
+     22.53- 25.17 SARAH  Sorry, I'm not quite catching that. Do you mind saying it again?
+     26.22- 29.28 CALLER Okay. So what do you actually do?
+     28.37- 28.83 SARAH  
+     31.54- 37.47 SARAH  So we do all the day-to-day repairs and maintenance around London. Damp doors, that kind of thing.
+     38.52- 40.92 CALLER Right. Why would I use you?
+     43.15- 50.45 SARAH  We've done over 30,000 jobs. We covered 24-7. Christmas included. With no extra charge for it.
+     51.50- 55.26 CALLER Okay. Send me something, then.
+     56.47- 62.23 SARAH  Right, we'll send it over. Um, what's the best email to send our details to, for your approved list?
+     63.28- 67.38 CALLER Yeah. maintenance at oakfield blocks dot co dot uk.
+     68.53- 73.07 SARAH  So that's maintenance at dogfieldblox.co.uk. Is that right?
+     74.12- 76.30 CALLER Yes, that's right.
+     75.85- 85.85 SARAH  Thank you, we'll email the details to that address. You can email us at sales at const fix.co.uk and if you'd 
+     86.80- 87.80 CALLER Bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah Show
+    ai  : Sorry, what was that?  [trimmed (stopped at the question / turn length)]
+    them: Yeah Show.
+    ai  : Got it, thanks. So, we're a London repairs and maintenance firm, 24/7, even Christmas Day. How does that work   [trimmed (stopped at the question / turn length); interrupted]
+    them: Yeah.
+    ai  : Sorry, I'm not quite catching that, do you mind saying it again?  [trimmed (stopped at the question / turn length)]
+    them: Okay. Do you actually do?
+    ai  : So, um, we do all the day-to-day repairs and maintenance around London. Damp, doors, that kind of thing.  [trimmed (stopped at the question / turn length)]
+    them: Right Why would I use you?
+    ai  : Fair question. We've done over thirty thousand jobs. We cover 24/7, Christmas included, with no extra charge f  [trimmed (stopped at the question / turn length)]
+    them: Okay. Unsend me something. Then
+    ai  : Right. We'll send it over. Um, what's the best email to send our details to, for your approved list?  [trimmed (stopped at the question / turn length)]
+    them: Yeah maintenance at dogfieldblocks.co.uk
+    ai  : So that's maintenance, at, dogfieldblocks, dot co dot uk. Is that right?  [email: read back]
+    them: Yes.
+    ai  : Thank you, we'll email the details to that address. You can email us at sales at constfix dot co dot uk, and i  [close: contact details + opt-out offer]
+    them: Bye!
+
+#342 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 21:14:19 UTC - done
+  line: 115.36 s, ended by sarah, outcome talked; first Sarah audio 3.18 s after pick-up, 1.38 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.38, 2.2, 1.06, 1.9, 0.98, 1.06, 2.05] median 1.38 max 2.2; talk-over: Sarah over caller 2.23 s, caller over Sarah 2.82 s (she yielded after [6.47] s)
+  still-there 0 (wrong 0); phantom turns 2 (answered 2); caller lines unheard 1
+  Sarah: 10 turns, words avg 15.3 max 30, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 39.5 s
+  her own metrics: {"sarah_tts_chars": 1073}
+  cost: model $0.0442, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.86 cores avg of 2.5, throttled 93056 ms; memory 1574 MB (+55 this call), 47 threads
+  natural: 42/100 vs a skilled human caller; weakest: listening; fix: Confirm the spelled email back letter by letter and acknowledge the caller's garbled attempt before re-asking, so she never answers unheard speech.
+  FAIL Sarah talked over the caller for 2.2 s
+  FAIL phantom turns heard: 2 (answered 2): 'No. Sorry. It's made by caught them.' (never said); 'Aye. Thank you. E. She... Both... You. I. T.' (never said)
+  FAIL bug wrong_email: captured office@navelcorpand.co.uk (said office@maplecourtpm.co.uk)
+  warn replies over 1.5 s: 2.2, 1.9, 2.0 s
+  warn caller lines Sarah never transcribed: 'No, sorry, it's maplecourtpm. M, A, P, L'
+  on the line (robot's view):
+      0.60-  1.80 CALLER Hello...
+      3.18- 10.14 SARAH  Hi, it's Sarah from Const Fix, the London Repairs and Maintenance Firm. I'm calling about your contractor list
+      3.68-  6.50 CALLER Hello? Hello?
+     10.76- 15.46 CALLER Hello? Sorry, who's that?
+     12.87- 13.26 SARAH  Hi.
+     14.86- 15.06 SARAH  
+     17.66- 20.09 SARAH  Sorry, didn't quite catch that. So again.
+     22.71- 27.46 CALLER Sorry, awful day. The boiler's gone at home.
+     28.52- 31.94 SARAH  sure.
+     34.29- 38.66 CALLER Right. Sorry, what was it about again?
+     40.56- 45.46 SARAH  We don't do gas or boilerwork, but we cover pretty much everything else in maintenance and repairs.
+     48.10- 53.58 CALLER Right. So you do general repairs, then?
+     54.56- 63.66 SARAH  Right. Yeah. That's right. All the day-to-day repairs, leak stores, that sort of thing. What's the best email 
+     66.21- 72.98 CALLER Right, yeah. It's office at mablecourtpm dot co dot uk.
+     74.04- 77.72 SARAH  So that's office at navalgopand.co.uk. Is that right?
+     81.80-102.52 CALLER No, sorry, it's maplecourtpm. M, A, P, L, E, C, O, U, R, T, P, M.
+     83.78- 84.00 SARAH  Sorry.
+     85.28- 85.81 SARAH  Sorry
+     87.56- 88.89 SARAH  Sorry, could you spell that for me?
+     91.96- 92.86 SARAH  and the email.
+     97.92- 98.34 SARAH  Thank you.
+    104.57-109.00 SARAH  Sorry, I think that came through garbled. Could you say the email one more time? Slowly.
+    110.10-114.50 CALLER Sorry, I've got to go. Bye.
+    114.46-115.05 SARAH  You can email us.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your contractor list,  [team briefed (Ray): no assistant line; natural opening]
+    them: Hello Sorry That.
+    ai  : Sorry, didn't quite catch that, say again?  [trimmed (stopped at the question / turn length)]
+    them: Sorry. Awful day. The boiler's gone at home.
+    ai  : Sure. Oh no, sorry to hear that, sounds like a rough day.
+    them: Right. Sorry. What was it about again?
+    ai  : We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.  [replaced (gas)]
+    them: Right. I, so you do general repairs. Then
+    ai  : Right. Yeah, um, that's right, all the day-to-day repairs, leaks, doors, that sort of thing. What's the best e  [trimmed (stopped at the question / turn length)]
+    them: Right. Yes Well, it's office at navelcorpand.co.uk
+    ai  : So that's office, at, navelcorpand, dot co dot uk. Is that right?  [email: read back]
+    them: No. Sorry. It's made by caught them.
+    ai  : Sorry, could you spell that for me?  [email: spell asked (read-back wrong); interrupted]
+    them: Aye. Thank you. E. She... Both... You. I. T.
+    ai  : I've not quite caught that email yet, could you give it to me again?  [trimmed (stopped at the question / turn length)]
+    them: P I'm.
+    ai  : Sorry, I think that came through garbled. Could you say the email one more time, slowly?  [trimmed (stopped at the question / turn length)]
+    them: Sorry. I've got to go.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+#343 local hello_first (Sarah's voice: local Piper test voice) 2026-12-17 21:16:20 UTC - done
+  line: 48.09 s, ended by sarah, outcome talked; first Sarah audio 2.45 s after pick-up, 0.75 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.75, 1.04, 1.99] median 1.04 max 1.99; talk-over: Sarah over caller 0.47 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 4 turns, words avg 25.3 max 31, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 28.3 s
+  her own metrics: {"sarah_tts_chars": 739}
+  cost: model $0.0101, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.75 cores avg of 2.5, throttled 35862 ms; memory 1819 MB (+94 this call), 57 threads
+  natural: 42/100 vs a skilled human caller; weakest: listening; fix: Answer the caller's actual question ('What sort of work do you do?') directly and briefly, then pause before the next point, and close with a short 'Okay, thank
+  FAIL 1 turn(s) over 30 words (max 31)
+  warn replies over 1.5 s: 2.0 s
+  on the line (robot's view):
+      0.60-  1.70 CALLER Hello?
+      2.45-  9.18 SARAH  higher, it's far from const fix. Where a London repairs and maintenance firm is now in a K moment for a quick 
+      9.90- 12.12 CALLER Yeah, go on.
+     13.16- 24.40 SARAH  Sure. Yeah, so we're a London repairs and maintenance firm, our own team plus trusted subcontractors. We're on
+     25.12- 28.16 CALLER Right. What sort of work do you do?
+     30.15- 39.06 SARAH  pretty much all the pairs and maintenance, apart from gas and boilers, so things like leaks, damp and mould, d
+     39.77- 44.70 CALLER Okay, that's fine, thanks. Bye.
+     44.57- 44.99 SARAH  
+     45.98- 47.22 CALLER Bye now.
+     46.75- 47.74 SARAH  you can email us at say.
+  Sarah's transcript (what she heard / said):
+    ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah. Go on.
+    ai  : Sure. Yeah, so we're a London repairs and maintenance firm, our own team plus trusted subcontractors. We're on  [trimmed (stopped at the question / turn length)]
+    them: Right. What sort of work do you do?
+    ai  : Pretty much all repairs and maintenance, apart from gas and boilers. So things like leaks, damp and mould, doo  [trimmed (stopped at the question / turn length); interrupted]
+    them: Okay, that's fine. Thanks. Bye.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+#344 local game (Sarah's voice: local Piper test voice) 2026-12-17 21:17:11 UTC - in_call
+
+still running / waiting: [344] - run --max-calls 0 for their scores
+
+batch: {"calls": 7, "clean": 2, "gap_median_s": 1.27, "gap_max_s": 2.81, "answer_ms_median_of_calls": 1850, "ahead_used_missed": null, "phantoms": 4, "top_fails": [["phantom turns heard", 2], ["slow replies", 2], ["Sarah talked over the caller for # s", 1], ["bug wrong_email", 1], ["# turn(s) over # words (max #)", 1]]}
+
+credits today (UK 2026-12-17): robot calls 343/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $3.72/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 385/6000
