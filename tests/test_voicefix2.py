@@ -207,7 +207,7 @@ def test_asterisk_dials_the_agent_with_a_per_call_connection_and_comma_separated
     assert "connection_type=per_call_config" in conf          # chan_websocket supports only per-call connections
     dial = next(ln for ln in (ROOT / "deploy/voice/asterisk/extensions.conf").read_text().splitlines()
                 if "Dial(WebSocket/" in ln and not ln.lstrip().startswith(";"))
-    assert "v(token=${CALL_TOKEN},amd=${AMDSTATUS})" in dial and "&" not in dial   # '&' splits Dial's destinations
+    assert "v(token=${CALL_TOKEN},amd=${AMDSTATUS},amdwhy=${AMDCAUSE})" in dial and "&" not in dial   # '&' splits Dial
     assert agent.call_params({"token": "tok1", "amd": "HUMAN"}) == {"token": "tok1", "amd": "HUMAN"}
 
 

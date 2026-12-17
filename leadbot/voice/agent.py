@@ -37,6 +37,21 @@ def find_call(ctx, token: str | None):
                       "ORDER BY id DESC LIMIT 1")
 
 
+# VOICE-A 17 Dec: Ray's 12:56 test call - he answered and listened (2.5 s of silence), Asterisk's AMD said
+# 'MACHINE (INITIALSILENCE)' and Sarah would have left a voicemail and hung up on him. Voicemail greetings talk; a
+# person who picks up and waits is silent - so silence alone never means a machine. Only AMD's greeting-based verdicts
+# (a long greeting, too many words, one word too long) do, and never on Ray's own test calls.
+MACHINE_CAUSES = ("LONGGREETING", "MAXWORDS", "MAXWORDLENGTH")
+
+
+def is_machine(amd: str | None, why: str | None = None, test: bool = False) -> bool:
+    """Leave a voicemail and hang up? MACHINE with a greeting-based cause (or no cause given) on a real call only."""
+    if test or str(amd or "").upper() != "MACHINE":
+        return False
+    cause = str(why or "").upper().split("-")[0]
+    return not cause or cause in MACHINE_CAUSES
+
+
 class TurnBridge:
     """Text in (what speech-to-text heard), text out (what to speak) with the call's rules - and what makes the call
     sound natural (naturalness.py): replies streamed sentence by sentence, barge-in (the caller talks over Sarah:
@@ -44,14 +59,14 @@ class TurnBridge:
     caller talks for a while, and per-turn latency (caller stopped -> first audio)."""
 
     def __init__(self, ctx, token: str | None, amd: str | None = None, llm=None, clock=time.monotonic, rng=None,
-                 cfg: dict | None = None):
+                 cfg: dict | None = None, amd_why: str | None = None):
         from .calls import cfg as voice_cfg
         from .naturalness import Backchannel, FillerPolicy, Latency, settings
         call = find_call(ctx, token)
         if call is None:
             raise LookupError("no call is being dialled")
         self.session = CallSession(ctx, call["id"], llm=llm, clock=clock)
-        self.machine = str(amd or "").upper() == "MACHINE"
+        self.machine = is_machine(amd, amd_why, test=bool(call["test"]))
         self.clock = clock
         self.heard_at: float | None = None
         self.gaps: list[float] = []
@@ -547,7 +562,11 @@ def call_params(query) -> dict:
     get = query.get if hasattr(query, "get") else dict(query or {}).get
     tok = re.sub(r"[^A-Za-z0-9_-]", "", str(get("token") or ""))[:64]
     amd = re.sub(r"[^A-Za-z_]", "", str(get("amd") or ""))[:20].upper()
-    return {"token": tok or None, "amd": amd or None}
+    out = {"token": tok or None, "amd": amd or None}
+    why = get("amdwhy")                                  # AMDCAUSE, e.g. 'INITIALSILENCE-2500-2500': the word only
+    if why is not None:
+        out["amd_why"] = re.sub(r"[^A-Za-z]", "", str(why).split("-")[0])[:20].upper() or None
+    return out
 
 
 def pick_subprotocol(offered: str | None) -> str | None:
@@ -711,7 +730,9 @@ def _run() -> int:
     async def on_call(transport, params: dict):
         from pipecat.frames.frames import EndFrame, TTSSpeakFrame
         try:
-            bridge = TurnBridge(ctx, params.get("token"), params.get("amd"))
+            bridge = TurnBridge(ctx, params.get("token"), params.get("amd"), amd_why=params.get("amd_why"))
+            bridge.session.add_metrics({"amd": params.get("amd"), "amd_why": params.get("amd_why"),
+                                        "voicemail_left": bridge.machine or None})
         except LookupError:
             log.warning("audio arrived with no call being dialled: hung up")
             return

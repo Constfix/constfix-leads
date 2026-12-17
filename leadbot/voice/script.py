@@ -298,6 +298,16 @@ ASKS_HUMAN = re.compile(
     r"^\W*(?:an? )?(?:ai|a\.i\.|robot|bot|human|real person|machine)\W*$")
 
 
+# VOICE-A 17 Dec: a caller who only greets ('Hello?', 'Yes?', 'Speaking', 'Hi there') - said over Sarah's opening,
+# it means they did not hear who is calling, so the opening is said again (session._fixed)
+GREETING_ONLY = re.compile(r"(?i)^\W*(?:(?:hello|hallo|hiya|hi|hey|yes|yeah|yep|speaking|good (?:morning|afternoon)|"
+                           r"there|sorry|pardon|um+|er+|uh+|oh)\W*){1,4}$")
+
+
+def just_greeting(text: str | None) -> bool:
+    return bool(GREETING_ONLY.match(text or ""))
+
+
 def asks_if_human(text: str | None) -> bool:
     return bool(ASKS_HUMAN.search(text or ""))
 

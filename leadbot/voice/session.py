@@ -235,6 +235,12 @@ class CallSession:
             self._say("ai", script.GOODBYE)
             self._end("talked")
             return script.GOODBYE, True
+        if last is not None and "interrupted" in str(last.get("note") or "") and \
+                str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
+                script.just_greeting(said):              # VOICE-A: 'Hello?' over the opening -> the opening again
+            text = script.opening(self.briefed())
+            self._say("ai", text, note="opening said again (the caller greeted over it)")
+            return text, False
         if script.asks_if_human(said):                   # the truth, in code, never left to the model
             self._say("ai", script.AI_DISCLOSURE, note="asked if a person: AI disclosed")
             return script.AI_DISCLOSURE, False

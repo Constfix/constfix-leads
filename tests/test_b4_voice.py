@@ -546,3 +546,73 @@ def test_resolve_transport_returns_the_first_importable(monkeypatch):
     monkeypatch.setitem(sys.modules, "pipecat_asterisk", mod)
     path, cls = agent.resolve_transport("not_installed.x:Y")     # configured one fails -> falls through
     assert cls is AsteriskTransport and path == "pipecat_asterisk:AsteriskTransport"
+
+
+# ---------------------------------------------------------------- VOICE-A 17 Dec: AMD, greeting over the opening
+def _vcall(ctx, token, test=0, company="Oak Block Management Ltd"):
+    cid = ctx.db.scalar("SELECT id FROM call_consent WHERE company=?", (company,))
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at, test) VALUES "
+                  "(?,?,?,?,datetime('now'),?)", (cid, token, "sip", "dialing", test))
+
+
+def test_silence_alone_never_leaves_a_voicemail_and_test_calls_are_never_machines(ctx):
+    load_list(ctx)
+    calls.ensure(ctx.db)
+    _vcall(ctx, "tsil")                                                 # Ray's 12:56 case on a real call
+    b = agent.TurnBridge(ctx, "tsil", amd="MACHINE", amd_why="INITIALSILENCE", llm=lambda *a: "Okay.")
+    first, end = b.first_words()
+    assert not end and first == script.opening(b.session.briefed())
+    _vcall(ctx, "ttest", test=1)                                        # Ray's own test call: never a machine
+    t = agent.TurnBridge(ctx, "ttest", amd="MACHINE", amd_why="LONGGREETING", llm=lambda *a: "Okay.")
+    assert t.first_words()[1] is False
+    _vcall(ctx, "tvm")                                                  # a real answering machine's greeting
+    vm = agent.TurnBridge(ctx, "tvm", amd="MACHINE", amd_why="LONGGREETING")
+    assert vm.first_words() == (script.VOICEMAIL, True)
+    for amd, why, test, want in [("MACHINE", None, False, True), ("MACHINE", "MAXWORDS", False, True),
+                                 ("MACHINE", "INITIALSILENCE", False, False), ("NOTSURE", "TOOLONG", False, False),
+                                 ("HUMAN", "HUMAN", False, False), ("MACHINE", "MAXWORDLENGTH", True, False)]:
+        assert agent.is_machine(amd, why, test=test) is want, (amd, why, test)
+
+
+def test_asterisks_cause_is_read_as_a_plain_word():
+    assert agent.call_params({"token": "t", "amd": "MACHINE", "amdwhy": "INITIALSILENCE-2500-2500"}) == \
+        {"token": "t", "amd": "MACHINE", "amd_why": "INITIALSILENCE"}
+    assert agent.call_params({"token": "t", "amdwhy": ""})["amd_why"] is None
+
+
+def test_hello_over_the_opening_gets_the_opening_again(ctx):
+    load_list(ctx)
+    calls.ensure(ctx.db)
+    _vcall(ctx, "thello", test=1)
+    b = agent.TurnBridge(ctx, "thello", amd="HUMAN", llm=lambda *a: "Model reply.")
+    first, _ = b.first_words()
+    b.audio_started()
+    b.caller_started()                                                   # 'Hello?' over Sarah's opening: cut
+    said, end = b.heard("Hello?")
+    assert said == first and not end                                     # who is calling, again (approved text)
+    said2, _ = b.heard("Hello?")                                         # not repeated forever: the model answers
+    assert said2.endswith("Model reply.")                                # (a filler like 'Right.' may lead)
+    for g in ("Hello?", "yes?", "Hi there", "Speaking.", "hello hello", "Good morning"):
+        assert script.just_greeting(g), g
+    for g in ("Hello, who is this?", "We have a leak", "No thanks"):
+        assert not script.just_greeting(g), g
+
+
+def test_hanging_up_mid_sentence_ends_the_call_with_the_right_outcome(ctx):
+    load_list(ctx)
+    calls.ensure(ctx.db)
+    _vcall(ctx, "tgone1", test=1)
+    b = agent.TurnBridge(ctx, "tgone1", amd="HUMAN", llm=lambda *a: "Could you give me the postcode?")
+    b.first_words()
+    b.audio_started()
+    b.closed()                                                           # gone while Sarah was still speaking
+    r = ctx.db.one("SELECT state, outcome FROM voice_calls WHERE token='tgone1'")
+    assert (r["state"], r["outcome"]) == ("done", "no_conversation")
+    _vcall(ctx, "tgone2", test=1, company="Elm Estates Ltd")
+    b2 = agent.TurnBridge(ctx, "tgone2", amd="HUMAN", llm=lambda *a: "Could you give me the postcode?")
+    b2.first_words()
+    b2.heard("Yes, go on.")
+    b2.audio_started()
+    b2.closed()
+    r2 = ctx.db.one("SELECT state, outcome FROM voice_calls WHERE token='tgone2'")
+    assert (r2["state"], r2["outcome"]) == ("done", "talked")
