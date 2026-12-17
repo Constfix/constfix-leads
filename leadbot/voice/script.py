@@ -219,6 +219,25 @@ PERSONA = ("You are warm, friendly and easy to talk to, with a light, gentle sen
            "I'm sorry to hear that'), and laugh along if they make a joke. Keep every turn short - one or two "
            "sentences - and let them talk. Plain, natural British English; contractions are fine. Don't repeat "
            "yourself and don't read out lists.")
+# HUMAN-C 17 Dec (Ray: 'really robotic ... act as humanly as possible'): how a person talks on the phone. Style only -
+# every rule below the persona (the AI disclosure, facts, prices, no times) is unchanged and always wins.
+SPOKEN_STYLE = (
+    "How you talk (this is a phone call, every word is spoken aloud):\n"
+    "- Short spoken sentences, usually under 15 words. Contractions (we're, it's, you'd). Everyday words, never "
+    "corporate ones.\n"
+    "- First react to what they just said in a few words ('Oh, great.', 'Ah, no worries.', 'Fair enough.', 'Sure.', "
+    "'Of course.'), then carry on. Vary it; don't start two replies the same way.\n"
+    "- One question at a time, then stop and let them answer. Never ask two things in one turn.\n"
+    "- Never list things. If they ask what we do, give one or two examples that fit them and ask what they need.\n"
+    "- Match their pace: brief and busy -> be brief; chatty -> be warm and chatty.\n"
+    "- After the first mention, say 'we' or 'us', not the company name again.\n"
+    "- 'Who's this?' -> your name and ConstFix in one sentence, then why you're calling in one more. 'What's it "
+    "about?' -> the reason in one sentence, then your one question.\n"
+    "- Didn't catch it? Just say 'Sorry, could you say that again?'\n"
+    "- Never use stock phrases like 'Great question', 'Absolutely', 'Certainly', 'I understand your concern', 'As an "
+    "assistant'. No stage directions, no brackets, no asterisks, no emojis, no bullet points.\n"
+    "- Say numbers the way people say them ('the thirty-first', 'twenty-four seven').\n"
+    "- End warmly and briefly ('Lovely, thanks so much.'); our contact details and the goodbye are added for you.")
 
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False) -> str:
@@ -236,7 +255,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "of the team, you have no office and no colleagues, never say 'I work at'. You may say you are calling on "
         "behalf of the management team. Never invent a personal life: no home, family, age, weekend, holidays, "
         "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
-        + PERSONA + "\n"
+        + PERSONA + "\n" + SPOKEN_STYLE + "\n"
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
         + " agreed to hear from ConstFix." + (f" The person to speak to is {who[:60]}." if who else "") + "\n"
@@ -448,10 +467,36 @@ CLAIMS_HUMAN = re.compile(
     r"holiday|weekend)\b|\bmy (?:plans|evening|morning|break|holidays?|christmas|car|train|bus)\b")
 
 
+# HUMAN-C 17 Dec: what a voice would read out but a person never says - stage directions ('*laughs*', '(chuckles)',
+# '[pause]'), markdown, list bullets / numbers at a line start, a speaker label ('Sarah:'), emoji
+_ACTION = r"(?:laugh|chuckl|smil|pause|sigh|giggl|grin|beat|clears?|nod|warmly|cheer)"
+_STAGE = re.compile(r"\*[^*]{0,25}" + _ACTION + r"[^*]{0,25}\*|\([^()]{0,25}" + _ACTION + r"[^()]{0,25}\)|"
+                    r"\[(?!END\])[^\[\]]{1,30}\]", re.I)
+_BULLET = re.compile(r"^\s*(?:[-*\u2022]|\d{1,2}[.)])\s+")
+_LABEL = re.compile(r"^\s*(?:sarah|assistant|ai|constfix)\s*:\s*", re.I)
+_EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+
+
+def spoken(text: str | None) -> str:
+    """The words a person would actually say: no stage directions, markdown, bullets, speaker label or emoji (a
+    bulleted list becomes one sentence: 'plumbing, roofs')."""
+    t = (text or "").replace("**", "").replace("__", "")
+    t = _STAGE.sub(" ", t)
+    lines = [ln for ln in t.splitlines() if ln.strip()]
+    if len(lines) > 1 and any(_BULLET.match(ln) for ln in lines):
+        t = ", ".join(_BULLET.sub("", ln).strip().rstrip(",;") for ln in lines).replace(":,", ":")
+    else:
+        t = " ".join(_BULLET.sub("", ln) for ln in lines)
+    t = _EMOJI.sub("", t).replace("*", "").replace("#", "")
+    t = _LABEL.sub("", t.strip())
+    return re.sub(r"\s+([,.!?])", r"\1", " ".join(t.split()))
+
+
 def check_reply(text: str | None, called: str | None = None) -> tuple[str, str | None]:
     """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
-    to be a person or invents personal details becomes AI_DISCLOSURE."""
-    t = " ".join((text or "").replace("[END]", " ").split())
+    to be a person or invents personal details becomes AI_DISCLOSURE. Stage directions / markdown are dropped first
+    (HUMAN-C: a voice reading '*laughs*' or a bullet list is what sounds robotic)."""
+    t = " ".join(spoken((text or "").replace("[END]", " ")).split())
     if not t:
         return FALLBACK, "empty"
     if CLAIMS_HUMAN.search(t):
