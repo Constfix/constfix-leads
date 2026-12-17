@@ -1833,7 +1833,7 @@ def _fmt_call(rdb, r, width: int = 110) -> list[str]:
     own = {k: v for k, v in n.items() if k.startswith(("sarah_first", "sarah_reply", "sarah_still", "sarah_stt",
                                                          "sarah_tts", "sarah_barge", "sarah_turn_det", "own_",
                                                          "sarah_pace", "sarah_pause", "sarah_sentence", "sarah_delivery", "sarah_reset",
-                                                         "sarah_join", "sarah_flow"))}
+                                                         "sarah_join", "sarah_flow", "sarah_repeat"))}
     if own:
         out.append(f"  her own metrics: {json.dumps(own)[:300]}")
     cpu = {}

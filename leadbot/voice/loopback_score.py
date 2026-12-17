@@ -429,7 +429,9 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
               "reset_st_median", "join_reset_st_median", "flow_replies",
               # SARAH-TIMING 18 Dec (Opus 5.5 on robot calls): each request's time to first words, replies the model
               # thought before / cut at max_tokens, and turns its backup answered
-              "llm_ttft_ms", "llm_thinking", "llm_cut_max_tokens", "llm_backup_turns"):
+              "llm_ttft_ms", "llm_thinking", "llm_cut_max_tokens", "llm_backup_turns",
+              # SARAH-WORDS 18 Dec (no_repeat): her sentences not said because she had said them already
+              "repeat_dropped", "repeat_fallback"):
         if m.get(k) is not None:
             n[f"sarah_{k}" if not k.startswith("sarah_") else f"own_{k}"] = m.get(k)
     plus(line, tr, R, n, fails, warns, card)

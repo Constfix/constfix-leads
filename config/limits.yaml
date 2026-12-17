@@ -575,6 +575,13 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # Never a fixed line, the AI truth / disclosure, the opt-out or the email.
   # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
   words_tidy: robot
+  # SARAH-WORDS / the lead 18 Dec (Ray's calls #16, #20-#23 fail on a line said again word for word): a model sentence
+  # of 5+ words (fillers aside) she already said on this call - or one made only of her earlier clauses - is not said
+  # again; all of it a repeat -> the model once more ('you already said ...'), then a short stand-by line
+  # (words.NO_REPEAT_FALLBACKS, each once). Never the AI truth, the opt-out / do-not-call words or a goodbye; lines the
+  # code says on purpose never pass here. Counted per call: metrics repeat_dropped / repeat_fallback (--call shows them).
+  # robot = robot calls + Ray's test phone (an OPEN DECISION for Ray: true puts it on firms' calls).
+  no_repeat: robot
   persuade_tips: true                    # honest persuasion from real callers (NOTES-sarahstyle.md sources):
                                          # script.PERSUADE_TIPS (reason first, one good question, one true fact tied
                                          # to it, agree-ask-answer on an objection, a small step: details by email /
