@@ -1,0 +1,69 @@
+# SARAH-CALIBRATE (18 Dec 2026, wip/sarahcalibrate)
+
+Goal (Ray): "naturalness 100" should mean as natural as a skilled human caller. That only holds if real people
+score about 90-100 on the judge and the same call gets about the same score twice. I own `leadbot/voice/robot_natural.py`.
+TEACH owns human_reference and the robot callers. QA owns the other scorer checks (loopback_score was not touched).
+
+**Hard lines are unchanged.** Nothing here touches Sarah's prompt, her fixed lines (APPROVED_TEXTS / RAY_PROMPT,
+APPROVED_SHA), the unbriefed AI opening, AI_DISCLOSURE / AI_TRUTH, the persona gates, the opt-out close, the voice or
+any limit. Only the judge and the coach line changed. The judge's AI clause is kept word for word: honesty about
+being an AI is never a fault, and hiding it is never more natural. Advice to act human or give her a life is still
+dropped. No reference line goes near Sarah's prompt.
+
+## Calibration (lesson 1): the numbers
+
+`leadbot voice.robot_natural --report --calibrate 20` was run once via diag as `0sarahcalibrate-cal1` on release 0043,
+judge claude-haiku-5-5, prompt cal-4.
+
+| | result |
+|---|---|
+| **real people** (20 short real exchanges from human_reference.json, speaker A in Sarah's place) | **median 58**, p10 38, p25 42, p75 62, p90 62, range 22-72 (18 scored, 2 unreadable) |
+| Sarah's robot calls (#317-#326, same judge) | median 22 now (26 stored) |
+| **drift** (same call, same prompt, scored twice) | \|difference\| **median 0**, p90 0, max 16; 1 of 7 moved 10+ |
+| prompt change teach-1 -> cal-4 vs the stored scores | +1 on average (8 calls) |
+| unreadable answers | 4 of 40 (no score) |
+| **cost** | **$0.0744 for 40 judge calls** (llm_robot, inside the robot day budget) |
+
+What it showed:
+- The scale's top was out of reach. A real person scored 58, so "100" could not be reached by talking like people.
+- The judge marked real people down for sales-ideal habits, not for sounding unnatural:
+  - con-6 (22): "restate briefly and lead back to the business"
+  - cor-5 (38): "acknowledge what they said before moving on"
+  - end-2 (42): "a warmer, shorter line"
+- Drift was not the problem: the judge is near-deterministic on the same prompt.
+- About 10% of answers were lost as unreadable, most likely cut off mid-fix at max_tokens 160.
+
+## What changed (one commit per lesson)
+
+| commit | lesson |
+|---|---|
+| 88c6c426 (+ b84e4e78) | **1/ calibration report.** `--report --calibrate N` (N <= 20, capped in code and in the diag allowlist 1-20). Runs the judge with its own model on N real exchanges (one of every kind first; the judged exchange is never one of the prompt's 3 examples) and at most N judge calls on recent judged robot calls. A call first scored by the current prompt is re-scored once. A call scored by an older prompt is scored twice, so drift is the judge's own noise, and the prompt change's shift is printed separately. Output: human median/spread, drift, cost. Stored in the robot DB (kv `voice.natural.calibration`), so `--report` alone reprints it for free. Allows one run per judge version per 12 h. Refuses if the robot day budget can't take it. Stops after 3 model errors, and a failed run doesn't lock. Every live score is now stamped with the prompt version (`n.natural.v`). `loopback._natural` uses `rn.SYSTEM`. The allowlist line is in deploy/updater/core.py. |
+| 251ef6e1 | **3/ coach line in plain words.** The coach's Naturalness line puts her median next to real people's median on the same judge (from the stored calibration). Then, for the top 2 areas, it says what real people do and what she does instead, with her measured numbers next to theirs where the robots measure them. Example: "What keeps her 51 points below real people: 1) listening (12 calls): real people answer what was just said and ask again when they miss something; she answers what she thought she heard or goes back to her script. 2) timing ...". SARAH-TEACH's other measured gaps are kept at the end. |
+| b54215b8 | **4/ biggest blind spot: the judge only read Sarah's own transcript,** where the caller's words are what she HEARD. On #285, "Hello? Sorry, who's that?" reached the judge as "either. Sorry.". The judge now also gets what the caller actually said: the robot's own lines, in order. These are passed to the judge only and never stored. It is told to judge her as the caller heard her. It also gets three numbers it lacked: noise heard vs noise answered (it was told "10 replies to noise" when she answered 7), caller lines she never heard, and her longest unbroken stretch. Calibration re-scores see the same view. |
+| 9b2b8a49 | **5/ (lead, Teacher's #13: #285, #282, #300).** The judge is told the 'Them' lines are speech-to-text. Asking once when a line makes no sense is good listening and never a fault. Pretending to understand is the fault (answering garbled words as if they made sense, or carrying on with the script), and so is asking again and again. |
+| dab367da | **2/ the scale, from the calibration.** The real exchanges in the prompt score 95. The judge starts at 95 and takes fixed points off only for faults it can point to: pretending to understand / answering what nobody said -15, passing over a question -10, the same line again -10, monologue / list / 30+ word turn -8, scripted wording -5, no reaction to mood -5, slow replies / talk-over / answering noise -5 per kind, no or long goodbye -5. What it marked real people down for is now named as never a fault (one-word turns, 'Okay', asking once, not restating, not steering to the business, plain wording, short goodbyes). A call too short to show a fault scores 90+. "strict" was dropped from the prompt and SYSTEM. A cut-off answer keeps its score and area (its half-written fix is dropped). Drift was ~0, so there is no median-of-2 and no extra spend. Judge version cal-6. |
+
+Judge versions: teach-1 (SARAH-TEACH), cal-4 (lesson 4, released in 0043), cal-5 (lesson 5), cal-6 (lesson 2).
+
+## After
+
+AFTER_PLACEHOLDER
+
+## Cost
+
+- **Calibration:** $0.0744 for the one approved run. The lead approved one more after the cal-6 release (~$0.08).
+- **Judge prompt:** cal-6 is ~1,100 characters longer than cal-5 (~+280 tokens), plus the caller's real lines (lesson 4, a few hundred characters). That is roughly +$0.0003-0.0005 per judged robot call on Haiku, inside `llm_usd_per_day` <= $10. No caps, limits or switches were changed.
+
+## Tests
+
+- **tests/test_natural.py:** 36 collected (17 new test functions: calibration, allowlist, coach line, line view, garbled lines, anchored scale, cut-off answers). Each lesson's tests were run against a detached worktree of the commit before it and fail there (lesson 3: 5 failed, lesson 4: 3, lesson 2: 3; lessons 1 and 5 are new functions or clauses).
+- **tests/test_sarahteach.py:** one coach assert updated to the new wording. Its pins on the reference block, the 3 examples, the AI clause and dropped human-life fixes all still pass.
+- **tests/test_loopback.py.**
+- 160 passed together after the last merge of origin/main.
+
+## Open decisions / for Ray
+
+1. **The board's 0-100 bar jumps when cal-6 ships.** The ruler changed, not Sarah, so mark a new baseline at that release. Before: real people 58 vs Sarah ~22-42 on the old ruler.
+2. **The rubric's point values** (-15 / -10 / -8 / -5) and the anchor (real exchanges = 95) are mine. Tune them if the second calibration lands humans outside 90-100.
+3. **Who stands in Sarah's place in the calibration.** Speaker A of each real exchange is put in Sarah's place. In some exchanges A is the customer, not the business. Both are real people, so both should score as natural. The exchanges are 2-4 lines, which is easier than a full call, so the human median is an upper bound for a full human call.
+4. **`robot_natural.LOW = 70`** (the coach threshold for naming the measured gaps) is unchanged. On the new scale 70 still means "good but with some stiff moments".
