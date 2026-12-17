@@ -1374,3 +1374,64 @@ https://www.achilles.com/features/uvdb-membership-pricing-and-features · [PLEN]
 Sources (summarised): [LEASE-C] https://www.lease-advice.org/building-management/right-to-manage/running-a-right-to-manage-company/dealing-with-contractors/ ·
 [PFH] https://www.pbctoday.co.uk/news/building-control-news/75-contractors-appointed-to-pfhs-reactive-repairs-framework/164349/ ·
 ConstFix: docs/company/capability_statement.pdf · earlier sections 2.1, 2.3, 2.11, 2.27
+
+## Research 2.29 - Ray's same-day follow-up email after an agreed next step (templates; confirmed facts only) (17 Dec)
+
+**What the data says**
+- **Boomerang (40m+ emails):**
+  - 50-125 words got the best reply rates.
+  - Plain, simple wording beat formal wording.
+  - Asking 1-3 questions beat none.
+  - Very short subject lines did well, and no subject line did badly [BOOM].
+- **LinkedIn (InMail):**
+  - Personal subject lines lifted replies by about 30%.
+  - Subject lines of about 36-50 characters did best, and very short ones worse.
+  - One follow-up lifted replies a lot [LI].
+- **Our rules:**
+  - Same day, short and specific, with one clear next step (2.4, 2.10).
+  - Say who we are, include an opt-out line (ICO), and add nothing that isn't confirmed.
+  - Mention Sarah was our AI assistant, because honesty carries through to email.
+- **Subject line:** about 4-8 words (roughly 30-50 characters), and specific to what was agreed. Never "Following up"
+  (2.4).
+
+**Template A - documents for their contractor list** (about 110 words)
+> **Subject:** ConstFix – documents for your contractor list
+> Hello,
+> Thanks for speaking with Sarah, our AI assistant, today. As agreed, attached are our insurance certificate (Zurich:
+> £5m public liability, £10m employers' liability), our CHAS certificate and our capability statement. We're also
+> SafeContractor accredited.
+> We're a multi-trade repairs and maintenance team covering all of London. Every job is quoted before work starts,
+> from a £120 + VAT call-out. You get before and after photos and an itemised invoice after every job, and our work
+> carries a 12-month warranty. RAMS are available for any job.
+> Is there a form you'd like us to complete, or anything else your list needs?
+> Ray, ConstFix · 020 3290 8568 · sales@constfix.co.uk
+> If you'd rather not hear from us, just reply "no thanks".
+
+**Template B - setting up on their portal** (Fixflo, Arthur, etc.; about 80 words)
+> **Subject:** ConstFix – ready to join your Fixflo
+> Hello,
+> Thanks for the chat with Sarah, our AI assistant. Happy to work through your portal. Please add us using this email
+> address, and we'll set up our login as soon as the invite arrives. Our insurance, CHAS certificate and capability
+> statement are attached.
+> Which kinds of job would you like us to start with?
+> Ray, ConstFix · 020 3290 8568
+> Reply "no thanks" and we won't contact you again.
+
+**Template C - they mentioned a job** (about 90 words)
+> **Subject:** ConstFix – quote for the [issue] at [block area]
+> Hello,
+> Thanks for mentioning the [issue] to Sarah, our AI assistant, today. We'd be glad to quote for it. Could you send
+> the address, how to get access, and a photo if you have one? Every job is quoted before work starts, from a £120
+> + VAT call-out. You get before and after photos and an itemised invoice afterwards, with a 12-month warranty.
+> Documents for your file are attached.
+> Ray, ConstFix · 020 3290 8568 · sales@constfix.co.uk
+> Reply "no thanks" to opt out.
+
+**Rules for all three**
+- Never put a person's name in the greeting unless Ray already has it lawfully from the firm. Roles only on our side.
+- No client names, no arrival or response times, no other prices, and no "M25" or "Home Counties".
+- Don't attach the SafeContractor certificate until it's reissued.
+
+Sources (summarised): [BOOM] https://blog.boomerangapp.com/2016/02/7-tips-for-getting-more-responses-to-your-emails-with-data/ ·
+[LI] https://business.linkedin.com/sales-solutions/cx/19/11/6-key-findings-about-sales-outreach-emails · facts:
+config/company_profile.yaml, capability statement, and Ray's confirmations of 17 Dec
