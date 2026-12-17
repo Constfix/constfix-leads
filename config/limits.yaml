@@ -474,6 +474,14 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # question yet then says only its question - TIMING); 25 before. BRAIN2 17
                                          # Dec (robot calls: 18-25 words a turn, up to 40): style on or off, and one
                                          # sentence that alone runs past it is cut at a comma
+  # COMPANY-FACTS 17 Dec (Ray 16:34 / 16:45 UK: 'all of it' to Sarah): script.COMPANY_FACTS in her prompt after
+  # Ray's own prompt and facts. company_facts_items: the keys on, in order (take one out here, no code change);
+  # company_facts_extra: more lines as Ray answers open questions (each a short fact, said the same way)
+  company_facts: true
+  company_facts_items: [company, team, dbs, services, cover, hours, response, emergency_number, insurance,
+                        accreditations, warranty, payment, send_a_job, documents, reviews, jobs_done,
+                        who_we_work_for]
+  company_facts_extra: []
   close_with_address: false              # BRAIN2 17 Dec: false = Ray's short close (approved 15:10 UK): 'You can email
                                          # us at sales@..., and if you'd rather we didn't call again, just say and
                                          # we'll take you off our list. Thanks, bye.' - the address only when asked.
