@@ -1,0 +1,41 @@
+== diag tc5 at 2026-12-17T08:56:36Z (server time UTC) ==
+
+$ sql: SELECT id, state, outcome, started_at, ended_at, duration_s, substr(metrics,1,400) FROM voice_calls ORDER BY id DESC LIMIT 3
+id	state	outcome	started_at	ended_at	duration_s	substr(metrics,1,400)
+4	done	no_conversation	2026-12-17 08:56:15	2026-12-17 08:56:31	None	{"line_seen": ["Down", "Ringing", "Up"], "line_end": "no_audio", "line_cause": {"cause": 16, "cause_txt": "No route to destination", "sip": 404}}
+3	done	no_conversation	2026-12-17 08:54:27	2026-12-17 08:54:34	None	{"line_seen": ["Down", "Up"], "line_end": "no_audio", "line_cause": {"cause": 16, "cause_txt": "No route to destination", "sip": 404}}
+2	failed	failed	2026-12-17 08:32:04	2026-12-17 08:32:08	None	{"line_seen": ["Down"], "line_end": "refused"}
+(3 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,300) FROM events WHERE type LIKE 'voice%' ORDER BY id DESC LIMIT 8
+ts	type	substr(data,1,300)
+2026-12-17 08:56:31	voice_call_failed	{"call": 4, "why": "it was answered but the audio never reached Sarah (Asterisk to voice-agent connection)", "line_seen": ["Down", "Ringing", "Up"], "cause": {"cause": 16, "cause_txt": "No route to destination", "sip": 404}}
+2026-12-17 08:56:15	voice_test_call	{"placed": true, "why": null}
+2026-12-17 08:56:15	voice_call_placed	{"call": 4, "consent": 1, "transport": "sip", "test": true}
+2026-12-17 08:55:08	voice_call_done	{"call": 3, "outcome": "no_conversation", "mailed": true}
+2026-12-17 08:54:34	voice_call_failed	{"call": 3, "why": "it was answered but the audio never reached Sarah (Asterisk to voice-agent connection)", "line_seen": ["Down", "Up"], "cause": {"cause": 16, "cause_txt": "No route to destination", "sip": 404}}
+2026-12-17 08:54:27	voice_test_call	{"placed": true, "why": null}
+2026-12-17 08:54:27	voice_call_placed	{"call": 3, "consent": 1, "transport": "sip", "test": true}
+2026-12-17 08:34:58	voice_call_done	{"call": 2, "outcome": "failed", "mailed": false}
+(8 row(s))
+
+$ logs voice-agent --since 6m --tail 80
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.pipeline.worker:PipelineWorker: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.workers.runner:WorkerRunner: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.pipeline.task:PipelineTask: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.pipeline.runner:PipelineRunner: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | fastapi:FastAPI: ok
+voice-agent-1  | 2026-12-17 08:52:09,664 INFO leadbot.voice.agent: selftest | uvicorn:Server: ok
+voice-agent-1  | 2026-12-17 08:52:09,916 INFO leadbot.voice.agent: voice transport: using pipecat_asterisk:AsteriskWebsocketTransport
