@@ -2104,7 +2104,7 @@ _CLARIFY = re.compile(
     r"\bsay again\b|^\W*(?:sorry|pardon)\W*\?\W*$|\bdo you mean\b")
 _LINE_EXCUSE = re.compile(
     r"(?i)\b(?:bad|poor|rough|patchy|terrible|dodgy|crackly|bit of a bad) (?:line|connection|signal)\b|"
-    r"\b(?:line|connection|signal)(?:'s| is)?(?: still)? (?:a bit |really |quite |very |pretty )?(?:rough|bad|poor|"
+    r"\b(?:line|connection|signal)(?:'s| is| has)?(?: still)?(?: been)? (?:a bit |really |quite |very |pretty )?(?:rough|bad|poor|"
     r"patchy|crackly|breaking up|cutting (?:in and )?out|dropping)\b|\bcutting (?:in and )?out\b|\bbreaking up\b|"
     r"\b(?:hard|difficult) to hear you\b|\b(?:catching|hearing|hear) (?:it |you |that )?(?:clearly |properly |well )?"
     r"on (?:this|the) line\b")
@@ -2401,7 +2401,14 @@ _SELF_TALK = re.compile(r"(?i)\bgoing round in circles\b|\bi'?m rambling\b|\bi'?
                         r"(?:through|over)\b|\b(?:as|like) i (?:said|mentioned|explained)\b|\bi(?:'ve| have)? already "
                         r"(?:said|mentioned|explained|covered|answered) (?:that|this|it)\b|\bi(?:'ve| have) got (?:it|that|"
                         r"this|things|myself) (?:a bit |a little |all )?(?:muddled|mixed up|confused)\b|\bcome across as "
-                        r"(?:repeating|going on)\b|\brepeating myself\b|\bthat'?s fair to point out\b")
+                        r"(?:repeating|going on)\b|\brepeating myself\b|\bthat'?s fair to point out\b|"
+                        # robot #274: 'Sorry, I think I've been a bit vague there.', 'I've mangled that a bit',
+                        # 'I know that was a bit garbled' - three apologies for herself in one call
+                        r"\bi(?:'ve| have) been (?:a bit |a little |really |so )?(?:vague|unclear|all over the place|"
+                        r"confusing|garbled|muddled|rambling)\b|\bi(?:'ve| have)? (?:mangled|garbled|muddled|botched|"
+                        r"fumbled|messed up|made a mess of)\b|\bthat (?:was|came out) (?:a bit |a little |really )?"
+                        r"(?:garbled|muddled|vague|confusing|jumbled|all over the place)\b|\bi'?m (?:being )?(?:a bit )?"
+                        r"(?:vague|unclear)\b")
 _SELF_TALK_LEAD = re.compile(r"(?i)^\W*(?:sorry,?\s*)?(?:let me (?:be clearer|put it (?:another way|simply)|try (?:that )?"
                              r"again|explain)|to put it simply)\W*\s*")
 

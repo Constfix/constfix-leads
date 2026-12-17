@@ -189,6 +189,9 @@ def test_her_first_sentence_is_said_even_when_it_alone_is_long(ctx):
     "As I said, we do the day-to-day repairs.",
     "Sorry, I think I've got it a bit muddled.",
     "Sorry if I've come across as repeating myself, that's fair to point out.",
+    "Sorry, I think I've been a bit vague there.",            # robot #274, three of them in one call
+    "Sorry, I think I've mangled that a bit on the line.",
+    "Sorry, I know that was a bit garbled, my line's been patchy.",
 ])
 def test_talk_about_the_call_is_never_said(line):
     assert script.self_talk(line)
@@ -479,3 +482,16 @@ def test_where_do_you_cover_gets_london_and_all_eight_counties():
 def test_what_trades_gets_one_plain_sentence(said):
     note = " ".join(script.concern_notes(said))
     assert "one short sentence" in note and "except gas and boilers" in note
+
+
+def test_a_made_up_patchy_line_is_still_never_blamed():
+    assert script.blames_line("Sorry, my line's been patchy.") and script.blames_line("The signal has been poor.")
+    assert not script.blames_line("We cover the whole of the Central line area.")
+
+
+def test_after_the_apology_goes_her_answer_is_said(ctx):
+    # robot #274 T5: 'Sorry, I think I've been a bit vague there. We're a London repairs and maintenance firm, ...'
+    reply = ("Sorry, I think I've been a bit vague there. We're a London repairs and maintenance firm, so leaks, damp "
+             "and doors, that sort of thing.")
+    said = _say(_session(ctx, reply), "You haven't said what you do. What trades do you cover?")
+    assert "vague" not in said and said.startswith("We're a London repairs and maintenance firm")
