@@ -341,6 +341,13 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # ~0.55 s in all (HUMAN-A: a 'mm' / 'yeah' no longer cuts her off)
   vad_stop_s: 0.7                  # the pause that ends the caller's turn: 0.35 cut callers off mid-sentence (HUMAN-A
                                    # 17 Dec); 0.6-0.9 sounds natural, kept to 0.5-1.0 in code
+  turn_detector: smart             # SMART-TURN 17 Dec: when the caller has finished. 'smart' = Pipecat's Smart Turn v3
+                                   # (a small local model in the pipecat-ai package, no download): asked after a
+                                   # smart_vad_stop_s pause, it says if the sentence sounds finished - yes: Sarah
+                                   # answers at once; no: she keeps listening, turn_cap_s of silence at most. Falls
+                                   # back to the plain vad_stop_s pause if the model can't load. 'vad' = the plain pause
+  smart_vad_stop_s: 0.25
+  turn_cap_s: 1.5
   leave_voicemail: false           # Ray 17 Dec ~10:40: OFF - an answering machine (known by its greeting's words) gets
                                    # no message: Sarah hangs up at once (outcome 'voicemail'). true = his approved
                                    # voicemail (name, reason, how to reach us) before hanging up

@@ -155,6 +155,10 @@ class TurnBridge:
         self.latency = Latency(clock)
         self.speaking = False                            # Sarah's audio is playing
         self.vad_segments = 0                            # HUMAN-A: the caller's speech segments the VAD heard
+        self.turn_detector = "vad"                       # SMART-TURN: 'smart' when Smart Turn ends the turns
+        self.turn_end_hint = None                        # SMART-TURN: when the caller last made a sound (this turn)
+        self.eot_ms: list = []                           # SMART-TURN: caller's last sound -> turn over, per turn
+        self.turn_gate = None
         self.transcripts = 0                             # ... and how many came back as words (log + metrics)
         self.barge_at: float | None = None               # HUMAN-A: the caller began talking over Sarah at
         self.caller_talking = False                      # HUMAN-A: the VAD hears the caller right now
@@ -329,7 +333,12 @@ class TurnBridge:
             self.turn_log.append(self.turn)
         pause = pipeline_settings(self.nat)["vad_stop_s"]            # the VAD reports the end of a turn this late
         now = self.clock()
-        self.turn = {"end": now - pause, "vad_at": now, "over_sarah": self._over_sarah, "no_ack": self._over_sarah}
+        end = now - pause
+        hint, self.turn_end_hint = self.turn_end_hint, None
+        if hint is not None and hint <= now:             # SMART-TURN: the caller's real last sound (the gate knows)
+            end = hint
+        self.eot_ms.append(round((now - end) * 1000))
+        self.turn = {"end": end, "vad_at": now, "over_sarah": self._over_sarah, "no_ack": self._over_sarah}
         self._over_sarah = False
 
     def turn_heard(self, text: str) -> None:
@@ -646,12 +655,28 @@ class TurnBridge:
         extra = {"backchannels": self.backchannel.count or None,
                  "still_there_count": self.still_there_count or None,
                  "pre_open_heard": self.pre_open_heard or None,
+                 "turn_detector": self.turn_detector,
+                 **self.turn_metrics(),
                  **self.latency.summary(int(self.nat["first_audio_target_ms"]))}
         if self.gaps:
             extra.update({"turn_gap_s": round(sum(self.gaps) / len(self.gaps), 2),
                           "turn_gap_max_s": round(max(self.gaps), 2)})
         extra.update(self.quality())
         self.session.add_metrics(extra)
+
+    def turn_metrics(self) -> dict:
+        """SMART-TURN: how quickly turns ended (the caller's last sound -> the turn over), and how often Smart Turn
+        held a mid-sentence pause / a turn ended on the silence cap."""
+        out = {}
+        if self.eot_ms:
+            xs = sorted(self.eot_ms)
+            out["eot_ms_median"] = xs[len(xs) // 2]
+            out["eot_ms_max"] = xs[-1]
+        g = self.turn_gate
+        if g is not None:
+            out["smart_holds"] = g.holds or None
+            out["smart_timeouts"] = g.timeouts or None
+        return out
 
     def quality(self) -> dict:
         """HUMAN-D 17 Dec: how the call sounded, in numbers (voice.quality --report): connection -> MEDIA_START,
@@ -1077,8 +1102,52 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
 
     stt = (services or {}).get("stt") or make_stt(ps)
     tts = (services or {}).get("tts") or tts_service(cfg)
-    vad = vad_stage(cfg)
-    return Pipeline([transport.input(), Ear(), *([vad] if vad is not None else []), stt, Bridge(), tts, Watch(), Tap(),
+    # SMART-TURN: Smart Turn ends the caller's turn (a short VAD pause + the model) when this call has an analyzer;
+    # else the plain VAD pause, as before
+    from .naturalness import turn_settings
+    ts = turn_settings(cfg)
+    analyzer = (services or {}).get("turn")
+    gate_proc = []
+    if analyzer is not None and ts["detector"] == "smart":
+        vad = vad_stage(cfg, stop_s=ts["vad_stop_s"])
+        if vad is not None:
+            def on_end(speech_end, held):
+                bridge.turn_end_hint = speech_end
+            gate = TurnGate(analyzer, ts["vad_stop_s"], ts["cap_s"], clock=bridge.clock, on_end=on_end)
+            bridge.turn_gate, bridge.turn_detector = gate, "smart"
+            vad_start = getattr(F, "VADUserStartedSpeakingFrame", None)
+            vad_stop = getattr(F, "VADUserStoppedSpeakingFrame", None)
+            in_audio = getattr(F, "InputAudioRawFrame", None)
+
+            class Gate(FrameProcessor):
+                """SMART-TURN: holds the VAD's 'stopped' while Smart Turn hears an unfinished sentence."""
+                def __init__(self):
+                    super().__init__()
+                    self.held = None
+
+                async def process_frame(self, frame, direction: FrameDirection):
+                    await super().process_frame(frame, direction)
+                    if direction == FrameDirection.DOWNSTREAM:
+                        if vad_start and isinstance(frame, vad_start):
+                            if not gate.on_started(getattr(frame, "start_secs", 0.0)):
+                                self.held = None         # the same turn carries on: nothing to pass on
+                                return
+                        elif vad_stop and isinstance(frame, vad_stop):
+                            if not await gate.on_stopped():
+                                self.held = frame        # maybe a mid-sentence pause: held back
+                                return
+                        elif in_audio and isinstance(frame, in_audio):
+                            await self.push_frame(frame, direction)
+                            if gate.on_audio(getattr(frame, "audio", b"")) and self.held is not None:
+                                held, self.held = self.held, None
+                                await self.push_frame(held, direction)      # the silence cap: the turn is over
+                            return
+                    await self.push_frame(frame, direction)
+            gate_proc = [Gate()]
+    else:
+        vad = vad_stage(cfg)
+    vad_and_gate = ([vad] if vad is not None else []) + gate_proc
+    return Pipeline([transport.input(), Ear(), *vad_and_gate, stt, Bridge(), tts, Watch(), Tap(),
                      transport.output()])
 
 
@@ -1349,6 +1418,17 @@ def warm_models(cfg: dict) -> None:
         vad_analyzer(cfg)
     except Exception as e:                               # noqa: BLE001
         log.warning("warm-up: VAD %s", type(e).__name__)
+    try:                                                 # SMART-TURN: the end-of-turn model, once per process
+        from .naturalness import turn_settings
+        ts = turn_settings(cfg)
+        if ts["detector"] == "smart":
+            smart_turn_session(cfg)
+        log.info("turn detection: %s", ("smart-turn v3 after a %.2f s pause, %.1f s of silence at most"
+                                        % (ts["vad_stop_s"], ts["cap_s"])) if SMART_TURN.get("ok")
+                 and ts["detector"] == "smart" else "plain VAD pause (%.2f s)%s" % (
+                     ps["vad_stop_s"], f" - smart-turn: {SMART_TURN['why']}" if SMART_TURN.get("why") else ""))
+    except Exception as e:                               # noqa: BLE001
+        log.warning("warm-up: turn detection %s", type(e).__name__)
     try:                                                 # HUMAN-A: Sarah's acknowledgement clips, once per voice
         _ACKS.clear()
         _ACKS.update(ack_clips(cfg))
@@ -1614,12 +1694,15 @@ async def build_services(cfg: dict, ctx=None) -> dict:
     out = {}
     # HUMAN-B: the voice check notes an added ElevenLabs voice in the database (ctx), when the call has one
     for name, make in (("stt", lambda: make_stt(ps)),
-                       ("tts", lambda: tts_service(cfg, ctx) if ctx is not None else tts_service(cfg))):
+                       ("tts", lambda: tts_service(cfg, ctx) if ctx is not None else tts_service(cfg)),
+                       ("turn", lambda: make_turn_analyzer(cfg))):        # SMART-TURN (None: the plain VAD)
         try:
             out[name] = await asyncio.to_thread(make)
         except RuntimeError as e:                        # e.g. 'no current event loop in thread'
             log.warning("built %s on the loop (%s)", name, type(e).__name__)
             out[name] = make()
+    if out.get("turn") is None:                          # SMART-TURN: no analyzer -> the plain VAD (no key at all)
+        out.pop("turn", None)
     return out
 
 
@@ -2382,27 +2465,189 @@ def make_runner(runner_cls):
         return runner_cls()
 
 
-def vad_stage(cfg: dict):
+def vad_stage(cfg: dict, stop_s: float | None = None):
     """Pipecat 1.x: VAD is no longer a transport setting - a VADProcessor right after the transport's input gives the
-    speech-to-text its 'caller started / stopped speaking' frames. None on an older Pipecat (VAD on the transport)."""
+    speech-to-text its 'caller started / stopped speaking' frames. None on an older Pipecat (VAD on the transport).
+    stop_s (SMART-TURN): a shorter pause for the VAD's 'stopped' - Smart Turn then decides if the turn is over."""
     try:
         from pipecat.processors.audio.vad_processor import VADProcessor
     except ImportError:
         return None
-    return VADProcessor(vad_analyzer=vad_analyzer(cfg))
+    return VADProcessor(vad_analyzer=vad_analyzer(cfg, stop_s))
 
 
-def vad_analyzer(cfg: dict):
+def vad_analyzer(cfg: dict, stop_s: float | None = None):
     """Silero VAD for the transport: notices the caller within vad_start_s (barge-in) and ends their turn after
-    vad_stop_s of silence (a quicker reply)."""
+    vad_stop_s of silence (a quicker reply), or after stop_s when Smart Turn judges the end of the turn."""
     from pipecat.audio.vad.silero import SileroVADAnalyzer
     from pipecat.audio.vad.vad_analyzer import VADParams
 
     from .naturalness import pipeline_settings
     ps = pipeline_settings(cfg)
     gate = vad_gate(cfg)
-    return SileroVADAnalyzer(params=VADParams(start_secs=ps["vad_start_s"], stop_secs=ps["vad_stop_s"],
+    stop = ps["vad_stop_s"] if stop_s is None else float(stop_s)
+    return SileroVADAnalyzer(params=VADParams(start_secs=ps["vad_start_s"], stop_secs=stop,
                                               confidence=gate["confidence"], min_volume=gate["min_volume"]))
+
+
+# ---------------------------------------------------------------- SMART-TURN 17 Dec: when has the caller finished?
+# The plain VAD waits 0.7 s of silence before it says the caller stopped (0.35 s cut people off mid-sentence) - the
+# biggest fixed part of Sarah's reply gap. Pipecat 1.18 bundles Smart Turn v3 (smart-turn-v3.2-cpu.onnx, ~8.7 MB, in
+# the pipecat-ai wheel; onnxruntime / numpy / pipecat-resampler are core pipecat deps - nothing to download or
+# rebuild): from the last 8 s of the caller's audio it says whether the turn sounds finished. With it the VAD reports a
+# pause after smart_vad_stop_s (0.25 s); TurnGate (between the VAD and speech-to-text) asks Smart Turn: complete ->
+# the 'stopped' goes on at once (speech-to-text transcribes, Sarah answers); incomplete -> it is held back and the
+# turn carries on if they speak again (one transcript for the whole turn), or ends at turn_cap_s of silence at most.
+# Not loaded / any error -> the plain VAD 0.7 s, as before.
+SMART_TURN: dict = {"session": None, "ok": None, "why": None, "predict_ms": None}
+SMART_TURN_THREADS = 2
+SMART_TURN_TIMEOUT_S = 0.4                               # a prediction slower than this: the turn ends (never stuck)
+
+
+def smart_turn_session(cfg: dict | None = None):
+    """The shared ONNX session of Smart Turn v3 (loaded once per process, then reused by every call), or None (the
+    plain VAD is used). Records why not in SMART_TURN['why']; times one prediction on 2 s of silence."""
+    import threading
+    lock = SMART_TURN.setdefault("_lock", threading.Lock())
+    with lock:
+        if SMART_TURN["ok"] is not None:
+            return SMART_TURN["session"]
+        try:
+            from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
+            t = time.monotonic()
+            a = LocalSmartTurnAnalyzerV3(cpu_count=SMART_TURN_THREADS)
+            load_ms = round((time.monotonic() - t) * 1000)
+            a.set_sample_rate(AUDIO_RATE)
+            try:
+                import numpy as np
+                t = time.monotonic()
+                a._predict_endpoint(np.zeros(2 * AUDIO_RATE, dtype="float32"))
+                SMART_TURN["predict_ms"] = round((time.monotonic() - t) * 1000)
+            except Exception as e:                       # noqa: BLE001 - timing only
+                log.info("turn detection: smart-turn test prediction skipped (%s)", type(e).__name__)
+            SMART_TURN.update({"session": a._session, "ok": True, "why": None})
+            log.info("turn detection: smart-turn v3 loaded in %d ms (one prediction %s ms, %d threads)", load_ms,
+                     SMART_TURN["predict_ms"] if SMART_TURN["predict_ms"] is not None else "n/a", SMART_TURN_THREADS)
+        except Exception as e:                           # noqa: BLE001 - the plain VAD is used
+            SMART_TURN.update({"session": None, "ok": False, "why": f"{type(e).__name__}: {str(e)[:120]}"})
+            log.warning("turn detection: smart-turn unavailable (%s) - the plain VAD pause is used", SMART_TURN["why"])
+        return SMART_TURN["session"]
+
+
+def make_turn_analyzer(cfg: dict | None):
+    """A Smart Turn v3 analyzer for one call (its own audio buffer, the shared ONNX session), or None: limits
+    voice.turn_detector is 'vad', or the model could not be loaded."""
+    from .naturalness import turn_settings
+    ts = turn_settings(cfg)
+    if ts["detector"] != "smart":
+        return None
+    sess = smart_turn_session(cfg)
+    if sess is None:
+        return None
+    try:
+        from pipecat.audio.turn.smart_turn.base_smart_turn import BaseSmartTurn, SmartTurnParams
+        from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
+        # the analyzer's own silence timeout counts from the VAD's 'stopped' (the pause already heard): the turn
+        # ends at turn_cap_s of silence at most, even if the model keeps saying 'not finished'
+        params = SmartTurnParams(stop_secs=max(0.3, ts["cap_s"] - ts["vad_stop_s"]))
+        try:                                             # the shared session - no model load per call
+            a = LocalSmartTurnAnalyzerV3.__new__(LocalSmartTurnAnalyzerV3)
+            BaseSmartTurn.__init__(a, sample_rate=AUDIO_RATE, params=params)
+            a._log_data, a._resampler, a._session = False, None, sess
+        except Exception:                                # noqa: BLE001 - a newer Pipecat: load it the normal way
+            a = LocalSmartTurnAnalyzerV3(sample_rate=AUDIO_RATE, params=params, cpu_count=SMART_TURN_THREADS)
+        a.set_sample_rate(AUDIO_RATE)
+        return a
+    except Exception as e:                               # noqa: BLE001
+        log.warning("turn detection: smart-turn analyzer %s - the plain VAD pause is used", type(e).__name__)
+        return None
+
+
+def _complete(state) -> bool:
+    return str(getattr(state, "name", state)).upper() == "COMPLETE"
+
+
+class TurnGate:
+    """SMART-TURN: between the VAD and speech-to-text. Feeds Smart Turn the caller's audio; decides whether the VAD's
+    'stopped' (after a short pause) is the end of the turn or a mid-sentence pause. on_started / on_stopped / on_audio
+    return True when the frame should go on downstream (False: swallowed - the turn carries on)."""
+
+    def __init__(self, analyzer, vad_stop_s: float, cap_s: float, clock=time.monotonic, on_end=None):
+        self.analyzer = analyzer
+        self.vad_stop_s = float(vad_stop_s)
+        self.cap_s = float(cap_s)
+        self.clock = clock
+        self.on_end = on_end                             # (speech_end_at, held: bool) -> None, when a turn ends
+        self.speaking = False                            # the VAD hears the caller now
+        self.holding = False                             # a 'stopped' held back: the turn may carry on
+        self.hold_at = None                              # when the held 'stopped' came
+        self.speech_end = None                           # when the caller last made a sound (VAD stop - pause)
+        self.holds = 0                                   # mid-turn pauses Smart Turn said were not the end
+        self.timeouts = 0                                # turns ended by turn_cap_s or a slow / failed prediction
+
+    def on_started(self, start_secs: float = 0.0) -> bool:
+        try:
+            self.analyzer.update_vad_start_secs(float(start_secs or 0.0))
+        except Exception:                                # noqa: BLE001
+            pass
+        self.speaking = True
+        if self.holding:                                 # they carried on after a pause: the same turn
+            self.holding = False
+            self.hold_at = None
+            return False
+        return True
+
+    def on_audio(self, audio: bytes) -> bool:
+        """True: release the held 'stopped' now (the silence reached turn_cap_s)."""
+        try:
+            state = self.analyzer.append_audio(audio, self.speaking)
+        except Exception:                                # noqa: BLE001 - never stuck on a held turn
+            state = None
+        if not self.holding:
+            return False
+        if _complete(state):                             # the analyzer's own silence timeout (it has cleared)
+            self.timeouts += 1
+            return self._release(held=True)
+        if self.hold_at is not None and self.clock() - self.hold_at >= self.cap_s - self.vad_stop_s:
+            try:
+                self.analyzer.clear()
+            except Exception:                            # noqa: BLE001
+                pass
+            self.timeouts += 1
+            return self._release(held=True)
+        return False
+
+    async def on_stopped(self) -> bool:
+        """The VAD heard a pause: True = the turn is over (pass the 'stopped' on), False = held back."""
+        import asyncio
+        self.speaking = False
+        now = self.clock()
+        self.speech_end = now - self.vad_stop_s
+        try:
+            state, _ = await asyncio.wait_for(self.analyzer.analyze_end_of_turn(), SMART_TURN_TIMEOUT_S)
+        except Exception:                                # noqa: BLE001 - slow or failed: end the turn, never hang
+            try:
+                self.analyzer.clear()
+            except Exception:                            # noqa: BLE001
+                pass
+            self.timeouts += 1
+            return self._release(held=False)
+        if _complete(state):
+            return self._release(held=False)
+        self.holding = True
+        self.hold_at = now
+        self.holds += 1
+        return False
+
+    def _release(self, held: bool) -> bool:
+        self.holding = False
+        self.hold_at = None
+        if self.on_end is not None:
+            try:
+                self.on_end(self.speech_end, held)
+            except Exception:                            # noqa: BLE001
+                pass
+        return True
 
 
 def vad_gate(cfg: dict | None) -> dict:
