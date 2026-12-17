@@ -173,22 +173,27 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict):
     Pipecat on the first test call."""
     import asyncio
 
+    from pipecat.frames import frames as F
     from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, EndFrame,
-                                       TranscriptionFrame, TTSSpeakFrame, UserStartedSpeakingFrame,
-                                       UserStoppedSpeakingFrame)
+                                       TranscriptionFrame, TTSSpeakFrame)
     from pipecat.pipeline.pipeline import Pipeline
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
     from pipecat.services.whisper.stt import WhisperSTTService
 
     from .naturalness import pipeline_settings
     ps = pipeline_settings(cfg)
+    # 'the caller started / stopped speaking': the older names, and Pipecat 1.x's VADProcessor frames
+    started = tuple(c for c in (getattr(F, "UserStartedSpeakingFrame", None),
+                                getattr(F, "VADUserStartedSpeakingFrame", None)) if c)
+    stopped = tuple(c for c in (getattr(F, "UserStoppedSpeakingFrame", None),
+                                getattr(F, "VADUserStoppedSpeakingFrame", None)) if c)
 
     class Bridge(FrameProcessor):
         async def process_frame(self, frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
-            if isinstance(frame, UserStartedSpeakingFrame):
+            if started and isinstance(frame, started):
                 bridge.caller_started()
-            elif isinstance(frame, UserStoppedSpeakingFrame):
+            elif stopped and isinstance(frame, stopped):
                 bridge.caller_stopped()
             elif isinstance(frame, BotStartedSpeakingFrame):
                 bridge.audio_started()
@@ -215,7 +220,9 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict):
             await self.push_frame(frame, direction)
 
     stt = WhisperSTTService(model=ps["stt_model"], device="cpu", compute_type="int8", beam_size=ps["stt_beam_size"])
-    return Pipeline([transport.input(), stt, Bridge(), tts_service(cfg), transport.output()])
+    vad = vad_stage(cfg)
+    return Pipeline([transport.input(), *([vad] if vad is not None else []), stt, Bridge(), tts_service(cfg),
+                     transport.output()])
 
 
 def tts_service(cfg: dict):
@@ -238,12 +245,77 @@ def tts_service(cfg: dict):
     return PiperTTSService(voice_id=ch["voice"])
 
 
-def task_params(cfg: dict):
-    """PipelineParams with barge-in on (the caller can interrupt Sarah)."""
-    from pipecat.pipeline.task import PipelineParams
+# Asterisk's Dial(WebSocket/constfix-agent/c(slin16)...) sends 16 kHz signed-linear audio (extensions.conf): the
+# pipeline runs at that rate in and out, so nothing is resampled twice
+AUDIO_RATE = 16000
 
+
+def _fields(cls) -> set[str] | None:
+    """The keyword arguments a params class accepts (pydantic / dataclass / plain __init__), None if unknown."""
+    for attr in ("model_fields", "__fields__", "__dataclass_fields__"):
+        f = getattr(cls, attr, None)
+        if isinstance(f, dict) and f:
+            return set(f)
+    try:
+        import inspect
+        ps = inspect.signature(cls).parameters
+        if any(p.kind == p.VAR_KEYWORD for p in ps.values()):
+            return None
+        return set(ps)
+    except (TypeError, ValueError):
+        return None
+
+
+def _only_known(cls, kw: dict) -> dict:
+    """kw without the names cls does not take (Pipecat 1.0 removed PipelineParams.allow_interruptions: barge-in moved
+    to the turn strategies; an old name must not crash the call)."""
+    known = _fields(cls)
+    return dict(kw) if known is None else {k: v for k, v in kw.items() if k in known}
+
+
+def _first_attr(paths: tuple[str, ...]):
+    for path in paths:
+        try:
+            return _transport_class(path)
+        except (ImportError, AttributeError, ValueError):
+            continue
+    raise ImportError("none of: " + ", ".join(paths))
+
+
+def pipeline_runtime():
+    """(worker class, runner class, params class): Pipecat 1.x PipelineWorker / WorkerRunner (PipelineTask is its
+    deprecated alias), else the older PipelineTask / PipelineRunner."""
+    worker = _first_attr(("pipecat.pipeline.worker:PipelineWorker", "pipecat.pipeline.task:PipelineTask"))
+    runner = _first_attr(("pipecat.workers.runner:WorkerRunner", "pipecat.pipeline.runner:PipelineRunner"))
+    params = _first_attr(("pipecat.pipeline.worker:PipelineParams", "pipecat.pipeline.task:PipelineParams"))
+    return worker, runner, params
+
+
+def task_params(cfg: dict, params_cls=None):
+    """PipelineParams: 16 kHz in and out (slin16) and, where this Pipecat still takes it, barge-in on."""
     from .naturalness import pipeline_settings
-    return PipelineParams(allow_interruptions=pipeline_settings(cfg)["allow_interruptions"])
+    if params_cls is None:
+        params_cls = pipeline_runtime()[2]
+    return params_cls(**_only_known(params_cls, {
+        "allow_interruptions": pipeline_settings(cfg)["allow_interruptions"],
+        "audio_in_sample_rate": AUDIO_RATE, "audio_out_sample_rate": AUDIO_RATE}))
+
+
+def make_runner(runner_cls):
+    try:
+        return runner_cls(handle_sigint=False)           # the agent's own loop handles signals
+    except TypeError:
+        return runner_cls()
+
+
+def vad_stage(cfg: dict):
+    """Pipecat 1.x: VAD is no longer a transport setting - a VADProcessor right after the transport's input gives the
+    speech-to-text its 'caller started / stopped speaking' frames. None on an older Pipecat (VAD on the transport)."""
+    try:
+        from pipecat.processors.audio.vad_processor import VADProcessor
+    except ImportError:
+        return None
+    return VADProcessor(vad_analyzer=vad_analyzer(cfg))
 
 
 def vad_analyzer(cfg: dict):
@@ -260,7 +332,12 @@ def vad_analyzer(cfg: dict):
 # The Asterisk WebSocket media transport: the community package's module / class name is not known until the package
 # is installed (Dockerfile.agent floats the version), so the configured limits.voice.agent_transport is tried first,
 # then these candidates. selftest (below) logs what is actually installed so the right one can be pinned.
+# LIVE 17 Dec (voicefix2): the voice-agent crash-looped since Release 13 because the default name
+# 'pipecat_asterisk:AsteriskWebSocketServerTransport' does not exist. The PyPI package pipecat-asterisk (0.1.x, Sep 2026)
+# exports AsteriskWebsocketTransport: ONE transport per Asterisk connection, built from the server's WebSocket
+# (FastAPI) - it has no server of its own (no .serve), so serve_asterisk() below is that server.
 TRANSPORT_CANDIDATES = (
+    "pipecat_asterisk:AsteriskWebsocketTransport",
     "pipecat_asterisk:AsteriskWebSocketServerTransport",
     "pipecat_asterisk:AsteriskWebsocketServerTransport",
     "pipecat_asterisk:AsteriskTransport",
@@ -269,6 +346,54 @@ TRANSPORT_CANDIDATES = (
     "pipecat_asterisk.transport:AsteriskWebsocketServerTransport",
     "pipecat.transports.network.asterisk:AsteriskTransport",
 )
+
+
+# deploy/voice/asterisk/websocket_client.conf: uri=ws://127.0.0.1:18765/asterisk, protocols=media
+ASTERISK_PATH = "/asterisk"
+ASTERISK_SUBPROTOCOL = "media"
+
+
+def call_params(query) -> dict:
+    """Asterisk's Dial(... v(token=${CALL_TOKEN}&amd=${AMDSTATUS})) query string -> {'token', 'amd'} (short, plain
+    characters only; never a number)."""
+    import re
+    get = query.get if hasattr(query, "get") else dict(query or {}).get
+    tok = re.sub(r"[^A-Za-z0-9_-]", "", str(get("token") or ""))[:64]
+    amd = re.sub(r"[^A-Za-z_]", "", str(get("amd") or ""))[:20].upper()
+    return {"token": tok or None, "amd": amd or None}
+
+
+def pick_subprotocol(offered: str | None) -> str | None:
+    """Asterisk asks for the 'media' WebSocket subprotocol; the server must answer with it (or none if not asked)."""
+    return ASTERISK_SUBPROTOCOL if ASTERISK_SUBPROTOCOL in [p.strip() for p in str(offered or "").split(",")] else None
+
+
+def asterisk_app(transport_cls, on_call):
+    """The WebSocket server Asterisk connects to (one connection = one call): FastAPI, path ASTERISK_PATH."""
+    from fastapi import FastAPI, WebSocket
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.websocket(ASTERISK_PATH)
+    async def asterisk_ws(websocket: WebSocket):
+        params = call_params(websocket.query_params)
+        await websocket.accept(subprotocol=pick_subprotocol(websocket.headers.get("sec-websocket-protocol")))
+        try:
+            await on_call(transport_cls(websocket=websocket), params)
+        except Exception as e:                           # noqa: BLE001 - one call failing never stops the agent
+            log.warning("call connection failed: %s: %s", type(e).__name__, str(e)[:120])
+    return app
+
+
+async def serve_asterisk(transport_cls, on_call, host: str, port: int, **kw):
+    """A transport package with its own server (.serve) uses it; pipecat-asterisk's per-connection transport gets
+    ours (uvicorn, loopback only)."""
+    if callable(getattr(transport_cls, "serve", None)):
+        return await transport_cls.serve(on_call, host=host, port=port, **kw)
+    import uvicorn
+    server = uvicorn.Server(uvicorn.Config(asterisk_app(transport_cls, on_call), host=host, port=port,
+                                           log_level="warning", access_log=False))
+    await server.serve()
 
 
 def _transport_class(path: str):
@@ -330,7 +455,10 @@ def _import_checks() -> list[str]:
                  "pipecat.services.cartesia.tts:CartesiaTTSService",
                  "pipecat.services.elevenlabs.tts:ElevenLabsTTSService",
                  "pipecat.services.deepgram.tts:DeepgramTTSService", "pipecat.pipeline.pipeline:Pipeline",
-                 "pipecat.audio.vad.silero:SileroVADAnalyzer"):
+                 "pipecat.audio.vad.silero:SileroVADAnalyzer", "pipecat_asterisk:AsteriskWebsocketTransport",
+                 "pipecat.pipeline.worker:PipelineWorker", "pipecat.workers.runner:WorkerRunner",
+                 "pipecat.pipeline.task:PipelineTask", "pipecat.pipeline.runner:PipelineRunner",
+                 "pipecat.processors.audio.vad_processor:VADProcessor", "fastapi:FastAPI", "uvicorn:Server"):
         try:
             _transport_class(path)
             out.append(f"{path}: ok")
@@ -391,16 +519,16 @@ def _run() -> int:
     c = voice_cfg(ctx)
     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
 
+    Worker, Runner, Params = pipeline_runtime()
+
     async def on_call(transport, params: dict):
         from pipecat.frames.frames import EndFrame, TTSSpeakFrame
-        from pipecat.pipeline.runner import PipelineRunner
-        from pipecat.pipeline.task import PipelineTask
         try:
             bridge = TurnBridge(ctx, params.get("token"), params.get("amd"))
         except LookupError:
             log.warning("audio arrived with no call being dialled: hung up")
             return
-        task = PipelineTask(build_pipeline(transport, bridge, c), params=task_params(c))
+        task = Worker(build_pipeline(transport, bridge, c), params=task_params(c, Params))
         from .naturalness import tts_choice
         bridge.session.add_metrics({"tts": tts_choice(c)["provider"]})     # which voice (never the key)
         first, end = bridge.first_words()
@@ -422,7 +550,7 @@ def _run() -> int:
                     await task.queue_frames(([TTSSpeakFrame(text)] if text else []) + ([EndFrame()] if stop else []))
         tick_task = asyncio.create_task(ticker())
         try:
-            await PipelineRunner().run(task)
+            await make_runner(Runner).run(task)
         finally:
             tick_task.cancel()
             bridge.closed()
@@ -437,16 +565,17 @@ def _run() -> int:
             await asyncio.sleep(10)
 
     serve_kw = {}
-    try:                                                 # the VAD (barge-in timing), if the transport takes one
+    try:                                                 # an older server-style transport may take the VAD itself
         import inspect
-        if "vad_analyzer" in inspect.signature(Transport.serve).parameters:
+        if callable(getattr(Transport, "serve", None)) and \
+                "vad_analyzer" in inspect.signature(Transport.serve).parameters:
             serve_kw["vad_analyzer"] = vad_analyzer(c)
     except (TypeError, ValueError, ImportError):
         pass
 
     async def both():
-        await asyncio.gather(dialler(), Transport.serve(on_call, host="127.0.0.1", **serve_kw,
-                                                        port=int(c.get("agent_port") or 18765)))
+        await asyncio.gather(dialler(), serve_asterisk(Transport, on_call, "127.0.0.1",
+                                                       int(c.get("agent_port") or 18765), **serve_kw))
     asyncio.run(both())
     return 0
 
