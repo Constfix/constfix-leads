@@ -427,6 +427,10 @@ def email_in(text: str | None) -> str | None:
     for rx, rep in _SPOKEN:
         t = re.sub(rx, rep, t) if rep != "." else re.sub(r"\s+dot\s+", ".", t)
     t = re.sub(r"\s*@\s*", "@", t)
+    if "@" in t:                                         # EMAILNATO: 'at oscar, alpha, kilo, block dot ...' - a comma
+        head, _, tail = t.partition("@")                 # never sits in a domain name (up to its first dot)
+        name, dot, rest = tail.partition(".")
+        t = f"{head}@{re.sub(r'[ ]*[,;][ ]*', ' ', name)}{dot}{rest}"
     if "@" in t:                                         # HEARING-11: 'the pembroke group co uk' / 'riverside homes com'
         t = _TLD_SAID.sub(lambda m: f"{m.group(1)}.{m.group(2)}.uk", t)
         t = _TLD_COM.sub(lambda m: f"{m.group(1)}.{m.group(2)}" if "." not in m.group(1) else m.group(0), t)
