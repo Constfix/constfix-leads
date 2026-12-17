@@ -1,3 +1,6 @@
+# v22 (17 Dec, VALUE1): finder.ico_ch_requests_backlog 900 -> 400 - the shared Companies House allowance (8,000 a
+# day) was used up on 16 Dec and ICO took 1,352 units for 0.017 form-ready firms per unit (finder.value report
+# 03:40 UTC); the shift leaves ~500-900 units a day to other consumers. No total or cap changed.
 # v21 (16 Dec, BLOCKLINE; v20 is another agent's): finder.rmc_self.lookups_per_day 3000 -> 200 (a small trial).
 # Live since release 1750 (diag b5-rmc-1, 13:52-16:56 UTC): 2,153 own-website lookups in 3 hourly runs (~250 s each
 # of find-lane lookup time) -> 19 sites proved (0.9%), 11 firms added, 4 verified, 1 form sent: ~1 form-capable
@@ -41,7 +44,7 @@
 # v5 (15 Dec): agent 3's sources (OSM, finder) + agent 6's research. v4 (agent 6): tuned for Ray's goal "form leads with no CAPTCHA". Evidence: Ray's 8-10 Dec form run
 # (docs/LEAD_STRATEGY.md section 2). Estate-agent portal sites had the most CAPTCHAs (~30% of forms); fire/H&S
 # firms and surveyors almost none; block managers ~23%; insurance/loss ~18%.
-version: 21
+version: 22
 
 segments:
   core:
@@ -206,8 +209,10 @@ finder:
   ico: true                    # ICO register of fee payers as a source (companies only, our areas, property names)
   ico_minutes_per_run: 8       # ICO lookups per run (job every 6 h); the register is downloaded at most daily
   ico_minutes_backlog: 20      # v19 (LEAD3, R1 F3): per run while register rows wait (job every 2 h then)
-  ico_ch_requests_backlog: 900 # v19: Companies House searches per ICO run while rows wait (live the 300 per-run
-                               # allowance ended each run after ~4 min); the 8,000 a day still applies
+  ico_ch_requests_backlog: 400 # v22 (VALUE1, 17 Dec): was 900 (v19). The 8,000-a-day Companies House allowance ran
+                               # out on 16 Dec; ICO used 1,352 of it for the lowest value per unit (finder.value:
+                               # 0.017 form-ready firms per unit, 36 form-ready in 7 days). 400 per run keeps ICO
+                               # going and leaves the rest of the shared allowance to better sources. Total unchanged.
   rsh: true                    # Regulator of Social Housing registered providers as a source (IMP6; on 16 Dec after
                                # the read-only measure: python -m leadbot.finder.rsh --measure --ch 200)
   rsh_every_days: 28           # the list is published monthly: fetched at most this often, loaded only when changed

@@ -44,6 +44,6 @@ def test_a_backlog_run_may_ask_companies_house_more_often(ctx, tmp_path, monkeyp
     ico.run(ctx)
     _load(ctx, tmp_path)
     ico.run(ctx)
-    assert seen == [300, 900]                                                    # old: 300 both times
     tun = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "tunable.yaml").read_text())
-    assert tun["finder"]["ico_ch_requests_backlog"] == 900
+    backlog = tun["finder"]["ico_ch_requests_backlog"]          # v19: 900; v22 (VALUE1): 400
+    assert seen == [300, backlog] and backlog > 300                              # old: 300 both times
