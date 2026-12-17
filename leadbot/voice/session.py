@@ -464,7 +464,8 @@ class CallSession:
                                     social_on=self._social_on(), persona=self.persona(),    # HUMAN2 17 Dec
                                     answer_tips=self._switch("answer_tips", True),           # SARAH-STYLE
                                     persuade_tips=self._switch("persuade_tips", True),
-                                    pitch_examples=self._pitch_coach())                     # SARAH-PITCH
+                                    pitch_examples=self._pitch_coach(),                     # SARAH-PITCH
+                                    character=self._smalltalk_on())                         # SARAH-SMALLTALK
 
     # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
     def _voice_cfg(self) -> dict:
@@ -2304,6 +2305,7 @@ class CallSession:
         one_ask = hello and (chat_turn or mood in ("joking", "stressed", "happy", "sad"))   # Teacher's #14 (#288)
         side = self._side_stage(said) if hello else 0    # lesson 6: 1 = a chat turn (two chat lines), 2+ = back
         chat_n = 0
+        confident = hello and mood != "annoyed" and md.mood != "annoyed"   # lesson 7: no sorry for calling
         if mood in ("annoyed", "rushed", "sad"):
             sty.um_wanted = False
         um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
@@ -2463,6 +2465,14 @@ class CallSession:
                         words = wtidy.sentence(words)            # voice.words_tidy; never a fixed / AI / opt-out line)
                         if not words:
                             continue
+                    if confident and not why and words and moodread.apology(words):   # SARAH-SMALLTALK lesson 7:
+                        cut = moodread.drop_apology(words)   # confident, not apologetic - no 'sorry' for ringing or
+                        if cut != words:                     # for their time (repairs and sympathy never count)
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": "smalltalk: no apology for calling"})
+                            words = cut
+                            if not words:
+                                continue
                     if md_on and not why and words and moodread.apology(words):   # SARAH-MOOD: sorry once a call
                         if sorry_said:
                             cut = moodread.drop_apology(words)

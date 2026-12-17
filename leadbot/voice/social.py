@@ -566,6 +566,22 @@ def on_business(text: str | None) -> bool:
     return bool(_BUSINESS.search(t) or script.question_intents(t) or script.pitches(t))
 
 
+# ---------------------------------------------------------------- SARAH-SMALLTALK lesson 7 (Ray 01:42): her character
+# Ray: "a life, feelings, a brain of her own"; the lead agreed personality and emotion, never an invented human life.
+# Real calls (3,984 read, numbers only): 'sorry' comes 1.1 times per 100 sentences (both sides), mostly sympathy or
+# 'sorry, what was that?'; a softener ('sorry to bother you', 'sorry, I'll be quick') 0.02 per 100. Sarah on robot
+# calls #266-#308: 14.5 per 100 of her own sentences, 11.4 without Ray's re-open line - about ten times the people's
+# rate, a third of them softeners. A confident caller doesn't apologise for ringing. In the call's own prompt tail
+# (robot calls, Ray's test phone) - the shared, cached part is the same for every call.
+CHARACTER = ("Your character, the same on every call: warm and upbeat, genuinely interested in them and their "
+             "buildings, a bit of dry British humour when it fits, and confident - you're glad to be ringing, so never "
+             "apologise for calling or for their time ('sorry' only when you missed what they said, when something's "
+             "gone wrong for them, or once if they're annoyed at the call). Show how you feel about the conversation "
+             "itself, the way people do: 'Oh, that's brilliant', 'Ah no, that's a pain', 'Ha, fair enough'. Feelings "
+             "about the call only - never a life, body, family, home or weekend of your own; asked if you're an AI, "
+             "say so plainly.\n")
+
+
 def on(cfg) -> bool:
     """limits voice.social (default on)."""
     from collections.abc import Mapping

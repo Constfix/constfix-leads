@@ -388,3 +388,35 @@ def test_off_topic_is_as_before_on_real_calls(ctx):
     assert "then why you called, in the same turn" in seen[-1][1]
     second, _ = s.hear("Ha, no, it's grey and miserable out there all week.")
     assert social.BRIDGE not in second
+
+
+# ---------------------------------------------------------------- lesson 7 (Ray 01:42): her character
+def test_her_character_is_in_the_calls_own_prompt_on_robot_calls_only(ctx):
+    s = _session(ctx, [])
+    p = s._system()
+    assert social.CHARACTER in p and p.index(social.CHARACTER) > p.index("Why you called:")   # the call's own tail
+    assert "never apologise for calling" in p and "Oh, that's brilliant" in p
+    assert social.CHARACTER not in _session(ctx, [], robot=False)._system()
+    for line in ("Oh, that's brilliant.", "Ah no, that's a pain.", "Ha, fair enough."):
+        assert script.check_reply(line)[1] is None                  # feelings about the call pass every check
+    assert not script.LIFE_CLAIM.search(social.CHARACTER.replace("never a life, body, family, home or weekend", ""))
+
+
+@pytest.mark.parametrize("model, want", [
+    ("Sorry, I'll keep it quick. Who looks after contractors there?", "I'll keep it quick. Who looks after contractors"),
+    ("Sorry to bother you. Who looks after contractors there?", "Who looks after contractors there?"),
+    ("Sorry for ringing out of the blue. We fix leaks and damp in blocks across London.", "We fix leaks and damp"),
+])
+def test_confident_not_apologetic_no_sorry_for_ringing(ctx, model, want):
+    s = _ready(ctx, [model])
+    said, _ = s.hear("Right, okay.")
+    assert said.startswith(want) and "sorry" not in said.lower()       # old: 'Sorry, ...' (once a call)
+
+
+@pytest.mark.parametrize("said, model, keep", [
+    ("Erm, block man ... sorry, the line.", "Sorry, what was that?", "Sorry, what was that?"),
+    ("We lost a colleague last week, sad time.", "Oh, I'm so sorry to hear that.", "sorry to hear that"),
+])
+def test_sorry_stays_for_a_repair_or_sympathy(ctx, said, model, keep):
+    s = _ready(ctx, [model])
+    assert keep in s.hear(said)[0]
