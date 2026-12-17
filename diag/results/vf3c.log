@@ -1,0 +1,51 @@
+== diag vf3c at 2026-12-17T02:02:56Z (server time UTC) ==
+
+$ listening
+Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                                                 
+udp   UNCONN 0      0            0.0.0.0:41693      0.0.0.0:*    users:(("asterisk",pid=8031,fd=9))                     
+udp   UNCONN 0      0         127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=617,fd=16))              
+udp   UNCONN 0      0      127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=617,fd=14))              
+udp   UNCONN 0      0          127.0.0.1:1721       0.0.0.0:*    users:(("monarx-agent",pid=739,fd=10))                 
+udp   UNCONN 0      0            0.0.0.0:4520       0.0.0.0:*    users:(("asterisk",pid=8031,fd=16))                    
+udp   UNCONN 0      0            0.0.0.0:4569       0.0.0.0:*    users:(("asterisk",pid=8031,fd=15))                    
+udp   UNCONN 0      0            0.0.0.0:5000       0.0.0.0:*    users:(("asterisk",pid=8031,fd=18))                    
+udp   UNCONN 0      0            0.0.0.0:5062       0.0.0.0:*    users:(("asterisk",pid=8031,fd=11))                    
+udp   UNCONN 0      0               [::]:60167         [::]:*    users:(("asterisk",pid=8031,fd=10))                    
+tcp   LISTEN 0      5            0.0.0.0:5062       0.0.0.0:*    users:(("asterisk",pid=8031,fd=12))                    
+tcp   LISTEN 0      4096       127.0.0.1:8765       0.0.0.0:*    users:(("docker-proxy",pid=144223,fd=8))               
+tcp   LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=617,fd=15))              
+tcp   LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=27903,fd=3),("systemd",pid=1,fd=85))
+tcp   LISTEN 0      4096         0.0.0.0:80         0.0.0.0:*    users:(("docker-proxy",pid=8553,fd=8))                 
+tcp   LISTEN 0      4096         0.0.0.0:443        0.0.0.0:*    users:(("docker-proxy",pid=8566,fd=8))                 
+tcp   LISTEN 0      4096       127.0.0.1:65529      0.0.0.0:*    users:(("monarx-agent",pid=739,fd=12))                 
+tcp   LISTEN 0      4096      127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=617,fd=17))              
+tcp   LISTEN 0      10         127.0.0.1:18088      0.0.0.0:*    users:(("asterisk",pid=8031,fd=7))                     
+tcp   LISTEN 0      2048       127.0.0.1:18765      0.0.0.0:*    users:(("python",pid=147557,fd=12))                    
+tcp   LISTEN 0      4096         0.0.0.0:8787       0.0.0.0:*    users:(("docker-proxy",pid=8392,fd=8))                 
+tcp   LISTEN 0      4096         0.0.0.0:8788       0.0.0.0:*    users:(("docker-proxy",pid=8470,fd=8))                 
+tcp   LISTEN 0      4096            [::]:22            [::]:*    users:(("sshd",pid=27903,fd=4),("systemd",pid=1,fd=86))
+tcp   LISTEN 0      4096            [::]:80            [::]:*    users:(("docker-proxy",pid=8560,fd=8))                 
+tcp   LISTEN 0      4096            [::]:443           [::]:*    users:(("docker-proxy",pid=8576,fd=8))                 
+tcp   LISTEN 0      4096            [::]:8787          [::]:*    users:(("docker-proxy",pid=8403,fd=8))                 
+tcp   LISTEN 0      4096            [::]:8788          [::]:*    users:(("docker-proxy",pid=8477,fd=8))                 
+
+$ logs voice-agent --since 10m --tail 20
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.pipeline.worker:PipelineWorker: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.workers.runner:WorkerRunner: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.pipeline.task:PipelineTask: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.pipeline.runner:PipelineRunner: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | fastapi:FastAPI: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | uvicorn:Server: ok
+voice-agent-1  | 2026-12-17 01:56:28,449 INFO leadbot.voice.agent: voice transport: using pipecat_asterisk:AsteriskWebsocketTransport
