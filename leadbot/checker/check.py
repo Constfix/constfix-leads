@@ -160,6 +160,11 @@ def _check(ctx, firm, ev: dict) -> dict:
     t = time.monotonic()
     site = crawl(ctx.fetcher, firm["website"], domain, name=firm["name"])
     t = _lap(ev, "crawl", t)
+    if getattr(site, "alt_from", None) and site.pages:   # NET1: the stored address failed, another spelling answered
+        from ..finder.store import homepage
+        fixed = homepage(site.pages[0].url) or site.pages[0].url
+        ev["website_fixed"] = {"was": site.alt_from[0][:200], "why": site.alt_from[1], "now": fixed[:200]}
+        db.execute("UPDATE firms SET website=?, updated_at=datetime('now') WHERE id=?", (fixed, firm["id"]))
     ev["pages"] = [p.url for p in site.pages]
     portals = getattr(site, "portals", None) or {}
     if portals:                          # links to / embeds a repair portal (Fixflo, Dwellant): strong-lead tag
