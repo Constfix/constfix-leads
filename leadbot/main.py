@@ -244,8 +244,10 @@ def job_check(ctx, workers: int = CHECK_WORKERS):
     rows = ctx.db.all("SELECT id FROM firms WHERE status='found' ORDER BY CASE WHEN source='forms_used' THEN 0.9 "
                       "ELSE COALESCE(score, 0) END DESC, id LIMIT 30")
 
+    from . import ch_rate
+
     def one(fid: int) -> None:
-        if ctx.paused:
+        if ctx.paused or ch_rate.LIMITER.backing_off():   # STARTUP1: Companies House said 429 - wait it out
             return
         try:
             check_firm(ctx, fid)
