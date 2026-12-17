@@ -132,3 +132,4 @@
 2026-12-17T17:56:07Z {"result": "voice voice up", "tag": "release-20261217-2149"}
 2026-12-17T18:07:32Z {"tag": "release-20261217-2204", "result": "deployed", "title": "Release: email hearing (Scribe formats, spelled letters, 1.2 s budget on address turns) + short answers no longer pick up background words"}
 2026-12-17T18:10:02Z {"result": "voice voice up", "tag": "release-20261217-2204"}
+2026-12-17T18:41:50Z {"result": "voice voice restarted (new keys on the Settings page)", "tag": "release-20261217-2204"}
