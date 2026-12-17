@@ -2183,6 +2183,16 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                             quick=lambda: getattr(bridge, "partial", None), quick_s=ts.get("short_answer_s", 0.0))
             gate.asked = bridge.asked_question           # LATENCY: no words (whisper) - a short reply to her question
             gate.nowords_s, gate.short_voice_s = ts.get("short_nowords_s", 0.0), ts.get("short_voice_s", 0.0)
+            gate.bye_on = bye_turn_on(cfg)               # BYE-TURN: a goodbye / opt-out ends the turn at once
+            if gate.bye_on and hasattr(stt, "leadbot_reuse"):  # whisper hears this call: its words early, used once
+                prompt = getattr(getattr(stt, "_model", None), "_prompt", None)
+                gate.early = lambda pcm, p=prompt: whisper_text(pcm, p)
+                stt.leadbot_reuse = gate.reuse_words
+
+                def seen(words):                         # BRAIN3's no-ack-before-an-opt-out check sees them too
+                    if not getattr(bridge, "partial_seen", None):
+                        bridge.partial_seen = words
+                gate.on_words = seen
             bridge.turn_gate, bridge.turn_detector = gate, "smart"
             vad_start = getattr(F, "VADUserStartedSpeakingFrame", None)
             vad_stop = getattr(F, "VADUserStoppedSpeakingFrame", None)
@@ -2604,6 +2614,19 @@ def make_stt(ps: dict, cfg: dict | None = None, ctx=None):
     ps = {**ps, "stt_model": resolve_stt(ps.get("stt_model"))}          # STT-LATENCY: 'auto' -> the benchmark's pick
 
     class SharedWhisperSTT(WhisperSTTService):
+        leadbot_reuse = None                             # BYE-TURN: TurnGate.reuse_words (the turn's early words)
+
+        async def run_stt(self, audio: bytes):
+            take = self.leadbot_reuse
+            words = await take() if callable(take) else None
+            if words:                                    # transcribed while the turn was held: not twice
+                from pipecat.frames.frames import TranscriptionFrame
+                from pipecat.utils.time import time_now_iso8601
+                yield TranscriptionFrame(words, getattr(self, "_user_id", "") or "", time_now_iso8601())
+                return
+            async for frame in super().run_stt(audio):
+                yield frame
+
         def _load(self):                                 # the agent's one model, not a fresh load per call
             st = getattr(self, "_settings", None)
             name = getattr(st, "model", None) or ps["stt_model"]
@@ -4689,6 +4712,21 @@ def _complete(state) -> bool:
     return str(getattr(state, "name", state)).upper() == "COMPLETE"
 
 
+def bye_turn_on(cfg: dict | None) -> bool:
+    """BYE-TURN: limits voice.bye_turn (default on): a goodbye / opt-out ends the caller's turn at once."""
+    v = (cfg or {}).get("bye_turn", True)
+    return not (v is False or str(v).strip().lower() in ("false", "off", "0", "no"))
+
+
+EARLY_MAX_S = 8.0                                        # BYE-TURN: a held turn's audio transcribed early, at most
+REUSE_WAIT_S = 2.5                                       # ... the transcription waits this long for them at most
+
+
+def farewell(text) -> bool:
+    from .naturalness import farewell as _f
+    return _f(text)
+
+
 class TurnGate:
     """SMART-TURN: between the VAD and speech-to-text. Feeds Smart Turn the caller's audio; decides whether the VAD's
     'stopped' (after a short pause) is the end of the turn or a mid-sentence pause. on_started / on_stopped / on_audio
@@ -4719,6 +4757,20 @@ class TurnGate:
         self.soft_holds = 0                              # ... how often (and how often they then carried on:)
         self.soft_saves = 0
         self.probs: list = []                            # Smart Turn's 'finished' probability per pause
+        # BYE-TURN 17 Dec (CALL-TEST bench: ~3 s from 'not interested. Bye.' to her goodbye on whisper, Smart Turn's
+        # hold first): words that end the call (naturalness.farewell) end the turn at once - Scribe's partial words, or
+        # on whisper (no partials) early(pcm) -> words: the held turn's audio transcribed while it is held; the turn's
+        # transcription then reuses those words (reuse_words) instead of running whisper again
+        self.bye_on = True
+        self.bye_ends = 0                                # turns their goodbye / opt-out ended at once
+        self.early = None                                # callable(pcm: bytes) -> str (blocking: run in a thread)
+        self.on_words = None                             # callable(words) when early words arrive (BRAIN3 checks)
+        self.early_words: str | None = None
+        self.early_runs = 0
+        self._token = 0                                  # a new start invalidates early words still on their way
+        self._buf = bytearray()                          # this turn's audio (with a short pre-roll), for early()
+        self._pre = bytearray()
+        self._early_task = None                          # the held turn's early transcription (this token's)
 
     def on_started(self, start_secs: float = 0.0) -> bool:
         try:
@@ -4726,6 +4778,8 @@ class TurnGate:
         except Exception:                                # noqa: BLE001
             pass
         self.speaking = True
+        self._token += 1                                 # BYE-TURN: early words of before this start are stale
+        self.early_words, self._early_task = None, None
         if self.holding:                                 # they carried on after a pause: the same turn
             if self.soft:
                 self.soft_saves += 1                     # TIMING4: an unsure 'finished' that wasn't
@@ -4734,18 +4788,31 @@ class TurnGate:
             self.voiced_s += float(start_secs or 0.0)
             return False
         self.voiced_s = float(start_secs or 0.0)         # LATENCY: a fresh turn's voice so far
+        self._buf = bytearray(self._pre)                 # BYE-TURN: the turn's audio from just before the VAD's start
         return True
 
     def on_audio(self, audio: bytes) -> bool:
         """True: release the held 'stopped' now (the silence reached turn_cap_s)."""
         if self.speaking:
             self.voiced_s += len(audio or b"") / 32000.0  # 16 kHz 16-bit mono
+        if audio:                                        # BYE-TURN: the turn's audio for early(); 0.5 s pre-roll
+            if self.speaking or self.holding:
+                self._buf += audio
+                if len(self._buf) > EARLY_MAX_S * 32000:  # the last EARLY_MAX_S (where a goodbye is)
+                    del self._buf[: len(self._buf) - int(EARLY_MAX_S * 32000)]
+            self._pre += audio
+            if len(self._pre) > 16000:
+                del self._pre[: len(self._pre) - 16000]
         try:
             state = self.analyzer.append_audio(audio, self.speaking)
         except Exception:                                # noqa: BLE001 - never stuck on a held turn
             state = None
         if not self.holding:
             return False
+        if self.bye_on and farewell(self._words()):      # BYE-TURN: their goodbye / opt-out - the turn is over now
+            self._clear_analyzer()
+            self.bye_ends += 1
+            return self._release(held=True)
         if self.soft and self.hold_at is not None and self.clock() - self.hold_at >= SOFT_WAIT_S and \
                 not self._open_words():                  # TIMING4: an unsure 'finished', nobody carried on: over
             self._clear_analyzer()
@@ -4796,6 +4863,10 @@ class TurnGate:
         self.speaking = False
         now = self.clock()
         self.speech_end = now - self.vad_stop_s
+        if self.bye_on and farewell(self._words()):      # BYE-TURN: their goodbye / opt-out - no hold, no prediction
+            self._clear_analyzer()
+            self.bye_ends += 1
+            return self._release(held=False)
         try:
             state, result = await asyncio.wait_for(self._analyze(), SMART_TURN_TIMEOUT_S)
         except Exception:                                # noqa: BLE001 - slow or failed: end the turn, never hang
@@ -4814,7 +4885,56 @@ class TurnGate:
         self.holding = True
         self.hold_at = now
         self.holds += 1
+        self._spawn_early()
         return False
+
+    def _spawn_early(self) -> None:
+        """BYE-TURN (whisper: no partial words): transcribe the held turn's audio now, in a thread. If they said
+        goodbye the turn ends as soon as the words are known (on_audio); either way the turn's transcription uses
+        these words (reuse_words) - whisper runs once a turn, from the moment the pause began, not after the hold."""
+        if not self.bye_on or self.early is None or self.quick_words() or len(self._buf) < 3200:
+            return
+        import asyncio
+        token, pcm = self._token, bytes(self._buf)
+        self.early_runs += 1
+
+        async def run():
+            try:
+                words = await asyncio.get_running_loop().run_in_executor(None, self.early, pcm)
+            except Exception as e:                       # noqa: BLE001 - the turn is transcribed as before
+                log.debug("turn gate: early words %s", type(e).__name__)
+                return None
+            words = " ".join(str(words or "").split()) or None
+            if token == self._token:                     # the same turn (nobody spoke since)
+                self.early_words = words
+                if words and callable(self.on_words):
+                    try:
+                        self.on_words(words)
+                    except Exception:                    # noqa: BLE001
+                        pass
+            return words
+        try:
+            self._early_task = (token, asyncio.get_running_loop().create_task(run()))
+        except RuntimeError:                             # no loop (tests): nothing early
+            self._early_task = None
+
+    def quick_words(self):
+        try:
+            return self.quick() if self.quick is not None else None
+        except Exception:                                # noqa: BLE001
+            return None
+
+    async def reuse_words(self) -> str | None:
+        """BYE-TURN: this turn's words from early() - waited for if still on their way (up to REUSE_WAIT_S) - once;
+        None when there are none for this turn (it carried on, or no early run): transcribe as usual."""
+        import asyncio
+        t, self._early_task = self._early_task, None
+        if t is None or t[0] != self._token:
+            return None
+        try:
+            return await asyncio.wait_for(asyncio.shield(t[1]), REUSE_WAIT_S)
+        except Exception:                                # noqa: BLE001 - too slow / failed: transcribe as usual
+            return None
 
     async def _analyze(self):
         """Smart Turn's prediction on the turn so far, without clearing its audio when it says 'finished' (TIMING4:
@@ -4834,10 +4954,7 @@ class TurnGate:
             pass
 
     def _words(self):
-        try:
-            return self.quick() if self.quick is not None else None
-        except Exception:                                # noqa: BLE001
-            return None
+        return self.quick_words() or self.early_words   # BYE-TURN: whisper's early words when there are no partials
 
     def _open_words(self) -> bool:
         return leaves_open(self._words())

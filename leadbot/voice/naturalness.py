@@ -347,6 +347,25 @@ _SHORT_ANSWER = re.compile(
     r"hello|hi|sorry|pardon)\W*){1,3}$")
 
 
+# BYE-TURN 17 Dec (CALL-TEST bench 'goodbye': after 'No thanks, we're not interested. Bye.' Smart Turn held the turn
+# ~1.5 s before the words were even transcribed - ~3 s to her goodbye on whisper): words that end the call - a goodbye
+# at the end of what they said, or any opt-out (script.wants_out) - end the caller's turn at once, never held
+_FAREWELL = re.compile(r"(?i)\b(?:bye(?:[- ]?bye)?(?: now| then)?|good ?bye|cheerio|ta[- ]?ra|see (?:you|ya)(?: later)?|"
+                       r"take care|have a (?:good|nice|lovely) (?:day|one|afternoon|evening))\W*$")
+
+
+def farewell(text: str | None) -> bool:
+    """The caller's words end the call: they end with a goodbye, or say they want out ('not interested', 'take me
+    off', 'don't call again', 'no thanks')."""
+    t = " ".join(str(text or "").split())
+    if not t:
+        return False
+    if _FAREWELL.search(t):
+        return True
+    from . import script                                 # (script imports this module)
+    return script.wants_out(t)
+
+
 def short_answer(text: str | None) -> bool:
     t = " ".join(str(text or "").split())
     return bool(t) and len(t.split()) <= 6 and bool(_SHORT_ANSWER.match(t))
