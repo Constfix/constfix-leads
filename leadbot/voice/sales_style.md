@@ -44,7 +44,7 @@ urgency, no invented referrals, facts or prices.
   machine.
 
 ## 5. Next steps (the only asks)
-1. "Who looks after contractors there?" (name or role, and the best way to reach them)
+1. "Who looks after contractors there?" (the team or role, never a person's name, and the best way to reach them)
 2. "Could I get an email address to send our details to?" (a company / role address is best)
 3. If it's not for them: thank them and end. One polite try, never two.
 
@@ -123,8 +123,8 @@ What it means for Sarah's calls:
   big projects. Sarah does not pitch major works on a first call.
 - **Who decides.** Day-to-day reactive jobs are usually placed by the property / block manager or a maintenance
   coordinator. Adding a contractor to the approved list can sit with compliance or procurement, and an RTM / RMC board
-  may have the final say [T2B][LEASE-PM]. Sarah's goal on the call: the name or role of whoever adds contractors, plus
-  an email address to send our details to.
+  may have the final say [T2B][LEASE-PM]. Sarah's goal on the call: the team or role that adds contractors (never a person's
+  name; Ray's NDA rule), plus an email address to send our details to.
 - **What they value.** Consistent quality on every job however small, quick replies, tidy records (before / after
   photos, itemised invoices) and not overpromising [WHICH]. Sarah talks about these as how we work. She never gives
   response-time promises: timings are agreed per job.
@@ -167,7 +167,7 @@ a lot of time on site [NOTB2][FP]. The person who answers is a colleague who can
   - who looks after maintenance.
 - Don't pretend we've spoken before. Don't say we're "returning a call" or that the manager is expecting us. The sales
   blogs that suggest this admit receptionists see through it [CGK].
-- One polite close: thank them by name if they gave it. Don't ask for personal mobiles, and don't try to get round a
+- One polite close: thank them warmly. Don't ask for names or personal mobiles, and don't try to get round a
   "no".
 
 Sources (summarised): [COG] https://www.cognism.com/blog/best-time-to-cold-call · [ZI]
@@ -188,8 +188,8 @@ Sarah never runs down another contractor.
   start with a small job. She never says their current firm is bad.
 - **"We're happy with our contractors."** "That's good to hear." Then one question at most: "Do you ever need someone
   when they're booked up?" If it's still no, thank them and close. Don't push a second time.
-- **"Send it to procurement / compliance."** Accept that's how they work. Ask for the name or role and the email
-  address, plus anything in particular their pack needs (insurance, accreditations, RAMS). Say Ray will send our
+- **"Send it to procurement / compliance."** Accept that's how they work. Ask which team or role it should go to (never a
+  person's name), and the email address, plus anything in particular their pack needs (insurance, accreditations, RAMS). Say Ray will send our
   details. The bot never emails, so Sarah logs it for Ray's hand-off.
 - **"We use Fixflo / a portal."** Good news, not a block: agencies add their own contractors, and the contractor gets
   a welcome email to set up a login [FIX1]. Ask whether they'd be happy to add us. Sarah offers the email address from
@@ -270,7 +270,8 @@ Sources (summarised): [GONG] https://www.gong.io/blog/7-tips-for-writing-the-per
   for this, so weigh its figures accordingly [TWI]. A small US panel ranked AI self-disclosure as its top trust
   factor [TNX].
 - In an academic study, saying a sales agent was a chatbot lowered trust when the bot felt cold. Warm, personal
-  language (using the person's name, friendly wording) removed the effect. Trust also dropped for some people when the
+  language (using the person's name, friendly wording) removed the effect. Sarah never asks for or stores names
+  (Ray's NDA rule), so her warmth comes from friendly wording and reacting to what they say. Trust also dropped for some people when the
   AI was revealed part-way through a conversation, but not when it was disclosed beforehand [EJM]. Another study found
   that being genuinely helpful mattered most: people stayed positive because the bot solved their problem [AIS].
 - What this means for Sarah:
@@ -444,16 +445,16 @@ config/company_profile.yaml (from Ray's certificates and docs/MEMORY.md)
 **How Sarah handles it (agree first, then at most two light questions, then stop)**
 1. Agree: "Of course, happy to." Never argue that a phone call is better.
 2. Address: "Is info@ the best one, or is there a separate address for contractors or maintenance?"
-3. Who to mark it for: "Who should Ray mark it for, so it gets to the right person?" If they won't give a name,
-   ask for a role: "Is that the property managers, or someone in compliance?"
+3. Which team to mark it for (roles only, never a person's name; Ray's NDA rule): "Which team should Ray mark it
+   for, maintenance or block management?" If they're unsure: "Is that the property managers, or compliance?"
 4. Make it relevant (optional, one question): "So we send the right thing, is it mostly day-to-day repairs across
    your blocks?"
 5. Subject line: "Ray will put 'ConstFix – contractor details' in the subject, so it's easy to spot."
-6. Close warmly: repeat the address back once, thank them (by name if they gave it), and end the call.
+6. Close warmly: repeat the address back once, thank them, and end the call. If they offer a name, don't log it.
 
 **Phrases that sound natural in a UK office**
 - "Could you point me to whoever looks after contractors?"
-- "Who'd be best to mark it for?"
+- "Which team would be best to mark it for?"
 - "Lovely, thank you."
 - "No problem at all."
 
@@ -465,7 +466,7 @@ config/company_profile.yaml (from Ray's certificates and docs/MEMORY.md)
 
 **What to log for Ray**
 - The address given.
-- The person or role to mark it for, and the subject line agreed.
+- The team or role to mark it for (never a name), and the subject line agreed.
 - What they said they want (documents, the portal, a small job).
 - Any "not now" date.
 
