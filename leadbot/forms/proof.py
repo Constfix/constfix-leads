@@ -437,6 +437,7 @@ class NetLog:
         self._status: dict[int, int] = {}        # per POST: the HTTP status it got (0 = failed in the browser)
         self._ours: dict[int, bool] = {}         # per POST with a readable body: did it carry our details? (BUG1)
         self._server: dict[int, str] = {}        # per POST: the answering server's own name header (Netlify ...)
+        self._noise: set[int] = set()            # ENH-B3: a WordPress call that isn't a form (heartbeat ...)
         self.email = ""
         self._answered: set[int] = set()
         self._handlers: list = []
@@ -494,7 +495,7 @@ class NetLog:
 
     def _real(self, i: int) -> bool:
         p = urlparse(self._posts.get(i, ""))
-        return self._loud(i) and not NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query)
+        return self._loud(i) and i not in self._noise and not NOT_FORM.search((p.hostname or "") + p.path + "?" + p.query)
 
     def carried(self) -> bool | None:
         """BUG1: did a request after the click carry our details? None when no request body could be read."""
@@ -577,6 +578,11 @@ class NetLog:
                         # BUG1: our message, name, company or address in it ('constfix' is in all of them)
                         self._ours[id(req)] = bool(self._carry.get(id(req))) or OUR_MARK in low or \
                             any(v in low for v in _email_forms(self.email))
+                    u = urlparse(req.url)        # ENH-B3: WordPress's own calls (heartbeat ...) are never the form
+                    if u.path.endswith("admin-ajax.php") or "wc-ajax=" in u.query:
+                        act = _ajax_action(body) or (parse_qs(u.query).get("action") or [""])[0]
+                        if act and not AJAX_FORM_ACTION.search(act):
+                            self._noise.add(id(req))
             except Exception:
                 pass
 

@@ -84,3 +84,10 @@ def test_the_real_network_log_finds_framers_carrier():
     st = _net((f"https://{H}/thanks.html", OURS, 200, ""))
     assert st.carrier() == {"who": "their site", "status": 200, "static": True}
     assert S._carried_and_taken({"net": st}) is None
+
+
+def test_a_wordpress_heartbeat_is_never_the_carrier():
+    nl = _net((f"https://{H}/wp-admin/admin-ajax.php", "action=heartbeat&" + OURS, 200, ""))
+    assert nl.carrier() is None and S._carried_and_taken({"net": nl}) is None
+    nl = _net((f"https://{H}/wp-admin/admin-ajax.php", "action=elementor_pro_forms_send_form&" + OURS, 200, ""))
+    assert nl.carrier() == {"who": "their site", "status": 200}
