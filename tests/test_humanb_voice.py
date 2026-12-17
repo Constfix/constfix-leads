@@ -122,7 +122,7 @@ def test_elevenlabs_built_with_settings_api_at_pipeline_rate():
     assert tts.sample_rate == A.AUDIO_RATE == 16000                 # = Asterisk slin16: PCM 16 kHz, no 2nd resample
     assert tts.settings.kw == {"voice": "pFZP5JQG7iQjIQuC4Bku", "model": "eleven_flash_v2_5", "stability": 0.4,
                                "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": True, "speed": 1.0}
-    (kind, fn), = tts.text_transforms
+    (_kind, fn), = tts.text_transforms
     assert kind == "*"
     assert asyncio.run(fn("£120 + VAT on the 31st", "sentence")) == "a hundred and twenty pounds plus VAT on the " \
                                                                     "thirty-first"
@@ -182,3 +182,47 @@ def test_no_key_ever_logged(caplog):
     caplog.set_level("DEBUG")
     A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "sk_secret_123", "ella", get=lambda p, k: (401, None))
     assert "sk_secret_123" not in caplog.text
+
+
+# ---------------------------------------------------------------- the other voices say it the same way
+def _fake_pipecat(monkeypatch, path, name):
+    import sys
+    import types
+
+    class Voice:
+        def __init__(self, text_transforms=None, **kw):
+            self.kw, self.text_transforms = kw, text_transforms
+    Voice.__name__ = name
+    for i in range(1, path.count(".") + 1):
+        monkeypatch.setitem(sys.modules, ".".join(path.split(".")[:i]),
+                            sys.modules.get(".".join(path.split(".")[:i])) or types.ModuleType("x"))
+    mod = types.ModuleType(path)
+    setattr(mod, name, Voice)
+    monkeypatch.setitem(sys.modules, path, mod)
+    return Voice
+
+
+@pytest.mark.parametrize("env,path,name,kw", [
+    ({"CARTESIA_API_KEY": "k"}, "pipecat.services.cartesia.tts", "CartesiaTTSService",
+     {"api_key": "k", "voice_id": "79a125e8-cd45-4c13-8a67-188112f4dd22"}),
+    ({"DEEPGRAM_API_KEY": "k"}, "pipecat.services.deepgram.tts", "DeepgramTTSService",
+     {"api_key": "k", "voice": "aura-2-pandora-en"}),
+    ({}, "pipecat.services.piper.tts", "PiperTTSService", {"voice_id": N.DEFAULTS["tts_voice"]}),
+])
+def test_every_voice_gets_the_spoken_form(monkeypatch, env, path, name, kw):
+    for k in ("CARTESIA_API_KEY", "ELEVENLABS_API_KEY", "DEEPGRAM_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    _fake_pipecat(monkeypatch, path, name)
+    tts = A.tts_service({})
+    assert tts.kw == kw
+    (_kind, fn), = tts.text_transforms
+    assert asyncio.run(fn("£120 + VAT", "sentence")) == "a hundred and twenty pounds plus VAT"
+
+
+def test_a_voice_without_text_transforms_still_speaks():
+    class Plain:
+        def __init__(self, voice_id):
+            self.voice_id = voice_id
+    assert A.spoken_voice(Plain, {}, voice_id="v").voice_id == "v"

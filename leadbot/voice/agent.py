@@ -465,14 +465,14 @@ def tts_service(cfg: dict):
     key = os.environ.get(ch["key_env"] or "", "")
     if ch["provider"] == "cartesia":
         from pipecat.services.cartesia.tts import CartesiaTTSService
-        return CartesiaTTSService(api_key=key, voice_id=ch["voice"])
+        return spoken_voice(CartesiaTTSService, cfg, api_key=key, voice_id=ch["voice"])
     if ch["provider"] == "elevenlabs":
         return elevenlabs_tts(cfg, key, ch["voice"])
     if ch["provider"] == "deepgram":
         from pipecat.services.deepgram.tts import DeepgramTTSService
-        return DeepgramTTSService(api_key=key, voice=ch["voice"])
+        return spoken_voice(DeepgramTTSService, cfg, api_key=key, voice=ch["voice"])
     from pipecat.services.piper.tts import PiperTTSService
-    return PiperTTSService(voice_id=ch["voice"])
+    return spoken_voice(PiperTTSService, cfg, voice_id=ch["voice"])   # the fallback voice says '£120' right too
 
 
 # Asterisk's Dial(WebSocket/constfix-agent/c(slin16)...) sends 16 kHz signed-linear audio (extensions.conf): the
@@ -554,23 +554,29 @@ def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, get=None):
     settings from limits (naturalness.elevenlabs_voice_settings), PCM at exactly the pipeline's 16 kHz (the rate
     Asterisk's slin16 carries: one resample, Asterisk's to the 8 kHz phone line, never two) and the spoken-form
     text transform. Older Pipecat without Settings / text_transforms: the same voice the old way."""
-    from .naturalness import elevenlabs_voice_settings, settings
+    from .naturalness import elevenlabs_voice_settings
     if cls is None:
         from pipecat.services.elevenlabs.tts import ElevenLabsTTSService as cls
     vid, model = eleven_pick(cfg, key, voice, get=get)
     vs = elevenlabs_voice_settings(cfg)
-    transforms = speak_transforms() if settings(cfg).get("speak_normalise", True) else []
     S = getattr(cls, "Settings", None)
     if S is not None:
         kw = {"api_key": key, "sample_rate": AUDIO_RATE,
               "settings": S(**_only_known(S, {"voice": vid, "model": model, **vs}))}
     else:
         kw = {"api_key": key, "sample_rate": AUDIO_RATE, "voice_id": vid, "model": model}
-    if transforms:
+    return spoken_voice(cls, cfg, **kw)
+
+
+def spoken_voice(cls, cfg: dict, **kw):
+    """cls(**kw) with the spoken-form text transform (naturalness.speak_text) when limits voice.speak_normalise is
+    on; a Pipecat without text_transforms builds the voice without it (the words as written beat no voice)."""
+    from .naturalness import settings
+    if settings(cfg).get("speak_normalise", True):
         try:
-            return cls(**kw, text_transforms=transforms)
+            return cls(**kw, text_transforms=speak_transforms())
         except TypeError:
-            log.warning("this Pipecat has no text_transforms: words go to the voice as written")
+            log.warning("%s takes no text_transforms: words go to the voice as written", getattr(cls, "__name__", "tts"))
     return cls(**kw)
 
 
