@@ -27,9 +27,222 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             "fillers": 0.25, "backchannels": True, "twilio_tts_provider": "Amazon", "twilio_voice": "Amy-Generative",
             "first_audio_target_ms": 800, "tts_provider": "auto",
             "cartesia_voice": "79a125e8-cd45-4c13-8a67-188112f4dd22",     # Cartesia 'British Lady'
-            "elevenlabs_voice": "pFZP5JQG7iQjIQuC4Bku",                    # ElevenLabs 'Lily' (British, warm)
+            "elevenlabs_voice": "LZAcK8Cx5QjdQhfBsJQZ",                    # ElevenLabs 'Grace' (British, conversational)
             "elevenlabs_model": "eleven_flash_v2_5",                      # the low-latency model
-            "deepgram_voice": "aura-2-pandora-en"}                        # Deepgram Aura-2 'Pandora' (British)
+            "deepgram_voice": "aura-2-pandora-en",                        # Deepgram Aura-2 'Pandora' (British)
+            # HUMAN-B 17 Dec (Ray 09:42: 'really robotic'): ElevenLabs voice settings for a natural phone voice -
+            # a little less stable than the default 0.5 = more expressive; style 0 keeps latency down
+            "elevenlabs_stability": 0.4, "elevenlabs_similarity": 0.75, "elevenlabs_style": 0.0,
+            "elevenlabs_speaker_boost": True, "elevenlabs_speed": 1.0,
+            "speak_normalise": True}                                      # speak_text() before the voice
+# HUMAN-B 17 Dec: British female ElevenLabs voices Ray can pick by name (limits voice.elevenlabs_voice: a name below or
+# a voice id). Grace is the default since 17 Dec (Ray: 'the most humanly'): casual, calm, clear and one of the most
+# used British conversational voices in the Voice Library. Lily / Alice are ElevenLabs 'default' voices (ElevenLabs:
+# default voices are replaced by Infinity voices and expire 31 Dec 2026); the others are Voice Library voices that sit
+# in 'My Voices' on Ray's ElevenLabs account first. A voice the key can't use falls back to Lily (agent.eleven_pick),
+# so a wrong pick never silences Sarah.
+ELEVENLABS_VOICES = {
+    "lily": "pFZP5JQG7iQjIQuC4Bku",      # default voice: British, calm, narration (live until 17 Dec; the fallback)
+    "alice": "Xb7hH8MSUJpSbSDYk0k2",     # default voice: British, confident, news
+    "grace": "LZAcK8Cx5QjdQhfBsJQZ",     # library: British, casual, calm, clear - conversational (THE DEFAULT)
+    "ophelia": "YCMgeo2Dvws6xwm7kQNN",   # library: clear British customer-support voice
+    "olivia": "hirW4m9pmnP4XSEykXGe",    # library: British, conversational, pleasant
+    "ella": "kzu3kyvzVxdPA7NdrgD7",      # library: British, friendly, warm, articulate
+}
+ELEVENLABS_MODELS = ("eleven_flash_v2_5", "eleven_v4_turbo", "eleven_flash_v2", "eleven_multilingual_v2")
+
+
+def elevenlabs_voice_id(name_or_id: str | None) -> str:
+    """'grace' -> its id; an id stays an id; blank -> Lily."""
+    v = str(name_or_id or "").strip()
+    return ELEVENLABS_VOICES.get(v.lower(), v) or ELEVENLABS_VOICES["lily"]
+
+
+def elevenlabs_voice_settings(cfg: dict | None) -> dict:
+    """ElevenLabs voice_settings for a natural phone voice (limits voice.elevenlabs_*), clamped to the API's ranges."""
+    c = settings(cfg)
+
+    def num(k, lo, hi):
+        try:
+            return max(lo, min(hi, float(c[k])))
+        except (TypeError, ValueError):
+            return float(DEFAULTS[k])
+    return {"stability": num("elevenlabs_stability", 0.0, 1.0), "similarity_boost": num("elevenlabs_similarity", 0.0, 1.0),
+            "style": num("elevenlabs_style", 0.0, 1.0), "use_speaker_boost": bool(c["elevenlabs_speaker_boost"]),
+            "speed": num("elevenlabs_speed", 0.7, 1.2)}
+
+
+# ---------------------------------------------------------------- how Sarah SAYS the words (HUMAN-B 17 Dec)
+# Applied only on the way to the voice (the transcript, the checks and the approved wording are unchanged): numbers,
+# prices, dates, phone numbers and the name are spoken the way a Londoner says them, not read out symbol by symbol.
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+         "seventeen eighteen nineteen").split()
+_TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+_ORD = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth",
+        "twelve": "twelfth"}
+
+
+def num_words(n: int, a_hundred: bool = False) -> str:
+    """British English: 120 -> 'one hundred and twenty' ('a hundred and twenty' with a_hundred), 1500 -> 'one
+    thousand five hundred'. 0 <= n < 1,000,000."""
+    if n < 20:
+        return _ONES[n]
+    if n < 100:
+        t, o = divmod(n, 10)
+        return _TENS[t] + ("-" + _ONES[o] if o else "")
+    if n < 1000:
+        h, r = divmod(n, 100)
+        head = "a hundred" if (a_hundred and h == 1) else _ONES[h] + " hundred"
+        return head + (" and " + num_words(r) if r else "")
+    th, r = divmod(n, 1000)
+    head = "a thousand" if (a_hundred and th == 1) else num_words(th) + " thousand"
+    if not r:
+        return head
+    return head + (" and " if r < 100 else " ") + num_words(r)
+
+
+def ordinal_words(n: int) -> str:
+    """31 -> 'thirty-first', 2 -> 'second', 20 -> 'twentieth'."""
+    w = num_words(n)
+    last = re.split(r"[- ]", w)[-1]
+    if last in _ORD:
+        o = _ORD[last]
+    elif last.endswith("y"):
+        o = last[:-1] + "ieth"
+    else:
+        o = last + "th"
+    return w[: len(w) - len(last)] + o
+
+
+def _digits_spoken(group: str) -> str:
+    return "-".join("oh" if d == "0" else _ONES[int(d)] for d in group)
+
+
+_PHONE = re.compile(r"(?<![\w+])(?:\+44\s?\(?0?\)?\s?|0)\d{2,4}(?:[ -]?\d{3,4}){1,2}\b")
+_MONEY = re.compile(r"£\s?(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d{2}))?(?!\d)")
+_ORDINAL = re.compile(r"\b(\d{1,3})(?:st|nd|rd|th)\b", re.IGNORECASE)
+_TIME = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
+_AMPM = re.compile(r"\b(1[0-2]|0?[1-9])(?:[.:]([0-5]\d))?\s?([ap])\.?m\b\.?", re.IGNORECASE)
+_MONTHS = ("January February March April May June July August September October November December").split()
+_MON = {m[:3].lower(): m for m in _MONTHS} | {"sept": "September"}
+_DAYS = {d[:3].lower(): d for d in "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()} | {
+    "tues": "Tuesday", "weds": "Wednesday", "thur": "Thursday", "thurs": "Thursday"}
+_MONTH_RX = r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|" \
+            r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_DAY_RX = r"(?:(mon|tues?|wed(?:s)?|thu(?:rs?)?|fri|sat|sun)(?:day|nesday|urday|rsday|sday)?\.?,?\s+)?"
+_DATE_DM = re.compile(r"\b" + _DAY_RX + r"(?:the\s+)?([0-3]?\d)(?:st|nd|rd|th)?\s+(?:of\s+)?" + _MONTH_RX +
+                      r"\b(?:\.(?=\s+[a-z0-9]))?(?:,?\s+((?:19|20)\d\d))?", re.IGNORECASE)
+_DATE_NUM = re.compile(r"\b([0-3]?\d)/([01]?\d)/((?:19|20)?\d\d)\b")
+
+
+def _phone_spoken(m: re.Match) -> str:
+    raw = m.group(0)
+    digits = re.sub(r"\D", "", raw)
+    if raw.startswith("+44"):
+        digits = "0" + digits[2:].lstrip("0")
+    if not 10 <= len(digits) <= 11:
+        return raw
+    body = raw.removeprefix("+44")
+    groups = [g for g in re.split(r"[ -]+", body.replace("(0)", "").replace("(", "").replace(")", "").strip()) if g]
+    if raw.startswith("+44") and groups:
+        groups[0] = "0" + groups[0].lstrip("0")
+    if "".join(re.sub(r"\D", "", g) for g in groups) != digits or len(groups) < 2:
+        groups = [digits[:3], digits[3:7], digits[7:]] if digits.startswith("02") else \
+                 [digits[:5], digits[5:8], digits[8:]]
+    return ", ".join(_digits_spoken(re.sub(r"\D", "", g)) for g in groups if g)
+
+
+def _money_spoken(m: re.Match) -> str:
+    pounds = int(m.group(1).replace(",", ""))
+    pence = int(m.group(2)) if m.group(2) else 0
+    if pounds >= 1_000_000:
+        return m.group(0)
+    words = num_words(pounds, a_hundred=True) + (" pound" if pounds == 1 else " pounds")
+    if pence:
+        words += " " + num_words(pence)
+    return words
+
+
+def _time_spoken(m: re.Match) -> str:
+    h, mm = int(m.group(1)), int(m.group(2))
+    if mm == 0 and h in (0, 12):
+        return "midnight" if h == 0 else "midday"
+    h12 = h % 12 or 12
+    words = num_words(h12) + (" o'clock" if mm == 0 else " " + ("oh " + _ONES[mm] if mm < 10 else num_words(mm)))
+    if h >= 13:                                   # 17:00 stays 5 p.m., never just 'five' (meaning unchanged)
+        words = words.replace(" o'clock", "") + " p.m."
+    return words
+
+
+def year_words(y: int) -> str:
+    """2026 -> 'twenty twenty-six', 2005 -> 'two thousand and five', 1999 -> 'nineteen ninety-nine'."""
+    if 2000 <= y < 2010:
+        return num_words(y)
+    hi, lo = divmod(y, 100)
+    return num_words(hi) + " " + ("hundred" if lo == 0 else ("oh " + _ONES[lo] if lo < 10 else num_words(lo)))
+
+
+def _date_words(day: int, month: str, year=None, weekday=None) -> str | None:
+    if not 1 <= day <= 31:
+        return None
+    words = "the " + ordinal_words(day) + " of " + month
+    if weekday:
+        words = weekday + " " + words
+    if year:
+        words += ", " + year_words(int(year))
+    return words
+
+
+def _date_dm(m: re.Match) -> str:
+    wd = _DAYS.get((m.group(1) or "").lower()[:5]) or _DAYS.get((m.group(1) or "").lower()[:3])
+    month = _MON.get(m.group(3).lower()[:4]) or _MON.get(m.group(3).lower()[:3])
+    return _date_words(int(m.group(2)), month, m.group(4), wd) or m.group(0)
+
+
+def _date_num(m: re.Match) -> str:
+    d, mo, y = int(m.group(1)), int(m.group(2)), m.group(3)
+    if not 1 <= mo <= 12:
+        return m.group(0)
+    y = int(y) + (2000 if len(y) == 2 else 0)
+    return _date_words(d, _MONTHS[mo - 1], y) or m.group(0)       # UK order: 21/12/2026 is the 21st of December
+
+
+def _ampm_spoken(m: re.Match) -> str:
+    h, mm = int(m.group(1)), int(m.group(2) or 0)
+    words = num_words(h) + ("" if mm == 0 else " " + ("oh " + _ONES[mm] if mm < 10 else num_words(mm)))
+    return words + (" a.m." if m.group(3).lower() == "a" else " p.m.")
+
+
+def speak_text(text: str) -> str:
+    """The words as Sarah should SAY them (only the voice gets this; meaning never changes):
+    '31st' -> 'thirty-first', '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '020 3290 8568' -> 'oh-two-oh,
+    three-two-nine-oh, eight-five-six-eight', 'ConstFix' -> 'Const-fix', '24/7' -> 'twenty-four seven', '9:30' -> 'nine
+    thirty', '9.30am' -> 'nine thirty a.m.', 'Mon 21 Dec' -> 'Monday the twenty-first of December', '21/12/2026' ->
+    'the twenty-first of December, twenty twenty-six', '&' -> 'and', ' - ' -> ', ' (a breath, not a hyphen read out)."""
+    t = str(text or "")
+    if not t.strip():
+        return t
+    t = re.sub(r"\bConstFix\b", "Const-fix", t, flags=re.IGNORECASE)
+    t = re.sub(r"\bLtd\b", "Limited", t)
+    t = re.sub(r"\bLimited\.(?=\s+[a-z])", "Limited", t)
+    t = re.sub(r"\b24\s?/\s?7\b", "twenty-four seven", t)
+    t = _PHONE.sub(_phone_spoken, t)
+    t = _MONEY.sub(_money_spoken, t)
+    t = re.sub(r"\s*\+\s*VAT\b", " plus VAT", t)
+    t = _DATE_NUM.sub(_date_num, t)
+    t = _DATE_DM.sub(_date_dm, t)
+    t = _ORDINAL.sub(lambda m: ordinal_words(int(m.group(1))), t)
+    t = _AMPM.sub(_ampm_spoken, t)
+    t = _TIME.sub(_time_spoken, t)
+    t = re.sub(r"\be\.g\.", "for example", t, flags=re.IGNORECASE)
+    t = re.sub(r"\bi\.e\.", "that is", t, flags=re.IGNORECASE)
+    t = re.sub(r"\bapprox\.?(?=\s)", "approximately", t, flags=re.IGNORECASE)
+    t = re.sub(r"\bw/c\b", "week commencing", t, flags=re.IGNORECASE)
+    t = re.sub(r"\b(\d+)\s?hrs?\b(\.(?=\s+[a-z]))?", lambda m: m.group(1) + (" hour" if m.group(1) == "1" else " hours"), t)
+    t = re.sub(r"\b(\d+)\s?mins?\b(\.(?=\s+[a-z]))?", lambda m: m.group(1) + (" minute" if m.group(1) == "1" else " minutes"), t)
+    t = re.sub(r"\s&\s", " and ", t)
+    t = re.sub(r"\s+[-\u2013\u2014]\s+", ", ", t)
+    return re.sub(r"[ \t]{2,}", " ", t)
 # lead 16 Dec (Ray's test calls): the built-in Piper voice may sound robotic. A natural British voice from a hosted
 # text-to-speech service is used when Ray has saved its key on the Settings page (he signs up himself); the first key
 # present wins, in this order, unless limits voice.tts_provider names one ('piper' = never a hosted one). Only Sarah's
@@ -71,13 +284,40 @@ def pipeline_settings(cfg: dict | None) -> dict:
             "tts_voice": str(c["tts_voice"]), "backchannels": bool(c["backchannels"])}
 
 
+# HUMAN-B 17 Dec: never cut a sentence after an abbreviation ('9 a.m. tomorrow', 'e.g. a lock') or before a
+# lowercase word: the voice gets whole sentences, so the pitch falls at the end and a question rises (Ray's benchmark)
+_ABBREV = {"a.m", "p.m", "am", "pm", "e.g", "i.e", "etc", "approx", "mr", "mrs", "ms", "dr", "st", "no", "vs", "ltd",
+           "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "mon", "tue", "tues",
+           "wed", "thu", "thur", "thurs", "fri", "sat", "sun", "w/c", "ref", "tel", "inc", "co"}
+
+
 def split_sentences(buf: str) -> tuple[list[str], str]:
-    """(the whole sentences in buf, what is left over). '[END]' stays with its sentence for the caller to strip."""
-    parts = _END.split(buf)
-    if len(parts) == 1:
+    """(the whole sentences in buf, what is left over). '[END]' stays with its sentence for the caller to strip.
+    Splits only at a real sentence end (. ! ?), never at a comma, after an abbreviation or before a lowercase word."""
+    done, start = [], 0
+    for m in _END.finditer(buf):
+        word = buf[start:m.start()].rsplit(None, 1)[-1] if buf[start:m.start()].strip() else ""
+        word = word.rstrip("\"')]").lower()
+        nxt = buf[m.end():m.end() + 1]
+        if word.endswith(".") and word[:-1].lstrip("(\"'") in _ABBREV or nxt.islower():
+            continue
+        piece = buf[start:m.start()].strip()
+        if piece:
+            done.append(piece)
+        start = m.end()
+    if not done and start == 0:
         return [], buf
-    done = [p.strip() for p in parts[:-1] if p.strip()]
-    return done, parts[-1]
+    return done, buf[start:]
+
+
+REACTION_JOIN_S = 0.3                                    # a reaction waits this long for the sentence after it
+
+
+def is_reaction(text: str) -> bool:
+    """A short reaction said before the answer ('Right.', 'Got it. Um,', 'Mm, okay.'): up to 4 words. It goes to the
+    voice together with the first sentence when that is ready within REACTION_JOIN_S, so it is said in one breath."""
+    t = str(text or "").strip()
+    return bool(t) and len(t.split()) <= 4 and not t.endswith("?")
 
 
 class FillerPolicy:
