@@ -1,0 +1,47 @@
+== diag review-1120-2 at 2026-12-17T11:21:54Z (server time UTC) ==
+
+$ sql: SELECT id, substr(transcript,1,900) FROM voice_calls WHERE id=7
+id	substr(transcript,1,900)
+7	[{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed (Ray): no assistant line; natural opening"}, {"who": "them", "text": "Hello"}, {"who": "ai", "text": "Hi there, it's Sarah, ConstFix's automated calling assistant, calling on behalf of the managem
+(1 row(s))
+
+$ sql: SELECT id, substr(transcript,901,900) FROM voice_calls WHERE id=7
+id	substr(transcript,901,900)
+7	calling to see whether ConstFix could go on your approved contractors list, for repairs and maintenance. Who usually looks after that sort of work for you at the moment?", "note": "trimmed (stopped at the question / turn length)"}, {"who": "them", "text": "The work is constricts."}, {"who": "ai", "t
+(1 row(s))
+
+$ sql: SELECT id, substr(transcript,1801,900) FROM voice_calls WHERE id=7
+id	substr(transcript,1801,900)
+7	e a London repairs and maintenance contractor. We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.", "note": "replaced (gas)"}, {"who": "them", "text": "Thank you."}, {"who": "ai", "text": "Brilliant, thanks. Do you usually have someone already for th
+(1 row(s))
+
+$ sql: SELECT id, substr(transcript,2701,900) FROM voice_calls WHERE id=7
+id	substr(transcript,2701,900)
+7	 it more of a case of whoever's free when something crops up?", "note": "trimmed (stopped at the question / turn length)"}, {"who": "them", "text": "Yes."}, {"who": "ai", "text": "Okay, so you've got someone you usually call. Which way do you tend to go, the same firm for everything, or different pe
+(1 row(s))
+
+$ sql: SELECT id, substr(transcript,3601,900) FROM voice_calls WHERE id=7
+id	substr(transcript,3601,900)
+7	don WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list.", "note": "close: contact details + opt-out offer"}, {"who": "them", "text": "Here we have some on."}, {"who": "ai", "text": "Goodbye."}]
+(1 row(s))
+
+$ sql: SELECT id, substr(metrics,1,900) FROM voice_calls WHERE id=7
+id	substr(metrics,1,900)
+7	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 6, "turns": 14, "reply_gap_s": 0.72, "max_gap_s": 1.29, "speech_segments": 14, "tr
+(1 row(s))
+
+$ sql: SELECT id, substr(metrics,901,900) FROM voice_calls WHERE id=7
+id	substr(metrics,901,900)
+7	st_audio_ms_median": 1639, "first_audio_ms_max": 6656, "first_audio_ms_over_target": 11, "stt_ms_median": 496, "stt_ms_max": 1726, "turn_gap_s": 1.21, "turn_gap_max_s": 2.46, "connect_to_media_ms": 203, "media_to_first_audio_ms": 189, "caller_segments": 13, "barge_ins": 0, "stt_empty": 0, "caller_ta
+(1 row(s))
+
+$ sql: SELECT id, substr(metrics,1801,900) FROM voice_calls WHERE id=7
+id	substr(metrics,1801,900)
+7	
+(1 row(s))
+
+$ sql: SELECT id, outcome, length(transcript), length(metrics) FROM voice_calls WHERE id IN (6,7)
+id	outcome	length(transcript)	length(metrics)
+6	talked	1453	1579
+7	talked	3831	1619
+(2 row(s))
