@@ -391,3 +391,70 @@ def test_short_turns_log_their_confidence_numbers_never_words():
     m = col.metrics()
     assert m["stt_short_conf"] == [[2, 0.41, None], [3, 0.9, 0.24]] and m["stt_heard_used"] == 1
     assert "Urang" not in str(m["stt_short_conf"])
+
+
+# ---------------------------------------------------------------- 9: Ray's #24 - audio in, no words ever came back
+def test_scribe_not_connected_a_second_after_the_audio_means_whisper_for_the_call(monkeypatch):
+    F, D = fake_pipecat(monkeypatch)
+    svc = hearing.make_stt(naturalness.settings({}), XI, lambda pcm: "whisper heard this", provider="scribe",
+                           second={"stt_second_pass": False})
+    svc._websocket = None                                            # the socket never opened
+    t = {"now": 100.0}
+    svc.leadbot_hearing.clock = lambda: t["now"]
+
+    async def go():
+        await svc.process_frame(F.InputAudioRawFrame(audio=PCM_1S, sample_rate=16000), D.DOWNSTREAM)
+        svc._connect_check()
+        assert not svc.leadbot_hearing.dead                          # not yet: 0 s
+        t["now"] += hearing.CONNECT_WAIT_S + 0.1
+        svc._connect_check()
+        await svc.cleanup()
+    asyncio.run(go())
+    col = svc.leadbot_hearing
+    assert col.dead and "not connected" in col.dead_why and col.connected is False
+    assert col.metrics()["stt_provider"].startswith("whisper") and "not connected" in col.metrics()["stt_fallback"]
+
+
+def test_an_open_socket_is_left_alone(monkeypatch):
+    import types
+    F, D = fake_pipecat(monkeypatch)
+    svc = hearing.make_stt(naturalness.settings({}), XI, lambda pcm: "", provider="scribe",
+                           second={"stt_second_pass": False})
+    svc._websocket = types.SimpleNamespace(state=types.SimpleNamespace(name="OPEN"))
+    t = {"now": 100.0}
+    svc.leadbot_hearing.clock = lambda: t["now"]
+
+    async def go():
+        await svc.process_frame(F.InputAudioRawFrame(audio=PCM_1S, sample_rate=16000), D.DOWNSTREAM)
+        t["now"] += 5
+        svc._connect_check()
+        await svc.cleanup()
+    asyncio.run(go())
+    assert not svc.leadbot_hearing.dead
+
+
+def test_three_speech_segments_and_no_words_is_flagged_and_switches_to_whisper(ctx):
+    from leadbot.voice import agent
+    from tests.test_ackguard import Clock, _bridge
+    b = _bridge(ctx, Clock(), "tokSH9", gate=False)
+    b.hearing = hearing.TurnCollector(provider="scribe")
+    for _ in range(agent.DEAF_SEGMENTS):
+        b.vad_started()
+        b.vad_stopped()
+    assert b.stt_deaf and b.hearing.dead and "no words" in b.hearing.dead_why
+    ev = ctx.db.one("SELECT data FROM events WHERE type='voice_stt_deaf' ORDER BY id DESC LIMIT 1")
+    assert ev is not None and '"switched_to_whisper": true' in ev["data"]
+    assert '"vad_stops": 0' in ev["data"] and '"audio_s": 0.0' in ev["data"]    # where the words were lost
+    assert agent.call_hearing(b)["stt_deaf"] == 1
+
+
+def test_words_coming_back_is_never_deaf(ctx):
+    from leadbot.voice import agent
+    from tests.test_ackguard import Clock, _bridge
+    b = _bridge(ctx, Clock(), "tokSH9b", gate=False)
+    b.hearing = hearing.TurnCollector(provider="scribe")
+    b.transcripts = 1
+    for _ in range(agent.DEAF_SEGMENTS + 2):
+        b.vad_started()
+        b.vad_stopped()
+    assert not getattr(b, "stt_deaf", False) and not b.hearing.dead

@@ -172,6 +172,34 @@ Which ones context can fix, and which get her single "Sorry?":
   "intimate."). Lesson 4 marks the garbled short ones 'unsure' (so "Sorry?", not an answer). A whisper drop rule needs
   whisper's numbers per segment, which the bench does not log yet.
 
+## 9/ Ray's call #24: zero caller turns (urgent)
+- What happened (diag 0lead-ray24b):
+  - The VAD heard Ray: the opening was interrupted and she re-opened because "the caller greeted over it".
+  - No transcript ever came back; she said "still there?" and closed.
+  - The metrics hold no stt_provider at all. The voice-agent recycled at 2,318 MB one second after the call ended,
+    so the end-of-call metrics were likely never written.
+- Defenses (both tested):
+  - **Connect watchdog** (`hearing.CONNECT_WAIT_S` 1.0 s): if the hosted service's socket is not open 1 s after the
+    call's first audio, whisper hears the whole call. Logged as stt_fallback "scribe not connected 1 s after the
+    call's audio began". Only for socket-based services; an open socket is left alone.
+  - **Deaf detector** (`agent.DEAF_SEGMENTS` 3): 3 caller speech segments and not one transcript means:
+    - the hosted hearing is switched off for the call (whisper hears the rest);
+    - event `voice_stt_deaf` is logged at once (call, segments, provider, why; never words);
+    - metric `stt_deaf` 1.
+- Root cause: **not found; the logs are gone.**
+  - The container restarted (0246 at ~22:55), and `docker compose logs` only covers the new container.
+  - 0lead-ray24c's 400-line tail started at 22:34; my 0sarahhearing-7 (5,000 lines) only reached the new container.
+  - What is known:
+    - session metrics were written (turns 0), but none of the agent's hearing metrics were. The memory guard
+      exec'd the agent 1 s after the call ended, before the call's end-of-call hearing metrics were merged;
+    - Scribe's start-up check passes about 1.5 s after each restart ("scribe reachable");
+    - every robot call since then has transcribed all its segments.
+  - So the deaf event now carries where the words were lost: audio seconds sent, the VAD 'stopped' events the hearing
+    saw, whether the socket was seen open, hosted / whisper turns, misses, buffered audio. Never words.
+    - The next time it shows which link broke.
+- For the lead (loopback / QA lane, not changed here): the memory guard should wait a few seconds after a call ends
+  before it exec's the agent, so the call's last metrics are written.
+
 ## Tests
 - `tests/test_sarahhearing.py`: 81 tests. Each lesson's tests fail on the old code, except 6 regression guards that
   pass on both.
