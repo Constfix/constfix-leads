@@ -569,3 +569,45 @@ https://www.tenantcloud.com/property-management/vendor-for-property-managers
 Sources (summarised): [EM] https://www.evanmiller.org/how-not-to-run-an-ab-test.html · [PH]
 https://posthog.com/blog/ab-testing-mistakes · Sample sizes and Bayesian figures worked out by us with the standard
 normal-approximation formula and Beta(1,1) priors.
+
+## Research 2.12 - Callbacks: when, and how to ask "when's better?" without pressure (17 Dec)
+
+**What the research says**
+- Opening with "Did I catch you at a bad time?" was the weakest opener in Gong's 300m-call data, at about 2%. A
+  permission-based opener (say who you are and why, then ask if they have a moment) was among the best, at about
+  11% [GOP]. So Sarah gives the reason first and then offers the choice. She never leads with "bad time?".
+- For scheduled calls, Gong found late-afternoon slots had better attendance than early mornings, and weekends had
+  far more no-shows [GSCH]. Combined with 2.2: offer mid-morning or mid-afternoon, Tuesday to Thursday, and avoid
+  Friday afternoon.
+- Practitioners argue that offering two specific options takes less effort for the other person than an open "when
+  are you free?" [FF]. This is reasoning, not hard data, so Sarah asks openly first and offers options only if they
+  hesitate.
+
+**Wording that sounds natural (Sarah adapts it; never read it word for word)**
+- Opening: "...calling about getting ConstFix onto your contractor list. Have you got a minute, or shall I try you
+  another time?"
+- When they're busy: "No worries at all. When would suit you better?"
+- If they hesitate: "Would tomorrow afternoon work, or is Thursday morning better?"
+- Confirming: "Lovely. I'll make a note for Thursday morning. Thanks, bye for now."
+- "Call me next week / next month": "Of course. Any particular day, or morning or afternoon?" Log it and don't call
+  earlier.
+- "Don't call back, we'll call you": "No problem. Would you like Ray to send our details over in the meantime?"
+  Then no callback is scheduled.
+
+**Rules**
+- Only offer slots inside the configured calling window. The callback has to really be scheduled. If the system
+  can't guarantee it, she says "we'll try you then", not a firm promise.
+- Never pressure: no "it'll only take two minutes", no "I just need...", no guilt, no "this offer ends".
+- Ask once. If they won't give a time, offer Ray's email follow-up instead, and leave it there.
+- On the callback itself:
+  - Open honestly with "You asked us to call back today about our contractor details." That isn't fake familiarity,
+    because they asked.
+  - If someone else answers, treat it as a new call: ask for the role, and apply the disclosure rules as usual.
+- If the callback isn't answered: one more try at a different time of day, never the same day (2.4). Then hand to
+  Ray.
+- Never give job response or arrival times while arranging a callback. Callback times are about the phone call
+  only.
+
+Sources (summarised): [GOP] https://www.gong.io/blog/the-best-and-worst-cold-call-openers-backed-by-data-from-300m-calls ·
+[GSCH] https://www.gong.io/resources/labs/worst-time-to-schedule-sales-calls/ · [FF]
+https://www.franfunnel.com/blog/in-thread-time-offers-vs-open-ended-scheduling-franchise-leads (vendor opinion)
