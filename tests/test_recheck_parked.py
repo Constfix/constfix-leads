@@ -288,3 +288,21 @@ def test_inspect_follows_a_hosted_contact_form_only_when_switched_on(fctx, site,
         assert notes.get("has_form") and notes.get("hosted_form") and not notes.get("captcha"), notes
         assert "localhost" in notes["form_url"] and notes["form_url"].endswith("/supply_hosted_form.html")
     assert not Handler.posts                                                     # nothing typed or sent
+
+
+# ---------------------------------------------------------------- a spam trap is not a question (honeypot mislabel)
+@pytest.mark.parametrize("extra,protected", [
+    ("<p style='display:none'><label>Are you human? Leave this field blank</label><input name='hp'></p>", False),
+    ("<div class='hp-field'><label>Are you a robot?</label><input name='x' tabindex='-1'></div>", False),
+    ("<div class='gform_validation_container'><label>Are you human?</label><input name='input_9'></div>", False),
+    ("<label>Are you human? Type yes</label><input name='human' required>", True),       # a real question: skipped
+    ("<label>What is 3 + 4?</label><input name='sum' required>", True),
+    ("<label>I am not a robot</label><input type='checkbox' name='nr' required>", True),
+])
+def test_a_honeypot_label_is_not_a_captcha_question(extra, protected):
+    from bs4 import BeautifulSoup
+    from leadbot.forms import captcha as CAP
+    html = ("<html><body><form id='c' action='/c'><input name='name'><input type='email' name='email'>"
+            f"<textarea name='message'></textarea>{extra}<button>Send</button></form></body></html>")
+    soup = BeautifulSoup(html, "lxml")
+    assert CAP.classify(soup, soup.find("form"), {"acme.co.uk"}, "https://acme.co.uk/contact")["protected"] is protected
