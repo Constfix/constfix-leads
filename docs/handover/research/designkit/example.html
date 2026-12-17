@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#17181A">
+<title>Mini App design kit - example</title>
+<!-- Telegram's own script: the only thing loaded from outside. The page also works without it (plain browser). -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="miniapp.css">
+</head>
+<body>
+<header class="ma-top"><div class="ma-hdr">
+  <button class="ma-hbtn" id="back" hidden aria-label="Back"></button>
+  <!-- >>> REPLACE: your logo. White-on-dark version, about 38px tall, e.g.
+       <img class="ma-logo" id="logo" src="logo-white.png" alt="Your company" height="38"> -->
+  <span class="ma-wordmark" id="logo">Your<b>Brand</b></span>
+  <span class="ma-title" id="ttl"></span>
+  <span class="ma-meta" id="meta">updated 13:40</span>
+  <button class="ma-hbtn" id="gear" data-go="settings" aria-label="Settings"></button>
+</div></header>
+<main class="ma-main" id="main"></main>
+<nav class="ma-tabs" id="tabs" aria-label="Sections"></nav>
+<div class="ma-toast" id="toast" role="status"></div>
+
+<script>
+// ------------------------------------------------------------------ Telegram (every call guarded: works in a browser too)
+const tg = window.Telegram && window.Telegram.WebApp;
+const inTelegram = !!(tg && tg.initData);                      // empty initData = opened outside Telegram
+const at = v => !!(inTelegram && tg.isVersionAtLeast && tg.isVersionAtLeast(v));
+function hap(kind) {                                           // 'sel' on navigation, 'light' on taps, success / error
+  try { const h = inTelegram && tg.HapticFeedback; if (!h) return;
+    if (kind === "sel") h.selectionChanged(); else if (["success", "error", "warning"].includes(kind)) h.notificationOccurred(kind); else h.impactOccurred(kind || "light");
+  } catch (e) {}
+}
+const LOOK_KEY = "ma_look";                                    // Dark / Light / Auto, kept on this device only
+function lookPref() { let v = ""; try { v = localStorage.getItem(LOOK_KEY) || ""; } catch (e) {} return ["dark", "light", "auto"].includes(v) ? v : "dark"; }
+function applyTheme() {
+  let s = lookPref();
+  if (s === "auto") { try { s = (inTelegram && tg.colorScheme) || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) { s = "dark"; } }
+  document.documentElement.dataset.theme = s === "light" ? "light" : "dark";
+  const dark = s !== "light";                                  // >>> REPLACE these hex values with your --band / --bg / --surface
+  try { if (at("6.9")) tg.setHeaderColor(dark ? "#17181A" : "#232427"); } catch (e) {}
+  try { if (at("6.1")) tg.setBackgroundColor(dark ? "#0F1012" : "#F3F2EF"); } catch (e) {}
+  try { if (at("7.10")) tg.setBottomBarColor(dark ? "#1A1B1E" : "#FFFFFF"); } catch (e) {}
+}
+
+// ------------------------------------------------------------------ icons (24 x 24, stroke = currentColor)
+const ICON = {
+  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/>',
+  activity: '<path d="M2.5 12h4l2.5-7 5 14 2.5-7h5"/>',
+  clients: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.3c2.1.7 3.5 2.8 3.5 5.7"/>',
+  inbox: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+  more: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
+  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+  back: '<path d="M15 5 8 12l7 7"/>', chev: '<path d="m9 5 7 7-7 7"/>',
+  phone: '<path d="M5 3.5h3.5l2 5-2.6 1.6a11.5 11.5 0 0 0 6 6l1.6-2.6 5 2V19a2 2 0 0 1-2 2A17 17 0 0 1 3 5.5a2 2 0 0 1 2-2z"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  doc: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3.5h6v3H9zM9 11.5h6M9 15.5h4"/>',
+  flag: '<path d="M12 3v18M5 5.5h11l3 3-3 3H5z"/>', chart: '<path d="M5 20V11M12 20V4M19 20v-7"/>'};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
+// ------------------------------------------------------------------ sample data (replace with your own API)
+const DATA = {
+  done: 128, target: 300, neededNow: 160, perHour: 14.2, tried: 141,
+  stats: [["7", "calls today", "inbox"], ["12", "replies today", "inbox"], ["23", "new clients", "clients"]],
+  waiting: [["flag", "Approvals waiting", "Raise the daily limit to 400?", 3, true, "detail"],
+            ["clients", "Replies waiting on you", "Example Lettings Ltd · 1 working day", 2, true, "clients"],
+            ["doc", "Forms to sign", "Sample Estates", 1, false, "detail"]],
+  feed: [["13:39", "Order accepted", "Example Lettings Ltd"], ["13:35", "Reply received", "Sample Estates · interested"],
+         ["13:31", "Call finished", "Demo Property Co · 1:14"], ["13:26", "Order accepted", "Placeholder Homes"]],
+  clients: [["Example Lettings Ltd", "Interested · waiting on you"], ["Sample Estates", "Asked for documents"],
+            ["Demo Property Co", "Onboarding"], ["Placeholder Homes", "Approved"]]};
+
+// ------------------------------------------------------------------ screens: 5 tabs, the rest are sub-screens
+const ROOTS = [["home", "Home"], ["activity", "Activity"], ["clients", "Clients"], ["inbox", "Inbox"], ["more", "More"]];
+const ROOT = new Set(ROOTS.map(r => r[0]));
+const TITLE = {settings: "Settings", detail: "Details", reports: "Reports"};
+let tab = "home", stack = [], seg = "active";
+const $ = s => document.querySelector(s);
+const card = (t, inner) => `<div class="ma-card"><h2>${esc(t)}</h2>${inner}</div>`;
+const li = (ico, title, sub, cnt, hot, go) => `<button class="ma-li" data-go="${go}"><span class="ma-ico${hot ? " is-hot" : ""}">${svg(ico)}</span>
+  <span class="ma-lt"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ""}</span>${cnt ? `<span class="ma-cnt${hot ? " is-hot" : ""}">${cnt}</span>` : ""}<span class="ma-chev">${svg("chev")}</span></button>`;
+
+const VIEWS = {
+  home() {
+    const d = DATA, w = v => Math.max(0, Math.min(100, 100 * v / d.target)), diff = d.done - d.neededNow;
+    return `<div class="ma-hero" role="link" tabindex="0" data-go="reports">
+        <div class="ma-hero-when"><span><span class="ma-live"></span>Running now</span><span>Details ›</span></div>
+        <div class="ma-hero-num"><b>${d.done}</b><span>of ${d.target} done today</span></div>
+        <div class="ma-rail"><i style="width:${w(d.done)}%"></i><em style="left:${w(d.neededNow)}%" title="needed by now"></em></div>
+        <div class="ma-pace">${diff >= 0 ? `<span class="ma-ahead">${diff} ahead of pace</span>` : `<span class="ma-behind">${-diff} behind pace</span>`}<span><b>${d.perHour}</b> an hour · <b>${d.tried}</b> tried</span></div></div>
+      <div class="ma-stats">${d.stats.map(([n, l, go]) => `<button data-go="${go}"><b>${n}</b><span>${esc(l)}</span></button>`).join("")}</div>
+      <div class="ma-gh">Waiting for you</div><div class="ma-list">${d.waiting.map(x => li(...x)).join("")}</div>
+      <div class="ma-gh">Shortcuts</div><div class="ma-tiles">
+        <button class="is-primary" data-act="call">${svg("phone")}<span>Call my test number</span></button>
+        <button data-go="inbox">${svg("inbox")}<span>Messages</span></button>
+        <button data-go="clients">${svg("search")}<span>Find a client</span></button>
+        <button data-go="reports">${svg("chart")}<span>Reports</span></button></div>
+      ${card("Latest", `<ul class="ma-feed">${d.feed.map(([t, a, b]) => `<li><span class="ma-tm">${t}</span><span class="ma-tx"><b>${esc(a)}</b><span class="ma-sub">${esc(b)}</span></span></li>`).join("")}</ul><a href="#" data-go="activity">Open the activity feed</a>`)}`;
+  },
+  activity() { return `<h1 class="ma-pt">Activity</h1>` + card("Last 24 hours", `<ul class="ma-feed">${DATA.feed.concat(DATA.feed).map(([t, a, b]) => `<li><span class="ma-tm">${t}</span><span class="ma-tx"><b>${esc(a)}</b><span class="ma-sub">${esc(b)}</span></span></li>`).join("")}</ul>`); },
+  clients() {
+    return `<h1 class="ma-pt">Clients</h1><input class="ma-input" type="search" placeholder="Find a client: name or web address">
+      <div class="ma-seg" role="tablist">${[["active", "Active"], ["new", "New"], ["done", "Done"]].map(([k, l]) => `<button data-seg="${k}" role="tab" aria-selected="${k === seg}" class="${k === seg ? "is-on" : ""}">${l}${k === "new" ? '<span class="ma-dot"></span>' : ""}</button>`).join("")}</div>
+      <div class="ma-list">${DATA.clients.map(([n, s]) => li("clients", n, s, 0, false, "detail")).join("")}</div>`;
+  },
+  inbox() { return `<h1 class="ma-pt">Inbox</h1><div class="ma-list">${DATA.feed.map(([t, a, b]) => li("inbox", a, `${t} · ${b}`, 0, false, "detail")).join("")}</div>`; },
+  more() {
+    return `<h1 class="ma-pt">More</h1><div class="ma-gh">Results</div><div class="ma-list">${li("chart", "Reports", "Daily and weekly numbers", 0, false, "reports")}${li("flag", "Approvals", "Answer Yes, No or Later", 3, true, "detail")}</div>
+      <div class="ma-gh">App</div><div class="ma-list">${li("settings", "Settings", "Targets, notifications, look", 0, false, "settings")}</div>`;
+  },
+  reports() { return card("Today", `<div class="ma-row"><span>Done</span><span>${DATA.done}</span></div><div class="ma-row"><span>Target</span><span>${DATA.target}</span></div><div class="ma-row"><span>Per hour</span><span>${DATA.perHour}</span></div>`); },
+  detail() {
+    return card("Example Lettings Ltd", `<div class="ma-row"><span>Stage</span><span>Interested</span></div><div class="ma-row"><span>Waiting</span><span>1 working day</span></div>
+      <p class="ma-sub">Next: send the documents they asked for.</p><button class="ma-btn is-big" data-act="done">Mark as done</button>`);
+  },
+  settings() {
+    const look = lookPref();
+    return card("Look", `<div class="ma-seg" role="radiogroup" aria-label="Look">${[["dark", "Dark"], ["light", "Light"], ["auto", "Auto"]].map(([k, l]) => `<button data-look="${k}" role="radio" aria-checked="${k === look}" class="${k === look ? "is-on" : ""}">${l}</button>`).join("")}</div>
+      <div class="ma-sub">Auto follows Telegram's light or dark mode. Kept on this phone only.</div>`)
+      + card("Sending", `<div class="ma-row"><span>Whole app</span><span>running</span></div><p><button class="ma-btn is-outline" data-act="pause">Pause</button></p>`);
+  }};
+
+// ------------------------------------------------------------------ navigation
+function render() {
+  const sub = !ROOT.has(tab), root = ROOT.has(tab) ? tab : (stack.find(s => ROOT.has(s)) || "more");
+  $("#tabs").innerHTML = ROOTS.map(([k, l]) => `<button data-go="${k}" class="${k === root ? "is-on" : ""}"${k === root ? ' aria-current="page"' : ""}>${svg(k)}<span>${l}</span>${k === "home" ? '<span class="ma-badge">3</span>' : ""}</button>`).join("");
+  $("#logo").hidden = sub; $("#ttl").textContent = sub ? TITLE[tab] : "";
+  $("#gear").classList.toggle("is-on", tab === "settings");
+  const native = at("6.1") && tg.BackButton;                   // Telegram draws Back in its own header
+  $("#back").hidden = !sub || !!native;
+  if (native) { try { sub ? tg.BackButton.show() : tg.BackButton.hide(); } catch (e) {} }
+  $("#main").innerHTML = VIEWS[tab]();
+}
+function go(s) {
+  if (!VIEWS[s]) return;
+  if (ROOT.has(s)) stack = []; else if (s !== tab) stack.push(tab);
+  tab = s; hap("sel"); render(); scrollTo(0, 0);
+}
+function goBack() { tab = stack.pop() || "home"; hap("sel"); render(); scrollTo(0, 0); }
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("is-on"); hap("success"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("is-on"), 3000); }
+function ask(text) { return new Promise(res => { try { if (at("6.2")) return tg.showConfirm(text, ok => res(!!ok)); } catch (e) {} res(confirm(text)); }); }
+
+document.addEventListener("click", async e => {               // one delegated listener: no inline onclick (CSP-safe)
+  const g = e.target.closest("[data-go]"); if (g) { e.preventDefault(); return go(g.dataset.go); }
+  const s = e.target.closest("[data-seg]"); if (s) { seg = s.dataset.seg; hap("sel"); return render(); }
+  const l = e.target.closest("[data-look]"); if (l) { try { localStorage.setItem(LOOK_KEY, l.dataset.look); } catch (err) {} hap("sel"); applyTheme(); return render(); }
+  const a = e.target.closest("[data-act]"); if (!a) return;
+  hap("light");
+  if (a.dataset.act === "call" && !(await ask("Ring your test number now?"))) return;
+  toast({call: "Calling your test number now.", done: "Marked as done.", pause: "Paused."}[a.dataset.act]);
+});
+document.addEventListener("keydown", e => { const g = e.target.closest && e.target.closest('[role="link"][data-go]'); if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(g.dataset.go); } });
+
+// ------------------------------------------------------------------ start
+if (tg) {
+  try { tg.ready(); tg.expand(); } catch (e) {}
+  try { if (at("7.7")) tg.disableVerticalSwipes(); } catch (e) {}       // scrolling never closes the app
+  try { if (at("6.1")) tg.BackButton.onClick(goBack); } catch (e) {}
+  try { tg.onEvent("themeChanged", applyTheme); } catch (e) {}           // matters for "Auto"
+}
+$("#back").innerHTML = svg("back"); $("#gear").innerHTML = svg("settings"); $("#back").addEventListener("click", goBack);
+applyTheme();
+const p = new URLSearchParams(location.search).get("p"); if (p && VIEWS[p]) { tab = p; if (!ROOT.has(p)) stack = ["home"]; }
+render();
+</script>
+</body>
+</html>
