@@ -117,11 +117,13 @@ def test_a_turn_stops_at_its_question(ctx):
 
 
 def test_a_long_turn_stops_after_about_forty_words(ctx):
+    # TALK-FIX 17 Dec (Ray's test #7: replies ran long): ~25 words / 2 sentences now, so this stops after the first
     long = ("We look after leaks and escape of water, doors and locks, decorating and flooring, roofs and gutters "
             "for lots of blocks right across London and the towns around it. We have a big team. We also do voids. "
             "And kitchens. And bathrooms too.")
     said, _ = session(ctx, long).hear("What do you do?")
-    assert said.endswith("We also do voids.") and "kitchens" not in said
+    assert said.endswith("the towns around it.") and "voids" not in said and "kitchens" not in said
+    assert script.turn_done("We do leaks and doors. We do roofs too.", 9, 2)            # two full sentences
 
 
 def test_a_goodbye_after_the_cut_still_ends_the_call(ctx):

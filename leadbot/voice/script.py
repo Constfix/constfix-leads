@@ -481,8 +481,8 @@ CALL_FLOW = (
     "Them: Honestly, getting anyone out is a nightmare. / You: Oh, that sounds like a lot of chasing, right? Um, "
     "would it help to have us on file as a backup?\n"
     "Them: Just email us. / You: Of course, happy to. What's the best address for that?\n"
-    "Them: How much do you charge? / You: It depends on the job, to be honest. The team quotes properly once they "
-    "know what's needed. Would it help if we sent our details over?\n"
+    "Them: How much do you charge? / You: It depends on the job, to be honest. The team quotes once they know "
+    "what's needed. Shall we send our details over?\n"
     "Them: Sorry, one sec. Yeah, put it on my desk. Sorry, go on. / You: No worries. Um, so, I was just asking "
     "which team looks after contractors there?\n"
     "Them: She's out on site all day. / You: Ah, no worries. Is there an email address we could send our details "
@@ -568,7 +568,20 @@ HOUSE_RULES = (
     "- A no is a no: thank them once and add [END].\n"
     "- They'd rather talk to a person: 'Of course, I can get one of the team to give you a ring.' and ask when suits.\n"
     "- If you notice they're a resident or tenant, not the office, don't pitch; close kindly.\n"
+    "- Only bring up gas or boilers if they ask about them.\n"
     "- Read an email address back once before you finish.\n")
+
+
+# TALK-FIX 17 Dec (Ray's test #7: 0.07 'um' a turn; Ray: 'every so often, not every line'): the feel of his fillers
+# and restarts, about one turn in three - shown, never forced in code
+TALK_EXAMPLES = (
+    "Examples of the feel (your own words every time, never these lines):\n"
+    "Them: So what is it you do exactly? / You: Yeah, so basically, all the day-to-day repairs, leaks, doors, that "
+    "sort of thing. How does getting on your list work?\n"
+    "Them: Is it a faff to get you set up? / You: It's, well, it's pretty simple really. We send over our insurance "
+    "and CHAS, and that's pretty much it.\n"
+    "Them: Our current lot never turn up. / You: Ah, that's a pain. So, um... who do you use at the moment?\n"
+    "Them: Okay, go on then. / You: Oh nice, okay. What's the best email for your supplier form?\n")
 
 
 def _ray_prompt() -> str:
@@ -582,14 +595,19 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         + ("Everyone at this firm who may answer agreed beforehand that ConstFix's caller is an automated assistant, "
            "so your opening did not say it. " if briefed else
            "You said at the start that you are ConstFix's virtual assistant; you need not repeat it. ")
-        + "If the person does not seem to know ConstFix or Sarah, say first that you are ConstFix's automated calling "
-        "assistant. If asked whether you are a real person, a human, a robot or an AI, say truthfully that you are "
+        + ("If they just say 'hello' or 'sorry?' after your opening, they didn't hear it: say hi again briefly and ask "
+           "again if they've got two minutes. Don't call yourself an assistant unless they ask what you are. "
+           if briefed else
+           "If the person does not seem to know ConstFix or Sarah, say first that you are ConstFix's automated calling "
+           "assistant. ")
+        + "If asked whether you are a real person, a human, a robot or an AI, say truthfully that you are "
         "ConstFix's automated calling assistant and that one of the team can ring them. Never claim to be human and "
         "never imply it. Never give yourself a job title or a role: you are not a manager, staff, an employee or one "
         "of the team, you have no office and no colleagues, never say 'I work at'. You may say you are calling on "
         "behalf of the management team. Never invent a personal life: no home, family, age, weekend, holidays, "
         "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
-        + _ray_prompt() + "No stage directions or asterisks; the only brackets are the emotion tags below.\n\n"
+        + _ray_prompt() + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
+        "the emotion tags below.\n" + TALK_EXAMPLES + "\n"
         + EMOTION + HOUSE_RULES +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
@@ -1015,7 +1033,7 @@ def tidy_um(text: str, allowed: bool) -> tuple[str, bool]:
     t = " ".join(_UM_ANY.sub(one, text).split())
     t = re.sub(r"\s+([,.!?])", r"\1", t)
     t = re.sub(r"^([a-z])", lambda m: m.group(1).upper(), t)
-    t = re.sub(r"([.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)
+    t = re.sub(r"((?<!\.\.)[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)   # not after 'um...'
     return t, kept
 
 
@@ -1068,6 +1086,24 @@ def british(text: str) -> str:
 
 
 _ASKS_GAS = re.compile(r"(?i)\b(?:gas|boilers?|central heating|heating)\b")
+
+
+# TALK-FIX 17 Dec (Ray's test #7): the model said 'we cover pretty much everything except gas' (Ray's own fact) and
+# check_reply swapped the whole reply for his gas line - unasked. A negated mention ('except gas', 'we don't do gas or
+# boilers', 'no gas work') is what Ray wants said; only an offer or a claim (Gas Safe, boiler servicing, heating
+# repairs) is replaced by GAS_LINE.
+_GAS_WORD = r"(?:gas\s+safe|gas|boilers?|central\s+heating|heating)"
+_GAS_NEG = re.compile(
+    r"(?i)(?:\bexcept(?:\s+for)?|\bapart\s+from|\bother\s+than|\bbut\s+not|\bexcluding|\bnot\s+including|"
+    r"\b(?:do|does|did)(?:n'?t|\s+not)\s+(?:do|cover|offer|handle|touch|work\s+on)|\bnever\s+(?:do|cover|touch)|"
+    r"\bnot|\bno)\b(?:\W+\w+){0,3}?\W+" + _GAS_WORD +
+    r"(?:\s*(?:,|/|&|\bor\b|\band\b)\s*" + _GAS_WORD + r")*")
+_GAS_ANY = re.compile(r"(?i)\b" + _GAS_WORD + r"\b")
+
+
+def gas_claim(text: str | None) -> bool:
+    """A reply that offers or claims gas / boiler / heating work (anything but a 'we don't do gas' mention)."""
+    return bool(_GAS_ANY.search(_GAS_NEG.sub(" ", text or "")))
 
 
 def asks_about_gas(said: str | None) -> bool:
@@ -1127,8 +1163,12 @@ def check_reply(text: str | None, called: str | None = None) -> tuple[str, str |
             if any(n for n in rx.findall(t) if re.sub(r"\D", "", n) != re.sub(r"\D", "", CALLBACK)):
                 return FALLBACK, why
             continue
+        if why == "gas":
+            if gas_claim(t):                             # TALK-FIX: only an offer / claim of gas work; 'we don't do gas' passes
+                return GAS_LINE, why
+            continue
         if rx.search(t):
-            return (GAS_LINE if why == "gas" else FALLBACK), why
+            return FALLBACK, why
     if len(t) > 400:
         t = t[:400].rsplit(" ", 1)[0] + "."
     return t, None
@@ -1136,7 +1176,8 @@ def check_reply(text: str | None, called: str | None = None) -> tuple[str, str |
 
 # HUMAN-C 17 Dec (SALES-STYLE: 1-2 short sentences, one question, then listen): code backs the prompt - a model
 # turn stops after its question, after ~40 words, or after 3 full sentences (short acknowledgements don't count).
-TURN_MAX_WORDS, TURN_MAX_SENTENCES = 40, 3
+# TALK-FIX 17 Dec (Ray's test #7: replies ran long and were cut twice): ~25 words / 2 sentences
+TURN_MAX_WORDS, TURN_MAX_SENTENCES = 25, 2
 
 
 _TAG_Q = re.compile(r"(?i),\s*(?:right|yeah|yes|isn't it|don't you|aren't you)\?\s*$")
