@@ -182,8 +182,10 @@ def true_facts(limits=None) -> str:
     return script.RAY_FACTS + ("\n" + extra if extra else "")
 
 
-def system_prompt(card: dict, facts: str | None = None) -> str:
-    """The persona's instructions (the same for the whole call, so the API caches it)."""
+def system_prompt(card: dict, facts: str | None = None, seed=None) -> str:
+    """The persona's instructions (the same for the whole call, so the API caches it). SARAH-TEACH: + how real callers
+    talk and 2 real exchanges (human_reference; seed = the robot call id, so one call keeps the same ones)."""
+    from .human_reference import caller_block, card_seed
     if facts is None:
         facts = true_facts()
     pack = card.get("pack") or {}
@@ -199,6 +201,7 @@ def system_prompt(card: dict, facts: str | None = None) -> str:
         f"Your world: pressures {pack.get('pressures')}; you ask things like {pack.get('questions')}; your "
         f"objections {pack.get('objections')}; what would interest you {pack.get('buying_signals')}; deal-breakers "
         f"{pack.get('deal_breakers')}; words you use {pack.get('phrases')}.\n"
+        + caller_block(card_seed(card) if seed is None else seed) + "\n"
         f"HIDDEN (never say these numbers): openness {card['openness']}/100; concerns {card['concerns']}.\n"
         "THE GAME: you agree to add ConstFix to your contractor list, or give your email "
         f"('{card['email_spoken']}'), ONLY when Sarah has honestly answered your concerns with real facts, kept it "
@@ -393,14 +396,17 @@ def rk_card(firm_type: str, seed: str, with_gatekeeper: bool, rng: random.Random
             "accent": accent, "rk": args}
 
 
-def rk_system(card: dict) -> str:
+def rk_system(card: dict, seed=None) -> str:
     """The persona's system prompt: ROBOT-KNOWLEDGE's brief (who they are, how they talk, their worries, rules) + the
-    game. Never the judge's notes, never ConstFix's facts - a real buyer doesn't know them."""
+    game. Never the judge's notes, never ConstFix's facts - a real buyer doesn't know them. SARAH-TEACH: + how real
+    callers talk and 2 real exchanges (seed = the robot call id)."""
     from . import robot_knowledge as rk
+    from .human_reference import caller_block, card_seed
     s = rk_sample(card["rk"])
     worries = "\n".join(f"{i + 1}. {w}" for i, w in enumerate(card.get("worries") or []))
     return (rk.brief(s, max_chars=4500) + f"\n\nYour mood today: {card.get('mood')}.\nYour private worries, numbered:\n"
             + (worries or "1. none in particular") + "\n\n"
+            + caller_block(card_seed(card) if seed is None else seed) + "\n\n"
             + GAME_RULES.format(openness=card.get("openness", 40), email=card.get("email_spoken") or ""))
 
 
