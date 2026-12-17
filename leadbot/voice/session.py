@@ -859,8 +859,9 @@ class CallSession:
     def _unclear(self, entry: dict | None) -> bool:
         """The caller's line may be misheard: the hearing said so ('unsure'), or script.maybe_misheard (a soft flag:
         the model is asked to check the words fit). SARAH-FLOW: never a firm's name given as the answer (#19)."""
-        return bool(entry and not self._firm_answer(entry) and (entry.get("note") == "unsure" or
-                               script.maybe_misheard(entry.get("text"), self._her_last(entry), entry.get("heard"))))
+        return bool(entry and not self._firm_answer(entry) and not self._hesitates(entry.get("text")) and
+                    (entry.get("note") == "unsure" or
+                     script.maybe_misheard(entry.get("text"), self._her_last(entry), entry.get("heard"))))
 
     # SARAH-FLOW (Ray's test call #19: 'who are you using at the moment for repairs?' -> 'Urang.' -> 'Sorry, what was
     # that name again?' -> 'Urang.'): a name given to her question about who they use / which firm is their answer
@@ -1016,7 +1017,8 @@ class CallSession:
         text = str(entry.get("text") or "")
         i = next((i for i in range(len(self.transcript) - 1, -1, -1) if self.transcript[i] is entry), None)
         before = next((t for t in reversed(self.transcript[:i or 0]) if t["who"] == "ai"), None)
-        if (before is not None and script.is_check(before.get("text"))) or self._firm_answer(entry):
+        if (before is not None and script.is_check(before.get("text"))) or self._firm_answer(entry) or \
+                self._hesitates(text):                   # SARAH-FLOW (teacher #1): 'Okay, waiting.' is not nonsense
             return False
         return bool(entry.get("note") == "unsure" or script.blah(text) or
                     script.maybe_misheard(text, (before or {}).get("text"), entry.get("heard")))
@@ -1194,7 +1196,8 @@ class CallSession:
     def _surely_misheard(self, entry: dict | None) -> bool:
         """For the hard guards: the hearing said 'unsure', or script.surely_misheard (SARAH-FLOW: never a firm's name
         given as their answer, #19)."""
-        return bool(entry and not self._firm_answer(entry) and (entry.get("note") == "unsure" or
+        return bool(entry and not self._firm_answer(entry) and not self._hesitates(entry.get("text")) and
+                    (entry.get("note") == "unsure" or
                                script.surely_misheard(entry.get("text"), self._asked_to_repeat(),
                                                       self._her_last(entry), entry.get("heard"))))
 
@@ -1327,6 +1330,10 @@ class CallSession:
                          "firm can't get out) and why you rang (to get ConstFix on their approved contractor list).")
         if self._time_asked() and not (script.cant_talk(said) or self._after_busy()):
             notes.append("You've already checked the time once on this call: never ask again if now's okay.")
+        if self._hesitates(said) and not script.weak_answer(said) and not script.clear_yes(said):   # SARAH-FLOW
+            # (teacher #1: 'Okay, waiting.' - never a plain 'Yes, go on.', the opening's answer)
+            notes.append("They're waiting for you to go on: carry on, in one or two short sentences, with what you "
+                         "were saying (or why you rang). Don't check what they said and don't wrap up.")
         if getattr(self, "_close_talk", False):        # SARAH-FLOW (Ray's test call #20)
             notes.append("You'd started your goodbye and they spoke over it: answer what they said in one or two "
                          "short sentences. Don't repeat our email, the goodbye or anything you've said already.")
@@ -1513,6 +1520,18 @@ class CallSession:
     def _unfinished(self, said: str) -> bool:
         """'Okay. What has...' / 'I said, um-' - cut off mid-sentence (they are still talking)."""
         return bool(self._TRAILING.search(str(said or "").strip()))
+
+    _HESITATION = re.compile(
+        r"(?i)^\W*(?:(?:okay|ok|right|yeah|yes|so|well|and|um+|uh+|er+m?|hmm+|mm+|oh)\W+)*(?:(?:i'?m |we'?re )?(?:waiting|"
+        r"listening|still here|here)|go on|carry on|keep going|here you (?:have|go|are)|and then|so then|then|and|so|"
+        r"um+|uh+|er+m?|hmm+|mm+|well)\W*$")
+
+    def _hesitates(self, said: str | None) -> bool:
+        """SARAH-FLOW (teacher's sweep #1; Ray's #23 T30 'Here you have.', #21 T27 'Okay, waiting.'): a hesitation or
+        'go on' - they are waiting for her, never ending the call."""
+        t = " ".join(str(said or "").split())
+        return bool(t) and (bool(self._HESITATION.match(t)) or self._unfinished(t) or (script.weak_answer(t) and
+                                                                                        not script.says_goodbye(t)))
 
     def _close_said(self) -> bool:
         """Her close was said on this call (whole or cut)."""
@@ -2199,6 +2218,9 @@ class CallSession:
             # once a close was said the cap never says it again (MAX_CALL_S in tick still ends the call)
             if self._close_said():
                 return None
+            if self._hesitates(said) and not re.match(r"(?i)^\W*(?:okay|ok|right|yeah|yes|fine|sure|alright|all right|"
+                                                      r"thanks|thank you)\W*$", said):   # SARAH-FLOW (teacher #1,
+                return None                              # #23 T30): she goes on; the close comes on their next turn
             if script.asks_question(said) or "?" in said or self._unfinished(said):
                 self._end_after = not self._unfinished(said)
                 return None
