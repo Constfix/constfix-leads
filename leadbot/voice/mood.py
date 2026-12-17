@@ -3,7 +3,8 @@ fits them the way a person's does. Pure code: no extra model call, no new spend.
 
   read(callers, her) -> Reading(mood, budget, note)
     callers: the caller's lines so far (oldest first); her: her own lines so far.
-    mood:   'annoyed' | 'confused' | 'hesitant' | 'rushed' | 'curt' | 'chatty' | None (see NOTES-sarahmood.md)
+    mood:   'holding' | 'busy' | 'annoyed' | 'confused' | 'hesitant' | 'rushed' | 'curt' | 'chatty' | None
+            (see NOTES-sarahmood.md)
     budget: the most words her turn should run this time (session lowers limits voice.turn_max_words to it), or None
     note:   one short line for the model (session._notes), or None
     again:  annoyed for the second time (or more) on this call: no pitch, offer to leave it (session treats the turn
@@ -210,6 +211,41 @@ def questions(said: str | None) -> int:
     return len(qs) + sum(len(_QSPLIT.findall(q)) for q in qs)
 
 
+# ---------------------------------------------------------------- lesson 5: 'hold on' / 'I'm busy' - a few words
+# The teacher (SARAH-TEACH #6): real replies to 'hold on / I'm busy / call me back' are a median 4 words; robot calls
+# #280 #298 #299 #306 got 20-29 words plus an either/or question ('Is there a better time to try you, or would an
+# email with our details be easier?'). Measured again here (6,000 calls): after a short 'hold on / one sec' turn the
+# next turn is median 7 words (p25 3, p75 12); after 'call me back' median 7.5. SARAH-FLOW owns what happens on a busy
+# call (one question, then the close); this only makes her one turn short.
+_HOLD = re.compile(
+    r"(?i)^\W*(?:(?:oh|sorry|right|yeah|okay|ok),?\s+)?(?:hold on|hang on|one sec(?:ond)?|one moment|just a (?:sec|second|"
+    r"moment|minute)|bear with me|give me a (?:sec|second|moment|minute)|wait a (?:sec|second|moment|minute))\b"
+    r"(?: a (?:sec|second|moment|minute))?(?:,? (?:please|sorry|love|mate))?[\s,.!-]*"
+    r"(?:(?:i'?ll|let me|i'?m just|i just need to|someone'?s|there'?s someone)\b[^?]{0,40})?[.!]?\s*$")
+_ABOUT_HER = re.compile(r"(?i)\b(?:you'?re|are you|is this|who|what|robot|ai|a\.i\.|machine|real person|recording)\b")
+HOLD_REPLY = "No worries."                                # an existing REACTIONS line: said only if she had nothing short
+BUSY_REACTION_MAX = 5                                     # words: her one reaction on a busy turn ('Oh, no problem.')
+_EITHER = re.compile(r"(?i)^(.*?\w.*?)\s*(?:,|\s-)\s*or (?:would|should|shall|is|are|do|does|can|could|will|maybe|"
+                     r"perhaps|if|i could|we could|an?|just)\b[^?]*\?\s*$")
+
+
+def holding(said: str | None) -> bool:
+    """'Hold on.' / 'Hang on, let me grab a pen.' / 'One sec, someone's at the door.' - they'll be back; nothing about
+    her (an 'are you a robot?' after 'hang on' is that question, answered in code)."""
+    t = " ".join(str(said or "").split())
+    return bool(_HOLD.match(t)) and not _ABOUT_HER.search(t)
+
+
+def one_option(question: str) -> str:
+    """'Is there a better time to try you, or would an email with our details be easier?' -> 'Is there a better time
+    to try you?' (the first option: Ray's prompt asks to agree a better time). Anything else comes back as it was."""
+    t = " ".join(str(question or "").split())
+    m = _EITHER.match(t)
+    if not m or words(m.group(1)) < 4 or _AI_WORDS.search(t):
+        return t
+    return m.group(1).rstrip(" ,;-") + "?"
+
+
 NOTE = {
     "curt": "They're answering in a word or two: keep yours short too - one short line and one question, about a "
             "dozen words in all.",
@@ -227,6 +263,9 @@ NOTE["rushed"] = ("They're short of time: keep it brief - about a dozen words - 
                   "email.")
 ANSWER_ALL = ("They're in a hurry and asked {n} things: answer each one, in a few plain words, in the order they asked "
               "- then stop. No question back this time; they'll tell you what they want next.")
+NOTE["holding"] = ("They asked you to hold on: a word or two at most, then wait quietly. No question, nothing else.")
+NOTE["busy"] = ("Real people answer this in about five words: one tiny reaction and one short, simple question - "
+                "not an either/or, no apology speech.")
 NOTE["annoyed"] = ("They sound annoyed: stay calm and brief, about a dozen words - no cheer, no 'um', no hard sell "
                    "- and offer to leave it (our details by email, or leave it there).")
 NOTE["annoyed_social"] = "Keep it to about a dozen words, calm."       # social.py's annoyed note says the rest
@@ -256,6 +295,10 @@ def read(callers: list[str] | None, her: list[str] | None = None) -> Reading:
     if not lines:
         return Reading()
     last, before = lines[-1], (lines[-2] if len(lines) > 1 else None)
+    if holding(last):
+        return Reading("holding", None, NOTE["holding"])
+    if script.cant_talk(last):                           # SARAH-FLOW's turn: her one short question, then the close
+        return Reading("busy", None, NOTE["busy"])
     if annoyed(last):
         sorry = any(apology(x) for x in (her or []))
         if sum(annoyed(x) for x in lines) >= 2:

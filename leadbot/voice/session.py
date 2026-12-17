@@ -1780,6 +1780,9 @@ class CallSession:
         if md.again and not answering:                   # SARAH-MOOD: annoyed again - like a wrap-up: one sentence,
             wrap, max_sent, pitching = True, 1, False    # no pitch, the close if nothing else is left
         sorry_said = md_on and any(moodread.apology(t.get("text")) for t in self.transcript if t["who"] == "ai")
+        short_said = False                               # SARAH-MOOD: busy / hold on - her one tiny reaction said
+        if md.mood == "holding":
+            max_sent, mw = 1, min(mw, moodread.BUSY_REACTION_MAX)
         callers = self._caller_lines()
         given = script.names_given(callers)
         held = None                                      # BRAIN2: her 'Thanks so much.' - said only if no close follows
@@ -1908,6 +1911,16 @@ class CallSession:
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
                             "call": self.call_id, "why": "kept going after 'can't talk'" if busy else "who line again"})
                         continue
+                    if md_on and not why and words and (busy or md.mood == "holding"):   # SARAH-MOOD (#280 #298
+                        if busy and script.turn_done(words, 0, 0):          # #299 #306): a few words, not 25 - one
+                            words = moodread.one_option(words)               # tiny reaction + one plain question
+                        elif n_said or short_said or moodread.words(words) > moodread.BUSY_REACTION_MAX or \
+                                md.mood == "holding" and "?" in words:
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": "busy / hold on: kept it short"})
+                            continue
+                        else:
+                            short_said = True
                     if why in ("invented", "human life", "client named") or \
                             (not why and unclear and script.takes_compliment(words)) or \
                             (not why and sty.on and style.fake(words)) or (not why and wrap and script.pitches(words)):
@@ -2169,6 +2182,9 @@ class CallSession:
                 yield t, False
             yield text, True
             return
+        if md.mood == "holding" and not spoken and not end:     # SARAH-MOOD: 'hold on' - a word, then she waits
+            spoken.append(moodread.HOLD_REPLY)
+            tail.append(moodread.HOLD_REPLY)
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)

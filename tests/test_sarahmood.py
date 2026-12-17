@@ -295,3 +295,57 @@ def test_a_rushed_caller_still_hears_a_question_when_she_had_nothing_else(ctx):
 ])
 def test_the_short_turn_cut_keeps_lists_and_the_areas_whole(sentence, n, want):
     assert mood.cut(sentence, n) == want
+
+
+# ---------------------------------------------------------------- lesson 5: 'hold on' / 'I'm busy' - a few words back
+BUSY_REPLY = ("Mm, okay. Sorry to catch you at a busy moment. Is there a better time to give you a ring, or would an "
+              "email with our details be easier?")                                   # robot #299: 25 words
+
+
+@pytest.mark.parametrize("said, want", [
+    ("Hold on.", "holding"), ("Hang on, let me grab a pen.", "holding"), ("One sec, someone's at the door.", "holding"),
+    ("Hang on, you're a robot?", None), ("Hang on, who is this?", None),               # those are questions about her
+    ("Sorry, I'm in the middle of something. I can't really talk now.", "busy"),
+])
+def test_hold_on_and_busy_are_read(said, want):
+    assert mood.read([said]).mood == want
+
+
+@pytest.mark.parametrize("q, want", [
+    ("Is there a better time to try you, or would an email with our details be easier?",
+     "Is there a better time to try you?"),
+    ("Um, is there a better time for me to try you, or would an email with our details be easier?",
+     "Um, is there a better time for me to try you?"),
+    ("Who looks after your contractors?", "Who looks after your contractors?"),
+])
+def test_an_either_or_question_keeps_its_first_option(q, want):
+    assert mood.one_option(q) == want
+
+
+def test_a_busy_caller_gets_a_few_words_and_one_plain_question(ctx):
+    seen = []
+    s = _started(ctx, [BUSY_REPLY], seen=seen)
+    said, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
+    assert "about five words" in seen[-1][1] and "not an either/or" in seen[-1][1]
+    assert said.endswith(". Is there a better time to give you a ring?") and len(said.split()) <= 13 and not end
+    assert "Sorry" not in said and "email" not in said    # was 25 words: two reactions, an apology, an either/or
+    said, _ = s.hear("I can't really talk now.")                                            # SARAH-FLOW's close, as before
+    assert "take you off our list" in said
+
+
+def test_hold_on_gets_a_word_and_she_waits(ctx):
+    seen = []
+    s = _started(ctx, ["Sure, no rush. While you're there, who looks after your contractors?",
+                       "Sure, take your time, I'll wait right here for you."], seen=seen)
+    said, end = s.hear("Hang on, let me grab a pen.")
+    assert "asked you to hold on" in seen[-1][1]
+    assert said == "Sure, no rush." and not end           # no question, nothing else: she waits
+    said, end = s.hear("One sec, someone's at the door.")
+    assert said == "No worries." and not end               # nothing short enough of hers: an existing reaction line
+
+
+def test_busy_and_hold_on_are_as_before_with_mood_off(ctx, monkeypatch):
+    _limit(monkeypatch, "mood", False)
+    s = _started(ctx, [BUSY_REPLY])
+    said, _ = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
+    assert "Sorry to catch you" in said and len(said.split()) > 13
