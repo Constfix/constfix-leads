@@ -331,8 +331,9 @@ class CallSession:
         self.first_turn: dict = {}                       # LATENCY3: numbers for the call's metrics
 
     # ---------------------------------------------------------------- transcript
-    def _say(self, who: str, text: str, note: str | None = None) -> None:
-        self.transcript.append({"who": who, "text": text[:600], **({"note": note} if note else {})})
+    def _say(self, who: str, text: str, note: str | None = None, heard: str | None = None) -> None:
+        self.transcript.append({"who": who, "text": text[:600], **({"note": note} if note else {}),
+                                **({"heard": heard} if heard else {})})    # SARAH-HEARING: 'sure' (word confidence)
         self.ctx.db.execute("UPDATE voice_calls SET transcript=?, state=CASE WHEN state='dialing' THEN 'in_call' "
                             "ELSE state END WHERE id=?", (json.dumps(self.transcript), self.call_id))
 
@@ -740,7 +741,7 @@ class CallSession:
         """The caller's line may be misheard: the hearing said so ('unsure'), or script.maybe_misheard (a soft flag:
         the model is asked to check the words fit). SARAH-FLOW: never a firm's name given as the answer (#19)."""
         return bool(entry and not self._firm_answer(entry) and (entry.get("note") == "unsure" or
-                               script.maybe_misheard(entry.get("text"), self._her_last(entry))))
+                               script.maybe_misheard(entry.get("text"), self._her_last(entry), entry.get("heard"))))
 
     # SARAH-FLOW (Ray's test call #19: 'who are you using at the moment for repairs?' -> 'Urang.' -> 'Sorry, what was
     # that name again?' -> 'Urang.'): a name given to her question about who they use / which firm is their answer
@@ -818,7 +819,7 @@ class CallSession:
         if (before is not None and script.is_check(before.get("text"))) or self._firm_answer(entry):
             return False
         return bool(entry.get("note") == "unsure" or script.blah(text) or
-                    script.maybe_misheard(text, (before or {}).get("text")))
+                    script.maybe_misheard(text, (before or {}).get("text"), entry.get("heard")))
 
     def _odd_pair(self) -> bool:
         """BRAIN5 (call 14): their last two turns both made no sense - the call can't go on."""
@@ -924,7 +925,7 @@ class CallSession:
         given as their answer, #19)."""
         return bool(entry and not self._firm_answer(entry) and (entry.get("note") == "unsure" or
                                script.surely_misheard(entry.get("text"), self._asked_to_repeat(),
-                                                      self._her_last(entry))))
+                                                      self._her_last(entry), entry.get("heard"))))
 
     # ---------------------------------------------------------------- SEASONAL HOOK (Ray 17 Dec 16:53 UK)
     def _month(self) -> int:
@@ -1584,12 +1585,14 @@ class CallSession:
             return (q[:1].upper() + q[1:]) if len(q.split()) >= 2 else None
         return None
 
-    def hear_stream(self, text: str, filler: str | None = None, unsure: bool = False):
+    def hear_stream(self, text: str, filler: str | None = None, unsure: bool = False, heard: str | None = None):
         """The caller said `text` -> yields (words to speak now, whether the call ends after them). In-code answers
         come as one piece; a model reply comes sentence by sentence as it is written, each sentence checked by
         script.check_reply before it is yielded (a sentence that breaks a rule is replaced and the rest dropped).
         filler: an occasional 'Right.' said at once on a model turn (naturalness.FillerPolicy, the transport's).
-        unsure: the hearing doubts these words (BRAIN: noted on the turn; the model is told to check, not guess)."""
+        unsure: the hearing doubts these words (BRAIN: noted on the turn; the model is told to check, not guess).
+        heard: SARAH-HEARING hearing.doubt() of these words - 'unsure' is the same as unsure; 'sure' (a short line heard
+        with confidence) is never a mishearing just for being short or off the topic."""
         if self.done:
             yield "", True
             return
@@ -1599,7 +1602,9 @@ class CallSession:
             yield "", False
             return
         self.turns += 1
-        self._say("them", said, note="unsure" if unsure else None)
+        # SARAH-HEARING: the hearing's doubt never touches an AI question or an opt-out (always answered / honoured)
+        unsure = unsure or (heard == "unsure" and not (script.asks_if_human(said) or script.wants_out(said)))
+        self._say("them", said, note="unsure" if unsure else None, heard="sure" if heard == "sure" and not unsure else None)
         self._gas_lead = False
         fixed = self._fixed(said)
         gas_lead, self._gas_lead = bool(self._gas_lead) and fixed is None, False

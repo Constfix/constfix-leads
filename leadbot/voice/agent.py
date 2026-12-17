@@ -1503,7 +1503,13 @@ class TurnBridge:
             return
         self.q["transcripts"] += 1
         self.latency.heard()
-        gen = self.session.hear_stream(text, filler=self.fillers.pick(self.session.turns + 1))
+        heard = None                                     # SARAH-HEARING: how sure the hearing is of these words
+        try:
+            heard = self.hearing.doubt_for(text) if getattr(self, "hearing", None) is not None else None
+        except Exception:                                # noqa: BLE001 - the text rules decide
+            heard = None
+        gen = self.session.hear_stream(text, filler=self.fillers.pick(self.session.turns + 1),
+                                       **({"heard": heard} if heard else {}))
         first = True
         for chunk, end in gen:
             if self.cut:

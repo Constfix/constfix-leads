@@ -445,9 +445,14 @@ def email_in(text: str | None) -> str | None:
     if " at " in t or "@" in t:
         t = _spelled(t)
         t = _FILLER_AT.sub("", t)                         # HEARING-11: 'admin, well, at ...' / 'well@...'
+    # SARAH-HEARING 2/: Scribe puts commas around a spoken 'underscore' / 'hyphen' ('contractors, underscore, london,
+    # at ...' gave 'london@'); a ' - ' straight before the name's '@' part is the hyphen said ('maintenance - team at')
+    t = re.sub(r"[\s,;]+(underscore|hyphen|dash)[\s,;]+", lambda m: "_" if m.group(1) == "underscore" else "-", t)
     t = re.sub(r"[\s,;]+at[\s,;]+", "@", t)
     t = re.sub(r"[\s,;]*@[\s,;]*", "@", t)
-    t = re.sub(r"[\s,;]+dot[\s,;]+", ".", t)             # a spoken 'dot' (a full stop between sentences is not one)
+    t = re.sub(r"([a-z0-9])\s+-\s+([a-z0-9][a-z0-9._-]*@)", r"\1-\2", t)
+    t = re.sub(r"[\s,;]+dot\.?[\s,;]+", ".", t)          # a spoken 'dot' (a full stop between sentences is not one;
+                                                         # SARAH-HEARING 2/: Scribe's 'works dot. orders' is)
     for rx, rep in _SPOKEN:
         t = re.sub(rx, rep, t) if rep != "." else re.sub(r"\s+dot\s+", ".", t)
     t = re.sub(r"\s*@\s*", "@", t)
@@ -455,6 +460,10 @@ def email_in(text: str | None) -> str | None:
         head, _, tail = t.partition("@")                 # never sits in a domain name (up to its first dot)
         name, dot, rest = tail.partition(".")
         t = f"{head}@{re.sub(r'[ ]*[,;][ ]*', ' ', name)}{dot}{rest}"
+    if "@" in t:                                         # SARAH-HEARING 2/: Scribe's full stops inside a said domain -
+        head, _, tail = t.partition("@")                 # 'property. com.' is the dot said; 'k. l. m. lettings' are
+        tail = re.sub(r"\.\s+(?=(?:co|com|org|net|uk|london|gov|ac)\b)", ".", tail)    # letters, not a dot
+        t = f"{head}@{re.sub(r'(?<=[a-z0-9])[.]\s+(?=[a-z0-9])', ' ', tail)}"
     if "@" in t:                                         # HEARING-11: 'the pembroke group co uk' / 'riverside homes com'
         t = _TLD_SAID.sub(lambda m: f"{m.group(1)}.{m.group(2)}.uk", t)
         t = _TLD_COM.sub(lambda m: f"{m.group(1)}.{m.group(2)}" if "." not in m.group(1) else m.group(0), t)
@@ -2881,7 +2890,7 @@ def weak_answer(said: str | None) -> bool:
     return bool(_WEAK.match(" ".join(str(said or "").split())))
 
 
-def maybe_misheard(said: str | None, last_ai: str | None = None) -> bool:
+def maybe_misheard(said: str | None, last_ai: str | None = None, heard: str | None = None) -> bool:
     """Words that may be speech-to-text's mishearing on a phone line, or don't fit: a short fragment ('and up.'), a
     question about themselves that makes no sense ('So what am I talking about?'), or four words or fewer that are
     not a known short answer and say nothing about the call or her last line ('I feel you're perfect.'). A soft
@@ -2896,16 +2905,19 @@ def maybe_misheard(said: str | None, last_ai: str | None = None) -> bool:
         return True
     if len(words) > 4 or t.rstrip().endswith("?") or _ON_TOPIC.search(t):
         return False
+    if heard == "sure":                                  # SARAH-HEARING: the hearing is confident of these words
+        return False                                     # ('Myself.', 'Urang.'): short and off the topic is no doubt
     hers = {w for w in re.findall(r"[a-z']{4,}", str(last_ai or "").lower())}
     return not hers & {w for w in words if len(w) >= 4}
 
 
-def surely_misheard(said: str | None, asked_to_repeat: bool = False, last_ai: str | None = None) -> bool:
+def surely_misheard(said: str | None, asked_to_repeat: bool = False, last_ai: str | None = None,
+                    heard: str | None = None) -> bool:
     """Stronger than maybe_misheard - the hard guards (one sentence back, no 'that's kind of you', no 'Brilliant')
     act on this: a fragment ('and up.'), a question about themselves that makes no sense, or after she asked them to
     say it again, an answer that is still not one ('I feel you're perfect.'). 'Mostly blocks in Croydon.' is not."""
     t = " ".join(str(said or "").split())
-    if not maybe_misheard(t, last_ai):
+    if not maybe_misheard(t, last_ai, heard):
         return False
     words = re.findall(r"[a-z0-9']+", t.lower())
     return bool(_ODD_SELF.search(t) or (len(words) <= 3 and _FRAGMENT.match(t)) or asked_to_repeat)
