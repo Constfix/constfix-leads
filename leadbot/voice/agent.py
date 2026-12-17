@@ -160,6 +160,16 @@ HEARD_WORDS_PER_S = 2.4
 # while the caller is talking again (held up to HOLD_FOR_CALLER_S; no wait at all when they're quiet).
 JOIN_S = 0.8
 HOLD_FOR_CALLER_S = 2.5
+# TIMING4 17 Dec (live robot call #3, release 1818: Sarah talked 2.5 s over the caller after '... to be honest.' -
+# they carried on 'Send your details ...'; LATENCY's mid-sentence-pause clips: Smart Turn says 'finished' after
+# 290-650 ms, 5 runs in 10): the caller carrying on is one sentence. Starting again within CARRY_PENDING_S of their
+# turn's end while her answer isn't out yet, or within CARRY_ON_S of her answer starting to play, she yields at once
+# (even a quiet voice: CARRY_BARGE_S of speech, a lower bar than a barge-in), the answer is dropped, and the
+# caller's words so far + the rest are answered as one turn.
+CARRY_PENDING_S = 4.0
+CARRY_ON_S = 1.0
+CARRY_BARGE_S = 0.2
+CARRY_RELEASE_S = 2.0            # her held answer goes on if the rest never comes back as words
 
 
 class TurnBridge:
@@ -267,6 +277,9 @@ class TurnBridge:
         self._seg_from: float | None = None
         self.last_heard_text: str | None = None
         self.split_dropped = 0                           # second pieces of a split sentence, already heard
+        self.carry: dict | None = None                   # TIMING4: their sentence carrying on after a pause
+        self.carry_ons = 0                               # ... times (her answer dropped, one turn answered)
+        self.carry_yields = 0                            # ... of them while her answer was already playing
         self.held_for_caller_ms: list = []               # replies held because the caller was talking again
         self.tl = {"still_there_after_silence_ms": [], "still_there_after_play_end_ms": [],
                    "fillers_after_play_end_ms": [], "fillers_after_caller_ms": [], "bot_stop_early_ms": [],
@@ -546,6 +559,9 @@ class TurnBridge:
         PHANTOM 17 Dec: 'Sarah speaks' = her audio is audible at the phone (the playout clock), not 'the voice is
         still making audio' - that ended seconds before the phone stopped playing it (call 9)."""
         self.vad_segments += 1
+        how = self.carry_window() if self.carry is None else None
+        if how == "pending":                             # TIMING4: they carry on before her answer is out
+            self.start_carry(how)
         self.caller_talking = True
         self.quiet_from = None                           # OPENING-FIX: the caller is talking - not silent
         speaking = self.sarah_audible()
@@ -663,6 +679,89 @@ class TurnBridge:
         out += [t for at, t in list(self._said) if now - at <= window_s]
         return [t for t in out if t]
 
+    def carry_window(self, now: float | None = None) -> str | None:
+        """TIMING4: is the caller starting again now their last sentence carrying on? 'playing': her answer to it has
+        been audible for at most CARRY_ON_S; 'pending': it hasn't been heard yet and their turn ended at most
+        CARRY_PENDING_S ago; None: an ordinary new turn (or not after a turn of theirs: the opening, on hold ...)."""
+        now = self.clock() if now is None else now
+        t = self.turn or {}
+        end = t.get("vad_at")
+        if (end is None or t.get("dropped") or self.opened_at is None or self.on_hold is not None or self.machine
+                or getattr(self.session, "done", False) or getattr(self.session, "_closing", lambda: False)()):
+            return None
+        heard = getattr(self, "reply_heard_from", None)
+        if heard is not None and heard >= end - 0.05:
+            return "playing" if now - heard <= CARRY_ON_S else None
+        if self.sarah_audible(now, 0.0):                 # something else of hers is playing (an older line)
+            return None
+        return "pending" if now - end <= CARRY_PENDING_S else None
+
+    def start_carry(self, how: str) -> None:
+        """TIMING4: the caller carries on. 'playing': her answer has just begun - she yields (the stage interrupts
+        her) and it is dropped; 'pending': it isn't out yet - its first words wait (hold_for_carry) until the rest
+        of their words is heard: already in what she is answering (a split sentence) -> it goes on unchanged; new
+        words -> it is dropped and the whole sentence answered as one turn."""
+        t = self.turn or {}
+        if self.carry is not None:
+            return
+        self.carry = {"how": how, "skip": not t.get("heard"), "at": self.clock(), "stopped_at": None}
+        self.carry_ons += 1
+        if how == "playing":
+            self.carry_yields += 1
+            self.cut = True                              # the answer being written stops too
+        log.info("turn: the caller carried on %s", "as her answer began - she yields" if how == "playing" else
+                 "before her answer was out - it waits for the rest of their words")
+
+    def _carry_live(self) -> dict | None:
+        c = self.carry
+        if c is not None and c["stopped_at"] is not None and \
+                self.clock() - c["stopped_at"] > CARRY_RELEASE_S + 1.0:
+            self.carry = c = None                        # the rest never came back as words: forgotten
+        return c
+
+    def carry_text(self, text: str) -> tuple[str, str]:
+        """TIMING4: a segment's words (not echo / noise / an already-heard split) -> ('turn', text): an ordinary turn
+        (also the first part, when its words come after the caller carried on); ('rejoin', rest): the rest of a
+        carried-on sentence - her answer to the first part is dropped and the whole sentence answered once."""
+        said = " ".join(str(text or "").split())
+        c = self._carry_live()
+        if c is None:
+            return "turn", said
+        if c["skip"]:
+            c["skip"] = False
+            return "turn", said
+        self.carry = None
+        self.cut = True                                  # her answer to the first part (written / held) is dropped
+        return "rejoin", said
+
+    def carry_settled(self) -> str | None:
+        """TIMING4: the rest of a carried-on sentence was dropped (already heard / echo / noise): her held answer
+        goes on ('go'); if she had yielded, the first part is answered again ('again'); None: no carry-on."""
+        c = self._carry_live()
+        if c is None or c["skip"]:
+            return None
+        self.carry = None
+        return "again" if c["how"] == "playing" else "go"
+
+    async def hold_for_carry(self, sleep=None) -> float:
+        """TIMING4: her answer's first words wait while the caller's carried-on words are still to come (at most
+        CARRY_RELEASE_S after they stopped). No wait at all when nobody carried on. Seconds waited."""
+        if self.carry is None:
+            return 0.0
+        import asyncio
+        sleep = sleep or asyncio.sleep
+        t0 = self.clock()
+        while True:
+            c = self._carry_live()
+            if c is None or c["skip"] or self.cut:
+                break
+            if c["stopped_at"] is not None and self.clock() - c["stopped_at"] >= CARRY_RELEASE_S:
+                break
+            if self.clock() - t0 >= CARRY_PENDING_S + CARRY_RELEASE_S:
+                break
+            await sleep(0.05)
+        return self.clock() - t0
+
     def split_repeat(self, text: str) -> bool:
         """TIMING3: the words of a segment that began within JOIN_S of the caller's previous segment's end (one
         sentence the VAD split at a pause) and that were all heard already - the end of the caller's last turn
@@ -749,6 +848,9 @@ class TurnBridge:
         return out
 
     def vad_stopped(self) -> None:
+        c = getattr(self, "carry", None)
+        if c is not None and c.get("stopped_at") is None:
+            c["stopped_at"] = self.clock()               # TIMING4: the carried-on part has ended
         self.barge_at = None                             # a short 'mm' over her: she carries on
         self.caller_talking = False
         if not self.speaking:
@@ -1212,7 +1314,9 @@ class TurnBridge:
         extra.update(self.quality())
         extra.update(self.playout_metrics())             # PLAYOUT: her real talk time, flushes, the hang-up's wait
         extra.update(self.timeline_metrics())            # TIMING: the opening and every silence timer, as heard
-        extra.update({k: v for k, v in (("split_dropped", getattr(self, "split_dropped", 0) or None),   # TIMING3
+        extra.update({k: v for k, v in (("carry_ons", getattr(self, "carry_ons", 0) or None),          # TIMING4
+                                        ("carry_yields", getattr(self, "carry_yields", 0) or None),
+                                        ("split_dropped", getattr(self, "split_dropped", 0) or None),   # TIMING3
                                         ("held_for_caller_ms", getattr(self, "held_for_caller_ms", None) or None))
                       if v is not None})
         extra.update(self.hearing_metrics())
@@ -1230,6 +1334,11 @@ class TurnBridge:
         if g is not None:
             out["smart_holds"] = g.holds or None
             out["smart_timeouts"] = g.timeouts or None
+            for k, v in (("smart_soft_holds", getattr(g, "soft_holds", 0)),      # TIMING4: unsure 'finished' waits
+                         ("smart_soft_saves", getattr(g, "soft_saves", 0)),      # ... after which they carried on
+                         ("smart_probs", list(getattr(g, "probs", []) or []))):
+                if v:
+                    out[k] = v
             if getattr(g, "quick_ends", 0):              # LATENCY: turns a whole short answer ended early
                 out["short_answer_ends"] = g.quick_ends
         return out
@@ -1618,8 +1727,11 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             if started and isinstance(frame, started):
                 bridge.partial = None                    # LATENCY: a new turn (Smart Turn passes only a fresh start)
                 (bridge.defer or (lambda fn: fn()))(bridge.session.cancel_ahead)
+                had = bridge.carry
                 if bridge.vad_started(wait=speaking is not None):
                     await interrupt(self, bridge)                # HUMAN-A: a barge-in really stops her audio now
+                elif had is None and bridge.carry is not None:
+                    await interrupt(self, bridge)        # TIMING4: they carry on - nothing of hers queued plays
             elif speaking is not None and isinstance(frame, speaking):
                 if bridge.vad_speaking():                # the caller kept talking over her: stop
                     await interrupt(self, bridge)
@@ -1640,9 +1752,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             if isinstance(frame, TranscriptionFrame):
                 bridge.transcripts += 1
                 loop = asyncio.get_running_loop()
-                if bridge.screen_words(frame.text):      # PHANTOM: her own voice coming back / line noise: no turn
-                    return
-                if bridge.split_repeat(frame.text):      # TIMING3: a split sentence's end, already heard: no turn
+                if bridge.screen_words(frame.text) or bridge.split_repeat(frame.text):
+                    # PHANTOM: her own voice coming back / line noise; TIMING3: a split sentence's end, already heard
+                    if bridge.carry_settled() == "again":    # TIMING4: she yielded for nothing: answer it again
+                        answer_soon(self, "", rejoin=True)
                     return
                 if (bridge.turn or {}).get("over_sarah") and bridge.sarah_audible():
                     bridge.barge_in()                    # PHANTOM: an opt-out / 'are you a robot?' said over her
@@ -1668,44 +1781,77 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     if held[0]:                          # opening again for a new person
                         await self.push_frame(TTSSpeakFrame(held[0]))
                     return
-                bridge.turn_heard(frame.text)
-                fill = asyncio.create_task(fill_gap(self, bridge.turn)) if bridge.clips else None
-                q = asyncio.Queue()
-
-                def produce():                           # the model streams in a thread; sentences come back here
-                    try:
-                        for item in bridge.heard_stream(frame.text):
-                            loop.call_soon_threadsafe(q.put_nowait, item)
-                    finally:
-                        loop.call_soon_threadsafe(q.put_nowait, None)
-                fut = loop.run_in_executor(bridge.lane, produce)     # the call's lane: in order with its writes
-                # HUMAN-B: whole sentences to the voice; a reaction ('Right.') goes with the first sentence;
-                # HUMAN-A: answer_chunk drops a leading reaction after an acknowledgement clip (an emotion tag in
-                # front stays in front)
-                voice = getattr(tts, "leadbot_voice", None)
-
-                async def say(text):
-                    lead = re.match(r"\s*(?:\[(?!END\])[^\[\]]{1,40}\]\s*)?", text).group(0)
-                    chunk = text[len(lead):]
-                    if not (bridge.turn or {}).get("ready"):
-                        await bridge.hold_for_caller()   # TIMING3: never start over them talking again
-                    chunk = bridge.answer_chunk(chunk)   # no acknowledgement after this; no 'Got it. Got it.'
-                    if chunk:
-                        bridge.note_said(chunk)          # PHANTOM: her echo of it is not the caller
-                        await self.push_frame(TTSSpeakFrame((lead.strip() + " " + chunk).strip()))
-                try:
-                    await speak_turn(q, say, lambda: self.push_frame(EndFrame()), cut=lambda: bridge.cut,
-                                     join_s=reaction_join_s(getattr(bridge, "nat", None)),
-                                     voice=voice)
-                    if voice is not None:                # model + emotion tags spoken so far -> the call's metrics
-                        m = voice.metrics()
-                        (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.add_metrics(m))
-                    await fut
-                finally:
-                    if fill is not None:
-                        fill.cancel()
+                how, text = bridge.carry_text(frame.text)   # TIMING4: their sentence carrying on after a pause
+                if how == "turn":
+                    bridge.turn_heard(text)
+                # the answer runs on its own (one at a time): the rest of a carried-on sentence is heard meanwhile
+                answer_soon(self, text, rejoin=how == "rejoin")
                 return
             await self.push_frame(frame, direction)
+
+    turn_lock = asyncio.Lock()                          # TIMING4: one answer at a time (a kept first part's too)
+    def answer_soon(proc, text, rejoin: bool = False) -> None:
+        async def run():
+            try:
+                t = text
+                if rejoin:                               # TIMING4: her answer to the first part dropped: one turn
+                    t = await asyncio.get_running_loop().run_in_executor(bridge.lane, bridge.session.rejoin, t)
+                    bridge.turn_heard(t)
+                await answer(proc, t)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:                       # noqa: BLE001 - never breaks the call
+                log.warning("answer: %s", type(e).__name__)
+        answers.add(asyncio.ensure_future(run()))
+        for done in [x for x in answers if x.done()]:
+            answers.discard(done)
+
+    answers: set = set()
+
+    async def answer(proc, text) -> None:
+        """The caller's words (one turn) -> Sarah's answer, streamed to the voice."""
+        loop = asyncio.get_running_loop()
+        async with turn_lock:
+            if not text:
+                return
+            fill = asyncio.create_task(fill_gap(proc, bridge.turn)) if bridge.clips else None
+            q = asyncio.Queue()
+
+            def produce():                           # the model streams in a thread; sentences come back here
+                try:
+                    for item in bridge.heard_stream(text):
+                        loop.call_soon_threadsafe(q.put_nowait, item)
+                finally:
+                    loop.call_soon_threadsafe(q.put_nowait, None)
+            fut = loop.run_in_executor(bridge.lane, produce)     # the call's lane: in order with its writes
+            # HUMAN-B: whole sentences to the voice; a reaction ('Right.') goes with the first sentence;
+            # HUMAN-A: answer_chunk drops a leading reaction after an acknowledgement clip (an emotion tag in
+            # front stays in front)
+            voice = getattr(tts, "leadbot_voice", None)
+
+            async def say(text):
+                lead = re.match(r"\s*(?:\[(?!END\])[^\[\]]{1,40}\]\s*)?", text).group(0)
+                chunk = text[len(lead):]
+                if not (bridge.turn or {}).get("ready"):
+                    await bridge.hold_for_caller()   # TIMING3: never start over them talking again
+                    await bridge.hold_for_carry()    # TIMING4: ... nor before the rest of a carried-on sentence
+                    if bridge.cut:                   # TIMING4: they carried on - this answer is dropped
+                        return
+                chunk = bridge.answer_chunk(chunk)   # no acknowledgement after this; no 'Got it. Got it.'
+                if chunk:
+                    bridge.note_said(chunk)          # PHANTOM: her echo of it is not the caller
+                    await proc.push_frame(TTSSpeakFrame((lead.strip() + " " + chunk).strip()))
+            try:
+                await speak_turn(q, say, lambda: proc.push_frame(EndFrame()), cut=lambda: bridge.cut,
+                                 join_s=reaction_join_s(getattr(bridge, "nat", None)),
+                                 voice=voice)
+                if voice is not None:                # model + emotion tags spoken so far -> the call's metrics
+                    m = voice.metrics()
+                    (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.add_metrics(m))
+                await fut
+            finally:
+                if fill is not None:
+                    fill.cancel()
 
     played = {"task": None}                             # TIMING2: the pending 'she stopped' (at the playout end)
 
@@ -1769,7 +1915,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                                caller_talking=lambda: bool(getattr(bridge, "caller_talking", False)),
                                clock=getattr(bridge, "clock", time.monotonic),
                                confidence=_hearing.speech_scorer(AUDIO_RATE),   # TIMING2: speech, not a bang
-                               model=bridge.echo_model)
+                               model=bridge.echo_model,
+                               relaxed=lambda now: bridge.carry is None and bridge.carry_window(now) == "playing")
     bridge.guard = guard
     meter = _hearing.SegmentMeter(getattr(bridge, "echo", None), clock=getattr(bridge, "clock", time.monotonic))
 
@@ -1784,6 +1931,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     log.debug("echo guard: %s", type(e).__name__)
                     out, barge = pcm, False
                 if barge:                                # a real barge-in: she stops now (Asterisk's queue too)
+                    if guard.last_rule == "carry_on":    # TIMING4: they carried on as her answer began
+                        bridge.start_carry("playing")
                     bridge.barge_in()
                     await interrupt(self, bridge)
                 if out is not pcm:
@@ -4266,6 +4415,20 @@ def vad_analyzer(cfg: dict, stop_s: float | None = None):
 SMART_TURN: dict = {"session": None, "ok": None, "why": None, "predict_ms": None}
 SMART_TURN_THREADS = 2
 SMART_TURN_TIMEOUT_S = 0.4                               # a prediction slower than this: the turn ends (never stuck)
+# TIMING4 17 Dec (LATENCY's mid-sentence-pause clips: Smart Turn said 'finished' after 290-650 ms, 5 runs in 10): a
+# 'finished' it is unsure of (probability under SURE_P) waits SOFT_WAIT_S more for the caller to carry on - unless
+# the words so far are a whole short answer ('Yes.'), a question, or (no words: whisper) a short reply to her question
+# (LATENCY's fast paths, unchanged); words that leave the thought open ('and', 'to be honest,', 'because') wait up to
+# the turn cap like an unfinished sentence.
+SURE_P = 0.8
+SOFT_WAIT_S = 0.35
+_DANGLING = re.compile(r"(?i)(?:[,\-\u2026]|\.\.\.)\s*$|\b(?:and|but|or|so|because|cos|if|the|a|an|my|our|your|their|"
+                       r"um+|uh+|er+|erm|like|with|also|just|basically|honestly|to be honest|you know|i mean)\W*$")
+
+
+def leaves_open(words: str | None) -> bool:
+    """TIMING4: the caller's words so far stop where a thought carries on ('... and', '... to be honest,')."""
+    return bool(words and _DANGLING.search(" ".join(str(words).split())))
 
 
 def smart_turn_session(cfg: dict | None = None):
@@ -4357,6 +4520,10 @@ class TurnGate:
         self.speech_end = None                           # when the caller last made a sound (VAD stop - pause)
         self.holds = 0                                   # mid-turn pauses Smart Turn said were not the end
         self.timeouts = 0                                # turns ended by turn_cap_s or a slow / failed prediction
+        self.soft = False                                # TIMING4: holding an unsure 'finished' (SOFT_WAIT_S)
+        self.soft_holds = 0                              # ... how often (and how often they then carried on:)
+        self.soft_saves = 0
+        self.probs: list = []                            # Smart Turn's 'finished' probability per pause
 
     def on_started(self, start_secs: float = 0.0) -> bool:
         try:
@@ -4365,7 +4532,9 @@ class TurnGate:
             pass
         self.speaking = True
         if self.holding:                                 # they carried on after a pause: the same turn
-            self.holding = False
+            if self.soft:
+                self.soft_saves += 1                     # TIMING4: an unsure 'finished' that wasn't
+            self.holding, self.soft = False, False
             self.hold_at = None
             self.voiced_s += float(start_secs or 0.0)
             return False
@@ -4382,6 +4551,10 @@ class TurnGate:
             state = None
         if not self.holding:
             return False
+        if self.soft and self.hold_at is not None and self.clock() - self.hold_at >= SOFT_WAIT_S and \
+                not self._open_words():                  # TIMING4: an unsure 'finished', nobody carried on: over
+            self._clear_analyzer()
+            return self._release(held=True)
         if _complete(state):                             # the analyzer's own silence timeout (it has cleared)
             self.timeouts += 1
             return self._release(held=True)
@@ -4429,23 +4602,71 @@ class TurnGate:
         now = self.clock()
         self.speech_end = now - self.vad_stop_s
         try:
-            state, _ = await asyncio.wait_for(self.analyzer.analyze_end_of_turn(), SMART_TURN_TIMEOUT_S)
+            state, result = await asyncio.wait_for(self._analyze(), SMART_TURN_TIMEOUT_S)
         except Exception:                                # noqa: BLE001 - slow or failed: end the turn, never hang
-            try:
-                self.analyzer.clear()
-            except Exception:                            # noqa: BLE001
-                pass
+            self._clear_analyzer()
             self.timeouts += 1
             return self._release(held=False)
+        prob = getattr(result, "probability", None)
+        if prob is not None and len(self.probs) < 40:
+            self.probs.append(round(float(prob), 2))
         if _complete(state):
-            return self._release(held=False)
+            if self._sure(prob):
+                self._clear_analyzer()
+                return self._release(held=False)
+            self.soft = True                             # TIMING4: unsure - a moment more for them to carry on
+            self.soft_holds += 1
         self.holding = True
         self.hold_at = now
         self.holds += 1
         return False
 
+    async def _analyze(self):
+        """Smart Turn's prediction on the turn so far, without clearing its audio when it says 'finished' (TIMING4:
+        an unsure 'finished' may be followed by the rest of the sentence - it is then judged as a whole)."""
+        import asyncio
+        a = self.analyzer
+        proc, buf = getattr(a, "_process_speech_segment", None), getattr(a, "_audio_buffer", None)
+        ex = getattr(a, "_model_executor", None)
+        if callable(proc) and buf is not None and ex is not None:
+            return await asyncio.get_running_loop().run_in_executor(ex, proc, buf)
+        return await a.analyze_end_of_turn()             # (another Pipecat: it clears its audio itself)
+
+    def _clear_analyzer(self) -> None:
+        try:
+            self.analyzer.clear()
+        except Exception:                                # noqa: BLE001
+            pass
+
+    def _words(self):
+        try:
+            return self.quick() if self.quick is not None else None
+        except Exception:                                # noqa: BLE001
+            return None
+
+    def _open_words(self) -> bool:
+        return leaves_open(self._words())
+
+    def _sure(self, prob) -> bool:
+        """TIMING4: Smart Turn's 'finished' stands at once: it is sure, or the words are a whole short answer / a
+        question, or (no words: whisper) a short reply to her question - LATENCY's fast paths."""
+        from .naturalness import short_answer
+        words = self._words()
+        if words and " ".join(str(words).split()).endswith("?"):
+            return True                                  # a question to her: answer it
+        if prob is None or float(prob) >= SURE_P:
+            return not leaves_open(words)
+        if words:
+            w = " ".join(str(words).split())
+            return (short_answer(w) or w.endswith("?")) and not leaves_open(w)
+        try:
+            asked = bool(self.asked()) if self.asked is not None else False
+        except Exception:                                # noqa: BLE001
+            asked = False
+        return asked and self.short_voice_s > 0 and self.voiced_s <= self.short_voice_s
+
     def _release(self, held: bool) -> bool:
-        self.holding = False
+        self.holding, self.soft = False, False
         self.hold_at = None
         if self.on_end is not None:
             try:
