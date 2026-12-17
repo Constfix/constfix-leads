@@ -207,3 +207,26 @@ def test_front_end_filters_keep_length_and_quiet_the_floor():
     assert len(d) == len(noisy) and len(h) == len(noisy)
     assert np.abs(d[:12000].astype(float)).mean() < np.abs(noisy[:12000].astype(float)).mean() * 0.7   # hiss down
     assert np.abs(d[20000:30000].astype(float)).mean() > np.abs(noisy[20000:30000].astype(float)).mean() * 0.8
+
+
+def test_rescore_and_detail_read_the_last_run_again_for_free(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    ctx = Ctx()
+
+    def batch(model, audio, key, terms):
+        return "contractors@oakblock.co.uk", 500
+
+    def realtime(model, clips, key, terms, ctxs=None):
+        return [("Contractors at oak block.", 180) for _ in clips]
+    hb.run(ctx, {"options": ["rt_v2", "batch_v2"], "conditions": ["clean"], "lines": 30}, render_fn=_fake_render,
+           engines={"batch": batch, "realtime": realtime}, env={"ELEVENLABS_API_KEY": "xi-test"})
+    assert list(tmp_path.glob("hearbench/raw-*.json"))
+    res = json.loads(ctx.db.kv[hb.KV_RESULT])
+    assert "two_pass_all_batch_v2@800" in res["summary"] and "two_pass_batch_v2@800" in res["summary"]
+    ctx.db.kv[hb.KV_RESULT] = "{}"
+    assert hb.rescore(ctx).startswith("scored again")
+    again = json.loads(ctx.db.kv[hb.KV_RESULT])
+    assert again["rescored"] and again["summary"]["batch_v2"] == res["summary"]["batch_v2"]
+    text = "\n".join(hb.detail(ctx, "email"))
+    assert "e01 said:" in text and "batch_v2" in text and " OK" in text and " MISS" in text and "xi-test" not in text
+    assert "e01 said" in hb.report(ctx, cat="email")

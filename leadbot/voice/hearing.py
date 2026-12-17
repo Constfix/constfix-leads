@@ -502,15 +502,20 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
             if not sp["stt_second_pass"] or col.dead or not key_:
                 return
             kind = self._kind()
-            if kind not in ("email", "firm") and not needs_second_pass(self._lb_partial):
-                return
             pcm = bytes(col.buf)
             if len(pcm) < int(0.3 * col.rate) * 2:
+                return
+            if kind in ("email", "firm") or needs_second_pass(self._lb_partial):
+                wait = True                              # a name / address: worth waiting for (up to the budget)
+            elif len(pcm) <= int(SHORT_TURN_S * col.rate) * 2:
+                wait = False                             # a short answer: only if the realtime words never come
+            else:
                 return
             col.second_tried += 1
             col.second_s += len(pcm) / 2.0 / col.rate
             self._lb_second = (asyncio.get_running_loop().create_task(asyncio.to_thread(
-                batch_text, pcm, key_, sp["stt_second_model"], context_terms(base_terms, kind))), col.clock(), kind)
+                batch_text, pcm, key_, sp["stt_second_model"], context_terms(base_terms, kind))), col.clock(), kind,
+                wait)
 
         async def _second_pass(self, text: str) -> str:
             """The realtime words, or the second listen's if it came within the budget (and suits what was asked)."""
@@ -518,8 +523,10 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
             self._lb_partial = ""
             if got is None:
                 return text
-            task, at, kind = got
+            task, at, kind, wait = got
             col = self.leadbot_hearing
+            if not wait and text.strip() and not task.done():
+                return text                              # a short answer heard in time: never held for the batch
             left = sp["stt_second_budget_ms"] / 1000.0 - (col.clock() - at)
             try:
                 other = await asyncio.wait_for(asyncio.shield(task), max(0.0, left))
@@ -1502,7 +1509,12 @@ def fix_words(text: str | None, expect_firm: bool = False) -> tuple[str, list[st
 #     are used if they come within voice.stt_second_budget_ms of the stop and suit what was asked (choose_words);
 #   - per-turn context keyterms (voice.stt_context_terms): when Sarah asks for an address / a firm / a yes-no, the
 #     keyterms for the answer put those words first (Scribe update_keyterms, sent between turns).
-SECOND_DEFAULTS = {"stt_second_pass": False, "stt_second_model": "scribe_v2", "stt_second_budget_ms": 400,
+# hearing bench run 1 (17 Dec 17:28 UTC, 126 clips): Scribe v2 Realtime 11.5% word errors / 72% entities (firms 83%,
+# postcodes 58%) at 176 ms; Scribe batch v2 5.6% / 87% (firms 100%, postcodes 92%) at 573 ms median, 808 ms p90; the
+# two-pass at 400 ms almost never got the batch words in time, at 800 ms nearly always (7.2% / 84.5%). Context keyterms
+# did not help (11.9% / 71%): off.
+SHORT_TURN_S = 1.6                                       # a turn this short (with its pre-roll) is a short answer
+SECOND_DEFAULTS = {"stt_second_pass": True, "stt_second_model": "scribe_v2", "stt_second_budget_ms": 800,
                    "stt_context_terms": False}
 BATCH_URL = "https://api.elevenlabs.io/v1/speech-to-text"
 BATCH_USD_H = 0.20 + 0.05                                # Scribe batch + keyterms, per hour of audio
@@ -1519,7 +1531,7 @@ def second_settings(cfg: dict | None) -> dict:
     if m in ("scribe_v2", "scribe_v3"):
         out["stt_second_model"] = m
     try:
-        out["stt_second_budget_ms"] = int(min(max(float(c.get("stt_second_budget_ms", 400)), 100), 3000))
+        out["stt_second_budget_ms"] = int(min(max(float(c.get("stt_second_budget_ms", 800)), 100), 3000))
     except (TypeError, ValueError):
         pass
     return out

@@ -318,9 +318,10 @@ def needs_second_pass(text: str, ctx: str | None = None) -> bool:
     return n(text, ctx)
 
 
-def two_pass_rows(raw: list[dict], first: str, second: str, budget_ms: int) -> list[dict]:
+def two_pass_rows(raw: list[dict], first: str, second: str, budget_ms: int, every: bool = False) -> list[dict]:
     """The two-pass final words, from the measured runs: `first` (realtime) at its time; when the segment needs it
-    and `second` (batch, started at the same moment) answered within budget_ms, its words instead."""
+    (every=True: any segment) and `second` (batch, started at the same moment) answered within budget_ms, its words
+    instead."""
     by = {(r["option"], r["cond"], r["id"]): r for r in raw}
     ctx = {ln["id"]: ln["ctx"] for ln in LINES}
     out = []
@@ -328,8 +329,8 @@ def two_pass_rows(raw: list[dict], first: str, second: str, budget_ms: int) -> l
         if opt != first:
             continue
         s = by.get((second, cond, lid))
-        row = {**r, "option": f"two_pass_{second}@{budget_ms}"}
-        if s is not None and needs_second_pass(r.get("hyp") or "", ctx.get(lid)) and s.get("ms") is not None \
+        row = {**r, "option": f"two_pass{'_all' if every else ''}_{second}@{budget_ms}"}
+        if s is not None and (every or needs_second_pass(r.get("hyp") or "", ctx.get(lid))) and s.get("ms") is not None \
                 and s["ms"] <= budget_ms and (s.get("hyp") or "").strip():
             row["hyp"] = s["hyp"]
             row["ms"] = max(r.get("ms") or 0, s["ms"])
@@ -373,7 +374,7 @@ def _ms(v) -> str:
     return "-" if v is None else str(int(v))
 
 
-def report(ctx, show_worst: int = 12) -> str:
+def report(ctx, show_worst: int = 12, cat: str | None = None) -> str:
     db = ctx.db
     out = ["HEARING BENCH (HEARING-10): fixed caller lines, robot voices, G.711 a-law; numbers only"]
     st = db.kv_get(KV_STATUS)
@@ -398,6 +399,9 @@ def report(ctx, show_worst: int = 12) -> str:
                    f" - total ${sum(v['usd'] for v in spend.values()):.3f}")
     out.append("")
     out += table(res)
+    if cat:
+        out.append("")
+        return "\n".join(out + detail(ctx, cat))
     worst = res.get("worst") or {}
     for opt, items in list(worst.items())[:4]:
         out.append("")
@@ -495,6 +499,31 @@ def render(line: dict, cond: str, idx: int):
     pcm8 = np.clip(np.round(x), -32768, 32767).astype(np.int16)
     line8 = robot.g711_decode(robot.g711_encode(pcm8, "alaw"), "alaw")
     return robot.resample(line8, 8000, 16000)
+
+
+CLIP_VERSION = "1"                                       # bump when LINES / VOICES / MOODS / render change
+
+
+def _cached(line: dict, cond: str, idx: int, render_fn):
+    """A rendered clip from the voice cache (the same audio every run: the bench compares like with like)."""
+    import os
+
+    import numpy as np
+    if render_fn is not render:
+        return render_fn(line, cond, idx)
+    folder = Path(os.environ.get("XDG_CACHE_HOME") or "/data/voice-cache") / "hearbench" / f"clips-v{CLIP_VERSION}"
+    f = folder / f"{line['id']}-{cond}.npy"
+    try:
+        return np.load(f)
+    except (OSError, ValueError):
+        pass
+    x = render(line, cond, idx)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        np.save(f, x)
+    except OSError:
+        pass
+    return x
 
 
 def highpass(x, rate: int = 16000, hz: float = 120.0):
@@ -669,9 +698,10 @@ def run(ctx, req: dict, render_fn=None, engines=None, env=None) -> dict:
     render_fn = render_fn or render
     _status(ctx, f"rendering {len(lines)} lines x {len(conds)} conditions")
     clips = {}
-    for c in conds:
-        for i, ln in enumerate(lines):
-            clips[(c, ln["id"])] = render_fn(ln, c, i)
+    idx = {ln["id"]: i for i, ln in enumerate(LINES)}
+    order = sorted(((c, ln) for c in conds for ln in lines), key=lambda x: idx[x[1]["id"]] % len(VOICES))
+    for c, ln in order:                                  # one voice's lines together: fewer Piper model loads
+        clips[(c, ln["id"])] = _cached(ln, c, idx[ln["id"]], render_fn)
     terms = hearing.vocab_terms({}, None, None)
     prompt = hearing.whisper_prompt(agent.STT_PROMPT, terms)
     xi, dg = str(env.get("ELEVENLABS_API_KEY") or "").strip(), str(env.get("DEEPGRAM_API_KEY") or "").strip()
@@ -726,11 +756,35 @@ def run(ctx, req: dict, render_fn=None, engines=None, env=None) -> dict:
         except Exception as e:                           # noqa: BLE001 - one option failing never ends the bench
             skipped[opt] = f"{type(e).__name__}: {str(e)[:80]}"
             log.warning("hearing bench: %s failed (%s)", opt, type(e).__name__)
+    try:
+        _folder().mkdir(parents=True, exist_ok=True)
+        (_folder() / f"raw-{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(
+            {"options": opts, "conditions": conds, "lines": len(lines), "skipped": skipped, "spend": spend,
+             "raw": raw}))
+    except OSError:
+        pass
+    result = scored(raw, opts, conds, len(lines), skipped, spend)
+    result["took_s"] = round(time.monotonic() - t0)
+    ctx.db.kv_set(KV_RESULT, json.dumps(result))
+    _status(ctx, f"done in {result['took_s']} s")
+    return result
+
+
+def _folder() -> Path:
+    import os
+    return Path(os.environ.get("XDG_CACHE_HOME") or "/data/voice-cache") / "hearbench"
+
+
+def scored(raw: list[dict], opts: list[str], conds: list[str], n_lines: int, skipped: dict | None = None,
+           spend: dict | None = None) -> dict:
+    """Measured rows -> the result: derived rows (two-pass on the segments that need it and on every segment, at
+    each budget; the vocabulary fixes; the old email parser), the summary, the worst lines per option."""
+    raw = [r for r in raw if not r["option"].startswith("two_pass")]
     for first in [o for o in opts if o.startswith("rt_") and not o.endswith("_ctx")]:
         for second in [o for o in opts if o.startswith("batch_")]:
             if any(r["option"] == first for r in raw) and any(r["option"] == second for r in raw):
                 for b in TWO_PASS_BUDGETS_MS:
-                    raw += two_pass_rows(raw, first, second, b)
+                    raw = raw + two_pass_rows(raw, first, second, b) + two_pass_rows(raw, first, second, b, every=True)
     rows = score_rows(raw)
     from .script import email_in_v0
     rows += [{**r, "option": r["option"] + "+email_v0", "hits": entity_hits(
@@ -743,18 +797,63 @@ def run(ctx, req: dict, render_fn=None, engines=None, env=None) -> dict:
             h == t for h, t in (r.get("hits") or {}).values()) or (r["cat"] != "email" and wer(r["ref"], r.get(
                 "hyp") or "")[0] > 0))]
         worst[opt] = [{"id": r["id"], "cond": r["cond"], "ref": r["ref"], "hyp": r.get("hyp") or ""} for r in bad[:15]]
-    result = {"finished_at": time.strftime("%Y-%m-%d %H:%M:%S"), "took_s": round(time.monotonic() - t0),
-              "options": opts, "conditions": conds, "lines": len(lines), "skipped": skipped, "spend": spend,
-              "summary": summary, "worst": {k: v for k, v in worst.items() if k in opts}}
+    return {"finished_at": time.strftime("%Y-%m-%d %H:%M:%S"), "options": opts, "conditions": conds,
+            "lines": n_lines, "skipped": skipped or {}, "spend": spend or {}, "summary": summary,
+            "worst": {k: v for k, v in worst.items() if k in opts}, "rows": [
+                {k: r.get(k) for k in ("option", "cond", "id", "hyp", "ms")} for r in raw
+                if not r["option"].startswith("two_pass")]}
+
+
+def rescore(ctx) -> str:
+    """The last run scored again with today's code (parser, fixes, derived rows) - free: no audio is heard again."""
+    raw = None
     try:
-        folder = Path(os.environ.get("XDG_CACHE_HOME") or "/data/voice-cache") / "hearbench"
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / f"rows-{time.strftime('%Y%m%d-%H%M%S')}.json").write_text(json.dumps(rows))
-    except OSError:
-        pass
-    ctx.db.kv_set(KV_RESULT, json.dumps(result))
-    _status(ctx, f"done in {result['took_s']} s")
-    return result
+        files = sorted(_folder().glob("raw-*.json"))
+        if files:
+            raw = json.loads(files[-1].read_text())
+    except (OSError, ValueError):
+        raw = None
+    if raw is None:                                      # the first run kept only the scored rows: read them back
+        try:
+            prev = json.loads(ctx.db.kv_get(KV_RESULT) or "{}")
+            files = sorted(_folder().glob("rows-*.json"))
+            rows = json.loads(files[-1].read_text()) if files else []
+            base = [r for r in rows if "+" not in r["option"] and not r["option"].startswith("two_pass")]
+            raw = {"options": prev.get("options") or sorted({r["option"] for r in base}),
+                   "conditions": prev.get("conditions") or list(CONDITIONS), "lines": prev.get("lines"),
+                   "skipped": prev.get("skipped"), "spend": prev.get("spend"),
+                   "raw": [{k: r.get(k) for k in ("option", "cond", "id", "hyp", "ms")} for r in base]}
+        except (OSError, ValueError, IndexError):
+            return "nothing to score again: run the bench first"
+    if not raw.get("raw"):
+        return "nothing to score again: run the bench first"
+    res = scored(raw["raw"], raw["options"], raw["conditions"], raw.get("lines") or 0, raw.get("skipped"),
+                 raw.get("spend"))
+    res["rescored"] = True
+    ctx.db.kv_set(KV_RESULT, json.dumps(res))
+    return f"scored again: {len(raw['raw'])} heard lines"
+
+
+def detail(ctx, cat: str, options: list[str] | None = None) -> list[str]:
+    """What each option heard on one kind of line (both conditions) - the bench's own synthetic lines only."""
+    try:
+        res = json.loads(ctx.db.kv_get(KV_RESULT) or "{}")
+    except ValueError:
+        return ["the stored result is unreadable"]
+    rows = res.get("rows") or []
+    by = {ln["id"]: ln for ln in LINES}
+    want = options or [o for o in (res.get("options") or []) if not o.startswith("whisper_base_")]
+    out = [f"what was heard on the '{cat}' lines:"]
+    for ln in [x for x in LINES if x["cat"] == cat]:
+        out.append(f"{ln['id']} said: {ln['text']}")
+        for r in sorted((r for r in rows if r["id"] == ln["id"] and r["option"] in want),
+                        key=lambda r: (r["option"], r["cond"])):
+            ok = ""
+            if cat == "email":
+                from .script import email_in
+                ok = " OK" if (email_in(r.get("hyp") or "") or "") == by[ln["id"]]["ents"]["email"] else " MISS"
+            out.append(f"   {r['option']:<14} {r['cond']:<6} {r.get('ms') or '-':>5} ms  {r.get('hyp') or '(nothing)'}{ok}")
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CLI
@@ -765,9 +864,13 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     ap.add_argument("--clean-only", action="store_true")
     ap.add_argument("--lines", type=int, default=0)
     ap.add_argument("--wait", type=int, default=0)
+    ap.add_argument("--rescore", action="store_true")
+    ap.add_argument("--detail", choices=sorted({ln["cat"] for ln in LINES}))
     a = ap.parse_args(argv)
     from ..context import build_context
     ctx = build_context()
+    if a.rescore:
+        print(rescore(ctx))
     if a.run:
         print(request_run(ctx, list(OPTION_SETS[a.set]), ["clean"] if a.clean_only else list(CONDITIONS),
                           a.lines or None))
@@ -777,7 +880,7 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
         if "done" in st or "failed" in st:
             break
         time.sleep(10)
-    print(report(ctx))
+    print(report(ctx, cat=a.detail))
     return 0
 
 

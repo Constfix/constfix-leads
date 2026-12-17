@@ -61,17 +61,26 @@ def test_a_late_second_listen_never_holds_the_reply(monkeypatch):
     assert 0.35 <= svc.leadbot_took < 0.55 and svc.leadbot_hearing.metrics()["stt_second_late"] == 1
 
 
-def test_a_plain_answer_is_not_listened_to_twice_and_the_default_is_off(monkeypatch):
+def test_a_plain_answer_is_never_held_and_the_default_is_the_benchs_pick(monkeypatch):
     F, D = fake_pipecat(monkeypatch)
     calls = []
     monkeypatch.setattr(hearing, "batch_text", lambda *a, **k: calls.append(1) or "x")
     svc = hearing.make_stt(naturalness.settings({}), XI, lambda pcm: "", provider="scribe", second=ON)
     svc.leadbot_kind = lambda: "yesno"
     assert _turn(svc, F, D, "Yeah, go on then.", partial="yeah go on") == ["Yeah, go on then."]
-    off = hearing.make_stt(naturalness.settings({}), XI, lambda pcm: "", provider="scribe")
+    assert svc.leadbot_took < 0.1                        # a short answer is never held for a second listen
+    calls.clear()
+    off = hearing.make_stt(naturalness.settings({}), XI, lambda pcm: "", provider="scribe",
+                           second=hearing.second_settings({"stt_second_pass": False}))
     off.leadbot_kind = lambda: "email"
     assert _turn(off, F, D, "contractors at oakblock dot co dot uk") == ["contractors at oakblock dot co dot uk"]
-    assert calls == [] and hearing.second_settings({})["stt_second_pass"] is False
+    assert calls == []
+    d = hearing.second_settings({})                      # the bench's pick: on, batch v2, 800 ms; context terms off
+    assert d["stt_second_pass"] is True and d["stt_second_budget_ms"] == 800 and d["stt_context_terms"] is False
+    import yaml
+    with open("config/limits.yaml") as f:
+        v = yaml.safe_load(f)["voice"]
+    assert hearing.second_settings(v) == d
 
 
 def test_the_context_keyterms_go_between_turns_once_per_question(monkeypatch):
@@ -127,9 +136,9 @@ def test_the_words_that_fit_the_question_win():
 def test_second_listens_are_priced_as_scribe_batch(ctx):
     c = hearing.record_spend(ctx, 3600, call_id=1, provider="scribe", usd_h=hearing.BATCH_USD_H)
     assert c == 0.25
-    assert hearing.second_settings({"stt_second_pass": "on", "stt_second_budget_ms": 9999,
+    assert hearing.second_settings({"stt_second_pass": "off", "stt_second_budget_ms": 9999,
                                     "stt_second_model": "scribe_v3"}) == {
-        "stt_second_pass": True, "stt_second_model": "scribe_v3", "stt_second_budget_ms": 3000,
+        "stt_second_pass": False, "stt_second_model": "scribe_v3", "stt_second_budget_ms": 3000,
         "stt_context_terms": False}
 
 
@@ -159,3 +168,47 @@ def test_a_share_of_robot_calls_hear_with_scribe_like_real_calls(monkeypatch):
     assert loopback.call_cfg(c, _rctx(), off)["stt_provider"] == "whisper"
     assert loopback.call_cfg(c, _rctx(used=1800), on[0])["stt_provider"] == "whisper"   # today's cap reached
     assert not any(loopback.robot_scribe({"loopback": {"scribe_share": 0}}, _rctx(), t) for t in toks)
+
+
+def test_a_short_answer_is_never_held_but_batch_rescues_one_realtime_missed(monkeypatch):
+    F, D = fake_pipecat(monkeypatch)
+    calls = []
+
+    def batch(pcm, key, model, terms):
+        calls.append(len(pcm))
+        time.sleep(0.3)
+        return "Yes."
+    monkeypatch.setattr(hearing, "batch_text", batch)
+    svc = hearing.make_stt(naturalness.settings({}), XI, lambda pcm: "whisper words", provider="scribe",
+                           second=hearing.second_settings({}))
+    svc.leadbot_kind = lambda: "yesno"
+    assert _turn(svc, F, D, "Yes.") == ["Yes."] and svc.leadbot_took < 0.1          # realtime heard it: at once
+    assert calls                                                                    # (a short turn: batch asked)
+
+    svc2 = hearing.make_stt(naturalness.settings({}), XI, lambda pcm: "whisper words", provider="scribe",
+                            second=hearing.second_settings({}))
+    svc2.leadbot_kind = lambda: "yesno"
+
+    async def missed():                                  # realtime gives nothing: batch's words, not whisper's
+        await svc2.process_frame(F.VADUserStartedSpeakingFrame(), D.DOWNSTREAM)
+        await svc2.process_frame(F.InputAudioRawFrame(audio=PCM_1S, sample_rate=16000), D.DOWNSTREAM)
+        await svc2.process_frame(F.VADUserStoppedSpeakingFrame(), D.DOWNSTREAM)
+        await asyncio.sleep(hearing.FINALIZE_WAIT_S + 0.4)
+        out = [f.text for f in svc2.out if isinstance(f, F.TranscriptionFrame)]
+        await svc2.cleanup()
+        return out
+    assert asyncio.run(missed()) == ["Yes."]
+    long_turn = hearing.make_stt(naturalness.settings({}), XI, lambda pcm: "", provider="scribe",
+                                 second=hearing.second_settings({}))
+    long_turn.leadbot_kind = lambda: "open"
+    before = len(calls)
+
+    async def long():
+        await long_turn.process_frame(F.VADUserStartedSpeakingFrame(), D.DOWNSTREAM)
+        for _ in range(3):
+            await long_turn.process_frame(F.InputAudioRawFrame(audio=PCM_1S, sample_rate=16000), D.DOWNSTREAM)
+        await long_turn.process_frame(F.VADUserStoppedSpeakingFrame(), D.DOWNSTREAM)
+        await long_turn.push_frame(F.TranscriptionFrame("we're quite happy with who we've got", "u", "t"))
+        await long_turn.cleanup()
+    asyncio.run(long())
+    assert len(calls) == before                          # an ordinary longer turn: no second listen
