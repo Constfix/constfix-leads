@@ -149,3 +149,4 @@
 2026-12-17T20:02:31Z {"result": "voice voice up", "tag": "release-20261217-2353"}
 2026-12-17T20:06:58Z {"tag": "release-20261218-0002", "result": "deployed", "title": "Release: Ray's call #18 - no third introduction after a re-open / 'Hi, Sarah'; no confirm loop on 'Myself, me' / 'Yeah, I did'"}
 2026-12-17T20:09:22Z {"result": "voice voice up", "tag": "release-20261218-0002"}
+2026-12-17T20:13:55Z {"tag": "release-20261218-0010", "result": "deployed", "title": "Release: Sarah pitches first (why she's calling + one true fact, then one question, then the ask) and her words now come from Claude Opus 5.5"}
