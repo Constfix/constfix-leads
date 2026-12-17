@@ -1752,6 +1752,11 @@ class CallSession:
                             elif n_said:                 # said something real already: this one is not started
                                 trimmed = True
                                 break
+                    if busy and why and why not in ("empty", "gas"):   # SARAH-FLOW (robot #256: a call-back time
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # for a caller who can't talk
+                                              {"call": self.call_id, "why": why})       # -> 'The team will confirm that
+                        why = None                                                      # for you.'): it just goes - the
+                        continue                                                        # close follows (below)
                     if why or total + len(words) > 400:
                         if why:
                             self.ctx.db.log_event("voice_reply_filtered", None, "voice",
