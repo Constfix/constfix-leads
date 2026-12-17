@@ -1,0 +1,10 @@
+== diag 0lat-a at 2026-12-17T15:00:08Z (server time UTC) ==
+
+$ leadbot voice.latency --report --n 3
+== voice.latency: 3 round(s), model claude-haiku-5-5, made-up firm and call ==
+  A cold     TTFT [852, 1044, 480] median 852 | first sentence median 1003 | cache read [0, 0, 0] write [0, 0, 0]
+  B warm     TTFT [1510, 597, 699] median 699 | first sentence median 724 | cache read [0, 0, 0] write [0, 0, 0]
+  C cached   TTFT [587, 573, 603] median 587 | first sentence median 756 | cache read [0, 4167, 4167] write [4167, 0, 0]
+  D shared   TTFT [572, 697, 546] median 572 | first sentence median 747 | cache read [0, 3644, 3644] write [4172, 528, 528]
+  E prewarm  TTFT [648, 667, 651] median 651 | first sentence median 753 | cache read [4173, 4173, 4173] write [0, 0, 0] | prewarm ms [745, 784, 786]
+voice: not measured (no websockets package in this container)

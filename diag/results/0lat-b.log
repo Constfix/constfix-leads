@@ -1,0 +1,73 @@
+== diag 0lat-b at 2026-12-17T15:00:27Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --persona hello_first --max-calls 2 --wait 300
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 2 robot call(s): hello_first, hello_first
+
+#15 local hello_first (Sarah on Flash, same voice) 2026-12-17 15:00:28 UTC - done
+  line: 62.58 s, ended by robot: nothing left to say (Sarah kept going), outcome talked; first Sarah audio 2.35 s after pick-up, 0.81 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.81, 1.25, 0.73, 0.6] median 0.77 max 1.25; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 2 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 6 turns, words avg 24.0 max 40, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 33.5 s
+  her own metrics: {"sarah_first_word_ms": 2028, "sarah_reply_gaps_s": [2.12, 0.71, 0.42], "sarah_still_there_count": 2, "sarah_barge_ins": 0, "sarah_stt_provider": "scribe", "sarah_tts_model": "eleven_flash_v2_5", "sarah_tts_chars": 595, "own_sarah_talk_s": 34.8, "sarah_turn_detector": "smart", "sarah_stt_ms_median":
+  FAIL 1 turn(s) over 30 words (max 40)
+  on the line (robot's view):
+      0.60-  1.54 CALLER Hello?
+      2.35-  5.04 SARAH  Hi, it's Sarah from Constevix. Have you got two minutes?
+      5.94-  6.94 CALLER Yeah, go on.
+      8.20- 17.05 SARAH  I'm glad it, brilliant, thanks. So we're a London Repairs and Maintenance Contractor and we're looking to get 
+     17.76- 19.84 SARAH  how does that usually work on your side?
+     20.74- 23.50 CALLER Right. What sort of work do you do?
+     24.23- 36.02 SARAH  Mm, okay. Yeah, so basically all the day-to-day repairs and maintenance leaks, doors, that sort of thing. We d
+     36.92- 39.66 CALLER Okay, that's fine, thanks. Bye.
+     40.26- 45.84 SARAH  Brilliant thanks. Quick one, who's the best person to send our details to for approved contractors?
+     52.26- 53.59 SARAH  Hello, you still there?
+     60.31- 61.53 SARAH  Hello, you're still there.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on.
+    ai  : Got it. Brilliant, thanks. So, um, we're a London repairs and maintenance contractor, and we're looking to get  [trimmed (stopped at the question / turn length)]
+    them: What sort of work do you do?
+    ai  : Mm, okay. Yeah, so basically, all the day-to-day repairs and maintenance, leaks, doors, that sort of thing. We  [trimmed (stopped at the question / turn length)]
+    them: Okay, that's fine. Thanks.
+    ai  : Brilliant, thanks. Quick one, who's the best person to send our details to for approved contractors?  [trimmed (stopped at the question / turn length)]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : Hello? You still there?  [silence: still there?]
+
+#16 local hello_first (Sarah on Flash, same voice) 2026-12-17 15:00:28 UTC - done
+  line: 62.76 s, ended by sarah, outcome talked; first Sarah audio 2.3 s after pick-up, 0.76 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.76, 1.2, 0.66, 0.63] median 0.71 max 1.2; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 6 turns, words avg 24.5 max 39, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 47.8 s
+  her own metrics: {"sarah_first_word_ms": 2001, "sarah_reply_gaps_s": [1.68, 0.69, 0.56], "sarah_barge_ins": 0, "sarah_stt_provider": "scribe", "sarah_tts_model": "eleven_flash_v2_5", "sarah_tts_chars": 785, "own_sarah_talk_s": 48.0, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 150, "sarah_stt_commit_ms_med
+  FAIL 2 turn(s) over 30 words (max 39)
+  on the line (robot's view):
+      0.60-  1.54 CALLER Hello?
+      2.30-  5.28 SARAH  Hi, it's Sarah from ConstaFix. Have you got two minutes?
+      6.18-  7.20 CALLER Yeah, go on.
+      8.40- 21.38 SARAH  Right, brilliant, thanks. So we're a repairs and maintenance contractor here in London and I'm calling about g
+     22.29- 25.04 CALLER Right. What sort of work do you do?
+     25.70- 36.20 SARAH  Okay, yeah, so it's all the day-to-day repairs and maintenance leaks, doors, that sort of thing. We don't do g
+     37.10- 39.84 CALLER Okay, that's fine, thanks. Bye.
+     40.48- 61.80 SARAH  lovely thanks for that. So who's the best person to send our details to for contractors? Thanks for your time,
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on.
+    ai  : Right. Brilliant, thanks. So, um, we're a repairs and maintenance contractor here in London, and I'm calling a  [trimmed (stopped at the question / turn length)]
+    them: What sort of work do you do?
+    ai  : Okay. Yeah, so it's all the day-to-day repairs and maintenance, leaks, doors, that sort of thing. We don't do   [trimmed (stopped at the question / turn length)]
+    them: Okay, that's fine. Thanks.
+    ai  : Lovely, thanks for that. So, who's the best person to send our details to for contractors?  [trimmed (stopped at the question / turn length)]
+    them: Bye.
+    ai  : Thanks for your time, cheers. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelt  [close: contact details + opt-out offer]
+    ai  : Goodbye.  [silence after the close: hung up]
+
+batch: {"calls": 2, "clean": 0, "gap_median_s": 0.74, "gap_max_s": 1.25, "phantoms": 0, "top_fails": [["# turn(s) over # words (max #)", 2]]}
+
+credits today (UK 2026-12-17): robot calls local 16/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
+
+$ leadbot voice.loopback --report --persona interested_email --max-calls 1 --wait 240
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 0 robot call(s):  - stopped: today's ElevenLabs characters for robot calls used (7444/8000)
+
+credits today (UK 2026-12-17): robot calls local 16/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60

@@ -1,0 +1,2 @@
+== diag 0son-b at 2026-12-17T15:02:44Z (server time UTC) ==
+REJECTED (nothing ran): logs: service must be one of leadbot, webapp, settings, caddy, voice-agent, asterisk
