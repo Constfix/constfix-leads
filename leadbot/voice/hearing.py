@@ -289,6 +289,8 @@ class TurnCollector:
         self.probs: list = []                            # SARAH-HEARING: this turn's (word, probability) so far
         self.last_heard: tuple | None = None             # ... the last turn let through: (its words, doubt())
         self.heard_sure = self.heard_unsure = 0
+        self.heard_used = 0                              # SARAH-HEARING 8/: judgements the call really used
+        self.short_conf: list = []                       # ... and each short turn's numbers (never its words)
 
     # -- what the pipeline sees
     def audio(self, pcm: bytes, sample_rate: int | None = None) -> None:
@@ -366,6 +368,11 @@ class TurnCollector:
     def heard(self, text: str, probs=None) -> str | None:
         """SARAH-HEARING: how sure the hearing is of the turn it lets through (doubt()); kept for doubt_for()."""
         d = doubt(text, probs) if text else None
+        got = _split_conf(text, probs) if text else None
+        if got is not None and len(self.short_conf) < 30:    # SARAH-HEARING 8/: [words, lowest ordinary, lowest name]
+            names, plain = got
+            self.short_conf.append([len(names) + len(plain), round(min(plain), 2) if plain else None,
+                                    round(min(names), 2) if names else None])
         self.last_heard = (text, d) if text else None
         self.heard_sure += d == "sure"
         self.heard_unsure += d == "unsure"
@@ -377,6 +384,7 @@ class TurnCollector:
         got = self.last_heard
         if not got or not got[1] or norm_text(text or "") != norm_text(got[0]):
             return None
+        self.heard_used += 1
         return got[1]
 
     def take_audio(self) -> bytes:
@@ -410,7 +418,10 @@ class TurnCollector:
         if self.context_updates:
             out["stt_context_updates"] = self.context_updates
         if self.heard_sure or self.heard_unsure:         # SARAH-HEARING: short turns judged by word confidence
-            out.update({"stt_heard_sure": self.heard_sure, "stt_heard_unsure": self.heard_unsure})
+            out.update({"stt_heard_sure": self.heard_sure, "stt_heard_unsure": self.heard_unsure,
+                        "stt_heard_used": self.heard_used})
+        if self.short_conf:                              # SARAH-HEARING 8/: Scribe's calibration on real calls
+            out["stt_short_conf"] = self.short_conf
         return out
 
 
@@ -1878,8 +1889,8 @@ def word_probs(words) -> list[tuple[str, float]]:
 
 
 def _name_like(words: list[str], i: int) -> bool:
-    """A name (a person, firm or place) by its form: capitalised inside a sentence ('We use Urang.'), or a word that is
-    not an everyday short answer in a line of three words or fewer ('Urang.' / 'Croydon.' alone)."""
+    """A name (a person, firm or place) by its form: capitalised inside a sentence ('We use Urang.'), or a capitalised
+    word that is not an everyday short answer in a line of three words or fewer ('Urang.' / 'Croydon.' alone)."""
     w = words[i].strip(",.?!;:\"'")
     if not w or _CONF_EVERYDAY.match(w):
         return False
@@ -1888,7 +1899,21 @@ def _name_like(words: list[str], i: int) -> bool:
     starts = i == 0 or words[i - 1].rstrip().endswith((".", "?", "!"))
     if w[:1].isupper() and not starts and w not in _SELF:
         return True
-    return len(words) <= 3
+    return len(words) <= 3 and w[:1].isupper()           # 8/: a lower-case word ('use', 'waiting') is never a name
+
+
+def _split_conf(text: str | None, probs) -> tuple[list, list] | None:
+    """(names' probabilities, ordinary words' probabilities) of a short line, or None (no confidence, a long line, or
+    words that changed after the hearing)."""
+    ps = [(w, p) for w, p in (probs or ()) if str(w).strip()]
+    said = str(text or "").split()
+    if not ps or not said or len(ps) > CONF_MAX_WORDS:
+        return None
+    if [norm_text(w) for w, _ in ps] != [norm_text(w) for w in said if norm_text(w)]:
+        return None                                      # the words changed after the hearing (fixed / joined)
+    words = [w for w, _ in ps]
+    return ([p for i, (_, p) in enumerate(ps) if _name_like(words, i)],
+            [p for i, (_, p) in enumerate(ps) if not _name_like(words, i)])
 
 
 def doubt(text: str | None, probs) -> str | None:
@@ -1896,14 +1921,10 @@ def doubt(text: str | None, probs) -> str | None:
     'unsure' (a word in a short line under its threshold - the model checks it) or None (no word confidence, a long
     line, the words don't match, or in between: the text rules decide as before). Names get their own, lower
     thresholds (real names are heard with low confidence: see the numbers above)."""
-    ps = [(w, p) for w, p in (probs or ()) if str(w).strip()]
-    said = str(text or "").split()
-    if not ps or not said or len(ps) > CONF_MAX_WORDS:
+    got = _split_conf(text, probs)
+    if got is None:
         return None
-    if [norm_text(w) for w, _ in ps] != [norm_text(w) for w in said if norm_text(w)]:
-        return None                                      # the words changed after the hearing (fixed / joined)
-    names = [p for i, (_, p) in enumerate(ps) if _name_like([w for w, _ in ps], i)]
-    plain = [p for i, (_, p) in enumerate(ps) if not _name_like([w for w, _ in ps], i)]
+    names, plain = got
     if (plain and min(plain) < UNSURE_P) or (names and min(names) < NAME_UNSURE_P):
         return "unsure"
     if (not plain or min(plain) >= SURE_P) and (not names or min(names) >= NAME_SURE_P):

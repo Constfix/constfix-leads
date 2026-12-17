@@ -3793,6 +3793,13 @@ _KNOWN_SHORT = re.compile(
     # BRAIN5: everyday acknowledgements are answers, not mishearings (two 'odd' turns running now end the call)
     r"then|fair enough|i suppose|i guess|not sure|exactly|true|indeed|interesting|wow|cool|nice|good|ok then|"
     r"say (?:that|it) again|come again|you what|there you go|there you are|here you go|here you are|there you have it|"
+    # SARAH-HEARING 8/ (teacher's #8, Ray #21 T28 'Okay, waiting.' was treated as unclear): the everyday short replies
+    # of 11,407 real calls that were doubted only for being short - 26% of real 1-4 word lines were, before this
+    r"correct|excellent|absolutely|definitely|sir|ma'?am|i'?m sorry|let'?s see|let me see|let me (?:check|think|look)|"
+    r"here|well|so|thank you (?:so|very) much|thanks (?:so|very) much|you'?re welcome|you too|no problem|no worries|"
+    r"(?:just )?(?:one|a) (?:moment|second|sec|minute)|give me (?:one|a) (?:second|moment|minute|sec)|got it|"
+    r"excuse me|waiting|i'?m waiting|still waiting|i'?m listening|listening|carry on|go ahead then|alright then|"
+    r"all right then|right then|sounds great|great stuff|lovely stuff|"
     # SARAH-FLOW (Ray's test call #18: 'Myself, me' to 'who looks after contractors?' got 'did you say it's you?', and
     # 'Yeah, I did.' / 'Hi. Hi, Sarah.' were flagged too): answers about themselves, a yes to her check, her name
     r"myself|i did|i am|i was|i have|i will|that'?s me|it'?d be me|that'?d be me|that would be me|that'?s us|us|"
