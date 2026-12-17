@@ -1,0 +1,203 @@
+== diag 0sarahinterrupt-2 at 2026-12-17T20:45:47Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --call 297
+#297 local busy (Sarah's voice: local Piper test voice) 2026-12-17 20:06:51 UTC - done
+  line: 32.7 s, ended by sarah, outcome talked; first Sarah audio 3.41 s after pick-up, 0.67 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.67, 0.69] median 0.68 max 0.69; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 3 turns, words avg 13.5 max 21, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 11.5 s
+  her own metrics: {"sarah_first_word_ms": 3234, "sarah_reply_gaps_s": [0.73, 0.76], "sarah_barge_ins": 1, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 207, "own_sarah_talk_s": 13.6, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 428, "sarah_tts_first_ms_median": 16
+  cost: model $0.0076, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.65 cores avg of 2.5, throttled 21645 ms; memory 2492 MB (+39 this call), 52 threads
+  reply stages: {"eot_ms_median": 282, "eot_ms_max": 509, "stt_ms_median": 428, "llm_first_ms_median": 5, "llm_ttft_ms_median": 705, "tts_first_ms_median": 167, "answer_ms_median": 883, "answer_ms_p90": 883, "first_turn": {"prepared": 8, "missed": "fixed"}, "llm_cache_hits": 8, "llm_requests": 8}
+  on the line (robot's view):
+      0.50-  2.74 CALLER Hello, Oakfield.
+      3.41-  4.27 SARAH  Hi, sorry it's...
+      3.50-  6.38 SARAH  Bye Sue, see you tomorrow.
+      4.98- 10.26 CALLER Sorry, I'm in the middle of something, I can't really talk now.
+     10.96- 13.05 SARAH  Hi, sorry it's Sarah from Constvix.
+     13.04- 15.83 SARAH  Yeah, put him through to me.
+     21.90- 25.21 SARAH  Yes, I'll do it after lunch.
+     23.55- 32.09 SARAH  I'll let you go. You can email us at sales at const fix.co.uk. And if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+     32.20- 35.92 SARAH  Right, I'm off. Bye!
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who looks after your contractors there?  [team briefed (Ray): no assistant line; natural opening; interrupted]
+    them: back field. I see. Sorry. I'm in the middle of something. I can't really talk now.
+    ai  : Hi, sorry, it's Sarah from ConstFix.  [opening said again (the caller greeted over it)]
+    ai  : I'll let you go. You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.  [close: silence after they said they can't talk]
+
+$ leadbot voice.loopback --report --call 318
+#318 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 20:27:58 UTC - done
+  line: 118.29 s, ended by robot: the caller had to go (call length), outcome talked; first Sarah audio 2.97 s after pick-up, 1.41 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.41, 1.6, 1.67, 1.36, 1.08, 1.64, 1.82, 3.52, 1.1] median 1.6 max 3.52; talk-over: Sarah over caller 1.42 s, caller over Sarah 1.23 s (she yielded after [0.78, 0.45] s)
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 1
+  Sarah: 12 turns, words avg 10.0 max 21, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 28.8 s
+  her own metrics: {"sarah_first_word_ms": 2837, "sarah_reply_gaps_s": [0.38, 0.49, 1.92, 3.18, 3.74, 2.38, 3.17, 2.46, 2.3, 0.53], "sarah_barge_ins": 2, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 598, "own_sarah_talk_s": 38.2, "sarah_turn_detector": "smart", "sarah_stt_m
+  cost: model $0.0539, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.82 cores avg of 2.5, throttled 79539 ms; memory 1986 MB (+58 this call), 55 threads
+  reply stages: {"eot_ms_median": 607, "eot_ms_max": 1513, "stt_ms_median": 32, "llm_first_ms_median": 345, "llm_ttft_ms_median": 1593, "tts_first_ms_median": 119, "answer_ms_median": 1854, "answer_ms_p90": 3656, "first_turn": {"prepared": 4, "missed": "words"}, "reaction_waits": [[301, 0], [0, 0], [152, 1], [301, 0]], "reaction_wait_ms_total": 602, "llm_cache_hits": 24, "llm_requests": 24, "short_answer_ends": 1, "smart_timeouts": 9}
+  natural: 3/100 vs a skilled human caller; weakest: listening; fix: Answer the caller's direct questions about who she is and what the list is, then offer a specific next step instead of repeating one line.
+  FAIL slow replies: 3.5 s (> 2.5 s)
+  FAIL Sarah talked over the caller for 1.4 s
+  FAIL repeated herself: 'the team will confirm that for you'
+  FAIL no close: she never heard the caller's goodbye (misheard)
+  warn caller lines Sarah never transcribed: 'Sorry, I've got to go. Bye.'
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello...
+      2.97-  4.28 SARAH  It's Sarah from...
+      3.49-  5.70 CALLER Hello? Hello?
+      7.30-  9.48 SARAH  Hi, sorry it's Sarah from Const Fix.
+     10.08- 14.71 CALLER Hello? Sorry, who's that?
+     16.38- 21.52 SARAH  Sarah from Const Fix, where a London repairs and maintenance company. Have you got two minutes?
+     24.09- 29.86 CALLER Yeah, go on. Sorry, bad line.
+     31.22- 37.44 SARAH  Okay, no worries. We'd like to join your approved contractor list. How does that work there?
+     40.62- 49.48 CALLER Right, sorry, awful morning. The boiler's gone at home, so I'm a bit frazzled.
+     50.56- 51.06 SARAH  sure.
+     52.80- 54.38 SARAH  The team will confirm that for you.
+     55.37- 56.84 SARAH  team will confirm that for you.
+     56.40- 64.30 CALLER Yeah, so we've got a list, but we're pretty picky. Who would I need to speak to about it?
+     65.94- 69.56 SARAH  The team will confirm that for you. The team will confirm that for you.
+     72.40- 81.60 CALLER Right, sorry, I've lost the thread. Who exactly is this again, and what's the question?
+     74.82- 76.24 SARAH  Okay.
+     83.42- 84.92 SARAH  The team will confirm that for you.
+     85.57- 87.12 SARAH  The team will confirm that for you.
+     90.03- 95.92 CALLER Look, I'm not sure what you're on about. Is this about the list or not?
+     99.44-101.00 SARAH  team will confirm that for you.
+    104.71-110.28 CALLER Sorry, what? You keep saying the same thing.
+    110.92-115.68 CALLER Sorry, I've got to go. Bye.
+    116.78-117.52 SARAH  and then okay.
+  Sarah's transcript (what she heard / said):
+    ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick chat?  [team briefed (Ray): no assistant line; natural opening; interrupted]
+    them: Hello? Hello?
+    ai  : Hi, sorry, it's Sarah from ConstFix.  [opening said again (the caller greeted over it)]
+    them: HML Sorry, who's that?
+    ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix]
+    them: Yeah. Go on, sorry, bad line.
+    ai  : Mm, okay. No worries. Um, we'd like to join your approved contractor list, how does that work there?  [trimmed (stopped at the question / turn length)]
+    them: Right. Sorry. the Boiler's gone at home.
+    ai  : Sure. The team will confirm that for you.
+    them: Off on warning. So I'm a bit frazzled.
+    ai  : The team will confirm that for you.
+    them: So we've got our list. but we're pretty picky.
+    ai  : The team will confirm that for you.
+    them: Who would I need to speak to about it?
+    ai  : The team will confirm that for you.
+    them: Right. I will ask the thread. Who exactly is this again?
+    ai  : The team will confirm that for you.
+    them: And what's the question?
+    ai  : The team will confirm that for you.
+    them: Look. I'm not sure what you're on about. Is this about the list or not?
+    ai  : The team will confirm that for you.
+    them: Oh, you keep saying the same thing.
+    ai  : Mm, okay. The team will confirm that for you.
+
+$ leadbot voice.loopback --report --call 320
+#320 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 20:32:02 UTC - done
+  line: 87.66 s, ended by robot: the caller ended the call, outcome talked; first Sarah audio 2.26 s after pick-up, 0.82 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.82, 1.3, 1.52, 2.82, 3.28, 1.74] median 1.63 max 3.28; talk-over: Sarah over caller 2.31 s, caller over Sarah 1.33 s (she yielded after [0.55, 0.78] s)
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 11 turns, words avg 10.7 max 22, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 26.3 s
+  her own metrics: {"sarah_first_word_ms": 2058, "sarah_reply_gaps_s": [0.36, 3.36, 0.75, 2.24, 3.06, 4.63, 2.75, 2.96, 3.66], "sarah_barge_ins": 6, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 668, "own_sarah_talk_s": 40.4, "sarah_turn_detector": "smart", "sarah_stt_ms_med
+  cost: model $0.0513, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.95 cores avg of 2.5, throttled 85761 ms; memory 2186 MB (+2 this call), 65 threads
+  reply stages: {"eot_ms_median": 346, "eot_ms_max": 1509, "stt_ms_median": 447, "llm_first_ms_median": 1957, "llm_ttft_ms_median": 1849, "tts_first_ms_median": 199, "answer_ms_median": 3406, "answer_ms_p90": 4722, "first_turn": {"prepared": 4, "missed": "words"}, "reaction_waits": [[302, 0], [300, 0]], "reaction_wait_ms_total": 602, "llm_cache_hits": 22, "llm_requests": 23, "smart_timeouts": 3}
+  natural: 12/100 vs a skilled human caller; weakest: listening; fix: Answer the caller's direct question about what ConstFix does in one plain sentence, then pause and ask if that helps before repeating anything.
+  FAIL slow replies: 2.8, 3.3 s (> 2.5 s)
+  FAIL Sarah talked over the caller for 2.3 s
+  FAIL repeated herself: 'the team will confirm that for you'
+  on the line (robot's view):
+      0.60-  1.44 CALLER Hello?
+      2.26-  9.10 SARAH  Hi, it's Sarah from Const Fix, the London Repairs and Maintenance firm. I'm calling about your contractor list. Have you got a minute?
+     10.89- 17.18 CALLER Yeah, hello, who's this? I've only got a minute, I'm on my way out the door.
+     14.26- 14.48 SARAH  God.
+     18.48- 19.46 SARAH  Got it.
+     21.59- 27.00 CALLER Right, go on then, what's this about? Quick, I've got to get to a viewing.
+     21.90- 21.96 SARAH  
+     25.66- 26.62 SARAH  No worries, I'll be quick.
+     28.52- 29.02 SARAH  sure.
+     30.66- 31.54 SARAH  The team will confirm.
+     30.99- 35.38 CALLER Right, so what do you actually do then? Are you a builder or a plumber?
+     34.86- 36.50 SARAH  The team will confirm that for you.
+     38.95- 39.98 SARAH  team will confirm that.
+     39.20- 45.16 CALLER Bit of a grey one out there, isn't it? Anyway, go on, what's the pitch?
+     43.80- 44.62 SARAH  Bear with me.
+     47.98- 49.68 SARAH  The team will confirm that for you.
+     51.67- 56.06 CALLER Sorry, you've lost me. Look, I'm really rushed.
+     59.34- 65.22 SARAH  The team will confirm that for you. The team will confirm that for you.
+     67.08- 71.28 CALLER Look, I'm really rushed. Can you just send me something by email?
+     73.02- 73.60 SARAH  Right.
+     75.08- 79.32 SARAH  Of course, sorry about that. What's the best email for whoever handles contractors?
+     80.88- 86.86 CALLER Right, I'm not doing this now. Look, you've just repeated yourself about five times.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your contractor list, have you got a minute?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, hello. I've only got a minute. I'm on my way out the door. Right.
+    ai  : No worries, I'll be quick. Could we email our details to whoever looks after contractors there?  [trimmed (stopped at the question / turn length)]
+    them: then. What's this about?
+    ai  : Sure. The team will confirm that for you.
+    them: Quick.
+    ai  : Sorry, we're a London repairs firm hoping to join your contractor list.  [interrupted]
+    them: I've got to get to reviewing. Right, so what do you actually do then? Are you a builder or a plumber?
+    ai  : The team will confirm that for you.  [interrupted]
+    them: Bit of a grey one out there. What's the pitch?
+    ai  : The team will confirm that for you.
+    them: Look!
+    ai  : The team will confirm that for you.
+    them: Sorry. You've lost me.
+    ai  : The team will confirm that for you.
+    them: I'm really rushed.
+    ai  : The team will confirm that for you.
+    them: Look! I'm really rushed. It just sent me something by email.
+    ai  : Right. Of course, sorry about that. What's the best email for whoever handles contractors?  [trimmed (stopped at the question / turn length)]
+    them: Right. I'm not doing this now. Look. Just repeat it yourself about five times.
+    ai  : Okay. Sorry, that was a muddle, I'll let you go. You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.  [close: contact details + opt-out offer]
+
+$ leadbot voice.loopback --report --call 250
+#250 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 19:21:22 UTC - done
+  line: 104.81 s, ended by robot: the caller ended the call, outcome talked; first Sarah audio 2.29 s after pick-up, 1.32 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.32, 2.04, 1.28, 2.26, 2.2, 1.34, 1.98, 0.22] median 1.66 max 2.26; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.9 s (she yielded after [4.88] s)
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 1
+  Sarah: 7 turns, words avg 20.4 max 31, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 43.6 s
+  her own metrics: {"sarah_first_word_ms": 2137, "sarah_reply_gaps_s": [0.45, 0.93, 1.85, 0.57, 2.12, 1.63], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 699, "own_sarah_talk_s": 46.1, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 592, "sarah_
+  cost: model $0.0188, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.72 cores avg of 2.5, throttled 71478 ms; memory 2281 MB (+229 this call), 62 threads
+  reply stages: {"eot_ms_median": 350, "eot_ms_max": 1511, "stt_ms_median": 592, "llm_first_ms_median": 708, "llm_ttft_ms_median": 625, "tts_first_ms_median": 183, "answer_ms_median": 1846, "answer_ms_p90": 1985, "first_turn": {"prepared": 2, "missed": "fixed"}, "reaction_waits": [[301, 0], [301, 0], [1, 1]], "reaction_wait_ms_total": 602, "llm_cache_hits": 7, "llm_requests": 7, "smart_timeouts": 2}
+  natural: 55/100 vs a skilled human caller; weakest: listening; fix: Acknowledge the caller's busyness and mood before pitching again, and drop the repeated 'who decides' question after they've already deflected it once.
+  FAIL 1 turn(s) over 30 words (max 31)
+  FAIL no close (contact details + opt-out) before the end
+  warn replies over 1.5 s: 2.0, 2.3, 2.2, 2.0 s
+  warn caller lines Sarah never transcribed: 'Right, well I've got to go. Just send it'
+  on the line (robot's view):
+      0.61-  0.97 CALLER Hello?
+      2.29-  7.69 SARAH  Hello, it's Sarah at Const Fix the repairs and maintenance firm. If no, okay for a quick chat.
+      2.81-  3.71 CALLER Hello? Hello?
+      8.31- 10.45 CALLER Hello? Sorry, who's that?
+     12.49- 17.65 SARAH  Sarah from Const Fix, where a London repairs and maintenance company. Have you got two minutes?
+     19.81- 22.29 CALLER Hello Sarah! Go on then, what's this about?
+     23.57- 33.11 SARAH  right okay thanks for the time um we're looking to get const fix on to approve contract the list for block management firms so I wanted to see how that works on your side
+     36.12- 43.23 CALLER Right, so you want on our approved list? Who actually decides that, me or someone above me?
+     41.13- 41.87 SARAH  and mimic him.
+     45.49- 49.33 SARAH  It's usually whoever looks after contractors there, so would that be you or someone above you?
+     51.81- 55.89 CALLER Right, so who actually handles that? Is it you or someone above you?
+     58.09- 64.21 SARAH  a memo, for a question. Is it you who looks after contractors or would it be a manager or director?
+     66.60- 70.57 CALLER Look, I'm a bit busy. Send me something in writing and I'll see.
+     71.91- 77.73 SARAH  Got it! No problem. I'll get the team to send something over. What's the best email address for that?
+     80.31- 86.41 CALLER Fine, but I'm not giving you a direct email. Send it to the main housing office and mark it for the contractors team.
+     85.63- 85.93 SARAH  Yeah.
+     88.39- 94.71 SARAH  fair enough, no problem at all. I'll get the team to send it to the main office for the attention of the contractor's team.
+     99.10-103.59 CALLER Right, well I've got to go. Just send it in and we'll see.
+    103.81-104.21 SARAH  Mm.
+  Sarah's transcript (what she heard / said):
+    ai  : Hello, it's Sarah at ConstFix, the repairs and maintenance firm. Is now okay for a quick chat?  [team briefed (Ray): no assistant line; natural opening]
+    them: Hello, sorry. Who's that?
+    ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix]
+    them: Hello Sarah, go on then. What's this about?
+    ai  : Right, okay. Thanks for the time. Um, we're looking to get ConstFix onto approved contractor lists for block management firms, so I wanted to see how that works on your side.  [trimmed (stopped at the question / turn length)]
+    them: Right, you know, so you want on our approved list? Well, who actually decides that? Me or someone above me?
+    ai  : It's usually whoever looks after contractors there, so would that be you or someone above you?  [trimmed (stopped at the question / turn length)]
+    them: Right, so who actually handles that? Is it you or someone above you?
+    ai  : Mm, okay. Fair question. Um, is it you who looks after contractors, or would it be a manager or director?  [trimmed (stopped at the question / turn length)]
+    them: Look, I am a bit busy. Send me something in writing and I'll see.
+    ai  : Got it. No problem. I'll get the team to send something over. What's the best email address for that?  [trimmed (stopped at the question / turn length)]
+    them: But I'm not giving you a direct email. Send it to the main housing office and market for the contractor's team.
+    ai  : Fair enough, no problem at all. I'll get the team to send it to the main office, for the attention of the contractors team.  [trimmed (stopped at the question / turn length)]
+
+$ logs voice-agent --since 240m --tail 300 --grep opening said again|greeting|withdraw|re-open|reopen
+voice-agent-1  | 2026-12-17 20:23:08,630 INFO leadbot.voice.agent: opening: the callee was still greeting - the queued opening waits for them (said again after)
+voice-agent-1  | 2026-12-17 20:24:12,506 INFO leadbot.voice.agent: opening: the callee was still greeting - the queued opening waits for them (said again after)
+voice-agent-1  | 2026-12-17 20:34:40,503 INFO leadbot.voice.agent: opening: the callee was still greeting - the queued opening waits for them (said again after)
