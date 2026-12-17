@@ -566,7 +566,7 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # CONTACT_REASON), then at most one more ask in other words, never a third; an interrupted close whose email was
   # heard gets only its untold half (script.CLOSE_REST, Ray's own words).
   objection_tips: robot
-  # SARAH-OBJECTIONS 9 (Ray: 'all the knowledge she needs instantly'): leadbot/voice/answer_bank.py - 53 kinds of what
+  # SARAH-OBJECTIONS 9 (Ray: 'all the knowledge she needs instantly'): leadbot/voice/answer_bank.py - 54 kinds of what
   # callers ask, one short true answer each (COMPANY_FACTS / RAY_FACTS / Ray's prompt only; open ones say 'the team
   # will confirm' and are on Ray's list), as one block in her cached system prompt. true | robot | false.
   answer_bank: robot

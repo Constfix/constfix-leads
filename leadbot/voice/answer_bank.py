@@ -1,9 +1,11 @@
 """SARAH-OBJECTIONS 18 Dec, lesson 9: the ANSWER BANK (Ray: 'give Sarah all the knowledge she needs instantly').
 
 Every question and pushback callers put to her was collected and grouped into kinds:
-- robot calls #1-#388: 897 caller lines in the logged transcripts, 331 of them questions or pushback;
+- robot calls #1-#410: 897 caller lines in the logged transcripts (#1-#388), 331 of them questions or pushback, and
+  the questions in #389-#410 (diag 0sarahobjections-4);
 - ROBOT-KNOWLEDGE's researched buyer questions, objections and deal-breakers (robot_knowledge.yaml: 287 lines);
-- Ray's own test calls #13-#24.
+- Ray's own test calls #13-#24 (diag 0sarahobjections-4: 'why should I add you?', 'what's the benefit?', 'what does
+  ConstFix do that others don't?', 'why should I email you?', 'you haven't sold me the pitch').
 Each kind gets ONE short spoken answer (under 20 words). It is built only from COMPANY_FACTS, RAY_FACTS, Ray's own
 prompt or an approved line. A test checks every fact-word of every answer against the facts it cites. Where no
 approved fact answers a kind, the answer is an honest 'the team will confirm / send that over' line, and the kind goes
@@ -24,12 +26,15 @@ BANK: list[tuple[str, str, str, list[tuple[str, str]], str | None]] = [
     ("what_do", "What do you do?",
      "Repairs and maintenance for blocks: leaks, damp and mould, roofs, doors. Everything except gas and boilers.",
      [("company", "services"), ("ray", "except gas and boiler")], None),
-    ("why_us", "Why should we use you? / You haven't sold me",
+    ("why_us", "Why should we use you? / What's the benefit? / What do you do that others don't?",
      "We're one firm for most repairs, on call 24/7, with photos and an itemised invoice every job.",
      [("company", "hours"), ("company", "warranty")], None),
     ("what_else", "What else?",
      "Every job has a 12-month workmanship warranty, and any extra work is priced and approved first.",
      [("company", "warranty")], None),
+    ("not_a_job", "Is it a job you're chasing? / About a property or our contract?",
+     "No, nothing's wrong; we'd just like a place on your approved contractor list.",
+     [("prompt", "approved contractor")], None),
     ("sales_call", "Is this a sales call?",
      "Yes, it is: I'm ringing to get ConstFix on your approved contractor list.",
      [("prompt", "approved contractor")], None),
