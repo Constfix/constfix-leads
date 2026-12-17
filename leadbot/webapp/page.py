@@ -798,6 +798,7 @@ function vHome() {
   h += `<div class="stats"><button data-go="calls"><b>${VC.today == null ? "–" : +VC.today}</b><span>AI calls today</span></button>
     <button data-go="leads" data-seg="replies"><b>${T ? fmt(T.replies.total) : "–"}</b><span>replies today</span></button>
     <button data-go="today"><b>${T ? fmt(T.emails.sent) : c ? fmt(c.emails) : "–"}</b><span>emails of ${T ? fmt(T.emails.cap) : c ? fmt(c.emails_cap) : "–"}</span></button></div>`;
+  h += dayTags(VC);                        // CALL-TAGS: today's AI calls by outcome; a tap opens Calls filtered
   // what needs Ray: only rows with something in them
   const W = (D && D.warm) || {}, R = (D && D.registrations) || {}, rc = R.counts || {}, TN = (D && D.tenders) || {}, BH = (D && D.byhand) || {};
   const X = A.decisions && !A.decisions.error ? A.decisions : null, firstOpen = X ? (X.items || []).find(x => !x.answer || x.answer === "later") : null;
