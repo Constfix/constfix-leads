@@ -1,0 +1,25 @@
+== diag 0lead-ray24b at 2026-12-17T22:49:54Z (server time UTC) ==
+
+$ sql: SELECT id, type, source, substr(data,1,260) AS d, ts FROM events WHERE ts >= '2026-12-17 22:31:30' AND ts <= '2026-12-17 22:33:30' AND (source='voice' OR type LIKE 'voice%' OR type LIKE 'stt%') ORDER BY id LIMIT 60
+id	type	source	d	ts
+35128	voice_call_placed	voice	{"call": 24, "consent": 3, "transport": "sip", "test": true}	2026-12-17 22:32:05
+35129	voice_test_call	voice	{"placed": true, "why": null}	2026-12-17 22:32:05
+35133	voice_test_latency	voice	{"call": 24, "amd": null, "amd_why": null, "voicemail_left": null}	2026-12-17 22:32:13
+35134	voice_test_latency	voice	{"call": 24, "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "tts_voice": "grace"}	2026-12-17 22:32:13
+35136	voice_agent_recycled	voice	{"rss_mb": 2318, "threads": 57}	2026-12-17 22:32:36
+(5 row(s))
+
+$ sql: SELECT type, count(*) AS n FROM events WHERE ts >= '2026-12-17 22:20:00' AND (type LIKE '%stt%' OR type LIKE '%error%' OR type LIKE '%scribe%') GROUP BY type ORDER BY n DESC LIMIT 20
+type	n
+voice_error	49
+segment_llm_error	1
+(2 row(s))
+
+$ sql: SELECT id, test, json_extract(metrics,'$.stt_provider') AS stt, json_extract(metrics,'$.stt_errors') AS stt_err, json_extract(metrics,'$.stt_commit_ms_median') AS commit_ms, json_extract(metrics,'$.vad_segments') AS vad FROM voice_calls WHERE id >= 20 AND test=1 ORDER BY id
+id	test	stt	stt_err	commit_ms	vad
+20	1	scribe	None	144	None
+21	1	scribe	None	164	None
+22	1	scribe	None	196	None
+23	1	scribe	None	165	None
+24	1	None	None	None	None
+(5 row(s))
