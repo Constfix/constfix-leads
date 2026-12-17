@@ -970,7 +970,9 @@ class CallSession:
         if self._seasonal_ok(said):                      # SEASONAL (Ray 16:53 UK): once a call, where it fits
             notes.append("If it fits here, you may say this once on the call, in your own words with the same meaning "
                          f"(no times, no prices): \"{self._seasonal_line()}\"")
-        if script.asks_why_us(said):                     # BRAIN5/6 (calls 14, 15: 'why should I / what's the benefit')
+        coach_why = self._pitch_coach() and self._switch("persuade_tips", True) and self._time_ok() and \
+            not self._wrap_up(last)                      # SARAH-PITCH (Ray's #20): the coach's why-us note instead
+        if script.asks_why_us(said) and not coach_why:   # BRAIN5/6 (calls 14, 15: 'why should I / what's the benefit')
             notes.append("They asked why us / what's the benefit: answer with two concrete points in plain words (over "
                          "thirty thousand jobs; 24/7 including Christmas with no extra charge; we move fast once a job's "
                          "quoted and approved; a 12-month warranty; photos and a report on every job; one firm for most "
@@ -1314,26 +1316,37 @@ class CallSession:
                      for x in [str(m.get("text") or "") for m in mine])
         used = script.proofs_said(own)
         ask_made = any(script.made_the_ask(x) for x in own)
+        asked = self._asked_questions()
+        email_asked = any(script.asks_email_address(q) or "an email" in script.question_intents(q) for q in asked)
+        if script.wants_the_pitch(t):                    # Ray's #20: 'you haven't sold me the pitch', 'why choose you?'
+            ask = None if email_asked and any("adding us" in script.question_intents(q) for q in asked) else \
+                script.LIST_ASK if email_asked else script.EMAIL_ASK
+            return [script.why_us_note(ftype, facts, script.next_proofs(ftype, used, facts, most=2), ask)]
         pushback = script.has_contractors(t) or (script.email_go_ahead(t) and not script.email_in(t))
         if script.decides_myself(t) and not ask_made and not pushback:
             if used:
                 return [script.DECIDER_NOTE]
-            kind, angle = script.pitch_angle(ftype, facts)
-            return [script.DECIDER_NOTE + f" First, in one short sentence, why it matters to them (they're {kind}: "
-                    f"{angle} - the one point that fits)."]
+            kind, angle = script.pitch_angle(ftype, facts)   # Ray's #20: never the email ask before the pitch
+            who = script.WHO_WE_ARE[0 if facts else 1]
+            return [script.DECIDER_NOTE + f" First, in two short sentences, who we are ({who}) and why it matters to "
+                    f"them (they're {kind}: {angle} - the one point that fits)."]
         if pushback or concerns or script.asks_why_us(t):   # SARAH-OBJECTIONS' lane / their own notes carry the facts
             return [step] if step else []
-        if not (reason and used) and len(own) < 2:      # the pitch (twice at most: never a third go)
-            return [script.pitch_coach_note(ftype, facts, reason_said=reason)]
+        yes_at = next((i for i, x in enumerate(self.transcript) if x["who"] == "them" and script.clear_yes(x.get("text"))),
+                      len(self.transcript))
+        tries = sum(1 for x in self.transcript[yes_at + 1:] if x["who"] == "ai" and str(x.get("text") or "") in own)
+        if not (reason and used) and tries < 2:          # the pitch (twice at most after their yes: never a third go;
+            return [script.pitch_coach_note(ftype, facts, reason_said=reason)]   # Ray's #20: her 'sorry?' lines
+                                                                                 # before the yes don't count)
         if step:                                         # open -> the small step; unsure -> make it easy, no push
             return [step]
         out = []
         if len(re.findall(r"[A-Za-z']+", t)) >= 3 or "?" in t:   # they engaged: advertise, one proof a turn
             note = script.proof_note(script.next_proofs(ftype, used, facts), ask_made,
-                                     email_asked=any(script.asks_email_address(q) for q in self._asked_questions()))
+                                     email_asked=any(script.asks_email_address(q) for q in asked))
             if note:
                 out.append(note)
-        if not ask_made and not out and any(script.question_intents(q) & {"who they use"} for q in self._asked_questions()):
+        if not ask_made and not out and any(script.question_intents(q) & {"who they use"} for q in asked):
             out.append(script.COACH_ASK_NOW_NOTE)       # 5/: the address straight out, with what it's for
         return out
 
@@ -1751,9 +1764,9 @@ class CallSession:
             mw = max(mw, script.answer_max_words(self.ctx.limits))
         # SARAH-PITCH: a pitch / proof / backup turn ends on the ask - it gets the whole turn (the scorer's 30 words),
         # and its statements stop PITCH_ASK_ROOM short of that so the ask is always said, never cut
-        pitching = not answering and not unclear and not wrap and self._pitching_turn()
+        pitching = not unclear and not wrap and self._pitching_turn()
         if pitching:
-            mw = max(mw, script.turn_ceiling(self.ctx.limits))
+            mw = max(mw, script.turn_ceiling(self.ctx.limits, answering))
         callers = self._caller_lines()
         given = script.names_given(callers)
         held = None                                      # BRAIN2: her 'Thanks so much.' - said only if no close follows
@@ -1955,7 +1968,8 @@ class CallSession:
                             n_words + len(words.split()) > mw:
                         trimmed = True                   # BRAIN6: the answer is said - her question goes, not it
                         break
-                    if not answering and mw and not want_q and not why and words and not end and n_words >= STYLE_IDEA_WORDS \
+                    if (not answering or pitching) and mw and not want_q and not why and words and not end and \
+                            n_words >= STYLE_IDEA_WORDS \
                             and n_words + len(words.split()) > (mw - PITCH_ASK_ROOM if pitching else mw) and \
                             not script.turn_done(words, 0, 0):
                         want_q = True                    # STYLE: one idea a turn - a 2nd statement that would run past
