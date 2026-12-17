@@ -328,6 +328,8 @@ class TurnBridge:
         # HUMAN-D3 17 Dec: a copy of Sarah's own TTS audio ([rate, bytes] per TTS run), measured after the call
         self.tts_segments: list = []
         self.tts_marks: list = []                        # SARAH-VOICE: per TTS run, which reply it belongs to
+        self.tts_labels: dict = {}                       # SARAH-VOICE: per TTS run, its delivery tag ('calm' ...)
+        self.tts_words: dict = {}                        # SARAH-VOICE: per TTS run, the words the voice spoke
         self._tts_bytes = 0
         # PHANTOM 17 Dec (Ray's call 9): what was heard while Sarah's audio was playing at the phone (hearing.py)
         from collections import deque
@@ -1425,6 +1427,19 @@ class TurnBridge:
             segs.append([0, bytearray()])
         self._tts_mark()
 
+    def tts_text_in(self, text: str) -> None:
+        """SARAH-VOICE: a word the voice spoke (Pipecat's TTSTextFrame, from the voice's own word timings; v4 gives its
+        tags back as words): the run's first tag is its delivery label, the rest are counted as words."""
+        segs = getattr(self, "tts_segments", None)
+        if not segs or not isinstance(getattr(self, "tts_labels", None), dict):
+            return
+        i, t = len(segs) - 1, str(text or "").strip()
+        m = re.fullmatch(r"\[([a-z ]{2,30})\]", t, re.IGNORECASE)
+        if m:
+            self.tts_labels.setdefault(i, " ".join(m.group(1).lower().split()))
+        elif t:
+            self.tts_words[i] = self.tts_words.get(i, 0) + len(re.findall(r"[A-Za-z0-9']+", t))
+
     def _tts_mark(self) -> None:
         """SARAH-VOICE: the TTS run's reply = how many caller segments came before it (runs with the same mark are
         sentences of one reply: the silence between them is her pause between sentences)."""
@@ -1798,9 +1813,15 @@ class TurnBridge:
             ai = [str(t.get("text") or "") for t in self.session.transcript if t.get("who") == "ai"]
             out.update(benchmarks(q["reply_gaps"], ai, q["sarah_talk"], getattr(self, "tts_segments", None),
                                   getattr(self, "tts_marks", None)))
+            from .liveliness import by_delivery          # SARAH-VOICE: pitch movement and pace per delivery
+            per = by_delivery(getattr(self, "tts_segments", None), getattr(self, "tts_labels", None),
+                              getattr(self, "tts_words", None))
+            if per:
+                out["delivery"] = per
         except Exception:                                # noqa: BLE001 - a measurement never breaks a call
             pass
         self.tts_segments, self.tts_marks = [], []       # the audio copy is dropped: never stored
+        self.tts_labels, self.tts_words = {}, {}
         out["problems"] = quality_problems(out, machine=self.machine) or None
         return out
 
@@ -2128,6 +2149,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     clip_cls = type("AckAudio", (tts_audio,), {}) if tts_audio is not None else getattr(F, "OutputAudioRawFrame")
 
     tts_started = getattr(F, "TTSStartedFrame", None)     # HUMAN-D3 (tts_audio is above)
+    tts_text = getattr(F, "TTSTextFrame", None)           # SARAH-VOICE: the words (and v4 tags) the voice spoke
 
     class Tap(FrameProcessor):
         """HUMAN-D3: keeps a copy of Sarah's own TTS audio (bytes appended, nothing measured here: after the call)."""
@@ -2137,6 +2159,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 bridge.tts_sentence()
             elif tts_audio and isinstance(frame, tts_audio):
                 bridge.tts_audio_in(getattr(frame, "audio", b""), getattr(frame, "sample_rate", 0))
+            elif tts_text and isinstance(frame, tts_text):
+                bridge.tts_text_in(getattr(frame, "text", ""))
             await self.push_frame(frame, direction)
 
     class Bridge(FrameProcessor):
@@ -4681,6 +4705,11 @@ class VoicePolicy:
         self.model = model or None
         self.can_tag = model_takes_tags(model)
         self.allow = emotion_tags(cfg) if self.can_tag else ()
+        if self.allow:                                   # SARAH-VOICE: '[calm]' only where voice.expressive is on
+            from .delivery import DEFAULT, EXTRA_TAGS, SWITCH
+            from .naturalness import lesson_on
+            if lesson_on(cfg, SWITCH, DEFAULT):
+                self.allow = tuple(self.allow) + tuple(t for t in EXTRA_TAGS if t not in self.allow)
         self.stats = {"tags_spoken": 0, "tags_dropped": 0}
         # STYLE 17 Dec (calls 6-8: tags_dropped 3/6/1, tags_spoken 0 on v4): why this call's voice speaks no tag at all
         self.tags_off = None if self.allow else ("limits voice.emotion off" if self.can_tag else
@@ -4814,6 +4843,15 @@ def dialogue_tts(cfg: dict, key: str, vid: str, model: str, vs: dict, flash_cls,
     sw = failover_voice(lead, backup, *(switcher or (None, None)))
     log.info("ElevenLabs voice %s on %s through Text to Dialogue (Flash, same voice, as the backup)", vid, model)
     return sw
+
+
+def own_test_phone(bridge) -> bool:
+    """TESTPHONE-SWITCHES: this call is to Ray's own test phone (session._robot_or_test on a non-robot call) - its
+    voice gets the 'robot' lessons too (cfg robot_or_test). Unknown -> False (a firm's call: lessons off)."""
+    try:
+        return bool(bridge.session._robot_or_test())
+    except Exception:                                    # noqa: BLE001
+        return False
 
 
 def voice_metrics(services: dict | None) -> dict:
@@ -5702,6 +5740,8 @@ def _run() -> int:
             rc = loopback.call_cfg(c, cctx, params.get("token"))   # local Piper test voice (or Grace on Flash for a
             services = await build_services(rc, ctx, tts_factory=loopback.tts_factory(rc, cctx, params.get("token"),
                                                                                        ctx))   # sound check)
+        elif own_test_phone(bridge):                     # TESTPHONE-SWITCHES: Ray's own test phone hears the
+            services = await build_services({**c, "robot_or_test": True}, ctx)   # voice's 'robot' lessons (never a firm)
         else:
             services = await build_services(c, ctx)      # model loading off the loop
         bridge.hearing = getattr(services.get("stt"), "leadbot_hearing", None)

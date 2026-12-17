@@ -262,3 +262,133 @@ def test_a_call_marks_each_sentence_with_its_reply(ctx):
     m = _metrics(ctx)
     assert abs(m["sentence_gap_ms_median"] - 500) <= 40 and m["sentence_gaps"] == 1
     assert b.tts_segments == [] and b.tts_marks == []
+
+
+# ---------------------------------------------------------------- lesson 6: expressive delivery from the turn's feeling
+from leadbot.voice import delivery as D  # noqa: E402
+
+
+@pytest.mark.parametrize("social_mood, md_mood, heard, pitching, want", [
+    ("annoyed", None, None, True, "calm"), (None, "annoyed", "no", False, "calm"),
+    ("rushed", None, None, True, "brisk"), (None, "busy", None, False, "brisk"), (None, None, "busy", False, "brisk"),
+    (None, "confused", None, True, "clear"), (None, "hesitant", None, False, "clear"),
+    ("stressed", None, None, False, "empathy"), (None, None, "trouble", True, "empathy"),
+    ("joking", None, None, False, "light"),
+    (None, None, "yes", True, "enthusiasm"), ("happy", "chatty", None, True, "enthusiasm"),
+    (None, None, "no", True, None), (None, None, "info", False, None), (None, None, None, False, None),
+])
+def test_the_turns_feeling_comes_from_mood_and_reaction_type_comfort_first(social_mood, md_mood, heard, pitching,
+                                                                           want):
+    assert D.feeling(social_mood, md_mood, heard, pitching) == want
+
+
+def test_each_feeling_is_a_subtle_delivery_choice():
+    st = {"laughed": False, "cheered": False}
+    # calm: '[calm]' first, never cheer / a laugh, no '!' for the voice
+    assert D.apply(None, "Of course, I'll keep it short!", "calm", True, st) == ("[calm]", "Of course, I'll keep it short.")
+    assert D.apply("[cheerfully]", "Sure!", "calm", False, st) == (None, "Sure.")
+    assert D.apply("[laughs softly]", "Right.", "brisk", True, st) == (None, "Right.")
+    assert D.apply(None, "Is that okay?!", "clear", True, st) == (None, "Is that okay?")
+    # empathy: warmth first ('[sympathetic]' from HUMAN2 stays)
+    assert D.apply(None, "That sounds like a pain.", "empathy", True, st)[0] == "[warmly]"
+    assert D.apply("[sympathetic]", "Oh no.", "empathy", True, st)[0] == "[sympathetic]"
+    assert D.apply(None, "Second sentence.", "empathy", False, st)[0] is None
+    # enthusiasm: one bright pitch line a call, then plain
+    assert D.apply(None, "We're a London repairs firm.", "enthusiasm", False, st, pitch_line=True)[0] == "[cheerfully]"
+    assert st["cheered"] is True
+    assert D.apply(None, "We do the day-to-day stuff.", "enthusiasm", False, st, pitch_line=True)[0] is None
+    assert D.apply(None, "Lovely.", "enthusiasm", True, {"cheered": False}, pitch_line=False)[0] is None
+    # plain turns and a joke add nothing new (HUMAN2's one soft laugh stays theirs)
+    assert D.apply(None, "Okay.", None, True, {}) == (None, "Okay.")
+    assert D.apply(None, "Ha, fair enough!", "light", True, {}) == (None, "Ha, fair enough!")
+
+
+def test_calm_is_only_spoken_where_the_switch_is_on():
+    real = agent.VoicePolicy("eleven_v4_turbo", {})
+    rob = agent.VoicePolicy("eleven_v4_turbo", {"robot_call": True})
+    ray = agent.VoicePolicy("eleven_v4_turbo", {"robot_or_test": True})
+    on = agent.VoicePolicy("eleven_v4_turbo", {"expressive": True})
+    off = agent.VoicePolicy("eleven_v4_turbo", {"expressive": False, "robot_or_test": True})
+    flash = agent.VoicePolicy("eleven_flash_v2_5", {"expressive": True})
+    assert D.CALM not in real.allow and D.CALM not in off.allow and flash.allow == ()
+    assert D.CALM in rob.allow and D.CALM in ray.allow and D.CALM in on.allow
+    assert N.voice_tags("[calm] Of course.", True, [2], ray.allow)[0] == "[calm] Of course."
+    assert N.voice_tags("[calm] Of course.", True, [2], real.allow)[0] == "Of course."
+    assert N.lesson_on({"robot_or_test": True}, "brand_respell") and N.brand_said({"robot_or_test": True})
+
+
+@pytest.mark.social_on
+@pytest.mark.expressive_on
+def test_an_annoyed_caller_hears_her_calm_and_the_transcript_stays_as_written(ctx, monkeypatch):
+    from leadbot.voice.session import CallSession
+    from tests.test_human2_social import _started
+    real = CallSession._switch
+    monkeypatch.setattr(CallSession, "_switch",
+                        lambda self, key, default: True if key == "expressive" else real(self, key, default))
+    s = _started(ctx, ["Of course, I'll be really quick! We just want to be on your contractors list."])
+    said, _ = s.hear("Not another sales call.")
+    assert said.startswith("[calm] ") and "!" not in said
+    assert "[" not in s.transcript[-1]["text"] and "quick!" in s.transcript[-1]["text"]    # her words as written
+
+
+@pytest.mark.social_on
+@pytest.mark.expressive_on
+def test_with_the_switch_off_nothing_changes(ctx, monkeypatch):
+    from leadbot.voice.session import CallSession
+    from tests.test_human2_social import _started
+    real = CallSession._switch
+    monkeypatch.setattr(CallSession, "_switch",
+                        lambda self, key, default: False if key == "expressive" else real(self, key, default))
+    s = _started(ctx, ["Of course, I'll be really quick! We just want to be on your contractors list."])
+    said, _ = s.hear("Not another sales call.")
+    assert "[calm]" not in said and "quick!" in said
+
+
+def test_pitch_movement_and_pace_are_measured_per_delivery():
+    flat = _tone_run(200, 202)
+    lively = _tone_run(160, 300)
+    per = liveliness.by_delivery([(16000, flat), (16000, lively), (16000, flat)], {1: "cheerfully"},
+                                 {0: 4, 1: 4, 2: 4})
+    assert per["cheerfully"]["sentences"] == 1 and per["plain"]["sentences"] == 2
+    assert per["cheerfully"]["pitch_st"] > 7 > 1 > per["plain"]["pitch_st"]
+    assert 150 <= per["plain"]["wpm"] <= 170                # 4 words in 1.5 s of sound = 160 a minute
+    assert liveliness.by_delivery([(16000, flat)], {}, {}) == {}
+    line = quality.erica_line({"delivery": per})
+    assert "by delivery: cheerfully" in line and "plain" in line
+
+
+def test_the_bridge_labels_each_run_with_the_tag_the_voice_spoke(ctx):
+    from tests.test_humand_quality import Clock, _call
+    b = agent.TurnBridge(ctx, _call(ctx), amd="HUMAN", llm=lambda s, u: "Okay.", clock=Clock(),
+                         cfg={"tts_provider": "elevenlabs"})
+    b.tts_sentence()
+    b.tts_audio_in(_tone_run(200, 202), 16000)
+    for w in ("[calm]", "Of", "course,", "I'll", "be", "quick."):
+        b.tts_text_in(w)
+    b.tts_sentence()
+    b.tts_audio_in(_tone_run(200, 202), 16000)
+    b.tts_text_in("Thanks.")
+    assert b.tts_labels == {0: "calm"} and b.tts_words == {0: 5, 1: 1}
+
+
+def _tone_run(f0_from, f0_to, rate=16000, s=1.5):
+    np = pytest.importorskip("numpy")
+    n = int(rate * s)
+    f0 = np.geomspace(f0_from, f0_to, n)
+    ph = 2 * np.pi * np.cumsum(f0) / rate
+    x = sum((0.5 / k) * np.sin(k * ph) for k in range(1, 8))
+    return (np.clip(x, -1, 1) * 12000).astype("<i2").tobytes()
+
+
+def test_rays_test_phone_call_builds_its_voice_with_the_robot_lessons():
+    class _S:
+        def _robot_or_test(self):
+            return True
+
+    class _B:
+        session = _S()
+    assert agent.own_test_phone(_B()) is True
+    assert agent.own_test_phone(object()) is False
+    import inspect
+    src = inspect.getsource(agent)
+    assert 'build_services({**c, "robot_or_test": True}, ctx)' in src

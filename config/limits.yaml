@@ -676,6 +676,11 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   speak_normalise: true                  # '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '31st' ->
                                          # 'thirty-first', 020 numbers digit by digit (the voice only; the
                                          # transcript and approved wording stay as written)
+  expressive: robot                      # SARAH-VOICE 18 Dec (Ray: 'give her emotions'): the delivery fits the turn
+                                         # - '[calm]' and no '!' to an annoyed caller, '[warmly]' to a problem of
+                                         # theirs, one '[cheerfully]' pitch line a call, an even tune when rushed /
+                                         # unsure (delivery.py). robot = robot calls + Ray's own test phone | true =
+                                         # every call (OPEN DECISION for Ray) | false
   brand_respell: robot                   # SARAH-VOICE 18 Dec: how the voice is told to say ConstFix. Robot ears heard
                                          # Grace's 'Const-fix' right 5 of 13 times ('Constevix', 'Constafix': a vowel
                                          # at the hyphen; 7 of 7 openings) vs Piper's 'Const Fix' 258 of 316. robot =

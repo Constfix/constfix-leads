@@ -343,15 +343,21 @@ def speak_addresses(text: str) -> str:
 BRAND_TWO_WORDS = "Const Fix"
 
 
-def brand_said(cfg: dict | None) -> str | None:
-    """How this call's voice says ConstFix: BRAND_TWO_WORDS when limits voice.brand_respell is true, or 'robot' (the
-    default) on a robot test call (cfg robot_call, set by loopback.call_cfg); None = the usual respelling."""
+def lesson_on(cfg: dict | None, key: str, default="robot") -> bool:
+    """limits voice.<key> for the voice built for this call: true (every call) | 'robot' (robot calls - cfg
+    robot_call, loopback.call_cfg - and Ray's own test phone - cfg robot_or_test, agent.on_call; never a firm yet,
+    TESTPHONE-SWITCHES) | false."""
     c = cfg or {}
-    v = c.get("brand_respell", "robot")
+    v = c.get(key, default)
     mode = "true" if v is True else "false" if v is False else str(v).strip().lower()
-    if mode in ("true", "on", "yes", "1") or (mode == "robot" and bool(c.get("robot_call"))):
-        return BRAND_TWO_WORDS
-    return None
+    return mode in ("true", "on", "yes", "1") or (mode == "robot" and bool(c.get("robot_call") or
+                                                                           c.get("robot_or_test")))
+
+
+def brand_said(cfg: dict | None) -> str | None:
+    """How this call's voice says ConstFix: BRAND_TWO_WORDS where limits voice.brand_respell is on (lesson_on:
+    true, or 'robot' - the default - on robot calls and Ray's own test phone); None = the usual respelling."""
+    return BRAND_TWO_WORDS if lesson_on(cfg, "brand_respell") else None
 
 
 def speak_text(text: str, skip: tuple = (), brand: str | None = None) -> str:
