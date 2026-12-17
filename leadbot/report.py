@@ -30,7 +30,7 @@ def daily_numbers(ctx) -> dict:
         "blocked": q("SELECT COUNT(*) FROM messages WHERE status='blocked' AND created_at>=?", since),
         "bounces": q("SELECT COUNT(*) FROM replies WHERE category='bounce' AND received_at>=?", since),
         "replies": q("SELECT COUNT(*) FROM replies WHERE category NOT IN " + _NOT_A_REPLY_SQL + " AND received_at>=?", since),
-        "optouts": q("SELECT COUNT(*) FROM replies WHERE category='stop' AND received_at>=?", since),
+        "optouts": q("SELECT COUNT(*) FROM replies WHERE category IN ('stop','declined') AND received_at>=?", since),
         "complaints": q("SELECT COUNT(*) FROM replies WHERE category='complaint' AND received_at>=?", since),
         "pipeline": q("SELECT COUNT(*) FROM firms WHERE status='verified' AND channel IN ('email','form')"),
         "queue_open": q("SELECT COUNT(*) FROM ray_queue WHERE status='open'"),
@@ -59,7 +59,7 @@ def interested_today(ctx) -> list[str]:
 
 REPLY_LABELS = {"interested": "interested", "job": "job", "price": "price", "certs": "certs asked",
                 "call": "call asked", "keep_on_file": "keep on file", "question": "question", "other": "other",
-                "approved": "approved us", "stop": "stop", "complaint": "complaint"}
+                "approved": "approved us", "stop": "stop", "complaint": "complaint", "declined": "declined"}
 
 
 def _since_utc(ctx, day_offset: int = 0) -> str:
@@ -372,7 +372,8 @@ def crossed_off_today(ctx) -> dict[str, int]:
     db, since = ctx.db, _since_utc(ctx)
     return {
         "approved": db.scalar("SELECT COUNT(*) FROM events WHERE type='approved' AND ts>=?", (since,), 0),
-        "stops": db.scalar("SELECT COUNT(*) FROM replies WHERE category='stop' AND received_at>=?", (since,), 0)
+        "stops": db.scalar("SELECT COUNT(*) FROM replies WHERE category IN ('stop','declined') AND received_at>=?",
+                           (since,), 0)
         + db.scalar("SELECT COUNT(*) FROM suppression WHERE source='telegram' AND created_at>=?", (since,), 0),
         "complaints": db.scalar("SELECT COUNT(*) FROM replies WHERE category='complaint' AND received_at>=?",
                                 (since,), 0),

@@ -45,7 +45,7 @@ CREATE INDEX IF NOT EXISTS lead_outcomes_domain ON lead_outcomes(domain);
 """
 KIND = {"job": "job", "approved": "approved", "interested": "positive", "price": "positive", "certs": "positive",
         "call": "positive", "question": "positive", "keep_on_file": "neutral", "other": "neutral", "stop": "stop",
-        "complaint": "complaint"}
+        "complaint": "complaint", "declined": "stop"}     # ENH-C 17 Dec: a polite no counts as a stop
 GOOD = ("job", "approved", "positive")
 BACKFILL_KEY = "lead_outcomes:inbox_backfill"
 BACKFILL_UID = "lead_outcomes:inbox_backfill_uid"

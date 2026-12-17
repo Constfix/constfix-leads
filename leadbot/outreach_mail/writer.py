@@ -687,7 +687,7 @@ def variant_stats(query, dry_run: bool = False, channel: str = "form", column: s
         if cat in POSITIVE_REPLY and (key, "pos") not in credited:
             credited.add((key, "pos"))
             st["positive"] += 1
-        if cat in ("stop", "complaint") and (key, "stop") not in credited:
+        if cat in ("stop", "complaint", "declined") and (key, "stop") not in credited:
             credited.add((key, "stop"))
             st["stops"] += 1
     return stats

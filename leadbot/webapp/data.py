@@ -24,7 +24,8 @@ COLD_KINDS = ("first", "followup", "rotation", "prospect")
 BRAVE_FREE_PER_MONTH = 1000
 CAT_LABEL = {"approved": "Approved us", "job": "Job request", "interested": "Interested", "price": "Price question",
              "certs": "Certificates asked", "call": "Call asked", "keep_on_file": "Keep on file",
-             "question": "Question", "other": "Reply", "stop": "Asked to stop", "complaint": "Complaint"}
+             "question": "Question", "other": "Reply", "stop": "Asked to stop", "complaint": "Complaint",
+             "declined": "Declined (no thanks)"}
 
 
 def connect_ro(path: str | Path) -> sqlite3.Connection:
@@ -140,13 +141,13 @@ def today(c, limits, now: datetime, dry_run: bool) -> dict:
     replies = Counter(r["category"] or "other" for r in c.execute(
         "SELECT category FROM replies WHERE received_at>=? AND received_at<?", (a, b)) if r["category"] not in NOT_REAL)
     approvals = _scalar(c, "SELECT COUNT(*) FROM events WHERE type='approved' AND ts>=? AND ts<?", (a, b))
-    stops = _scalar(c, "SELECT COUNT(*) FROM events WHERE type='opt_out' AND ts>=? AND ts<?", (a, b))
+    stops = _scalar(c, "SELECT COUNT(*) FROM events WHERE type IN ('opt_out','declined') AND ts>=? AND ts<?", (a, b))
     complaints = replies.get("complaint", 0) + _scalar(
         c, "SELECT COUNT(*) FROM events WHERE type='form_complaint' AND ts>=? AND ts<?", (a, b))
     return {"forms": {"new": forms["new"], "rotation": forms["rotation"], "total": sum(forms.values()),
                       "accepted": accepted, "target": target, "cap": cap, "failed": failed, "halved": cap < target},
             "emails": {"sent": emails, "cap": email_cap},
-            "replies": {"total": sum(v for k, v in replies.items() if k not in ("stop", "complaint")),
+            "replies": {"total": sum(v for k, v in replies.items() if k not in ("stop", "complaint", "declined")),
                         "by_type": [{"type": CAT_LABEL.get(k, k), "n": v} for k, v in replies.most_common()]},
             "approvals": approvals, "stops": stops, "complaints": complaints,
             "counting": "would have sent (dry run)" if dry_run else "really sent"}

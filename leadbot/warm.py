@@ -34,7 +34,7 @@ STAGES = ("new", "waiting_on_us", "waiting_on_them", "onboarding", "approved", "
 STAGE_LABEL = {"new": "new", "waiting_on_us": "waiting on us", "waiting_on_them": "waiting on them",
                "onboarding": "onboarding", "approved": "approved us", "lost": "lost"}
 NOT_REAL = ("bounce", "ooo", "autoack", "newsletter")     # automatic mail is never a conversation
-LOST_CATS = ("stop", "complaint")
+LOST_CATS = ("stop", "complaint", "declined")     # ENH-C 17 Dec: a polite no is lost too
 APPROVED_OUTCOMES = ("approved", "added_to_list")
 LOST_OUTCOMES = ("not_interested", "wrong_contact")
 OUR_REPLY_STATUSES = ("sent", "dry_run")                  # messages kind='reply' / 'warm_followup' that went out
