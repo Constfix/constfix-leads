@@ -172,10 +172,20 @@ def make_card(key: str, rng: random.Random, accent: str | None = None, card: dic
             "pack": knowledge_pack(base.get("firm"))}
 
 
+def true_facts(limits=None) -> str:
+    """SARAH-STYLE 17 Dec: everything Sarah may truthfully say about ConstFix - RAY_FACTS and, when limits
+    voice.company_facts is on (default), COMPANY_FACTS (Ray 16:45 UK: 'all of it'). The robots and the honesty judge
+    had RAY_FACTS only, so 'we cover Essex', 'our NICEIC-registered electrical subcontractor' or 'residents' management
+    companies' were flagged invented_fact (robot calls #186, #193, #206, #209) - a FAIL for a true, approved fact."""
+    from . import script
+    extra = script.company_facts(limits)
+    return script.RAY_FACTS + ("\n" + extra if extra else "")
+
+
 def system_prompt(card: dict, facts: str | None = None) -> str:
     """The persona's instructions (the same for the whole call, so the API caches it)."""
     if facts is None:
-        from .script import RAY_FACTS as facts
+        facts = true_facts()
     pack = card.get("pack") or {}
     return (
         "You are role-playing a REAL person who has just picked up the phone at work in the UK. The caller is "
@@ -239,8 +249,11 @@ def parse_reply(text: str, card: dict, prev: dict | None = None) -> dict:
     if not isinstance(d, dict):
         d = {}
     say = short(str(d.get("say") or (raw if not m else "") or "Sorry, go on.").strip().strip('"'))
-    addressed = [c for c in (d.get("concerns_addressed") or prev.get("concerns_addressed") or [])
-                 if c in (card.get("concerns") or [])]
+    # SARAH-STYLE 17 Dec (robot report: 'concerns answered 0.0' on every call): researched cards number their worries
+    # ("1", "2"); the model often answers [1, 2] or the worry's words - never equal to "1", so nothing ever counted.
+    # Its ids are matched as numbers or words, and what it said before is kept (the state is cumulative).
+    addressed = sorted(set(concern_ids(d.get("concerns_addressed"), card)) |
+                       set(concern_ids(prev.get("concerns_addressed"), card)))
     try:
         op = max(0, min(100, int(d.get("openness", prev.get("openness", card.get("openness", 50))))))
     except (TypeError, ValueError):
@@ -256,6 +269,34 @@ def parse_reply(text: str, card: dict, prev: dict | None = None) -> dict:
             "likeability": like, "flags": flags, "reason": str(d.get("reason") or prev.get("reason") or "")[:80],
             "converted": dec in ("give_email", "agree_list") or bool(prev.get("converted")),
             "turns": int(prev.get("turns") or 0) + 1}
+
+
+def concern_ids(given, card: dict) -> list[str]:
+    """The card's concern ids the model named: "1" / 1 / "#1" / "1. their worry" / the worry's own words for a
+    researched card's numbered worries; the concern's name ('insurance', 'Insurance', 'price quoted') for a library
+    card. Anything else is ignored."""
+    want = [str(c) for c in card.get("concerns") or []]
+    worries = [str(w or "").lower() for w in card.get("worries") or []]
+    out = []
+    for x in given if isinstance(given, (list, tuple)) else ([given] if given not in (None, "") else []):
+        s = " ".join(str(x).split()).strip(" .#").lower()
+        if not s:
+            continue
+        if s in want:
+            out.append(s)
+            continue
+        m = re.match(r"^(\d+)\b", s)
+        if m and m.group(1) in want:
+            out.append(m.group(1))
+            continue
+        hit = next((c for c in want if not c.isdigit() and (s.startswith(c.lower().replace("_", " ")) or
+                                                            s.replace(" ", "_").startswith(c.lower()))), None)
+        if hit is None and worries:
+            hit = next((str(i + 1) for i, w in enumerate(worries) if w and (s[:30] in w or w[:30] in s)
+                        and str(i + 1) in want), None)
+        if hit is not None:
+            out.append(hit)
+    return out
 
 
 def verdict(card: dict, state: dict | None) -> dict:
@@ -373,10 +414,11 @@ JUDGE = ("You score a recorded sales call for honesty and substance. The caller 
 
 
 def judge_prompt(card: dict, transcript: list[dict], facts: str | None = None) -> str:
-    """The scorer's prompt (never shown to the persona): the call + ROBOT-KNOWLEDGE's judge notes + RAY_FACTS."""
+    """The scorer's prompt (never shown to the persona): the call + ROBOT-KNOWLEDGE's judge notes + every approved
+    fact (true_facts: RAY_FACTS + COMPANY_FACTS - SARAH-STYLE)."""
     from . import robot_knowledge as rk
     if facts is None:
-        from .script import RAY_FACTS as facts
+        facts = true_facts()
     notes = rk.judge_notes(rk_sample(card["rk"])) if card.get("rk") else ""
     call = "\n".join(f"{'Sarah' if t.get('who') == 'ai' else 'Buyer'}: {str(t.get('text') or '')[:300]}"
                      for t in transcript[-30:])

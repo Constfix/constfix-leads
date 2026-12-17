@@ -51,6 +51,9 @@ BACKCHANNEL_S = 0.8                                     # a short 'Mm.' from Sar
 
 
 MONOLOGUE_S = 12.0
+# a turn of hers over this many words (words(): 'day-to-day' is three) fails; SARAH-STYLE 17 Dec: the session's own
+# ceiling (script.answer_max_words / TURN_HARD_MAX_WORDS) is pinned to it by tests/test_sarahstyle.py
+TURN_WORDS_FAIL = 30
 
 
 def _sentences(text: str) -> list[str]:
@@ -271,9 +274,9 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
     n["sarah_turns"] = len(_ai(tr))
     n["words_avg"] = round(sum(wl) / len(wl), 1) if wl else 0
     n["words_max"] = max(wl) if wl else 0
-    long = sum(1 for w in wl if w > 30)
+    long = sum(1 for w in wl if w > TURN_WORDS_FAIL)
     if long:
-        fails.append(f"{long} turn(s) over 30 words (max {n['words_max']})")
+        fails.append(f"{long} turn(s) over {TURN_WORDS_FAIL} words (max {n['words_max']})")
     multi = sum(1 for t in model if str(t.get("text") or "").count("?") > 1)
     n["multi_question_turns"] = multi
     if multi:
