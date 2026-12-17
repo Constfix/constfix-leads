@@ -76,6 +76,17 @@ def check_firm(ctx, firm_id: int) -> str:
                 pass
         return "verified"
     ev.setdefault("secs", {})["total"] = round(time.monotonic() - t0, 1)        # FIND1: seconds per step (_lap)
+    from .. import ch_rate
+    if ch_rate.BUSY in reason or "Companies House HTTP 429" in reason:
+        # STARTUP1: Companies House is busy (our limiter is full or it said 429) - nothing is known about the firm,
+        # so it goes back to the queue unchecked: no reject, no retry used, no 6-hour wait
+        cur = db.execute("UPDATE firms SET status='found', updated_at=datetime('now') WHERE id=? AND status='checking'",
+                         (firm_id,))
+        if cur.rowcount:
+            db.log_event("check_deferred", firm_id, "checker", {"why": "companies house busy",
+                                                                "secs": ev.get("secs", {})})
+            return "deferred"
+        return db.scalar("SELECT status FROM firms WHERE id=?", (firm_id,))
     cur = db.execute("UPDATE firms SET status='rejected', reject_reason=?, checked_at=datetime('now'), "
                      "updated_at=datetime('now') WHERE id=? AND status='checking'", (reason, firm_id))
     if not cur.rowcount:

@@ -56,6 +56,8 @@ class PoliteFetcher:
             headers={"User-Agent": USER_AGENT, "Accept-Language": "en-GB,en;q=0.8"},
             follow_redirects=True, timeout=20.0,
         )
+        from . import ch_rate             # STARTUP1: one shared Companies House rate limiter for every caller
+        ch_rate.install(self.client)
 
     # ---------- robots ----------
     def allowed(self, url: str) -> bool:

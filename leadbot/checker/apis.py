@@ -36,12 +36,17 @@ def _ch_get(ctx, path: str, params: dict | None = None):
     key = ctx.settings.companies_house_key
     if not key:
         raise APIError("no Companies House key")
+    from .. import ch_rate
     try:
         return ctx.fetcher.get_json(CH_BASE + path, params=params, auth=(key, ""))
     except httpx.HTTPStatusError as e:
         if e.response.status_code == 404:
             return None
+        if e.response.status_code == 429:                # STARTUP1: busy, not a verdict on the firm
+            raise APIError(ch_rate.BUSY) from None
         raise APIError(f"Companies House HTTP {e.response.status_code}") from None
+    except ch_rate.CHBusy:
+        raise APIError(ch_rate.BUSY) from None
     except (httpx.HTTPError, ValueError) as e:
         raise APIError(f"Companies House {type(e).__name__}") from None
 

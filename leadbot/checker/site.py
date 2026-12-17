@@ -1079,7 +1079,11 @@ def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES,
     if not home.ok:
         # 16 Dec: which refusal it was ('blocked HTTP 403' / 'blocked HTTP 429' / 'blocked challenge page')
         why = getattr(home, "block_why", None)
-        site.error = home.error or ((f"blocked {why}" if why else "blocked") if home.blocked else f"HTTP {home.status}")
+        site.error = home.error or ((f"blocked {why}" if why else "blocked") if home.blocked else
+                                    # STARTUP1 (NET1 17 Dec): an empty 202 home page is the host's bot check (25 / 40
+                                    # sampled were Cloudflare / nginx challenge pages) - the label says so; the outcome
+                                    # is unchanged (no retry, no second chance, as for 'HTTP 202' before)
+                                    "blocked challenge page" if home.status == 202 else f"HTTP {home.status}")
         return site
     final = norm_domain(home.final_url)
     if final:

@@ -244,8 +244,10 @@ def job_check(ctx, workers: int = CHECK_WORKERS):
     rows = ctx.db.all("SELECT id FROM firms WHERE status='found' ORDER BY CASE WHEN source='forms_used' THEN 0.9 "
                       "ELSE COALESCE(score, 0) END DESC, id LIMIT 30")
 
+    from . import ch_rate
+
     def one(fid: int) -> None:
-        if ctx.paused:
+        if ctx.paused or ch_rate.LIMITER.backing_off():   # STARTUP1: Companies House said 429 - wait it out
             return
         try:
             check_firm(ctx, fid)
@@ -1203,10 +1205,23 @@ class LaneCtx:
         return self._stop.is_set() or self._ctx.paused
 
 
-def _lane_loop(ctx, lane_jobs, stop: threading.Event) -> None:
+# STARTUP1 17 Dec (six releases = six restarts; after the 03:32Z one, 22 firms were rejected 'Companies House HTTP
+# 429'): the job schedule already resumes from kv job_last, but every lane started at the same instant and ran every
+# job that fell due during the restart in one pass. Now each lane waits its own few seconds before its first pass, and
+# for CATCH_UP_S after start a lane runs at most ONE job per pass (the next one on the following tick), so the
+# Companies House / site load of a restart is spread over minutes, not seconds.
+LANE_START_DELAY_S = {"check": 20, "find": 60, "forms": 10}
+CATCH_UP_S = 600
+
+
+def _lane_loop(ctx, lane_jobs, stop: threading.Event, start_delay: float = 0.0, catch_up_s: float = 0.0) -> None:
     """Never dies: a failure in due()/run() (e.g. 'database is locked') is logged and the lane carries on."""
+    if start_delay and stop.wait(start_delay):
+        return
+    started = time.monotonic()
     while not stop.is_set():
         try:
+            one_only = catch_up_s and time.monotonic() - started < catch_up_s
             jobs_now = lane_jobs
             if lane_jobs and getattr(lane_jobs[0], "lane", "") == "find":
                 try:                                     # B6 (R3 card A): highest source value first, when on
@@ -1219,6 +1234,8 @@ def _lane_loop(ctx, lane_jobs, stop: threading.Event) -> None:
                     break
                 if j.due(ctx):
                     j.run(ctx)
+                    if one_only:                         # STARTUP1: catching up after a restart - one per pass
+                        break
         except Exception as e:
             log.error("lane error: %s\n%s", type(e).__name__, traceback.format_exc(limit=3))
         stop.wait(TICK_SECONDS)
@@ -1232,8 +1249,9 @@ def start_lanes(ctx, stop: threading.Event, lane_names=None) -> list[threading.T
     all_jobs = jobs(ctx)
     for lane in lane_names:
         lane_jobs = [j for j in all_jobs if j.lane == lane]
-        t = threading.Thread(target=_lane_loop, args=(LaneCtx(ctx, stop), lane_jobs, stop), name=f"lane-{lane}",
-                             daemon=True)
+        delay = LANE_START_DELAY_S.get(lane, LANE_START_DELAY_S["forms"] if lane.startswith("forms") else 0)
+        t = threading.Thread(target=_lane_loop, args=(LaneCtx(ctx, stop), lane_jobs, stop, delay, CATCH_UP_S),
+                             name=f"lane-{lane}", daemon=True)
         t.start()
         threads.append(t)
     return threads
