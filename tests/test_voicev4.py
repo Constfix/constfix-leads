@@ -43,9 +43,9 @@ def test_a_tagged_clip_that_is_refused_is_made_plain(tmp_path, monkeypatch):
         if text.startswith("["):
             raise A.ElevenRefused(400, "invalid_text")
         return PCM
-    clips = A.ack_clips({}, fetch=fetch, cache_dir=str(tmp_path), env=ENV)
+    clips = A.ack_clips({"ack_okay_clip": True}, fetch=fetch, cache_dir=str(tmp_path), env=ENV)   # SARAH-ACKS 7/
     assert set(clips) == {*A.ACK_PHRASES, A.HOLD_PHRASE}
-    assert "[warmly] Got it." in asked and "Got it." in asked
+    assert "[warmly] Okay." in asked and "Okay." in asked          # SARAH-ACKS 7/: 'Okay.' replaced 'Got it.' 
 
 
 def test_the_stt_benchmark_gets_its_own_phrase_when_there_are_no_clips(tmp_path):

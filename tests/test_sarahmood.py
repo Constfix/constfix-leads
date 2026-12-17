@@ -237,7 +237,8 @@ def test_a_lost_caller_gets_one_short_thing_and_an_easy_question(ctx):
                        "on the list. Would you be open to that?"], seen=seen)              # robot #277: 27 words
     said, _ = s.hear("Right, okay. Right, I'm getting a bit lost here.")
     assert "They're confused: slow down" in seen[-1][1] and "one thing at a time" in seen[-1][1]
-    assert said == "Okay, thanks. Um, we're a backup option. Would you be open to that?"
+    # SARAH-WORDS 7/ (robot calls): one plain question - 'Would you be open to that?' -> 'Would that be okay?'
+    assert said == "Okay, thanks. Um, we're a backup option. Would that be okay?"
 
 
 def test_a_confused_question_gets_a_plain_answer_with_no_list(ctx):

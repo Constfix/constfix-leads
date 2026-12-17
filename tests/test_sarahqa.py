@@ -709,8 +709,11 @@ def test_the_decider_says_you_already_said_this_once():
 
 def test_the_decider_spec_picks_call_19_or_call_20(ctx):
     rdb = lb.robot_db(ctx)
-    flows = {lb.make_spec(ctx, "decider", rng=random.Random(s), rdb=rdb)["flow"] for s in range(30)}
-    assert flows == {"19", "20", "22"}
+    specs = [lb.make_spec(ctx, "decider", rng=random.Random(s), rdb=rdb) for s in range(40)]
+    flows = {x["flow"] for x in specs}
+    assert flows == {"19", "20", "22", "obj"}            # SARAH-OBJECTIONS 6: + 'obj' (one common objection)
+    assert all(x.get("objection") for x in specs if x["flow"] == "obj")
+    assert not any(x.get("objection") for x in specs if x["flow"] != "obj")
     spec = {**lb.make_spec(ctx, "decider", rng=random.Random(1), rdb=rdb), "flow": "20"}
     assert lb.persona_for({"persona": "decider"}, spec)["flow"] == "20"
 

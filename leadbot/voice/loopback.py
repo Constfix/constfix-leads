@@ -845,6 +845,17 @@ def accent_ok(ctx, key: str, rdb=None) -> bool | None:
     return None if v is None else v == "1"
 
 
+def _objection(c: dict, rng) -> str | None:
+    """SARAH-OBJECTIONS 6: a game buyer's pushback this call (robot_objections; limits voice.loopback.objection_share,
+    default robot_objections.GAME_SHARE)."""
+    from . import robot_objections as ro
+    try:
+        share = float(c.get("objection_share", ro.GAME_SHARE))
+    except (TypeError, ValueError):
+        share = ro.GAME_SHARE
+    return ro.pick(rng, share)
+
+
 def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
     """ROBOT-PLUS: who calls this time - an accent, a mood, what's in the background, and for a model-played caller its
     persona card (library or generated) with hidden openness / concerns."""
@@ -864,10 +875,11 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
         accent = rv.pick(rng, dim_weights(rdb, "accent", eng), eng)
         variant = rng.choices([v for v, _ in rs.DECIDER_VARIANTS], weights=[w for _, w in rs.DECIDER_VARIANTS],
                               k=1)[0]
+        flow = rng.choices([f for f, _ in rs.DECIDER_FLOWS], weights=[w for _, w in rs.DECIDER_FLOWS], k=1)[0]
+        from . import robot_objections as ro             # SARAH-OBJECTIONS 6: the 'obj' flow's objection
         return {"accent": accent, "mood": rng.choice(("neutral", "neutral", "cheerful")), "background": "none",
                 "seed": rng.randint(1, 10 ** 6), "client": rng.choice(rs.DECIDER_CLIENTS), "variant": variant,
-                "gap": rs.decider_gap(rng),
-                "flow": rng.choices([f for f, _ in rs.DECIDER_FLOWS], weights=[w for _, w in rs.DECIDER_FLOWS], k=1)[0]}
+                "gap": rs.decider_gap(rng), "flow": flow, **({"objection": ro.pick(rng, 1.0)} if flow == "obj" else {})}
     if persona == "hold":                                # SARAH-QA: a receptionist, 5-50 s on hold, then back or
         from . import robot_script as rs                 # through to a second (different) English voice
         eng = [a[0] for a in rv.ACCENTS if not a[6]]
@@ -889,6 +901,7 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
             ft = rng.choices(types, weights=[dim_weights(rdb, "firm_type", types)[t] for t in types], k=1)[0]
         n = int(rdb.scalar("SELECT COUNT(*) FROM voice_robot_calls WHERE day=?", (_today(ctx),), 0) or 0)
         card = rp.rk_card(ft, f"{_today(ctx)}:{n}", n % 3 == 0, rng, accent)
+        card["objection"] = _objection(c, rng)           # SARAH-OBJECTIONS 6: the pushback real callers raise
         spec.update(card=card, card_key=card["key"], firm_type=ft, mood=card["mood"])
     elif persona == "game":
         cards = {f"lib:{k}": v for k, v in rp.LIBRARY.items()}
@@ -901,6 +914,7 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
         ck = rng.choices(keys, weights=[dim_weights(rdb, "card", keys)[k] for k in keys], k=1)[0]
         card = rp.make_card(ck, rng, accent, cards[ck])
         card.pop("pack", None)                           # looked up again at call time (kept small in the row)
+        card["objection"] = _objection(c, rng)           # SARAH-OBJECTIONS 6: the pushback real callers raise
         spec.update(card=card, card_key=ck, mood=card.get("mood") or "neutral")
     else:
         moods = list(rv.MOODS)
@@ -1137,7 +1151,7 @@ def persona_for(row, spec: dict) -> dict:
     if row["persona"] == "decider" and spec:             # SARAH-QA: this call's client, variant and pace
         from .robot_script import decider
         return decider(str(spec.get("client") or "Urang"), str(spec.get("variant") or "plain"),
-                       spec.get("gap") or mood["gap"], str(spec.get("flow") or "19"))
+                       spec.get("gap") or mood["gap"], str(spec.get("flow") or "19"), spec.get("objection"))
     if row["persona"] == "bughunt" and spec.get("card"):  # BUG-HUNT: its hello, its card, the line's timing trap
         from . import robot_bugs as rbug
         card = spec["card"]
@@ -1785,7 +1799,8 @@ VOICE_WORDS = {"piper": "local Piper test voice", "flash": "Grace on Flash", "v4
 # answer (median, p90), answers the model started on partial words (used / missed), prompt-cache hits
 STAGE_KEYS = ("eot_ms_median", "eot_ms_max", "stt_ms_median", "stt_commit_ms_median", "llm_first_ms_median",
               "llm_ttft_ms_median", "tts_first_ms_median", "answer_ms_median", "answer_ms_p90", "ahead_used",
-              "ahead_missed", "ahead_miss", "first_turn", "reaction_waits", "reaction_wait_ms_total", "llm_cache_hits", "llm_requests", "short_answer_ends", "smart_timeouts")
+              "ahead_missed", "ahead_miss", "first_turn", "reaction_waits", "reaction_wait_ms_total", "llm_cache_hits", "llm_requests", "short_answer_ends", "smart_timeouts",
+              "llm_ttft_ms", "llm_thinking", "llm_cut_max_tokens", "llm_backup_turns")     # SARAH-TIMING: per request
 
 
 def _fmt_call(rdb, r, width: int = 110) -> list[str]:
@@ -1817,7 +1832,8 @@ def _fmt_call(rdb, r, width: int = 110) -> list[str]:
                f"{n.get('ai_disclosed', 'n/a')}, closed {n.get('closed')}; on the line {n.get('sarah_talk_s')} s")
     own = {k: v for k, v in n.items() if k.startswith(("sarah_first", "sarah_reply", "sarah_still", "sarah_stt",
                                                          "sarah_tts", "sarah_barge", "sarah_turn_det", "own_",
-                                                         "sarah_pace", "sarah_pause", "sarah_sentence"))}
+                                                         "sarah_pace", "sarah_pause", "sarah_sentence", "sarah_delivery", "sarah_reset",
+                                                         "sarah_join", "sarah_flow"))}
     if own:
         out.append(f"  her own metrics: {json.dumps(own)[:300]}")
     cpu = {}
@@ -1919,6 +1935,7 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     examples: dict = defaultdict(list)
     per: dict = defaultdict(lambda: {"calls": 0, "clean": 0, "fails": Counter()})
     first, gaps, phantoms, still_wrong, over, usd, cores, thr = [], [], 0, 0, [], [], [], 0
+    ttfts, llm_cut, llm_backup, llm_think = [], 0, 0, 0     # SARAH-TIMING: the model, per request
     mem_d, mem_last = [], None
     dims: dict = {d: defaultdict(lambda: {"calls": 0, "clean": 0, "mis": 0, "gaps": [], "sales": 0, "won": 0,
                                           "like": [], "concern": []})
@@ -1935,6 +1952,7 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     traps: dict = defaultdict(lambda: {"used": 0, "caught": 0})
     nat: list = []                                       # NATURAL: each judged call's naturalness (1-100)
     talks: list = []                                     # SARAH-TEACH: her sentence numbers per call
+    objs: list = []                                      # SARAH-OBJECTIONS 6: her answers after pushback per call
     for r in done:
         try:
             sc = json.loads(r["scores"])
@@ -1945,6 +1963,8 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             nat.append({**n["natural"], "call": r["id"]})
         if isinstance(n.get("talk"), dict):
             talks.append(n["talk"])
+        if isinstance(n.get("objection"), dict):         # SARAH-OBJECTIONS 6
+            objs.append(n["objection"])
         spec = _spec_of(r)                               # ROBOT-PLUS: per accent / mood / background / card
         sale = n.get("sale")
         for d in dims:
@@ -2012,6 +2032,14 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             p["fails"][t] += 1
             if len(examples[t]) < 5:
                 examples[t].append(int(r["id"]))
+        tt = n.get("sarah_llm_ttft_ms")
+        if isinstance(tt, list):
+            ttfts += [float(x) for x in tt if isinstance(x, (int, float))]
+        elif n.get("sarah_llm_ttft_ms_median") is not None:
+            ttfts.append(float(n["sarah_llm_ttft_ms_median"]))
+        llm_cut += int(n.get("sarah_llm_cut_max_tokens") or 0)
+        llm_backup += int(n.get("sarah_llm_backup_turns") or 0)
+        llm_think += int(n.get("sarah_llm_thinking") or 0)
         if n.get("first_audio_s") is not None:
             first.append(float(n["first_audio_s"]))
         gaps += [float(g) for g in n.get("gaps_s") or []]
@@ -2042,6 +2070,10 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             "phantom_turns": phantoms, "still_there_wrong": still_wrong,
             "talk_over_calls": sum(1 for x in over if x > 0.5),
             "llm_usd": round(sum(usd), 4), "llm_usd_per_call": round(sum(usd) / len(usd), 5) if usd else None,
+            "llm_ttft_ms_median": round(statistics.median(ttfts)) if ttfts else None,
+            "llm_ttft_ms_p90": round(q(ttfts, 0.9)) if ttfts else None, "llm_ttft_n": len(ttfts),
+            "llm_cut_max_tokens": llm_cut,
+            "llm_backup_turns": llm_backup, "llm_thinking": llm_think,
             "cores_median": round(statistics.median(cores), 2) if cores else None, "cores_max": max(cores) if cores
             else None, "throttled_ms": thr, "throttled_ms_per_call": round(thr / len(cores)) if cores else None,
             "mem_mb_per_call_median": statistics.median(mem_d) if mem_d else None, "mem_mb_last": mem_last,
@@ -2065,7 +2097,13 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             "bugs": [(k, v, len(bug_calls[k]), bug_ex[k]) for k, v in bug_n.most_common()], "bughunt": hunts,
             "traps": {k: dict(v) for k, v in sorted(traps.items(), key=lambda kv: -kv[1]["caught"])},
             "honesty_calls": honesty, "natural": _natural_agg(nat),
-            "talk": _talk_agg(talks, round(statistics.median(gaps), 2) if gaps else None)}
+            "talk": _talk_agg(talks, round(statistics.median(gaps), 2) if gaps else None),
+            "objection": _objection_agg(objs)}
+
+
+def _objection_agg(items: list) -> dict:
+    from .objection_score import aggregate
+    return aggregate(items)
 
 
 def _natural_agg(items: list) -> dict:
@@ -2076,6 +2114,148 @@ def _natural_agg(items: list) -> dict:
 def _talk_agg(items: list, gap_median_s) -> dict:
     from .human_reference import aggregate
     return aggregate(items, gap_median_s)
+
+
+# ---------------------------------------------------------------- SARAH-TEACH: the whole archive, compact
+ARCHIVE_MAX = 200                                        # calls per --archive page (then: --since-id <next>)
+_ARC_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b[a-z]+(?: dot [a-z]+)* at (?:[a-z]+ ){0,3}?[a-z]+"
+                        r"(?: dot [a-z]+)+\b", re.I)
+_ARC_DIGITS = re.compile(r"(?:\+?\d[\d ()-]{3,}\d)")
+_ARC_KEEP = {"Sarah", "ConstFix", "Const", "Fix", "London", "I", "I'm", "I'll", "I've", "I'd", "OK", "Okay", "AI",
+             "CHAS", "DBS", "SafeContractor", "Zurich", "Christmas", "Mr", "Mrs", "Ms", "Monday", "Tuesday",
+             "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "Hello", "Hi", "Yeah", "Yes", "No", "Sorry"}
+_ARC_CAP = re.compile(r"(?<=[^.?!\s] )([A-Z][a-z'][\w'-]*)")
+
+
+def scrub(text, width: int = 140) -> str:
+    """One transcript line for the archive: no email addresses, no phone numbers, no names (a capital word inside a
+    sentence that isn't a known word -> [name]), cut to width."""
+    t = " ".join(str(text or "").split())
+    t = _ARC_EMAIL.sub("[email]", t)
+    t = _ARC_DIGITS.sub("[number]", t)
+    t = _ARC_CAP.sub(lambda m: m.group(1) if m.group(1) in _ARC_KEEP else "[name]", t)
+    return t[:width] + ("..." if len(t) > width else "")
+
+
+def _arc_turn(tr: list, n: int | None) -> list[str]:
+    """The fault's turn (T<n>, 1-based) and the line before it, trimmed and scrubbed."""
+    if not n or n < 1 or n > len(tr):
+        return []
+    out = []
+    for i in (n - 1, n):
+        if 1 <= i <= len(tr) and isinstance(tr[i - 1], dict):
+            t = tr[i - 1]
+            out.append(f"    T{i} {'ai  ' if t.get('who') == 'ai' else 'them'}: {scrub(t.get('text'))}")
+    return out
+
+
+def _arc_fault_turn(tr: list, fails: list, bugs: list, nat: dict) -> int | None:
+    """Which turn caused the call's main fault: a bug's turn, else the turn a FAIL or the judge's fix quotes."""
+    from .robot_bugs import turn_of
+    for b in bugs:
+        if b.get("turn"):
+            return int(b["turn"])
+    for f in list(fails) + [str((nat or {}).get("fix") or "")]:
+        for q in re.findall(r"'([^']{6,})'", str(f)):
+            n = turn_of(tr, q) or turn_of(tr, q, who="them")
+            if n:
+                return n
+    return None
+
+
+def _ray_faults(tr: list) -> tuple[list[str], int | None]:
+    """Ray's test calls have no robot scores: the faults the transcript itself shows (free, no model)."""
+    from collections import Counter
+    ai = [(i + 1, str(t.get("text") or "")) for i, t in enumerate(tr) if isinstance(t, dict) and t.get("who") == "ai"]
+    notes = [str(t.get("note") or "") for t in tr if isinstance(t, dict) and t.get("who") == "ai"]
+    rep = Counter(" ".join(x.lower().split()) for _, x in ai)
+    tags, turn = [], None
+    closes = sum(1 for _, x in ai if "sales at constfix" in x.lower() or "sales@constfix" in x.lower())
+    if closes >= 2:
+        tags.append(f"close said x{closes}")
+        turn = next(i for i, x in ai if "sales at constfix" in x.lower() or "sales@constfix" in x.lower())
+    again = [(k, v) for k, v in rep.items() if v >= 2 and "sales at constfix" not in k and "sales@constfix" not in k]
+    if again:
+        tags.append(f"same line again x{sum(v for _, v in again)}")
+        turn = turn or next(i for i, x in ai if " ".join(x.lower().split()) == again[0][0])
+    long = [i for i, x in ai if len(x.split()) > 30 and "sales at constfix" not in x.lower()]
+    if long:
+        tags.append(f"turns over 30 words x{len(long)}")
+    sorry = sum(len(re.findall(r"\bsorry\b", x, re.I)) for _, x in ai)
+    if sorry >= 3:
+        tags.append(f"sorry x{sorry}")
+    for k in ("replaced", "opening said again", "asked if a person", "interrupted"):
+        c = sum(1 for nt in notes if k in nt)
+        if c:
+            tags.append(f"{k} x{c}")
+            if turn is None and k in ("replaced", "opening said again"):
+                turn = next(i for (i, _), nt in zip(ai, notes) if k in nt)
+    return tags, turn
+
+
+def archive_text(ctx, since_id: int | None = None, max_calls: int = ARCHIVE_MAX) -> str:
+    """SARAH-TEACH 18 Dec (Ray 01:54: learn from the whole archive): every robot call (voice-robot.sqlite) and every
+    one of Ray's test calls (the main database, test=1) as a compact digest - FAIL tags, bug tags, naturalness and its
+    weakest area, the 1-2 turns behind the main fault (trimmed, no emails, numbers or names). Read-only. Robot calls
+    from since_id on, at most max_calls a page."""
+    from collections import Counter
+    out = []
+    rows = []
+    if robot_db_path(ctx).exists():
+        rdb = robot_db(ctx)
+        rows = rdb.all("SELECT * FROM voice_robot_calls WHERE id>=? AND state='done' AND scores IS NOT NULL "
+                       "ORDER BY id LIMIT ?", (int(since_id or 1), int(max_calls) + 1))
+    more = len(rows) > max_calls
+    rows = rows[:max_calls]
+    tags_all: Counter = Counter()
+    out.append(f"== voice.loopback archive: {len(rows)} scored robot calls"
+               + (f" #{rows[0]['id']}-#{rows[-1]['id']}" if rows else "") + " ==")
+    for r in rows:
+        try:
+            sc = json.loads(r["scores"] or "{}") or {}
+        except ValueError:
+            continue
+        n = sc.get("n") or {}
+        fails = [str(f) for f in sc.get("fails") or []]
+        bugs = [b for b in n.get("bugs") or [] if isinstance(b, dict) and b.get("type")]
+        nat = n.get("natural") if isinstance(n.get("natural"), dict) else {}
+        ftags = sorted({fail_type(f) for f in fails if not f.startswith("bug ")})
+        btags = sorted({b["type"] + (f" T{b['turn']}" if b.get("turn") else "") for b in bugs})
+        tags_all.update(ftags)
+        tags_all.update(f"bug {b['type']}" for b in bugs)
+        head = (f"#{r['id']} {str(r['created_at'])[:16]} {r['persona']}: "
+                + ("; ".join(ftags) or "no FAIL") + (" | bugs " + ", ".join(btags) if btags else "")
+                + (f" | natural {nat.get('natural')} {nat.get('weakest')}" if nat.get("natural") else ""))
+        out.append(head[:300])
+        tr = []
+        if r["sarah_call_id"]:
+            sr = rdb.one("SELECT transcript FROM voice_calls WHERE id=?", (r["sarah_call_id"],))
+            try:
+                tr = json.loads(sr["transcript"] or "[]") if sr is not None else []
+            except ValueError:
+                tr = []
+        out.extend(_arc_turn(tr, _arc_fault_turn(tr, fails, bugs, nat)))
+    if more:
+        out.append(f"(more: --since-id {rows[-1]['id'] + 1})")
+    if tags_all:
+        out.append("fault tags on these calls (most first): " +
+                   "; ".join(f"{k} x{v}" for k, v in tags_all.most_common(20)))
+    try:                                                 # Ray's own test calls (main database, never a firm)
+        ray = ctx.db.all("SELECT id, started_at, outcome, transcript FROM voice_calls WHERE test=1 AND transcript "
+                         "IS NOT NULL ORDER BY id")
+    except Exception:                                    # noqa: BLE001 - no calls table yet
+        ray = []
+    out.append(f"== Ray's test calls: {len(ray)} ==")
+    for r in ray:
+        try:
+            tr = json.loads(r["transcript"] or "[]") or []
+        except ValueError:
+            continue
+        tags, turn = _ray_faults(tr)
+        out.append(f"#{r['id']} {str(r['started_at'])[:16]} {r['outcome']}, {len(tr)} lines: "
+                   + ("; ".join(tags) or "no fault the transcript shows"))
+        out.extend(_arc_turn(tr, turn))
+    return "\n".join(out)
 
 
 def call_text(ctx, call_id: int) -> str:
@@ -2092,6 +2272,10 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
     out.append(f"line: first audio median {s['first_audio_median_s']} s; gaps median {s['gap_median_s']} s, p90 "
                f"{s['gap_p90_s']} s; phantom turns {s['phantom_turns']}; wrong still-there {s['still_there_wrong']}; "
                f"calls where Sarah talked over the caller {s['talk_over_calls']}; {s['minutes']} min on the line")
+    if s.get("llm_ttft_n"):                              # SARAH-TIMING: the model's own speed, per request
+        out.append(f"model: first words median {s['llm_ttft_ms_median']} ms, p90 {s['llm_ttft_ms_p90']} ms over "
+                   f"{s['llm_ttft_n']} requests; thought first {s['llm_thinking']}, cut at max_tokens "
+                   f"{s['llm_cut_max_tokens']}, answered by the backup {s['llm_backup_turns']}")
     out.append(f"cost: model ${s['llm_usd']:.2f} (${s['llm_usd_per_call'] or 0:.4f} a call); voice-agent CPU "
                f"median {s['cores_median']} cores, max {s['cores_max']}, throttled {s['throttled_ms']} ms in all")
     if s.get("mem_mb_per_call_median") is not None:
@@ -2116,6 +2300,8 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
     out.extend(summary_line(s.get("natural") or {}))
     from . import human_reference                    # SARAH-TEACH: her numbers next to real people's
     out.extend(human_reference.summary_line(s.get("talk") or {}))
+    from . import objection_score                    # SARAH-OBJECTIONS 6: after pushback, as a good honest seller
+    out.extend(objection_score.summary_line(s.get("objection") or {}))
     if s.get("bugs"):                                    # BUG-HUNT: the top bugs (the full table: --bugs)
         h = s["bughunt"]
         out.append(f"bugs caught ({h['calls']} bug-hunt calls; full table: --bugs): " +
@@ -2349,6 +2535,8 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     ap.add_argument("--since-id", type=int, default=None, help="--summary of the robot calls from this id on")
     ap.add_argument("--call", type=int, default=None, help="print one robot call by id (LOOPBACK4)")
     ap.add_argument("--bugs", action="store_true", help="BUG-HUNT: the bugs the robots caught (--day / --since-id)")
+    ap.add_argument("--archive", action="store_true", help="SARAH-TEACH: every robot call + Ray's test calls, compact "
+                                                          "(fault tags + the turns behind them; --since-id pages)")
     ap.add_argument("--persona", default=None)
     ap.add_argument("--max-calls", type=int, default=3)
     ap.add_argument("--mode", default="local", choices=("local", "telnyx"))
@@ -2360,6 +2548,9 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     ctx = build_context()
     if a.call:
         print(call_text(ctx, a.call))
+        return 0
+    if a.archive:
+        print(archive_text(ctx, a.since_id))
         return 0
     if a.bugs:
         print(bugs_text(ctx, a.day, a.since_id))

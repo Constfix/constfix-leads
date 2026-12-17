@@ -318,3 +318,43 @@ def test_sorry_never_takes_the_place_of_the_ai_answer(ctx):
     s._say("ai", "Have you got two minutes?")
     reply = " ".join(c for c, _ in s.hear_stream("Are you a robot?", heard="unsure") if c)
     assert reply.strip() != "Sorry?" and ("AI" in reply or "assistant" in reply.lower()), reply
+
+
+# ---------------------------------------------------------------- 7: Ray's call #23 (Scribe, real phone)
+HER_EMAIL23 = "Great, um, so you're the one who decides. What's the best email address to send our details to?"
+HER_GOTIT = "You're right, I'm sorry. I said \"Got it\" and I still haven't told you what this call is about."
+
+
+def test_t20_tank_me_is_thank_me_but_a_tank_stays_a_tank():
+    assert hearing.fix_words("Why did you tank me?")[0] == "Why did you thank me?"
+    assert hearing.fix_words("Tank you.")[0] == "Thank you."
+    assert hearing.fix_words("Fill the tank you said?")[0] == "Fill the tank you said?"
+    assert hearing.fix_words("The water tank me and him fixed")[0] == "The water tank me and him fixed"
+
+
+def test_t16_what_did_he_say_is_asking_her_again_never_a_mishearing(ctx):
+    assert hearing.fix_words("What did he say?")[0] == "What did you say?"
+    assert hearing.fix_words("What did he say about the price?")[0] == "What did he say about the price?"
+    s = _robot_session(ctx, ["We're a London repairs firm, calling about your contractor list."])
+    s._say("ai", "We're a backup for when your usual lot can't get out.")
+    reply = " ".join(c for c, _ in s.hear_stream("What did he say?", heard="unsure") if c)
+    them = [t for t in s.transcript if t["who"] == "them"][-1]
+    assert them.get("note") != "unsure" and reply.strip() != "Sorry?"
+
+
+def test_t12_yeah_and_no_answer_to_the_email_ask_gets_sorry(ctx):
+    said = "Yeah, this Saturday, we'll see"
+    assert script.surely_misheard(said, False, HER_EMAIL23)
+    for fine in ("Yeah.", "Yeah, sure.", "Yeah, we already have contractors", "Okay, I'll have to check.",
+                 "Yeah, send it to info at abc dot com"):
+        assert not script.maybe_misheard(fine, HER_EMAIL23), fine
+    s = _robot_session(ctx, ["Ah, fair enough, no rush at all."])
+    s._say("ai", HER_EMAIL23)
+    reply, _ = s.hear(said)
+    assert reply == "Sorry?"
+
+
+def test_t30_here_you_have_is_checked_but_not_here_still_fits():
+    assert script.maybe_misheard("Here you have.", HER_GOTIT)
+    for fine in ("He's not here.", "Nobody's there.", "There you go.", "Is Sarah there?"):
+        assert not script.maybe_misheard(fine, HER_GOTIT), fine

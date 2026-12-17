@@ -29,6 +29,8 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             # STT-LATENCY 17 Dec (Ray's call 7: 9 'Mm, okay.' clips in 14 turns sounded canned): the acknowledgement
             # plays only if nothing is ready this long after the caller's last sound, and at most 1 turn in ack_every
             "ack_at_s": 1.2, "ack_every": 3,
+            # SARAH-TIMING 18 Dec: ... at ack_slow_at_s while a slow model (Opus 5.5: ~1.7 s to first words) thinks
+            "ack_slow_at_s": 0.8,
             # DEEPGRAM-STT 17 Dec: hearing the caller - hearing.py. stt_provider auto | scribe | deepgram | whisper
             # (auto: ElevenLabs Scribe v2 Realtime on the ElevenLabs key -> Deepgram only with its own key -> whisper);
             # stt_endpointing 'vad' (the VAD's stop ends the turn); one monthly cap for hosted hearing
@@ -343,15 +345,21 @@ def speak_addresses(text: str) -> str:
 BRAND_TWO_WORDS = "Const Fix"
 
 
-def brand_said(cfg: dict | None) -> str | None:
-    """How this call's voice says ConstFix: BRAND_TWO_WORDS when limits voice.brand_respell is true, or 'robot' (the
-    default) on a robot test call (cfg robot_call, set by loopback.call_cfg); None = the usual respelling."""
+def lesson_on(cfg: dict | None, key: str, default="robot") -> bool:
+    """limits voice.<key> for the voice built for this call: true (every call) | 'robot' (robot calls - cfg
+    robot_call, loopback.call_cfg - and Ray's own test phone - cfg robot_or_test, agent.on_call; never a firm yet,
+    TESTPHONE-SWITCHES) | false."""
     c = cfg or {}
-    v = c.get("brand_respell", "robot")
+    v = c.get(key, default)
     mode = "true" if v is True else "false" if v is False else str(v).strip().lower()
-    if mode in ("true", "on", "yes", "1") or (mode == "robot" and bool(c.get("robot_call"))):
-        return BRAND_TWO_WORDS
-    return None
+    return mode in ("true", "on", "yes", "1") or (mode == "robot" and bool(c.get("robot_call") or
+                                                                           c.get("robot_or_test")))
+
+
+def brand_said(cfg: dict | None) -> str | None:
+    """How this call's voice says ConstFix: BRAND_TWO_WORDS where limits voice.brand_respell is on (lesson_on:
+    true, or 'robot' - the default - on robot calls and Ray's own test phone); None = the usual respelling."""
+    return BRAND_TWO_WORDS if lesson_on(cfg, "brand_respell") else None
 
 
 def speak_text(text: str, skip: tuple = (), brand: str | None = None) -> str:
@@ -619,11 +627,11 @@ def voice_tags(text: str, can_tag: bool, budget: list | None = None, allow=EMOTI
     return " ".join(out), kept, max(0, found - kept)
 
 
-ACK_TAGGED = {"Mm, okay.": "[warmly]", "Got it.": "[warmly]"}
+ACK_TAGGED = {"Mm, okay.": "[warmly]", "Okay.": "[warmly]"}          # SARAH-ACKS 7/: 'Okay.' (was 'Got it.')
 
 
 def ack_tts_text(text: str, model: str | None, cfg: dict | None = None) -> str:
-    """What an acknowledgement clip is made from: 'Mm, okay.' / 'Got it.' warmly on a tag model, else as written."""
+    """What an acknowledgement clip is made from: 'Mm, okay.' / 'Okay.' warmly on a tag model, else as written."""
     tag = ACK_TAGGED.get(text)
     return f"{tag} {text}" if tag and model_takes_tags(model) and tag in emotion_tags(cfg) else text
 
