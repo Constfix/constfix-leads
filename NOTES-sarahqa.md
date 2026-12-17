@@ -60,10 +60,137 @@ T<n> is the n-th line of her transcript, counting both sides from 1, as in the b
 - Regression run: test_loopback, test_sarahflow_score, test_natural, test_sarahteach, test_brain2_goodbye, test_sarahstyle, test_sarahflow, test_latency, test_brain_model, test_hearbench, test_updater, test_updater_voice, test_config_yaml_keys, plus test_sarahqa: **596 passed**.
 
 ## OPEN DECISIONS
-- None. Nothing changes what Sarah says. Robot calls only. No new spend: the decider uses no robot model, and its share is part of per_day. No fixed or approved wording was touched.
+- (Lesson 3) One Sarah-side change: "insurance certificate" no longer trips the fire-door certification ban. It is a true fact the code itself puts in her mouth (script._CONCERNS, COMPANY_FACTS), and fire-door / fitter certification claims stay blocked. The lead can drop commit 679b61fd's script.py hunk if the flow agent prefers to own it.
+- (Ray #21) Whether she should volunteer "I'm an automated calling assistant" on a briefed call when the caller only says "you sound very human" is Ray's call. It is a hard-line area: the code answers AI questions truthfully, and the robots never count it against her.
+- (Lesson 1) Nothing changes what Sarah says. Robot calls only. No new spend: the decider uses no robot model, and its share is part of per_day. No fixed or approved wording was touched.
 - `decider_share` 0.15. Ray or the lead can change it in limits.
+
+## Lesson 2 (lead, after release 0043)
+
+### (a) #307: which words tripped the time filter
+**Finding.** The trigger is the caller's own time word, said back to them. "Today" is the clearest case: the receptionist said the premises officer was "out today".
+
+The "time or date" ban (script.BANNED) blocks any sentence with today / tomorrow / this week / first thing / a weekday and so on. It then swaps the whole sentence for "The team will confirm that for you." That swap happens even when the sentence promises nothing.
+
+The robot DB never stores a dropped sentence: events keep only `why`, never words. So I replayed #307's turn offline through the real session, with a fake model writing each candidate sentence:
+
+| model's sentence | what she said |
+|---|---|
+| "No problem. If they're out today, could you pass a message on?" | "No problem. The team will confirm that for you." [replaced (time or date)]: #307 T7's exact shape |
+| "Ah, they're out today. Could you take a message for them?" | "The team will confirm that for you." |
+| "Yeah, that's us. Could you let them know we called when they're back in tomorrow?" | "Yeah, that's us. The team will confirm that for you.": #307 T11's exact shape |
+| "Could I try them again tomorrow?" / "Is there a better day this week to catch them?" / "I'll call back first thing." | the FALLBACK |
+| the same sentences without the time word | unchanged |
+
+- **Most likely:** T7 tripped on "today" (said back) and T11 on "tomorrow" or "this week" (a call-back question).
+- **For the flow agent (Sarah's side, not changed here):** these sentences promise nothing.
+  - Option 1: when the time word is the caller's own and there is no promise verb, drop just that clause.
+  - Option 2: when nothing was asked, drop the sentence instead of swapping in the FALLBACK.
+  - Either way, no call-back time is ever set. Ray's "no times" rule stays as it is.
+
+**What the robots do now:**
+- The empty-FALLBACK FAIL names the filter, e.g. `... T7 after 'Hi There. I'm on reception ...' (filter: time or date)`.
+- "Can I take a message?" now counts as a question she must answer herself.
+- The new receptionist robot (c) says #307's line ("the premises officer is out today. Can I take a message?") on half its calls.
+
+### (b) Email offered 2-3 times
+- New FAIL `offered to email our details Nx` (2 or more) in every robot call. An offer is a question ("shall I just send our details over by email?", "do you want me to email ...", "would the best next step be me sending our details ...").
+  - Not counted: asking for the address after a yes, a read-back, or one repeat right after "Sorry, what?".
+- Past calls: #274 2x, #282 3x.
+- #293 had one offer and then an address ask after "Go on", which is right. Its T7 was cut at 110 characters in the report, so a second offer there can't be seen.
+
+### (c) Robot receptionist who puts her on hold (`hold` persona, in the scripted rotation)
+- It answers "Good morning, Oakfield Estates." and asks "Who did you want to speak to?".
+- Then "Hold on, please, I'll see if they're free." and **5-50 s of silence**. It hears nothing and says nothing, whatever she does.
+- Then one of two things:
+  - **same**: the receptionist comes back with #307's line and takes a message.
+  - **through**: a **second voice**, another English accent, says "Hello, repairs desk, how can I help?" and plays the decider (answers her questions, names a client of ours, "So what do you actually do?").
+- `robot.py`: the second voice speaks the put-through person's lines (`voice2`), and its line events carry `voice: 2`.
+- New scorer checks on any call where the caller asks her to hold:
+  - `talked into the hold` (her audio from 4 s after the hold starts until they're back) is a FAIL.
+  - `hung up while on hold` is a FAIL.
+  - A missing "Yes, of course." is a warn (the hold wasn't recognised).
+  - The intro check excuses her intro to the new person, but not one to the same receptionist coming back.
+- Diag: `--persona hold`.
+
+### Tests
+- `tests/test_sarahqa.py` is now 51 tests. The 10 new lesson-2 tests, plus the updated #19 test (the fallback message names the filter), fail on release 0043 (6f5c3412). The 40 lesson-1 tests pass there.
+- Regression run: test_loopback, test_sarahflow_score, test_natural, test_sarahteach, test_brain2_goodbye, test_sarahstyle, test_sarahflow, test_latency, test_brain_model, test_hearbench, test_updater, test_updater_voice, test_config_yaml_keys, test_robot_knowledge, test_failure_report, test_sarahpitch, test_simulate: 624 + 223 passed.
+
+## Lesson 3: Ray's own call #20 (17 Dec 20:42 UTC, diag lead-raycall20b)
+Before this lesson the scorer caught 2 of his complaints on #20: the close said again, and the empty FALLBACK. Now it gives 7 FAILs.
+
+### What #20 had
+- T19-T21: Ray said "I never said you are insured ... I never even asked you about that". Her next sentence became "The team will confirm that for you." [replaced (fire-door certification)].
+- T9 and T23: the same line twice ("we do repairs and maintenance across London, leaks, damp, doors"), and Ray said "You already said this."
+- T30: her close came after "Okay. What has..." (he was still asking). He said "I said what else?" and "Why you telling me your email?". She said the close **4 times**.
+
+### T20: which words tripped the fire-door ban (found and fixed)
+- Offline replay through the real session: "I can send our insurance certificate over" and "the team can email the insurance certificate" both became the FALLBACK, because the fire-door ban `certif\w*` matches "certificate".
+- Only "CHAS certificate" was exempt.
+- The code itself suggests the words: the insurance answer note in `script._CONCERNS` and the facts say "the team can email the insurance certificate".
+- That note fired on Ray's complaint "I never said you are insured".
+- **Fix (script.py, one regex):** "insurance certificate" joins "CHAS certificate" as exempt. Every fire-door / fitter / FIRAS "certified" claim is still blocked, and tests pin that.
+- **Not fixed, for the style agent:** the insurance answer note fires on a negated mention ("I never said you are insured"). It shouldn't push more insurance talk there.
+
+### New scorer FAILs (every robot call)
+| FAIL | when |
+|---|---|
+| `the caller complained Nx` | "you already said this", "I never said / asked", "never even asked", "why are you telling me", "not what I said", "are you listening" |
+| `closed while they were still asking` | her close right after a question or a line cut off ("What has...", "What else?"). Not counted after a goodbye, a no, an AI question, or a question about how to reach us. |
+| `said the close Nx` | 3 or more times. Saying an interrupted close again once is still fine. |
+| `said the same thing again` | a 6+ word sentence of hers repeated in a later, non-adjacent turn. Not counted when they asked "what?", "who?", for the name / spelling, or an AI question. Fixed lines and read-backs are not counted. |
+| (fix) | "Why you telling me ...?" is no longer taken as "why you?" (it gave a false 'no real reason' warn) |
+
+Past robot calls (160, #309-#316 left out):
+- complaint: 0, early close: 0, close 3x: 0. No robot ever pushed back like Ray did, which is the gap.
+- said again: 4. Examples: #181 "most places have a few lads they rely on" said twice; #208 the gas line again (old release); #227 and #241 the "we do repairs ..." line again.
+
+### The decider robot now plays #20 too
+- Flow chosen per call (`spec.flow`):
+  - **'19'** (half): what do you do / why would I use you.
+  - **'20'** (half): "Why should I agree with you? You haven't sold me the pitch.", "Okay. So why should we choose you?", "Okay. What else?".
+- **Interrupts a close that comes too soon, in any flow.** If her close comes while it still has things to ask, it says "Hang on, I never asked for your email. I said, what else?". If she is still talking (her close's first part is transcribed), it says this over the rest of her close. A second early close gets "Why are you telling me your email?". After that it says "Bye.".
+- **"You already said this."** (once) when her turn says again a 6+ word sentence she has already said.
+
+### Tests
+- `tests/test_sarahqa.py`: 74 tests.
+  - The 24 new ones fail on release 0043 (6f5c3412).
+  - 5 guards (fire-door claims still blocked) pass on both.
+- 1,019 passed: the regression files plus every test file that touches check_reply / the certificate wording.
+  - The only failure was test_b4_voice::test_resolve_transport..., one of the 4 deselects in AGENT_RULES.
+
+### Ray's call #21 (20:59 UTC, on release 0043; diag 0lead-raycall21)
+The close loop came back. After "So, okay, I'm waiting for you to start." she gave her close, then gave it again to "Why you talking about an email?" and "Why on earth ...": 4 closes in all. Also "I never said that." (T19, after unasked photos/invoice).
+
+The scorer now:
+- FAILs `closed while they were still asking` after "I'm waiting / go on / let's start / tell me more" too.
+- Counts "why are you talking about ...", "you keep ...", "not doing what I'm asking" as complaints.
+- **Never counts a complaint about her saying she's an AI.** In #21 T23 Ray said "Why you telling me automated call assistant? ... you never need to mention this." Answering truthfully that she is an AI is a hard line, so the robots never mark her down for it.
+  - Ray wants her not to say it unless asked. When she volunteers it on a briefed call (here after "you sound very human") is **Ray's decision** (CONSENT_AND_PERSONA). Untouched; listed as an open decision for the lead.
+
+Score on #21 now: complained 4x, closed while they were still asking, close 4x, repeated herself.
+
+**For the flow agent:** the interrupted-close re-say (sarahflow #10) loops. Each time the caller talks over the close, the whole close is said again, even when they are asking something else. This happened on #20 and #21, both on 0043.
 
 ## After each release (part 2)
 After each `Release:` on main, 2 `decider` robot calls via diag: `leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300` (robot calls only). I read them and send the lead a 5-line verdict: what went well; each mistake with call id / T<n>; whose area it is (flow / style-pitch / timing). See the log below.
 
 ### Verdict log
+
+**Release 0043** (deployed 20:49 UTC). Diag sarahqa-1 and sarahqa-2 (robot calls only): decider #340 #341 (Ray #19 flow) and hello_first #335 #336.
+1. **Did well.**
+   - She pitched straight after the yes ("we're a London repairs and maintenance firm, our own team plus trusted subcontractors").
+   - She gave a plain answer to "So what do you actually do?" (day-to-day repairs, no gas).
+   - She gave a real reason to "Why would I use you?" (30,000 jobs, 24/7).
+   - She asked for the email once, read it back, and closed cleanly.
+   - None of #18 / #19's mistakes came back (no second intro, no saying-back, no empty "team will confirm"). Naturalness 62 and 52.
+2. **Mistake: asked the caller to repeat a plain yes.** #340 T3 and #341 T3: "Yeah, sure" was heard as "She'll..." / "Yeah Show", and she said "Sorry, what was that?". A reply starting "Yeah" to "have you got two minutes?" is a yes. Area: **flow**, plus hearing on the robots' whisper.
+3. **Mistake: treated the caller's "Yeah, yeah." over her pitch as unclear.** #341 T7: "Sorry, I'm not quite catching that, do you mind saying it again?". It is a backchannel; she should carry on. Area: **timing / flow** (barge-in).
+4. **Mistakes in timing and hearing.**
+   - A 2.7 s reply after "Why would I use you?" (#340; answer p90 3.3 s). Area: **timing**.
+   - #341 heard "oakfield" as "dogfield" and read it back wrong. Area: **hearing**. My robot wrongly confirmed that read-back; fixed in my branch, so a wrong read-back is now corrected and a wrong captured email FAILs.
+5. **hello_first calls.**
+   - #335 T5: "What sort of work do you do?" got "the big thing is proving the work to leaseholders" instead of the work (natural 42). Area: **style-pitch**.
+   - #336: "Okay, that's fine, thanks. Bye." was heard as "... thanks Five", and she pitched on (T7). Area: **hearing**.
+

@@ -735,6 +735,9 @@ CARRY_FLOOR_DB = 6.0             # ... and never quieter than barge_floor_dbfs m
 BARGE_WARMUP_N = 25              # frames (~0.5 s) of her echo measured before the echo level is trusted
 PREROLL_MAX_S = 1.0              # the start of a barge-in kept and replayed (the first words), at most
 FLUSH_MAX_S = 0.3                # ... and of words begun just as her echo tail ended
+SHORT_PLAY_S = 1.5               # SARAH-TIMING: her audio this short ('Got it.', 'Mm.') - words under it ...
+SHORT_PLAY_MIN_S = 0.15          # ... this much over her expected echo come through once it ends
+FRAME_S = 0.02
 ECHO_AFTER_S = 1.5               # words starting this long after she was last audible can't be her echo
 ECHO_MIN_WORDS = 4               # shorter words match her by chance ('Yeah, go on' / '... go on your list')
 SEGMENTS_KEPT = 40               # per-segment numbers kept for the call's metrics
@@ -812,6 +815,8 @@ class EchoGuard:
                  confidence=None, model: EchoModel | None = None, relaxed=None, caller_floor=None):
         self.s = {**ECHO_DEFAULTS, **(s or {})}
         self.caller_floor = caller_floor                 # SARAH-INTERRUPT: () -> dBFS the caller's own voice reaches
+        self.clean_echo = False                          # SARAH-INTERRUPT: never learn their short words as her echo
+        self.words_not_echo = 0                          # ... runs kept out of her echo level
         self.audible = audible or (lambda now: False)
         self.caller_talking = caller_talking or (lambda: False)
         self.clock = clock
@@ -854,6 +859,37 @@ class EchoGuard:
         self.win_s, self.run_s, self.gap_s, self.run_lv = 0.0, 0.0, 0.0, []
         self.confs.clear()
 
+    def _background(self, levels) -> bool:
+        """SARAH-INTERRUPT 18 Dec (robot call #297: 'Bye Sue, see you tomorrow' from someone in the callee's office,
+        0.1 s into her opening, stopped it; her short re-open then answered the callee's 'I can't really talk now'): the
+        voice that would stop her is someone in the background - its loud end (90th percentile, as the segment screen
+        measures) under caller_floor() (the caller's own level less background_db; while the opening is live, from
+        their greeting). Then it is no barge-in (counted in background_held). False when the caller's level is not
+        known or the check is off (caller_floor() None)."""
+        try:
+            cf = self.caller_floor() if callable(self.caller_floor) else None
+        except Exception:                                # noqa: BLE001 - as before
+            cf = None
+        if cf is None or not levels or _pct(levels, 0.9) >= float(cf):
+            return False
+        self.background_held = getattr(self, "background_held", 0) + 1
+        return True
+
+    def _learn_run(self, thr: float) -> bool:
+        """A loud run that died away with no barge-in: her echo after all - learned as such (her echo's level), as
+        before. SARAH-INTERRUPT 18 Dec (robot calls #250 / #285: 'Hello? Hello?' 0.5 s into her opening, she talked the
+        whole 7 s opening over it; offline bench: on a quiet-echo line she never stopped): a short word of the caller's
+        - too short for a barge-in, like a 0.4 s 'Hello?' - was learned as her echo, so her echo level jumped ~20 dB to
+        the caller's own and nothing they said could stop her for seconds. With clean_echo on (the pipeline sets it from
+        limits voice.echo_ignores_caller_words) a run whose middle is BARGE_SURE_DB over the threshold - clear speech by
+        the window rule's own measure, which her echo almost never is - is not learned, once her echo is measured."""
+        if not self.clean_echo or self.echo_dbfs() is None or not self.run_lv:
+            return True
+        if _pct(self.run_lv, 0.5) >= thr + BARGE_SURE_DB:
+            self.words_not_echo += 1
+            return False
+        return True
+
     def _speech_conf(self, pcm: bytes, now: float) -> None:
         if self.confidence is None:
             return
@@ -865,6 +901,27 @@ class EchoGuard:
             self.confs.append((now, float(c)))
         while self.confs and now - self.confs[0][0] > BARGE_WINDOW_S:
             self.confs.popleft()
+
+    def _short_play_words(self, now: float, pcm: bytes) -> bytes:
+        """SARAH-TIMING 17 Dec (robot call #194: the caller's 'Bye.' came under her 0.95 s 'Got it.' clip, was too
+        short / soft for a barge-in, and was silenced - no turn, 'still there?' 6 s later, the close only after a
+        second 'Bye now.'): when a short piece of her audio (<= SHORT_PLAY_S: an acknowledgement, a backchannel, a
+        one-word reply) ends, the caller's words under it come through after all - the frames REF_MARGIN_DB over the
+        echo her own audio should have made (EchoModel, measured on this call), at least SHORT_PLAY_MIN_S of them,
+        replayed from the first (within PREROLL_MAX_S). Without a measured echo nothing is replayed (her echo must
+        never become a turn)."""
+        since = getattr(self, "audible_since", None)
+        if since is None or now - since > SHORT_PLAY_S or not self.win:
+            return pcm
+        win = list(self.win)
+        over = [i for i, w in enumerate(win) if w[4] and w[3] >= since - FRAME_S]
+        got = sum(win[i][2] for i in over)
+        if not over or got + 1e-9 < SHORT_PLAY_MIN_S:
+            return pcm
+        if self.confs and self.confidence is not None and max(c for _, c in self.confs) < BARGE_CONF:
+            return pcm                                   # not speech (a bang, a cough)
+        self.short_replays = getattr(self, "short_replays", 0) + 1
+        return b"".join(w[0] for w in win[over[0]:]) + pcm
 
     def _over_echo(self, now: float) -> bool:
         """TIMING3: the expected-echo rule - barge_in_s of the line REF_MARGIN_DB over the echo her own audio should
@@ -943,6 +1000,8 @@ class EchoGuard:
                     keep.insert(0, chunk)
                     got += d
                 out = b"".join(keep) + pcm
+            elif self.was_audible and not self.barged:
+                out = self._short_play_words(now, pcm)   # SARAH-TIMING: 'Bye.' said under her 'Got it.'
             self.was_audible, self.barged = False, False
             self._drop_window()
             return out, False
@@ -976,7 +1035,8 @@ class EchoGuard:
             if self.run_s > 0:
                 self.gap_s += dur
                 if self.gap_s > BARGE_GAP_S:
-                    self.levels.extend(self.run_lv)
+                    if self._learn_run(thr):
+                        self.levels.extend(self.run_lv)
                     self.run_s, self.gap_s, self.run_lv = 0.0, 0.0, []
         self.win.append([pcm, lv, dur, now, over, exp])  # the last PREROLL_MAX_S: the windowed rules + the replay
         self.win_s += dur
@@ -1002,6 +1062,10 @@ class EchoGuard:
                           if (w[1] >= thr or w[4] or rule == "carry_on" and w[1] >= float(self.s["barge_floor_dbfs"])
                               - CARRY_FLOOR_DB) and now - w[3] <= BARGE_WINDOW_S), len(self.win) - 1)
             held = list(self.win)[start:]                # from their first loud frame (within the window)
+            if rule != "carry_on" and self._background(
+                    [w[1] for w in held if w[1] >= thr or w[4]] or [lv]):
+                rule = None                              # SARAH-INTERRUPT: someone in the background - she goes on
+        if rule is not None:
             out = b"".join(w[0] for w in held)
             if len(self.barge_log) < 10:                 # what the barge-in looked like (numbers: tuning)
                 self.barge_log.append({"dbfs": round(_pct([w[1] for w in held if w[1] >= thr or w[4]] or [lv], 0.5), 1),
@@ -1036,11 +1100,15 @@ class EchoGuard:
                "echo_bursts": self.bursts}
         if getattr(self, "background_held", 0):          # SARAH-INTERRUPT: carry-on frames from a background voice
             out["echo_background_held"] = self.background_held
+        if getattr(self, "words_not_echo", 0):           # SARAH-INTERRUPT: their short words, not learned as echo
+            out["echo_words_not_echo"] = self.words_not_echo
         if lv:
             out["echo_dbfs_p50"] = round(_pct(lv, 0.5), 1)
             out["echo_dbfs_p90"] = round(_pct(lv, 0.9), 1)
         if self.barge_log:
             out["echo_barges"] = self.barge_log
+        if getattr(self, "short_replays", 0):            # SARAH-TIMING: words under a short clip, let through
+            out["echo_short_replays"] = self.short_replays
         if self.model is not None:                       # TIMING3: the echo path measured on this call
             out.update(self.model.metrics())
         return out
@@ -1553,6 +1621,10 @@ FIXES = (
     (re.compile(r"(?i)\b(?:react[ -]?i[qk]|react[ -]?ick|react[ -]?tick|reaktik|reactiq|reactic)\b"), "Reactik",
      lambda t, m, e: True),
     (re.compile(r"(?i)\bcon(?:st?)?[ -]?fix\b"), "ConstFix", lambda t, m, e: True),
+    # SARAH-HEARING (robot #307, gatekeeper): 'Who's calling, please?' heard as 'Please call in.' - only as the whole
+    # turn (nobody says that alone on a call they picked up)
+    (re.compile(r"(?i)^\W*(?:please,?\s+call(?:\s+in|ing)|who'?s\s+call\s+in|whose\s+calling)\W*$"),
+     "Who's calling, please?", lambda t, m, e: True),
 )
 
 
@@ -1804,6 +1876,51 @@ def doubt(text: str | None, probs) -> str | None:
     if (not plain or min(plain) >= SURE_P) and (not names or min(names) >= NAME_SURE_P):
         return "sure"
     return None
+
+
+class WhisperHeard:
+    """SARAH-HEARING 4/: whisper's own confidence for the turn it just heard - each kept segment's exp(avg_logprob)
+    given to its words, judged by doubt(). Only ever 'unsure' (whisper is often confidently wrong: 'Caron.' for 'Go
+    on.' on the bench), never 'sure'. Robot calls hear with whisper base 80% of the time; the robots' 'listening'
+    fails are mostly whisper mishearings answered as if they made sense."""
+
+    def __init__(self):
+        self.last: tuple | None = None
+        self.unsure = 0
+
+    def heard(self, segs) -> None:
+        """segs: [(text, avg_logprob)] of the segments whisper kept for one turn."""
+        import math
+        probs, texts = [], []
+        for text, lp in segs or ():
+            t = str(text or "").strip()
+            if not t:
+                continue
+            try:
+                p = math.exp(min(0.0, float(lp)))
+            except (TypeError, ValueError):
+                p = None
+            texts.append(t)
+            probs += [(w, p) for w in t.split()] if p is not None else []
+        text = " ".join(texts)
+        d = doubt(text, probs) if text and len(probs) == len(text.split()) else None
+        self.last = (text, d) if text else None
+        self.unsure += d == "unsure"
+
+    def doubt_for(self, text: str | None) -> str | None:
+        got = self.last
+        if not got or got[1] != "unsure" or norm_text(text or "") != norm_text(got[0]):
+            return None
+        return "unsure"
+
+
+def whisper_doubt_on(c: dict | None, robot: bool) -> bool:
+    """limits voice.stt_whisper_doubt: 'robot' (default - robot calls only, measured before a real call hears it with
+    whisper) | true | false."""
+    v = (c or {}).get("stt_whisper_doubt", "robot")
+    if str(v).strip().lower() == "robot":
+        return bool(robot)
+    return _on(v)
 
 
 def use_kind(svc, fn) -> None:

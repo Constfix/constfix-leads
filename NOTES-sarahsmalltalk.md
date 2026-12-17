@@ -181,3 +181,20 @@ you?", so lessons 1 and 4 cannot show up in robot reports until they do (see "fo
   gate. Lesson 4's in-code answer sidesteps that on robot calls.
 - **SendMessage:** sending to main was refused ("written as often as they may"), so this file and the board carry the
   updates. Board: lessons/smalltalk-1..5; agents/smalltalk reached 5 lessons.
+
+## Merge with release 0122 (18 Dec, after the lead held the branch back)
+
+- **session.py conflict.** In `_fixed`'s who branch, GATEKEEPER's screening line comes first, as main has it. Then
+  FLOW's `_who_line()` (voice.who_short). My one-word reaction ("Ha!" / "Oh no.") goes in front of `_who_line()`.
+- **Fixed after the merge:** FLOW's #20 rule (once the close was heard, a later goodbye is a plain "Goodbye.", never
+  the close again) had been undone by my goodbye mirror, which rebuilt the close. Now:
+  - when the close was heard, the mirror is skipped;
+  - a later goodbye with a wish gets "You too, bye!", and anything else gets FLOW's "Goodbye.".
+  - The test is `test_a_later_goodbye_never_brings_the_close_back_flow_20`.
+- **Tests updated to the other lanes' code:**
+  - who-line expectations use `s._who_line()`, so FLOW's short robot who-line is expected;
+  - a plain who-is-this may also get GATEKEEPER's screening line;
+  - WORDS may say "ringing" and split "quick: would" into two sentences, so those assertions don't depend on the words.
+- **Tests run:** these all pass on the merged code (721 passed): test_sarahsmalltalk, test_sarahflow,
+  test_sarahgatekeeper, test_sarahacks, test_sarahwords, test_b4_voice_briefed, test_loopback, test_human2_social and
+  test_brain2_goodbye.

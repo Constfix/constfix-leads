@@ -6,7 +6,7 @@ Fake data only: no network, no phone."""
 import pytest
 import yaml
 
-from leadbot.voice import calls, consent, loopback, script, social
+from leadbot.voice import calls, consent, gatekeeper, loopback, script, social
 from leadbot.voice.session import CallSession
 
 pytestmark = pytest.mark.social_on
@@ -83,7 +83,8 @@ def test_an_ignored_how_are_you_gets_good_thanks_first(ctx):
     s = _session(ctx, ["So, I'm calling about getting ConstFix on your contractor list. Have you got two minutes?"], model=True)
     s.opening()
     said, _ = s.hear("Hello, how's it going?")
-    assert said.startswith("Good, thanks. So, I'm calling about") and said.endswith("?")
+    assert said.startswith("Good, thanks. So, I'm") and "ConstFix on your contractor list" in said     # (WORDS may
+    assert said.endswith("?")                                                    # say 'ringing' for 'calling')
 
 
 def test_ask_back_once_never_over_their_news_and_never_unasked(ctx):
@@ -225,8 +226,9 @@ def test_wishes_are_read_from_their_words():
 def test_a_joke_or_rough_day_said_with_who_is_this_gets_a_word_first(ctx, said, react):
     s = _session(ctx, [])
     s.opening()
+    who = s._who_line()                                  # FLOW's who line (voice.who_short: robot calls cut it)
     text, end = s.hear(said)
-    assert text == f"{react} {script.BRIEFED_WHO}" and not end                  # old: the who-line alone
+    assert text == f"{react} {who}" and not end                                 # old: the who-line alone
     assert s.transcript[-1]["note"] == "asked who is calling (briefed): name + ConstFix"
 
 
@@ -235,13 +237,15 @@ def test_a_joke_or_rough_day_said_with_who_is_this_gets_a_word_first(ctx, said, 
 def test_a_plain_busy_or_annoyed_who_is_this_gets_just_the_line(ctx, said):
     s = _session(ctx, [])
     s.opening()
-    assert s.hear(said)[0] == script.BRIEFED_WHO
+    who = s._who_line()
+    assert s.hear(said)[0] in (who, gatekeeper.SCREEN_WHO)         # FLOW's who line, or GATEKEEPER's screening one
 
 
 def test_who_line_reaction_only_on_robot_calls_and_never_before_the_ai_answer(ctx):
     s = _session(ctx, [], robot=False)
     s.opening()
-    assert s.hear("Who's this then, Father Christmas? Ha!")[0] == script.BRIEFED_WHO
+    who = s._who_line()
+    assert s.hear("Who's this then, Father Christmas? Ha!")[0] == who
     s2 = _session(ctx, [])
     s2.opening()
     said = "Ha, who's this, a robot?"
@@ -306,7 +310,7 @@ def test_after_small_talk_one_ask_a_turn_robot_288(ctx):
                      "list, or who's the best email for our details?"], seen=seen)
     said, _ = s.hear("Oh, the weather's dreadful today, isn't it?")
     assert "sounds miserable" in said                                     # the line back stays
-    assert said.endswith("would you be open to adding us to your contractor list?")   # old: both asks
+    assert said.lower().endswith("would you be open to adding us to your contractor list?")   # old: both asks
     assert "best email" not in said and len(script.question_intents(said)) == 1
     assert social.ONE_ASK_NOTE in seen[-1][1]
 
@@ -325,3 +329,16 @@ def test_one_ask_is_robot_only_until_ray_oks_it(ctx):
     two = ("Would you be open to adding us to your contractor list, or who's the best email for our details?")
     s = _ready(ctx, [two], robot=False)
     assert "best email" in s.hear("Oh, the weather's dreadful today, isn't it?")[0]       # a real call: as before
+
+
+def test_a_later_goodbye_never_brings_the_close_back_flow_20(ctx):
+    """FLOW (Ray's call #20): once the close was heard, a later goodbye is a plain one - the mirror never re-says it."""
+    s = _talked(ctx, replies=["Sure, we cover leaks and damp across London."])
+    s._close()
+    s.hear("Oh, one more thing, do you do roofs?")                            # they talked on after the close
+    text, end = s.hear("Okay, thanks. Bye.")
+    assert end and text == script.GOODBYE and "sales at" not in text
+    s2 = _talked(ctx, replies=["Sure, we cover leaks and damp across London."])
+    s2._close()
+    s2.hear("Oh, one more thing, do you do roofs?")
+    assert s2.hear("Lovely, have a good Christmas. Bye.") == (social.BYE_BACK, True)
