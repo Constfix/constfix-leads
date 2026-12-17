@@ -273,7 +273,7 @@ def test_their_worry_gets_the_facts_that_answer_it(ctx, limit):
     notes = " ".join(s._notes())
     assert "insured with Zurich" in notes and "NICEIC-registered electrical subcontractor" in notes
     s2 = _session(ctx, "x", history=[("them", "Right, so what kind of work do you do? Electrics, plumbing?")])
-    assert "two or three examples" in " ".join(s2._notes())
+    assert "except gas and boilers" in " ".join(s2._notes())
     limit("answer_tips", False)
     assert "insured with Zurich" not in " ".join(s._notes())
 
@@ -455,3 +455,27 @@ def test_an_unbriefed_answerer_hears_what_she_is_first(ctx):
     assert said == f"{script.unbriefed_line()} {script.NUMBER_SOURCE}" and not end
     said, _ = s.hear("Who gave you this number?")         # the opening said what she is; this answers the question
     assert said == script.NUMBER_SOURCE
+
+
+# ---------------------------------------------------------------- 8. areas and trades, plainly (robot #274)
+def test_the_areas_list_is_never_cut_to_a_part():
+    # #274: 'we cover all of London, plus Hertfordshire and Essex' - judged invented (a part sounds like the whole)
+    line = ("We cover all of London, plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
+            "Bedfordshire.")
+    assert script.short_list(line) == line
+    assert script.check_reply(line, facts=True) == (line, None)
+
+
+def test_where_do_you_cover_gets_london_and_all_eight_counties():
+    note = " ".join(script.concern_notes("Do you cover all of London, or just certain boroughs?"))
+    for place in ("London", "Hertfordshire", "Essex", "Kent", "Surrey", "Sussex", "Berkshire", "Buckinghamshire",
+                  "Bedfordshire"):
+        assert place in note, place
+    assert "never only some of them" in note
+
+
+@pytest.mark.parametrize("said", ["What trades does ConstFix cover?", "What trade does conflicts cover?",
+                                  "What trades do you do?", "Which trade is that?"])
+def test_what_trades_gets_one_plain_sentence(said):
+    note = " ".join(script.concern_notes(said))
+    assert "one short sentence" in note and "except gas and boilers" in note

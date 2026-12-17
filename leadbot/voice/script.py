@@ -934,18 +934,21 @@ _CONCERNS = (
      "insured with Zurich",
      "ConstFix, a London repairs and maintenance contractor; CHAS accredited and insured with Zurich"),
     ("the work we do", re.compile(r"(?i)\bwhat (?:sort|kind|type)s? of (?:work|jobs?|things?|repairs?|stuff|trades?)\b|"
-                                  r"\bwhat (?:do|can) you (?:actually |guys )?do\b|\bwhat (?:jobs|trades)\b|"
-                                  r"\bbe specific\b|\blike what\b|\bwhich trades\b|\bwhat do you cover\b"),
-     "two or three examples that fit them: leaks and leak detection, damp and mould, roofs and gutters, doors and "
-     "locks, fire doors, decorating, voids; no gas or boiler work",
-     "pretty much everything in repairs and maintenance except gas and boiler work: two or three examples that fit "
-     "them"),
+                                  r"\bwhat (?:do|can) you (?:actually |guys )?do\b|\bwhat (?:jobs?|trades?)\b|"
+                                  r"\bbe specific\b|\blike what\b|\bwhich trades?\b|\bwhat do you cover\b|"
+                                  r"\btrades? (?:do|does) (?:you|constfix|const fix|your firm)\b"),
+     "say it plainly in one short sentence: pretty much all repairs and maintenance except gas and boilers, like two or "
+     "three that fit them (leaks and leak detection, damp and mould, roofs and gutters, doors and locks, fire doors, "
+     "decorating, voids)",
+     "say it plainly in one short sentence: pretty much everything in repairs and maintenance except gas and boiler "
+     "work, with two or three examples that fit them"),
     ("areas", re.compile(r"(?i)\bwhich areas?\b|\bwhere do you (?:cover|work|go)\b|\bdo you (?:cover|go|work) (?:in |out "
                          r"to |to )?(?:essex|kent|surrey|sussex|herts|hertfordshire|berkshire|berks|bucks|"
                          r"buckinghamshire|bedfordshire|beds|london|outside|north|south|east|west|all of)\b|"
                          r"\bcover (?:essex|kent|surrey|sussex|herts|hertfordshire|berkshire|bucks|bedfordshire)\b"),
-     "all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
-     "Bedfordshire: just say yes or no for the place they named",
+     "all London boroughs, plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
+     "Bedfordshire. A place they named: yes or no for it. 'Where do you cover?' / 'all of London?': all of London plus "
+     "all eight counties in one short sentence - never only some of them (a part sounds like the whole list)",
      "London; for anywhere else, the team will confirm"),
     ("damp and mould", re.compile(r"(?i)\bdamp\b|\bmou?ld\b|\bcondensation\b|\bawaab"),
      "damp and mould: we find the cause, fix it, treat it and redecorate", ""),
@@ -2537,6 +2540,8 @@ def turn_ceiling(limits=None, answering: bool = False) -> int:
 # and #186: a list read out is the robotic tell Ray's prompt already bans ('Never reel off a list'). A run of five or
 # more short items is cut to its first three; her own 'that sort of thing' tail stays. Nothing is added.
 LIST_MAX_ITEMS = 3
+_PLACES = re.compile(r"(?i)\b(?:hertfordshire|herts|essex|kent|surrey|sussex|berkshire|berks|buckinghamshire|bucks|"
+                     r"bedfordshire|beds|london)\b")
 _LIST_TAIL = re.compile(r"(?i)^(?:and |or |plus )?(?:that (?:sort|kind) of (?:thing|stuff)|all that(?: sort of thing)?|"
                         r"(?:and )?so on|the usual(?: stuff| bits)?|you name it|the lot|and more|stuff like that|"
                         r"things like that|all sorts|the like)\W*$")
@@ -2551,8 +2556,8 @@ def short_list(sentence: str, max_items: int = LIST_MAX_ITEMS, at_least: int = 5
     most each, split at commas) keeps its first `max_items`; anything after the run stays. Shorter lists, and
     sentences with no run, are returned as written."""
     t = " ".join(str(sentence or "").split())
-    if t.count(",") < at_least - 2:
-        return t
+    if t.count(",") < at_least - 2 or len(_PLACES.findall(t)) >= 2:
+        return t                                        # SARAH-STYLE (#274): a list of the areas we cover is never cut
     end = t[-1] if t and t[-1] in ".?!" else ""
     body = t[:-1] if end else t
     parts = re.split(r"(\s*[,:;]\s*)", body)               # [seg, sep, seg, sep, ...]
