@@ -1,0 +1,2 @@
+== diag prs2 at 2026-12-17T02:39:26Z (server time UTC) ==
+REJECTED (nothing ran): finder.member_search: bad value for --term: 'SE1'
