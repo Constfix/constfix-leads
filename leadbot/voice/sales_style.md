@@ -1435,3 +1435,45 @@ ConstFix: docs/company/capability_statement.pdf · earlier sections 2.1, 2.3, 2.
 Sources (summarised): [BOOM] https://blog.boomerangapp.com/2016/02/7-tips-for-getting-more-responses-to-your-emails-with-data/ ·
 [LI] https://business.linkedin.com/sales-solutions/cx/19/11/6-key-findings-about-sales-outreach-emails · facts:
 config/company_profile.yaml, capability statement, and Ray's confirmations of 17 Dec
+
+## Research 2.30 - How other London contractors pitch to block managers, and how Sarah's pitch is honestly different (17 Dec)
+
+**Common themes on competitor pages (we never name them)**
+- "One supplier for everything": one contract, one point of contact, one invoice [PT][FS][LP].
+- 24/7 or "rapid" response, often with arrival-time promises [PT][PHD][FS][LP].
+- Predictable costs: annual contracts, fixed-price plans, no call-out fee on scheduled work [FS][LP].
+- Planned and preventive maintenance to cut down emergencies [PHD][FS].
+- A dedicated account manager [PHD][FS][LP].
+- Photo records and digital reporting, and compliance tracking [PT][LP].
+- Accreditations and certifications (ISO standards, fire-door certification, gas) and years of experience [PT][PHD].
+- Positioning as back-up cover alongside the agent's current firms, with no lock-in [LP].
+
+**Where we can honestly stand out (confirmed facts only)**
+- **Easy to try:** "Happy to start with one small job." This is an offer, not a contract term.
+- **No surprises on cost:** "Every job's quoted before any work starts, from a £120 + VAT call-out." Never "fixed
+  price".
+- **The record:** "You get before and after photos and an itemised invoice after every job." (Ray, 17 Dec.)
+- **A warranty:** "Our work carries a 12-month warranty." Competitor pitches rarely lead with one.
+- **Specialist depth in one team** (capability statement):
+  - leak tracing with thermal imaging and acoustic equipment;
+  - escape-of-water make-safe and reinstatement, with photo reports for insurers;
+  - fire-door supply, installation and repairs, and fire stopping with photo evidence for each item;
+  - gutters, roofs, damp and mould.
+- **Paperwork ready:** CHAS and SafeContractor, Zurich insurance (£5m public liability, £10m employers' liability),
+  RAMS on request, our own upper-tier waste licence.
+- **A real person behind the call:** "Ray, our manager, follows up personally."
+
+**Never**
+- Name, compare with, or run down another firm ("unlike other contractors...").
+- Promise response or arrival times, fixed-price plans, no call-out fees, contracts with no lock-in, or a dedicated
+  account manager. None of these are confirmed.
+- Claim ISO, fire-door *certification* or Gas Safe.
+- Say "Home Counties".
+
+**Pitch shape**
+- Use one or two of these at most per call, chosen to match what the manager said (2.21). Never all of them.
+
+Sources (summarised, competitors not named on calls): [PT] https://www.newsontheblock.com/directory/property-maintenance/featured-supplier/protech-property-solutions-ltd ·
+[PHD] https://www.newsontheblock.com/directory/electrical-services-property-maintenance-lighting-and-fire-services-fire-safety-energy/featured-supplier/phd-mechanical ·
+[FS] https://www.fantasticservices.com/commercial/?p=3841 · [LP] https://london-plumbers-247.pages.dev/for-property-managers ·
+ConstFix facts: config/company_profile.yaml, capability statement, Ray 17 Dec
