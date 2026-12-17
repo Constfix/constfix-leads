@@ -311,3 +311,18 @@ def test_scribe_turns_come_only_from_committed_words():
     src = inspect.getsource(hearing.make_stt)
     assert "isinstance(frame, tf_cls)" in src and "Interim" not in src     # partials pass by, never a turn
     assert '"commit_strategy": manual' in inspect.getsource(hearing._base)  # our VAD's 'stopped' commits a turn
+
+
+def test_the_quality_report_shows_the_hearing_counts(ctx):
+    import json
+
+    from leadbot.voice import quality
+    clk = Clock(5.0)
+    b = _bridge(ctx, clk)
+    m = {"echo_dropped": 2, "phantom_dropped": 1, "barge_ins": 0, "echo_guarded_s": 12.5, "echo_bursts": 4,
+         "echo_dbfs_p90": -41.0, "connect_to_media_ms": 40}
+    ctx.db.execute("UPDATE voice_calls SET metrics=? WHERE id=?", (json.dumps(m), b.session.call_id))
+    rep = quality.report(ctx)
+    for line in ("segments dropped as Sarah's echo: 2", "segments dropped as line noise: 1",
+                 "caller line silenced under Sarah (s): 12.5", "echo bursts kept from the VAD: 4"):
+        assert line in rep, line

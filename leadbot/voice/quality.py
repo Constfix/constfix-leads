@@ -24,7 +24,11 @@ FIELDS = (("connect_to_media_ms", "line open -> audio start (ms)"),
           ("turns", "turns"), ("barge_ins", "barge-ins"), ("stt_empty", "speech-to-text empty"),
           ("caller_talk_s", "caller talked (s)"), ("sarah_talk_s", "Sarah talked (s)"),
           ("backchannels", "backchannels"), ("tts_provider", "voice"), ("tts_model", "voice model"),
-          ("amd", "answering-machine check"), ("line_end", "line end"))
+          ("amd", "answering-machine check"), ("line_end", "line end"),
+          # PHANTOM 17 Dec: what was heard while Sarah's audio was playing (hearing.py)
+          ("echo_dropped", "segments dropped as Sarah's echo"), ("phantom_dropped", "segments dropped as line noise"),
+          ("echo_guarded_s", "caller line silenced under Sarah (s)"), ("echo_bursts", "echo bursts kept from the VAD"),
+          ("echo_dbfs_p90", "line under Sarah p90 (dBFS)"))
 
 
 # ---------------------------------------------------------------- HUMAN-D2: what each call got us
