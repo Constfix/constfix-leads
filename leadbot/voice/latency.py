@@ -10,6 +10,8 @@ stored but the spend):
       C cached   the same connection, the call's prompt read from the cache (a call's 2nd+ turn)
       D shared   a NEW firm each request, the prompt as 2 cached blocks (shared + the call's tail): a new call's 1st turn
       E prewarm  max_tokens 0 while it 'rings', then the first turn
+      F playbook D with SARAH-TEACH's human playbook in the shared part (robot calls + Ray's test phone): what the
+                 ~750-token block costs a new call's first turn once its shared part is cached (round 1 writes it)
     each: time to first words (TTFT) and to the first whole sentence, the cache tokens read / written;
   - the voice (Text to Dialogue websocket, Sarah's locked voice and model) - time to first audio for a short reaction,
     a short sentence and a long one (a few hundred characters of credits), when ElevenLabs' key is in this container.
@@ -83,7 +85,7 @@ def model_rounds(ctx, n: int, make=None) -> dict:
             m.cap_fn = base.cap_fn
         return m
     system = script.system_prompt(FIRM, None, True)
-    out: dict = {k: [] for k in ("A cold", "B warm", "C cached", "D shared", "E prewarm")}
+    out: dict = {k: [] for k in ("A cold", "B warm", "C cached", "D shared", "E prewarm", "F playbook")}
     warm = new()
     stamp = str(int(time.time()))
     for i in range(n):
@@ -104,6 +106,8 @@ def model_rounds(ctx, n: int, make=None) -> dict:
         r = _one(warm, split_system(firm2), CALL, cache=True)
         r["prewarm_ms"] = w.get("ms")
         out["E prewarm"].append(r)
+        firm3 = script.system_prompt(f"{FIRM} {stamp}{i}p", None, True, human_playbook=True)   # SARAH-TEACH
+        out["F playbook"].append(_one(warm, split_system(firm3), CALL, cache=True))
     return out
 
 

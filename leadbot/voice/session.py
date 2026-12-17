@@ -466,7 +466,8 @@ class CallSession:
                                     persuade_tips=self._switch("persuade_tips", True),
                                     pitch_examples=self._pitch_coach(),                     # SARAH-PITCH
                                     words_tips=self._switch("words_tidy", "robot"),         # SARAH-WORDS
-                                    character=self._smalltalk_on())                         # SARAH-SMALLTALK
+                                    character=self._smalltalk_on(),                         # SARAH-SMALLTALK
+                                    human_playbook=self._switch("human_playbook", "robot"))  # SARAH-TEACH
 
     # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
     def _voice_cfg(self) -> dict:
