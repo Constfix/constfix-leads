@@ -13,7 +13,8 @@ pytestmark = pytest.mark.social_on
 _N = iter(range(10 ** 6))
 
 
-def _session(ctx, replies, robot=True, briefed=1, seen=None):
+def _session(ctx, replies, robot=True, briefed=1, seen=None, model=False):
+    """model=True: the model path for 'how are you?' (as when lesson 4's in-code answer doesn't apply)."""
     calls.ensure(ctx.db)
     consent.ensure(ctx.db)
     cid = ctx.db.insert("INSERT INTO call_consent(number, company, state, test, line, team_briefed, consent_source, "
@@ -28,7 +29,10 @@ def _session(ctx, replies, robot=True, briefed=1, seen=None):
         if seen is not None:
             seen.append((system, user))
         return replies.pop(0) if replies else "Sorry, what was that?"
-    return CallSession(ctx, call_id, llm=llm)
+    s = CallSession(ctx, call_id, llm=llm)
+    if model:
+        s._hello_back = lambda said: False
+    return s
 
 
 def _notes(seen):
@@ -63,7 +67,7 @@ def test_her_ask_back_is_found_and_can_be_taken_off(text, asks, stripped):
 def test_how_are_you_is_a_hello_not_a_yes_to_two_minutes(ctx):
     seen = []
     s = _session(ctx, ["Hi! I'm good, thanks, how are you? So, I'm calling about getting ConstFix on your contractor "
-                       "list."], seen=seen)
+                       "list."], seen=seen, model=True)
     s.opening()
     said, end = s.hear("Hi Sarah, how are you?")
     notes = " ".join(_notes(seen))
@@ -76,23 +80,23 @@ def test_how_are_you_is_a_hello_not_a_yes_to_two_minutes(ctx):
 
 
 def test_an_ignored_how_are_you_gets_good_thanks_first(ctx):
-    s = _session(ctx, ["So, I'm calling about getting ConstFix on your contractor list. Have you got two minutes?"])
+    s = _session(ctx, ["So, I'm calling about getting ConstFix on your contractor list. Have you got two minutes?"], model=True)
     s.opening()
     said, _ = s.hear("Hello, how's it going?")
     assert said.startswith("Good, thanks. So, I'm calling about") and said.endswith("?")
 
 
 def test_ask_back_once_never_over_their_news_and_never_unasked(ctx):
-    s = _session(ctx, ["Good, thanks, how are you?"])
+    s = _session(ctx, ["Good, thanks, how are you?"], model=True)
     s.opening()
     assert s.hear("Hiya, yeah not bad, how are you?")[0] == "Good, thanks."          # they said how they are
     s2 = _session(ctx, ["Good thanks, and you?", "Brilliant. So we're a London repairs firm.",
-                        "Good, thanks. How are you?"])
+                        "Good, thanks. How are you?"], model=True)
     s2.opening()
     assert s2.hear("Hi Sarah, how are you?")[0] == "Good thanks, and you?"
     s2.hear("Yeah fine thanks, go on.")
     assert s2.hear("Sorry, how are you, did you say?")[0] == "Good, thanks."          # never asked back twice
-    s3 = _session(ctx, ["Great, how are you today? We're a London repairs firm."])
+    s3 = _session(ctx, ["Great, how are you today? We're a London repairs firm."], model=True)
     s3.opening()
     said, _ = s3.hear("Yes, go on.")
     assert "how are you" not in said.lower()                                          # never the cold-call opener
@@ -100,14 +104,14 @@ def test_ask_back_once_never_over_their_news_and_never_unasked(ctx):
 
 def test_their_answer_gets_a_warm_word_then_business(ctx):
     seen = []
-    s = _session(ctx, ["Good thanks, and you?", "Good stuff. So we do repairs for blocks in London."], seen=seen)
+    s = _session(ctx, ["Good thanks, and you?", "Good stuff. So we do repairs for blocks in London."], seen=seen, model=True)
     s.opening()
     s.hear("Hi Sarah, how are you?")
     s.hear("Yeah, good thanks.")
     notes = " ".join(_notes(seen))
     assert "They've answered your 'how are you?'" in notes and "Don't ask how they are again" in notes
     seen2 = []
-    s2 = _session(ctx, ["Good, and you?", "Oh no, sorry to hear that."], seen=seen2)
+    s2 = _session(ctx, ["Good, and you?", "Oh no, sorry to hear that."], seen=seen2, model=True)
     s2.opening()
     s2.hear("How are you?")
     s2.hear("Not great, to be honest.")
@@ -120,7 +124,7 @@ def test_a_day_of_her_own_is_never_said(ctx):
         assert social.own_day(bad), bad
     for ok in ("Sounds like you've had a busy day.", "Have a good day.", "Good, thanks."):
         assert not social.own_day(ok), ok
-    s = _session(ctx, ["Good thanks, busy day here! And you?"])
+    s = _session(ctx, ["Good thanks, busy day here! And you?"], model=True)
     s.opening()
     assert s.hear("Hi Sarah, how are you?")[0] == "Good, thanks. And you?"
 
@@ -144,7 +148,7 @@ def test_real_calls_keep_the_old_behaviour_until_ray_oks_it(ctx):
 def test_fine_thanks_to_her_and_you_is_an_answer_not_a_goodbye(ctx):
     seen = []
     s = _session(ctx, ["Good thanks, and you?", "Glad to hear it. So, we're a London repairs firm, and I'm calling about "
-                       "getting on your contractor list."], seen=seen)
+                       "getting on your contractor list."], seen=seen, model=True)
     s.opening()
     s.hear("Hi Sarah, how are you?")
     said, end = s.hear("Fine thanks.")                    # old: read as 'okay, thanks' - pitch dropped, the close
@@ -249,3 +253,39 @@ def test_who_line_reaction_only_on_robot_calls_and_never_before_the_ai_answer(ct
                                         ("Who's this, the gas board?", False)])
 def test_who_is_this_a_robot_is_an_ai_question(said, asks):
     assert script.asks_if_human(said) is asks                                   # old: the who-line, no truth
+
+
+# ---------------------------------------------------------------- lesson 4: a plain 'how are you?' answered at once
+def test_a_plain_how_are_you_is_answered_in_code_at_once_with_no_model(ctx):
+    seen = []
+    s = _session(ctx, ["Glad to hear it. So, we're a London repairs firm."], seen=seen)
+    s.opening()
+    text, end = s.hear("Hi Sarah, how are you?")
+    assert text in social.HELLO_BACK and not end and not seen                # old: a model turn (and a pitch note)
+    assert s.transcript[-1]["note"] == "smalltalk: 'how are you?' answered"
+    assert all(len(x.split()) <= 6 and x.endswith("?") for x in social.HELLO_BACK)   # real calls: 2 words + ask-back
+    s.hear("Yeah, good thanks.")                                             # their answer: the model, told so
+    assert seen and "They've answered your 'how are you?'" in seen[-1][1]
+    assert s.hear("Sorry, how are you, did you say?")[0] != text             # never the code line twice a call
+
+
+@pytest.mark.parametrize("said", ["Hiya, yeah not bad, how are you?", "Hi, how are you? What's this about?",
+                                  "How are you? I'm in a rush, mind.", "Oh hi, how are you? Freezing today, isn't it?"])
+def test_anything_more_than_a_plain_how_are_you_goes_to_the_model(ctx, said):
+    seen = []
+    s = _session(ctx, ["Good, thanks."], seen=seen)
+    s.opening()
+    s.hear(said)
+    assert seen and s.transcript[-1].get("note") != "smalltalk: 'how are you?' answered"
+
+
+def test_the_in_code_hello_back_is_robot_only_and_never_beats_the_ai_answer(ctx):
+    seen = []
+    s = _session(ctx, ["Good, thanks, and you?"], robot=False, seen=seen)
+    s.opening()
+    s.hear("Hi Sarah, how are you?")
+    assert seen                                                               # a real call: the model, as before
+    s2 = _session(ctx, [])
+    s2.opening()
+    said = "How are you? Are you a real person?"
+    assert s2.hear(said)[0] == script.disclosure_for(said)

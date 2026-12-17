@@ -345,6 +345,13 @@ _OWN_DAY = re.compile(
     r"\b(?:busy|long|good|great|lovely|quiet|mad|hectic|slow) (?:day|morning|week|afternoon) (?:for me|here|my end|this "
     r"end|so far)\b")
 GOOD_THANKS = "Good, thanks."                           # said in code only when a 'how are you?' would go unanswered
+# lesson 4: a plain 'how are you?' answered in code at once (2-4 words + the ask-back, like the real calls); one per
+# call, picked by the call id so calls don't all sound the same
+HELLO_BACK = ("Good, thanks, and you?", "I'm good, thanks. How are you?", "Good thanks, you?")
+
+
+def hello_back(call_id: int | None) -> str:
+    return HELLO_BACK[int(call_id or 0) % len(HELLO_BACK)]
 
 
 def greeting_q(said: str | None) -> bool:

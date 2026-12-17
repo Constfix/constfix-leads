@@ -407,6 +407,14 @@ class CallSession:
         """SARAH-SMALLTALK: she has asked how they are on this call ('And you?')."""
         return any(t["who"] == "ai" and social.asks_how(t.get("text")) for t in self.transcript)
 
+    def _hello_back(self, said: str) -> bool:
+        """SARAH-SMALLTALK lesson 4: a plain 'how are you?' (nothing else asked, how they are not said, no mood that
+        needs the model, not asked back yet on this call) is answered in code, with no model request."""
+        return bool(self._smalltalk_on() and social.greeting_q(said) and not social.real_question(said) and
+                    not social.says_how(said) and not self._asked_how() and
+                    social.mood(said) not in ("annoyed", "sad", "rushed", "stressed") and
+                    not social.small_talk(said) and not social.sensitive(said) and len(said.split()) <= 12)
+
     def _answering_her_how(self, entry: dict | None) -> bool:
         """SARAH-SMALLTALK: the caller's `entry` answers her 'and you?' (her line just before it asked)."""
         return bool(entry and social.asks_how(self._her_last(entry)))
@@ -1523,6 +1531,10 @@ class CallSession:
         got = self._after_read_back(said) or self._email(said)
         if got is not None:
             return got
+        if self._hello_back(said):                       # SARAH-SMALLTALK: 'Hi Sarah, how are you?' -> 'Good,
+            text = social.hello_back(self.call_id)       # thanks, and you?' at once, no model wait (real people:
+            self._say("ai", text, note="smalltalk: 'how are you?' answered")   # 2 words, 0.54 s after the question)
+            return text, False
         if self.turns > self.max_turns or self.clock() - self.t_start >= CLOSE_AT_S:
             return self._close()                         # turns / call-length cap: the close now
         return None
