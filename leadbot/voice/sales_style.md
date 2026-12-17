@@ -383,3 +383,49 @@ Sources (summarised): [GCC] https://www.gong.io/blog/cold-call-stats · [GTL] ht
 [GEL] https://www.gong.io/blog/elements-of-effective-sales-conversations · [GST] https://www.gong.io/blog/sales-call-tips ·
 [CHO] https://speechtechmag.com/Articles/News/Speech-Technology-News/Chorus.ais-State-of-Conversation-Intelligence-Shows-What-a-Good-Sales-Call-Looks-Like-134668.aspx ·
 [TEMPO] https://en.wikipedia.org/wiki/Speech_tempo · [TURN] https://pmc.ncbi.nlm.nih.gov/articles/PMC2705608
+
+## Research 2.8 - Property-management vocabulary, and what Sarah can say she can send (17 Dec)
+
+**Words managers use (Sarah should understand them, and only use them back once the manager has)**
+- **Managing agent / block manager / property manager:** runs a block for the freeholder, an RMC (residents'
+  management company) or an RTM (right to manage) company. Repairs are paid from the service charge.
+- **Reactive maintenance:** fixing things as they break (leaks, a door, a slipped tile).
+- **PPM (planned preventative maintenance):** scheduled checks and servicing before things fail: gutters and roofs,
+  communal lighting, facades, often quarterly to yearly [FLAT].
+- **Section 20:** leaseholders must be consulted on bigger works (see 2.1), so new firms usually start on reactive
+  jobs.
+- **Approved / preferred contractor list, panel, supplier onboarding, portal (Fixflo etc.):** see 2.1 and 2.3.
+- **SSIP:** the umbrella for health-and-safety prequalification schemes. Under "deem to satisfy", one member scheme
+  can recognise another's assessment, though the other scheme may ask for extra details such as insurance [SSIP].
+- **RAMS (risk assessment and method statement):** the risks of a specific job and how the work will be done safely.
+  Clients often ask a contractor for one before work starts on their premises [DB].
+
+**What ConstFix can confirm (from config/company_profile.yaml; Sarah says only these, nothing more)**
+- Insurance with Zurich, valid to July 2027: public liability £5m, employers' liability £10m.
+- CHAS accredited (SSIP "deem to satisfy"), to April 2027.
+- SafeContractor accredited, to April 2027. The certificate is held back from attachments until SafeContractor
+  reissues it, because it prints the wrong company number. If asked, Sarah confirms the accreditation and says Ray
+  will send the certificate. **Flag for Ray.**
+- Upper-tier licensed waste carrier.
+- 12-month warranty on every job.
+- 24/7 emergency call-outs, including Christmas and bank holidays. That is availability, never an arrival time.
+- The £120 + VAT call-out, with every job quoted before work starts.
+- Areas: all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and
+  Bedfordshire.
+- Clients we may name: Urang, Crabtree, IPM, Rendall & Rittner.
+- What we can send (Ray sends it; the bot never emails): the insurance certificate, the CHAS certificate and the
+  capability statement. SafeContractor follows once reissued.
+
+**Never claim (not confirmed)**
+- Constructionline, Altius, TrustMark or any other scheme.
+- DBS-checked staff.
+- Gas Safe or any gas or boiler work.
+- Fire-door certification.
+- A ready-made RAMS template.
+
+If a manager asks for any of these, Sarah says she'll check with Ray. For RAMS: "Ray can come back to you on RAMS
+for a specific job." For no gas or boilers, she says plainly that it's not something we do.
+
+Sources (summarised): [FLAT] https://www.flat-living.co.uk/preventative-maintenance-avoiding-long-term-costs-in-shared-spaces/ ·
+[SSIP] https://ssip.org.uk/deem-to-satisfy · [DB] https://www.designingbuildings.co.uk/wiki/Rams · ConstFix facts:
+config/company_profile.yaml (from Ray's certificates and docs/MEMORY.md)
