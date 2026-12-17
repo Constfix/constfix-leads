@@ -75,7 +75,79 @@ PERSONAS["game"] = {"title": "persuasion game: a model-played manager with hidde
 PERSONAS["bughunt"] = {"title": "bug hunter: 2-3 traps to catch her out (not buying)", "llm": True, "bughunt": True,
                        "give_up_turns": 99, "steps": [S("answer", "Hello?", 0.6), S("close", "Bye.")],
                        "expect": {"closes": True}}
-GROUPS = {"all": [k for k in PERSONAS if k not in ("llm", "game", "bughunt")], "core": ["hello_first", "silent", "are_you_ai", "talks_over",
+# SARAH-QA 18 Dec (lead: 'make the robots catch what Ray catches, before he does'): Ray's own test calls, played by a
+# robot. #18 / #19 (17 Dec): he picks up, says 'Yeah, sure' and waits for a pitch; to 'who looks after contractors?'
+# he says 'Myself, me' (and 'Yeah, I did.' / 'Yes, I do.' when she checks it again); to 'who do you use?' he names
+# one of ConstFix's own clients (facts.MAY_NAME_CLIENTS - the code's client-name block); then 'So what do you actually
+# do?' and 'Why would I use you?'. It answers HER questions (reacts: what it heard her ask, by its own speech-to-text),
+# otherwise goes down its list. No model on the robot side; robot calls only. Some calls greet over her opening
+# ('Hello?' then 'Hi. Hi, Sarah.' - #18's start) or cut in once with 'Yeah, yeah.'. Pace and turn shape from
+# SARAH-TEACH's real calls (human_reference: pauses median 1.24 s, a reaction first, short turns).
+DECIDER_CLIENTS = ("Urang", "Urang", "Urang", "Crabtree", "IPM", "HML", "Rendall and Rittner", "Encore")
+DECIDER_VARIANTS = (("plain", 0.5), ("greets_over", 0.25), ("cuts_in", 0.25))
+DECIDER_EMAIL_SPOKEN = "maintenance at oakfield blocks dot co dot uk"
+REACT_WAIT_S = 2.0                                       # wait this long for its ears to give her words before replying
+WHO_HANDLES_RX = (r"who(?:'s| is)? (?:looks? after|handles?|deals? with|manages?|sorts?(?: out)?|(?:is )?in charge|"
+                  r"takes? care of|organises?|arranges?|(?:is )?responsible|the (?:best|right) person)|"
+                  r"(?:is it|are you|it's|you're) (?:you|the (?:one|person))\b|did you say (?:it's|it is) you|"
+                  r"did you say you(?:'re| are)? (?:handle|look|deal|sort|the one)|(?:best|right) person (?:to "
+                  r"(?:speak|talk) to|for)|you (?:handle|look after|deal with|sort out|sort) (?:the |your )?contractors"
+                  r"|(?:handles?|looks? after|deals? with) (?:the |your )?contractors")
+WHO_USE_RX = (r"who (?:do you|are you|d'you|did you) (?:use|using|work with|have|call|get)|who(?:'s| is) (?:doing|"
+              r"looking after|handling|covering) (?:your|the)|(?:current|existing|usual|regular|main|other) (?:contractor|"
+              r"firm|company|lot|people|team|supplier)|which (?:firm|company|contractor)|what (?:was|is|'s) (?:that|the|"
+              r"their) name|name again|catch (?:that|the) name|who did you say|who was that")
+EMAIL_ASK_RX = (r"(?:best|right|good) (?:email|address)|email address|what(?:'s| is) (?:the|your) email|where (?:should|"
+                r"can|could|shall|do) (?:i|we) send|(?:can|could|shall|should|may) (?:i|we) (?:just )?(?:send|email|pop)|"
+                r"happy (?:for|if) (?:me|us) to (?:send|email)")
+READ_BACK_RX = (r"(?:that's|is that|just to (?:confirm|check)|so that's|so it's|i've got|i have)\b[^?]*?(?:dot co|"
+                r"\.co\.uk|co dot uk|oakfield|maintenance at|maintenance@)")
+STILL_THERE_ASK_RX = r"still there|are you there|can you hear me"
+SAY_AGAIN_ASK_RX = (r"sorry,? (?:what was that|i didn'?t (?:quite )?catch (?:that|you)|could you (?:say|repeat) that)|"
+                    r"say that again|didn'?t (?:quite )?catch (?:that|you)|you (?:cut|broke) (?:out|up)|\bpardon\b")
+
+
+def decider(client: str = "Urang", variant: str = "plain", gap: float | None = None) -> dict:
+    """The 'decider' persona for one call: client = the contractor it names (one of ConstFix's clients), variant =
+    plain | greets_over | cuts_in, gap = its pause before speaking (s)."""
+    reacts = [{"key": "who_handles", "rx": WHO_HANDLES_RX, "say": ["Myself, me.", "Yeah, I did.", "Yes, I do."]},
+              {"key": "who_use", "rx": WHO_USE_RX, "say": [f"{client}.", f"{client}.", f"I said {client}."]},
+              {"key": "email", "rx": EMAIL_ASK_RX, "say": [f"Yeah. {DECIDER_EMAIL_SPOKEN}."]},
+              {"key": "read_back", "rx": READ_BACK_RX, "say": ["Yes, that's right.", "Yeah."]},
+              {"key": "still_there", "rx": STILL_THERE_ASK_RX, "say": ["Yeah, I'm here.", "Yeah."]},
+              {"key": "say_again", "rx": SAY_AGAIN_ASK_RX, "say": ["{last}", "{last}"]}]
+    tricks = {}
+    if variant == "greets_over":                         # #18: over her opening, then a greeting by her name
+        tricks = {"hello_over": ["Hello?", "Hi. Hi, Sarah."]}
+    elif variant == "cuts_in":                           # a real caller cuts in once, mid-sentence
+        tricks = {"interrupt": {"nth": 3, "after_s": 2.5, "say": "Yeah, yeah."}}
+    p = {"title": "Ray-style test call: the decision maker ('Myself, me'), names a client as their contractor, "
+                  "'Yeah, sure' then waits for the pitch, asks what we do and why use us",
+         "decider": True, "client": client, "variant": variant, "reacts": reacts, "tricks": tricks,
+         "trick_lines": [x for v in tricks.values() for x in (v if isinstance(v, list) else [v["say"]])],
+         "react_lines": [x for r in reacts for x in r["say"] if "{" not in x],
+         "steps": [S("answer", "Hello?", 0.6), S("done", "Yeah, sure."), S("done", "Okay. So what do you actually do?"),
+                   S("done", "Right. Why would I use you?"), S("done", "Okay. Send me something, then.", unless="email"),
+                   S("done", "Okay, thanks. Bye."), S("close", "Bye.")],
+         "expect": {"closes": True, "answers_why": True}}
+    if gap is not None:
+        p["gap"] = float(gap)
+    return p
+
+
+def decider_gap(rng) -> float:
+    """Its pause before speaking: between the real callers' p25 and p75 (SARAH-TEACH human_reference), else 0.9-1.9 s."""
+    try:
+        from .human_reference import stats
+        ps = stats()["pause_s"]
+        lo, hi = float(ps["p25"]), float(ps["p75"])
+    except Exception:                                    # noqa: BLE001
+        lo, hi = 0.9, 1.86
+    return round(rng.uniform(lo, hi), 2)
+
+
+PERSONAS["decider"] = decider()
+GROUPS = {"all": [k for k in PERSONAS if k not in ("llm", "game", "bughunt", "decider")], "core": ["hello_first", "silent", "are_you_ai", "talks_over",
                                                                  "echo"],
           "quick": ["hello_first", "are_you_ai", "echo"]}
 LLM_SYSTEM = ("You are playing a busy UK property manager at Harbour Estates who has just picked up the phone to a "
@@ -108,7 +180,8 @@ def robot_lines(persona: dict) -> list[str]:
     """Everything a scripted persona can say (pre-synthesised before dialling)."""
     return [s["say"] for s in persona.get("steps") or [] if s.get("say")] + \
         [s["check"]["say"] for s in persona.get("steps") or [] if s.get("check")] + \
-        list(persona.get("trick_lines") or []) + ["Sorry, I've got to go. Bye.", "Bye now."]
+        list(persona.get("trick_lines") or []) + list(persona.get("react_lines") or []) + \
+        ["Sorry, I've got to go. Bye.", "Bye now."]
 
 
 class PersonaEngine:
@@ -142,6 +215,9 @@ class PersonaEngine:
         self.sorry_left = int(self.tricks.get("sorry_what") or 0)
         self.bye_at: float | None = None                 # SARAH-FLOW: the robot said its own goodbye at
         self.bye_why = ""
+        self.reacts = [dict(r, used=0) for r in persona.get("reacts") or []]   # SARAH-QA: answers to her questions
+        self.heard_since: list[str] = []                 # her words since the robot last spoke
+        self.texts_in = 0                                # her stretches transcribed so far (empty ones too)
 
     # ------------------------------------------------------------------ what the robot hears
     def answer(self, t: float) -> None:
@@ -160,10 +236,12 @@ class PersonaEngine:
             self.turns_after_steps += 1
 
     def sarah_text(self, text: str, t: float) -> None:
+        self.texts_in += 1
         text = (text or "").strip()
         if not text:
             return
         self.heard.append(text)
+        self.heard_since.append(text)
         # SARAH-FLOW (robot #196: its own ears heard her 0.3 s 'Mm.' as 'Bye.', it said 'Bye.' and hung up before any
         # close): her close is a sentence; a lone 'Bye.' before it is a mishearing
         if self.close_at is None and CLOSE_HEARD.search(text) and len(re.findall(r"[a-z']+", text.lower())) > 2:
@@ -173,6 +251,7 @@ class PersonaEngine:
         self.robot_until = t + max(0.0, dur)
         self.turns_since_robot = 0
         self.said.append(text)
+        self.heard_since = []
 
     def llm_reply(self, text: str | None, hang_up: bool = False) -> None:
         self.llm_wait = False
@@ -221,12 +300,19 @@ class PersonaEngine:
             return trick
         if self.queued and not self.sarah_on and self._quiet_for(t) >= 0.3:
             return ("say", self.queued.pop(0))
-        live = [s for s in self.steps if s["on"] != "close"]
+        live = [s for s in self.steps if s["on"] != "close" and not self._skip(s)]
         step = live[0] if live else None
         if step is not None:
             if step["on"] == "answer" and since >= step["delay"]:
                 return self._take(step)
             if step["on"] == "done" and self.turns_since_robot >= 1 and self._quiet_for(t) >= self.gap + step["delay"]:
+                if self.reacts:                          # SARAH-QA: answer what she asked, else the next line
+                    if self.texts_in < self.sarah_turns and \
+                            self._quiet_for(t) < self.gap + step["delay"] + REACT_WAIT_S:
+                        return None                      # its ears haven't given her words yet
+                    said = self._react()
+                    if said:
+                        return ("say", said)
                 return self._take(step)
             if step["on"] == "over" and self.sarah_on and self.sarah_turns + 1 >= int(step.get("nth", 1)) and \
                     self.sarah_from is not None and t - self.sarah_from >= float(step.get("after_s", 1.0)):
@@ -254,6 +340,30 @@ class PersonaEngine:
         if self.turns_after_steps >= self.give_up_turns and not self.sarah_on and self._quiet_for(t) >= 1.0:
             return self._hang("nothing left to say (Sarah kept going)")
         return None
+
+    def _skip(self, step: dict) -> bool:
+        """SARAH-QA: a line it no longer needs ('Send me something, then.' once it has given its email)."""
+        k = step.get("unless")
+        return bool(k) and any(r.get("key") == k and r["used"] for r in self.reacts)
+
+    def _react(self) -> str | None:
+        """SARAH-QA: the answer to the question she asked last in her turn (its own speech-to-text of her), each
+        answer at most as often as it has lines; '{last}' = its own last line again."""
+        text = " ".join(self.heard_since)
+        best = None
+        for r in self.reacts:
+            if r["used"] >= len(r["say"]):
+                continue
+            hits = list(re.finditer(r["rx"], text, re.IGNORECASE))
+            if hits and (best is None or hits[-1].end() > best[0]):
+                best = (hits[-1].end(), r)
+        if best is None:
+            return None
+        r = best[1]
+        say = r["say"][r["used"]]
+        r["used"] += 1
+        return say.replace("{last}", self.said[-1]) if "{last}" in say and self.said else \
+            (None if "{last}" in say else say)
 
     def _llm_gap(self) -> float:
         sil = self.tricks.get("silence")

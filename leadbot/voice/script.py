@@ -1050,6 +1050,362 @@ def made_the_ask(text: str | None) -> bool:
         r"(?i)\b(?:send|email|pop) (?:our|you our|over our|you) (?:details|info)\b", str(text or "")))
 
 
+# ---------------------------------------------------------------- SARAH-PITCH 18 Dec (Ray's test call #19: 'why is she
+# not advertising ConstFix to convince them to use us?', 'what kind of sales is that'). The lead's coaching: right after
+# 'yes / go on', who we are + why that matters to THEM (their firm type) + the ask; 'I decide' -> straight to the ask;
+# when they engage, ONE proof a turn tied to what they said, then the small step. Answers after pushback ('we've got
+# contractors', 'just email us', a worry) are SARAH-OBJECTIONS' lane (persuade_tips / answer_tips), not this one.
+# Guidance only (turn notes and the prompt's PITCH_EXAMPLES, after Ray's text): never a fixed spoken line, every fact
+# is in RAY_FACTS / COMPANY_FACTS, never a price, a time or a client. limits voice.pitch_coach (default 'robot').
+
+# the call list's 'what they do' (or the company name) -> ROBOT-KNOWLEDGE's firm types (robot_knowledge.yaml). Order
+# matters: the narrower kinds first ('Facilities management company' is FM, not a residents' management company).
+FIRM_TYPES = (
+    ("housing_association", re.compile(r"(?i)\bhousing (?:assoc|trust|group|co-?op|provider|repairs)|social housing|"
+                                       r"registered provider|\bcouncil\b|local authority|\bhomes group\b")),
+    ("care_home", re.compile(r"(?i)\bcare (?:home|group|provider|operator)s?\b|nursing home|residential care|"
+                             r"supported living|assisted living|healthcare")),
+    ("school_estates", re.compile(r"(?i)\bschools?\b|\bacadem(?:y|ies)\b|\bcollege\b|\beducation\b|\bnursery\b")),
+    ("fm_subcontract", re.compile(r"(?i)\bfacilit(?:y|ies)\b|\bfm\b|building services")),
+    ("rmc_rtm_director", re.compile(r"(?i)\brtm\b|\brmc\b|right to manage|residents'? (?:management|association)|"
+                                    r"\bmanagement company\b|\bfreehold company\b")),
+    ("letting_agent", re.compile(r"(?i)\blettings?\b|letting agen|\blandlords?\b|estate agen|\bhmos?\b|\bstudent")),
+    ("block_manager", re.compile(r"(?i)\bblocks?\b|estate manag|managing agen|property manag|leasehold|"
+                                 r"residential manag|\bmanagement\b")),
+)
+
+# firm type -> (what they are, in Sarah's words; why ConstFix matters to them, from COMPANY_FACTS; the same from
+# RAY_FACTS only, for when voice.company_facts is off). One short true 'why us' each - a hint, never said word for word.
+PITCH_ANGLES = {
+    "block_manager": ("a block management firm",
+                      "proving the work to leaseholders: before-and-after photos, a short report and an itemised "
+                      "invoice on every job; and 24/7 for leaks, Christmas Day included",
+                      "before-and-after photos and an itemised invoice after every job, handy for showing leaseholders "
+                      "where the money went"),
+    "letting_agent": ("a letting agent",
+                      "one firm for most repairs, 24/7 including bank holidays, with before-and-after photos and an "
+                      "itemised invoice they can pass straight on to the landlord",
+                      "before-and-after photos and an itemised invoice after every job, easy to pass on to the "
+                      "landlord"),
+    "rmc_rtm_director": ("a residents' or right-to-manage company",
+                         "simple and provable for volunteer directors: every job quoted before work starts, photos, a "
+                         "short report and an itemised invoice, and a 12-month workmanship warranty",
+                         "photos and an itemised invoice after every job, so the directors can see where the money "
+                         "went"),
+    "housing_association": ("a housing provider",
+                            "damp, mould and leaks, which matter a lot with Awaab's Law now: we find the cause, fix it, "
+                            "treat it and redecorate; and all our operatives are DBS checked",
+                            "CHAS accredited and insured with Zurich, with photos and an itemised invoice after every "
+                            "job"),
+    "care_home": ("a care home",
+                  "who comes into the home matters: all our operatives are DBS checked, we're CHAS and SafeContractor "
+                  "accredited, RAMS on request, and 24/7 for emergencies",
+                  "CHAS accredited, insured with Zurich, and RAMS available on request"),
+    "school_estates": ("a school or academy",
+                       "safeguarding and compliance: all our operatives are DBS checked, CHAS and SafeContractor "
+                       "accredited, RAMS on request; and we work 24/7, so jobs can be done out of hours",
+                       "CHAS accredited, insured with Zurich, and RAMS available on request"),
+    "fm_subcontract": ("a facilities management firm",
+                       "working as their subcontractor: around 30 of our own tradespeople plus trusted subcontractors, "
+                       "eight vans, all London boroughs plus the eight counties around London, CHAS and SafeContractor",
+                       "CHAS accredited, insured with Zurich, RAMS on request, and we've got our own van"),
+}
+GENERIC_ANGLE = ("a property firm",
+                 "our own team plus trusted subcontractors, 24/7 even on Christmas Day, and before-and-after photos "
+                 "with an itemised invoice on every job",
+                 "before-and-after photos and an itemised invoice after every job; CHAS accredited and insured with "
+                 "Zurich")
+WHO_WE_ARE = ("a London repairs and maintenance firm, our own team plus trusted subcontractors, 24/7 even on "
+              "Christmas Day", "a London repairs and maintenance contractor with our own van")
+
+
+def firm_type(*texts) -> str | None:
+    """ROBOT-KNOWLEDGE's firm type for the call list's 'what they do' (first) or the company name, or None."""
+    for t in texts:
+        t = " ".join(str(t or "").split())
+        if not t:
+            continue
+        for key, rx in FIRM_TYPES:
+            if rx.search(t):
+                return key
+    return None
+
+
+def pitch_angle(ftype: str | None, facts: bool = True) -> tuple[str, str]:
+    """(what they are, why ConstFix matters to them) for this firm type (GENERIC_ANGLE when unknown)."""
+    kind, full, ray = PITCH_ANGLES.get(ftype or "", GENERIC_ANGLE)
+    return kind, (full if facts else ray)
+
+
+# the proofs she 'advertises' with, one a turn: (key, how to spot it in her own lines, the fact from COMPANY_FACTS,
+# the same from RAY_FACTS only or None). Every fact here is word for word in spirit from COMPANY_FACTS / RAY_FACTS.
+PROOFS = (
+    ("accredited", re.compile(r"(?i)\bchas\b|safe ?contractor"), "CHAS and SafeContractor accredited",
+     "CHAS accredited"),
+    ("dbs", re.compile(r"(?i)\bdbs\b"), "all our operatives are DBS checked", None),
+    ("warranty", re.compile(r"(?i)\bwarrant"), "a 12-month workmanship warranty", None),
+    ("photos", re.compile(r"(?i)\bphotos?\b|\bitemi[sz]ed\b|\bshort report\b"),
+     "before-and-after photos, a short report and an itemised invoice on every job",
+     "before-and-after photos and an itemised invoice after every job"),
+    ("invoice after", re.compile(r"(?i)\binvoice (?:after|once)\b|\bafter the job\b"), "we invoice after the job", None),
+    ("team", re.compile(r"(?i)\btradespeople\b|\bsubcontractors\b|\bour own (?:team|lads|people|trades)|\bvans?\b"),
+     "around 30 of our own tradespeople plus trusted subcontractors, and eight vans", "we've got our own van"),
+    ("hours", re.compile(r"(?i)24/7|twenty-four seven|\bchristmas\b|\bbank holidays?\b|\bout of hours\b"),
+     "24/7, including bank holidays and Christmas, with no holiday surcharge", None),
+    ("fast", re.compile(r"(?i)\bmove fast\b|\bas soon as possible\b"),
+     "we move fast on emergencies (never a time)", None),
+    ("areas", re.compile(r"(?i)\bboroughs\b|\bcounties\b|\bhertfordshire\b|\bessex\b|\bkent\b|\bsurrey\b|\bsussex\b"),
+     "all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
+     "Bedfordshire", None),
+    ("insurance", re.compile(r"(?i)\bzurich\b|\binsured\b"), "insured with Zurich", "insured with Zurich"),
+)
+# which proof fits which firm type first (the rest follow in PROOFS' order)
+PROOF_ORDER = {
+    "block_manager": ("photos", "hours", "accredited", "warranty", "team", "fast"),
+    "letting_agent": ("photos", "hours", "fast", "team", "warranty", "accredited"),
+    "rmc_rtm_director": ("photos", "warranty", "invoice after", "accredited", "hours"),
+    "housing_association": ("dbs", "accredited", "hours", "photos", "team", "areas"),
+    "care_home": ("dbs", "accredited", "hours", "fast", "photos", "warranty"),
+    "school_estates": ("dbs", "accredited", "hours", "photos", "warranty"),
+    "fm_subcontract": ("team", "areas", "accredited", "hours", "photos", "insurance"),
+}
+
+
+def proofs_said(texts) -> set[str]:
+    """The proofs her own lines have already used (so the next one is new)."""
+    t = " ".join(str(x or "") for x in texts)
+    return {key for key, rx, _full, _ray in PROOFS if rx.search(t)}
+
+
+def next_proofs(ftype: str | None, said: set[str], facts: bool = True, most: int = 3) -> list[str]:
+    """Up to `most` proofs she hasn't used yet, the ones that fit this firm type first."""
+    order = list(PROOF_ORDER.get(ftype or "", ())) + [p[0] for p in PROOFS]
+    by = {p[0]: p for p in PROOFS}
+    out, seen = [], set()
+    for key in order:
+        if key in seen or key in said:
+            continue
+        seen.add(key)
+        fact = by[key][2] if facts else by[key][3]
+        if fact:
+            out.append(fact)
+        if len(out) >= most:
+            break
+    return out
+
+
+def pitch_coach_note(ftype: str | None, facts: bool = True, reason_said: bool = False) -> str:
+    """The turn note after 'yes / go on' (or once she has said why she's calling but not why it matters to them)."""
+    kind, angle = pitch_angle(ftype, facts)
+    who = WHO_WE_ARE[0 if facts else 1]
+    return (("Now the pitch, like a top salesperson - honest, short, confident. " if not reason_said else
+             "You've said why you're calling but not why it matters to them: pitch now. ")
+            + f"Your own words, two or three short sentences, under 30 words in all: who we are ({who}), why that "
+            f"matters to them (they're {kind}: {angle} - pick the one point that fits), then the ask at the end, short "
+            "and concrete: getting ConstFix on their approved contractor list - how does that work their side? No "
+            "question about them before the ask.")
+
+
+# SARAH-PITCH 5/ (11,400 real home-service calls, AIxBlock; counts only, no line copied): sending something by email is
+# the next step agreed most often (2,142 yeses after it, against 1,355 for a call back and 1,305 for a visit). How the
+# email step is asked decides whether an address comes back (a yes, or an address within two sentences; 6,000 calls):
+# a question that asks for the address straight out ('what's the best email?') 59%, or names what it's for ('what
+# email should we send the quote to?') 60%; a permission offer ('would you like me to email ...?') 42%; a statement
+# ('I'll send you ...') 36-38%. Median 11-16 words. So her ask asks for the address itself, with what it's for, as one
+# short question - never 'could we send our details over?' first and the address a turn later.
+EMAIL_ASK = "what's the best email to send our details to, for their approved list?"
+
+
+def proof_note(proofs: list[str], ask_made: bool, email_asked: bool = False) -> str | None:
+    """The turn note once they engage: ONE new proof tied to what they said, then the address ask (or stop, once it
+    has been asked)."""
+    if not proofs:
+        return None
+    return ("Advertise us: add ONE proof that fits what they just said, in their words, one you haven't said yet - "
+            + "; or ".join(proofs) + ". One short sentence, never the list. "
+            + ("Then stop and let them talk." if email_asked else
+               "Then ask for the address straight out, with what it's for, in one short question: " + EMAIL_ASK))
+
+
+DECIDER_NOTE = ("They decide on contractors themselves: no questions about them. Go straight to the ask, one short "
+                "question asking for the address with what it's for: " + EMAIL_ASK)
+COACH_ASK_NOW_NOTE = ("You've asked about them once already: no more questions about who they use. The ask now, one "
+                      "short question asking for the address with what it's for: " + EMAIL_ASK)
+_DECIDER = re.compile(r"(?i)\b(?:i'?m|i am) the (?:one|person) (?:who|that) (?:decides|deals|handles|looks after|sorts|"
+                      r"chooses|picks|signs)|\b(?:i|me) (?:decide|make (?:the|those|that) (?:decisions?|call))\b|"
+                      r"\b(?:it'?s|that'?s|that'?d be|that would be) (?:my|me) (?:call|decision|department|job)\b|"
+                      r"\bthat(?:'?d| would) be me\b|\b(?:i|me) (?:choose|pick|appoint|approve) (?:the |our )?"
+                      r"(?:contractors|suppliers|trades)\b")
+_HAS_CONTRACTORS = re.compile(r"(?i)\b(?:already|got|have|use|using) (?:got )?(?:a |our |some |a few |several )?"
+                              r"(?:contractors?|panel|approved list|regular (?:firm|contractors?|people|lads)|"
+                              r"(?:local )?firms?|people we use|a few lads|own (?:lads|people|team|guys|trades\w*|"
+                              r"maintenance (?:team|people|guys)))\b|"
+                              r"\bwe'?re (?:covered|sorted|all set)\b|\bdon'?t need (?:anyone|another|more|new)\b|"
+                              r"\b(?:happy|fine) with (?:who|what|our|the people) (?:we|ours?)\b|\bour usual (?:firm|lot|"
+                              r"contractor|people)\b")
+
+
+# SARAH-PITCH 2/ (the lead's coaching + the patterns of 11,400 real home-service calls, AIxBlock, read 18 Dec: staff say
+# what the firm does in about eight words (median 8, 75% at or under 16), then go straight to a concrete next step in a
+# short sentence (asking for details: median 7 words); they name what happens next, not why). No line was copied: the
+# examples are ours, true facts only, each 'You' line under 30 words with the ask at the end. In the prompt after Ray's
+# text and the other tips (limits voice.pitch_coach). The answers after pushback are SARAH-OBJECTIONS' (not here).
+PITCH_EXAMPLES = (
+    "Selling ConstFix (honest, short, confident; true facts only - never a price, a time or a client):\n"
+    "- After a yes: what we do in about eight words, why it matters to them, then the ask. Under 30 words in all.\n"
+    "- The ask is short and concrete: what happens next - our details to whoever adds contractors, or their "
+    "supplier form. For our details, ask for the address straight out, with what it's for - not 'would you like us "
+    "to send ...?' first.\n"
+    "- Once they engage: one proof a turn that fits what they just said, never one you've already said, never a "
+    "list.\n"
+    "- Plain and sure: 'we're', 'we do', 'every job gets'. No hype and no urgency; a no is a no.\n"
+    "Examples of the feel (your own words every time, never these lines):\n"
+    "Them: Yeah, go on. / You: We're a London repairs and maintenance firm, 24/7, even Christmas Day. I'm calling to "
+    "get us on your approved list. How does that work your side?\n"
+    "Them: Go on then. / You: So, we're a London repairs firm. Every job gets photos and an itemised invoice, handy "
+    "for leaseholders. How do we get on your approved list?\n"
+    "Them: Sure, what's it about? / You: We're a London repairs firm, handy as a backup for busy spells and out of "
+    "hours. Could we get on your contractor list?\n"
+    "Them: We look after six care homes. / You: Oh, nice. All our operatives are DBS checked, so that's covered. "
+    "What's the best email for our details?\n"
+    "Them: New firms go through our compliance team. / You: Makes sense. We're CHAS and SafeContractor accredited, "
+    "so that bit's easy. What's the best email for them?\n"
+    "Them: That'd be me, I decide. / You: Oh, perfect. What's the best email to send our details to, for your "
+    "approved list?\n"
+    "Them: Yeah, send them over. / You: Lovely. What's the best email address?\n")
+
+
+# the coach notes whose line ends on the ask (session: that turn gets the whole 30 words, the ask is never cut)
+ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors")
+
+
+# SARAH-PITCH 4/ (the lead: every proof or angle she can say must trace to a line in COMPANY_FACTS or Ray's approved
+# text). Each claim the pitch material makes -> (how to spot it, the source, a quote that IS in that source, an
+# inference flag). inference=True: the quote backs the fact, the benefit drawn from it is ours - listed under OPEN
+# DECISIONS for Ray (PITCH_INFERENCES). unbacked_claims() finds any claim-bearing word no backed claim covers (a test
+# runs it on PITCH_ANGLES, PROOFS, WHO_WE_ARE, GENERIC_ANGLE and every 'You' line of PITCH_EXAMPLES).
+PITCH_CLAIMS = (
+    ("London repairs firm", r"\bLondon repairs(?: and maintenance)?(?: firm| contractor| company)?\b",
+     "RAY_FACTS", "London repairs and maintenance contractor", False),
+    ("most repairs, one firm", r"\bone firm for most repairs\b",
+     "RAY_FACTS", "covers pretty much everything except gas and boiler work", False),
+    ("our own team", r"\b(?:our )?own team\b|\baround 30 (?:of our own )?tradespeople(?: of our own)?\b|"
+                     r"\b30 of our own tradespeople\b",
+     "COMPANY_FACTS team", "Around 30 tradespeople of our own", False),
+    ("trusted subcontractors", r"\btrusted subcontractors\b", "COMPANY_FACTS team", "plus trusted subcontractors",
+     False),
+    ("eight vans", r"\beight vans\b", "COMPANY_FACTS team", "We've got eight vans", False),
+    ("our own van", r"\bour own van\b", "RAY_FACTS", "Has its own van", False),
+    ("24/7", r"24/7|\btwenty-four seven\b", "COMPANY_FACTS hours", "24/7", False),
+    ("Christmas", r"\b(?:even (?:on )?)?Christmas(?: Day)?(?: included)?\b", "COMPANY_FACTS hours",
+     "including Christmas Day", False),
+    ("bank holidays", r"\b(?:including )?bank holidays\b", "COMPANY_FACTS hours", "bank holidays", False),
+    ("no holiday surcharge", r"\bno holiday surcharge\b", "COMPANY_FACTS hours", "with no holiday surcharge", False),
+    ("leaks 24/7", r"\bfor leaks\b", "seasonal winter line (Ray 17 Dec 16:53)",
+     "covering burst pipes and leaks right through, Christmas included", False),
+    ("emergencies 24/7", r"\bfor emergencies\b", "FACTS (facts.py)", "24/7 emergency call-out", False),
+    ("move fast on emergencies", r"\bmove fast on emergencies\b", "COMPANY_FACTS response",
+     "We move fast on emergencies", False),
+    ("photos", r"\b(?:before-and-after )?photos\b", "COMPANY_FACTS warranty", "Every job gets before-and-after photos",
+     False),
+    ("short report", r"\ba short report\b", "COMPANY_FACTS warranty", "a short report", False),
+    ("itemised invoice", r"\b(?:an )?itemised invoice\b", "COMPANY_FACTS warranty", "an itemised invoice", False),
+    ("invoice after the job", r"\binvoice after the job\b", "COMPANY_FACTS payment", "We invoice after the job", False),
+    ("proof for leaseholders", r"\b(?:proving the work to |handy for |for showing |showing )leaseholders\b|"
+                               r"\bwhere the money went\b|\bthe directors can see\b",
+     "RAY_FACTS", "handy for block managers who need to show leaseholders and directors where the money went", False),
+    ("proof for the landlord", r"\b(?:pass (?:straight )?on to|easy to pass on to) the landlord\b",
+     "RAY_FACTS", "handy for block managers who need to show leaseholders and directors where the money went", True),
+    ("provable for directors", r"\bsimple and provable for volunteer directors\b",
+     "RAY_FACTS", "show leaseholders and directors where the money went", True),
+    ("quoted before work starts", r"\bquoted before (?:any )?work starts\b", "FACTS (Ray-approved call-out line)",
+     "every job quoted before work starts", False),
+    ("12-month warranty", r"\b(?:a )?12-month(?: workmanship)? warranty\b", "COMPANY_FACTS warranty",
+     "12-month workmanship warranty", False),
+    ("damp, mould and leaks", r"\bdamp, mould and leaks\b|\bdamp and mould\b", "COMPANY_FACTS services",
+     "damp and mould", False),
+    ("damp: cause, fix, treat, redecorate", r"\bwe find the cause, fix it, treat it and redecorate\b",
+     "COMPANY_FACTS services", "find the cause, fix, treat and redecorate", False),
+    ("Awaab's Law", r"\bwhich matters? a lot with Awaab'?s Law now\b|\bAwaab'?s Law\b",
+     "seasonal housing line (Ray 17 Dec 16:53)", "which matters a lot with Awaab's Law now", True),
+    ("DBS checked", r"\b(?:all )?(?:our )?operatives are DBS checked\b|\bDBS[- ]checked\b", "COMPANY_FACTS dbs",
+     "All our operatives are DBS checked", False),
+    ("CHAS and SafeContractor", r"\b(?:we're )?CHAS(?: and SafeContractor)?(?: accredited)?\b|\bSafeContractor\b",
+     "COMPANY_FACTS accreditations", "CHAS and SafeContractor accredited", False),
+    ("RAMS", r"\bRAMS(?: available)?(?: on request)?\b", "RAY_FACTS", "RAMS available on request", False),
+    ("insured with Zurich", r"\binsured with Zurich\b", "RAY_FACTS", "Insured with Zurich", False),
+    ("all London and the eight counties", r"\ball London boroughs\b|\ball of London\b|\bthe eight counties around "
+                                          r"London\b|\bHertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, "
+                                          r"Buckinghamshire and Bedfordshire\b",
+     "COMPANY_FACTS cover", "All London boroughs and the towns around London", False),
+    ("out of hours (schools)", r"\bso jobs can be done out of hours\b|\bout of hours\b",
+     "FACTS (facts.py / approved email copy)", "no extra charge for evenings, weekends or bank holidays", True),
+    ("subcontracting for trade partners", r"\bworking as their subcontractor\b", "FACTS (facts.py)",
+     "and trade partners", False),
+    ("a backup on their list", r"\bhandy as a backup\b|\bas a backup\b", "RAY_PROMPT",
+     "handy having a backup on the list for when your usual lot can't get out", False),
+)
+# the words that make a sentence a claim about us: each must sit inside a backed claim's match
+CLAIM_WORDS = re.compile(
+    r"(?i)\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|"
+    r"thousand)\b|\bphotos?\b|\breports?\b|\binvoic\w*|\bwarrant\w*|\bguarantee\w*|\bdbs\b|\bchas\b|safe ?contractor|"
+    r"\baccredit\w*|\bcertif\w*|\binsur\w*|\bzurich\b|\brams\b|\bchristmas\b|\bbank holidays?\b|\bsurcharge\b|"
+    r"\bvans?\b|\btradespeople\b|\bsubcontract\w*|\bboroughs?\b|\bcount(?:y|ies)\b|\bquoted\b|\bemergenc\w*|\bfast\b|"
+    r"\bquick\w*|\bsame[- ]day\b|\bout of hours\b|\bawaab\w*|\bdamp\b|\bmould\b|\bleaks?\b|\bredecorat\w*|\blondon\b|"
+    r"\bown team\b|\bbackup\b|\blandlords?\b|\bleaseholders?\b|\bdirectors?\b|\bniceic\b|\bgas safe\b|\btrustmark\b|"
+    r"\btrustpilot\b|\bsafe\b|\bvulnerable\b|\bcareful\w*|\breliab\w*|\bexperienced\b|\bspecialis\w*|\bexperts?\b|\bfree\b|\bdiscount\w*|\bprices?\b|£|\bregistered\b|\bapproved by\b|\bfully\b|\bcheapest\b|"
+    r"\b(?:the )?best (?:firm|contractor|company|service|value|team|price|in london)\b|\bnumber one\b|\bmost repairs\b|\bwithin\b|\bhours?\b|\bdays?\b|\bminutes?\b|\bprovable\b")
+
+
+def pitch_sources() -> dict[str, str]:
+    """The approved texts a pitch claim may come from, by name."""
+    out = {"RAY_FACTS": RAY_FACTS, "RAY_PROMPT": RAY_PROMPT, "FACTS (facts.py)": FACTS,
+           "FACTS (facts.py / approved email copy)": FACTS, "FACTS (Ray-approved call-out line)": FACTS,
+           "seasonal housing line (Ray 17 Dec 16:53)": SEASONAL_DEFAULT["housing"],
+           "seasonal winter line (Ray 17 Dec 16:53)": SEASONAL_DEFAULT["months"][12]}
+    out.update({f"COMPANY_FACTS {k}": v for k, v in COMPANY_FACTS.items()})
+    return out
+
+
+def claim_spans(text: str | None) -> list[tuple[int, int, str]]:
+    """(start, end, claim name) for every backed pitch claim in the text."""
+    t = str(text or "")
+    return [(m.start(), m.end(), name) for name, rx, *_ in PITCH_CLAIMS for m in re.finditer(rx, t, re.I)]
+
+
+def unbacked_claims(text: str | None) -> list[str]:
+    """The claim-bearing words in `text` that no backed claim covers ([] = every claim traces to an approved line)."""
+    t = str(text or "")
+    spans = claim_spans(t)
+    return [m.group(0) for m in CLAIM_WORDS.finditer(t)
+            if not any(a <= m.start() and m.end() <= b for a, b, _ in spans)]
+
+
+def pitch_texts() -> list[str]:
+    """Everything the pitch coach can put in her mouth: the angles, the proofs, who we are, the examples' lines."""
+    out = [x for _kind, full, ray in PITCH_ANGLES.values() for x in (full, ray)]
+    out += [GENERIC_ANGLE[1], GENERIC_ANGLE[2], *WHO_WE_ARE]
+    out += [p[2] for p in PROOFS] + [p[3] for p in PROOFS if p[3]]
+    out += [ln.split(" / You: ", 1)[1] for ln in PITCH_EXAMPLES.splitlines() if " / You: " in ln]
+    return out
+
+
+# claims whose benefit is drawn by us from an approved fact (inference=True): Ray decides (NOTES-sarahpitch.md)
+PITCH_INFERENCES = tuple(c[0] for c in PITCH_CLAIMS if c[4])
+
+
+def decides_myself(said: str | None) -> bool:
+    """'Myself.' / 'I'm the one who decides.' / 'That'd be me.' - they ARE the person to ask."""
+    t = " ".join(str(said or "").split())
+    return does_it_myself(t) or bool(_DECIDER.search(t))
+
+
+def has_contractors(said: str | None) -> bool:
+    """'We've already got contractors.' / 'We use a few local firms.' / 'We're covered.'"""
+    t = " ".join(str(said or "").split())
+    return bool(t) and bool(_HAS_CONTRACTORS.search(t)) and not wants_out(t)
+
+
 def next_step_note(said: str | None, email_done: bool = False) -> str | None:
     """SARAH-STYLE: the turn's note on the small next step - None after a clear no or once we have their address."""
     t = " ".join(str(said or "").split())
@@ -1164,12 +1520,14 @@ def company_facts(limits=None) -> str:
             "neither list, the team will confirm)\n" + "".join(f"- {x}\n" for x in lines))
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "", social_on: bool = True,
-                  persona=None, answer_tips: bool = False, persuade_tips: bool = False) -> str:
+                  persona=None, answer_tips: bool = False, persuade_tips: bool = False,
+                  pitch_examples: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
     after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). HUMAN2: social_on - the everyday-chat rules and example
     bank (social.yaml) in the shared part; persona - Ray's character for THIS call (a briefed call only, session.persona)
     in the call's own tail, else 'no life of your own'. SARAH-STYLE: answer_tips - ANSWER_TIPS after SPOKEN_TIPS (limits
-    voice.answer_tips); persuade_tips - PERSUADE_TIPS after it (voice.persuade_tips)."""
+    voice.answer_tips); persuade_tips - PERSUADE_TIPS after it (voice.persuade_tips). SARAH-PITCH: pitch_examples -
+    PITCH_EXAMPLES after those (voice.pitch_coach)."""
     from . import social as _social
     return (
         # BRAIN 17 Dec (Ray's call 9: 'Hi again, it's Sarah from ConstFix, calling on behalf of the management team'):
@@ -1193,7 +1551,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "desk'), or anything you did or felt.\n"
         + _ray_prompt() + (facts or "") + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
         "the emotion tags below.\n" + SPOKEN_TIPS + (ANSWER_TIPS if answer_tips else "")
-        + (PERSUADE_TIPS if persuade_tips else "") + TALK_EXAMPLES + "\n"
+        + (PERSUADE_TIPS if persuade_tips else "") + (PITCH_EXAMPLES if pitch_examples else "") + TALK_EXAMPLES + "\n"
         + EMOTION + HOUSE_RULES + (_social.prompt_block() if social_on else "") +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
