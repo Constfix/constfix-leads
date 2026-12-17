@@ -313,6 +313,17 @@ class TurnBridge:
         self.hear_log: list = []                         # per segment: numbers + verdict (never words)
         self.echo_dropped = 0
         self.phantom_dropped = 0
+        # HEARING-VOCAB 17 Dec (Ray's call 13: 'containers', 'You rang' x4, 'ReactiQ'): the words and firm names this
+        # call is likely to hear - the speech-to-text is told them (keyterms / prompt), and fix_words maps the known
+        # mishearings back (hearing.py; limits voice.stt_vocab)
+        self.vocab_on = hearing.vocab_on(vcfg)
+        try:
+            row = self.session.row
+            self.vocab = hearing.vocab_terms(vcfg, ctx, row["company"] if row is not None else None)
+        except Exception as e:                           # noqa: BLE001 - the original four keyterms
+            log.warning("hearing: vocabulary not built (%s)", type(e).__name__)
+            self.vocab = list(hearing.KEYTERMS)
+        self.vocab_fixed: list = []                      # terms a misheard word was mapped back to (metrics)
         # LATENCY 17 Dec: the speech-to-text's partial words this turn (Scribe sends them while the caller talks); at
         # the end of the turn the model starts on them at once (session.ahead) - its answer is used if the final
         # words ask the same (limits voice.model_ahead, default on)
@@ -838,6 +849,25 @@ class TurnBridge:
             self.quiet_from = self.clock()               # nothing was said: the silence goes on (still there?)
         return v
 
+    def fix_words(self, text: str) -> str:
+        """HEARING-VOCAB: the caller's words with the known mishearings of our vocabulary mapped back, each only in its
+        context ('you rang' -> 'Urang' only where a firm's name fits: hearing.fix_words). Logs the terms, never words."""
+        if not getattr(self, "vocab_on", False) or not text:
+            return text
+        from . import hearing
+        last = next((str(t.get("text") or "") for t in reversed(list(getattr(self.session, "transcript", []) or []))
+                     if t.get("who") == "ai"), "")
+        try:
+            new, fixed = hearing.fix_words(text, expect_firm=hearing.asks_for_firm(last))
+        except Exception as e:                           # noqa: BLE001 - their words as heard beat no words
+            log.warning("hearing: vocabulary fix skipped (%s)", type(e).__name__)
+            return text
+        if fixed:
+            self.vocab_fixed += fixed
+            log.info("hearing: %d misheard word(s) mapped back to our vocabulary (%s)", len(fixed),
+                     ", ".join(sorted(set(fixed))))
+        return new
+
     def hearing_counts(self) -> dict:
         """PHANTOM: per call - segments dropped as echo / phantom, what the EchoGuard did, per-segment numbers."""
         out = {"echo_dropped": self.echo_dropped, "phantom_dropped": self.phantom_dropped,
@@ -846,6 +876,13 @@ class TurnBridge:
             out.update(self.guard.metrics())
         if self.hear_log:
             out["hearing_segments"] = self.hear_log
+        vocab = getattr(self, "vocab", None)             # HEARING-VOCAB: the call's words, the mishearings mapped back
+        if vocab:
+            out["stt_vocab_terms"] = len(vocab)
+        fixed = getattr(self, "vocab_fixed", None)
+        if fixed:
+            out["stt_fixes"] = len(fixed)
+            out["stt_fixed"] = sorted(set(fixed))
         return out
 
     def vad_stopped(self) -> None:
@@ -1358,7 +1395,8 @@ class TurnBridge:
         out = h.metrics()
         try:
             from . import hearing
-            cost = hearing.record_spend(self.session.ctx, h.sent_s, call_id=self.session.call_id, provider=h.provider)
+            cost = hearing.record_spend(self.session.ctx, h.sent_s, call_id=self.session.call_id, provider=h.provider,
+                                        premium=getattr(h, "premium", 1.0))      # HEARING-VOCAB: keyterms +20%
             if cost:
                 out["stt_usd"] = cost
         except Exception as e:                           # noqa: BLE001 - spend never breaks the call's close
@@ -1757,6 +1795,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 bridge.media_started()
             if isinstance(frame, TranscriptionFrame):
                 bridge.transcripts += 1
+                frame.text = bridge.fix_words(frame.text)    # HEARING-VOCAB: 'containers' -> 'contractors' (in context)
                 loop = asyncio.get_running_loop()
                 if bridge.screen_words(frame.text) or bridge.split_repeat(frame.text):
                     # PHANTOM: her own voice coming back / line noise; TIMING3: a split sentence's end, already heard
@@ -2206,7 +2245,7 @@ def phantom(text: str, no_speech_prob: float) -> bool:
     t = re.sub(r"[^a-z. ]", "", str(text or "").lower()).strip(" .")
     if no_speech_prob < NO_SPEECH_SURE:
         return False
-    if t in PHANTOMS:
+    if t in PHANTOMS or "words and names" in t:          # HEARING-VOCAB: its prompt's word list read back
         return True
     # STT-LATENCY: whisper can echo its own initial_prompt on a noisy, unsure segment - dropped like the others
     p = re.sub(r"[^a-z. ]", "", STT_PROMPT.lower())
@@ -2386,15 +2425,16 @@ def shared_whisper(name: str, device: str = "cpu", compute_type: str = "int8", b
     return _FastWhisper(m, beam)
 
 
-def whisper_text(pcm: bytes) -> str:
+def whisper_text(pcm: bytes, prompt: str | None = None) -> str:
     """DEEPGRAM-STT: one turn's 16 kHz 16-bit audio through the shared faster-whisper (the fallback when the hosted
-    speech-to-text gave no words or failed mid-call). Phantoms and unsure segments are dropped as on a whisper call."""
+    speech-to-text gave no words or failed mid-call). Phantoms and unsure segments are dropped as on a whisper call.
+    prompt: HEARING-VOCAB - the call's prompt with its vocabulary (default STT_PROMPT)."""
     if not pcm:
         return ""
     import numpy as np
     m = shared_whisper(resolve_stt(_STT_ACTIVE.get("name") or "base.en"))
     audio = np.frombuffer(pcm[: len(pcm) - len(pcm) % 2], dtype=np.int16).astype(np.float32) / 32768.0
-    segs, _ = m.transcribe(audio, language="en", initial_prompt=STT_PROMPT)
+    segs, _ = m.transcribe(audio, language="en", initial_prompt=prompt or STT_PROMPT)
     return " ".join(s.text.strip() for s in segs if s.no_speech_prob < NO_SPEECH_MAX and s.text.strip()).strip()
 
 
@@ -2404,14 +2444,20 @@ def make_stt(ps: dict, cfg: dict | None = None, ctx=None):
     start-up check passed and under the monthly cap; otherwise - and on any problem building it - the shared
     faster-whisper."""
     STT_TRIM["on"] = str((cfg or {}).get("stt_trim", True)).strip().lower() not in ("false", "off", "0", "no")
+    from . import hearing
+    # HEARING-VOCAB 17 Dec: our vocabulary -> Scribe keyterms / Deepgram keyterm / whisper's prompt (_run adds the firm
+    # being called with hearing.use_terms before the service connects)
+    terms = hearing.vocab_terms(cfg, ctx)
+    vocab = {"prompt": hearing.whisper_prompt(STT_PROMPT, terms) if hearing.vocab_on(cfg) else STT_PROMPT}
     if cfg is not None:
-        from . import hearing
         ch = hearing.choice(cfg, ctx)
         _STT_ACTIVE["choice"] = ch
         prov = ch["provider"]
         if prov in hearing.ORDER:
             try:
-                svc = hearing.make_stt(hearing.settings(cfg), hearing.key(provider=prov), whisper_text, provider=prov)
+                svc = hearing.make_stt(hearing.settings(cfg), hearing.key(provider=prov),
+                                       lambda pcm: whisper_text(pcm, vocab["prompt"]), provider=prov, terms=terms)
+                svc.leadbot_vocab = vocab
                 svc.leadbot_stt = ch
                 return svc
             except Exception as e:                       # noqa: BLE001 - never a call without hearing
@@ -2427,6 +2473,7 @@ def make_stt(ps: dict, cfg: dict | None = None, ctx=None):
             name = getattr(name, "value", name)
             self._model = shared_whisper(str(name), getattr(self, "_device", "cpu"),
                                          getattr(self, "_compute_type", "int8"), int(ps["stt_beam_size"]))
+            self._model._prompt = vocab["prompt"]        # HEARING-VOCAB: this call's words (its own wrapper)
             check = getattr(self, "_unsupported_language", None)
             why = check() if callable(check) else None
             if why:
@@ -5058,6 +5105,10 @@ def _run() -> int:
             services = await build_services(c, ctx)      # model loading off the loop
         bridge.hearing = getattr(services.get("stt"), "leadbot_hearing", None)
         bridge.stt_choice = _STT_ACTIVE.get("choice")
+        if not robot:                                    # HEARING-VOCAB: + the firm being called (before it connects)
+            terms = getattr(bridge, "vocab", None)
+            hearing.use_terms(services.get("stt"), terms, hearing.whisper_prompt(STT_PROMPT, terms or ())
+                              if hearing.vocab_on(c) else STT_PROMPT)
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
         from .naturalness import tts_choice
 

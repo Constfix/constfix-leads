@@ -466,8 +466,8 @@ def test_make_stt_uses_the_chosen_hosted_service_and_falls_back_to_whisper_if_it
     monkeypatch.setenv("DEEPGRAM_API_KEY", KEY)
     ok("scribe")
     made = []
-    monkeypatch.setattr(hearing, "make_stt", lambda c, k, w, provider: made.append(
-        (provider, k, w is agent.whisper_text)) or types.SimpleNamespace(leadbot_hearing="collector"))
+    monkeypatch.setattr(hearing, "make_stt", lambda c, k, w, provider, terms=None: made.append(
+        (provider, k, callable(w) and "ConstFix" in (terms or []))) or types.SimpleNamespace(leadbot_hearing="collector"))
     svc = agent.make_stt(naturalness.pipeline_settings({}), {}, None)
     assert made == [("scribe", XI, True)] and svc.leadbot_stt["provider"] == "scribe"
     failed("scribe")
