@@ -14,16 +14,28 @@ Two modes (limits voice.loopback):
          where only a call FROM our own number, while a robot call is expected (a global that lapses in 45 s), goes to
          the robot; every other incoming call is still refused as busy.
 
+SCALE 17 Dec (Ray 14:17: "robot tests do 1000 calls a day to sarah so it keeps improving, rapidly"):
+  - the robot scheduler (dial_round, in the voice-agent's dialler) keeps robot calls going back to back, up to
+    voice.loopback.per_day (1000) and `parallel` (1-2) at a time, persona mix weighted to what fails most;
+  - Sarah's voice on robot calls: local Piper in a FEMALE British test voice (sarah_test_voice) for behaviour runs -
+    no ElevenLabs credits; her real Grace voice (Flash, same voice) only for grace_per_day sound checks (10). Real
+    calls and the voice lock are never touched (this is the robot path's own voice);
+  - hearing on robot calls: local whisper only, never Scribe (Scribe costs money);
+  - model spend: Sarah's and the robot persona's on robot calls is recorded as provider 'llm_robot' (its own line,
+    outside the checker / calls' monthly AI cap so it can never starve them) and capped at llm_usd_per_day ($10);
+  - a real call always comes first: robot calls on the line are hung up the moment a real call is queued, and never
+    run in Ray's real-call window once real calls are on (voice.test_only false);
+  - `--summary` ranks the day's failure types with example call ids; the morning digest gets one line.
+
 Safety:
   - robot calls dial ONLY the loopback target: Local/<int>@constfix-robot/n, or our own caller-ID number on the
     switchboard (robot_endpoint / assert_loopback) - never a consent row, never Ray's test phone, never 020 8144 8113;
   - their call rows live in their own SQLite file (data-run/voice-robot.sqlite: voice_calls / call_consent for
     Sarah's session + voice_robot_calls for the scores), so they are never leads, attempts, hand-offs or report rows
-    on the live database; Sarah's model spend still goes on the live database under the AI cap;
-  - caps (limits voice.loopback, per UK day): robot calls 20 local / 3 telnyx, ElevenLabs characters 8,000, Telnyx
-    £0.50; Sarah speaks on Flash in her SAME voice (Grace) unless --v4 (at most v4_per_day calls); the robot speaks
-    with local Piper (never ElevenLabs);
-  - one call at a time: never while a real call is queued or on the line, and calls.busy sees a robot call.
+    on the live database (kept keep_days, then deleted);
+  - caps (limits voice.loopback, per UK day): robot calls per_day (local) / telnyx_per_day, Grace sound checks
+    grace_per_day + ElevenLabs characters el_chars_per_day, Telnyx £, model $ (llm_usd_per_day);
+  - Sarah speaks to nobody but the robot: her side of a robot call stays silent unless the robot itself answered.
 """
 from __future__ import annotations
 
@@ -47,10 +59,16 @@ LOCAL_CONTEXT = "constfix-robot"
 LOCAL_RX = re.compile(r"^Local/\d{1,9}@constfix-robot/n$")
 NEVER = ("2081448113",)
 ACTIVE = ("queued", "dialing", "in_call", "scoring")
-DEFAULTS = {"enabled": True, "local_per_day": 20, "telnyx_enabled": False, "telnyx_per_day": 3,
-            "telnyx_gbp_per_day": 0.5, "telnyx_gbp_per_leg_min": 0.02, "el_chars_per_day": 8000,
-            "el_chars_reserve": 900, "tts": "flash", "v4_per_day": 3, "robot_voice": "en_GB-northern_english_male-medium",
-            "max_call_s": 120, "llm_calls_per_call": 6, "llm_calls_per_day": 60, "queued_max_min": 15}
+ON_LINE = ("dialing", "in_call")
+GRACE = ("flash", "v4")                                  # robot calls in Sarah's real (ElevenLabs) voice
+SPEND = "llm_robot"                                      # spend.provider of every model call a robot call makes
+DEFAULTS = {"enabled": True, "per_day": 1000, "auto": True, "parallel": 1, "telnyx_enabled": False,
+            "telnyx_per_day": 3, "telnyx_gbp_per_day": 0.5, "telnyx_gbp_per_leg_min": 0.02, "grace_per_day": 10,
+            "el_chars_per_day": 8000, "el_chars_reserve": 900, "v4_per_day": 3,
+            "sarah_test_voice": "en_GB-cori-medium", "robot_voice": "en_GB-northern_english_male-medium",
+            "max_call_s": 120, "llm_usd_per_day": 10.0, "robot_model": "", "llm_calls_per_call": 6,
+            "llm_calls_per_day": 60, "queued_max_min": 15, "keep_days": 14, "robot_stt_model": "tiny.en",
+            "pause_after_failures": 5, "pause_min": 30}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_robot_calls (
   id INTEGER PRIMARY KEY,
@@ -71,9 +89,12 @@ CREATE TABLE IF NOT EXISTS voice_robot_calls (
   fails INTEGER,
   el_chars INTEGER NOT NULL DEFAULT 0,
   telnyx_gbp REAL NOT NULL DEFAULT 0,
-  llm_calls INTEGER NOT NULL DEFAULT 0
+  llm_calls INTEGER NOT NULL DEFAULT 0,
+  llm_usd REAL NOT NULL DEFAULT 0,   -- model spend of this call (Sarah + the robot persona), provider llm_robot
+  cpu TEXT                           -- json: the voice-agent's CPU during the call (cores, cgroup throttling)
 );
 """
+ADDED = (("llm_usd", "REAL NOT NULL DEFAULT 0"), ("cpu", "TEXT"))
 
 
 class LoopbackError(RuntimeError):
@@ -85,7 +106,11 @@ def cfg(ctx) -> dict:
 
     from ..limits import thaw
     v = ctx.limits.get("voice", "loopback", default=None)
-    return {**DEFAULTS, **(thaw(v) if isinstance(v, Mapping) else {})}
+    c = {**DEFAULTS, **(thaw(v) if isinstance(v, Mapping) else {})}
+    if isinstance(v, Mapping) and "per_day" not in v and "local_per_day" in v:   # release 1815's name
+        c["per_day"] = v["local_per_day"]
+    c["parallel"] = max(1, min(2, int(c.get("parallel") or 1)))
+    return c
 
 
 def _utc() -> str:
@@ -135,6 +160,10 @@ def robot_db(ctx):
         db = _robot_db_class()(path, live=ctx.db)
         calls.ensure(db)
         db.executescript(SCHEMA)
+        have = {r[1] for r in db.all("PRAGMA table_info(voice_robot_calls)")}
+        for col, kind in ADDED:                          # a robot database made by release 1815
+            if col not in have:
+                db.execute(f"ALTER TABLE voice_robot_calls ADD COLUMN {col} {kind}")
         _DBS[path] = db
     return db
 
@@ -181,23 +210,96 @@ def robot_on_line(rctx, token: str | None, wait_s: float = 3.0, sleep=time.sleep
 
 
 def call_cfg(c: dict, rctx, token: str | None) -> dict:
-    """Sarah's voice config for a robot call: her SAME voice on Flash (credits.cheap_reason reads flash_reason) unless
-    the batch asked for v4. Nothing else changes."""
+    """Sarah's config for a robot call: hearing on local whisper (never Scribe); her voice is the robot path's own
+    (tts_factory) - Grace on Flash (credits.cheap_reason reads flash_reason) only for a sound check, v4 only when the
+    batch asked. Nothing else changes, and nothing here reaches a real call."""
     try:
         row = row_for_token(rctx.db, token)
     except Exception:                                    # noqa: BLE001
         row = None
-    if row is not None and row["tts"] == "v4":
-        return c
-    return {**c, "flash_reason": "robot test call: Flash, same voice (limits voice.loopback.tts)"}
+    out = {**c, "stt_provider": "whisper"}
+    tts = (row["tts"] if row is not None else None) or "piper"
+    if tts == "flash":
+        out["flash_reason"] = "robot test call: Flash, same voice (limits voice.loopback.grace_per_day)"
+    return out
 
 
-def sarah_llm(ctx):
-    """Sarah's model for a robot call: the same client and model, spend on the LIVE database (AI cap).
-    LATENCY 17 Dec: exactly a real call's (session.make_llm: the kept-open connection, the shared prompt cache, the
-    per-answer timings in the call's metrics) - only the spend's purpose differs."""
+def tts_factory(c: dict, rctx, token: str | None, ctx=None):
+    """None = Sarah's own voice path (Grace: a sound check); else a builder of her local Piper test voice."""
+    try:
+        row = row_for_token(rctx.db, token)
+    except Exception:                                    # noqa: BLE001
+        row = None
+    if row is not None and row["tts"] in GRACE:
+        return None
+    name = str(cfg(ctx or rctx).get("sarah_test_voice") or DEFAULTS["sarah_test_voice"])
+    return lambda: piper_tts(c, name)
+
+
+def piper_tts(c: dict, name: str, cls=None):
+    """Sarah's behaviour-test voice: local Piper (a British female voice), the same text transforms as her real voice.
+    The voice files come from the robot's voice cache (fetched once); Pipecat loads them for the call."""
+    from .agent import spoken_voice
+    if cls is None:
+        from pipecat.services.piper.tts import PiperTTSService as cls
+    v = robot_voice(name)
+    v.fetch_files()
+    kw: dict = {"download_dir": Path(v.dir)}
+    S = getattr(cls, "Settings", None)
+    if S is not None:
+        kw["settings"] = S(voice=name)
+    else:
+        kw["voice_id"] = name
+    svc = spoken_voice(cls, c, **kw)
+    pol = getattr(svc, "leadbot_voice", None)
+    if pol is not None:
+        pol.voice = f"piper {name} (robot test voice)"
+    return svc
+
+
+def _rid(rdb, token: str | None) -> int | None:
+    try:
+        r = row_for_token(rdb, token)
+    except Exception:                                    # noqa: BLE001
+        r = None
+    return int(r["id"]) if r is not None else None
+
+
+def _llm(ctx, model: str | None = None):
+    from ..llm import LLM
+    base = getattr(ctx, "llm", None)
+    model = model or str(ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
+    return LLM(getattr(base, "provider", None) or ctx.settings.llm_provider,
+               getattr(base, "key", None) or ctx.settings.llm_key, model, db=ctx.db)
+
+
+def sarah_llm(ctx, rid: int | None = None):
+    """Sarah's model for a robot call: exactly a real call's (session.make_llm, LATENCY 17 Dec: the kept-open
+    connection, the shared prompt cache, the per-answer timings) - only the spend differs: provider llm_robot, purpose
+    voice_robot_sarah#<robot call id>, so robot calls never use (nor get blocked by) the monthly AI cap."""
     from .session import make_llm
-    return make_llm(ctx, purpose="voice_robot_sarah")
+    return make_llm(ctx, purpose=f"voice_robot_sarah#{rid}" if rid else "voice_robot_sarah", spend_provider=SPEND)
+
+
+def _day_start_utc(ctx) -> str:
+    d = ctx.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return d.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def llm_usd_today(ctx) -> float:
+    try:
+        return float(ctx.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE provider=? AND ts>=?",
+                                   (SPEND, _day_start_utc(ctx)), 0.0) or 0.0)
+    except Exception:                                    # noqa: BLE001
+        return 0.0
+
+
+def llm_usd_call(ctx, rid: int) -> float:
+    try:
+        return float(ctx.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE provider=? AND note LIKE ?",
+                                   (SPEND, f"%#{int(rid)}"), 0.0) or 0.0)
+    except Exception:                                    # noqa: BLE001
+        return 0.0
 
 
 def busy(ctx) -> bool:
@@ -229,12 +331,14 @@ def usage(ctx, rdb=None, day: str | None = None) -> dict:
     est_tel = _telnyx_est(c, float(c["max_call_s"]))
     return {"local": sum(1 for r in counted if r["mode"] == "local"),
             "telnyx": sum(1 for r in counted if r["mode"] == "telnyx"),
+            "grace": sum(1 for r in counted if r["tts"] in GRACE),
             "v4": sum(1 for r in counted if r["tts"] == "v4"),
             "el_chars": sum(int(r["el_chars"] or 0) for r in rows),
-            "el_reserved": int(c["el_chars_reserve"]) * len(active),
+            "el_reserved": int(c["el_chars_reserve"]) * sum(1 for r in active if r["tts"] in GRACE),
             "telnyx_gbp": round(sum(float(r["telnyx_gbp"] or 0) for r in rows), 3),
             "telnyx_reserved": round(est_tel * sum(1 for r in active if r["mode"] == "telnyx"), 3),
-            "llm_calls": sum(int(r["llm_calls"] or 0) for r in rows)}
+            "llm_calls": sum(int(r["llm_calls"] or 0) for r in rows),
+            "llm_usd": round(llm_usd_today(ctx), 4)}
 
 
 def _telnyx_est(c: dict, seconds: float) -> float:
@@ -242,9 +346,13 @@ def _telnyx_est(c: dict, seconds: float) -> float:
     return 2 * math.ceil(max(1.0, seconds) / 60.0) * float(c.get("telnyx_gbp_per_leg_min") or 0)
 
 
-def cap_why(ctx, mode: str, v4: bool = False, rdb=None) -> str | None:
-    """None = one more robot call of this kind fits today's caps; else why not."""
+def cap_why(ctx, mode: str, voice: str = "piper", rdb=None) -> str | None:
+    """None = one more robot call of this kind fits today's caps; else why not. voice: piper | flash | v4."""
     c = cfg(ctx)
+    if voice is True:                                    # release 1815's v4 flag
+        voice = "v4"
+    elif voice in (False, None):
+        voice = "piper"
     if not c.get("enabled"):
         return "robot test calls are OFF (limits voice.loopback.enabled)"
     if mode not in ("local", "telnyx"):
@@ -254,14 +362,20 @@ def cap_why(ctx, mode: str, v4: bool = False, rdb=None) -> str | None:
         if why:
             return why
     u = usage(ctx, rdb)
-    per = int(c["local_per_day"] if mode == "local" else c["telnyx_per_day"])
+    per = int(c["per_day"] if mode == "local" else c["telnyx_per_day"])
     if u[mode] >= per:
-        return f"today's {mode} robot calls used ({u[mode]}/{per}, limits voice.loopback.{mode}_per_day)"
-    if v4 and u["v4"] >= int(c["v4_per_day"]):
-        return f"today's v4 robot calls used ({u['v4']}/{c['v4_per_day']}): Flash only"
-    cap = int(c["el_chars_per_day"])
-    if u["el_chars"] + u["el_reserved"] + int(c["el_chars_reserve"]) > cap:
-        return f"today's ElevenLabs characters for robot calls used ({u['el_chars']}/{cap})"
+        return f"today's {mode} robot calls used ({u[mode]}/{per}, limits voice.loopback.{'per_day' if mode == 'local' else 'telnyx_per_day'})"
+    usd = float(c["llm_usd_per_day"])
+    if u["llm_usd"] >= usd:
+        return f"today's model budget for robot calls used (${u['llm_usd']:.2f}/${usd:.2f}, llm_usd_per_day)"
+    if voice in GRACE:
+        if u["grace"] >= int(c["grace_per_day"]):
+            return f"today's Grace sound checks used ({u['grace']}/{c['grace_per_day']}): Piper test voice only"
+        if voice == "v4" and u["v4"] >= int(c["v4_per_day"]):
+            return f"today's v4 robot calls used ({u['v4']}/{c['v4_per_day']})"
+        cap = int(c["el_chars_per_day"])
+        if u["el_chars"] + u["el_reserved"] + int(c["el_chars_reserve"]) > cap:
+            return f"today's ElevenLabs characters for robot calls used ({u['el_chars']}/{cap})"
     if mode == "telnyx":
         gcap = float(c["telnyx_gbp_per_day"])
         if u["telnyx_gbp"] + u["telnyx_reserved"] + _telnyx_est(c, float(c["max_call_s"])) > gcap + 1e-9:
@@ -367,14 +481,19 @@ def originate(row, token: str, http=None, env=None, ari: str | None = None) -> s
 
 
 # ---------------------------------------------------------------- queueing (any container)
-def queue(ctx, personas: list[str], mode: str = "local", v4: bool = False, n: int = 1,
+def queue(ctx, personas: list[str], mode: str = "local", voice="piper", n: int = 1,
           batch: str | None = None) -> tuple[list[int], str | None]:
+    """voice: piper (Sarah's local test voice, default) | flash (Grace, a sound check) | v4 (Grace on v4)."""
     from .robot_script import PERSONAS
+    if voice is True:
+        voice = "v4"
+    elif voice in (False, None):
+        voice = "piper"
     rdb = robot_db(ctx)
     batch = batch or secrets.token_hex(4)
     ids, why = [], None
     for i in range(max(0, int(n))):
-        why = cap_why(ctx, mode, v4, rdb)
+        why = cap_why(ctx, mode, voice, rdb)
         if why:
             break
         p = personas[i % len(personas)]
@@ -382,8 +501,8 @@ def queue(ctx, personas: list[str], mode: str = "local", v4: bool = False, n: in
             why = f"unknown persona {p!r}"
             break
         ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, batch, state, token) "
-                              "VALUES (?,?,?,?,?,?,?,?)", (_utc(), _today(ctx), mode, p, "v4" if v4 else "flash",
-                                                           batch, "queued", TOKEN_PREFIX + secrets.token_urlsafe(15))))
+                              "VALUES (?,?,?,?,?,?,?,?)", (_utc(), _today(ctx), mode, p, voice, batch, "queued",
+                                                           TOKEN_PREFIX + secrets.token_urlsafe(15))))
     return ids, why
 
 
@@ -408,31 +527,36 @@ def robot_voice(name: str):
     return v
 
 
-def voice_ready(v, name: str) -> tuple[bool, str | None]:
-    """(ready, why not). The robot's Piper voice is fetched (once, ~60 MB) and loaded in a background thread, so the
-    dialler - and Ray's real calls behind it - never wait for it; the robot call stays queued meanwhile."""
+def voice_ready(v, name: str, files_only: bool = False) -> tuple[bool, str | None]:
+    """(ready, why not). A Piper voice is fetched (once, ~60 MB) - and for the robot's own voice loaded - in a
+    background thread, so the dialler (and Ray's real calls behind it) never waits; the robot call stays queued."""
     import threading
-    if getattr(v, "_voice", True) is not None:
+    if files_only:
+        if getattr(v, "has_files", lambda: True)():
+            return True, None
+    elif getattr(v, "_voice", True) is not None:
         return True, None
-    st = _PREP.get(name)
+    key = (name, files_only)
+    st = _PREP.get(key)
     if st is None or (not st["t"].is_alive() and st["err"]):
         if st is not None and st["err"]:
-            _PREP.pop(name, None)
+            _PREP.pop(key, None)
             return False, st["err"]
         st = {"err": None}
 
         def run():
             try:
-                v.ensure()
+                (v.fetch_files if files_only else v.ensure)()
             except Exception as e:                       # noqa: BLE001
-                st["err"] = f"robot voice (Piper) not available: {type(e).__name__}: {str(e)[:80]}"
+                st["err"] = f"Piper voice {name} not available: {type(e).__name__}: {str(e)[:80]}"
         st["t"] = threading.Thread(target=run, name="robot-voice", daemon=True)
-        _PREP[name] = st
+        _PREP[key] = st
         st["t"].start()
         return False, None
     if st["t"].is_alive():
         return False, None
-    return getattr(v, "_voice", None) is not None, st["err"]
+    ok = getattr(v, "has_files", lambda: True)() if files_only else getattr(v, "_voice", None) is not None
+    return ok, st["err"]
 
 
 def _consent_row(rdb) -> int:
@@ -459,8 +583,8 @@ def housekeeping(ctx, rdb=None, now: float | None = None) -> None:
     c = cfg(ctx)
     now = time.time() if now is None else now
 
-    def ago(s: float) -> str:
-        return datetime.fromtimestamp(now - s, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    def ago(sec: float) -> str:
+        return datetime.fromtimestamp(now - sec, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     rdb.execute("UPDATE voice_robot_calls SET state='skipped', why='not started within the time limit' "
                 "WHERE state='queued' AND created_at < ?", (ago(60 * float(c["queued_max_min"])),))
     for r in rdb.all("SELECT id, sarah_call_id FROM voice_robot_calls WHERE state='dialing' AND dialed_at < ?",
@@ -477,9 +601,22 @@ def housekeeping(ctx, rdb=None, now: float | None = None) -> None:
         sc = rdb.one("SELECT state FROM voice_calls WHERE id=?", (r["sarah_call_id"],)) if r["sarah_call_id"] else None
         if sc is not None and sc["state"] in ("dialing", "in_call") and (r["ended_at"] or "") > ago(30):
             continue                                     # her side is still writing its transcript / metrics
-        score_row(ctx, rdb, r)
+        try:
+            score_row(ctx, rdb, r)
+        except Exception as e:                           # noqa: BLE001 - one bad row never stops the loop
+            rdb.execute("UPDATE voice_robot_calls SET state='failed', why=? WHERE id=?",
+                        (f"scoring failed: {type(e).__name__}", r["id"]))
     rdb.execute("UPDATE voice_calls SET state='done', outcome=COALESCE(outcome,'no_conversation') "
                 "WHERE state IN ('dialing','in_call') AND started_at < ?", (ago(float(c["max_call_s"]) + 600),))
+    last = float(rdb.kv_get("robot.purged_at", "0") or 0) if hasattr(rdb, "kv_get") else 0.0
+    if now - last >= 3600:                               # SCALE: ~1,000 calls a day - keep keep_days of them
+        cut = ago(86400 * float(c["keep_days"]))
+        rdb.execute("DELETE FROM voice_calls WHERE id IN (SELECT sarah_call_id FROM voice_robot_calls WHERE "
+                    "created_at < ? AND sarah_call_id IS NOT NULL)", (cut,))
+        rdb.execute("DELETE FROM voice_robot_calls WHERE created_at < ?", (cut,))
+        rdb.execute("DELETE FROM events WHERE ts < ?", (cut,))
+        rdb.execute("INSERT INTO kv(key, value) VALUES('robot.purged_at', ?) ON CONFLICT(key) DO UPDATE SET "
+                    "value=excluded.value", (str(now),))
 
 
 def _close_sarah(rdb, call_id) -> None:
@@ -488,30 +625,165 @@ def _close_sarah(rdb, call_id) -> None:
                     "ended_at=COALESCE(ended_at, ?) WHERE id=? AND state IN ('dialing','in_call')", (_utc(), call_id))
 
 
-def dial_round(ctx, originate_fn=None, voice_fn=None, env=None) -> int:
-    """One round in the voice-agent's dialler (after the real calls): tidy up, score finished robot calls, and place
-    the next queued one if nothing else is on the line. -> robot calls placed (0 / 1)."""
+_FETCHED: dict = {}
+
+
+def prefetch_whisper(name: str, fetch=None) -> None:
+    """The robot's lighter speech-to-text model onto disk once, in the background, outside the model lock (until it
+    is there the robot hears with Sarah's model)."""
+    import threading
+    if not name or name in _FETCHED:
+        return
+    _FETCHED[name] = True
+
+    def run():
+        try:
+            from .agent import whisper_cached
+            if whisper_cached(name):
+                return
+            if fetch is not None:
+                fetch(name)
+            else:
+                from faster_whisper import download_model
+                download_model(name)
+        except Exception as e:                           # noqa: BLE001
+            log.warning("robot hearing model %s not fetched: %s", name, type(e).__name__)
+    threading.Thread(target=run, name="robot-stt", daemon=True).start()
+
+
+def robot_time_why(ctx) -> str | None:
+    """Robot calls never run while Ray's real calls are live in their window, nor while the bot is paused."""
+    try:
+        if ctx.paused:
+            return "the bot is paused"
+    except Exception:                                    # noqa: BLE001
+        pass
+    from . import calls
+    v = calls.cfg(ctx)
+    if v.get("enabled") and not v.get("test_only", True) and calls.in_window(ctx) is None:
+        return "Ray's real-call window (real calls are on)"
+    return None
+
+
+def persona_weights(rdb, keys: list[str], n: int = 300) -> dict:
+    """SCALE: what fails most gets called most - weight 1 + 4 x the persona's share of calls with a FAIL (last n
+    scored calls); a persona not run yet gets 3."""
+    stats: dict = {}
+    for r in rdb.all("SELECT persona, fails FROM voice_robot_calls WHERE state='done' ORDER BY id DESC LIMIT ?",
+                     (int(n),)):
+        s = stats.setdefault(r["persona"], [0, 0])
+        s[0] += 1
+        s[1] += 1 if (r["fails"] or 0) > 0 else 0
+    return {k: (1.0 + 4.0 * stats[k][1] / stats[k][0]) if stats.get(k) else 3.0 for k in keys}
+
+
+def auto_queue(ctx, rdb, c: dict, rng=None) -> int | None:
+    """The robot scheduler: keep `parallel` robot calls going back to back, up to per_day; a Grace sound check now
+    and then (grace_per_day, spread over the day), otherwise Sarah's local test voice. -> the queued id or None."""
+    import random
+
+    from .robot_script import GROUPS, PERSONAS
+    if not c.get("auto"):
+        return None
+    k = int(c.get("pause_after_failures") or 0)
+    if k > 0:                                            # the phone path is broken: stop for pause_min, not 1,000 x
+        last = rdb.all("SELECT state, line, ended_at, created_at FROM voice_robot_calls WHERE batch='auto' "
+                       "AND state NOT IN ('queued','skipped') ORDER BY id DESC LIMIT ?", (k,))
+        if len(last) >= k and all(r["state"] == "failed" and not r["line"] for r in last):
+            at = max(str(r["ended_at"] or r["created_at"]) for r in last)
+            cut = datetime.fromtimestamp(time.time() - 60 * float(c.get("pause_min") or 30),
+                                         timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+            if at > cut:
+                return None
+    waiting = rdb.scalar("SELECT COUNT(*) FROM voice_robot_calls WHERE state IN ('queued','dialing','in_call')", (), 0)
+    if waiting >= int(c["parallel"]):
+        return None
+    rng = rng or random
+    keys = list(GROUPS["all"])
+    u = usage(ctx, rdb)
+    if u["llm_calls"] < int(c["llm_calls_per_day"]) * 0.8:
+        keys.append("llm")
+    w = persona_weights(rdb, keys)
+    if "llm" in w:
+        w["llm"] = min(w["llm"], 1.0)                    # the model-played caller costs more: rarely
+    persona = rng.choices(keys, weights=[w[k] for k in keys], k=1)[0]
+    every = max(1, int(c["per_day"]) // max(1, int(c["grace_per_day"])))
+    voice = "flash" if u["grace"] < int(c["grace_per_day"]) and u["local"] % every == 0 else "piper"
+    for v in ((voice, "piper") if voice != "piper" else ("piper",)):
+        ids, why = queue(ctx, [persona], "local", v, 1, batch="auto")
+        if ids:
+            return ids[0]
+    return None
+
+
+def preempt(ctx, hangup_fn=None, env=None) -> int:
+    """A real call always comes first: robot calls on the line are hung up as soon as a real call is queued or on the
+    line (Asterisk ends the robot's channel; Sarah's robot session ends with it). -> robot calls ended."""
+    if not robot_db_path(ctx).exists():
+        return 0
+    try:
+        live = ctx.db.one("SELECT 1 FROM voice_calls WHERE state IN ('dialing','in_call') LIMIT 1")
+    except Exception:                                    # noqa: BLE001
+        return 0
+    if not live:
+        return 0
+    rdb = robot_db(ctx)
+    n = 0
+    for r in rdb.all("SELECT id, channel FROM voice_robot_calls WHERE state IN ('dialing','in_call')"):
+        try:
+            (hangup_fn or ari_hangup)(r["channel"], env=env)
+        except Exception as e:                           # noqa: BLE001
+            log.warning("robot call %s not hung up: %s", r["id"], type(e).__name__)
+        rdb.execute("UPDATE voice_robot_calls SET why='ended early: a real call came first' WHERE id=?", (r["id"],))
+        n += 1
+    return n
+
+
+def ari_hangup(channel: str | None, http=None, env=None, ari: str | None = None) -> None:
+    import httpx
+
+    from .transports import ARI_URL
+    if not channel:
+        return
+    env = os.environ if env is None else env
+    http = http or httpx.Client(timeout=5)
+    http.delete(f"{(ari or ARI_URL).rstrip('/')}/channels/{channel}",
+                auth=("constfix", str(env.get("ASTERISK_ARI_PASSWORD") or "")))
+
+
+def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None) -> int:
+    """One round in the voice-agent's dialler (after the real calls): tidy up, score finished robot calls, keep the
+    robot scheduler going, and place the next queued robot call if nothing real is queued or on the line. -> robot
+    calls placed (0 / 1)."""
     from .robot_script import PERSONAS, robot_lines
     c = cfg(ctx)
-    if not robot_db_path(ctx).exists():
+    if not robot_db_path(ctx).exists() and not (c.get("enabled") and c.get("auto")):
         return 0
     rdb = robot_db(ctx)
     housekeeping(ctx, rdb)
-    if not c.get("enabled") or _live_busy(ctx) or busy(ctx):
+    if not c.get("enabled") or _live_busy(ctx):
         return 0
     try:
         if ctx.db.one("SELECT 1 FROM voice_calls WHERE state='dialing' AND provider_ref='queued' LIMIT 1"):
             return 0                                     # a real call waits: it goes first
     except Exception:                                    # noqa: BLE001
         return 0
+    if robot_time_why(ctx):
+        return 0
+    on_line = rdb.scalar("SELECT COUNT(*) FROM voice_robot_calls WHERE state IN ('dialing','in_call')", (), 0)
+    if on_line >= int(c["parallel"]):
+        return 0
+    if not rdb.one("SELECT 1 FROM voice_robot_calls WHERE state='queued' LIMIT 1"):
+        auto_queue(ctx, rdb, c, rng)
     row = rdb.one("SELECT * FROM voice_robot_calls WHERE state='queued' ORDER BY id LIMIT 1")
     if row is None:
         return 0
-    from .voicelock import gate_why
-    down = gate_why(ctx)
-    if down:                                             # Sarah's one voice can't speak: no robot call either
-        rdb.execute("UPDATE voice_robot_calls SET state='skipped', why=? WHERE id=?", (down[:160], row["id"]))
-        return 0
+    if row["tts"] in GRACE:
+        from .voicelock import gate_why
+        down = gate_why(ctx)
+        if down:                                         # Sarah's one voice can't speak: no Grace sound check
+            rdb.execute("UPDATE voice_robot_calls SET state='skipped', why=? WHERE id=?", (down[:160], row["id"]))
+            return 0
     persona = PERSONAS.get(row["persona"])
     if persona is None:
         rdb.execute("UPDATE voice_robot_calls SET state='failed', why='unknown persona' WHERE id=?", (row["id"],))
@@ -521,8 +793,17 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None) -> int:
         if why:
             rdb.execute("UPDATE voice_robot_calls SET state='skipped', why=? WHERE id=?", (why[:160], row["id"]))
             return 0
+    prefetch_whisper(str(c.get("robot_stt_model") or ""))
+    vf = voice_fn or robot_voice
+    if row["tts"] not in GRACE:                          # Sarah's local test voice: its files fetched once
+        name = str(c["sarah_test_voice"])
+        ok, why = voice_ready(vf(name), name, files_only=True)
+        if not ok:
+            if why:
+                rdb.execute("UPDATE voice_robot_calls SET state='failed', why=? WHERE id=?", (why[:160], row["id"]))
+            return 0
     if persona.get("steps"):                             # the robot's lines are ready before it rings
-        v = (voice_fn or robot_voice)(str(c["robot_voice"]))
+        v = vf(str(c["robot_voice"]))
         ok, why = voice_ready(v, str(c["robot_voice"]))
         if not ok:
             if why:
@@ -539,6 +820,11 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None) -> int:
     sarah = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at, "
                        "est_gbp) VALUES (?,?,?,?,?,?,?,?)", (cid, row["token"], "sip", "robot", 1, "dialing", _utc(),
                                                              0))
+    try:                                                 # Sarah's natural opening, written BEFORE it rings (a robot
+        from .session import CallSession                 # answers at once; a real callee after a few rings)
+        CallSession(robot_ctx(ctx, rdb), sarah, llm=sarah_llm(ctx, int(row["id"]))).prepare_opening()
+    except Exception as e:                               # noqa: BLE001
+        log.warning("robot call: opening not prepared: %s", type(e).__name__)
     rdb.execute("UPDATE voice_robot_calls SET state='dialing', sarah_call_id=?, dialed_at=? WHERE id=?",
                 (sarah, _utc(), row["id"]))
     try:
@@ -549,11 +835,6 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None) -> int:
         _close_sarah(rdb, sarah)
         return 0
     rdb.execute("UPDATE voice_robot_calls SET channel=? WHERE id=?", (str(ch or "")[:80], row["id"]))
-    try:                                                 # Sarah's natural opening, written while it 'rings'
-        from .session import CallSession
-        CallSession(robot_ctx(ctx, rdb), sarah, llm=sarah_llm(ctx)).prepare_opening()
-    except Exception as e:                               # noqa: BLE001
-        log.warning("robot call: opening not prepared: %s", type(e).__name__)
     return 1
 
 
@@ -578,22 +859,54 @@ def claim(rdb, params: dict):
     return r if cur.rowcount else None
 
 
-def _thinker(ctx, c: dict):
-    """The 'llm' persona's replies: the cheap model, spend on the live database (purpose voice_robot), capped."""
+def _thinker(ctx, c: dict, rid: int | None = None):
+    """The 'llm' persona's replies: the cheapest model (robot_model, else voice.model), spend as provider llm_robot
+    (purpose voice_robot#<id>), at most llm_calls_per_day a day and inside llm_usd_per_day."""
     def think(prompt: str) -> str | None:
-        from ..llm import LLM
         from .robot_script import LLM_SYSTEM
-        if usage(ctx)["llm_calls"] >= int(c["llm_calls_per_day"]):
+        u = usage(ctx)
+        if u["llm_calls"] >= int(c["llm_calls_per_day"]) or u["llm_usd"] >= float(c["llm_usd_per_day"]):
             return None
-        base = getattr(ctx, "llm", None)
-        model = str(ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
-        llm = LLM(getattr(base, "provider", None) or ctx.settings.llm_provider,
-                  getattr(base, "key", None) or ctx.settings.llm_key, model, db=ctx.db)
-        if base is not None and getattr(base, "cap_fn", None):
-            llm.cap_fn = base.cap_fn
-        text = llm.complete(LLM_SYSTEM, prompt, max_tokens=60, purpose="voice_robot")
+        llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
+        text = llm.complete(LLM_SYSTEM, prompt, max_tokens=60, purpose=f"voice_robot#{rid}" if rid else "voice_robot",
+                            spend_provider=SPEND)
         return re.split(r"(?<=[.?!])\s", (text or "").strip().strip('"'))[0][:140] or None
     return think
+
+
+def cpu_now() -> dict:
+    """This process's CPU seconds and the container's cgroup counters (v2: usage, throttled) - for the CPU check."""
+    import resource
+    ru = resource.getrusage(resource.RUSAGE_SELF)
+    out = {"proc_s": ru.ru_utime + ru.ru_stime, "t": time.monotonic()}
+    try:
+        for ln in Path("/sys/fs/cgroup/cpu.stat").read_text().splitlines():
+            k, _, v = ln.partition(" ")
+            if k in ("usage_usec", "nr_throttled", "throttled_usec", "nr_periods"):
+                out[k] = int(v)
+    except (OSError, ValueError):
+        pass
+    try:
+        q, per = Path("/sys/fs/cgroup/cpu.max").read_text().split()[:2]
+        out["limit_cores"] = None if q == "max" else round(int(q) / int(per), 2)
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def cpu_used(a: dict, b: dict) -> dict:
+    """What the voice-agent used between two cpu_now() readings: cores on average (this process / the container),
+    and how much the container's CPU limit held it back (throttled ms; a real call would feel that)."""
+    dt = max(1e-6, b["t"] - a["t"])
+    out = {"seconds": round(dt, 1), "agent_cores": round((b["proc_s"] - a["proc_s"]) / dt, 2)}
+    if "usage_usec" in a and "usage_usec" in b:
+        out["container_cores"] = round((b["usage_usec"] - a["usage_usec"]) / 1e6 / dt, 2)
+    if "throttled_usec" in a and "throttled_usec" in b:
+        out["throttled_ms"] = round((b["throttled_usec"] - a["throttled_usec"]) / 1000)
+        out["throttled_periods"] = b.get("nr_throttled", 0) - a.get("nr_throttled", 0)
+    if b.get("limit_cores"):
+        out["limit_cores"] = b["limit_cores"]
+    return out
 
 
 async def handle_ws(websocket, ctx) -> None:
@@ -618,19 +931,25 @@ async def handle_ws(websocket, ctx) -> None:
     c = cfg(ctx)
     persona = PERSONAS[row["persona"]]
     voice = robot_voice(str(c["robot_voice"])) if persona.get("steps") else None
-    call = RobotCall(websocket, persona, voice=voice, hear=whisper_hear,
-                     think=_thinker(ctx, c) if persona.get("llm") else None, max_call_s=float(c["max_call_s"]),
-                     llm_cap=int(c["llm_calls_per_call"]))
+    model = str(c.get("robot_stt_model") or "").strip() or None
+    call = RobotCall(websocket, persona, voice=voice, hear=lambda pcm: whisper_hear(pcm, model),
+                     think=_thinker(ctx, c, int(row["id"])) if persona.get("llm") else None,
+                     max_call_s=float(c["max_call_s"]), llm_cap=int(c["llm_calls_per_call"]))
     why = None
+    cpu0 = cpu_now()
     try:
         line = await call.run()
     except Exception as e:                               # noqa: BLE001 - one robot call never stops the agent
         why = f"robot: {type(e).__name__}: {str(e)[:100]}"
         line = call.timeline()
+    try:
+        cpu = json.dumps(cpu_used(cpu0, cpu_now()))
+    except Exception:                                    # noqa: BLE001
+        cpu = None
     await asyncio.to_thread(
-        rdb.execute, "UPDATE voice_robot_calls SET state='scoring', line=?, llm_calls=?, ended_at=?, "
+        rdb.execute, "UPDATE voice_robot_calls SET state='scoring', line=?, llm_calls=?, ended_at=?, cpu=?, "
                      "why=COALESCE(?, why) WHERE id=?",
-        (json.dumps(line), call.engine.llm_calls, _utc(), why, row["id"]))
+        (json.dumps(line), call.engine.llm_calls, _utc(), cpu, why, row["id"]))
 
 
 def robot_route(get_ctx):
@@ -672,16 +991,22 @@ def score_row(ctx, rdb, row) -> dict:
     res = score(line, sarah, expect, still_there_s=st)
     if not line.get("events"):
         res["fails"].insert(0, "no audio timeline from the robot (the call never connected both ways)")
-    chars = int(((sarah.get("metrics") or {}).get("tts_chars")) or 0)
+    grace = (row["tts"] if "tts" in row.keys() else "flash") in GRACE
+    chars = int(((sarah.get("metrics") or {}).get("tts_chars")) or 0) if grace else 0   # Piper: no credits
     gbp = _telnyx_est(c, float(line.get("ended_s") or 0)) if row["mode"] == "telnyx" and line.get("ended_s") else 0.0
-    rdb.execute("UPDATE voice_robot_calls SET state='done', scores=?, fails=?, el_chars=?, telnyx_gbp=? WHERE id=?",
-                (json.dumps(res), len(res["fails"]), chars, round(gbp, 3), row["id"]))
+    usd = llm_usd_call(ctx, int(row["id"]))
+    res["n"]["llm_usd"] = round(usd, 5)
+    rdb.execute("UPDATE voice_robot_calls SET state='done', scores=?, fails=?, el_chars=?, telnyx_gbp=?, llm_usd=? "
+                "WHERE id=?", (json.dumps(res), len(res["fails"]), chars, round(gbp, 3), round(usd, 6), row["id"]))
     _close_sarah(rdb, row["sarah_call_id"])
     return res
 
 
+VOICE_WORDS = {"piper": "local Piper test voice", "flash": "Grace on Flash", "v4": "Grace on v4"}
+
+
 def _fmt_call(rdb, r) -> list[str]:
-    head = (f"#{r['id']} {r['mode']} {r['persona']} (Sarah on {'v4' if r['tts'] == 'v4' else 'Flash, same voice'}) "
+    head = (f"#{r['id']} {r['mode']} {r['persona']} (Sarah's voice: {VOICE_WORDS.get(r['tts'], r['tts'])}) "
             f"{r['created_at']} UTC - {r['state']}")
     out = [head]
     if r["why"]:
@@ -711,6 +1036,16 @@ def _fmt_call(rdb, r) -> list[str]:
                                                          "sarah_tts", "sarah_barge", "sarah_turn_det", "own_"))}
     if own:
         out.append(f"  her own metrics: {json.dumps(own)[:300]}")
+    cpu = {}
+    try:
+        cpu = json.loads(r["cpu"] or "{}") if "cpu" in r.keys() else {}
+    except ValueError:
+        pass
+    usd = float(r["llm_usd"] or 0) if "llm_usd" in r.keys() else 0.0
+    out.append(f"  cost: model ${usd:.4f}, ElevenLabs characters {r['el_chars'] or 0}, Telnyx £{r['telnyx_gbp'] or 0:.2f}"
+               + (f"; voice-agent CPU {cpu.get('container_cores', cpu.get('agent_cores'))} cores avg"
+                  f"{' of ' + str(cpu['limit_cores']) if cpu.get('limit_cores') else ''}, throttled "
+                  f"{cpu.get('throttled_ms', '?')} ms" if cpu else ""))
     for f in s.get("fails") or []:
         out.append(f"  FAIL {f}")
     for w in s.get("warns") or []:
@@ -740,18 +1075,132 @@ def credits_lines(ctx, rdb=None) -> list[str]:
     u = usage(ctx, rdb)
     from .credits import multiplier
     est = round(u["el_chars"] * multiplier("eleven_flash_v2_5"), 0)
-    return [f"credits today (UK {_today(ctx)}): robot calls local {u['local']}/{c['local_per_day']}, telnyx "
-            f"{u['telnyx']}/{c['telnyx_per_day']} (v4 {u['v4']}/{c['v4_per_day']}); ElevenLabs characters "
-            f"{u['el_chars']}/{c['el_chars_per_day']} (~{est:.0f} credits on Flash); Telnyx £{u['telnyx_gbp']:.2f}/"
-            f"£{float(c['telnyx_gbp_per_day']):.2f}; robot model replies {u['llm_calls']}/{c['llm_calls_per_day']}"]
+    return [f"credits today (UK {_today(ctx)}): robot calls {u['local']}/{c['per_day']} (Grace sound checks "
+            f"{u['grace']}/{c['grace_per_day']}, v4 {u['v4']}/{c['v4_per_day']}), telnyx {u['telnyx']}/"
+            f"{c['telnyx_per_day']}; model ${u['llm_usd']:.2f}/${float(c['llm_usd_per_day']):.2f} (llm_robot); "
+            f"ElevenLabs characters {u['el_chars']}/{c['el_chars_per_day']} (~{est:.0f} credits on Flash); Telnyx "
+            f"£{u['telnyx_gbp']:.2f}/£{float(c['telnyx_gbp_per_day']):.2f}; robot model replies "
+            f"{u['llm_calls']}/{c['llm_calls_per_day']}"]
 
 
-def report(ctx, persona: str | None = None, max_calls: int = 3, mode: str = "local", v4: bool = False,
+def fail_type(f: str) -> str:
+    """'slow replies: 3.4, 2.7 s (> 2.5 s)' -> 'slow replies'; the kind of failure, without its numbers / quotes."""
+    t = str(f).split(":", 1)[0]
+    t = re.sub(r"\([^)]*\)", "", t)
+    t = re.sub(r"\d+(?:\.\d+)?", "#", t)
+    return " ".join(t.split())[:80]
+
+
+def summary(ctx, day: str | None = None, rdb=None) -> dict:
+    """SCALE: one day of robot calls - totals, per persona, failure types ranked (with example call ids), the line's
+    medians, cost per call and the CPU the voice-agent used."""
+    import statistics
+    from collections import Counter, defaultdict
+    rdb = rdb or robot_db(ctx)
+    day = day or _today(ctx)
+    rows = rdb.all("SELECT * FROM voice_robot_calls WHERE day=? ORDER BY id", (day,))
+    states = Counter(r["state"] for r in rows)
+    done = [r for r in rows if r["state"] == "done" and r["scores"]]
+    types: Counter = Counter()
+    examples: dict = defaultdict(list)
+    per: dict = defaultdict(lambda: {"calls": 0, "clean": 0, "fails": Counter()})
+    first, gaps, phantoms, still_wrong, over, usd, cores, thr = [], [], 0, 0, [], [], [], 0
+    for r in done:
+        try:
+            sc = json.loads(r["scores"])
+        except ValueError:
+            continue
+        n = sc.get("n") or {}
+        p = per[r["persona"]]
+        p["calls"] += 1
+        fl = sc.get("fails") or []
+        p["clean"] += 0 if fl else 1
+        for f in fl:
+            t = fail_type(f)
+            types[t] += 1
+            p["fails"][t] += 1
+            if len(examples[t]) < 5:
+                examples[t].append(int(r["id"]))
+        if n.get("first_audio_s") is not None:
+            first.append(float(n["first_audio_s"]))
+        gaps += [float(g) for g in n.get("gaps_s") or []]
+        phantoms += int(n.get("phantom_turns") or 0)
+        still_wrong += int(n.get("still_there_wrong") or 0)
+        over.append(float(n.get("sarah_over_caller_s") or 0))
+        usd.append(float(r["llm_usd"] or 0) if "llm_usd" in r.keys() else 0.0)
+        try:
+            cpu = json.loads(r["cpu"] or "{}") if "cpu" in r.keys() and r["cpu"] else {}
+        except ValueError:
+            cpu = {}
+        if cpu.get("container_cores") or cpu.get("agent_cores"):
+            cores.append(float(cpu.get("container_cores") or cpu.get("agent_cores")))
+            thr += int(cpu.get("throttled_ms") or 0)
+
+    def q(xs, k):
+        return round(sorted(xs)[min(len(xs) - 1, int(len(xs) * k))], 2) if xs else None
+    return {"day": day, "calls": len(rows), "states": dict(states), "scored": len(done),
+            "clean": sum(v["clean"] for v in per.values()),
+            "types": [(t, k, examples[t]) for t, k in types.most_common(12)],
+            "personas": {k: {"calls": v["calls"], "clean": v["clean"], "top": v["fails"].most_common(2)}
+                         for k, v in sorted(per.items())},
+            "first_audio_median_s": round(statistics.median(first), 2) if first else None,
+            "gap_median_s": round(statistics.median(gaps), 2) if gaps else None, "gap_p90_s": q(gaps, 0.9),
+            "phantom_turns": phantoms, "still_there_wrong": still_wrong,
+            "talk_over_calls": sum(1 for x in over if x > 0.5),
+            "llm_usd": round(sum(usd), 4), "llm_usd_per_call": round(sum(usd) / len(usd), 5) if usd else None,
+            "cores_median": round(statistics.median(cores), 2) if cores else None, "cores_max": max(cores) if cores
+            else None, "throttled_ms": thr,
+            "minutes": round(sum(float((json.loads(r["line"] or "{}") or {}).get("ended_s") or 0) for r in done) / 60, 1)}
+
+
+def summary_text(ctx, day: str | None = None) -> str:
+    s = summary(ctx, day)
+    out = [f"== voice.loopback summary {s['day']} (UK): {s['calls']} robot calls, {s['scored']} scored, "
+           f"{s['clean']} with no FAIL; states {json.dumps(s['states'])} =="]
+    out.append(f"line: first audio median {s['first_audio_median_s']} s; gaps median {s['gap_median_s']} s, p90 "
+               f"{s['gap_p90_s']} s; phantom turns {s['phantom_turns']}; wrong still-there {s['still_there_wrong']}; "
+               f"calls where Sarah talked over the caller {s['talk_over_calls']}; {s['minutes']} min on the line")
+    out.append(f"cost: model ${s['llm_usd']:.2f} (${s['llm_usd_per_call'] or 0:.4f} a call); voice-agent CPU "
+               f"median {s['cores_median']} cores, max {s['cores_max']}, throttled {s['throttled_ms']} ms in all")
+    out.append("failure types (most first; example call ids):")
+    for t, k, ex in s["types"]:
+        out.append(f"  {k:4d}  {t}   e.g. #{', #'.join(str(x) for x in ex)}")
+    if not s["types"]:
+        out.append("  none")
+    out.append("per persona (calls / no FAIL / top failures):")
+    for k, v in s["personas"].items():
+        top = "; ".join(f"{t} x{n}" for t, n in v["top"]) or "-"
+        out.append(f"  {k:17s} {v['calls']:4d} / {v['clean']:4d}   {top}")
+    out.append("")
+    out.extend(credits_lines(ctx))
+    return "\n".join(out)
+
+
+def digest_line(ctx, day: str | None = None) -> str | None:
+    """The morning digest's one line: yesterday's robot tests and the top issues (None: no robot calls)."""
+    from datetime import timedelta
+    if not robot_db_path(ctx).exists():
+        return None
+    day = day or (ctx.now().date() - timedelta(days=1)).isoformat()
+    s = summary(ctx, day)
+    if not s["scored"]:
+        return None
+    top = ", ".join(f"{t} ({k})" for t, k, _ in s["types"][:3]) or "none"
+    return (f"Robot tests: {s['scored']} calls, {s['clean']} clean; top issues: {top}; replies median "
+            f"{s['gap_median_s']} s; model ${s['llm_usd']:.2f}")
+
+
+def report(ctx, persona: str | None = None, max_calls: int = 3, mode: str = "local", voice="piper",
            wait_s: float = 480.0, sleep=time.sleep, clock=time.monotonic) -> str:
-    from .loopback_score import summary
+    from .loopback_score import summary as batch_summary
     from .robot_script import GROUPS, PERSONAS, persona_keys
     rdb = robot_db(ctx)
-    out = [f"== voice.loopback: Sarah rings the robot test caller ({mode}) =="]
+    if voice is True:
+        voice = "v4"
+    elif voice in (False, None):
+        voice = "piper"
+    out = [f"== voice.loopback: Sarah rings the robot test caller ({mode}, Sarah's voice: "
+           f"{VOICE_WORDS.get(voice, voice)}) =="]
     keys = persona_keys(persona)
     if not keys:
         return f"voice.loopback: unknown persona {persona!r} (one of {', '.join(list(GROUPS) + list(PERSONAS))})"
@@ -759,7 +1208,7 @@ def report(ctx, persona: str | None = None, max_calls: int = 3, mode: str = "loc
         keys = rotate(ctx, keys)
     ids: list[int] = []
     if max_calls > 0:
-        ids, why = queue(ctx, keys, mode, v4, max_calls)
+        ids, why = queue(ctx, keys, mode, voice, max_calls)
         out.append(f"queued {len(ids)} robot call(s): {', '.join(keys[i % len(keys)] for i in range(len(ids)))}"
                    + (f" - stopped: {why}" if why else ""))
         t0 = clock()
@@ -785,7 +1234,7 @@ def report(ctx, persona: str | None = None, max_calls: int = 3, mode: str = "loc
     if pending:
         out.append(f"\nstill running / waiting: {pending} - run --max-calls 0 for their scores")
     if scores:
-        out.append("\nbatch: " + json.dumps(summary(scores)))
+        out.append("\nbatch: " + json.dumps(batch_summary(scores)))
     out.append("")
     out.extend(credits_lines(ctx, rdb))
     return "\n".join(out)
@@ -794,14 +1243,22 @@ def report(ctx, persona: str | None = None, max_calls: int = 3, mode: str = "loc
 def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CLI
     ap = argparse.ArgumentParser(prog="python -m leadbot.voice.loopback", description=__doc__.splitlines()[0])
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--summary", action="store_true", help="the day's robot calls: failure types ranked, cost, CPU")
+    ap.add_argument("--day", default=None, help="UK day for --summary (YYYY-MM-DD; default today)")
     ap.add_argument("--persona", default=None)
     ap.add_argument("--max-calls", type=int, default=3)
     ap.add_argument("--mode", default="local", choices=("local", "telnyx"))
-    ap.add_argument("--v4", action="store_true", help="Sarah on v4 (a few voice-quality runs a day)")
+    ap.add_argument("--grace", action="store_true", help="Sarah in her real Grace voice on Flash (a sound check)")
+    ap.add_argument("--v4", action="store_true", help="Sarah in Grace on v4 (a few voice-quality runs a day)")
     ap.add_argument("--wait", type=int, default=480)
     a = ap.parse_args(argv)
     from ..context import build_context
-    print(report(build_context(), a.persona, max(0, min(10, a.max_calls)), a.mode, a.v4, float(max(0, a.wait))))
+    ctx = build_context()
+    if a.summary:
+        print(summary_text(ctx, a.day))
+        return 0
+    voice = "v4" if a.v4 else "flash" if a.grace else "piper"
+    print(report(ctx, a.persona, max(0, min(10, a.max_calls)), a.mode, voice, float(max(0, a.wait))))
     return 0
 
 

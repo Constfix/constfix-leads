@@ -81,20 +81,23 @@ class VoiceModel:
     """LATENCY 17 Dec: the call's model, a callable (system, user) -> text pieces as before, that also pre-warms the
     API's prompt cache (prewarm) and keeps each answer's timings (stats: time to first words, cache reads)."""
 
-    def __init__(self, llm, split: bool = True, purpose: str = "voice_call"):
+    def __init__(self, llm, split: bool = True, purpose: str = "voice_call", spend_provider: str = "llm"):
         self.llm, self.split, self.purpose = llm, split, purpose
+        self.spend_provider = spend_provider              # LOOPBACK-SCALE: robot calls spend as 'llm_robot'
         self.stats: list[dict] = []
 
     def __call__(self, system, user, stats: dict | None = None):
         st = {} if stats is None else stats
         if len(self.stats) < 60:
             self.stats.append(st)
+        kw = {"spend_provider": self.spend_provider} if self.spend_provider != "llm" else {}
         return self.llm.stream(split_system(system, self.split), user, max_tokens=160, purpose=self.purpose,
-                               cache_system=True, stats=st)
+                               cache_system=True, stats=st, **kw)
 
     def prewarm(self, system) -> dict | None:
         fn = getattr(self.llm, "prewarm", None)
-        return fn(split_system(system, self.split), purpose="voice_prewarm") if fn else None
+        kw = {"spend_provider": self.spend_provider} if self.spend_provider != "llm" else {}
+        return fn(split_system(system, self.split), purpose="voice_prewarm", **kw) if fn else None
 
 
 PREWARMED: dict = {}                                     # call id -> the pre-warm's usage (LATENCY), for its metrics
@@ -178,7 +181,7 @@ class Ahead:
             self.stop.set()
 
 
-def make_llm(ctx, purpose: str = "voice_call"):
+def make_llm(ctx, purpose: str = "voice_call", spend_provider: str = "llm"):
     """A separate client on the cheap model (limits voice.model, default Claude Haiku), same key / AI spend cap. It
     STREAMS (yields text pieces): the first sentence is spoken while the rest is being written (latency target).
     STT-LATENCY 17 Dec: the client is kept for the process (no new TLS connection on a call's first turn) and the
@@ -204,7 +207,8 @@ def make_llm(ctx, purpose: str = "voice_call"):
         llm = _LLMS[k] = LLM(provider, key, model, db=ctx.db, client=client)
     if base is not None and getattr(base, "cap_fn", None):
         llm.cap_fn = base.cap_fn
-    return VoiceModel(llm, split=_on(_vlimit(ctx, "llm_cache_split", True)), purpose=purpose)
+    return VoiceModel(llm, split=_on(_vlimit(ctx, "llm_cache_split", True)), purpose=purpose,
+                      spend_provider=spend_provider)
 
 
 # TIMING: the words in front of a question that only made sense the first time ('So, um... who ...?')
