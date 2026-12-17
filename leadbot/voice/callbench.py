@@ -291,6 +291,14 @@ SCENARIOS: dict[str, Scenario] = {
         "hello", "callee says 'Hello?' at 0.8 s, then nothing",
         says=[Say("hello", "Hello?", at=0.8)], line=Line(noise_dbfs=-60.0), run_s=9.0,
         checks=("opens_after_hello_not_over_it", "opening_said_once", "no_phantom_them")),
+    "hello_over_opening": Scenario(
+        "hello_over_opening", "callee says 'Hello?' 0.8 s into her opening (Ray's calls 13 / 14), then waits",
+        says=[Say("hello_dip", "Hello?", at=2.6)], line=Line(noise_dbfs=-60.0), run_s=16.0,
+        checks=("reopens_after_hello", "never_over_caller", "no_phantom_them")),
+    "hello_over_opening_lost": Scenario(
+        "hello_over_opening_lost", "callee's voice over her opening that speech-to-text never turns into words",
+        says=[Say("hello_dip", "", at=2.6)], line=Line(noise_dbfs=-60.0), run_s=16.0,
+        checks=("reopens_after_hello", "never_over_caller")),
     "echo": Scenario(
         "echo", "echo on (250 ms, -15 dB): 'Hello?', one real answer, then silence",
         says=[Say("hello", "Hello?", at=0.8), Say("go_on", "Yes, go on.", after_turn=1, delay=1.2)],
@@ -1319,6 +1327,16 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
             again = [e for e in out["events"] if e["kind"] == "say" and "opening said again" in str(e.get("note") or "")]
             check("opening said once (her greeting not answered with the opening again)", not again,
                   f"opening repeated {len(again)}x")
+        elif name == "reopens_after_hello":
+            hello = next((c for c in caller if c["clip"].startswith("hello")), None)
+            after = [p for p in plays if hello and p["start"] >= hello["end"] - 0.05 and not _is(p, "ack")]
+            nxt = after[0] if after else None
+            gap = round(nxt["start"] - hello["end"], 2) if nxt and hello else None
+            intro = bool(nxt and "sarah" in _norm(nxt["text"]))
+            limit = 3.5 if sc.name.endswith("_lost") else 2.5      # no words: she waits a little for them
+            check(f"after 'Hello?' over her opening: who she is again within {limit} s (no 'still there?' first)",
+                  intro and gap is not None and gap <= limit and not _is(nxt, "still"),
+                  (f"next {gap} s after their hello: '{nxt['text'][:60]}'" if nxt else "she said nothing after it"))
         elif name == "no_echo_as_caller":
             echo_stt = [e for e in out["events"] if e["kind"] == "stt" and e["src"] == "echo"]
             ph = [t for t in them if t["src"] == "echo" or (t["src"] != "caller" and
