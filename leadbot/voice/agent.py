@@ -1685,6 +1685,11 @@ class TurnBridge:
             return go_on_hold("asked to hold: silent until someone speaks")
         if HOLD_NOISE.search(said):                      # music, a recorded queue message: silence
             return "", False
+        if gk and self.clock() - self.on_hold <= gatekeeper.HOLD_TAIL_S and \
+                gatekeeper.hold_tail(said, bool(getattr(self, "hold_transfer", False)), NEW_PERSON):
+            self.session._say("them", said, note="on hold: the rest of their hold line")   # GATEKEEPER 6 (robot
+            self.hold_transfer = bool(getattr(self, "hold_transfer", False)) or gatekeeper.transfer(said)   # #366,
+            return "", False                             # #367): never an answer into the hold
         self.held_s += self.clock() - self.on_hold
         self.on_hold = None
         words = said.split()

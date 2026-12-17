@@ -1321,9 +1321,12 @@ class CallSession:
             notes.append("This is the last thing before you wrap up: answer it in one or two short sentences. The "
                          "close follows by itself - don't say goodbye or our email.")
         if self._switch("gatekeeper", True):             # SARAH-GATEKEEPER (robot #307): the front desk
-            desk = gatekeeper.desk_note(said, self._email_taken())
+            desk = gatekeeper.desk_note(said, self._email_taken(), "an email" in {   # GATEKEEPER 6: never twice
+                i for q in self._asked_questions() for i in script.question_intents(q)})
             if desk:
                 notes.append(desk)
+            elif gatekeeper.back_from_hold(self.transcript):   # GATEKEEPER 6 (robot #367): back from the hold
+                notes.append(gatekeeper.BACK_NOTE)
             moved = gatekeeper.transfer_note(self.transcript)   # put through to someone new: a fresh short intro
             if moved:
                 notes.append(moved)
@@ -2310,6 +2313,8 @@ class CallSession:
         # SARAH-GATEKEEPER (robot #307: 'I'm on reception, so I can take a message, but the premises side is out ...'
         # got 'The team will confirm that for you.' twice and 'Who looks after contractors there?'): never pushed past
         desk = not busy and gatekeeper.front_desk(said) and self._switch("gatekeeper", True)
+        held_back = not busy and not desk and self._switch("gatekeeper", True) and \
+            gatekeeper.back_from_hold(self.transcript)   # GATEKEEPER 6: the same person back from the hold
         gas_seen = self._gas_said()
         gas_aside = script.gas_aside(said)
         gas_dropped = False
@@ -2523,11 +2528,13 @@ class CallSession:
                         continue
                     if not why and words and ((busy and script.keeps_going(words)) or
                                               (who_again and script.same_line(words, script.BRIEFED_WHO)) or
-                                              (desk and (gatekeeper.pushes(words) or gatekeeper.takes_role(words)))):
+                                              (desk and (gatekeeper.pushes(words) or gatekeeper.takes_role(words))) or
+                                              ((desk or held_back) and gatekeeper.selling(words))):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {   # GATEKEEPER 5: never the
                             "call": self.call_id, "why": "kept going after 'can't talk'" if busy else   # desk's role
                             "pushed past the front desk" if desk and gatekeeper.pushes(words) else
-                            "took the front desk's role" if desk else "who line again"})
+                            "took the front desk's role" if desk and gatekeeper.takes_role(words) else
+                            "sold to the front desk" if desk or held_back else "who line again"})
                         continue
                     # SARAH-MOOD (#280 #298 #299 #306): busy / hold on - a few words, not 25: one tiny reaction, then
                     # (busy only) her one plain question (kept above); any other statement goes
@@ -2674,7 +2681,8 @@ class CallSession:
                             elif n_said:                 # said something real already: this one is not started
                                 trimmed = True
                                 break
-                    if (busy and why and why not in ("empty", "gas")) or (desk and why in gatekeeper.DROP_ON_DESK):
+                    if (busy and why and why not in ("empty", "gas")) or \
+                            ((desk or held_back) and why in gatekeeper.DROP_ON_DESK):
                         # SARAH-FLOW (robot #256: a call-back time
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # for a caller who can't talk
                                               {"call": self.call_id, "why": why})       # -> 'The team will confirm that
