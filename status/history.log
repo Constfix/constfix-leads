@@ -91,3 +91,4 @@
 2026-12-17T13:36:49Z {"result": "voice voice up", "tag": "release-20261217-1731"}
 2026-12-17T13:42:04Z {"tag": "release-20261217-1737", "result": "deployed", "title": "Release: more firm supply - AI firm search $600/month (Ray), re-look 1,500 rows a day, pool/ceiling lines in the supply report"}
 2026-12-17T13:44:31Z {"result": "voice voice up", "tag": "release-20261217-1737"}
+2026-12-17T14:00:07Z {"tag": "release-20261217-1756", "result": "deployed", "title": "Release: AI firm search keyword bank (46 firm types x ~450 places, by measured yield, 7-day skips, no repeats) + new sources built OFF (schools register\u2026"}
