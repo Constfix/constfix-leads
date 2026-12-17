@@ -393,7 +393,7 @@ def test_the_call_metrics_hold_each_stage(ctx):
                    "answer_at": 0.98, "first_at": 1.13},
                   {"end": 0.0, "vad_at": 0.3, "heard": True, "heard_at": 0.6, "chunk_at": 1.3, "answer_at": 1.4}]
     out = b.turn_summary()
-    assert out["eot_ms_median"] == 240 and out["eot_ms_max"] == 600
+    assert b.turn_metrics()["eot_ms_median"] == 240
     assert out["ahead_lead_ms_median"] == 200 and out["answer_ms_p90"] == 1400
     assert out["answer_ms_median"] in (980, 1400)
 
@@ -424,3 +424,41 @@ def test_the_diag_channel_allows_the_latency_report_with_its_flags_only():
     for bad in ("leadbot voice.latency --report --n 50\n", "leadbot voice.latency --report --dial\n"):
         with pytest.raises(core.RequestRejected):
             core.parse_request(bad)
+
+
+# ---------------------------------------------------------------- 7. a short answer is a whole turn
+@pytest.mark.parametrize("said, short", [
+    ("Yes.", True), ("Not really.", True), ("Yeah, go on.", True), ("No, not at the moment.", True), ("No.", True),
+    ("Yes please.", True), ("Okay, thanks.", True),
+    ("Yes, but", False), ("Well", False), ("So the", False), ("I look after the", False),
+    ("We use a couple of firms,", False), ("Yes, we use", False), ("", False), (None, False)])
+def test_short_answers(said, short):
+    assert naturalness.short_answer(said) is short
+
+
+def test_a_short_answer_ends_the_turn_without_waiting_for_the_silence_cap():
+    from test_smartturn import Clock as SClock, FakeAnalyzer
+    for words, want in (("Yes.", True), ("I look after the", False)):
+        c = SClock()
+        a = FakeAnalyzer(["INCOMPLETE"])
+        g = agent.TurnGate(a, 0.25, 1.5, clock=c, quick=lambda w=words: w, quick_s=0.6)
+        g.on_started(0.2)
+        assert asyncio.run(g.on_stopped()) is False                              # Smart Turn: 'not finished'
+        c.t += 0.2
+        assert g.on_audio(b"\x00" * 640) is False                                # 0.45 s of silence: not yet
+        c.t += 0.2
+        assert g.on_audio(b"\x00" * 640) is want                                 # 0.65 s: 'Yes.' is a whole turn
+        assert g.quick_ends == (1 if want else 0)
+    off = agent.TurnGate(FakeAnalyzer(["INCOMPLETE"]), 0.25, 1.5, clock=(c := SClock()), quick=lambda: "Yes.",
+                         quick_s=0.0)
+    off.on_started(0.2)
+    asyncio.run(off.on_stopped())
+    c.t += 0.5
+    assert off.on_audio(b"\x00" * 640) is False                                  # 0: the cap only, as before
+
+
+def test_the_short_answer_wait_is_a_setting():
+    assert naturalness.turn_settings({})["short_answer_s"] == 0.6
+    assert naturalness.turn_settings({"short_answer_s": 0})["short_answer_s"] == 0.0
+    assert naturalness.turn_settings({"short_answer_s": 9})["short_answer_s"] == 1.5                # never past the cap
+    assert naturalness.turn_settings({"short_answer_s": 0.1})["short_answer_s"] == 0.35             # after the pause

@@ -845,9 +845,6 @@ class TurnBridge:
         stages = [turn_stages(t) for t in turns]         # STT-LATENCY: where the gap goes
         for k in ("stt_ms", "llm_first_ms", "tts_first_ms", "ahead_lead_ms", "answer_ms"):
             out[f"{k}_median"] = med([x.get(k) for x in stages])
-        eot = sorted(getattr(self, "eot_ms", None) or [])  # LATENCY: the caller's last sound -> the turn is over
-        if eot:
-            out["eot_ms_median"], out["eot_ms_max"] = eot[len(eot) // 2], eot[-1]
         answers = sorted(x["answer_ms"] for x in stages if x.get("answer_ms") is not None)
         if answers:                                      # LATENCY: the target is a median <= 1.2 s, p90 <= 1.6 s
             out["answer_ms_p90"] = answers[min(len(answers) - 1, (len(answers) * 9) // 10)]
@@ -1118,6 +1115,8 @@ class TurnBridge:
         if g is not None:
             out["smart_holds"] = g.holds or None
             out["smart_timeouts"] = g.timeouts or None
+            if getattr(g, "quick_ends", 0):              # LATENCY: turns a whole short answer ended early
+                out["short_answer_ends"] = g.quick_ends
         return out
 
     def hearing_metrics(self) -> dict:
@@ -1693,7 +1692,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
         if vad is not None:
             def on_end(speech_end, held):
                 bridge.turn_end_hint = speech_end
-            gate = TurnGate(analyzer, ts["vad_stop_s"], ts["cap_s"], clock=bridge.clock, on_end=on_end)
+            gate = TurnGate(analyzer, ts["vad_stop_s"], ts["cap_s"], clock=bridge.clock, on_end=on_end,
+                            quick=lambda: getattr(bridge, "partial", None), quick_s=ts.get("short_answer_s", 0.0))
             bridge.turn_gate, bridge.turn_detector = gate, "smart"
             vad_start = getattr(F, "VADUserStartedSpeakingFrame", None)
             vad_stop = getattr(F, "VADUserStoppedSpeakingFrame", None)
@@ -4081,10 +4081,15 @@ class TurnGate:
     'stopped' (after a short pause) is the end of the turn or a mid-sentence pause. on_started / on_stopped / on_audio
     return True when the frame should go on downstream (False: swallowed - the turn carries on)."""
 
-    def __init__(self, analyzer, vad_stop_s: float, cap_s: float, clock=time.monotonic, on_end=None):
+    def __init__(self, analyzer, vad_stop_s: float, cap_s: float, clock=time.monotonic, on_end=None, quick=None,
+                 quick_s: float = 0.0):
         self.analyzer = analyzer
         self.vad_stop_s = float(vad_stop_s)
         self.cap_s = float(cap_s)
+        # LATENCY 17 Dec: quick() -> the speech-to-text's words so far this turn; a whole short answer ('Yes.', 'Not
+        # really.') ends the turn after quick_s of silence even when Smart Turn says 'not finished' (0 = off)
+        self.quick, self.quick_s = quick, float(quick_s or 0.0)
+        self.quick_ends = 0
         self.clock = clock
         self.on_end = on_end                             # (speech_end_at, held: bool) -> None, when a turn ends
         self.speaking = False                            # the VAD hears the caller now
@@ -4124,6 +4129,20 @@ class TurnGate:
                 pass
             self.timeouts += 1
             return self._release(held=True)
+        if self.quick is not None and self.quick_s > 0 and self.hold_at is not None and \
+                self.clock() - self.hold_at >= self.quick_s - self.vad_stop_s:
+            from .naturalness import short_answer
+            try:
+                words = self.quick()
+            except Exception:                            # noqa: BLE001
+                words = None
+            if short_answer(words):                      # LATENCY: 'Yes.' is a whole turn
+                try:
+                    self.analyzer.clear()
+                except Exception:                        # noqa: BLE001
+                    pass
+                self.quick_ends += 1
+                return self._release(held=True)
         return False
 
     async def on_stopped(self) -> bool:
