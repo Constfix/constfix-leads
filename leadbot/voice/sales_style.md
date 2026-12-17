@@ -207,3 +207,46 @@ Sarah never runs down another contractor.
 Sources (summarised): [ZO] https://pipeline.zoominfo.com/sales/sales-objections · [FIX1]
 https://help.fixflo.com/support/solutions/articles/61000270379 · [FIX2] https://fixflo.com/features/contractor-marketplace ·
 [NOTB3] https://www.newsontheblock.com/news-opinion/why-strong-blocks-depend-on-strong-partnerships-the-value-of-quality-facilities-support
+
+## Research 2.4 - Follow-up after a call (advice for Ray's hand-off; the bot never emails leads) (17 Dec)
+
+**What the research says**
+- Replies drop with each extra follow-up. Gong saw the reply rate fall from about 31% at the 2nd follow-up to about
+  14% by the 8th, so the best content belongs in the first message [GONG].
+- Gong also found that useful emails of roughly 30-150 words booked more meetings than very short "bumping this"
+  notes. Lines like "Thoughts?", "Following up" and "never heard back" raised replies but booked fewer meetings
+  [GONG].
+- For inbound or warm follow-up, a typical cadence is 3-5 touches over 7-14 days. Unsubscribes and complaints tend to
+  rise after the 3rd touch [APO].
+- UK rules (ICO / PECR):
+  - Limited companies and LLPs can be emailed without consent, but we must say clearly who we are and give a working
+    opt-out.
+  - Sole traders and some partnerships need consent or the soft opt-in. If we're unsure which kind a lead is, treat
+    it as an individual.
+  - Never call a business that has objected, or one on the TPS / CTPS registers without its consent [ICO-B2B].
+
+**Suggested cadence for warm leads (Ray decides)**
+- **Day 0, same day:** Ray sends a short recap email, covering:
+  - what they asked for (insurance certificate, accreditations, RAMS, our details for their list or portal);
+  - the £120 + VAT call-out;
+  - one clear next step, such as "happy to take a small job to start";
+  - an opt-out line.
+- **Callback:** Sarah calls back only if the lead agreed to it, and at the time they gave. If they didn't answer
+  that, one more try at a different time of day, never the same day.
+- **Around day 7:** Ray sends a second email only if there's something new and useful: a form we've completed, a
+  certificate they asked for, or an answer to their question. Not "just checking in".
+- **Around day 14:** a final short note that closes the loop and makes it easy to say "not now". Then stop.
+- **"Not now, try in X":** log the date they gave and contact them once at that point. Nothing before.
+- **Stop for good** on a clear no, "remove us", or an opt-out. Mark them do-not-contact (hide, don't delete).
+- **Every touch** names ConstFix and gives no response-time promises. Sarah never says "I'll email you". She says
+  Ray will send it.
+
+**Compliance flag for Ray (not legal advice).** The ICO's stricter rules on automated calls need consent that
+specifically covers that kind of call. Its guidance defines those calls as recorded messages and doesn't mention AI
+voice agents [ICO-TEL]. Until Ray has advice on this, the safe course is for signed-list consent to cover calls from
+our AI assistant by name. Check before Sarah calls any firm that isn't on the signed list.
+
+Sources (summarised): [GONG] https://www.gong.io/blog/7-tips-for-writing-the-perfect-follow-up-sales-email-according-to-science ·
+[APO] https://www.apollo.io/insights/how-many-follow-up-messages-are-appropriate-in-a-sales-campaign ·
+[ICO-B2B] https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/ ·
+[ICO-TEL] https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/electronic-and-telephone-marketing/telephone-marketing/
