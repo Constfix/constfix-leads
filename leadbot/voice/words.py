@@ -11,7 +11,10 @@ the set is used anywhere): see NOTES-sarahwords.md. What this does, one lesson a
      colon or a dash between two clauses, or a statement over 10 words joined by ', and we ...' is said as two
      sentences, and so is a statement with its examples tacked on ('We do the day-to-day repairs, leaks, doors, that
      sort of thing.' -> '... repairs. Leaks, doors, that sort of thing.'). Still one question: an either-or question
-     ('..., or would ...?') is never split. Nothing is added.
+     ('..., or would ...?') is never split. Nothing is added. Lesson 10 (the lead: hers a median 7 words on robot
+     calls #360+ and Ray's #20-#23, humans 5): split from 8 words, also at a comma splice (', it's ...', ', and all our
+     ...', ', with ...', ', our own team ...'), and throat-clearing lead-ins go ('So basically what we do is ...',
+     'The thing is, ...', 'Quick version: ...', 'Mainly it's that ...').
   3. British, never overdone: the British office word where the meaning is the same ("I'm ringing about", 'Have you
      got a form?', 'pass that on', 'at the weekend'); at most one British marker a turn (brilliant, lovely, cheers, no
      worries, to be honest ...) and each set phrase once a call ('a quick one', 'I'll keep it quick', 'that sort of
@@ -145,7 +148,8 @@ def ai_tells(text: str) -> str:
 
 
 # ---------------------------------------------------------------- 2. short sentences
-SHORT_OVER_WORDS = 10                                    # real calls: 83% of sentences are 10 words or fewer
+SHORT_OVER_WORDS = 8                                     # lesson 10: real people's median is 4-5 words (#360+:
+                                                         # hers 7, 27% over 10); was 10 in lesson 2
 _Q_WORD = (r"(?:could|would|can|shall|should|is|are|do|does|did|will|have|has|what|what's|who|who's|where|how|which|"
            r"when|any chance)")
 _GLUED_Q = re.compile(r"(?i),\s+(?:(so|and|but)\s+)?(?=" + _Q_WORD + r"\b)")
@@ -206,7 +210,61 @@ def shorter(text: str, over: int = SHORT_OVER_WORDS) -> str:
             if _n(head) >= 3 and _n(tail) >= 3 and not _SUBORD.match(head) and \
                     len(script._PLACES.findall(tail)) < 2:
                 return shorter(head.rstrip(" ,;") + ".", over) + " " + shorter(_cap(tail), over)
+    for m in (_SPLICE.finditer(t) if not t.endswith("?") else ()):   # lesson 10: '..., it's just us asking' /
+        head, tail = t[:m.start()], t[m.end():]                       # '..., and all our operatives are ...'
+        if _n(head) >= 4 and _n(tail) >= 3 and _HAS_SUBJ.search(head) and not _SUBORD.match(head) and \
+                len(script._PLACES.findall(t)) < 2 and not re.search(r"(?i)\b(?:between|both|either)\b", head):
+            lead = m.group("keep") or ""
+            if lead.strip().lower() == "with" and re.match(r"(?i)no\b", tail):
+                lead = ""                                # ', with no extra charge' -> '. No extra charge.'
+            return shorter(head.rstrip(" ,;") + ".", over) + " " + shorter(_cap(lead + tail), over)
+    for m in (_AND_JOIN.finditer(t) if not t.endswith("?") else ()):
+        head, tail = t[:m.start()], t[m.end():]
+        if _n(head) >= 4 and _n(tail) >= 4 and _HAS_SUBJ.search(head) and not _SUBORD.match(head) and \
+                not re.search(r"(?i)\b(?:between|both|either)\b", head):
+            conj = m.group(1).lower()
+            tail = (conj.capitalize() + " " + tail) if conj in ("but", "so") else _cap(tail)
+            return shorter(head.rstrip(" ,;") + ".", over) + " " + shorter(tail, over)
     return script.split_long(t, over)
+
+
+# lesson 10: '... firm and I'm ringing to ...' (no comma): two sentences when both halves stand on their own
+_AND_JOIN = re.compile(r"(?i)\s+(and|but|so)\s+(?=(?:i'?m|i'?ll|i'?ve|we'?re|we'?ve|we'?ll|it'?s|that'?s|they'?re|"
+                       r"you'?re|there'?s)\s)")
+# lesson 10: comma splices and tacked-on descriptions said as their own short sentence
+_SPLICE = re.compile(
+    r"(?i),\s+(?:(?:and|but)\s+)?(?P<keep>(?:it'?s|that'?s|i'?m|i'?ll|we'?re|we'?ve|we'?ll|you'?ve|you'?re|there'?s|"
+    r"they'?re|all our|every job|everything|our own|our|around|with|plus|even|as a|as an)\s+)(?=\S)")
+# throat-clearing lead-ins nobody needs ('So basically what we do is ...', 'The thing is, ...', 'Quick version: ...')
+_LEAD_INS = tuple((re.compile(rx, re.I), rep) for rx, rep in (
+    (r"^(?:(?:so|yeah|um|okay|right),?\s+)*basically,?\s+what we do is,?\s+(?=(?:fix|cover|handle|look after|take on|"
+     r"do)\b)", "we "),
+    (r"^(?:(?:so|yeah|um|okay|right),?\s+)*(?:basically,?\s+)?what we do is,?\s+(?=(?:fix|cover|handle|look after|take "
+     r"on|do)\b)", "we "),
+    (r"^(?:(?:so|yeah|um|okay|right),?\s+)*(?:basically,?\s+)?what we do is,?\s+", "we do "),
+    (r"^(?:(?:so|yeah|um),?\s+)*basically,?\s+(?=\S)", ""),
+    (r"^(?:(?:so|yeah),?\s+)*(?:the )?(?:main |only )?thing is,?\s+(?:that\s+)?", ""),
+    (r"^(?:(?:so|yeah),?\s+)*the reason i'?m (?:calling|ringing) is (?:that |because )?(?:i'?d like |we'?d like )?to\s+",
+     "I'm ringing to "),
+    (r"^(?:(?:so|yeah),?\s+)*(?:mainly|mostly|really),?\s+it'?s that\s+", ""),
+    (r"^(?:just )?to give you (?:a bit of |some )?(?:background|context),?\s+", ""),
+    (r"^i just wanted to (?:say|let you know|mention)(?: that)?,?\s+", ""),
+    (r"^(?:the )?(?:quick|short) (?:version|answer)(?: is)?[,:]?\s+", ""),
+    (r"^(?:in short|long story short|put simply|simply put|in a nutshell),?\s+", ""),
+))
+
+
+def no_lead_in(text: str) -> str:
+    """Lesson 10: 'So basically what we do is fix things in blocks.' -> 'We fix things in blocks.'; 'Quick version:
+    we're a London repairs firm.' -> "We're a London repairs firm."; 'Mainly it's that we're on call 24/7.' -> "We're on
+    call 24/7." Only at the start, and only when something real follows."""
+    t = text
+    for rx, rep in _LEAD_INS:
+        m = rx.match(t)
+        if m and _n(t[m.end():]) >= 3:
+            t = rep + t[m.end():]
+            break
+    return _cap(t) if t != text else text
 
 
 # ---------------------------------------------------------------- 3. British, never overdone
@@ -590,6 +648,7 @@ class Tidy:
         t = _clean(self._sorry(t)) if t else t
         t = _clean(self._one_question(t)) if t else t
         t = _clean(self._one_opener(t)) if t else t
+        t = no_lead_in(_clean(t)) if t else t
         t = shorter(_clean(t)) if t else t
         self.call_markers |= markers(t)
         if t == words:

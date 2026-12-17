@@ -182,8 +182,8 @@ def test_one_british_marker_a_turn_and_the_reaction_is_left_to_acks():
      "Is now alright for a chat?"),
     ("So we do leaks, damp, that sort of thing.", "We cover leaks, damp, doors, that sort of thing.",
      "We cover leaks, damp, doors."),
-    ("So basically, we do the repairs.", "So basically we take on the day-to-day repairs.",
-     "So we take on the day-to-day repairs."),
+    ("We basically do the repairs.", "We basically take on the day-to-day repairs.",
+     "We take on the day-to-day repairs."),          # (a 'So basically ...' lead-in goes anyway: lesson 10)
     ("Ah, leaks, yeah, that's our bread and butter.", "Damp's our bread and butter too.", "Damp's our main work too."),
 ])
 def test_each_set_phrase_once_a_call(before, text, want):
@@ -576,3 +576,48 @@ def test_an_ask_made_again_on_purpose_comes_in_new_words(ctx):
     assert s._metrics().get("repeat_dropped", 0) >= 1
     g = words.RepeatGuard([script.CLEAR_ASK, words.EMAIL_ASK_AGAIN])
     assert g.keep(script.CLEAR_ASK) == ""
+
+
+# ---------------------------------------------------------------- 10. short bits, like people (the lead: hers a median
+# 7 words on robot calls #360+ and Ray's #20-#23, 27% over 10; people 4-5)
+@pytest.mark.parametrize("text,want", [
+    ("No, nobody's said we'll get approved, it's just us asking to be considered.",
+     "No, nobody's said we'll get approved. It's just us asking to be considered."),            # Ray's #22 T12
+    ("So, we're CHAS and SafeContractor accredited, and all our operatives are DBS checked.",
+     "So, we're CHAS and SafeContractor accredited. All our operatives are DBS checked."),      # Ray's #23 T19
+    ("We're on call 24/7, Christmas included, with no extra charge.",
+     "We're on call 24/7, Christmas included. No extra charge."),
+    ("We're a London repairs firm and I'm ringing to get ConstFix on your approved contractor list.",
+     "We're a London repairs firm. I'm ringing to get ConstFix on your approved contractor list."),   # Ray's #23 T33
+    ("Yeah, um, that's right, I'm ringing about getting ConstFix on your approved contractors list.",
+     "Yeah, um, that's right. I'm ringing about getting ConstFix on your approved contractors list."),
+    ("So basically what we do is fix things in blocks of flats.", "We fix things in blocks of flats."),
+    ("The thing is, we cover all the day-to-day repairs.", "We cover all the day-to-day repairs."),
+    ("Mainly it's that we're on call 24/7.", "We're on call 24/7."),
+    ("Quick version: we're a London repairs firm, our own team plus trusted subcontractors.",
+     "We're a London repairs firm. Our own team plus trusted subcontractors."),                  # #23 T39
+])
+def test_short_bits_like_people(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "We fix leaks and we're quick about it.",                                          # 8 words: short already
+    "Every job gets before-and-after photos and an itemised invoice.",                  # one clause, one list
+    "Who would be the best person to look at that, do you think?",                     # a question stays whole
+    "Yeah, um, we cover all of London, plus Hertfordshire, Essex, Kent and Surrey.",   # the areas, whole
+    "I'm ConstFix's automated calling assistant, not a person, and I'm happy to keep it relaxed.",   # the AI line
+    "We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.",  # Ray's
+])
+def test_short_bits_never_touch_questions_lists_or_protected_lines(text):
+    assert words.tidy(text) == text
+
+
+def test_a_robot_turn_comes_in_short_bits(ctx):
+    s = _session(ctx, "No, nobody's said we'll get approved, it's just us asking to be considered.")
+    out = _say(s, "Did they even say you're gonna get approved?")
+    assert "approved. It's just us asking" in out
+
+
+def test_the_prompt_asks_for_short_bits_on_robot_calls():
+    assert "five to eight words" in script.WORDS_TIPS

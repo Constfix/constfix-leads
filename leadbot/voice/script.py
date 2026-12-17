@@ -897,7 +897,10 @@ WORDS_TIPS = (
     "rambling or muddling, or say it's on you.\n"
     "- To ask them to repeat, 'Sorry?' or 'Sorry, say again?' is enough.\n"
     "- 'Sorry' rarely: never for the line, never in front of a plain point.\n"
-    "- 'Thanks for that', not 'I appreciate that'; 'just to check', not 'just to confirm'.\n")
+    "- 'Thanks for that', not 'I appreciate that'; 'just to check', not 'just to confirm'.\n"
+    # SARAH-WORDS 10/ (the lead: hers a median 7 words a sentence on robot calls #360+, people 5)
+    "- Talk in short bits, most sentences five to eight words. A fragment is fine ('All over London.', 'No extra "
+    "charge.'). No 'basically', 'what we do is', 'the thing is' before the point.\n")
 
 
 # SARAH-STYLE 17 Dec (Ray 23:29: learn from real callers; the lead: honest persuasion). What good human B2B callers do,
