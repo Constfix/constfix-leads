@@ -85,6 +85,15 @@ LLM_SYSTEM = ("You are playing a busy UK property manager at Harbour Estates who
               "estates dot co dot uk'. If they have said goodbye or given their contact details, just say 'Bye.'")
 CLOSE_HEARD = re.compile(r"sales\s*(?:at|@)|off (?:our|the|your) list|call (?:you )?again|good\s*bye|\bbye\b",
                          re.IGNORECASE)
+# SARAH-FLOW 17 Dec: a person who says 'Sorry, I've got to go. Bye.' waits a moment for the other side's goodbye before
+# putting the phone down. The robot hung up 0.5-0.8 s after its own bye (her reply gap is ~1.4 s), and at its 120 s
+# limit in mid-conversation: 15 of 37 calls after 2204 'no close', most of them with no turn left for her (#193, #198,
+# #200, #206, #208 at 120 s; #173, #178 0.8 s after its last words).
+BYE_SAID = re.compile(r"\bbye\b|\b(?:got|gotta|have|need) (?:to )?go\b|\bspeak (?:to you )?soon\b|\bcheers,? then\b",
+                      re.IGNORECASE)
+BYE_WAIT_S = 3.0                                         # after its own bye: her reply may start this long after
+WRAP_BEFORE_S = 15.0                                     # a model-played caller says it has to go before the limit
+GOT_TO_GO = "Sorry, I've got to go. Bye."
 
 
 def persona_keys(which: str | None) -> list[str]:
@@ -131,6 +140,8 @@ class PersonaEngine:
         self.tricks = dict(persona.get("tricks") or {})  # BUG-HUNT: the timing trap the line plays (robot_bugs)
         self.tricks_done: list[str] = []
         self.sorry_left = int(self.tricks.get("sorry_what") or 0)
+        self.bye_at: float | None = None                 # SARAH-FLOW: the robot said its own goodbye at
+        self.bye_why = ""
 
     # ------------------------------------------------------------------ what the robot hears
     def answer(self, t: float) -> None:
@@ -186,8 +197,16 @@ class PersonaEngine:
             return self._hang("max call length")
         if t < self.robot_until:
             return None
-        if self.hang_after and not self.queued and t >= self.robot_until + 0.8:
-            return self._hang(self.hang_after)
+        if self.hang_after and not self.queued and self.bye_at is None:
+            if self.said and BYE_SAID.search(self.said[-1]):     # SARAH-FLOW: its goodbye - a moment for hers
+                self.bye_at, self.bye_why = self.robot_until, self.hang_after
+            elif t >= self.robot_until + 0.8:            # no goodbye: the phone just goes down
+                return self._hang(self.hang_after)
+        if self.bye_at is not None:
+            return self._after_bye(t)
+        if self.p.get("llm") and self.max_call_s > 2 * WRAP_BEFORE_S and since >= self.max_call_s - WRAP_BEFORE_S \
+                and self.close_at is None and not self.sarah_on and not self.llm_wait and self._quiet_for(t) >= 0.6:
+            return self._bye(t, "the caller had to go (call length)")   # SARAH-FLOW: never cut off mid-call
         if self.close_at is not None and not self.sarah_on:
             step = next((s for s in self.steps if s["on"] == "close"), None)
             if step is not None and self._quiet_for(t) >= 0.6:
@@ -221,10 +240,7 @@ class PersonaEngine:
             if sil and "silence" not in self.tricks_done and self.llm_calls + 1 >= int(sil.get("turn", 2)):
                 self.tricks_done.append("silence")       # the 8 s just waited were the trap
             if self.llm_calls >= self.llm_cap:
-                self.steps = [s for s in self.steps if s["on"] != "close"]
-                self.p = {**self.p, "hangup_after_close_s": 0.5}
-                self.close_at = t
-                return ("say", "Sorry, I've got to go. Bye.")
+                return self._bye(t, "the caller had to go (model replies used)")
             self.llm_calls += 1
             self.llm_wait = True
             self.turns_since_robot = 0
@@ -275,6 +291,24 @@ class PersonaEngine:
             return ("say", chk["say"])
         self.steps.remove(step)
         return ("say", step["say"])
+
+    def _bye(self, t: float, why: str):
+        """SARAH-FLOW: 'Sorry, I've got to go. Bye.' - then a moment for her close (_after_bye), never more talk."""
+        self.steps = [s for s in self.steps if s["on"] != "close"]
+        self.queued = []
+        self.bye_at, self.bye_why = t, why
+        return ("say", GOT_TO_GO)
+
+    def _after_bye(self, t: float):
+        """After its own goodbye: hang up once she has answered (her close or anything else) and stopped, or
+        BYE_WAIT_S after its words if she says nothing - never while she is talking."""
+        if self.sarah_on:
+            return None
+        start = max(self.bye_at or 0.0, self.robot_until)
+        answered = self.sarah_quiet_from is not None and self.sarah_quiet_from > start
+        if (answered and self._quiet_for(t) >= 0.6) or (not answered and t >= start + BYE_WAIT_S):
+            return self._hang(self.bye_why or "the caller ended the call")
+        return None
 
     def _hang(self, why: str):
         self.hung_up = why
