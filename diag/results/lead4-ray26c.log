@@ -1,0 +1,49 @@
+== diag lead4-ray26c at 2026-12-17T23:56:36Z (server time UTC) ==
+
+$ sql: SELECT j.key, j.value FROM voice_calls v, json_each(v.metrics, '$.hearing_segments') j WHERE v.id=26
+key	value
+0	{"t_s":1.2,"dur_s":1.02,"voiced_s":0.48,"p90_dbfs":-19.6,"over_sarah":false,"barge":false,"verdict":"turn"}
+1	{"t_s":7.4,"dur_s":1.03,"voiced_s":0.62,"p90_dbfs":-20.5,"over_sarah":false,"barge":false,"since_sarah_s":0.7,"similarity":0.0,"verdict":"turn"}
+2	{"t_s":16.4,"dur_s":1.54,"voiced_s":0.92,"p90_dbfs":-20.7,"over_sarah":false,"barge":false,"since_sarah_s":4.94,"verdict":"turn"}
+3	{"t_s":29.4,"dur_s":4.98,"voiced_s":3.22,"p90_dbfs":-21.3,"over_sarah":false,"barge":false,"since_sarah_s":1.46,"similarity":0.19,"verdict":"turn"}
+4	{"t_s":39.9,"dur_s":2.14,"voiced_s":1.8,"p90_dbfs":-20.3,"over_sarah":false,"barge":false,"since_sarah_s":1.14,"similarity":0.0,"verdict":"turn"}
+5	{"t_s":45.1,"dur_s":2.8,"voiced_s":2.34,"p90_dbfs":-25.7,"over_sarah":false,"barge":false,"since_sarah_s":1.18,"similarity":0.118,"verdict":"turn"}
+6	{"t_s":57.2,"dur_s":0.87,"voiced_s":0.54,"p90_dbfs":-25.1,"over_sarah":false,"barge":false,"since_sarah_s":1.16,"similarity":0.667,"verdict":"turn"}
+7	{"t_s":70.6,"dur_s":2.74,"voiced_s":2.5,"p90_dbfs":-20.5,"over_sarah":false,"barge":false,"since_sarah_s":2.14,"verdict":"turn"}
+8	{"t_s":74.4,"dur_s":0.68,"voiced_s":0.3,"p90_dbfs":-20.9,"over_sarah":false,"barge":true,"since_sarah_s":0.26,"similarity":0.4,"verdict":"turn"}
+9	{"t_s":83.1,"dur_s":1.21,"voiced_s":0.72,"p90_dbfs":-23.8,"over_sarah":false,"barge":false,"since_sarah_s":5.98,"verdict":"turn"}
+(10 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,280) FROM events WHERE ts >= '2026-12-17 23:45:30' AND ts < '2026-12-17 23:47:30' AND type NOT LIKE 'voice_test_latency' AND type NOT IN ('voice_error') ORDER BY id LIMIT 60
+ts	type	substr(data,1,280)
+2026-12-17 23:45:32	verified	{"secs": {"crawl": 6.3, "rules": 0.0, "area": 0.0, "corporate": 0.2, "activity": 0.4, "fact": 0.0, "contacts": 0.0, "form": 13.2, "total": 20.2}, "pages": ["https://www.injectorsealltd.co.uk/", "https://www.injectorsealltd.co.uk/contact"], "phones": ["<phone>", "<phone>
+2026-12-17 23:45:35	voice_call_placed	{"call": 26, "consent": 3, "transport": "sip", "test": true}
+2026-12-17 23:45:35	voice_test_call	{"placed": true, "why": null}
+2026-12-17 23:45:38	verified	{"secs": {"crawl": 9.8, "rules": 0.1, "area": 0.0, "corporate": 0.1, "activity": 0.0, "fact": 0.0, "contacts": 0.0, "form": 0.0, "total": 10.0}, "pages": ["https://kentdampexperts.co.uk/", "https://kentdampexperts.co.uk/contact-us/", "https://kentdampexperts.co.uk/about-us/", "ht
+2026-12-17 23:45:49	rejected	{"secs": {"crawl": 16.0, "rules": 0.0, "area": 0.0, "corporate": 9.2, "total": 25.3}, "pages": ["https://dampscan.co.uk/", "https://dampscan.co.uk/guides/landlord-damp-and-mould-duties"], "phones": ["<phone>", "<phone>", "<phone>"], "segment_by": "rules", "segment"
+2026-12-17 23:45:50	rejected	{"secs": {"crawl": 18.0, "rules": 0.1, "area": 0.3, "total": 18.4}, "pages": ["https://dampmaster.com/", "https://dampmaster.com/contact/", "https://dampmaster.com/find-your-local-expert/", "https://dampmaster.com/service/commercial-survey/", "https://dampmaster.com/service/comme
+2026-12-17 23:45:50	rejected	{"secs": {"crawl": 0.2, "total": 0.2}, "pages": [], "reason": "site unreachable or blocks bots (blocked HTTP 403)"}
+2026-12-17 23:45:52	discovery_run	{"new": 0, "by_source": {"directories": 0, "osm": 0}, "used": {"brave": 0, "places": 0, "ch_requests": 0, "directory_pages": 0, "osm_queries": 0, "mojeek": 0}, "ch_resting": true, "plan": {"target": 1500, "form_ready": 1, "in_check": 8, "backlog_limit": 6480, "form_rate": 0.112, 
+2026-12-17 23:45:53	rejected	{"secs": {"crawl": 6.2, "rules": 0.0, "area": 0.0, "corporate": 9.2, "total": 15.4}, "pages": ["https://www.preservatim.co.uk/", "https://www.preservatim.co.uk/contact", "https://www.preservatim.co.uk/about-preservatim"], "phones": ["<phone>", "<phone>", "<phone>",
+2026-12-17 23:45:53	rejected	{"secs": {"crawl": 0.4, "total": 0.4}, "pages": [], "reason": "site unreachable or blocks bots (ConnectError)"}
+2026-12-17 23:45:54	rejected	{"secs": {"crawl": 0.5, "total": 0.5}, "pages": [], "reason": "site unreachable or blocks bots (blocked challenge page)"}
+2026-12-17 23:46:02	forms_run	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 0, "forms_found": 0, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": null, "secs":
+2026-12-17 23:46:02	forms_run	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 0, "forms_found": 0, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": null, "secs":
+2026-12-17 23:46:02	forms_run	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 0, "forms_found": 0, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": null, "secs":
+2026-12-17 23:46:02	forms_run	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 0, "forms_found": 0, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": null, "secs":
+2026-12-17 23:46:02	forms_run	{"sent": 0, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 0, "forms_found": 0, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": null, "secs":
+2026-12-17 23:46:03	send_gate	{"ok": true, "reason": "ok", "channel": "form", "kind": "first"}
+2026-12-17 23:46:04	voice_reply_filtered	{"call": 26, "why": "what we are, again"}
+2026-12-17 23:46:05	rejected	{"secs": {"crawl": 15.3, "rules": 0.0, "area": 0.3, "total": 15.6}, "pages": ["https://www.thinkdry.co.uk/", "https://www.thinkdry.co.uk/contact/", "https://www.thinkdry.co.uk/about/", "https://www.thinkdry.co.uk/services/", "https://www.thinkdry.co.uk/rising-damp/"], "phones": [
+2026-12-17 23:46:05	form_message_shortened	{"from_chars": 720, "to_chars": 738}
+2026-12-17 23:46:07	rejected	{"secs": {"crawl": 7.4, "rules": 0.0, "area": 0.0, "corporate": 9.0, "total": 16.4}, "pages": ["https://dcmcontractors.co.uk/", "https://dcmcontractors.co.uk/contact/", "https://dcmcontractors.co.uk/about-us"], "phones": ["<phone>", "<phone>"], "segment_by": "none", "po
+2026-12-17 23:46:09	form_sent	{"message_id": 1323, "url": "https://kentdampexperts.co.uk/contact-us/", "detail": "confirmation shown: formidable:Your responses were successfully submitted. Thank you!", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-17/7578-kentdampexperts.co.uk-filled-proo
+2026-12-17 23:46:10	forms_run	{"sent": 1, "sent_unconfirmed": 0, "failed": 0, "dry_run": 0, "queued_captcha": 0, "queued_tickbox": 0, "skipped": 0, "skipped_captcha": 0, "retry_later": 0, "attempted": 1, "forms_found": 1, "blocked_by": {}, "skipped_by": {}, "skipped_other": 0, "no_captcha_rate": 1.0, "secs": 
+2026-12-17 23:46:11	rejected	{"secs": {"crawl": 6.5, "total": 6.5}, "pages": ["https://www.commercialepcproviders.co.uk/", "https://www.commercialepcproviders.co.uk/contactus.html", "https://www.commercialepcproviders.co.uk/about-us"], "phones": ["<phone>", "<phone>"], "segment_by": "rules", "umbre
+2026-12-17 23:46:20	rejected	{"secs": {"crawl": 14.8, "rules": 0.0, "area": 0.1, "corporate": 11.1, "total": 26.0}, "pages": ["https://www.falconenergy.co.uk/", "https://www.falconenergy.co.uk/contact/", "https://www.falconenergy.co.uk/landlord-homeowners-epcs/", "https://www.falconenergy.co.uk/about/", "htt
+2026-12-17 23:46:21	voice_reply_filtered	{"call": 26, "why": "smalltalk: no apology for calling"}
+2026-12-17 23:46:21	voice_reply_filtered	{"call": 26, "why": "what we are, again"}
+2026-12-17 23:46:21	voice_reply_filtered	{"call": 26, "why": "said already on this call"}
+2026-12-17 23:46:34	voice_reply_filtered	{"call": 26, "why": "sorry again"}
+2026-12-17 23:46:35	voice_reply_filtered	{"call": 26, "why": "what we are, again"}
+(30 row(s))
