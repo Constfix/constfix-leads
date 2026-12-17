@@ -512,6 +512,11 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   answer_tips: true                      # prompt guidance: script.ANSWER_TIPS (answer first, one reaction, three
                                          # examples at most, no talk about the call) + a note on the turn naming the
                                          # approved facts that answer their worry (script.concern_notes, facts only)
+  # SARAH-WORDS 18 Dec (NOTES-sarahwords.md): her own model sentences tidied after the reply shape - AI tells the
+  # earlier filters let through ('I appreciate that' -> 'Thanks for that', 'Just to confirm' -> 'Just to check',
+  # "That's a great question." goes). Never a fixed line, the AI truth / disclosure, the opt-out or the email.
+  # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
+  words_tidy: robot
   persuade_tips: true                    # honest persuasion from real callers (NOTES-sarahstyle.md sources):
                                          # script.PERSUADE_TIPS (reason first, one good question, one true fact tied
                                          # to it, agree-ask-answer on an objection, a small step: details by email /

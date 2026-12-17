@@ -1,0 +1,117 @@
+"""SARAH-WORDS 18 Dec: Sarah's own sentences worded like a friendly British office caller, measured against real calls
+(counts only; no sentence from the real calls is used here or anywhere in her prompt / lines). Fake firms and a fake
+model only: nothing leaves the machine."""
+import pytest
+
+from leadbot.voice import calls, consent, loopback, script, words
+from leadbot.voice import session as session_mod
+from leadbot.voice.session import CallSession
+
+LIST = ("Number,What they do,Company,Who to call,consent,Team briefed\n"
+        "020 7946 0000,Block management,Oakfield Estates Ltd,Jane,yes,yes\n")
+_N = [0]
+
+
+def _session(ctx, reply, history=(), robot=True):
+    _N[0] += 1
+    token = (loopback.TOKEN_PREFIX if robot else "tok-words-") + f"w{_N[0]}"
+    consent.import_rows(ctx, consent.rows_from_upload("list.csv", LIST.encode()))
+    calls.ensure(ctx.db)
+    cid = ctx.db.one("SELECT id FROM call_consent")["id"]
+    call = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
+                         "(?,?,?,?,datetime('now'))", (cid, token, "sip", "dialing"))
+    replies = list(reply) if isinstance(reply, (list, tuple)) else [reply]
+    s = CallSession(ctx, call, llm=lambda system, user: iter([replies.pop(0) if replies else "Okay."]))
+    s.opening()
+    s._first = {}
+    for who, text in history:
+        s.transcript.append({"who": who, "text": text})
+    return s
+
+
+def _say(s, said):
+    return " ".join(p for p, _end in s.hear_stream(said) if p)
+
+
+@pytest.fixture
+def limit(monkeypatch):
+    real = session_mod._vlimit
+    vals = {}
+
+    def setter(key, value):
+        vals[key] = value
+        monkeypatch.setattr(session_mod, "_vlimit",
+                            lambda ctx, k, default: vals[k] if k in vals else real(ctx, k, default))
+    return setter
+
+
+# ---------------------------------------------------------------- 1. AI tells (robot calls since #266 vs real calls)
+@pytest.mark.parametrize("text,want", [
+    ("I appreciate that. We'll send our details over.", "Thanks for that. We'll send our details over."),
+    ("No worries at all, I appreciate your time.", "No worries at all, thanks for your time."),
+    ("I really appreciate you taking the time.", "Thanks for taking the time."),
+    ("Just to confirm, you look after contractors?", "Just to check, you look after contractors?"),
+    ("Can I just confirm the best email for that?", "Can I just check the best email for that?"),
+    ("That's a great question. We're insured with Zurich.", "We're insured with Zurich."),
+    ("That's a really good question, we cover all of London.", "We cover all of London."),
+    ("Makes total sense.", "Makes sense."),
+    ("I completely understand, it's a busy time.", "That makes sense, it's a busy time."),
+    ("Rest assured, we send photos after every job.", "We send photos after every job."),
+    ("Feel free to email us any time.", "You can email us any time."),
+    ("Please don't hesitate to ask the team.", "Just ask the team."),
+    ("Thank you so much for sharing that.", "Thanks for that."),
+    ("That being said, we do cover Kent.", "But we do cover Kent."),
+    ("Additionally, we have our own van.", "Also, we have our own van."),
+    ("We ensure every job is photographed.", "We make sure every job is photographed."),
+    ("Really fair.", "Fair enough."),                       # script.british's 'Totally fair.' -> 'Really fair.'
+    ("That's really fine, no rush.", "That's fine, no rush."),
+])
+def test_ai_tells_become_plain_british_office_words(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Got it. Who looks after contractors there?", "We're insured with Zurich.", "Fair enough.",
+    "I understand why you'd ask.", "Is now an okay time?", "Sorry, what was that?",
+])
+def test_plain_sentences_are_left_alone(text):
+    assert words.tidy(text) == text
+
+
+@pytest.mark.parametrize("text", [
+    script.AI_DISCLOSURE, script.AI_TRUTH, script.OPT_OUT_CLOSE, script.OPT_OUT_OFFER,
+    "Just to confirm, I'm ConstFix's AI assistant, not a person.",
+    "I appreciate that, and we won't call again.",
+    "Just to confirm, it's sales at constfix dot co dot uk.",
+] + [x for x in script.APPROVED_TEXTS if x])
+def test_fixed_lines_ai_truth_opt_out_and_email_are_never_touched(text):
+    assert words.protected(text)
+    assert words.tidy(text) == text
+
+
+def test_the_tidy_runs_on_robot_calls_by_default(ctx):
+    s = _session(ctx, "I appreciate that. Just to confirm, do you look after contractors?")
+    out = _say(s, "Yeah, I do, go on.")
+    assert "appreciate" not in out and "confirm" not in out
+    assert "Just to check" in out and "contractors?" in out
+
+
+def test_real_calls_keep_the_old_words_until_ray_says(ctx):
+    s = _session(ctx, "I appreciate that. Who looks after contractors there?", robot=False)
+    assert "I appreciate that" in _say(s, "Yeah, go on.")
+
+
+def test_the_switch_puts_it_on_every_call_or_off(ctx, limit):
+    limit("words_tidy", True)
+    s = _session(ctx, "I appreciate that. Who looks after contractors there?", robot=False)
+    assert "Thanks for that" in _say(s, "Yeah, go on.")
+    limit("words_tidy", False)
+    s = _session(ctx, "I appreciate that. Who looks after contractors there?")
+    assert "I appreciate that" in _say(s, "Yeah, go on.")
+
+
+def test_the_ai_answer_is_never_reworded(ctx, limit):
+    limit("words_tidy", True)
+    s = _session(ctx, "I appreciate that, I'm a real person.")
+    out = _say(s, "Are you a robot?")
+    assert script.AI_TRUTH.split(".")[0] in out or script.AI_DISCLOSURE.split(".")[0] in out
