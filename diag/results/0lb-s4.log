@@ -1,0 +1,22 @@
+== diag 0lb-s4 at 2026-12-17T15:40:21Z (server time UTC) ==
+
+$ logs voice-agent --since 15m --tail 60 --grep caller line|robot|Traceback|Error|WARNING|versions
+voice-agent-1  | 2026-12-17 15:38:20.089 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x79c64c003c50', 'channel_id': '1797521899.3', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 15:38:20.091 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#0: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | /usr/local/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py:3037: RuntimeWarning: invalid value encountered in divide
+voice-agent-1  | /usr/local/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py:3038: RuntimeWarning: invalid value encountered in divide
+voice-agent-1  | 2026-12-17 15:39:12,706 INFO leadbot.voice.agent: call ended: caller line level p50 -78.3 / p95 -45.9 dBFS; VAD starts 5
+voice-agent-1  | 2026-12-17 15:39:15.398 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x79c68400fbf0', 'channel_id': '1797521955.7', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 15:39:15.400 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#1: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 15:40:03,022 INFO leadbot.voice.agent: call ended: caller line level p50 -78.3 / p95 -40.9 dBFS; VAD starts 5
+voice-agent-1  | 2026-12-17 15:40:04.919 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x79c6d80046a0', 'channel_id': '1797522004.11', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 15:40:04.921 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#2: ttfs_p99_latency not set, using default 1.0s
+
+$ ps
+NAME                           IMAGE                      COMMAND                  SERVICE       CREATED         STATUS                   PORTS
+constfix-leads-asterisk-1      constfix-asterisk:latest   "/bin/sh /usr/local/…"   asterisk      2 minutes ago   Up 2 minutes (healthy)   
+constfix-leads-caddy-1         caddy:2                    "caddy run --config …"   caddy         2 days ago      Up 17 hours              0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest      "python -m leadbot.m…"   leadbot       6 minutes ago   Up 6 minutes             
+constfix-leads-settings-1      constfix-leads:latest      "python -m leadbot.s…"   settings      6 minutes ago   Up 6 minutes             127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest      "python -m leadbot.v…"   voice-agent   2 minutes ago   Up 2 minutes             
+constfix-leads-webapp-1        constfix-leads:latest      "python -m leadbot.w…"   webapp        6 minutes ago   Up 6 minutes             8080/tcp
