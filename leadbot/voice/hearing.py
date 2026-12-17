@@ -677,7 +677,14 @@ ECHO_DEFAULTS = {
     "min_speech_dbfs": -55.0,
     "phantom_dbfs": -48.0,       # the speech-to-text's stock phrases from a segment quieter than this (90th pct) ...
     "phantom_max_s": 1.5,        # ... and with no more voiced audio than this are dropped
+    # SARAH-TIMING 17 Dec (robot call #212: 'Can you print the service charge letters?' from someone in the caller's
+    # office, ~15-25 dB under the caller - Sarah answered it twice): a segment this much quieter (90th pct) than the
+    # caller's own voice on this call is someone in the background, not a turn (0 = off; opt-outs and 'are you a
+    # robot?' always count)
+    "background_db": 12.0,
 }
+BACKGROUND_MIN_TURNS = 2         # the caller's own level is known after this many of their turns
+BACKGROUND_KEEP = 6              # ... from their last this many
 BARGE_GAP_S = 0.12               # a dip this short inside a barge-in (between syllables) does not restart it
 # TIMING2 17 Dec (CALL-TEST bench: 'Sorry, can I just stop you there?' stopped her 1.09 s after they began - the pause
 # after 'Sorry' restarted the count): clear speech is counted over a short window instead, pauses between words allowed
@@ -712,7 +719,7 @@ def echo_settings(cfg: dict | None) -> dict:
     out = dict(ECHO_DEFAULTS)
     ranges = {"barge_margin_db": (0.0, 30.0), "barge_floor_dbfs": (-70.0, -10.0), "barge_in_s": (0.15, 1.5),
               "echo_text_ratio": (0.5, 1.0), "min_speech_s": (0.0, 1.0), "min_speech_dbfs": (-80.0, -20.0),
-              "phantom_dbfs": (-80.0, -20.0), "phantom_max_s": (0.0, 5.0)}
+              "phantom_dbfs": (-80.0, -20.0), "phantom_max_s": (0.0, 5.0), "background_db": (0.0, 40.0)}
     for k, (lo, hi) in ranges.items():
         try:
             v = c.get(k)
@@ -1217,13 +1224,26 @@ def is_hallucination(text: str) -> bool:
     return norm_text(text) in HALLUCINATIONS
 
 
+def caller_level(levels) -> float | None:
+    """SARAH-TIMING: the caller's own speaking level on this call - the median 90th-percentile dBFS of their last
+    BACKGROUND_KEEP turns - once BACKGROUND_MIN_TURNS are known (None before)."""
+    xs = [float(x) for x in list(levels or [])[-BACKGROUND_KEEP:] if x is not None]
+    if len(xs) < BACKGROUND_MIN_TURNS:
+        return None
+    xs.sort()
+    n = len(xs)
+    return xs[n // 2] if n % 2 else (xs[n // 2 - 1] + xs[n // 2]) / 2.0
+
+
 def screen(text: str, seg: dict | None, s: dict | None = None, over_sarah: bool = False, barge: bool = False,
-           since_sarah_s: float | None = None, said=(), urgent=None) -> dict:
+           since_sarah_s: float | None = None, said=(), urgent=None, caller_dbfs: float | None = None,
+           keep=None) -> dict:
     """What to do with the caller's words for one segment: {'verdict': None (a turn) | 'echo' | 'phantom', 'why',
     'similarity'}. seg: the SegmentMeter's numbers (None: not measured); over_sarah: the segment began while Sarah was
     audible; barge: it was a real barge-in; since_sarah_s: seconds since she was last audible when it began (None: not
     yet this call); said: what she said lately; urgent(text): words that always count unless they are her own (an
-    opt-out, 'are you a robot?')."""
+    opt-out, 'are you a robot?'). caller_dbfs (SARAH-TIMING): the caller's own level (caller_level) - a segment
+    background_db under it is a voice in the background unless keep(text) (an opt-out / 'are you a robot?')."""
     s = {**ECHO_DEFAULTS, **(s or {})}
     words = norm_text(text).split()
     out = {"verdict": None, "why": None, "similarity": None}
@@ -1248,6 +1268,12 @@ def screen(text: str, seg: dict | None, s: dict | None = None, over_sarah: bool 
         if is_hallucination(text) and float(seg.get("voiced_s") or 0) <= float(s["phantom_max_s"]) and \
                 float(seg.get("p90_dbfs") if seg.get("p90_dbfs") is not None else -96) < float(s["phantom_dbfs"]):
             out.update(verdict="phantom", why="stock phrase from a short, quiet segment")
+            return out
+        bg = float(s.get("background_db") or 0.0)
+        lv = float(seg.get("p90_dbfs") if seg.get("p90_dbfs") is not None else -96)
+        if bg > 0 and caller_dbfs is not None and lv < float(caller_dbfs) - bg and \
+                not (keep is not None and keep(text)):
+            out.update(verdict="phantom", why="a voice well under the caller's own (someone in the background)")
             return out
     return out
 
