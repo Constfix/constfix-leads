@@ -13,7 +13,12 @@ LIST = ("Number,What they do,Company,Who to call,consent,Team briefed\n"
         "020 7946 0000,Block management,Oakfield Estates Ltd,Jane,yes,yes\n")
 
 
-def _session(ctx, reply, history=(), token="tok-style"):
+_N = [0]
+
+
+def _session(ctx, reply, history=(), token=None):
+    _N[0] += 1
+    token = token or f"tok-style-{_N[0]}"
     consent.import_rows(ctx, consent.rows_from_upload("list.csv", LIST.encode()))
     calls.ensure(ctx.db)
     cid = ctx.db.one("SELECT id FROM call_consent")["id"]
@@ -84,3 +89,159 @@ def test_a_concern_answered_earlier_stays_answered():
     lib = {"concerns": ["insurance", "price"]}
     assert rp.parse_reply('{"say": "Hm.", "concerns_addressed": ["Insurance"]}', lib)["concerns_addressed"] == \
         ["insurance"]
+
+
+# ---------------------------------------------------------------- 2. how her replies are shaped (code)
+def test_the_scorer_line_and_the_sessions_ceiling_agree():
+    # release 2131 let a whole answer run to 35 words; the robot scorer fails a turn over 30 - one number now
+    assert loopback_score.TURN_WORDS_FAIL == 30
+    assert script.answer_max_words(None) <= loopback_score.TURN_WORDS_FAIL
+    assert script.turn_ceiling(None, answering=False) <= loopback_score.TURN_WORDS_FAIL
+    assert script.turn_ceiling(None, answering=True) <= loopback_score.TURN_WORDS_FAIL
+    for text in ("Yeah, so basically all the day-to-day stuff.", "sales@constfix.co.uk", "We're CHAS-accredited, "
+                 "insured with Zurich.", "It's £120 + VAT, 12-month warranty."):
+        assert script.spoken_count(text) == len(loopback_score.words(text)), text
+
+
+def test_one_reaction_a_turn_then_the_point(ctx):
+    # robot #190 T2: 'Got it. Brilliant, thanks. So, um, quick question: ...' (the robot heard 'Got it! Brilliant!
+    # Thanks! So on! Quick question!')
+    said = _say(_session(ctx, "Got it. Brilliant, thanks. So, um, quick question: who looks after contractors at your "
+                              "end?"), "Yeah. Go on.")
+    assert said.startswith("Got it.") and "Brilliant" not in said and "thanks" not in said.lower()
+    assert said.endswith("who looks after contractors at your end?")
+
+
+def test_the_filler_is_the_turns_reaction(ctx):
+    # robot #1 T4 / #209: 'Mm, okay. Cheers, no worries. Just so I know ...' - the filler already reacted
+    said = _say(_session(ctx, "Cheers, no worries. Just so I know who to send things to, who's the best person for "
+                              "contractors there?"), "Okay. That's fine.", filler="Mm, okay.")
+    assert said == "Mm, okay. Just so I know who to send things to, who's the best person for contractors there?"
+    said = _say(_session(ctx, "Okay. Got it, thanks. On the electrical side, that's through our NICEIC-registered "
+                              "electrical subcontractor."), "Do they do EICRs?", filler="Right.")
+    assert said.startswith("Right. On the electrical side") and "Got it" not in said
+
+
+def test_answers_and_a_lone_reaction_are_kept(ctx):
+    said = _say(_session(ctx, "Yes, we do cover Essex. Is that where most of your blocks are?"), "Do you cover Essex?",
+                filler="Okay.")
+    assert said.startswith("Okay. Yes, we do cover Essex.")
+    said = _say(_session(ctx, "Lovely, thanks so much."), "Right, we'll have a look.", filler="Right.")
+    assert said == "Right. Lovely, thanks so much."               # all she had: said as before, never FALLBACK
+    assert script.FALLBACK not in said
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Quick version: leaks, damp, roofs, doors and fire doors, locks, glazing, plastering, decorating, drainage, that "
+     "sort of thing.", "Quick version: leaks, damp and roofs, that sort of thing."),
+    ("We do leaks, damp, doors, roofs, gutters, locks and glazing across London.", "We do leaks, damp and doors."),
+    ("We can email our insurance certificate, CHAS certificate, capability statement, brochure, health and safety "
+     "policy, RAMS, waste carrier licence and references.",
+     "We can email our insurance certificate, CHAS certificate and capability statement."),
+    ("Leaks and damp, doors and locks, roof repairs, gutters, drainage, plastering and decorating.",
+     "Leaks and damp, doors and locks, roof repairs."),
+    # four items or fewer, or no run of short items: as written
+    ("Yeah, so basically all the day-to-day stuff, leaks, doors, damp, that sort of thing.",
+     "Yeah, so basically all the day-to-day stuff, leaks, doors, damp, that sort of thing."),
+    ("We cover all of London plus the towns around it, like Hertfordshire, Essex, Kent and Surrey.",
+     "We cover all of London plus the towns around it, like Hertfordshire, Essex, Kent and Surrey."),
+    ("Yes, we do.", "Yes, we do."),
+])
+def test_a_list_is_never_read_out(text, want):
+    assert script.short_list(text) == want
+
+
+def test_a_list_in_her_reply_keeps_three_items(ctx):
+    # robot #193 T5: 'Be specific' -> ten trades in a row
+    said = _say(_session(ctx, "Quick version: leaks, damp, roofs, doors and fire doors, locks, glazing, plastering, "
+                              "decorating, drainage, that sort of thing. Who looks after contractors there?"),
+                "So what jobs do you actually do? Be specific.")
+    assert "leaks, damp and roofs, that sort of thing." in said and "glazing" not in said
+    assert said.endswith("Who looks after contractors there?")
+
+
+def test_the_whole_turn_stays_within_the_scorers_line(ctx):
+    # robot #194 T3: 34 words (the answer 23, then 'Would you be open to adding us to your approved list?')
+    reply = ("Yeah, so it's mostly the day-to-day stuff, leaks, doors, decorating, that sort of thing, pretty much "
+             "everything except gas and boilers. Would you be open to adding us to your approved list?")
+    said = _say(_session(ctx, reply), "What sort of work do you do?")
+    assert script.spoken_count(said) <= loopback_score.TURN_WORDS_FAIL
+    assert said.endswith("pretty much everything except gas and boilers.")      # the answer whole, never a fragment
+    # a turn that is not an answer: the filler counts too, the next statement is not started
+    reply = ("So we're a London repairs and maintenance firm, and we'd like to get on your contractor list. We've done "
+             "over thirty thousand jobs since we started, all across London. Who looks after that?")
+    said = _say(_session(ctx, reply), "Yeah, go on then.", filler="Right, okay.")
+    assert script.spoken_count(said) <= loopback_score.TURN_WORDS_FAIL and "thirty thousand" not in said
+
+
+def test_her_first_sentence_is_said_even_when_it_alone_is_long(ctx):
+    long = ("We look after leaks and escape of water, doors and locks, decorating and flooring, roofs and gutters for "
+            "lots of blocks right across London and the towns around it.")
+    said = _say(_session(ctx, long + " We also do voids."), "What do you do?")
+    assert said.startswith("We look after leaks") and "voids" not in said and said != script.FALLBACK
+
+
+@pytest.mark.parametrize("line", [
+    "Sorry, I think I already went through that.",
+    "The caller asked \"what do you actually do for blocks\" twice now.",
+    "As I said, we do the day-to-day repairs.",
+    "Sorry, I think I've got it a bit muddled.",
+    "Sorry if I've come across as repeating myself, that's fair to point out.",
+])
+def test_talk_about_the_call_is_never_said(line):
+    assert script.self_talk(line)
+
+
+@pytest.mark.parametrize("line", ["We do leaks, damp and doors.", "I'm ConstFix's automated calling assistant.",
+                                  "I'll pass that on to the team.", "The team will confirm that for you."])
+def test_plain_answers_are_not_talk_about_the_call(line):
+    assert not script.self_talk(line)
+
+
+def test_she_answers_instead_of_talking_about_the_call(ctx):
+    # robot #181 T5
+    reply = ("Sorry, I think I already went through that. The caller asked \"what do you actually do for blocks\" twice "
+             "now. So mostly communal repairs, like leaks and damp. Would you be open to adding us?")
+    said = _say(_session(ctx, reply), "What do you actually do for blocks?", filler="Mm, okay.")
+    assert "caller" not in said and "already" not in said
+    assert "leaks and damp" in said
+
+
+OFFER = ("ai", "Ah, no worries, sounds like a busy one. Is there a better time I could try you, or would an email with "
+               "our details be easier?")
+
+
+def test_after_yes_to_an_email_she_asks_for_the_address(ctx):
+    # robot #178 T9: her 'What's the best email address for that?' was dropped as 'asked before'
+    s = _session(ctx, "Sounds like a proper scramble, no worries. What's the best email address for that?",
+                 history=[("them", "Go on, quickly."), OFFER])
+    said = _say(s, "Sorry. Awful day! Honestly, just send me an email.")
+    assert said.endswith("What's the best email address for that?")
+    s2 = _session(ctx, "x", history=[("them", "Go on, quickly."), OFFER,
+                                     ("them", "Honestly, just send me an email.")])
+    notes = " ".join(s2._notes())
+    assert "said yes to an email" in notes and "never ask again): an email" not in notes
+
+
+def test_the_address_is_still_never_asked_twice(ctx):
+    s = _session(ctx, "No worries. What's the best email address for that?",
+                 history=[("them", "Go on."), OFFER, ("them", "Yeah, email's fine."),
+                          ("ai", "Lovely. What's the best email address for that?"), ("them", "Hang on.")])
+    said = _say(s, "Yeah, just send me an email.")
+    assert "best email address" not in said
+    assert not s._email_follow_through("Yeah, no, don't email me.")
+
+
+def test_the_reply_shape_switch_puts_it_all_back(ctx, limit):
+    limit("reply_shape", False)
+    said = _say(_session(ctx, "Got it. Brilliant, thanks. Who looks after contractors at your end?"), "Yeah. Go on.")
+    assert said.startswith("Got it. Brilliant, thanks.")
+
+
+def test_style_strip_keeps_answers_and_drops_only_stacked_reactions():
+    assert style.strip_stacked("Brilliant, thanks.") == ""
+    assert style.strip_stacked("Hi, no worries.") == ""
+    assert style.strip_stacked("Ah, got it, thanks.") == ""
+    assert style.strip_stacked("Right, so who looks after contractors?") == "So who looks after contractors?"
+    for keep in ("Yes, we do cover Essex.", "No, sorry, we don't.", "Thanks for taking my call."):
+        assert style.strip_stacked(keep) == keep

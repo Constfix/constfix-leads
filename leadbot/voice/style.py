@@ -242,6 +242,33 @@ def fresh_reaction(text: str, used: set) -> tuple[str, str | None]:
     return alt + " " + rest[:1].upper() + rest[1:], _norm(alt)
 
 
+# SARAH-STYLE 17 Dec (robot calls #1, #2, #190, #209: 'Got it. Brilliant, thanks. So, um, quick question: ...',
+# 'Sure. Hi, no worries. Um, ...', 'Mm, okay. Cheers, no worries. ...'): one reaction a turn, then the point. Once a
+# reaction (or the filler) is said, the reactions, thanks and greetings stacked at the start of what follows go.
+_STACK_EXTRA = re.compile(r"(?i)^\s*(?:thanks|thank you|cheers|ta|hi|hiya|hello|hi there|great stuff|nice one|"
+                          r"right then|okay then|ok then|alright|all right|mm+|hmm+|mm-?hm)"
+                          r"(?: (?:so much|a lot|very much|for that|again))?(?P<p>[.!,]|\s[-\u2013\u2014](?=\s)|$)(?=\s|$)|"
+                          r"^\s*(?:ah|oh|aw)\s*,(?=\s)")
+
+
+def strip_stacked(text: str | None) -> str:
+    """'Brilliant, thanks. So, um, quick question: who ...?' -> 'So, um, quick question: who ...?'; 'Hi, no worries.'
+    -> ''. Only the reactions / thanks / greetings at the very start go; 'Yes, we do.' and 'No, sorry.' (answers)
+    stay, and so does everything after the first word of substance."""
+    t = str(text or "").strip()
+    while t:
+        m = _REACT.match(t) or _STACK_EXTRA.match(t)
+        if not m:
+            break
+        t = t[m.end():].lstrip(" ,.!-\u2013\u2014")
+    return t[:1].upper() + t[1:] if t else ""
+
+
+def opens_with_reaction(text: str | None) -> bool:
+    """A reaction / thanks / greeting at the start ('Got it.', 'Brilliant, thanks.', 'Hi, no worries.')."""
+    return bool(_REACT.match(text or "") or _STACK_EXTRA.match(text or ""))
+
+
 def reaction_slot(text: str | None) -> bool:
     """A first piece that works as her reaction: a reaction alone ('Fair enough.') or a short line of up to 5 words
     that asks nothing and holds no fact ('Thanks for that.', 'Brilliant, thanks.', 'Ah, right, that makes sense.')."""

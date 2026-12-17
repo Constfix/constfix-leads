@@ -2027,7 +2027,15 @@ def drop_self_vocative(text: str) -> str:
 
 
 _SELF_TALK = re.compile(r"(?i)\bgoing round in circles\b|\bi'?m rambling\b|\bi'?m not explaining (?:this|it|myself)\b|"
-                        r"\bi'?m (?:not )?making (?:a mess|sense)\b")
+                        r"\bi'?m (?:not )?making (?:a mess|sense)\b|"
+                        # SARAH-STYLE 17 Dec (robot calls #181, #206, #209): talk about the call instead of an answer -
+                        # the prompt's own words ('The caller asked "..." twice'), 'I already went through that',
+                        # 'I've got it a bit muddled', 'Sorry if I've come across as repeating myself'
+                        r"\bthe (?:caller|user)\b|\bthe assistant'?s?\b|\bi(?:'ve| have)? already (?:went|gone|been) "
+                        r"(?:through|over)\b|\b(?:as|like) i (?:said|mentioned|explained)\b|\bi(?:'ve| have)? already "
+                        r"(?:said|mentioned|explained|covered|answered) (?:that|this|it)\b|\bi(?:'ve| have) got (?:it|that|"
+                        r"this|things|myself) (?:a bit |a little |all )?(?:muddled|mixed up|confused)\b|\bcome across as "
+                        r"(?:repeating|going on)\b|\brepeating myself\b|\bthat'?s fair to point out\b")
 _SELF_TALK_LEAD = re.compile(r"(?i)^\W*(?:sorry,?\s*)?(?:let me (?:be clearer|put it (?:another way|simply)|try (?:that )?"
                              r"again|explain)|to put it simply)\W*\s*")
 
@@ -2072,11 +2080,16 @@ def no_ack_before_answer(text: str, said: str | None) -> str:
     return rest[:1].upper() + rest[1:] if rest else ""
 
 
-ANSWER_WORDS_DEFAULT = 35
+# SARAH-STYLE 17 Dec: 30 (was 35, release 2131). The robot scorer fails any turn over 30 words (loopback_score
+# TURN_WORDS_FAIL, counted its way: the filler and reactions too, 'day-to-day' as three) and 42 of 193 robot calls failed
+# it; a test pins the two together. An answer is still never cut mid-clause: a turn stops at a sentence end (her
+# first sentence alone may be cut at a comma, never into a fragment - BRAIN6). limits voice.answer_max_words: 35 undoes it.
+ANSWER_WORDS_DEFAULT = 30
 
 
 def answer_max_words(limits=None) -> int:
-    """limits voice.answer_max_words (35): her words when she answers their direct question."""
+    """limits voice.answer_max_words (30): the most a whole turn of hers may run when she answers their direct
+    question - every word said in the turn counted (spoken_count), the filler and reactions too."""
     try:
         v = int(limits.get("voice", "answer_max_words", default=ANSWER_WORDS_DEFAULT)) if limits is not None else \
             ANSWER_WORDS_DEFAULT
@@ -2135,6 +2148,112 @@ def shorten(sentence: str, max_words: int) -> str:
         return t
     best = re.sub(r"(?i)[\s,]+(?:and|so|but|or|which|that)$", "", best).rstrip(" ,;-")
     return best + "."
+
+
+# ---------------------------------------------------------------- SARAH-STYLE 17 Dec (robot report, 193 calls)
+# One ceiling for a whole turn, counted the way the robot scorer counts (loopback_score.words: letters / digits /
+# apostrophes, so 'day-to-day' is three words and '@' is 'at'): the filler, a held 'thanks' and every sentence. A
+# turn's next sentence is not started if it would take the turn past the ceiling (her first real sentence may be cut
+# at a comma instead, never into a fragment).
+TURN_HARD_MAX_WORDS = 30
+_SPOKEN_WORD = re.compile(r"[a-z0-9']+")
+
+
+def spoken_count(text: str | None) -> int:
+    """Words as the robot scorer counts them ('day-to-day' = 3, 'sales@constfix.co.uk' = 5)."""
+    return len(_SPOKEN_WORD.findall(str(text or "").lower().replace("@", " at ")))
+
+
+def turn_ceiling(limits=None, answering: bool = False) -> int:
+    """The most a whole turn may run: voice.answer_max_words when she answers their question, else the scorer's
+    TURN_HARD_MAX_WORDS - never more than either (both 30 by default)."""
+    return min(TURN_HARD_MAX_WORDS, answer_max_words(limits)) if not answering else answer_max_words(limits)
+
+
+# robot calls #193 ('leaks, damp, roofs, doors and fire doors, locks, glazing, plastering, decorating, drainage, ...')
+# and #186: a list read out is the robotic tell Ray's prompt already bans ('Never reel off a list'). A run of five or
+# more short items is cut to its first three; her own 'that sort of thing' tail stays. Nothing is added.
+LIST_MAX_ITEMS = 3
+_LIST_TAIL = re.compile(r"(?i)^(?:and |or |plus )?(?:that (?:sort|kind) of (?:thing|stuff)|all that(?: sort of thing)?|"
+                        r"(?:and )?so on|the usual(?: stuff| bits)?|you name it|the lot|and more|stuff like that|"
+                        r"things like that|all sorts|the like)\W*$")
+_LIST_LEAD = re.compile(r"(?i)^(?:and|or|plus|also|as well as)\s+")
+_INTERJ_SEG = re.compile(r"(?i)^(?:yeah|yes|so|um+|uh+|er+m?|right|okay|ok|oh|ah|well|basically|honestly|look|sure|"
+                         r"quick version|in short|mostly|mainly)$")
+
+
+def short_list(sentence: str, max_items: int = LIST_MAX_ITEMS, at_least: int = 5) -> str:
+    """'Quick version: leaks, damp, roofs, doors and fire doors, locks, glazing, plastering, that sort of thing.' ->
+    'Quick version: leaks, damp and roofs, that sort of thing.' A run of `at_least` or more short items (four words at
+    most each, split at commas) keeps its first `max_items`; anything after the run stays. Shorter lists, and
+    sentences with no run, are returned as written."""
+    t = " ".join(str(sentence or "").split())
+    if t.count(",") < at_least - 2:
+        return t
+    end = t[-1] if t and t[-1] in ".?!" else ""
+    body = t[:-1] if end else t
+    parts = re.split(r"(\s*[,:;]\s*)", body)               # [seg, sep, seg, sep, ...]
+    segs, seps = parts[0::2], parts[1::2]
+    best = None                                           # (start, stop) of the longest run of short items
+    i = 0
+    while i < len(segs):
+        j = i
+        while j < len(segs) and 0 < len(segs[j].split()) <= 4 and not _LIST_TAIL.match(segs[j].strip()) and \
+                not (j == i and _INTERJ_SEG.match(segs[j].strip())) and (j == i or not seps[j - 1].strip().startswith(":")):
+            j += 1
+        if j - i >= at_least and (best is None or j - i > best[1] - best[0]):
+            best = (i, j)
+        i = max(j, i + 1)
+    if best is None:
+        return t
+    i, j = best                                           # the run's first item often carries its lead-in ('we do
+    if i > 0 and 0 < len(segs[i - 1].split()) <= 7 and not _INTERJ_SEG.match(segs[i - 1].strip()) and \
+            not seps[i - 1].strip().startswith(":"):     # leaks', 'our insurance certificate'): it is item one
+        i -= 1
+    return _cut_list(segs, seps, (i, j), max_items, end)
+
+
+def _cut_list(segs, seps, run, max_items, end) -> str:
+    i, j = run
+    items = [s.strip() for s in segs[i:j]]
+    kept = items[:max_items]
+    kept[-1] = _LIST_LEAD.sub("", kept[-1])
+    joiner = ", " if any(" and " in x for x in kept) or _LIST_LEAD.match(items[max_items - 1]) else " and "
+    listed = ", ".join(kept[:-1]) + joiner + kept[-1] if len(kept) > 1 else kept[0]
+    head = "".join(s + p for s, p in zip(segs[:i], seps[:i]))
+    tail_segs, tail_seps = segs[j:], seps[j - 1:]
+    if tail_segs and not _LIST_TAIL.match(tail_segs[0].strip()) and len(tail_segs[0].split()) <= 8 and (
+            _LIST_LEAD.match(tail_segs[0].strip()) or re.search(r"(?i)\b(?:and|or)\b", tail_segs[0])):
+        tail_segs, tail_seps = tail_segs[1:], tail_seps[1:]   # the list's own last items ('locks and glazing')
+    tail = ""
+    if tail_segs:
+        tail = "".join(p + s for p, s in zip(tail_seps, tail_segs))
+    out = (head + listed + tail).strip()
+    out = re.sub(r"\s*,\s*,", ",", out).rstrip(" ,;:")
+    return out + (end or ".")
+
+
+# robot call #178 T9: 'would an email with our details be easier?' ... 'Honestly, just send me an email.' -> her
+# 'What's the best email for that?' was dropped as 'asked before' and she said only 'Sounds like a proper scramble, no
+# worries.' Offering an email and asking for the address are two questions: after their go-ahead, the address is asked.
+_ADDR_ASK = re.compile(r"(?i)\b(?:best|right|which|what(?:'s| is)?(?: the| your)?(?: best)?) (?:e-?mail|address)\b|"
+                       r"\be-?mail address\b|\bsend (?:it|that|them|our details) to\b")
+_EMAIL_GO = re.compile(r"(?i)\be-?mail(?:'s| is)?\b|\bsend (?:it|me|us|that|them|something|some info|your details|"
+                       r"(?:the )?details|over|an? email)\b|\bpop (?:it|something) over\b")
+_EMAIL_NOT = re.compile(r"(?i)\b(?:no|don'?t|do not|not|never|rather not)\b[^.?!]{0,24}\b(?:e-?mail|send)\b")
+
+
+def asks_email_address(text: str | None) -> bool:
+    """Her question asks where to send it ('What's the best email for that?'), not whether to ('Would an email be
+    easier?')."""
+    t = str(text or "")
+    return "?" in t and bool(_ADDR_ASK.search(t))
+
+
+def email_go_ahead(said: str | None) -> bool:
+    """Their words say yes to an email ('just send me an email', 'email's fine', 'send it over')."""
+    t = str(said or "")
+    return bool(_EMAIL_GO.search(t)) and not _EMAIL_NOT.search(t)
 
 
 # ---------------------------------------------------------------- invented claims (BRAIN 17 Dec, Ray's call 9)
