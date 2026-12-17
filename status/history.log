@@ -53,3 +53,4 @@
 2026-12-17T02:27:46Z {"tag": "release-20261217-0623", "result": "deployed", "title": "Release: Telegram /help /stop (several at once) /replies /calls; no quote-request forms; rotation alert on Telegram; AI-call phone line fixed"}
 2026-12-17T02:30:24Z {"result": "voice voice up", "tag": "release-20261217-0623"}
 2026-12-17T03:06:29Z {"tag": "release-20261217-0701", "result": "deployed", "title": "Release: security firms and out-of-area districts dropped; an optional privacy box no longer blocks a form; Subject-box examples no longer skip contact forms"}
+2026-12-17T03:08:51Z {"result": "voice voice up", "tag": "release-20261217-0701"}
