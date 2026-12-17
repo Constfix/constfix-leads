@@ -566,6 +566,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # CONTACT_REASON), then at most one more ask in other words, never a third; an interrupted close whose email was
   # heard gets only its untold half (script.CLOSE_REST, Ray's own words).
   objection_tips: robot
+  # SARAH-OBJECTIONS 9 (Ray: 'all the knowledge she needs instantly'): leadbot/voice/answer_bank.py - 53 kinds of what
+  # callers ask, one short true answer each (COMPANY_FACTS / RAY_FACTS / Ray's prompt only; open ones say 'the team
+  # will confirm' and are on Ray's list), as one block in her cached system prompt. true | robot | false.
+  answer_bank: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot
   # scorer's line (was 35, release 2131) - every word of the turn counted, the filler too; 35 undoes it.
