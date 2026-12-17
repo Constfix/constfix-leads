@@ -592,7 +592,10 @@ HOUSE_RULES = (
     "'Brilliant' unless they said yes.\n"
     "- Never invent: not who you call for (never 'on behalf of' anyone), who asked you to call, where we got their "
     "number, or any fact not listed above.\n"
-    "- Follow their lead: answer just their question, with no apology or reassurance piled on top.\n")
+    "- Follow their lead: answer just their question, with no apology or reassurance piled on top.\n"
+    # STYLE 17 Dec (Ray's benchmark 'Erica'; code backs it: style.py)
+    "- A relaxed colleague, not a salesperson: a short reaction ('[warmly] Oh, fair enough.'), never the same one "
+    "twice, then one point in about 8 to 18 words. No '!'.\n")
 
 
 # TALK-FIX 17 Dec (Ray's test #7: 0.07 'um' a turn; Ray: 'every so often, not every line'): the feel of his fillers
@@ -1452,13 +1455,15 @@ TURN_MAX_WORDS, TURN_MAX_SENTENCES = 25, 2
 _TAG_Q = re.compile(r"(?i),\s*(?:right|yeah|yes|isn't it|don't you|aren't you)\?\s*$")
 
 
-def turn_done(said: str, words: int, sentences: int, max_sentences: int | None = None) -> bool:
+def turn_done(said: str, words: int, sentences: int, max_sentences: int | None = None,
+              max_words: int | None = None) -> bool:
     """After a sentence `said` (the turn so far: `words` words, `sentences` full sentences): stop talking now? A tag
     ('..., right?') after a reflection is not the question - the soft yes-question after it is. max_sentences: this
-    turn's cap (BRAIN: 1 after words that may be misheard - check, don't pile on)."""
+    turn's cap (BRAIN: 1 after words that may be misheard - check, don't pile on). max_words: this turn's word cap
+    (STYLE: limits voice.turn_max_words; default TURN_MAX_WORDS)."""
     asked = said.rstrip().endswith("?") and not _TAG_Q.search(said)
     cap = TURN_MAX_SENTENCES if max_sentences is None else max_sentences
-    return asked or words >= TURN_MAX_WORDS or sentences >= cap
+    return asked or words >= (TURN_MAX_WORDS if max_words is None else max_words) or sentences >= cap
 
 
 def ends(text: str | None) -> bool:
