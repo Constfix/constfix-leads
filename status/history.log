@@ -154,3 +154,4 @@
 2026-12-17T20:23:32Z {"tag": "release-20261218-0017", "result": "deployed", "title": "Release: the robot teachers learn from real phone calls - robot callers talk like real customers, the naturalness judge compares her with real people, the\u2026"}
 2026-12-17T20:28:33Z {"tag": "release-20261218-0024", "result": "deployed", "title": "Release: Sarah says 'still there?' once on a dead line, then closes; a caller's own boiler at home never gets the gas line"}
 2026-12-17T20:33:10Z {"tag": "release-20261218-0030", "result": "deployed", "title": "Release: Sarah back on Haiku - on Opus her model replies came back empty (robot calls #309-#315 said 'The team will confirm that for you.' 15 times)"}
+2026-12-17T20:49:11Z {"tag": "release-20261218-0043", "result": "deployed", "title": "Release: 9 agents' lessons - pitch by firm type with a backed-up proof and one clear email ask, honest judge calibration report, ending kindly when the model\u2026"}
