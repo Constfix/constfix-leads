@@ -951,3 +951,46 @@ https://developers.telnyx.com/api-reference/call-commands/send-dtmf.md · [LK-IV
 Sources (summarised): [ANG] https://people.cs.pitt.edu/~litman/courses/cs3710/AngEtAl.pdf · [CB]
 https://about.crunchbase.com/blog/how-to-shorten-your-b2b-sales-cycle-with-buying-signals · [GST]
 https://www.gong.io/blog/sales-call-tips · [VAPI] https://docs.vapi.ai/prompting-guide
+
+## Research 2.20 - Early January: what's happening in block management, and the right angle (17 Dec)
+
+Calls pause from Thu 24 Dec 2026 to Fri 1 Jan 2027. The first weekday back is Mon 4 Jan.
+
+**What's going on at managing agents in early January**
+- **Planning the year.**
+  - Service charge and reserve-fund budgets are often prepared at the start of the year. Compliance checks (fire,
+    gas, electrical) are often scheduled early, and capital works get planned and tendered ahead [MAY].
+  - Service charge years are set by each lease, commonly January to December or April to March. Budgets are based on
+    last year's spending, and bigger blocks need a long-term planned maintenance programme [LEASE-SC].
+- **Winter damage.** Blocks see burst pipes and escape of water, blocked gutters and roof damage, flooding, and
+  failed communal lighting. Agents are advised to keep gutters clear and pipes protected, and to check communal
+  lighting [HOW].
+- **Backlog.** The first days back mean full inboxes and holiday call-outs to deal with (see 2.2 on Monday
+  mornings).
+
+**Angles Sarah may use in the first two weeks (only trades from our capability statement)**
+- **Planning:** "As you're planning the year's maintenance, we'd like to be one of the firms you can call for
+  day-to-day repairs and planned visits." Planned visits with photo reports are in the capability statement.
+- **Winter repairs we really do:** leaks and burst pipes, leak tracing, escape-of-water make-safe and reinstatement,
+  gutters, downpipes and drains, roof and storm repairs, damp and mould, communal and external lighting.
+  - Never heating, boilers or gas.
+  - Fire-door remedials from fire risk assessment reports are in the capability statement. Fire-door
+    certification is never claimed.
+- **One light seasonal pleasantry, first week only:** "Hope the new year's started alright." No "How was your
+  Christmas?", which is too personal for a stranger.
+
+**Never in January**
+- False urgency: "before the next cold snap", "our diary's filling up", "January rush", "book now".
+- Weather scare stories.
+- Any response or arrival time.
+
+**Note for Ray (timing)**
+- Start calling on Tue 5 Jan, or Mon 4 Jan after about 11:00. That avoids the first-morning backlog.
+- Keep to the Tuesday-to-Thursday windows in 2.2 during the first two weeks. Callers who say "call me after the
+  New Year" get their call in this window, at the time they gave (2.12).
+- Have the onboarding pack ready to go from 4 Jan, so the same-day documents (2.4 / 2.10) aren't held up.
+
+Sources (summarised): [MAY] https://mayfords.gnbproperty.com/blog/block-management-in-the-new-year-why-january-is-the-best-time-to-review-your-managing-agent ·
+[LEASE-SC] https://www.lease-advice.org/building-management/right-to-manage/running-a-right-to-manage-company/service-charges-and-accounts/ ·
+[HOW] https://howdengroup.com/uk-en/news-insights/managing-blocks-of-flats-in-autumn-winter · ConstFix trades:
+docs/company/capability_statement.pdf (listed in config/company_profile.yaml)
