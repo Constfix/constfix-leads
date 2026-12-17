@@ -559,7 +559,13 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # 4/ fewer 'sorry's: never for the line, 'sorry to catch you ...' once a call, no 'Sorry,' in front of a plain point,
   # one sorry a turn; asking again ('Sorry, what was that?'), sympathy and owning a mistake stay; 5/ asking them to
   # say it again in a word or two ('Sorry?', 'Sorry, say again?', 'Pardon?'; a statement: 'Sorry, didn't catch that.'),
-  # one ask a turn; a check of what they said, an email / spelling ask and Ray's own line stay.
+  # one ask a turn; a check of what they said, an email / spelling ask and Ray's own line stay; 6/ no self-blame runs
+  # (Ray's #23): the first slip of a call is 'My mistake.', later ones go, the answer stays; plus script.WORDS_TIPS in
+  # the prompt (the same switch); 7/ one plain question: an either/or keeps its first option (the email ask, or for a
+  # busy caller the better time, wins), 'would you be open to ...' -> 'Could you add us ...?' / 'Would that be okay?';
+  # 8/ one opener a turn: after the ack clip the reply's own reactions (+ a glued 'um', a filler line) go
+  # (agent.TurnBridge.reply_strip -> words.after_clip); after a reaction no filler line; 'um' only in the first
+  # sentence with content; a stray 'Got it, thanks.' after content goes. ACKS still picks the first word.
   # Never a fixed line, the AI truth / disclosure, the opt-out or the email.
   # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
   words_tidy: robot

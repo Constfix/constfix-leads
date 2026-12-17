@@ -1363,7 +1363,21 @@ class TurnBridge:
         t["ready"] = True
         if first:
             t["chunk_at"] = self.clock()                 # STT-LATENCY: words back -> first sentence = the model
-        return strip_reaction(chunk) if first and t.get("ack") else chunk
+        return self.reply_strip(chunk) if first and t.get("ack") else chunk
+
+    def reply_strip(self, text: str) -> str:
+        """After an acknowledgement clip: the reply's own opening reaction goes. SARAH-WORDS 8/ (limits
+        voice.words_tidy, Ray's #22: 'Sure. Brilliant, thanks, ...', 'Right. Of course. Um, ...'): the clip is the
+        turn's one opener - every reaction the reply opens with goes, an 'um' glued to it, and a filler line ('Sorry,
+        I know that's a lot.'); the clip itself (TIMING / ACKS) is never changed."""
+        try:
+            on = self.session._switch("words_tidy", "robot")
+        except Exception:                                # noqa: BLE001 - a bare test bridge: the old strip
+            on = False
+        if on:
+            from . import words as wording
+            return wording.after_clip(text)
+        return strip_reaction(text)
 
     def answer_audio(self) -> None:
         """The voice's first audio of the reply (a TTS audio frame), for the timings."""
@@ -2387,7 +2401,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             # BRAIN 17 Dec: the caller heard it - so does the model (in front of this turn's reply, whose own leading
             # reaction answer_chunk drops after an acknowledgement); queued on the call's lane, after the reply
             (bridge.defer or (lambda fn: fn()))(
-                lambda p=phrase, k=kind: bridge.session.clip_said(p, strip=strip_reaction if k == "ack" else None))
+                lambda p=phrase, k=kind: bridge.session.clip_said(p, strip=bridge.reply_strip if k == "ack" else None))
 
     audio_in = getattr(F, "InputAudioRawFrame", None)
 
