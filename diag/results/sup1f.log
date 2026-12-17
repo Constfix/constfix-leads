@@ -1,0 +1,80 @@
+== diag sup1f at 2026-12-17T02:30:06Z (server time UTC) ==
+
+$ sql: SELECT substr(reject_reason,1,110) r, COUNT(*) n FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-24 hours') AND reject_reason LIKE 'not confirmed corporate%' GROUP BY 1 ORDER BY n DESC LIMIT 15
+r	n
+not confirmed corporate (PECR)	612
+not confirmed corporate (PECR): company number on site is not an active Companies House record	4
+not confirmed corporate (PECR): several Companies House matches	1
+not confirmed corporate (PECR): Companies House 14564719 is dissolved ltd	1
+not confirmed corporate (PECR): Companies House 13947215 is dissolved ltd	1
+not confirmed corporate (PECR): Companies House 08512376 is liquidation ltd	1
+not confirmed corporate (PECR): Companies House 06660179 is dissolved ltd	1
+(7 row(s))
+
+$ sql: SELECT source, (company_no IS NOT NULL AND company_no != '') has_no, COUNT(*) n FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-24 hours') AND reject_reason LIKE 'not confirmed corporate%' GROUP BY 1,2 ORDER BY n DESC LIMIT 20
+source	has_no	n
+ch_bulk	1	165
+companies_house	1	126
+directory:safeagent	0	88
+claude_ws	0	64
+brave	0	56
+ico	1	52
+forms_used	0	39
+directory:rics	0	8
+directory:tpo	0	6
+directory:ipla	0	3
+directory:tpi	0	3
+directory:lca	0	2
+osm	0	2
+rmc_self	1	2
+agent_relink	0	1
+ch_bulk	0	1
+directory:fia	0	1
+member_list:arco	0	1
+rsh	1	1
+(19 row(s))
+
+$ sql: SELECT (lower(name) LIKE '% ltd%' OR lower(name) LIKE '%limited%' OR lower(name) LIKE '% llp%' OR lower(name) LIKE '% plc%') suffix, (company_no IS NOT NULL AND company_no != '') has_no, COUNT(*) n FROM firms WHERE status='rejected' AND checked_at >= datetime('now','-24 hours') AND reject_reason LIKE 'not confirmed corporate%' GROUP BY 1,2
+suffix	has_no	n
+0	0	195
+0	1	2
+1	0	80
+1	1	344
+(4 row(s))
+
+$ sql: SELECT substr(json_extract(e.data,'$.corporate_step'),1,60) step, substr(json_extract(e.data,'$.name_proof'),1,60) np, COUNT(*) n FROM events e WHERE e.type='rejected' AND e.ts >= datetime('now','-24 hours') AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%' GROUP BY 1,2 ORDER BY n DESC LIMIT 15
+step	np	n
+None	None	742
+(1 row(s))
+
+$ sql: SELECT substr(e.data,1,600) d FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-24 hours') AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%' AND f.source='companies_house' ORDER BY e.id DESC LIMIT 4
+d
+{"secs": {"crawl": 9.2, "rules": 0.0, "area": 0.0, "corporate": 9.1, "total": 18.3}, "pages": ["https://archmarkabodes.co.uk/"], "phones": [], "sic_record": "Companies House: ARCHMARK ABODES LIMITED is registered as SIC 68320 (property management)", "segment_by": "none", "postcodes": ["RM14 2RS"], "
+{"secs": {"crawl": 13.9, "rules": 0.0, "area": 0.0, "corporate": 3.0, "total": 17.0}, "pages": ["https://avalonprime.co.uk/", "https://avalonprime.co.uk/legal/terms.html"], "phones": [], "sic_record": "Companies House: AVALON PRIME LTD is registered as SIC 68320 (property management)", "segment_by":
+{"secs": {"crawl": 6.6, "rules": 0.0, "area": 0.0, "corporate": 6.1, "total": 12.8}, "pages": ["https://tonbridgeit.co.uk/", "https://tonbridgeit.co.uk/it-support", "https://tonbridgeit.co.uk/printer-install-service", "https://tonbridgeit.co.uk/laptop-computer-repair-in-tonbridge"], "phones": ["4417
+{"secs": {"crawl": 0.1, "rules": 0.0, "area": 0.0, "corporate": 1.0, "total": 1.1}, "pages": ["https://zorbasolutions.com/", "https://zorbasolutions.com/contact.html", "https://zorbasolutions.com/about.html", "https://zorbasolutions.com/eforms.html"], "phones": [], "sic_record": "Companies House: ZO
+(4 row(s))
+
+$ sql: SELECT f.source, COUNT(*) n, SUM(f.status='rejected') rej, SUM(f.status IN ('verified','contacted','replied')) ok, SUM(f.status='verified' AND f.channel='form') form_ready FROM firms f WHERE f.created_at >= datetime('now','-48 hours') GROUP BY 1 ORDER BY n DESC LIMIT 20
+source	n	rej	ok	form_ready
+ch_bulk	1171	583	580	6
+forms_used	1081	554	520	55
+companies_house	800	487	307	3
+brave	347	273	72	2
+directory:safeagent	333	199	134	1
+claude_ws	249	203	46	1
+directory:tpo	220	112	106	0
+ico	220	105	115	2
+directory:lca	100	86	14	0
+directory:tpi	72	53	18	1
+directory:rics	33	25	8	0
+osm	22	19	3	0
+directory:fia	19	14	5	0
+rsh	16	9	7	1
+rmc_self	13	7	6	0
+award	8	8	0	0
+member_list:arco	7	5	2	0
+agent_relink	6	2	4	0
+directory:ipla	4	3	1	0
+rmc_agent	4	2	2	1
+(20 row(s))

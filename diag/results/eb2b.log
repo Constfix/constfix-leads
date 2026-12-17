@@ -1,0 +1,92 @@
+== diag eb2b at 2026-12-17T02:30:06Z (server time UTC) ==
+
+$ sql: SELECT f.domain, substr(json_extract(f.form_notes,'$.fields'),1,3000) FROM firms f WHERE f.domain IN ('huntpropertyservices.co.uk','claughtons.net')
+domain	substr(json_extract(f.form_notes,'$.fields'),1,3000)
+claughtons.net	[{"label":"Full Name *","type":"text","role":"name","required":true},{"label":"Email Address *","type":"email","role":"email","required":true},{"label":"Phone Number (Optional)","type":"tel","role":"phone","required":false},{"label":"Subject *","type":"text","role":"subject","required":true},{"label
+huntpropertyservices.co.uk	[{"label":"Name","type":"text","role":"name","required":true},{"label":"Email address","type":"email","role":"email","required":true},{"label":"Phone number","type":"tel","role":"phone","required":false},{"label":"Message","type":"textarea","role":"message","required":true},{"label":"I agree to the 
+(2 row(s))
+
+$ sql: SELECT f.domain, substr(f.form_notes,1,3500) FROM firms f WHERE f.domain IN ('huntpropertyservices.co.uk','claughtons.net')
+domain	substr(f.form_notes,1,3500)
+claughtons.net	{"has_form": true, "form_url": "https://claughtons.net/contact", "captcha": false, "captcha_signals": [], "tickbox": true, "tickbox_label": "I agree to the Privacy Policy and consent to being contacted about my enquiry. *", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": fal
+huntpropertyservices.co.uk	{"has_form": true, "form_url": "https://huntpropertyservices.co.uk/contact/", "captcha": false, "captcha_signals": [], "tickbox": true, "tickbox_label": "I agree to the terms set out in Privacy Policy.", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": f
+(2 row(s))
+
+$ sql: SELECT e.firm_id, f.domain, e.ts, substr(e.data,1,1500) FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_error' AND e.ts >= datetime('now','-3 days') AND (e.data LIKE '%tick box%' OR e.data LIKE '%Locator.check%' OR e.data LIKE '%not iterable%' OR e.data LIKE '%Locator.fill: Timeout%' OR e.data LIKE '%select_option%') ORDER BY e.id DESC LIMIT 20
+firm_id	domain	ts	substr(e.data,1,1500)
+748	easthomesestates.co.uk	2026-12-17 00:05:47	{"error": "RuntimeError: tick box could not be ticked", "after_click": false}
+748	easthomesestates.co.uk	2026-12-16 15:26:27	{"error": "RuntimeError: tick box could not be ticked", "after_click": false}
+2614	mayfairlivingcollection.co.uk	2026-12-16 01:42:42	{"error": "TimeoutError: Locator.select_option: Timeout 8000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-lb=\\\"12\\\"]\")\n    - locator reso", "after_click": false}
+2666	aohomelettings.co.uk	2026-12-16 00:47:26	{"error": "Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator))\n    at eval (eval at ", "after_click": false}
+2739	platform.life	2026-12-16 00:42:40	{"error": "Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator))\n    at eval (eval at ", "after_click": false}
+3030	imperiumhousing.com	2026-12-16 00:34:27	{"error": "TimeoutError: Locator.select_option: Timeout 8000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-lb=\\\"8\\\"]\")\n    - locator resol", "after_click": false}
+2792	citycarers.com	2026-12-15 22:34:27	{"error": "Error: Locator.check: Clicking the checkbox did not change its state\nCall log:\n  - waiting for locator(\"[data-lb=\\\"16\\\"]\")\n    ", "after_click": false}
+3030	imperiumhousing.com	2026-12-15 22:15:20	{"error": "TimeoutError: Locator.fill: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-lb=\\\"6\\\"]\")\n    - locator resolved to <", "after_click": false}
+1779	westwoodleber.co.uk	2026-12-15 22:04:01	{"error": "Error: Locator.check: Element is outside of the viewport\nCall log:\n  - waiting for locator(\"[data-lb=\\\"13\\\"]\")\n    - locator re", "after_click": false}
+2158	hostedbysleepover.co.uk	2026-12-15 21:37:24	{"error": "Error: Locator.check: Element is not visible\nCall log:\n  - waiting for locator(\"[data-lb=\\\"34\\\"]\")\n    - locator resolved to <i", "after_click": false}
+2614	mayfairlivingcollection.co.uk	2026-12-15 21:23:59	{"error": "TimeoutError: Locator.select_option: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-lb=\\\"12\\\"]\")\n    - locator res", "after_click": false}
+2739	platform.life	2026-12-15 20:21:57	{"error": "TimeoutError: Locator.fill: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-lb=\\\"6\\\"]\")\n    - locator resolved to <", "after_click": false}
+2666	aohomelettings.co.uk	2026-12-15 19:54:23	{"error": "TimeoutError: Locator.fill: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator(\"[data-lb=\\\"6\\\"]\")\n    - locator resolved to <", "after_click": false}
+2515	reworkslondon.com	2026-12-15 19:09:10	{"error": "Error: Locator.check: Element is outside of the viewport\nCall log:\n  - waiting for locator(\"[data-lb=\\\"6\\\"]\")\n    - locator res", "after_click": false}
+(14 row(s))
+
+$ sql: SELECT e.firm_id, f.domain, e.ts, substr(json_extract(e.data,'$.url'),1,100), substr(json_extract(e.data,'$.evidence'),1,300), substr(json_extract(e.data,'$.flagged'),1,300) FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_failed' AND e.ts >= datetime('now','-3 days') AND json_extract(e.data,'$.detail') LIKE 'error or validation message: ''Please select an interest''%' ORDER BY e.id DESC LIMIT 15
+firm_id	domain	ts	substr(json_extract(e.data,'$.url'),1,100)	substr(json_extract(e.data,'$.evidence'),1,300)	substr(json_extract(e.data,'$.flagged'),1,300)
+4226	lreo.co.uk	2026-12-16 14:57:52	https://londonrealestateoffice.co.uk/contact/	None	None
+4105	glenhall.co.uk	2026-12-16 14:22:38	https://www.glenhall.co.uk/contact/	None	None
+4080	nextmove.com	2026-12-16 14:20:23	https://nextmove.com/stoke-newington-branch/	None	None
+3857	khp.me	2026-12-16 13:19:54	https://www.khp.me/allington-branch	None	None
+3818	mu-property.com	2026-12-16 13:09:22	https://mu-property.com/contact/	None	None
+3466	primelondonresidential.com	2026-12-16 01:01:31	https://www.primelondonresidential.com/central-riverside-office	None	None
+1282	londonrealestateoffice.co.uk	2026-12-16 00:41:22	https://londonrealestateoffice.co.uk/contact/	None	None
+3194	regalestate.co.uk	2026-12-16 00:23:02	https://www.regalestate.co.uk/contact/	None	None
+1303	woodward.co.uk	2026-12-16 00:00:21	https://www.woodward.co.uk/contact/	None	None
+2981	expertestateagents.co.uk	2026-12-15 23:58:38	https://www.expertestateagents.co.uk/contact	None	None
+1282	londonrealestateoffice.co.uk	2026-12-15 21:41:28	https://londonrealestateoffice.co.uk/contact/	None	None
+2981	expertestateagents.co.uk	2026-12-15 21:38:53	https://www.expertestateagents.co.uk/contact	None	None
+1303	woodward.co.uk	2026-12-15 21:32:25	https://www.woodward.co.uk/contact/	None	None
+(13 row(s))
+
+$ sql: SELECT f.domain, COUNT(*) n, MAX(e.ts) FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_failed' AND e.ts >= datetime('now','-3 days') AND json_extract(e.data,'$.detail') LIKE 'no confirmation and the form is unchanged%' GROUP BY f.domain ORDER BY n DESC LIMIT 40
+domain	n	MAX(e.ts)
+vvproperties.co.uk	2	2026-12-17 00:02:47
+resadore.com	2	2026-12-17 00:01:22
+perfectstaymanagement.com	2	2026-12-16 01:52:25
+nomalivingconcierge.co.uk	2	2026-12-16 01:50:50
+mayfairatrium.com	2	2026-12-16 00:30:45
+mandmproperties.co.uk	2	2026-12-17 00:06:11
+jeffreynicholas.co.uk	2	2026-12-16 00:41:02
+housecure.co.uk	2	2026-12-16 00:02:58
+boxfreshliving.com	2	2026-12-16 00:33:25
+bekindliving.org.uk	2	2026-12-17 00:05:59
+bank-bridge.co.uk	2	2026-12-16 00:29:18
+abelsresidential.com	2	2026-12-17 00:05:53
+tuxestates.com	1	2026-12-15 22:33:05
+toplandlord.co.uk	1	2026-12-15 21:42:46
+seekerestates.com	1	2026-12-15 21:50:02
+safetyvaultsolutions.co.uk	1	2026-12-15 22:23:18
+roselettingsproperty.com	1	2026-12-15 16:58:51
+rlpm.co.uk	1	2026-12-15 16:13:12
+pulat.co.uk	1	2026-12-15 21:41:45
+protecfiresafety.co.uk	1	2026-12-15 22:21:37
+propertygiftag.co.uk	1	2026-12-15 19:20:48
+primezoneestates.co.uk	1	2026-12-15 22:35:59
+parkmeadestates.co.uk	1	2026-12-15 15:03:09
+norvexproperty.com	1	2026-12-15 21:53:30
+noorfire.co.uk	1	2026-12-15 22:20:21
+nesteggrentals.com	1	2026-12-15 21:52:15
+mlpropertyconsulting.co.uk	1	2026-12-15 21:55:23
+mcrosesolutions.co.uk	1	2026-12-15 23:40:34
+lysara.com	1	2026-12-15 23:41:32
+lordscover.co.uk	1	2026-12-15 21:34:51
+llewellynandco.co.uk	1	2026-12-17 00:08:12
+ktresidential.co.uk	1	2026-12-15 16:16:18
+jsgblockmanagement.co.uk	1	2026-12-15 15:04:52
+hanssonhousing.co.uk	1	2026-12-15 22:52:21
+frameboundsurveys.co.uk	1	2026-12-16 01:32:18
+firedoorspro.co.uk	1	2026-12-16 01:12:02
+dreamsupportsolutions.com	1	2026-12-16 00:08:45
+datumfire.co.uk	1	2026-12-15 22:33:48
+crownlets4u.co.uk	1	2026-12-15 21:27:21
+crestgrovelennox.co.uk	1	2026-12-15 21:45:20
+(40 row(s))
