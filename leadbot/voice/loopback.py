@@ -1048,7 +1048,10 @@ def _fmt_call(rdb, r) -> list[str]:
     except ValueError:
         pass
     usd = float(r["llm_usd"] or 0) if "llm_usd" in r.keys() else 0.0
-    out.append(f"  cost: model ${usd:.4f}, ElevenLabs characters {r['el_chars'] or 0}, Telnyx £{r['telnyx_gbp'] or 0:.2f}"
+    keys = r.keys()
+    el = (r["el_chars"] or 0) if "el_chars" in keys else 0
+    tx = (r["telnyx_gbp"] or 0) if "telnyx_gbp" in keys else 0
+    out.append(f"  cost: model ${usd:.4f}, ElevenLabs characters {el}, Telnyx £{tx:.2f}"
                + (f"; voice-agent CPU {cpu.get('container_cores', cpu.get('agent_cores'))} cores avg"
                   f"{' of ' + str(cpu['limit_cores']) if cpu.get('limit_cores') else ''}, throttled "
                   f"{cpu.get('throttled_ms', '?')} ms" if cpu else ""))

@@ -489,7 +489,7 @@ def test_robot_model_spend_is_its_own_line_with_the_call_id(ctx, monkeypatch):
     from leadbot.llm import LLM
     seen = []
 
-    def stream(self, system, user, max_tokens=160, purpose="", spend_provider="llm", cache_system=False):
+    def stream(self, system, user, max_tokens=160, purpose="", spend_provider="llm", cache_system=False, **kw):
         seen.append((purpose, spend_provider))
         self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?,?,?,?)",
                         (spend_provider, 100, 0.004, purpose))
@@ -507,13 +507,13 @@ def test_daily_caps_calls_grace_characters_v4_model_and_telnyx(ctx, monkeypatch)
     for k, v in ENV.items():
         monkeypatch.setenv(k, v)
     base = lb.cfg(ctx)
-    assert base["per_day"] == 1000 and base["grace_per_day"] == 10 and base["llm_usd_per_day"] == 10
+    assert base["per_day"] == 1000 and base["grace_per_day"] == 3 and base["llm_usd_per_day"] == 10   # lead: 3 a day (credits)
     monkeypatch.setattr(lb, "cfg", lambda c: {**base, "per_day": 5})
     ids, why = lb.queue(ctx, ["silent"], "local", n=8)
     assert len(ids) == 5 and "per_day" in why                                  # robot calls a day
     rdb = lb.robot_db(ctx)
     rdb.execute("DELETE FROM voice_robot_calls")
-    monkeypatch.setattr(lb, "cfg", lambda c: base)
+    monkeypatch.setattr(lb, "cfg", lambda c: {**base, "grace_per_day": 10})   # the character cap, not the count
     ids, why = lb.queue(ctx, ["silent"], "local", "flash", n=12)
     assert len(ids) == 8 and "ElevenLabs characters" in why                    # 900 held per Grace call in progress
     rdb.execute("UPDATE voice_robot_calls SET state='done', el_chars=0")
