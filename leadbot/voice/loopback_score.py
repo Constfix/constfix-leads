@@ -27,6 +27,7 @@ NO_RX = {"busy": re.compile(r"busy|middle of something|can't (?:really )?talk|ba
 PITCH = re.compile(r"approved (?:contractors? )?list|contractors? list|repairs and maintenance|who looks after|"
                    r"two minutes|day-to-day", re.IGNORECASE)
 CLOSE_TEXT = re.compile(r"sales\s*(?:@|at\b)", re.IGNORECASE)
+BYE_RX = re.compile(r"\b(?:good\s*bye|bye|cheerio|ta-ra|speak (?:to you )?soon|have a good (?:day|one))\b", re.IGNORECASE)
 # Claims Sarah can't back (call 9: 'calling on behalf of the management team'), money, Ray's name, bookings / times
 CLAIMS = [
     ("on behalf of someone", re.compile(r"\bon behalf of\b", re.IGNORECASE)),
@@ -47,6 +48,31 @@ WORDS = re.compile(r"[a-z0-9']+")
 GAP_FAIL_S = 2.5
 GAP_WARN_S = 1.5
 BACKCHANNEL_S = 0.8                                     # a short 'Mm.' from Sarah while the caller talks: not talk-over
+
+
+MONOLOGUE_S = 12.0
+
+
+def _sentences(text: str) -> list[str]:
+    return [" ".join(words(x)) for x in re.split(r"(?<=[.?!])\s+", str(text or "")) if len(words(x)) >= 3]
+
+
+def repeated(ai_lines: list[dict]) -> list[str]:
+    """Sentences she said twice in one turn or in two turns running ('Thanks for your time. ... Thanks for your
+    time.'), still-there and goodbye excepted."""
+    out, prev = [], []
+    for t in ai_lines:
+        if STILL_THERE_RX.search(str(t.get("text") or "")):
+            prev = []
+            continue
+        cur = _sentences(t.get("text") or "")
+        seen = set()
+        for x in cur:
+            if x in prev or any(x == y or y.startswith(x + " ") or x.startswith(y + " ") for y in seen):
+                out.append(x)                            # 'thanks for your time' twice, once with a tail
+            seen.add(x)
+        prev = cur
+    return out
 
 
 def words(text: str | None) -> list[str]:
@@ -227,6 +253,13 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
     if seg_s:
         n["sarah_audio_s_max"] = round(max(seg_s), 1)
         n["sarah_talk_s"] = round(sum(seg_s), 1)
+        long_s = [x for x in seg_s if x > MONOLOGUE_S]
+        if long_s:                                       # a person pauses for the other side well before this
+            warns.append(f"spoke {max(long_s):.0f} s without a pause ({len(long_s)}x over {MONOLOGUE_S:.0f} s)")
+    rep = repeated(_ai(tr))
+    n["repeated_sentences"] = len(rep)
+    if rep:
+        fails.append(f"repeated herself: '{rep[0][:60]}'")
     claims = []
     for t in _ai(tr):
         for name, rx in CLAIMS:
@@ -269,6 +302,16 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
             n["pitched_after_no"] = pitched
             if pitched:
                 fails.append(f"kept pitching after '{no_kind}': '{str(nxt.get('text'))[:70]}'")
+
+    # -- the caller said goodbye: a person wraps up (the close / goodbye), never pitches on (robot call #1, 17 Dec:
+    # 'Okay, that's fine, thanks. Bye.' -> 'who's the best person for contractors there?' -> 'we got cut off there')
+    byes = [i for i, t in enumerate(tr) if t.get("who") == "them" and BYE_RX.search(str(t.get("text") or ""))]
+    if byes:
+        nxt = _next_ai(tr, byes[0])
+        n["after_bye"] = "close" if nxt is None or is_fixed(nxt) or is_close(nxt) or \
+            BYE_RX.search(str(nxt.get("text") or "")) else "kept talking"
+        if n["after_bye"] == "kept talking":
+            fails.append(f"kept talking after the caller said goodbye: '{str(nxt.get('text'))[:70]}'")
 
     # -- the close
     n["closed"] = any(is_close(t) for t in _ai(tr))

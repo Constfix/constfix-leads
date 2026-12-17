@@ -836,3 +836,34 @@ def test_a_robot_database_from_release_1815_gets_the_new_columns(ctx):
     rdb = lb.robot_db(ctx)
     cols = {r[1] for r in rdb.all("PRAGMA table_info(voice_robot_calls)")}
     assert {"llm_usd", "cpu"} <= cols
+
+
+def test_kept_talking_after_the_caller_said_goodbye_fails():
+    """Robot call #1 (17 Dec 14:35): the caller said 'Okay, that's fine, thanks. Bye.' and Sarah pitched on."""
+    tr = [{"who": "ai", "text": "Hi there, it's Sarah from ConstFix, have you got two minutes?"},
+          {"who": "them", "text": "Okay. That's fine. Thanks."},
+          {"who": "ai", "text": "Mm, okay. Cheers, no worries. Just so I know who to send things to, who's the best "
+                                "person for contractors there?"},
+          {"who": "them", "text": "Bye."},
+          {"who": "ai", "text": "Sorry, I think we got cut off there. Is there someone there who looks after "
+                                "contractors?"}]
+    s = ls.score(_line([]), {"transcript": tr})
+    assert s["n"]["after_bye"] == "kept talking" and any("after the caller said goodbye" in f for f in s["fails"])
+    tr[4] = {"who": "ai", "text": "Thanks for your time. You can reach us at sales@constfix.co.uk.", "note": "close"}
+    assert ls.score(_line([]), {"transcript": tr})["n"]["after_bye"] == "close"
+
+
+def test_repeated_sentences_and_monologues_are_flagged():
+    """Robot calls #4 / #5 (17 Dec): 'Thanks for your time, have a good one. Thanks for your time. You can reach us...'
+    and 18-25 s turns on the line."""
+    tr = [{"who": "ai", "text": "Sure, no worries at all. Thanks for your time, and have a good one. Thanks for your "
+                                "time. You can reach us at sales@constfix.co.uk.", "note": "close"}]
+    s = ls.score(_line([SG(1.0, 26.0, "x")]), {"transcript": tr})
+    assert s["n"]["repeated_sentences"] == 1                                   # 'thanks for your time' twice
+    tr2 = [{"who": "ai", "text": "Thanks for your time. You can reach us at sales. Thanks for your time."}]
+    s2 = ls.score(_line([SG(1.0, 26.0, "x")]), {"transcript": tr2})
+    assert s2["n"]["repeated_sentences"] == 1 and any("repeated herself" in f for f in s2["fails"])
+    assert any("without a pause" in w for w in s2["warns"])
+    tr3 = [{"who": "ai", "text": "Hello? You still there?"}, {"who": "ai", "text": "Hello? You still there?"}]
+    assert ls.score(_line([]), {"transcript": tr3})["n"]["repeated_sentences"] == 0
+    assert all(p["expect"].get("closes") for k, p in rs.PERSONAS.items() if k not in ("llm",))
