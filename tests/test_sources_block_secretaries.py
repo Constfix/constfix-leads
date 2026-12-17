@@ -112,7 +112,7 @@ def test_switched_on_it_names_agents_biggest_office_first_and_adds_them(ctx, mon
     assert "10000009" not in calls                    # 'block' offices are not probed
     assert out["probe"]["offices"] == 4 and out["probe"]["named"] == 2
     # one call where the newest block company named the agent; two where it did not
-    assert sorted(calls) == ["10000001", "10000002", "10000003", "10000006", "10000012", "10000013"]
+    assert sorted(calls) == ["10000001", "10000002", "10000003", "10000006", "10000022", "10000023"]   # newest, oldest
     assert sorted(n for n, _, _ in looked) == ["ACME BLOCK MANAGEMENT LIMITED", "CAPITAL ESTATES LTD"]
     assert ("ACME BLOCK MANAGEMENT LIMITED", "01234567", "SE1 7PB") in looked
     f = ctx.db.one("SELECT * FROM firms WHERE source='block_secretary'")

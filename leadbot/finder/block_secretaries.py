@@ -11,7 +11,8 @@ office names the agent there - a block manager, Ray's core target - with its own
 
 HOW (Companies House API with our key, free; inside the finder's daily Companies House allowance, counted where
 discovery counts it, at most calls_per_day of it):
-1. Probe: shared offices biggest first (most block companies), the newest one or two block companies at each.
+1. Probe: shared offices biggest first (most block companies): the newest block company there, then (only if
+   it names no agent) the oldest.
    From the officers answer ONLY current corporate officers are read (officer_role corporate-secretary /
    corporate-director; never nominee roles - formation agents); every natural person's item is dropped unread:
    no person's name, address, birth date or nationality is ever stored or printed.
@@ -203,9 +204,19 @@ def offices_queue(ctx, c: dict, n: int, probed: set | None = None) -> list[dict]
     for r in rows:
         if r["postcode"] in done:
             continue
-        nos = [x["company_no"] for x in ctx.db.all(
+        # the newest block company first (its agent today), then the oldest (an agent appointed long ago is more
+        # often its company secretary; a new RTM company often has only resident directors yet)
+        newest = [x["company_no"] for x in ctx.db.all(
             "SELECT company_no FROM rmc_self WHERE postcode=? AND office=? ORDER BY COALESCE(incorporated,'') DESC, "
             "company_no LIMIT ?", (r["postcode"], r["office"], per))]
+        oldest = [x["company_no"] for x in ctx.db.all(
+            "SELECT company_no FROM rmc_self WHERE postcode=? AND office=? ORDER BY COALESCE(incorporated,'9999'), "
+            "company_no LIMIT ?", (r["postcode"], r["office"], per))]
+        nos = []
+        for no in [x for pair in zip(newest, oldest) for x in pair] + newest + oldest:
+            if no not in nos:
+                nos.append(no)
+        nos = nos[:per]
         out.append({"postcode": r["postcode"], "office": r["office"], "blocks": r["blocks"], "company_nos": nos})
         if len(out) >= n:
             break
