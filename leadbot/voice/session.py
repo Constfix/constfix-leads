@@ -2238,7 +2238,8 @@ class CallSession:
             mw, pitching = min(mw, md.budget), False
         if md.again and not answering:                   # SARAH-MOOD: annoyed again - like a wrap-up: one sentence,
             wrap, max_sent, pitching = True, 1, False    # no pitch, the close if nothing else is left
-        sorry_said = md_on and any(moodread.apology(t.get("text")) for t in self.transcript if t["who"] == "ai")
+        sorry_said = md_on and any(moodread.apology(x) or moodread.self_blame(x) for t in self.transcript
+                                   if t["who"] == "ai" for x in re.split(r"(?<=[.?!])\s+", str(t.get("text") or "")))
         short_said = False                               # SARAH-MOOD: busy / hold on - her one tiny reaction said
         if md.mood == "holding":
             max_sent, mw = 1, min(mw, moodread.BUSY_REACTION_MAX)
@@ -2268,7 +2269,7 @@ class CallSession:
         soc = self._social_on()
         persona = self.persona()
         mood = social.mood(said) if soc else None
-        if soc and mood is None and md.mood == "annoyed":   # SARAH-MOOD: annoyed words social.py's list misses
+        if soc and mood is None and md.mood in ("annoyed", "frustrated"):   # SARAH-MOOD: annoyance social.py misses
             mood = "annoyed"
         sst = self._social_state()
         personal_q = social.personal(said) if soc else None
@@ -2287,6 +2288,11 @@ class CallSession:
         if mood in ("annoyed", "rushed", "sad"):
             sty.um_wanted = False
         um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
+        if md.mood in ("annoyed", "frustrated"):         # SARAH-MOOD (Ray #23: 'why are you mumbling, bumbling'):
+            sty.um_wanted, um_free = False, False        # no 'um' at all for a caller annoyed with her
+        her_lines = [str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"]
+        held_q = None                                    # SARAH-MOOD: her question, said after the substance
+        blame_dropped = False                            # SARAH-MOOD: a sentence of apology / self-blame went
         # SARAH-STYLE 17 Dec (robot report): one reaction a turn (the filler counts), lists cut to three items, and one
         # word ceiling for the whole turn counted the scorer's way (limits voice.reply_shape, default on)
         shape = self._switch("reply_shape", True)
@@ -2442,14 +2448,35 @@ class CallSession:
                         words = wtidy.sentence(words)            # voice.words_tidy; never a fixed / AI / opt-out line)
                         if not words:
                             continue
+                    if md_on and not why and words and md.mood == "frustrated":   # SARAH-MOOD (Ray #23): annoyed
+                        if not n_said and script.turn_done(words, 0, 0) and not end:   # a question before anything
+                            held_q = held_q or (tag, words)   # of substance waits: what they asked for comes first
+                            continue
+                        if not n_words:                  # with her - no 'Got it.', no talk about herself, no line
+                            words = moodread.cheap_ack(words)   # said before: one calm acknowledgement, then what they
+                            if not words:                       # asked for, given properly
+                                continue
+                        if moodread.defensive(words) or (not md.asked and moodread.repeats(words, her_lines)):
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # (a line said before stays
+                                                  {"call": self.call_id, "why": "said before / arguing (annoyed "   # when
+                                                   "caller)"})                             # they've just asked what
+                            continue                                                       # the call is about)
+                    if md_on and not why and words and moodread.self_blame(words):   # SARAH-MOOD: talk about her own
+                        if sorry_said or md.mood == "frustrated":    # muddling is an apology too - once a call, never
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # to a caller annoyed with
+                                                  {"call": self.call_id, "why": "sorry again"})   # her (Ray #23: five)
+                            blame_dropped = True
+                            continue
+                        sorry_said = True
                     if md_on and not why and words and moodread.apology(words):   # SARAH-MOOD: sorry once a call
-                        if sorry_said:
+                        if sorry_said or md.mood == "frustrated":    # (none at all to a caller annoyed with her)
                             cut = moodread.drop_apology(words)
                             if cut != words:
                                 self.ctx.db.log_event("voice_reply_filtered", None, "voice",
                                                       {"call": self.call_id, "why": "sorry again"})
                                 words = cut
                                 if not words:
+                                    blame_dropped = True
                                     continue
                         sorry_said = sorry_said or moodread.apology(words)
                     if not why and words and script.pleasantry(words):   # BRAIN2: 'Thanks for your time, bye for
@@ -2715,6 +2742,24 @@ class CallSession:
                 yield t, False
             yield text, True
             return
+        if not end and ((md.mood == "frustrated" and not any(len(x.split()) > 3 and not x.rstrip().endswith("?")
+                                                              for x in spoken if x != filler)) or
+                        (blame_dropped and not any(len(x.split()) > 3 for x in spoken if x != filler))):
+            # SARAH-MOOD (Ray #23): annoyed with her, or only apologies / talk about herself were dropped, and nothing of
+            # substance left (all talk about herself / lines said before): one calm acknowledgement and why we're calling (once a call; after that the acknowledgement
+            # alone) - never 'The team will confirm that for you.' and never her old line again
+            acked = any(script.reaction_of(x) or re.match(r"(?i)\W*(?:you'?re right|fair (?:enough|point))", x)
+                        for x in spoken)
+            fresh = not moodread.repeats(moodread.CLEARER, her_lines)     # never the clearer line twice a call
+            more = ([] if acked else [moodread.CLEARER_ACK if fresh else moodread.ACK_ONLY]) + \
+                ([moodread.CLEARER] if fresh else [])
+            spoken += more
+            tail += more
+            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                  {"call": self.call_id, "why": "annoyed caller: nothing left - clearer line"})
+        if held_q is not None and not end and not script.said_in(held_q[1], spoken):
+            spoken.append(held_q[1])                     # SARAH-MOOD: her held question, after what they asked for
+            tail.append(naturalness.with_tag(held_q[0], held_q[1]))
         if md.mood == "holding" and not spoken and not end:     # SARAH-MOOD: 'hold on' - a word, then she waits
             spoken.append(moodread.HOLD_REPLY)
             tail.append(moodread.HOLD_REPLY)

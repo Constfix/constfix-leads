@@ -3,7 +3,7 @@ fits them the way a person's does. Pure code: no extra model call, no new spend.
 
   read(callers, her) -> Reading(mood, budget, note)
     callers: the caller's lines so far (oldest first); her: her own lines so far.
-    mood:   'holding' | 'busy' | 'annoyed' | 'confused' | 'hesitant' | 'rushed' | 'curt' | 'chatty' | None
+    mood:   'holding' | 'busy' | 'frustrated' | 'annoyed' | 'confused' | 'hesitant' | 'rushed' | 'curt' | 'chatty' | None
             (see NOTES-sarahmood.md)
     budget: the most words her turn should run this time (session lowers limits voice.turn_max_words to it), or None
     note:   one short line for the model (session._notes), or None
@@ -259,6 +259,90 @@ def one_option(question: str, second: bool = False) -> str:
     return m.group(1).rstrip(" ,;-") + "?"
 
 
+# ---------------------------------------------------------------- lesson 6: annoyed WITH HER (Ray's call #23)
+# 'Why did you say "Got it"? ... be more humanly like we agreed', 'Did I ask you for that? Why are you taking your time
+# mumbling, bumbling all these things?', 'I don't even know what the call is about.' She answered with five apologies
+# ('Sorry, that's my fault. I've been muddling this up.'), talk about herself ('I said "Got it" and I still haven't
+# told you ...') and the same intro line again. A person: one calm, short acknowledgement, then exactly what was asked
+# for, given properly - no apology loop, no line said twice. They still want the conversation, so this is not the
+# 'annoyed again -> way out' of lesson 2 (that stays for annoyance at the call itself).
+_AT_HER = re.compile(
+    r"(?i)\bwhy (?:did|do|are|would|have|can'?t|could ?n'?t|can you not|could you not)? ?you\b[^.?!]{0,40}?\b(?:say|said|"
+    r"saying|thank|tank|talking about|talk about|keep|taking|take so long|mumbl\w*|bumbl\w*|rambl\w*|repeat\w*|go(?:ing)? "
+    r"on about)\b|\bdid i ask (?:you )?(?:for|about) (?:that|this|it)\b|\bwhy did i ask\b|"
+    r"\b(?:you'?re|you are) (?:really |so |very |just |being )?(?:annoying|irritating|rambling|mumbling|waffling|"
+    r"not listening|not making (?:any )?sense|confusing me)\b|\bbe more (?:human|natural|normal)\w*\b|"
+    r"\b(?:mumbling|bumbling|waffling)\b|\bstop (?:saying|repeating|apologi[sz]ing|rambling|waffling)\b|"
+    r"\byou keep (?:saying|repeating|apologi[sz]ing|asking)\b|\btaking (?:so |too )?long to (?:reply|answer|respond)\b|"
+    r"\bi (?:still )?don'?t (?:even )?know what (?:the|this|your) call is (?:about|for)\b|"
+    r"\byou (?:still )?haven'?t (?:even )?(?:said|told me|explained) what (?:you|this|it)\b")
+_ASKS_IF_AI = re.compile(r"(?i)\b(?:are|is) (?:you|this|it|she) (?:a |an )?(?:real|human|person|robot|ai|a\.i\.|machine|"
+                         r"recording|bot|computer)\b")
+_ABOUT_CALL = re.compile(r"(?i)\bwhat(?:'s| is| was)? (?:this|the|your|it) (?:call )?(?:all )?about\b|\bwhat (?:is|was) "
+                         r"(?:this|the) call\b|\bwhat(?:'s| is) (?:this|it) about\b|\bwhat do you (?:do|want)\b|\bwhy are "
+                         r"you (?:calling|ringing)\b|\bdon'?t (?:even )?know what (?:the|this|your) call is\b|"
+                         r"\bhaven'?t (?:even )?(?:said|told me|explained) what you\b")
+_SELF_BLAME = re.compile(
+    r"(?i)\b(?:that'?s|it'?s|that was) (?:all )?(?:my fault|on me|my bad|my mistake)\b|\bmy (?:fault|bad|mistake)\b|"
+    r"\bi (?:was|'?ve been|have been|am|'?m) (?:just |a bit |really )?(?:rambling|muddling|waffling|mumbling|going on|"
+    r"confusing (?:you|things)|all over the place)\b|\b(?:that|it) came out wrong\b|\bi didn'?t mean to (?:take up|waste)\b|"
+    r"\bi (?:still )?haven'?t (?:told|said|explained)\b|\bi said ['\"]?got it\b|\bi'?ve been muddl\w+\b")
+_CHEAP_ACK = re.compile(r"(?i)^\W*(?:got it|no worries(?: at all)?|sure|brilliant|perfect|lovely|great|right,? thanks|"
+                        r"thanks|thank you|okay,? thanks|i see)\b[.!,]*\s*")
+_FILLER = frozenset("so um uh er erm well right okay ok yeah yes basically quickly quick version just then".split())
+
+
+def frustrated(said: str | None) -> bool:
+    """Annoyed with HER - how she talks or what she said ('why did you say got it?', 'be more human', 'did I ask you
+    for that?', 'you're mumbling'). Never a question whether she's an AI / a person: that one is answered in code."""
+    t = " ".join(str(said or "").split())
+    return bool(t) and bool(_AT_HER.search(t)) and not _ASKS_IF_AI.search(t)
+
+
+def self_blame(sentence: str | None) -> bool:
+    """'Sorry, that's my fault. I've been muddling this up.', 'I said "Got it" and I still haven't told you ...' -
+    talk about her own performance. A line about what she is (AI / assistant) never counts."""
+    t = str(sentence or "")
+    return (bool(_SELF_BLAME.search(t)) or script.self_talk(t)) and not _AI_WORDS.search(t)
+
+
+_DEFENSIVE = re.compile(r"(?i)^\W*(?:you asked (?:what|me|about|for)|as you asked|like i said|as i said|i did say)\b")
+
+
+def defensive(sentence: str | None) -> bool:
+    """'You asked what this is about, so, quickly.' - arguing the point to a caller annoyed with her (Ray #23)."""
+    return bool(_DEFENSIVE.search(str(sentence or ""))) and not _AI_WORDS.search(str(sentence or ""))
+
+
+def cheap_ack(sentence: str) -> str:
+    """'Got it. So we're ...' -> 'So we're ...' for a caller annoyed with her (Ray #23: 'why did you say got it?')."""
+    t = " ".join(str(sentence or "").split())
+    rest = _CHEAP_ACK.sub("", t, count=1).strip()
+    return (rest[:1].upper() + rest[1:]) if rest != t else t
+
+
+def _content(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9']+", str(text or "").lower()) if w not in _FILLER]
+
+
+def repeats(sentence: str | None, before) -> bool:
+    """She said (nearly) this sentence earlier on the call: 6+ content words, 80% the same both ways, fillers ('so',
+    'um', 'quickly') left out - 'So, um, we're a London repairs and maintenance firm.' then 'You asked what this is
+    about, so, quickly: we're a London repairs and maintenance firm.'"""
+    parts = [x for x in re.split(r"(?<=:)\s+", str(sentence or "")) if x.strip()]
+    if len(parts) > 1:                                    # 'You asked what this is about, so, quickly: we're a ...'
+        return any(repeats(x, before) for x in parts)
+    w = _content(sentence)
+    if len(w) < 6:
+        return False
+    for line in before or ():
+        for snt in re.split(r"(?<=[.?!:])\s+", str(line or "")):
+            ws = set(_content(snt))
+            if len(ws) >= 5 and sum(x in ws for x in w) / len(w) >= 0.8 and len(ws & set(w)) / len(ws) >= 0.8:
+                return True
+    return False
+
+
 NOTE = {
     "curt": "They're answering in a word or two: keep yours short too - one short line and one question, about a "
             "dozen words in all.",
@@ -279,6 +363,21 @@ ANSWER_ALL = ("They're in a hurry and asked {n} things: answer each one, in a fe
 NOTE["holding"] = ("They asked you to hold on: a word or two at most, then wait quietly. No question, nothing else.")
 NOTE["busy"] = ("Real people answer this in about five words: one tiny reaction and one short, simple question - "
                 "not an either/or, no apology speech.")
+FRUSTRATED = ("They're annoyed with how you're coming across. One calm, short acknowledgement first - like 'Fair "
+              "enough, let me be clearer.' - no 'sorry', no 'Got it', no 'um', nothing about yourself or how you've been "
+              "explaining, no arguing. Then exactly what they asked for, given properly: {what}. Never a line you've "
+              "already said on this call - say it differently and more simply.")
+# said in code only when every sentence of hers was dropped on such a turn (all talk about herself / lines said before):
+# NEW WORDING (limits voice.mood, robot calls + Ray's test phone; OPEN DECISIONS). The acknowledgement is the lead's.
+CLEARER_ACK = "Fair enough, let me be clearer."
+CLEARER = ("We're ConstFix, a London repairs and maintenance firm, and we'd like to be on your contractor list for "
+           "repairs in your blocks.")
+ACK_ONLY = "Fair enough."                                # an existing REACTIONS line: the clearer line was said already
+WHAT_CALL = ("what this call is about - in two plain sentences: we're ConstFix, a London repairs and maintenance firm, "
+             "and we'd like to be on their contractor list so they can call us when a block needs a repair; then one "
+             "simple question")
+WHAT_THEIRS = "their question, answered straight"
+WHAT_NEXT = "why you're calling in one plain sentence, then one simple question"
 NOTE["annoyed"] = ("They sound annoyed: stay calm and brief, about a dozen words - no cheer, no 'um', no hard sell "
                    "- and offer to leave it (our details by email, or leave it there).")
 NOTE["annoyed_social"] = "Keep it to about a dozen words, calm."       # social.py's annoyed note says the rest
@@ -312,9 +411,14 @@ def read(callers: list[str] | None, her: list[str] | None = None) -> Reading:
         return Reading("holding", None, NOTE["holding"])
     if script.cant_talk(last):                           # SARAH-FLOW's turn: her one short question, then the close
         return Reading("busy", None, NOTE["busy"])
+    if frustrated(last):
+        what = WHAT_CALL if any(_ABOUT_CALL.search(x) for x in lines[-2:]) else \
+            WHAT_THEIRS if re.search(r"\b(?:what|which|how|who|where|when|do you|are you|can you)\b[^?]*\?", last) and \
+            not re.search(r"(?i)^\W*(?:why|did i)\b", last) else WHAT_NEXT
+        return Reading("frustrated", None, FRUSTRATED.format(what=what), asked=int(what == WHAT_CALL))
     if annoyed(last):
         sorry = any(apology(x) for x in (her or []))
-        if sum(annoyed(x) for x in lines) >= 2:
+        if sum(annoyed(x) and not frustrated(x) for x in lines) >= 2:   # annoyed at the call twice (not at her)
             return Reading("annoyed", CURT_BUDGET, AGAIN + (SORRY_DONE if sorry else ""), again=True)
         base = NOTE["annoyed_social"] if social.mood(last) == "annoyed" else NOTE["annoyed"]
         return Reading("annoyed", CURT_BUDGET, base + (SORRY_DONE if sorry else SORRY_ONCE))
