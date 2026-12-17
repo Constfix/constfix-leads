@@ -1785,7 +1785,8 @@ VOICE_WORDS = {"piper": "local Piper test voice", "flash": "Grace on Flash", "v4
 # answer (median, p90), answers the model started on partial words (used / missed), prompt-cache hits
 STAGE_KEYS = ("eot_ms_median", "eot_ms_max", "stt_ms_median", "stt_commit_ms_median", "llm_first_ms_median",
               "llm_ttft_ms_median", "tts_first_ms_median", "answer_ms_median", "answer_ms_p90", "ahead_used",
-              "ahead_missed", "ahead_miss", "first_turn", "reaction_waits", "reaction_wait_ms_total", "llm_cache_hits", "llm_requests", "short_answer_ends", "smart_timeouts")
+              "ahead_missed", "ahead_miss", "first_turn", "reaction_waits", "reaction_wait_ms_total", "llm_cache_hits", "llm_requests", "short_answer_ends", "smart_timeouts",
+              "llm_ttft_ms", "llm_thinking", "llm_cut_max_tokens", "llm_backup_turns")     # SARAH-TIMING: per request
 
 
 def _fmt_call(rdb, r, width: int = 110) -> list[str]:
@@ -1919,6 +1920,7 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     examples: dict = defaultdict(list)
     per: dict = defaultdict(lambda: {"calls": 0, "clean": 0, "fails": Counter()})
     first, gaps, phantoms, still_wrong, over, usd, cores, thr = [], [], 0, 0, [], [], [], 0
+    ttfts, llm_cut, llm_backup, llm_think = [], 0, 0, 0     # SARAH-TIMING: the model, per request
     mem_d, mem_last = [], None
     dims: dict = {d: defaultdict(lambda: {"calls": 0, "clean": 0, "mis": 0, "gaps": [], "sales": 0, "won": 0,
                                           "like": [], "concern": []})
@@ -2012,6 +2014,14 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             p["fails"][t] += 1
             if len(examples[t]) < 5:
                 examples[t].append(int(r["id"]))
+        tt = n.get("sarah_llm_ttft_ms")
+        if isinstance(tt, list):
+            ttfts += [float(x) for x in tt if isinstance(x, (int, float))]
+        elif n.get("sarah_llm_ttft_ms_median") is not None:
+            ttfts.append(float(n["sarah_llm_ttft_ms_median"]))
+        llm_cut += int(n.get("sarah_llm_cut_max_tokens") or 0)
+        llm_backup += int(n.get("sarah_llm_backup_turns") or 0)
+        llm_think += int(n.get("sarah_llm_thinking") or 0)
         if n.get("first_audio_s") is not None:
             first.append(float(n["first_audio_s"]))
         gaps += [float(g) for g in n.get("gaps_s") or []]
@@ -2042,6 +2052,10 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             "phantom_turns": phantoms, "still_there_wrong": still_wrong,
             "talk_over_calls": sum(1 for x in over if x > 0.5),
             "llm_usd": round(sum(usd), 4), "llm_usd_per_call": round(sum(usd) / len(usd), 5) if usd else None,
+            "llm_ttft_ms_median": round(statistics.median(ttfts)) if ttfts else None,
+            "llm_ttft_ms_p90": round(q(ttfts, 0.9)) if ttfts else None, "llm_ttft_n": len(ttfts),
+            "llm_cut_max_tokens": llm_cut,
+            "llm_backup_turns": llm_backup, "llm_thinking": llm_think,
             "cores_median": round(statistics.median(cores), 2) if cores else None, "cores_max": max(cores) if cores
             else None, "throttled_ms": thr, "throttled_ms_per_call": round(thr / len(cores)) if cores else None,
             "mem_mb_per_call_median": statistics.median(mem_d) if mem_d else None, "mem_mb_last": mem_last,
@@ -2092,6 +2106,10 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
     out.append(f"line: first audio median {s['first_audio_median_s']} s; gaps median {s['gap_median_s']} s, p90 "
                f"{s['gap_p90_s']} s; phantom turns {s['phantom_turns']}; wrong still-there {s['still_there_wrong']}; "
                f"calls where Sarah talked over the caller {s['talk_over_calls']}; {s['minutes']} min on the line")
+    if s.get("llm_ttft_n"):                              # SARAH-TIMING: the model's own speed, per request
+        out.append(f"model: first words median {s['llm_ttft_ms_median']} ms, p90 {s['llm_ttft_ms_p90']} ms over "
+                   f"{s['llm_ttft_n']} requests; thought first {s['llm_thinking']}, cut at max_tokens "
+                   f"{s['llm_cut_max_tokens']}, answered by the backup {s['llm_backup_turns']}")
     out.append(f"cost: model ${s['llm_usd']:.2f} (${s['llm_usd_per_call'] or 0:.4f} a call); voice-agent CPU "
                f"median {s['cores_median']} cores, max {s['cores_max']}, throttled {s['throttled_ms']} ms in all")
     if s.get("mem_mb_per_call_median") is not None:

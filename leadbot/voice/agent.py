@@ -65,6 +65,8 @@ HOLD_PHRASE = "Bear with me one sec."
 ACK_AT_S = 1.2                                           # caller's last sound -> acknowledgement (if nothing ready);
                                                          # STT-LATENCY: limits voice.ack_at_s (was 0.85: too often)
 HOLD_AT_S = 3.0                                          # ... -> the holding line, once per turn
+ACK_SLOW_AT_S = 0.8                                      # SARAH-TIMING: ... sooner while a slow model thinks
+SLOW_TTFT_MS = 1200                                      # ... 'slow': its first words this long after the request
 # OPENING-FIX 17 Dec (Ray 14:44): the caller silent this long after Sarah finished -> 'Hello? You still there?'
 STILL_THERE_S = 6.0                                      # limits voice.still_there_s
 STILL_THERE_MAX = 2                                      # a call; silence after the last one -> close + goodbye
@@ -1230,6 +1232,28 @@ class TurnBridge:
             base = max(base, heard)
         return base + at_s - self.clock()
 
+    def model_slow(self) -> bool:
+        """SARAH-TIMING 18 Dec (robot calls #355-#363 on Opus 5.5 at low effort: first words 1.4-2.0 s after the
+        request, Haiku 0.6-0.8 s): this call's model is slow to start - one that always thinks first (and has not handed
+        the call to its backup), or a median over SLOW_TTFT_MS of its last 3 answers' first words."""
+        vm = getattr(getattr(self, "session", None), "llm", None)
+        if vm is None:
+            return False
+        if getattr(getattr(vm, "llm", None), "always_thinks", False) is True and not getattr(vm, "switched", None):
+            return True
+        tt = [x.get("ttft_ms") for x in (getattr(vm, "stats", None) or []) if isinstance(x, dict)
+              and isinstance(x.get("ttft_ms"), (int, float))][-3:]
+        return len(tt) >= 2 and sorted(tt)[len(tt) // 2] > SLOW_TTFT_MS
+
+    def ack_due_s(self) -> float:
+        """SARAH-TIMING: when the gap's acknowledgement is due after the caller's last sound - ack_at_s (1.2 s), or
+        ack_slow_at_s (0.8 s, nearer people's 0.62 s before a reaction word) while a slow model thinks, so her first
+        sound is not ~1 s later than with a fast one. Never later than ack_at_s."""
+        base = float(getattr(self, "ack_at", ACK_AT_S))
+        if not self.model_slow():
+            return base
+        return min(base, _num((getattr(self, "nat", None) or {}).get("ack_slow_at_s"), ACK_SLOW_AT_S, 0.5, 1.5))
+
     def reaction_wait_s(self, join_s: float) -> float:
         """SARAH-TIMING 17 Dec (robot report since release 2204: reply gaps median 1.42 s - inside the human 0.9-1.9 s
         - but p90 2.58 s and 19 'slow replies' > 2.5 s; LATENCY3's reaction wait added 0.3 s to slow turns, e.g.
@@ -2317,7 +2341,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     async def fill_gap(proc, turn) -> None:
         """HUMAN-A: nothing to say yet ACK_AT_S after the caller stopped -> a short acknowledgement clip; still
         nothing by HOLD_AT_S -> the holding line, once. Clips skip the TTS: they play at once."""
-        for kind, at in (("ack", getattr(bridge, "ack_at", ACK_AT_S)), ("hold", HOLD_AT_S)):
+        ack_at = bridge.ack_due_s() if hasattr(bridge, "ack_due_s") else getattr(bridge, "ack_at", ACK_AT_S)
+        for kind, at in (("ack", ack_at), ("hold", HOLD_AT_S)):   # SARAH-TIMING: sooner while a slow model thinks
             while bridge.turn is turn and bridge.due_in(at) > 0:   # TIMING: due_in moves while her audio plays
                 await asyncio.sleep(min(0.25, bridge.due_in(at)))
             if bridge.turn is not turn or getattr(bridge, "voice_lost", None):   # CREDITS: no hold once the

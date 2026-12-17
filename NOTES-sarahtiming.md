@@ -95,3 +95,27 @@ Real-call yardsticks (2,000 calls, read-only, no speaker labels). Time from a qu
 
 To do once Opus is live on robots: llm_ttft and reply gaps against the Haiku calls since #266 (gaps median 1.21 s,
 p90 2.22 s), plus llm_cut_max_tokens and llm_backup_turns.
+
+## 18 Dec ~02:00: is Opus 5.5 (low effort) fit for real calls?
+
+Robot calls #343-#363 (diag 0sarahtiming-d9). Time from request to the model's first words:
+
+| | per call | median |
+|---|---|---|
+| Haiku (#343-#351) | 639 / 728 / 763 / 779 ms | ~0.75 s |
+| Opus, low effort (#355-#363) | 1618 / 1852 / 2037 / 1438 ms | ~1.75 s |
+
+Time to her real answer after the caller stops: Opus 0.99-3.64 s, Haiku 0.89-1.86 s. Since the effort / max_tokens
+fix there have been no cut replies and no 'team will confirm' FALLBACK. Cost: Opus calls run $0.04-0.12 each against
+$0.01-0.03 on Haiku, about 4x.
+
+Verdict: not fit as the only live model. It adds about 1 s to every real answer, while people answer in 0.7 s
+median and only 9.5% of real answers take more than 2 s. Options:
+- a. Haiku writes the first short sentence and Opus continues from it. Tight timing and a 1-2 day build.
+- b. Opus only where nobody waits: the opening, briefs, coach and judges.
+- c. A quicker reaction while a slow model thinks: done in a9473103. The acknowledgement now comes at 0.8 s
+  instead of 1.2 s (`voice.ack_slow_at_s`). Local bench with a 1.7 s scripted model: her first sound moved from
+  1.20-1.26 s to 0.80-0.96 s.
+
+f9502a67: robot reports keep each request's ttft, thinking, max_tokens cuts and backup turns. The summary prints a
+"model:" line.
