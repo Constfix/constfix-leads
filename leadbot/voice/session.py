@@ -464,7 +464,8 @@ class CallSession:
                                     social_on=self._social_on(), persona=self.persona(),    # HUMAN2 17 Dec
                                     answer_tips=self._switch("answer_tips", True),           # SARAH-STYLE
                                     persuade_tips=self._switch("persuade_tips", True),
-                                    pitch_examples=self._pitch_coach())                     # SARAH-PITCH
+                                    pitch_examples=self._pitch_coach(),                     # SARAH-PITCH
+                                    words_tips=self._switch("words_tidy", "robot"))          # SARAH-WORDS
 
     # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
     def _voice_cfg(self) -> dict:
@@ -2441,7 +2442,8 @@ class CallSession:
                     if wtidy is not None and not why and words:  # SARAH-WORDS: no AI tells (limits
                         words = wtidy.sentence(words)            # voice.words_tidy; never a fixed / AI / opt-out line)
                         if not words:
-                            continue
+                            moved_on = moved_on or wtidy.blame_dropped   # SARAH-WORDS 6/: a self-blame run went -
+                            continue                                     # nothing else said: she moves on (_move_on)
                     if md_on and not why and words and moodread.apology(words):   # SARAH-MOOD: sorry once a call
                         if sorry_said:
                             cut = moodread.drop_apology(words)

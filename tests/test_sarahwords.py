@@ -280,3 +280,56 @@ def test_a_robot_call_asks_again_in_a_word_or_two(ctx):
     s = _session(ctx, "Sorry, I'm not sure I caught that last bit, could you say it again for me?")
     out = _say(s, "Mm the flob thing yeah.")
     assert len(out.split()) <= 3 and out.endswith("?"), out
+
+
+# ---------------------------------------------------------------- 6. no self-blame runs (Ray's test call #23)
+@pytest.mark.parametrize("text,want", [
+    ("Sorry, I think I've been muddling things up, and that's on me.", "My mistake."),
+    ("Sorry, I was rambling there.", "My mistake."),
+    ("Sorry, that came out wrong, I didn't mean to take up your time.", "My mistake."),
+    ("Sorry, that's my fault.", "My mistake."),
+    ("Sorry, I was rambling there, we're a backup for when your usual lot can't get out.",
+     "We're a backup for when your usual lot can't get out."),                     # the answer stays
+    ("Sorry, my mistake.", "Sorry, my mistake."),                                    # already short: hers stays
+])
+def test_the_first_slip_of_a_call_is_owned_in_two_words(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Sorry, that's my fault.", ""), ("I've been muddling this up.", ""), ("Sorry, my mistake.", ""),
+    ("I said 'Got it' and I still haven't told you what this call is about.", ""),
+    ("Mm, okay, I've made a mess of that, shall I just send our details over?", "Mm, okay, shall I just send our "
+                                                                                 "details over?"),
+])
+def test_every_later_slip_goes(text, want):
+    before = [{"who": "ai", "text": "My mistake. We're a London repairs firm."}]
+    assert words.Tidy(before).sentence(text) == want
+
+
+def test_plain_answers_and_sympathy_are_not_self_blame():
+    for text in ("We're a backup for when your usual lot can't get out.", "Ah, sorry to hear that.",
+                 "That's on the list we send over.", "It's not your fault the lift broke."):
+        assert words.tidy(text) == text
+
+
+def test_rays_call_23_slip_becomes_my_mistake_and_the_question_stays(ctx):
+    s = _session(ctx, "Mm, okay. Sorry, I think I've been muddling things up, and that's on me. Shall I just send "
+                      "our details over so you can have a look when you're free?")
+    out = _say(s, "Okay.")
+    assert "My mistake." in out and "Shall I just send our details over" in out
+    assert "muddl" not in out and "on me" not in out and "sorry" not in out.lower()
+
+
+def test_a_second_slip_never_leaves_her_with_nothing_or_the_stock_line(ctx):
+    s = _session(ctx, ["Sorry, that's my fault. I've been muddling this up.",
+                       "Got it, thanks. Would you be open to adding us to your contractor list?"],
+                 history=[("them", "What?"), ("ai", "My mistake. We're a London repairs firm.")])
+    out = _say(s, "And why did I ask you for that?")
+    assert "fault" not in out and "muddl" not in out and script.FALLBACK not in out
+    assert "contractor list?" in out
+
+
+def test_the_prompt_says_it_on_robot_calls_only(ctx):
+    assert script.WORDS_TIPS in _session(ctx, "Okay.")._system()
+    assert script.WORDS_TIPS not in _session(ctx, "Okay.", robot=False)._system()

@@ -27,6 +27,11 @@ the set is used anywhere): see NOTES-sarahwords.md. What this does, one lesson a
      quite catch that last bit, did you say ...?' -> 'Sorry, did you say ...?'); a second ask in a turn goes. A check
      of what they said, an email / name / spelling ask and Ray's own 'Sorry, didn't quite catch that, say again?'
      stay as written.
+  6. No self-blame runs (Ray's test call #23: 'Sorry, I was rambling there', 'Sorry, that came out wrong', 'Sorry, I
+     think I've been muddling things up, and that's on me', "Sorry, that's my fault. I've been muddling this up").
+     People own a slip in two or three words and move on: the first slip of a call is 'My mistake.' (a short one she
+     wrote - 'Sorry, my mistake.' - stays as it is), every later one goes; the rest of the sentence (the answer)
+     stays. 'My mistake.' has no 'sorry', so SARAH-MOOD's sorry-once budget is untouched.
 
 Never touched (the sentence is returned as it came): Ray's fixed lines (APPROVED_TEXTS, RAY_PROMPT - they never pass
 through here anyway), anything about being an AI / automated / an assistant / a real person, the opt-out and do-not-
@@ -271,6 +276,29 @@ def _short_ask(said: list[str], sorry_said: bool) -> str:
     return SHORT_ASKS[0]
 
 
+# ---------------------------------------------------------------- 6. no self-blame runs
+_BLAME = re.compile(
+    r"(?i)\bi (?:was|'?m|am|have been|'?ve been|keep) (?:just )?(?:rambling|going on|waffling|babbling|all over the place|"
+    r"going round in circles|muddling|confusing (?:things|you|this))\b|\brambl(?:ing|ed) (?:on|there|a bit)\b|"
+    r"\b(?:that|it) (?:came|come|has come) out (?:wrong|badly|all wrong|a bit wrong)\b|"
+    r"\b(?:that|it) didn'?t come out (?:right|well)\b|"
+    r"\b(?:i'?ve|i have|i)(?: think i'?ve| think i)? (?:been |gone and )?(?:muddl|mix|mess|muck)(?:ed|ing) (?:things|this|"
+    r"it|that|everything|you) up\b|\b(?:muddl|mix)(?:ed|ing) (?:things|this|it) up\b|\bthat'?s (?:all |totally )?on me\b|"
+    r"\b(?:that'?s|it'?s|totally|entirely|all) my (?:fault|bad|mistake)\b|\bmy (?:fault|bad|mistake)\b|"
+    r"\bi (?:got|'?ve got|have got) (?:that|it|this|things) (?:wrong|muddled|mixed up)\b|"
+    r"\bi(?:'ve| have)? (?:made|'?ve made) a (?:mess|hash|muddle) of (?:that|it|this|things)\b|"
+    r"\bi (?:put|said) (?:that|it) badly\b|\bbadly put\b|\bthat was (?:a bit )?(?:clumsy|confusing|unclear) of me\b|"
+    r"\bi (?:wasn'?t|haven'?t been|'?ve not been) (?:very |at all |being )?clear\b|"
+    r"\bi (?:haven'?t|didn'?t|'?ve not) explained (?:that|it|this|myself|things) (?:well|properly|very well|clearly)\b|"
+    r"\bi didn'?t mean to (?:take up|waste) your time\b|"
+    r"\bi (?:still )?haven'?t (?:told you|said|explained) what (?:this|the|my) call is (?:about|for)\b|"
+    r"\bi (?:apologi[sz]e|'?m sorry) (?:for|if|about) (?:the|any|that|my|all) (?:confusion|muddle|rambling|mix-up)\b")
+_BARE_SORRY = re.compile(r"(?i)^(?:(?:oh|ah|okay|ok|right|mm|look|and|but|so),?\s+)*(?:i'?m\s+)?(?:so\s+|really\s+|very\s+)?"
+                         r"sorry(?: about that| for that| for the confusion)?$|^(?:i )?apologi[sz]e$|^apologies$")
+_OWN_SHORT = re.compile(r"(?i)^(?:(?:oh|ah|sorry),?\s+)?(?:my (?:mistake|fault|bad)|i got that wrong|that'?s my mistake)[.!]?$")
+MY_MISTAKE = "My mistake."
+
+
 # ---------------------------------------------------------------- the tidy step
 def _clean(t: str) -> str:
     t = " ".join(t.split())
@@ -295,6 +323,8 @@ class Tidy:
         self.intruded = any(_INTRUDE.search(x) for x in self.mine)     # 'sorry to catch you ...' said on this call
         self.turn_sorry = False
         self.asked_again = self.kept_sorry = False
+        self.blamed = any(_BLAME.search(x) for x in self.mine)        # a slip owned already on this call
+        self.blame_dropped = False
         self.first = True
         self.changed = 0
 
@@ -343,6 +373,31 @@ class Tidy:
             self.turn_sorry = True
         return t
 
+    def _self_blame(self, t: str) -> str:
+        """Lesson 6: 'Sorry, I think I've been muddling things up, and that's on me.' -> 'My mistake.' the first time
+        on a call, '' after that; "Sorry, I was rambling there, we're a backup for ..." -> "We're a backup for ..."."""
+        if not _BLAME.search(t):
+            return t
+        if _OWN_SHORT.match(t.strip()) and not self.blamed:
+            self.blamed = True                           # her own short 'Sorry, my mistake.' - the one a call
+            return t
+        end = "?" if t.rstrip().endswith("?") else "."
+        parts = [x.strip() for x in re.split(r"\s*[,;:]\s*|(?<=[.!?])\s+|\s+-\s+", t.strip()) if x.strip()]
+        kept = []
+        for x in parts:
+            y = re.sub(r"[.!?]+$", "", x).strip()
+            if _BLAME.search(y) or _BARE_SORRY.match(y):
+                continue
+            kept.append(re.sub(r"(?i)^(?:and|so|but)\s+", "", y) if not kept else y)
+        if kept and _n(" ".join(kept)) >= 2:
+            out = ", ".join(kept)
+            return out[:1].upper() + out[1:] + ("" if out[-1:] in ".?!" else end)
+        self.blame_dropped = True
+        if self.blamed:
+            return ""
+        self.blamed = True
+        return MY_MISTAKE
+
     def _ask_again(self, t: str) -> str:
         """Lesson 5: 'Sorry, I didn't quite catch that last bit, could you say it again?' -> 'Sorry?' (or another
         short ask, not the one she said last); 'Sorry, I didn't quite catch that, did you say X?' -> 'Sorry, did you
@@ -382,6 +437,7 @@ class Tidy:
         t = ai_tells(words)
         if t != words:
             t = _clean(t)
+        t = self._self_blame(t) if t else t
         t = self._ask_again(t) if t else t
         if not t:
             self.changed += 1

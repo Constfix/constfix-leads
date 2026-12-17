@@ -25,7 +25,8 @@ Nothing is invented: words are only dropped, split, or swapped for a plainer wor
 
 ## What changed (one commit per lesson; all behind `voice.words_tidy`, default `robot`)
 
-Lesson 5 is the Teacher's #5, sent by the lead after the first four.
+Lesson 5 is the Teacher's #5 and lesson 6 is Ray's test call #23; the lead sent both after the first four. The tidy
+is live from release 0122 (robot calls), and from 0143 it also reaches Ray's own test phone.
 
 | commit | lesson |
 |---|---|
@@ -33,6 +34,7 @@ Lesson 5 is the Teacher's #5, sent by the lead after the first four.
 | b436059f (2/) | **Short sentences, like real people.** A statement glued to its question ('Sorry, I didn't quite catch that last bit, could you say it again?'), a colon or dash between two clauses, and examples tacked onto a statement ('We do the day-to-day repairs and maintenance, leaks, doors, that sort of thing.') are each said as two sentences. A statement over 10 words joined by ', and we ...' uses SARAH-STYLE's `split_long` at 10 rather than 12. Never split: an either-or question (that would make two questions, which the scorer FAILs), the areas list, an object list ('photos, an invoice and a report'), or Ray's lines. |
 | d7b7c501 (3/) | **British, never overdone.** The British office word where the meaning is the same: "I'm ringing about", 'Have you got a form?', 'pass that on', 'at the weekend', 'a couple of things'. At most one British marker a turn (brilliant, lovely, cheers, no worries, to be honest ...); a second one becomes the plain word. Each set phrase once a call: 'a quick one', 'quick chat', 'I'll keep it quick', 'that sort of thing', 'basically', 'bread and butter'. A repeat goes. |
 | (5/, after the 0043 merge) | **Asking them to say it again, in a word or two** (the Teacher's #5: people use 2 words, 90% 3 or fewer; hers median 8, up to 16 - #285 T13, #294 T5). A question that only asks for a repeat becomes 'Sorry?', 'Sorry, say again?', 'Sorry, what was that?' or 'Pardon?', never the one she said last. A statement becomes 'Sorry, didn't catch that.', so it stays a statement and never adds a second question to the turn. A long lead before a real check goes: 'Sorry, I didn't quite catch that last bit, did you say ...?' -> 'Sorry, did you say ...?'. One ask a turn. These stay as written: a check of what they said, an email / name / spelling ask, and Ray's own 'Sorry, didn't quite catch that, say again?' (RAY_PROMPT). |
+| (6/) | **No self-blame runs (Ray's test call #23, diag 0lead-raycall23).** He heard 'Sorry, I was rambling there', 'Sorry, that came out wrong, I didn't mean to take up your time', "Sorry, I think I've been muddling things up, and that's on me", "Sorry, that's my fault. I've been muddling this up". People own a slip in two or three words and move on. The first slip of a call becomes 'My mistake.'; her own short 'Sorry, my mistake.' stays as it is. Every later one goes, and the rest of the sentence (the answer) stays. When a dropped slip leaves nothing said, the session's existing move-on runs (`moved_on`), never FALLBACK. `script.WORDS_TIPS` in the prompt says the same, on the same switch. **MOOD:** no clash. 'My mistake.' has no 'sorry', so `mood.apology()` doesn't count it and MOOD's sorry-once budget is untouched. MOOD's rule still applies to any other sorry after my step. test_sarahmood.py, test_sarahacks.py and mine pass together (533). |
 | e6298413 (4/) | **Fewer 'sorry's (the biggest wording gap in the data).** Never sorry for the line (HOUSE_RULES already say never blame the line). 'Sorry to catch you / bother you / add to the pile' at most once a call. No 'Sorry,' in front of a plain point ('Sorry, I'll keep it quick.' -> "I'll keep it quick."). One sorry a turn. These stay: asking again (Ray's 'Sorry, didn't quite catch that'), sympathy ('sorry to hear that') and owning a mistake ('Sorry, my mistake.'). |
 
 The switch, `config/limits.yaml` `voice.words_tidy`, takes true, false or robot (`session._switch`).
@@ -91,6 +93,7 @@ Other gaps measured, but left to other lanes:
   - The guard tests pass on both: fixed / AI / opt-out / email lines never touched, real calls unchanged, one
     question kept.
   - lesson 5: 9 failed on the lesson-4 commit.
+  - lesson 6: 13 failed on the lesson-5 commit (main at bae1ad1a).
 - With tests/test_b4_voice_briefed.py, tests/test_loopback.py and (after the 0043 merge, which brought ACKS into
   session.py) tests/test_sarahacks.py: 375 passed.
 - **Merge note:** the 0043 bundle conflicted only on session.py's import line; both are kept (`acks` and
@@ -112,6 +115,9 @@ Other gaps measured, but left to other lanes:
 
 5. **Short asks ('Sorry?', 'Pardon?')** (lesson 5) are her own words, not a fixed line. Ray's own 'Sorry, didn't
    quite catch that, say again?' is left as he wrote it (7 words). If he wants it shorter, that's his wording.
+
+6. **'My mistake.' once a call, and WORDS_TIPS in the prompt** (lesson 6): her own words and prompt guidance, on
+   the words_tidy switch.
 
 ## For the lead
 

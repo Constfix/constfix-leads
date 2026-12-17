@@ -887,6 +887,17 @@ ANSWER_TIPS = (
     "- Short sentences, most under ten words. A plain 'Okay.' or 'Right.' is a fine reaction.\n")
 
 
+# SARAH-WORDS 18 Dec (robot calls vs 11,407 real calls; Ray's test call #23): wording like a British office caller.
+# Prompt guidance only (limits voice.words_tidy, the same switch as the code that backs it: words.Tidy).
+WORDS_TIPS = (
+    "Wording like a British office caller:\n"
+    "- Slipped up? 'My mistake.' at most once a call, then straight to the answer. Never talk about your own "
+    "rambling or muddling, or say it's on you.\n"
+    "- To ask them to repeat, 'Sorry?' or 'Sorry, say again?' is enough.\n"
+    "- 'Sorry' rarely: never for the line, never in front of a plain point.\n"
+    "- 'Thanks for that', not 'I appreciate that'; 'just to check', not 'just to confirm'.\n")
+
+
 # SARAH-STYLE 17 Dec (Ray 23:29: learn from real callers; the lead: honest persuasion). What good human B2B callers do,
 # from public breakdowns and data (sources in NOTES-sarahstyle.md), in our words and kept honest: say why you're calling
 # early, earn one good question, tie one TRUE fact to their answer, agree-ask-answer on an objection, end on a small easy
@@ -1909,7 +1920,7 @@ def company_facts(limits=None) -> str:
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "", social_on: bool = True,
                   persona=None, answer_tips: bool = False, persuade_tips: bool = False,
-                  pitch_examples: bool = False) -> str:
+                  pitch_examples: bool = False, words_tips: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
     after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). HUMAN2: social_on - the everyday-chat rules and example
     bank (social.yaml) in the shared part; persona - Ray's character for THIS call (a briefed call only, session.persona)
@@ -1939,7 +1950,8 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "desk'), or anything you did or felt.\n"
         + _ray_prompt() + (facts or "") + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
         "the emotion tags below.\n" + SPOKEN_TIPS + (ANSWER_TIPS if answer_tips else "")
-        + (PERSUADE_TIPS if persuade_tips else "") + (PITCH_EXAMPLES if pitch_examples else "") + TALK_EXAMPLES + "\n"
+        + (PERSUADE_TIPS if persuade_tips else "") + (PITCH_EXAMPLES if pitch_examples else "")
+        + (WORDS_TIPS if words_tips else "") + TALK_EXAMPLES + "\n"
         + EMOTION + HOUSE_RULES + (_social.prompt_block() if social_on else "") +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
