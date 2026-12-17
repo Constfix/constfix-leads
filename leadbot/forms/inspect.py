@@ -323,16 +323,29 @@ HOSTED_FORM = re.compile(r"jotform|typeform|formstack|cognitoforms|wufoo|zohopub
                          r"fillout|hsforms|hubspot", re.I)
 
 
+# an option the bot chooses instead of a booking one (inspect.SELECT_PREF / answers.TOPIC_PREF / ENQUIRY_PREF): its
+# presence means the list is an enquiry-type list, not a booking question
+NEUTRAL_OPTION = re.compile(r"\bgeneral\b|\bother\b|something\s+else|not\s+listed|call\s*-?\s*back|\bcontractors?\b|"
+                            r"\bsuppliers?\b|partnership|new\s+business|business\s+(?:enquir|inquir|opportunit|development)|"
+                            r"work\s+with\s+us", re.I)
+
+
 def _question(f: dict) -> str:
     """What a box ASKS: a tick group's question, or the label without the words of its own options (a <select>
     inside its <label> reads 'Subject * General enquiry Book a viewing ...' - the options are not the question)."""
     if f.get("type") in ("radio", "checkbox"):
         return " ".join(str(f.get("group") or "").split())
-    q = " " + str(f.get("label") or "") + " "
+    label = str(f.get("label") or "")
+    q = " " + label + " "
     for t in sorted({str(o.get("t") or "").strip() for o in (f.get("options") or [])}, key=len, reverse=True):
-        if t:
-            q = q.replace(" " + t + " ", " ").replace(t, " ")
-    return " ".join(q.split())
+        if not t or not q.count(t):
+            continue
+        if t.endswith("?") or not " ".join(q.replace(t, " ").split()):
+            while q.count(t) > 1:                 # a first option repeating the question is the question: once
+                q = q.replace(t, " ", 1)
+        else:
+            q = q.replace(t, " ", 1)
+    return " ".join(q.split()) or " ".join(label.split())
 
 
 def quote_form(form: dict, url: str | None = None) -> str | None:
@@ -404,7 +417,8 @@ def booking_form(form: dict, url: str | None = None) -> str | None:
         # ENH-B 17 Dec (live: 8 of 25 'booking' skips since BUG1 were general contact forms - 'SUBJECT General
         # enquiry Property to rent ...', 'How can we help? General Enquiry Letting ...'): a <select>'s OPTIONS are not
         # its question. Its question decides; its options make it a booking question only when it offers nothing
-        # but bookings / client requests (no General / Other / Supplier option the bot would choose instead).
+        # but bookings / client requests (no General / Other / Supplier option the bot would choose instead). Only
+        # where the label holds the options (as before): a label of its own keeps reading the question alone.
         q = _question(f) if opts else (f.get("label") or "")
         key = " ".join(((f.get("group") or "") if box else " ".join((q, f.get("ph") or "", f.get("group") or "")),
                         f.get("name") or "", f.get("id") or ""))
@@ -414,8 +428,9 @@ def booking_form(form: dict, url: str | None = None) -> str | None:
         if BOOKING_FIELD.search(key) or (f.get("req") and (BOOKING_WHEN.search(key) or
                                                          f.get("type") in ("date", "time", "datetime-local"))):
             return f"a booking form (it asks '{shown}')"
-        if opts and any(BOOKING_FIELD.search(t) or BOOKING_FORM.search(t) for t in opts) \
-                and not any(A.enquiry_fit(t) for t in opts):
+        wrapped = any(t.strip() in (f.get("label") or "") for t in opts if not t.strip().endswith("?"))
+        if opts and wrapped and any(BOOKING_FIELD.search(t) or BOOKING_FORM.search(t) for t in opts) \
+                and not any(NEUTRAL_OPTION.search(t) and A.honest_choice(t) for t in opts):
             return f"a booking form (it asks '{shown}' and offers only bookings / client requests)"
     return None
 

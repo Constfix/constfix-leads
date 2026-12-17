@@ -139,3 +139,15 @@ def test_the_switch_puts_quote_forms_back(monkeypatch):
     assert booking_form(form, "https://x.example.co.uk/quote")
     monkeypatch.setattr(I, "QUOTE_REQUESTS_ARE_REQUESTS", False)
     assert booking_form(form, "https://x.example.co.uk/quote") is None
+
+
+def test_a_topic_list_whose_first_option_repeats_the_question_and_offers_a_call_back_is_used():
+    """The CI fixture blockers.html?p=topic_native (Brecker Grossmith 04:50): 'What would you like to speak about?'
+    as its own first option, then Arranging a viewing / Valuation / Lettings / Request a call back."""
+    opts = ["What would you like to speak about?", "Arranging a viewing", "Valuation", "Lettings", "Request a call back"]
+    sel = {**_sel("What would you like to speak about?", opts), "label": "What would you like to speak about?"}
+    assert _question(sel) == "What would you like to speak about?"
+    assert booking_form(_f("Contact us", "Name Email Message", NAME_EMAIL + [sel])) is None
+    sel2 = _sel("What would you like to speak about?", opts)          # label wrapping the select: same answer
+    assert _question(sel2) == "What would you like to speak about?"
+    assert booking_form(_f("Contact us", "Name Email Message", NAME_EMAIL + [sel2])) is None
