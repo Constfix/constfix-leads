@@ -25,6 +25,10 @@ case "$SIP_TRANSPORT" in tcp) SIP_URI_SUFFIX=";transport=tcp";; *) SIP_TRANSPORT
 # Register the line (default yes) - or not (Settings 'AI calls: register the line' = no): a trunk that authenticates
 # outbound calls without a registration (e.g. a Telnyx credential connection) then never sees this box as a phone
 SIP_REGISTER=$(grep -E "^SIP_REGISTER=" "$SECRETS" 2>/dev/null | head -1 | cut -d= -f2- | tr 'A-Z' 'a-z' || true)
+# LOOPBACK 17 Dec: Settings 'AI calls: robot test calls ring back in' (default no): yes keeps the identify block, so
+# the provider's calls reach constfix-in (only Sarah's own robot test call is answered there; the rest stay busy)
+SIP_ROBOT_INBOUND=$(grep -E "^SIP_ROBOT_INBOUND=" "$SECRETS" 2>/dev/null | head -1 | cut -d= -f2- | tr 'A-Z' 'a-z' || true)
+SIP_SERVER_HOST=${SIP_SERVER%%:*}
 # a value may hold sed's special characters (a generated password with & or |): escaped before use
 esc() { printf '%s' "$1" | sed -e 's/[\\/&|]/\\&/g'; }
 for f in /etc/asterisk-templates/*.conf.tmpl; do
@@ -32,8 +36,10 @@ for f in /etc/asterisk-templates/*.conf.tmpl; do
   sed -e "s|@SIP_SERVER@|$(esc "$SIP_SERVER")|g" -e "s|@SIP_USER@|$(esc "$SIP_USER")|g" \
       -e "s|@SIP_PASSWORD@|$(esc "$SIP_PASSWORD")|g" -e "s|@SIP_CALLER_ID@|$(esc "$SIP_CALLER_ID")|g" \
       -e "s|@ASTERISK_ARI_PASSWORD@|$(esc "$ASTERISK_ARI_PASSWORD")|g" \
-      -e "s|@SIP_FROM_USER@|$(esc "$SIP_FROM_USER")|g" -e "s|@SIP_TRANSPORT@|$SIP_TRANSPORT|g" -e "s|@SIP_URI_SUFFIX@|$SIP_URI_SUFFIX|g" "$f" > "$out"
+      -e "s|@SIP_FROM_USER@|$(esc "$SIP_FROM_USER")|g" -e "s|@SIP_TRANSPORT@|$SIP_TRANSPORT|g" -e "s|@SIP_URI_SUFFIX@|$SIP_URI_SUFFIX|g" \
+      -e "s|@SIP_SERVER_HOST@|$(esc "$SIP_SERVER_HOST")|g" "$f" > "$out"
   if [ "$SIP_REGISTER" = "no" ]; then sed -i '/^;REG-BEGIN/,/^;REG-END/d' "$out"; fi
+  if [ "$SIP_ROBOT_INBOUND" != "yes" ]; then sed -i '/^;INBOUND-BEGIN/,/^;INBOUND-END/d' "$out"; fi
   chmod 600 "$out"
 done
 for f in /etc/asterisk-templates/*.conf; do cp "$f" /etc/asterisk/; done

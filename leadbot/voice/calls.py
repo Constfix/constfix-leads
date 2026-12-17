@@ -158,8 +158,15 @@ def month_spend(ctx, today: date) -> float:
 
 
 def busy(ctx, now_utc: datetime) -> bool:
-    """A call still in progress (one at a time). Rows older than stale_minutes are closed by sweep()."""
-    return bool(ctx.db.one("SELECT 1 FROM voice_calls WHERE state IN ('dialing','in_call')"))
+    """A call still in progress (one at a time) - a robot test call too (LOOPBACK). Rows older than stale_minutes
+    are closed by sweep()."""
+    if ctx.db.one("SELECT 1 FROM voice_calls WHERE state IN ('dialing','in_call')"):
+        return True
+    try:
+        from .loopback import busy as robot_busy
+        return robot_busy(ctx)
+    except Exception:                                    # noqa: BLE001 - no robot database: no robot call
+        return False
 
 
 def sweep(ctx, now_utc: datetime | None = None) -> int:

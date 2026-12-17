@@ -152,7 +152,7 @@ def calls_summary(ctx, recent: int = 6) -> dict:
 # only set / not set (the udp/tcp-style choices, and the last 3 digits of Ray's own two numbers). Only these keys can
 # be written from the app - never the bot token, the AI key or any mailbox. Values never go into a log or an event.
 VOICE_KEYS = ("SIP_SERVER", "SIP_USER", "SIP_PASSWORD", "SIP_CALLER_ID", "SIP_TRANSPORT", "SIP_REGISTER",
-              "VOICE_TEST_NUMBER", "ELEVENLABS_API_KEY", "CARTESIA_API_KEY", "DEEPGRAM_API_KEY",
+              "SIP_ROBOT_INBOUND", "VOICE_TEST_NUMBER", "ELEVENLABS_API_KEY", "CARTESIA_API_KEY", "DEEPGRAM_API_KEY",
               "ASTERISK_ARI_PASSWORD")
 SHOW_END = ("SIP_CALLER_ID", "VOICE_TEST_NUMBER")     # Ray's own numbers: the last 3 digits, so he can check them
 TYPED_HIDDEN = ("SIP_USER",)                         # half of the line's login: typed like a password too

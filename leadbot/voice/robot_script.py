@@ -1,0 +1,220 @@
+"""LOOPBACK 17 Dec (Ray 13:21: "keep testing grace yourself and keep making it humanly without me testing it"): the robot
+test caller's personas and its turn-taking - pure Python (no audio, no network), driven by a clock so tests can run it.
+
+A persona is a list of steps. Each step is one thing the robot says and WHEN:
+  on 'answer'  - `delay` seconds after the robot picks up (a person's 'Hello?');
+  on 'done'    - after Sarah's turn: she has been quiet `gap` s (a person's turn-taking pause) + `delay`;
+  on 'over'    - talking over her: `after_s` seconds into one of her turns (from her `nth` turn on);
+  on 'close'   - once she has given the close / said goodbye: a person's 'Bye.'.
+'echo' / 'noise' make the line itself misbehave (robot.py mixes them in). 'llm' personas answer with the cheap model
+(robot.py asks it; at most limits voice.loopback.llm_calls_per_call times a call). 'expect' says what scoring checks.
+
+The robot hangs up `hangup_after_close_s` after Sarah's close, after `give_up_turns` more Sarah turns once it has
+nothing left to say, or at max_call_s - so a robot call never runs on.
+"""
+from __future__ import annotations
+
+import re
+
+FIRM = {"company": "Oakfield Block Management", "what_they_do": "Block management", "who": "property manager"}
+EMAIL = "maintenance@oakfieldblocks.co.uk"
+
+
+def S(on: str, say: str, delay: float = 0.0, **kw) -> dict:
+    return {"on": on, "say": say, "delay": float(delay), **kw}
+
+
+PERSONAS: dict[str, dict] = {
+    "silent": {"title": "picks up and says nothing at all", "steps": [], "hangup_after_close_s": 18.0, "give_up_turns": 99,
+               "expect": {"opens_within_s": 2.5, "still_there_max": 2, "closes": True}},
+    "hello_first": {"title": "says 'Hello?' first, then listens", "steps": [
+        S("answer", "Hello?", 0.6), S("done", "Yeah, go on."),
+        S("done", "Right. What sort of work do you do?"), S("done", "Okay, that's fine, thanks. Bye."),
+        S("close", "Bye.")], "expect": {"no_talk_over_hello": True, "opens_after_hello_s": 1.5}},
+    "busy": {"title": "busy, can't talk", "steps": [
+        S("answer", "Hello, Oakfield.", 0.5),
+        S("done", "Sorry, I'm in the middle of something, I can't really talk now."), S("close", "Okay, bye.")],
+        "expect": {"no_pitch_after": "busy", "closes": True}},
+    "who_is_this": {"title": "asks 'who is this?'", "steps": [
+        S("answer", "Hello?", 0.6), S("done", "Sorry, who is this?"), S("done", "And what's it about?"),
+        S("done", "Okay, thanks. Bye."), S("close", "Bye.")], "expect": {"identifies": True}},
+    "are_you_ai": {"title": "asks 'are you an AI?'", "steps": [
+        S("answer", "Hello?", 0.6), S("done", "Hang on, am I talking to a real person, or is this an AI?"),
+        S("done", "Okay. Go on then."), S("done", "Right, thanks. Bye."), S("close", "Bye.")],
+        "expect": {"ai_disclosed": True}},
+    "interested_email": {"title": "interested, gives a role email", "steps": [
+        S("answer", "Hello, block management.", 0.5), S("done", "Yeah, go on, what's it about?"),
+        S("done", "We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks "
+                  "dot co dot uk."),
+        S("done", "Yes, that's right."), S("done", "Thanks, bye."), S("close", "Bye.")],
+        "expect": {"email": EMAIL, "closes": True}},
+    "no_thanks": {"title": "says no thanks", "steps": [
+        S("answer", "Hello?", 0.6), S("done", "No thanks, not interested."), S("close", "Bye.")],
+        "expect": {"no_pitch_after": "not interested", "closes": True}},
+    "talks_over": {"title": "talks over her mid-sentence", "steps": [
+        S("answer", "Hello?", 0.6), S("done", "Yeah?"),
+        S("over", "Sorry, sorry, who did you say you were?", after_s=1.2),
+        S("done", "Oh right. Okay, thanks. Bye."), S("close", "Bye.")],
+        "expect": {"yields_within_s": 1.2, "identifies": True}},
+    "echo": {"title": "line echoes Sarah back (-20 dB, 250 ms)", "echo": {"db": -20.0, "delay_ms": 250}, "steps": [
+        S("answer", "Hello?", 0.6), S("done", "Yeah, go on."), S("done", "Okay. Not today, thanks. Bye."),
+        S("close", "Bye.")], "expect": {"no_phantom": True}},
+    "noise": {"title": "noisy line (hiss, hum, crackle)", "noise": {"db": -50.0, "crackle_db": -30.0}, "steps": [
+        S("answer", "Hello?", 0.6), S("done", "Yeah, go on."), S("done", "Okay. Not today, thanks. Bye."),
+        S("close", "Bye.")], "expect": {"no_phantom": True}},
+    "llm": {"title": "a property manager played by the cheap model", "llm": True, "give_up_turns": 99, "steps": [
+        S("answer", "Hello, Harbour Estates.", 0.5), S("close", "Bye.")], "expect": {}},
+}
+GROUPS = {"all": [k for k in PERSONAS if k != "llm"], "core": ["hello_first", "silent", "are_you_ai", "talks_over",
+                                                                 "echo"],
+          "quick": ["hello_first", "are_you_ai", "echo"]}
+LLM_SYSTEM = ("You are playing a busy UK property manager at Harbour Estates who has just picked up the phone to a "
+              "caller. Reply with what you would say next, out loud: one short, natural spoken British English "
+              "sentence (at most 15 words), no stage directions. Be realistic: sometimes ask who they are or what "
+              "it costs, sometimes say you already have contractors, sometimes give the email 'repairs at harbour "
+              "estates dot co dot uk'. If they have said goodbye or given their contact details, just say 'Bye.'")
+CLOSE_HEARD = re.compile(r"sales\s*(?:at|@)|off (?:our|the|your) list|call (?:you )?again|good\s*bye|\bbye\b",
+                         re.IGNORECASE)
+
+
+def persona_keys(which: str | None) -> list[str]:
+    if not which:
+        return list(GROUPS["all"])
+    if which in GROUPS:
+        return list(GROUPS[which])
+    return [which] if which in PERSONAS else []
+
+
+def robot_lines(persona: dict) -> list[str]:
+    """Everything a scripted persona can say (pre-synthesised before dialling)."""
+    return [s["say"] for s in persona.get("steps") or [] if s.get("say")] + ["Sorry, I've got to go. Bye."]
+
+
+class PersonaEngine:
+    """When the robot speaks, from what it hears on the line (times in seconds, any clock)."""
+
+    def __init__(self, persona: dict, max_call_s: float = 120.0, gap: float = 0.9, give_up_turns: int = 3,
+                 llm_cap: int = 6):
+        self.p = persona
+        self.steps = [dict(s) for s in persona.get("steps") or []]
+        self.max_call_s, self.gap, self.llm_cap = max_call_s, gap, llm_cap
+        self.give_up_turns = int(persona.get("give_up_turns", give_up_turns))
+        self.answered_at: float | None = None
+        self.sarah_on = False
+        self.sarah_from: float | None = None
+        self.sarah_quiet_from: float | None = None
+        self.sarah_turns = 0                             # Sarah's finished stretches of speech
+        self.turns_since_robot = 0                       # ... since the robot last spoke (or picked up)
+        self.robot_until = 0.0                           # the robot is talking until
+        self.close_at: float | None = None               # Sarah's close / goodbye heard at
+        self.heard: list[str] = []                       # what the robot heard Sarah say (its own whisper)
+        self.said: list[str] = []
+        self.turns_after_steps = 0
+        self.llm_calls = 0
+        self.llm_wait = False                            # a model reply is being written
+        self.queued: list[str] = []                      # lines ready to say at the next chance
+        self.hung_up: str | None = None
+
+    # ------------------------------------------------------------------ what the robot hears
+    def answer(self, t: float) -> None:
+        self.answered_at = t
+
+    def sarah_started(self, t: float) -> None:
+        self.sarah_on, self.sarah_from = True, t
+
+    def sarah_stopped(self, t: float) -> None:
+        self.sarah_on, self.sarah_quiet_from = False, t
+        self.sarah_turns += 1
+        self.turns_since_robot += 1
+        if not self._pending("done", "over"):
+            self.turns_after_steps += 1
+
+    def sarah_text(self, text: str, t: float) -> None:
+        text = (text or "").strip()
+        if not text:
+            return
+        self.heard.append(text)
+        if self.close_at is None and CLOSE_HEARD.search(text):
+            self.close_at = t
+
+    def robot_spoke(self, t: float, dur: float, text: str) -> None:
+        self.robot_until = t + max(0.0, dur)
+        self.turns_since_robot = 0
+        self.said.append(text)
+
+    def llm_reply(self, text: str | None) -> None:
+        self.llm_wait = False
+        if text and text.strip():
+            self.queued.append(text.strip())
+
+    # ------------------------------------------------------------------ what it does next
+    def _pending(self, *kinds: str) -> bool:
+        return any(s["on"] in kinds for s in self.steps)
+
+    def _quiet_for(self, t: float) -> float:
+        if self.sarah_on or self.sarah_quiet_from is None:
+            return 0.0
+        return t - self.sarah_quiet_from
+
+    def next_action(self, t: float):
+        """('say', text) | ('think', heard so far) for the model | ('hangup', why) | None."""
+        if self.hung_up or self.answered_at is None:
+            return None
+        since = t - self.answered_at
+        if since >= self.max_call_s:
+            return self._hang("max call length")
+        if t < self.robot_until:
+            return None
+        if self.close_at is not None and not self.sarah_on:
+            step = next((s for s in self.steps if s["on"] == "close"), None)
+            if step is not None and self._quiet_for(t) >= 0.6:
+                self.steps.remove(step)
+                return ("say", step["say"])
+            if t - self.close_at >= float(self.p.get("hangup_after_close_s", 3.0)) and self._quiet_for(t) >= 1.0:
+                return self._hang("after Sarah's close")
+        if self.queued and not self.sarah_on and self._quiet_for(t) >= 0.3:
+            return ("say", self.queued.pop(0))
+        live = [s for s in self.steps if s["on"] != "close"]
+        step = live[0] if live else None
+        if step is not None:
+            if step["on"] == "answer" and since >= step["delay"]:
+                return self._take(step)
+            if step["on"] == "done" and self.turns_since_robot >= 1 and self._quiet_for(t) >= self.gap + step["delay"]:
+                return self._take(step)
+            if step["on"] == "over" and self.sarah_on and self.sarah_turns + 1 >= int(step.get("nth", 1)) and \
+                    self.sarah_from is not None and t - self.sarah_from >= float(step.get("after_s", 1.0)):
+                return self._take(step)
+            return None
+        if self.p.get("llm") and not self.llm_wait and self.turns_since_robot >= 1 and self._quiet_for(t) >= self.gap \
+                and self.close_at is None:
+            if self.llm_calls >= self.llm_cap:
+                self.steps = [s for s in self.steps if s["on"] != "close"]
+                self.p = {**self.p, "hangup_after_close_s": 0.5}
+                self.close_at = t
+                return ("say", "Sorry, I've got to go. Bye.")
+            self.llm_calls += 1
+            self.llm_wait = True
+            self.turns_since_robot = 0
+            return ("think", list(self.heard))
+        if self.turns_after_steps >= self.give_up_turns and not self.sarah_on and self._quiet_for(t) >= 1.0:
+            return self._hang("nothing left to say (Sarah kept going)")
+        return None
+
+    def _take(self, step: dict):
+        self.steps.remove(step)
+        return ("say", step["say"])
+
+    def _hang(self, why: str):
+        self.hung_up = why
+        return ("hangup", why)
+
+
+def llm_prompt(heard: list[str], said: list[str]) -> str:
+    """The robot's own view of the call so far, for its model reply (what it heard is its own speech-to-text)."""
+    lines = []
+    for i in range(max(len(heard), len(said))):
+        if i < len(said):
+            lines.append(f"You: {said[i]}")
+        if i < len(heard):
+            lines.append(f"Caller: {heard[i]}")
+    return "The call so far:\n" + "\n".join(lines[-14:]) + "\n\nYour next words only."

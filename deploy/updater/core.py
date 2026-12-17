@@ -465,6 +465,14 @@ MODULES: dict[str, dict] = {
         "all", "tests", "managers", "test1", "test2", "test3", "test4", "test5", "test6", "test7", "receptionist",
         "friendly", "fixflo", "procurement", "notinterested", "listen", "call9", "garbled", "confused", "busy",
         "silent")}},
+    # LOOPBACK 17 Dec: Sarah rings the robot test caller (never a real number: Local/<id>@constfix-robot or, when Ray
+    # turns it on, our own number back in), on its own database (never leads / attempts), capped per day in limits
+    # voice.loopback (calls, ElevenLabs characters, Telnyx £); waits up to --wait s and prints the scores + credits.
+    # --max-calls 0 = the stored results only
+    "voice.loopback": {"pos": set(), "flags": {"--report": None, "--max-calls": _int(0, 10), "--persona": _choice(
+        "all", "core", "quick", "silent", "hello_first", "busy", "who_is_this", "are_you_ai", "interested_email",
+        "no_thanks", "talks_over", "echo", "noise", "llm"), "--mode": _choice("local", "telnyx"), "--v4": None,
+        "--wait": _int(0, 540)}},
     # B4 16 Dec: rotation watch (rules W1-W3 over the 7-day rotation forms) - read-only numbers + which rule holds
     "rotation_watch": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
