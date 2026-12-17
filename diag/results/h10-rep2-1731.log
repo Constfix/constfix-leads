@@ -1,0 +1,159 @@
+== diag h10-rep2-1731 at 2026-12-17T17:32:56Z (server time UTC) ==
+
+$ leadbot voice.hearbench --report
+HEARING BENCH (HEARING-10): fixed caller lines, robot voices, G.711 a-law; numbers only
+status: 17:28:14 done in 1468 s
+run 2026-12-17 17:28:14 (1468 s): 63 lines x 2 conditions; options whisper_base, whisper_small, whisper_base_hp, whisper_base_dn, rt_v2, rt_v3, rt_v2_ctx, batch_v2, batch_v3, deepgram
+skipped: deepgram (no key)
+hosted audio and spend: rt_v2 474 s $0.035; rt_v3 474 s $0.035; rt_v2_ctx 474 s $0.035; batch_v2 474 s $0.033; batch_v3 474 s $0.033 - total $0.172
+
+option                            clean WER clean ents  noise WER noise ents  all WER all ents  ms med  ms p90
+batch_v2                               4.8%      88.0%       6.4%      86.0%     5.6%    87.0%     573     808
+batch_v2+fix                           4.8%      88.0%       6.4%      86.0%     5.6%    87.0%     573     808
+batch_v3+fix                           4.8%      88.0%       6.4%      84.0%     5.6%    86.0%     609     764
+batch_v3                               5.3%      86.0%       6.4%      84.0%     5.8%    85.0%     609     764
+two_pass_batch_v3@1500+fix             5.2%      87.0%       7.0%      83.0%     6.1%    85.0%     576     764
+two_pass_batch_v2@1500                 5.2%      87.0%       7.3%      84.0%     6.2%    85.5%     523     774
+two_pass_batch_v2@1500+fix             5.2%      87.0%       7.3%      84.0%     6.2%    85.5%     523     774
+two_pass_batch_v3@1500                 5.7%      85.0%       7.0%      83.0%     6.4%    84.0%     576     764
+two_pass_batch_v3@800+fix              5.3%      85.0%       8.1%      81.0%     6.7%    83.0%     487     725
+two_pass_batch_v3@800                  5.8%      83.0%       8.1%      81.0%     7.0%    82.0%     487     725
+two_pass_batch_v2@800                  6.1%      88.0%       8.4%      81.0%     7.2%    84.5%     464     708
+two_pass_batch_v2@800+fix              6.1%      88.0%       8.4%      81.0%     7.2%    84.5%     464     708
+two_pass_batch_v2@400                  9.0%      80.0%      13.1%      69.0%    11.1%    74.5%     175     199
+two_pass_batch_v2@400+fix              9.0%      80.0%      13.1%      69.0%    11.1%    74.5%     175     199
+two_pass_batch_v3@400                  9.0%      80.0%      13.4%      67.0%    11.2%    73.5%     176     194
+two_pass_batch_v3@400+fix              9.0%      80.0%      13.4%      67.0%    11.2%    73.5%     176     194
+rt_v3                                  8.8%      78.0%      14.1%      68.0%    11.4%    73.0%     173     187
+rt_v3+fix                              8.8%      78.0%      14.1%      68.0%    11.4%    73.0%     173     187
+rt_v2                                  9.3%      82.0%      13.8%      62.0%    11.5%    72.0%     176     190
+rt_v2+fix                              9.3%      82.0%      13.8%      62.0%    11.5%    72.0%     176     190
+rt_v2_ctx+fix                         10.1%      78.0%      13.3%      66.0%    11.7%    72.0%     155     170
+rt_v2_ctx                             10.1%      78.0%      13.8%      64.0%    11.9%    71.0%     155     170
+whisper_small                         14.9%      62.0%      14.9%      62.0%    14.9%    62.0%    1090    1205
+whisper_small+fix                     14.9%      62.0%      14.9%      62.0%    14.9%    62.0%    1090    1205
+whisper_base+fix                      19.6%      64.0%      18.0%      62.0%    18.8%    63.0%     431     499
+whisper_base                          20.2%      62.0%      18.6%      60.0%    19.4%    61.0%     431     499
+whisper_base_hp+fix                   22.0%      58.0%      19.1%      62.0%    20.6%    60.0%     451     590
+whisper_base_dn+fix                   20.4%      62.0%      21.0%      60.0%    20.7%    61.0%     439     567
+whisper_base_hp                       22.5%      56.0%      19.6%      60.0%    21.1%    58.0%     451     590
+whisper_base_dn                       21.0%      60.0%      21.5%      58.0%    21.2%    59.0%     439     567
+batch_v2+email_v0                         -      40.0%          -      50.0%        -    45.0%     682     964
+batch_v3+email_v0                         -      40.0%          -      40.0%        -    40.0%     736     977
+rt_v2+email_v0                            -      30.0%          -      30.0%        -    30.0%     179     205
+rt_v2_ctx+email_v0                        -      20.0%          -      20.0%        -    20.0%     159     180
+rt_v3+email_v0                            -      20.0%          -      20.0%        -    20.0%     173     203
+two_pass_batch_v2@1500+email_v0           -      40.0%          -      50.0%        -    45.0%     682     964
+two_pass_batch_v2@400+email_v0            -      25.0%          -      25.0%        -    25.0%     177     203
+two_pass_batch_v2@800+email_v0            -      45.0%          -      40.0%        -    42.5%     583     732
+two_pass_batch_v3@1500+email_v0           -      40.0%          -      40.0%        -    40.0%     736     977
+two_pass_batch_v3@400+email_v0            -      25.0%          -      25.0%        -    25.0%     177     203
+two_pass_batch_v3@800+email_v0            -      40.0%          -      30.0%        -    35.0%     667     746
+whisper_base+email_v0                     -       0.0%          -      10.0%        -     5.0%     439     527
+whisper_base_dn+email_v0                  -       0.0%          -       0.0%        -     0.0%     485     724
+whisper_base_hp+email_v0                  -       0.0%          -      10.0%        -     5.0%     509     851
+whisper_small+email_v0                    -       0.0%          -      10.0%        -     5.0%    1133    1227
+
+entity accuracy by kind (all conditions):
+option                                firm     email  postcode    number     short
+batch_v2                            100.0%     45.0%     91.7%     94.4%    100.0%
+batch_v2+fix                        100.0%     45.0%     91.7%     94.4%    100.0%
+batch_v3+fix                         96.7%     45.0%     83.3%    100.0%    100.0%
+batch_v3                             93.3%     45.0%     83.3%    100.0%    100.0%
+two_pass_batch_v3@1500+fix           95.0%     45.0%     83.3%    100.0%     97.5%
+two_pass_batch_v2@1500               96.7%     45.0%     91.7%     94.4%     97.5%
+two_pass_batch_v2@1500+fix           96.7%     45.0%     91.7%     94.4%     97.5%
+two_pass_batch_v3@1500               91.7%     45.0%     83.3%    100.0%     97.5%
+two_pass_batch_v3@800+fix            95.0%     35.0%     83.3%    100.0%     97.5%
+two_pass_batch_v3@800                91.7%     35.0%     83.3%    100.0%     97.5%
+two_pass_batch_v2@800                96.7%     42.5%     87.5%     94.4%     97.5%
+two_pass_batch_v2@800+fix            96.7%     42.5%     87.5%     94.4%     97.5%
+two_pass_batch_v2@400                81.7%     22.5%     70.8%    100.0%     95.0%
+two_pass_batch_v2@400+fix            81.7%     22.5%     70.8%    100.0%     95.0%
+two_pass_batch_v3@400                81.7%     22.5%     70.8%    100.0%     90.0%
+two_pass_batch_v3@400+fix            81.7%     22.5%     70.8%    100.0%     90.0%
+rt_v3                                80.0%     20.0%     83.3%    100.0%     85.0%
+rt_v3+fix                            80.0%     20.0%     83.3%    100.0%     85.0%
+rt_v2                                83.3%     25.0%     58.3%    100.0%     85.0%
+rt_v2+fix                            83.3%     25.0%     58.3%    100.0%     85.0%
+rt_v2_ctx+fix                        83.3%     25.0%     58.3%    100.0%     85.0%
+rt_v2_ctx                            80.0%     25.0%     58.3%    100.0%     85.0%
+whisper_small                        90.0%      5.0%     25.0%     94.4%     70.0%
+whisper_small+fix                    90.0%      5.0%     25.0%     94.4%     70.0%
+whisper_base+fix                     83.3%      5.0%     25.0%    100.0%     80.0%
+whisper_base                         76.7%      5.0%     25.0%    100.0%     80.0%
+whisper_base_hp+fix                  76.7%      5.0%     16.7%    100.0%     80.0%
+whisper_base_dn+fix                  83.3%      0.0%     16.7%    100.0%     80.0%
+whisper_base_hp                      70.0%      5.0%     16.7%    100.0%     80.0%
+whisper_base_dn                      76.7%      0.0%     16.7%    100.0%     80.0%
+batch_v2+email_v0                        -     45.0%         -         -         -
+batch_v3+email_v0                        -     40.0%         -         -         -
+rt_v2+email_v0                           -     30.0%         -         -         -
+rt_v2_ctx+email_v0                       -     20.0%         -         -         -
+rt_v3+email_v0                           -     20.0%         -         -         -
+two_pass_batch_v2@1500+email_v0          -     45.0%         -         -         -
+two_pass_batch_v2@400+email_v0           -     25.0%         -         -         -
+two_pass_batch_v2@800+email_v0           -     42.5%         -         -         -
+two_pass_batch_v3@1500+email_v0          -     40.0%         -         -         -
+two_pass_batch_v3@400+email_v0           -     25.0%         -         -         -
+two_pass_batch_v3@800+email_v0           -     35.0%         -         -         -
+whisper_base+email_v0                    -      5.0%         -         -         -
+whisper_base_dn+email_v0                 -      0.0%         -         -         -
+whisper_base_hp+email_v0                 -      5.0%         -         -         -
+whisper_small+email_v0                   -      5.0%         -         -         -
+
+worst lines for whisper_base:
+  t01 [clean] said: We've got an approved contractors list, you'd need to send your insurance and RAMS. | heard: We've got an approved contractors list. You need to send your insurance and the RAMS.
+  t02 [clean] said: Is that for the block management side or the lettings side? | heard: Is it for the block management side or the letting side?
+  t03 [clean] said: Our managing agent handles all the repairs and maintenance. | heard: Our managing agent handles older repairs and maintenance.
+  t04 [clean] said: We're an RMC, so the directors decide on contractors. | heard: We're in RMC, so the directors decide on contractors.
+  t05 [clean] said: It's an RTM company, all leasehold flats. | heard: Earn, it's an ITM company, Air, or leasehold flats.
+  t06 [clean] said: Do you do EICRs and fire door inspections? | heard: Do you do EICR and fire door inspections?
+  t08 [clean] said: Are you CHAS or SafeContractor accredited? | heard: Are you Charles or SafeContractor accredited?
+  t11 [clean] said: We use Constructionline for our supply chain. | heard: We use construction line for our supply chain.
+  c04 [clean] said: We've got XL Property doing the repairs at the moment. | heard: We've caused X-cell property during the repairs at the moment.
+  c05 [clean] said: Mayfords manage that building now. | heard: Mayfords, Manish, that building now.
+  c07 [clean] said: Fuller Gilbert are our managing agents. | heard: Fuller Gilbert are managing agents.
+  c08 [clean] said: We use Rightio for the emergencies. | heard: Oh, we use Rightio for the emergencies.
+
+worst lines for whisper_small:
+  t01 [clean] said: We've got an approved contractors list, you'd need to send your insurance and RAMS. | heard: We've got an approved contractors list. You need to send your insurance and RAMS.
+  t02 [clean] said: Is that for the block management side or the lettings side? | heard: Is that for the block management side or the letting side?
+  t04 [clean] said: We're an RMC, so the directors decide on contractors. | heard: We're in RMC, so the directors decide on contractors.
+  t05 [clean] said: It's an RTM company, all leasehold flats. | heard: Eun, it's an ATM company. Air, leasehold flats.
+  t06 [clean] said: Do you do EICRs and fire door inspections? | heard: Due to EICR and fire door inspections,
+  t08 [clean] said: Are you CHAS or SafeContractor accredited? | heard: Are you Charles or SafeContractor accredited?
+  c01 [clean] said: We mostly use Urang for that. | heard: Oh, we mostly use urine for that.
+  c04 [clean] said: We've got XL Property doing the repairs at the moment. | heard: We've got XL Property doing repairs at the moment.
+  c05 [clean] said: Mayfords manage that building now. | heard: Mayfords Managed Shop Building now.
+  c08 [clean] said: We use Rightio for the emergencies. | heard: Oh, we use Rightio for the emergencies.
+  c09 [clean] said: Serviceteam do the cleaning for us. | heard: I, Serviceteam, do the cleaning for us.
+  c10 [clean] said: Rendall and Rittner manage most of the estate. | heard: Rendall & Rittner manage most of the estates.
+
+worst lines for whisper_base_hp:
+  t01 [clean] said: We've got an approved contractors list, you'd need to send your insurance and RAMS. | heard: We've got an approved contractors list. You need to send your insurance and ARAMS.
+  t02 [clean] said: Is that for the block management side or the lettings side? | heard: Is it for the block management side or the letting side?
+  t03 [clean] said: Our managing agent handles all the repairs and maintenance. | heard: Our managing agent handles older repairs and maintenance.
+  t04 [clean] said: We're an RMC, so the directors decide on contractors. | heard: We're in RMC, so the directors decide on contractors.
+  t05 [clean] said: It's an RTM company, all leasehold flats. | heard: Earn, it's an ITM company, Air, or leasehold flats.
+  t06 [clean] said: Do you do EICRs and fire door inspections? | heard: Do you do EICR and fire door inspections?
+  t08 [clean] said: Are you CHAS or SafeContractor accredited? | heard: Are you Charles or SafeContractor accredited?
+  t11 [clean] said: We use Constructionline for our supply chain. | heard: We use construction line for our supply chain.
+  c01 [clean] said: We mostly use Urang for that. | heard: We mostly use urine for that.
+  c04 [clean] said: We've got XL Property doing the repairs at the moment. | heard: We've caused X-cell property during the repairs at the moment.
+  c05 [clean] said: Mayfords manage that building now. | heard: Mayfords manage shop building now.
+  c07 [clean] said: Fuller Gilbert are our managing agents. | heard: Fuller Gilbert are managing agents.
+
+worst lines for whisper_base_dn:
+  t01 [clean] said: We've got an approved contractors list, you'd need to send your insurance and RAMS. | heard: We've got an approved contractors list. You need to send your insurance and ARAMS.
+  t02 [clean] said: Is that for the block management side or the lettings side? | heard: Is it for the block management side or the letting side?
+  t03 [clean] said: Our managing agent handles all the repairs and maintenance. | heard: Our managing agent handles older repairs and maintenance.
+  t04 [clean] said: We're an RMC, so the directors decide on contractors. | heard: We're in RMC, so the directors decide on contractors.
+  t05 [clean] said: It's an RTM company, all leasehold flats. | heard: Earn, it's an ITM company, Air, or leasehold flats.
+  t06 [clean] said: Do you do EICRs and fire door inspections? | heard: Do you do EICR and fire door inspections?
+  t08 [clean] said: Are you CHAS or SafeContractor accredited? | heard: Are you Charles or SafeContractor accredited?
+  t11 [clean] said: We use Constructionline for our supply chain. | heard: We use construction line for our supply chain.
+  c04 [clean] said: We've got XL Property doing the repairs at the moment. | heard: We've caused X-cell property during the repairs at the moment.
+  c05 [clean] said: Mayfords manage that building now. | heard: Mayfords, Manish, that building now.
+  c07 [clean] said: Fuller Gilbert are our managing agents. | heard: Fuller Gilbert are managing agents.
+  c08 [clean] said: We use Rightio for the emergencies. | heard: Oh, we use Rightio for the emergencies.
