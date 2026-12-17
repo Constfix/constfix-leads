@@ -972,12 +972,9 @@ class CallSession:
                          "quoted and approved; a 12-month warranty; photos and a report on every job; one firm for most "
                          "repairs), then ONE light question about their situation, like 'What's hardest to get covered "
                          "for you at the moment?' Not the list ask again.")
-        let_go = self._switch("objection_tips", "robot") and self._second_no(said)   # SARAH-OBJECTIONS 2: one try
-        if let_go:                                       # after a pushback, then a second no is let go - no worry
-            notes.append(script.LET_GO_NOTE)             # note (the backup pitch again), no small step, no pitch
-        if self._switch("answer_tips", True) and not script.asks_why_us(said) and not let_go:   # SARAH-STYLE: their
-            notes += script.concern_notes(said, script.facts_on(self.ctx.limits))  # worry -> the facts that answer it
-        if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last) and not let_go:
+        if self._switch("answer_tips", True) and not script.asks_why_us(said):   # SARAH-STYLE: their worry ->
+            notes += script.concern_notes(said, script.facts_on(self.ctx.limits))  # the approved facts that answer it
+        if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last):
             notes += self._pitch_notes(said)             # Ray's call #19: the pitch first, then one question
             step = script.next_step_note(said, self._email_taken())   # SARAH-STYLE: the small step, never a push
             if step:
@@ -1054,7 +1051,9 @@ class CallSession:
                          (f" ('{said[:40]}' is not a yes)" if script.weak_answer(said) else "") +
                          ". No 'Brilliant' and no pitch yet: answer what they said; at most say in a few words what "
                          "it's about, and check now's alright.")
-        return notes
+        if self._switch("objection_tips", "robot") and self._second_no(said):   # SARAH-OBJECTIONS 2: one try after a
+            notes = [script.LET_GO_NOTE] + [n for n in notes if not script.push_note(n)]   # pushback, then a second
+        return notes                                     # no is let go: no backup pitch again, no step, no pitch
 
     def _wrap_up(self, entry: dict | None) -> bool:
         """BRAIN2 (robot calls #12, #15, #16: 'Okay, that's fine. Thanks.' got more pitch): their line is only 'okay,

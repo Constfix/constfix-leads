@@ -1167,6 +1167,16 @@ def her_one_try(text: str | None) -> bool:
     return "?" in t and (made_the_ask(t) or bool(_PUSH_LINE.search(t)))
 
 
+_PUSH_NOTE = re.compile(r"(?i)\bpitch\b|\bthe ask\b|\bsmall step\b|\bbackup\b|\bon file\b|\bour details\b|\bproof\b|"
+                        r"^They raised already having contractors|^They sound open|^They're unsure|^They want it by email|"
+                        r"^They still want it sent")
+
+
+def push_note(note: str | None) -> bool:
+    """A turn note that would have her try again (the backup line, the small step, the pitch, the ask, a proof)."""
+    return bool(_PUSH_NOTE.search(str(note or "")))
+
+
 def pushes_again(text: str | None) -> bool:
     """A sentence that would be a second try after a second no: any question, the ask, the pitch, a promise to send."""
     t = str(text or "")
