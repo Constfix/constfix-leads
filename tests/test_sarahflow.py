@@ -329,3 +329,61 @@ def test_busy_a_blocked_call_back_time_is_not_replaced_by_the_fallback_robot_256
     reply, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
     assert script.FALLBACK not in reply and "tomorrow" not in reply
     assert reply.endswith(LET_GO_CLOSE) and not end
+
+
+# ---------------------------------------------------------------- 7. Ray's test call #18 (live, 19:38 UTC, his phone)
+def test_ray_18_no_third_intro_after_the_reopen_and_hi_sarah(ctx):
+    seen = []
+    s = _session(ctx, ["Got it. Hi there, yeah, it's Sarah, calling from ConstFix. Is now alright for a quick chat?"],
+                 seen)
+    s.opening()
+    s.interrupted("Hi, it's")                                        # [0] the opening, cut after 'Hi, it's'
+    assert s.reopen_opening() == script.REOPEN_SHORT                 # [1] 'Hi, sorry, it's Sarah from ConstFix.'
+    reply, end = s.hear("Hi. Hi, Sarah.")                            # [2]
+    assert reply == "Hi there! Is now alright for a quick chat?" and not end   # [3] was her third intro
+    assert "they know who you are" in seen[-1][1] and "may be misheard" not in seen[-1][1]
+
+
+def test_ray_18_myself_me_is_an_answer_not_a_mishearing(ctx):
+    seen = []
+    s = _session(ctx, ["Brilliant, thanks for making time. So, um, who looks after contractors on your side at the "
+                       "moment?", "Ah, lovely. How does someone usually get set up on your approved list?"], seen)
+    s.opening()
+    s.hear("Yeah, sure. Let's have a talk.")                         # [4] -> [5]
+    reply, _ = s.hear("Myself, me")                                  # [6]
+    assert "may be misheard" not in seen[-1][1]                      # [7] was 'did you say it's you who ...?'
+    assert reply == "Ah, lovely. How does someone usually get set up on your approved list?"
+
+
+def test_ray_18_after_yes_i_did_no_saying_back_she_moves_on(ctx):
+    seen = []
+    s = _session(ctx, ["Who looks after contractors on your side at the moment?",
+                       "Sorry, I didn't quite catch that, did you say it's you who handles contractors?",
+                       "Okay, thanks, so it's you who looks after contractors.",                    # [9] as said
+                       "Great. How does someone usually get set up on your approved list?"], seen)  # the move-on
+    s.opening()
+    s.hear("Yeah, go on.")
+    s.hear("Myself, me")
+    reply, end = s.hear("Yeah, I did.")                              # [8]
+    assert reply == "Great. How does someone usually get set up on your approved list?" and not end
+    assert "don't say it back" in seen[-2][1]
+
+
+def test_ray_18_yes_i_do_after_her_saying_back_gets_the_next_question_only(ctx):
+    s = _session(ctx, ["Who looks after contractors on your side at the moment?",
+                       "Okay, thanks, so it's you who looks after contractors.",
+                       "Okay. Thanks, so you're the one who looks after contractors. Quick one then: how does someone "
+                       "usually get set up on your approved list?"])
+    s.opening()
+    s.hear("Yeah, go on.")
+    s.hear("Myself, me")                                             # a saying-back once, after an answer: fine
+    reply, _ = s.hear("Yes, I do.")                                  # [10]
+    assert "you're the one" not in reply and reply.endswith("how does someone usually get set up on your approved "
+                                                             "list?")
+
+
+def test_her_intro_stays_when_they_ask_who_or_her_name_and_an_ai_line_is_never_touched(ctx):
+    assert script.drop_intro("I'm Sarah, ConstFix's AI assistant.") == "I'm Sarah, ConstFix's AI assistant."
+    s = _session(ctx, ["It's Sarah, from ConstFix."])
+    s.opening()
+    assert s.hear("Sorry, what was your name again?")[0] == "It's Sarah, from ConstFix."

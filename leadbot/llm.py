@@ -9,6 +9,18 @@ import httpx
 
 # Rough USD per 1M tokens (input, output) for cost tracking only. Unknown models fall back to these.
 DEFAULT_PRICES = {"anthropic": (1.0, 5.0), "openai": (0.25, 2.0)}
+# BRAIN 18 Dec (Ray 00:04 'change to the best model'): the bigger models are priced as they are, so the monthly AI cap
+# and the robot day budget stay true (platform.claude.com pricing, 18 Dec 2026). Haiku keeps the conservative default.
+MODEL_PRICES = {"claude-fable-5-2": (8.0, 40.0), "claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0)}
+
+
+def prices(provider: str | None, model: str | None) -> tuple[float, float]:
+    """(input, output) USD per 1M tokens for this provider + model (cost tracking only)."""
+    m = str(model or "")
+    for k, v in MODEL_PRICES.items():
+        if m == k or m.startswith(k):
+            return v
+    return DEFAULT_PRICES.get(provider or "", (1.0, 5.0))
 
 
 class LLMError(RuntimeError):
@@ -122,7 +134,7 @@ class LLM:
         else:
             raise LLMError(f"unknown provider {self.provider}")
         if self.db is not None:
-            pin, pout = DEFAULT_PRICES.get(self.provider, (1.0, 5.0))
+            pin, pout = prices(self.provider, self.model)
             cost = (tin * pin + tout * pout) / 1_000_000
             self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
                             (spend_provider or "llm", tin + tout, cost, purpose))
@@ -179,7 +191,7 @@ class LLM:
             if self.db is not None:
                 tin = out["input"] + round(1.25 * out["cache_write"] + 0.1 * out["cache_read"])
                 tout = int(u.get("output_tokens") or 0)
-                pin, pout = DEFAULT_PRICES.get(self.provider, (1.0, 5.0))
+                pin, pout = prices(self.provider, self.model)
                 self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
                                 (spend_provider or "llm", tin + tout, (tin * pin + tout * pout) / 1_000_000,
                                  purpose or "prewarm"))
@@ -287,7 +299,7 @@ class LLM:
         finally:
             self.last_used = _t.monotonic()
             if self.db is not None and (tin or chars):
-                pin, pout = DEFAULT_PRICES.get(self.provider, (1.0, 5.0))
+                pin, pout = prices(self.provider, self.model)
                 tout = tout or chars // 4                # closed early: the words written so far
                 self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
                                 (spend_provider or "llm", tin + tout, (tin * pin + tout * pout) / 1_000_000, purpose))
@@ -354,7 +366,7 @@ def web_search(llm: "LLM", system: str, user: str, *, spend_provider: str, max_u
     usage = d.get("usage", {}) or {}
     tin, tout = usage.get("input_tokens", 0) or 0, usage.get("output_tokens", 0) or 0
     searches = int(((usage.get("server_tool_use") or {}).get("web_search_requests")) or 0)
-    pin, pout = DEFAULT_PRICES.get("anthropic", (1.0, 5.0))
+    pin, pout = prices("anthropic", getattr(llm, "model", None))
     cost = (tin * pin + tout * pout) / 1_000_000 + searches * WEB_SEARCH_USD
     if llm.db is not None:
         llm.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
