@@ -856,6 +856,22 @@ class EchoGuard:
         self.win_s, self.run_s, self.gap_s, self.run_lv = 0.0, 0.0, 0.0, []
         self.confs.clear()
 
+    def _background(self, levels) -> bool:
+        """SARAH-INTERRUPT 18 Dec (robot call #297: 'Bye Sue, see you tomorrow' from someone in the callee's office,
+        0.1 s into her opening, stopped it; her short re-open then answered the callee's 'I can't really talk now'): the
+        voice that would stop her is someone in the background - its loud end (90th percentile, as the segment screen
+        measures) under caller_floor() (the caller's own level less background_db; while the opening is live, from
+        their greeting). Then it is no barge-in (counted in background_held). False when the caller's level is not
+        known or the check is off (caller_floor() None)."""
+        try:
+            cf = self.caller_floor() if callable(self.caller_floor) else None
+        except Exception:                                # noqa: BLE001 - as before
+            cf = None
+        if cf is None or not levels or _pct(levels, 0.9) >= float(cf):
+            return False
+        self.background_held = getattr(self, "background_held", 0) + 1
+        return True
+
     def _learn_run(self, thr: float) -> bool:
         """A loud run that died away with no barge-in: her echo after all - learned as such (her echo's level), as
         before. SARAH-INTERRUPT 18 Dec (robot calls #250 / #285: 'Hello? Hello?' 0.5 s into her opening, she talked the
@@ -1020,6 +1036,10 @@ class EchoGuard:
                           if (w[1] >= thr or w[4] or rule == "carry_on" and w[1] >= float(self.s["barge_floor_dbfs"])
                               - CARRY_FLOOR_DB) and now - w[3] <= BARGE_WINDOW_S), len(self.win) - 1)
             held = list(self.win)[start:]                # from their first loud frame (within the window)
+            if rule != "carry_on" and self._background(
+                    [w[1] for w in held if w[1] >= thr or w[4]] or [lv]):
+                rule = None                              # SARAH-INTERRUPT: someone in the background - she goes on
+        if rule is not None:
             out = b"".join(w[0] for w in held)
             if len(self.barge_log) < 10:                 # what the barge-in looked like (numbers: tuning)
                 self.barge_log.append({"dbfs": round(_pct([w[1] for w in held if w[1] >= thr or w[4]] or [lv], 0.5), 1),

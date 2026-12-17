@@ -554,8 +554,9 @@ class TurnBridge:
 
     def caller_floor(self) -> float | None:
         """SARAH-INTERRUPT (SARAH-TIMING's background fix): the quietest a voice can be and still be the caller's - their
-        own level on this call (median p90 of their turns, hearing.caller_level) less background_db. None until known,
-        with background_db 0, or with limits voice.barge_ignores_background off ('robot' = robot calls only)."""
+        own level on this call (median p90 of their turns, hearing.caller_level; while her opening plays, their one
+        greeting) less background_db. None until known, with background_db 0, or with limits
+        voice.barge_ignores_background off ('robot' = robot calls only)."""
         from . import hearing
         on = getattr(self, "_bg_barge_on", None)
         if on is None:
@@ -565,7 +566,10 @@ class TurnBridge:
                 on = False
             self._bg_barge_on = on
         bg = float((getattr(self, "echo", None) or {}).get("background_db") or 0.0)
-        lvl = hearing.caller_level(getattr(self, "caller_levels", None) or [])
+        levels = getattr(self, "caller_levels", None) or []
+        lvl = hearing.caller_level(levels)
+        if lvl is None and len(levels) == 1 and getattr(self, "_opening_live", False):
+            lvl = float(levels[0])                       # lesson 5: during her opening, their greeting's level
         return None if not on or bg <= 0 or lvl is None else lvl - bg
 
     def voice_starting(self, now: float | None = None) -> bool:

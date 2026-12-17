@@ -15,7 +15,9 @@ decide.
 | 078d5abe | **3. "Hello? Hello?" over her opening stops her.** Robot #250 / #285 (bug-hunt "Hello? Hello?" 0.5 s into her opening): she said the whole 7 s opening over it (#285: 0 barge-ins). The first "Hello?" (0.38 s of voice) was too short for a barge-in, and a loud run that dies away with no barge-in is learned as her echo: her echo level jumped ~20 dB to the caller's own, so the second "Hello?" (and anything else for seconds) could not stop her. Now a run whose middle is clear speech (`BARGE_SURE_DB` over the threshold, which her echo almost never is) is not learned as her echo once her echo is measured; during her first ~0.5 s everything is learned as before, so a loud echo line never cuts her off. Metric `echo_words_not_echo`. | `echo_ignores_caller_words: robot` |
 | a1fc0ab8 | **4. After a stop that was no turn, she picks up her line.** A barge-in is decided ~0.4 s in, before any words are known, and a real-length "okay" (see below) or a loud noise / background voice is long enough. Before: words dropped (noise, background, echo) -> silence until "Hello? You still there?" 6 s later; a lone "Okay." -> the model wrote a new reply to it. Now she says the rest of her cut line from the start of the sentence it was cut in (`session.resume_cut`: her own, already-checked words, whole sentences, so a fixed line stays word for word; a cut close is said again and counts as the close). Not the opening (TIMING5), not twice for one line, not for a "yeah" cut in her last sentence (it may answer it). The robot scorer no longer calls a picked-up line a repeat (`loopback_score.repeated`). Metric `resumes`. | `resume_after_false_stop: robot` |
 
-Merges of origin/main: 1009811c, e1aadbab, bad3c9d3 (branch head). Lessons 1-2 went out in release 0043 (robot switches).
+| (next commit) | **5. A voice in the callee's office no longer cuts her off - her opening included** (lead's Teacher's #3: openings cut and said again). Robot #297: "Bye Sue, see you tomorrow" from someone in the callee's office, 0.1 s into her opening, stopped it (1 barge-in); she then answered "I can't really talk now" with her short re-open. Lesson 2's check (the voice's loud end under the caller's own level less 12 dB) now applies to every barge-in rule, not only the carry-on one, and while her opening plays the caller's level is taken from their one greeting ("Hello, Oakfield."). Bench (office voice 14 dB under the caller, 2 s into her line, quiet-echo line): stopped her after 0.78 s -> no stop; the caller at -26 dBFS still stops her (0.74-0.98 s, unchanged). | `barge_ignores_background: robot` (same switch) |
+
+Merges of origin/main: 1009811c, e1aadbab, bad3c9d3, 6c7c9e11. Lessons 1-2 went out in release 0043 (robot switches).
 
 ## Numbers
 
@@ -63,20 +65,42 @@ New (each fails on the old code, checked in a detached worktree of the base): `t
 (8), `tests/test_sarahinterrupt_background.py` (5), `tests/test_sarahinterrupt_hello.py` (5; 3 fail on the old code,
 2 pin the old failure and the loud-echo case), `tests/test_sarahinterrupt_resume.py` (8; 7 fail on the old code).
 Run green with them: `tests/test_b4_voice_briefed.py`, `tests/test_loopback.py`, `tests/test_config_yaml_keys.py`,
-`tests/test_sarahflow_score.py` (the repeat scorer I touched). Only these files were run (shared box).
+`tests/test_sarahflow_score.py` (the repeat scorer I touched). Lesson 5 added 3 tests to
+`tests/test_sarahinterrupt_background.py` (2 fail on the lesson-4 head). Only these files were run (shared box).
 
 ## Open decisions (for the lead / Ray: no wording, no spend; all four only change *when* she talks)
 
 1. `yield_over_caller` (robot): she stops 0.3 s into a reply / close begun over a caller who keeps talking. For real
    calls: true. Risk: a caller's trailing word could cut her first word (needs their voice still on after 0.3 s).
-2. `barge_ignores_background` (robot): background voices 12 dB under the caller don't stop her in her answer's first
-   second. For real calls: true. Risk: a caller who turns from the phone and goes on quietly is heard only by the
-   normal barge-in rule.
+2. `barge_ignores_background` (robot): a voice whose loud end is 12 dB under the caller's own level doesn't stop her
+   (lessons 2 and 5; during her opening their greeting sets the level). For real calls: true. Risk: a caller who
+   turns from the phone and goes on 12+ dB quieter can't stop her (opt-outs / "are you a robot?" are still heard
+   once she finishes: the segment screen keeps them).
 3. `echo_ignores_caller_words` (robot): their short words are never learned as her echo. For real calls: true.
 4. `resume_after_false_stop` (robot): she picks up her cut line after noise / a lone "okay". For real calls: true.
    Risk: a "yeah" meant as an answer mid-pitch gets the rest of the pitch (the cut must be before her last sentence).
    Measure on robot calls first: robots never say "mm" / "okay" while she talks (robot*.py has no backchannels), so
    the "okay" half of lesson 4 shows only on real calls or a bench scenario with a real-length "okay".
+
+## Teacher's #3 and Ray's call #20 (20:42 UTC; diag lead-raycall20 / 20b)
+
+- Ray stayed silent after picking up; she opened at 1.8 s ("audio start -> first word 1803 ms") into the silence
+  and his "Hello?" came at the same moment: her opening was cut at "Hi, it's", and she re-opened short. Her barge-in
+  can't fire in her first ~0.5 s (her echo is still being measured), so a "Hello?" at her very start is heard over.
+  The collision itself is the opening's timing (OPEN_WAIT_S 1.7 / OPEN_WAIT_MAX_S 1.75 s: SARAH-TIMING's settings,
+  not changed here). Proposal for the lead / TIMING: real answerers speak first in 79% of calls (lead's data) - one
+  who hasn't by ~1.0 s is usually waiting for the caller; opening at ~1.0-1.2 s of silence instead of 1.75 s would
+  meet Ray's ~1.8 s "Hello?" less often. Needs measuring on robot calls with a silent persona first.
+- "The caller talked over Sarah 7 times": 4 of the 7 are the close. MAX_TURNS (14) closed the call while Ray was
+  asking "What has... [else?]"; he talked over the close, and an interrupted close whose opt-out wasn't heard is said
+  again whole on the next turn whatever was said - so "Why you telling me your email?" got the same close twice more.
+  That restarts her line instead of answering him, but the close and its opt-out offer are a hard line and FLOW's
+  lane: not changed. For the lead / FLOW / Ray: let the turns cap wait for a natural end (not mid-question), and after
+  a cut close answer a question in one short line before the close again.
+- The other 3 (16, 18, 22) were long, unasked-for turns he cut into (Zurich, the pitch again) - PITCH / WORDS.
+- #297 (lead: "re-opened over 'I can't really talk now'"): the re-open came 0.7 s after he finished - not over him,
+  but as the reply to it (her opening had been cut by a background voice before a word was heard, and then who she is
+  comes first, SARAH-TIMING aa904b91). Lesson 5 stops that background voice cutting the opening.
 
 ## Not fixed / for other lanes
 
