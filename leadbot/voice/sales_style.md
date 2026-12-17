@@ -1246,3 +1246,57 @@ Sources (summarised): [MOS-W] https://en.wikipedia.org/wiki/Mean_opinion_score �
 https://www.speech.kth.se/connected/papers/2023_SSW_Stuck%20in%20the%20MOS%20pit%20A%20critical%20analysis%20of%20MOS%20test%20methodology%20in%20TTS%20evaluation.pdf ·
 [SES] https://sesame.com/research · [UTMOS] https://www.arxiv.org/pdf/2204.02152 · [CONV] https://arxiv.org/pdf/2603.01467 ·
 Binomial thresholds worked out by us.
+
+## Research 2.26 - What to say straight after "Yes, I'm an AI" (options for Ray's rule 13; current line unchanged) (17 Dec)
+
+**Evidence (no B2B-specific study found; the nearest is below)**
+- **Luo et al., 2019, Marketing Science.** A field experiment with about 6,200 customers of a financial-services firm,
+  who got structured sales calls from bots or from people.
+  - Undisclosed bots did as well as skilled human staff.
+  - Saying it was a bot before the conversation cut purchases by about 80%. Customers became curter and judged the
+    bot less knowledgeable and less empathetic, even though it performed just as well.
+  - Disclosing later in the call, and customers having used AI before, both reduced the effect [LUO].
+  - For us: the drop comes from perception, so the line after disclosure should show competence and care straight
+    away. This is not a reason to hide anything. Sarah always says yes when asked.
+- **Warmth works:** warm, personal language removed the trust penalty of disclosure in a chatbot sales study (2.5)
+  [EJM]. Being genuinely helpful is what users remember [AIS].
+- **Twilio** advises saying it plainly, with no apology or hedging. Say what the AI can do, and always give a way to
+  reach a person, because disclosure without an exit backfires. On voice, leave a short pause after it [TW-D].
+- **Retell:** when asked "am I talking to a robot?", answer honestly, restate who the call is for and why, and ask to
+  continue. A dodge gives them a reason to hang up. If they want a person, offer a callback from one [RET-R].
+
+**Shape of the reply (4 short beats, about 6-8 seconds)**
+1. Say yes plainly.
+2. Say who she's calling for and why.
+3. Name the person behind her (Ray).
+4. Give them the choice.
+
+Then stop and let them answer.
+
+**Options for Ray** (A is closest to the current rules; all are honest)
+- **A. Plain, with a choice:** "Yes, I am. I'm ConstFix's AI assistant, calling on Ray's behalf about getting us onto
+  your contractor list. Happy to carry on, or Ray can ring you himself if you'd rather?"
+- **B. Plain, then useful:** "Yes, I'm an AI assistant for ConstFix. I just take down what you'd need from us, and
+  Ray, our manager, follows it up personally. Is it alright if I ask a couple of things?"
+- **C. Warmer** (riskier, test it first): "Yes, I am, you're right. I'm calling for ConstFix, the repairs firm. Ray,
+  who runs things here, asked me to get in touch about your contractor list. Shall I carry on, or would you rather
+  speak to him?"
+
+**Follow-ups**
+- "I don't talk to robots": "That's completely fair. I'll ask Ray to give you a ring himself. Is there a better time?"
+  Log it for a callback from a person.
+- "Is this call recorded?" Answer truthfully from the system's real setting. Ray or HUMAN-A must confirm what that is.
+  **Flag.**
+
+**Never**
+- Apologise for being an AI ("sorry, I'm just a bot").
+- Boast ("but I sound human, right?"), joke about robots, or dodge the question.
+- Repeat the disclosure over and over.
+
+**Measure**
+- Track how many calls continue after the AI question (2.25).
+- A/B options A and B with the 2.11 protocol once Ray approves both.
+
+Sources (summarised): [LUO] https://ideas.repec.org/a/inm/ormksc/v38y2019i6p937-947.html · [EJM] see 2.5 · [AIS] see 2.5 ·
+[TW-D] https://www.twilio.com/en-us/blog/insights/how-to-disclose-ai-to-customers · [RET-R]
+https://www.retellai.com/blog/ai-caller-refusal-human-handoff
