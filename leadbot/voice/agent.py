@@ -2380,8 +2380,8 @@ def ttd_probe(key: str, vid: str, model: str, vs: dict, timeout: float = 6.0) ->
                 if got.get("audio"):
                     try:
                         await ws.send(json.dumps({"close_socket": True}))
-                    except Exception:                    # noqa: BLE001
-                        pass
+                    except Exception as e:               # noqa: BLE001 - it spoke; closing is a courtesy
+                        log.debug("text-to-dialogue probe close: %s", type(e).__name__)
                     return True, "audio"
                 err = got.get("error") or (got.get("message") if got.get("code") or got.get("error") else None)
                 if err:
@@ -2454,8 +2454,8 @@ def dialogue_watchdog(base, stall_s: float | None = None):
                 if callable(self.leadbot_on_fail):
                     try:
                         self.leadbot_on_fail(self.leadbot_failed)
-                    except Exception:                    # noqa: BLE001
-                        pass
+                    except Exception as e:               # noqa: BLE001
+                        log.warning("ElevenLabs v4: policy not switched to Flash (%s)", type(e).__name__)
                 kw["force_treat_as_permanent"] = True
             try:
                 await super().push_error(error_msg, exception, **kw)
