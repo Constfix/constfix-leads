@@ -1,0 +1,119 @@
+== diag ffun-d5 at 2026-12-17T13:29:37Z (server time UTC) ==
+
+$ leadbot finder.claude_sites --measure --days 7
+Claude website finder: OFF (cap $0.00/month, 30 rows/hour); spent this month $0.00 (provider anthropic_ws_sites)
+Last 7 days, by tier: tried / a candidate in the results (found) / proved / added / cost / per proved
+  all                        0 /     0 (-) /    0 (-) /    0 / $0.00 / -
+Backlog (rows not tried yet, best first):
+  T1 agents: 125
+  T2 ICO: 3290
+  T3 68310: 689
+  T3 68209 young: 1266
+  T4 68320 sector >=4: 2666
+  T5 finders: 1595
+  T6 68320 sector: 5167
+  T6 68201 young: 2572
+
+$ leadbot finder.claude_search --report
+Claude web-search finder (LEAD3): enabled=True, cap $17.00/month, pilot 150 runs, gate 0.3 form-capable/run, 60 runs/day.
+Spent this month (provider anthropic_ws): $5.32
+Runs 94 (ok 94), searches 232, $5.32; firms returned 870, website in the results 855, dropped (not in results) 15, new firms added 330.
+Pilot so far: 94 runs, 330 firms, verified 58, form-capable 24 (0.255 per run), waiting for the checker 0.
+Gate: not decided yet
+  2026-12-17 13:14:34 EICR testing           Crawley                returned 14 in-results 14 added 4 $0.070
+  2026-12-17 12:54:33 housing associations   Dartford               returned 3 in-results 3 added 1 $0.066
+  2026-12-17 12:33:24 serviced accommodation Dartford               returned 6 in-results 6 added 3 $0.043
+  2026-12-17 12:12:56 fire risk assessors    Dartford               returned 14 in-results 14 added 1 $0.052
+  2026-12-17 11:52:35 EICR testing           Dartford               returned 12 in-results 12 added 6 $0.068
+  2026-12-17 11:12:29 housing associations   Sevenoaks              returned 3 in-results 3 added 1 $0.063
+  2026-12-17 10:52:25 serviced accommodation Sevenoaks              returned 6 in-results 6 added 0 $0.047
+  2026-12-17 10:32:20 asbestos surveys       Sevenoaks              returned 9 in-results 9 added 1 $0.050
+  2026-12-17 10:12:12 fire risk assessors    Sevenoaks              returned 11 in-results 11 added 1 $0.053
+  2026-12-17 09:52:07 EICR testing           Sevenoaks              returned 9 in-results 9 added 2 $0.049
+
+$ leadbot finder.relook --report
+Re-look-up pass (LEAD3): enabled=True, 150 rows a run, 300 a day; tried today 300.
+  T1 agents 3+ blocks                                  left      0  tried     66  added/linked    1  (1.5% of tried)
+  T2 ICO                                               left  3,015  tried    279  added/linked    4  (1.4% of tried)
+  T3 68310                                             left    514  tried    255  added/linked   16  (6.3% of tried)
+  T3 68209 young                                       left  1,266  tried      0  added/linked    0
+  T4 68320 sector word, score 4+                       left  2,967  tried      0  added/linked    0
+  T5 finders' codes                                    left  1,604  tried      0  added/linked    0
+  T6 68320 sector word, score 1-3                      left  5,710  tried      0  added/linked    0
+  T6 68201 young                                       left  2,573  tried      0  added/linked    0
+  T7 the rest (re-look-up only)                        left 14,410  tried      0  added/linked    0
+       386  no site proved (no site names the firm)
+       102  no site proved (time box)
+        79  no site proved (no domain resolves)
+         7  added (looked up again, proof postcode)
+         7  added (looked up again, proof company_no)
+         6  site found, not added (known / excluded / contacted before)
+         6  added (looked up again, proof name)
+         4  no full-name form / excluded name (no request)
+
+$ leadbot finder.legal_relook --report
+Legal-page re-look (LEAD3, R2 round 9 card A): enabled=True, 100 rows a run, 300 a day; tried today 300. Accepts only the company number or the registered name + registered postcode.
+  L1 68310 strong, 2+ years      pool    338  tried    271  added/linked    0  (0.0%)
+  L2 68320 strong, 2+ years      pool  1,288  tried      0  added/linked    0
+  L3 68209 strong, 2+ years      pool    915  tried      0  added/linked    0
+  L4 68310 broad, 2+ years       pool    192  tried      0  added/linked    0
+  L5 68320 broad, 2+ years       pool  2,798  tried      0  added/linked    0
+
+$ leadbot finder.brave --report
+<frozen runpy>:128: RuntimeWarning: 'leadbot.finder.brave' found in sys.modules after import of package 'leadbot.finder', but prior to execution of 'leadbot.finder.brave'; this may result in unpredictable behaviour
+Brave results are transient pointers (LEAD3): kept per firm = its own homepage; its name from Companies House / its own home page / its domain; never a result's title, snippet or other URL.
+Firms found by web search: 422; one-off name sweep: ran 2026-12-16T17:20; names not from Companies House / own site / domain now: 22 (rename (companies_house) 21, rename (own site) 1).
+Fixflo portals found by search with a result title stored before this rule: 0 (no longer used; kept - never deleted - for the lead to decide)
+Ray-queue 'portal' items made from search results before this rule: 0 (no new ones)
+  #3174 verified   redbridgeproperty.uk               -> Redbridge Property Ltd (rename: companies_house)
+  #3246 rejected   tantcharteredsurveying.co.uk       -> Web Server's Default Page (rename: own site)
+  #3323 verified   surveysforasbestos.co.uk           -> Surveys for Asbestos Limited (rename: companies_house)
+  #3408 verified   hadleigh.co.uk                     -> Hadleigh Residential Limited (rename: companies_house)
+  #4788 verified   chiddickshomes.co.uk               -> Chiddicks Homes Ltd (rename: companies_house)
+  #4795 contacted  calcula.co.uk                      -> Calcula Limited (rename: companies_house)
+  #4796 contacted  primelegacyhomes.co.uk             -> Kate.Uvr Ltd (rename: companies_house)
+  #4799 contacted  cameronsstiff.co.uk                -> Camerons Stiff Limited (rename: companies_house)
+  #4871 verified   gibsonandbrennan.co.uk             -> Gibson & Brennan Ltd (rename: companies_house)
+  #4883 verified   mainteniq.co.uk                    -> Mainteniq Ltd (rename: companies_house)
+  #4886 contacted  waysofwater.co.uk                  -> Ways of Water Plumbing & Heating Ltd (rename: companies_house)
+  #4890 verified   propcert.co.uk                     -> Propcert Ltd (rename: companies_house)
+  #4892 contacted  energyperformancecertificates.co.uk -> Propcert Ltd (rename: companies_house)
+  #4894 verified   maileelectrical.co.uk              -> Maile Electrical Contracting Limited (rename: companies_house)
+  #4919 verified   blueprintproperties.co.uk          -> Blueprint Property Group Limited (rename: companies_house)
+  #4925 contacted  swlp.co.uk                         -> Swlp Ltd (rename: companies_house)
+  #4937 verified   eliteinstall.co.uk                 -> Elite Installations Electrical Contractors L (rename: companies_house)
+  #4938 verified   tescompliance.com                  -> Tes Compliance Limited (rename: companies_house)
+  #4940 verified   djones-services.co.uk              -> D.Jones Electrical & Maintenance Services Lt (rename: companies_house)
+  #4942 verified   electrotecpowersolutions.co.uk     -> Electrotec Power Solutions Limited (rename: companies_house)
+  #4944 contacted  cdselectrical.co.uk                -> Corin Dudley Electrical Services Limited (rename: companies_house)
+  #4948 contacted  propertyloop.co.uk                 -> Propertyloop Ltd (rename: companies_house)
+
+$ leadbot finder.agent_fold --report --top 10
+Managing agents: 1070 current, 263 stale (old labels), 24 already merged.
+Stale rows -> a current agent: 242 (their 1275 blocks are already counted in those agents' 1773: not added again); not an agent / no name: 21.
+Name variants folding into one agent: 24; agents whose block count goes up: 22.
+
+Top 10 by new block count:
+   140 (was 125)  COMMON GROUND ESTATE & PROPERTY MANAGEMENT LTD  <- COMMON GROUND  [firm]
+    60 (was  59)  HAMILTON CHASE  <- HAMILTON CHASE ESTATE AGENTS  [firm]
+    60 (was  59)  JFM BLOCK & ESTATE MANAGEMENT  <- Jfm Block & Estate  [no website yet -> gap look-up]
+    35 (was  25)  EKOR GROUP BLOCK MANAGEMENT  <- EKOR GROUP  [firm]
+    32 (was  27)  BROADOAK MANAGEMENT LTD  <- BROADOAK  [website known]
+    21 (was  15)  ASH PONSONBY MANAGEMENT LTD  <- ASH PONSONBY ESTATE AGENTS, ASH PONSONBY  [firm]
+    16 (was  15)  BUNN & CO  <- BUNN & CO (LONDON) LIMITED  [no website yet -> gap look-up]
+    11 (was  10)  BARTHOLOMEWS  <- BARTHOLOMEWS PROPERTY MANAGERS  [no website yet -> gap look-up]
+    10 (was   9)  WHITESTONE ESTATES  <- WHITESTONE ESTATES (LONDON) LTD  [firm]
+     9 (was   7)  TRINITY (ESTATES) PROPERTY MANAGEMENT LIMITED  <- TRINITY ESTATES  [no website yet -> gap look-up]
+
+$ sql: SELECT substr(ts,1,10) d, COUNT(*) runs, SUM(json_extract(data,'$.new')) new FROM events WHERE type='discovery_run' AND ts >= '2026-12-15' GROUP BY 1
+d	runs	new
+2026-12-15	56	1758
+2026-12-16	483	739
+2026-12-17	371	115
+(3 row(s))
+
+$ sql: SELECT substr(ts,1,10) d, json_extract(data,'$.why') why, COUNT(*) n FROM events WHERE type IN ('ch_resting','discovery_rest') AND ts >= '2026-12-15' GROUP BY 1,2
+d	why	n
+2026-12-16	no bulk rows waiting, every search slice in its cooldown	1
+2026-12-17	no bulk rows waiting, every search slice in its cooldown	3
+(2 row(s))

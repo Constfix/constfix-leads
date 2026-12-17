@@ -1,0 +1,14 @@
+== diag lock1-132823 at 2026-12-17T13:29:44Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,300) FROM kv WHERE key LIKE 'voice.%'
+key	substr(value,1,300)
+voice.elevenlabs_add_tried	LZAcK8Cx5QjdQhfBsJQZ|1797506658
+voice.elevenlabs_resolved	{"want": "LZAcK8Cx5QjdQhfBsJQZ|eleven_v4_turbo", "voice": "LZAcK8Cx5QjdQhfBsJQZ", "model": "eleven_v4_turbo", "how": "spoken check (text-to-dialogue websocket)", "transport": "dialogue", "at": 1797512413}
+voice.pron_dict	{"id": "01YBd4sJXawMCKSjkBgQ", "version_id": "1bxP0fJnof2WBfMPbkLp", "rules": "05636d4737117405"}
+voice.reresolve	
+voice.simulate_last	1797513497.5012317
+voice.eleven_subscription	{"at": 1797514037, "count": 224, "limit": 129538, "pct": 0.2, "reset": 1800189121, "tier": "creator", "status": "active", "period": "monthly_period", "overage": false, "overage_cap": 0}
+(6 row(s))
+
+$ logs voice-agent --since 6m --tail 30 --grep lock|chain|unavailable|credits|subscription|rror
+voice-agent-1  | 2026-12-17 13:27:17,276 INFO leadbot.voice.credits: ElevenLabs usage: 0.2% of 129538 credits (creator), resets 1800189121
