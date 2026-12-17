@@ -228,7 +228,7 @@ def expiry_watch(ctx) -> list[str]:
         else:
             text = (f"📄 {label} expires in {left} day{'s' if left != 1 else ''} ({when}). Renew it in time: "
                     f"tenders and supplier portals refuse expired documents. Tell me the new date once renewed.")
-        ctx.notifier.send(text)
+        ctx.notifier.send(text, kind="alert")       # TG-TIDY: Ray must renew it: stays in the chat when Calm
         ctx.db.log_event("doc_expiry_reminder", source="portals", data={"doc": key, "days_left": left})
         sent.append(text)
     return sent
