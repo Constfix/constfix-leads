@@ -2782,7 +2782,8 @@ class CallSession:
                         why = None                       # BRAIN: that sentence is not said; her next one may be
                         continue                         # that for you.' for a name - she moves on (_move_on)
                     if stock_on and not why and words and not n_said and (reacted or not first) and \
-                            acks.stock_opener(words):    # SARAH-ACKS 8/: 'Mm, okay. Fair question. Um, ...' - the
+                            acks.stock_opener(words) and not wording.protected(words):   # LEAD 0244: an AI line
+                        #                            is never touched (SARAH-MOOD's test; words.protected)    # SARAH-ACKS 8/: 'Mm, okay. Fair question. Um, ...' - the
                         words = acks.no_stock(words, after_reaction=True)      # stock line after her reaction goes
                         if not words:
                             continue
@@ -2867,8 +2868,9 @@ class CallSession:
                             words = acks.no_got_it(words, heard_any, last_ai)    # SARAH-ACKS 7/: every call
                             if not words:
                                 continue
-                            if stock_on and not filler:  # SARAH-ACKS 8/: no 'Fair question.' / 'Fair point,'
-                                words = acks.no_stock(words, heard_any, last_ai, sty.used)
+                            if stock_on and not filler and not wording.protected(words):   # SARAH-ACKS 8/: no
+                                words = acks.no_stock(words, heard_any, last_ai, sty.used)   # 'Fair point,' (LEAD
+                                #                                    0244: never on an AI / opt-out / fixed line)
                                 if not words:
                                     continue
                             if okay_on and not filler:   # SARAH-ACKS 5/: plain information -> 'Okay.'

@@ -413,9 +413,11 @@ def test_one_calm_acknowledgement_then_what_they_asked_for(ctx):
     s._say("them", "What is this call about?")
     s._say("ai", "So we're a London repairs firm. How does that work on your side?")
     said, end = s.hear(RAY23[0])
-    assert "what this call is about - in two plain sentences" in seen[-1][1]
+    assert "what this call is about - in" in seen[-1][1] and "without saying again what we are" in seen[-1][1]   # 0244
     assert "sorry" not in said.lower() and "Got it" not in said and "I said" not in said and not end
-    assert said.startswith("You're right. We're ConstFix, a London repairs and maintenance firm")   # OBJECTIONS'
+    assert said.startswith(("You're right. We're ConstFix, a London repairs and maintenance firm",   # OBJECTIONS'
+                            "You're right. We'd just like a place on your approved list"))   # RESTATE_BACKUP (0244:
+    assert "London repairs" not in said                    # what we are was said already - never again)
     # restate (release 0208) or mood.CLEARER: either way, why we're calling, given plainly
 
 
@@ -423,7 +425,8 @@ def test_no_apology_loop_and_never_the_clearer_line_twice(ctx):
     s = _started(ctx, ["Sorry, that's my fault. I've been muddling this up.",
                        "Sorry, that's my fault. I've been muddling this up."])                 # Ray #23 T35, twice
     said, _ = s.hear(RAY23[1])
-    assert "fault" not in said and "muddling" not in said and said.startswith("We're ConstFix")  # was the apology
+    assert "fault" not in said and "muddling" not in said and said.startswith(("We're ConstFix",   # was the apology
+                                                                               script.RESTATE_BACKUP[:30]))
     said2, _ = s.hear("So, why you taking long to reply back, like, you know?")
     assert "fault" not in said2 and "muddling" not in said2 and said2 != said      # not the same line again
     assert mood.CLEARER not in said2                       # nothing added after OBJECTIONS' clear ask
@@ -468,7 +471,8 @@ def test_a_reply_that_was_all_self_blame_never_becomes_the_team_will_confirm(ctx
     s._say("them", "Why did you tank me?")
     s._say("ai", "Sorry, that came out wrong.")
     said, _ = s.hear("You are.")
-    assert said != script.FALLBACK and "fault" not in said and "muddling" not in said and "ConstFix" in said
+    assert said != script.FALLBACK and "fault" not in said and "muddling" not in said and \
+        ("ConstFix" in said or said.startswith(script.RESTATE_BACKUP[:30]))   # 0244: the backup once what we are was said
 
 
 # ---------------------------------------------------------------- lesson 7: what a rushed / unsure caller really says

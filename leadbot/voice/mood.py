@@ -454,6 +454,11 @@ ACK_ONLY = "Fair enough."                                # an existing REACTIONS
 WHAT_CALL = ("what this call is about - in two plain sentences: we're ConstFix, a London repairs and maintenance firm, "
              "and we'd like to be on their contractor list so they can call us when a block needs a repair; then one "
              "simple question")
+# LEAD 18 Dec (release 0244, Ray's #23: 'we're a London repairs firm' x5): once what we are was said on the call, the
+# annoyed note never asks for the description again (SARAH-FLOW / SARAH-OBJECTIONS: said once)
+WHAT_CALL_DESCRIBED = ("what this call is about - in plain words, without saying again what we are: we'd like a place on "
+                       "their contractor list so they can call us when a block needs a repair; then one simple question")
+_DESCRIBED = re.compile(r"(?i)\brepairs?\s+(?:and\s+maintenance\s+)?(?:firm|company)\b")
 WHAT_THEIRS = "their question, answered straight"
 WHAT_NEXT = "why you're calling in one plain sentence, then one simple question"
 NOTE["annoyed"] = ("They sound annoyed: stay calm and brief, about a dozen words - no cheer, no 'um', no hard sell "
@@ -492,10 +497,12 @@ def read(callers: list[str] | None, her: list[str] | None = None) -> Reading:
     if script.cant_talk(last):                           # SARAH-FLOW's turn: her one short question, then the close
         return Reading("busy", None, NOTE["busy"])
     if frustrated(last):
-        what = WHAT_CALL if any(_ABOUT_CALL.search(x) for x in lines[-2:]) else \
+        call_q = WHAT_CALL_DESCRIBED if any(_DESCRIBED.search(str(x or "")) for x in (her or [])) else WHAT_CALL
+        what = call_q if any(_ABOUT_CALL.search(x) for x in lines[-2:]) else \
             WHAT_THEIRS if re.search(r"\b(?:what|which|how|who|where|when|do you|are you|can you)\b[^?]*\?", last) and \
             not re.search(r"(?i)^\W*(?:why|did i)\b", last) else WHAT_NEXT
-        return Reading("frustrated", None, FRUSTRATED.format(what=what), asked=int(what == WHAT_CALL))
+        return Reading("frustrated", None, FRUSTRATED.format(what=what), asked=int(what in (WHAT_CALL,
+                                                                                         WHAT_CALL_DESCRIBED)))
     if annoyed(last):
         sorry = any(apology(x) for x in (her or []))
         if sum(annoyed(x) and not frustrated(x) for x in lines) >= 2:   # annoyed at the call twice (not at her)
