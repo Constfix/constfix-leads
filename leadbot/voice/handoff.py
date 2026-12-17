@@ -81,6 +81,9 @@ def email_verdict(ctx, call, row) -> str:
     email = call["email_given"] if "email_given" in keys else None
     if not email:
         return "Email for contractors: none given"
+    if "email_confirmed_at" in keys and not call["email_confirmed_at"]:      # EMAILFIX 17 Dec: never mail an address
+        return (f"Email for contractors: {email} - NOT CONFIRMED on the call (her read-back was corrected or not "
+                "answered): check it before sending anything")
     if (call["email_kind"] if "email_kind" in keys else None) != "person":
         return f"Email for contractors: {email} (company / role address: OK to send the details)"
     from ..checker.officers import director_hold

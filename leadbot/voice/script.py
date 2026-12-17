@@ -403,6 +403,68 @@ def email_in(text: str | None) -> str | None:
     return f"{m.group(1).strip('.')}@{dom}"
 
 
+# EMAILFIX 17 Dec (robot calls #90, #97, #103, #114 after release 2020): she read back 'maintenance at alkfieldbox
+# dot co dot uk', the caller corrected it ('No, blocks - B, L, O, C, K, S. Oakfield blocks.'), and she kept the wrong
+# one. A correction is applied to the address she has: a spelled word (or the word right after 'no') replaces the part
+# of the address it best matches; other words replace a part only when nearly the same ('alkfield' -> 'oakfield').
+_CORR_STOP = {"no", "nope", "not", "its", "it's", "that", "that's", "the", "and", "yes", "yeah", "sorry", "right",
+              "wrong", "spelt", "spelled", "spell", "like", "with", "dot", "at", "co", "uk", "com", "org", "net",
+              "email", "address", "it", "is", "was", "one", "word", "all", "then", "but", "actually", "letter", "below",
+              "say", "said", "just", "there", "here", "okay", "ok", "send", "your", "details", "to", "for", "maintenance"}
+
+
+def correct_email(old: str | None, said: str | None) -> tuple[str | None, list[str], str | None]:
+    """(the corrected address or None, the words that changed it - in address order, the spelled word or None). 'No,
+    blocks - B, L, O, C, K, S. Oakfield blocks.' on 'maintenance@alkfieldbox.co.uk' ->
+    ('maintenance@oakfieldblocks.co.uk', ['oakfield', 'blocks'], 'blocks')."""
+    from difflib import SequenceMatcher
+    if not old or "@" not in old or not said:
+        return None, [], None
+    t = " " + " ".join(str(said).lower().replace("\u2019", "'").split()) + " "
+    spelled = [w for w in ("".join(re.findall(r"[a-z]", m.group(0))) for m in _LETTER_RUN.finditer(t)) if len(w) >= 3]
+    joined = _spelled(t)
+    primary = spelled[:1]
+    if not primary:
+        m = re.search(r"\b(?:no|nope|not)\b[\s,.;:-]*(?:it'?s\s+)?([a-z]{3,})", t)
+        if m and m.group(1) not in _CORR_STOP:
+            primary = [m.group(1)]
+    others = [w for w in re.findall(r"[a-z]{3,}", joined) if w not in _CORR_STOP and w not in primary]
+    local, dom = old.split("@", 1)
+    label, dot, rest = dom.partition(".")
+    parts = {"local": local, "label": label}
+    changed = []
+    for w in primary + others:
+        need = 0.4 if w in primary else 0.8
+        best = None
+        for name, p in parts.items():
+            if w in p:
+                best = None
+                break                                    # already right there
+            for k in range(1, len(p)):
+                for seg, repl in ((p[k:], p[:k] + w), (p[:k], w + p[k:])):
+                    if w in primary and seg[:1] != w[:1]:
+                        continue                         # the spelled word replaces the part that starts like it
+                    r = SequenceMatcher(None, seg, w).ratio()
+                    if r >= need and (best is None or r > best[0]):
+                        best = (r, name, repl)
+        if best:
+            parts[best[1]] = best[2]
+            changed.append(w)
+    new = f"{parts['local']}@{parts['label']}{dot}{rest}"
+    if new == old or not changed:
+        return None, [], None
+    where = new.split("@", 1)[1] + new.split("@", 1)[0]
+    changed.sort(key=lambda w: where.find(w) if w in where else 99)
+    return new, changed, (primary[0] if spelled and primary and primary[0] in changed else None)
+
+
+def read_back_part(words: list[str], spelled: str | None) -> str:
+    """Only the corrected part, said back once (Ray's approved READ_BACK): 'So that's oakfield blocks, B, L, O, C, K, S.
+    Is that right?'"""
+    part = " ".join(words) + (", " + ", ".join(spelled.upper()) if spelled else "")
+    return READ_BACK.format(address=part)
+
+
 def email_kind(email: str) -> str:
     """'role' (contractors@, maintenance@, info@ ...) | 'person' (a named person's address: the email lane's director /
     person rules decide, at hand-off) | 'freemail' | 'bad' (malformed, placeholder, a never-use inbox)."""

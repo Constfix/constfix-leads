@@ -433,6 +433,7 @@ def test_handoff_to_sales_and_telegram(ctx):
     s.opening()
     s.hear("Yes, that could be useful, Jane handles our contractors.")
     s.hear("Send it to contractors at oakblock dot co dot uk")
+    s.hear("Yes, that's right.")                       # EMAILFIX: only a confirmed address is OK to send to
     s.hung_up()
     mails = []
     res = handoff.hand_off(ctx, s.call_id, llm=lambda sys_, text: {"who_looks_after_contractors": "Jane",

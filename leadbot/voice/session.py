@@ -955,8 +955,9 @@ class CallSession:
         return None
 
     def _store_email(self, email: str, kind: str) -> None:
-        """The contractors' address for the hand-off (live database only; never an event or a log line)."""
-        self.ctx.db.execute("UPDATE voice_calls SET email_given=?, email_kind=? WHERE id=?",
+        """The contractors' address for the hand-off (live database only; never an event or a log line). A new or
+        corrected address is not confirmed until they say yes to its read-back (EMAILFIX)."""
+        self.ctx.db.execute("UPDATE voice_calls SET email_given=?, email_kind=?, email_confirmed_at=NULL WHERE id=?",
                             (email[:120], kind, self.call_id))
 
     def _email(self, said: str) -> tuple[str, bool] | None:
@@ -985,14 +986,32 @@ class CallSession:
         self._say("ai", text, note="email: read back")
         return text, False
 
+    def _confirmed(self, yes: bool) -> None:
+        """EMAILFIX 17 Dec: voice_calls.email_confirmed_at - set when they say yes to her read-back of the address
+        kept now; cleared whenever the address changes or they say it's wrong (a follow-up only mails a confirmed
+        address; the hand-off says so)."""
+        self.ctx.db.execute("UPDATE voice_calls SET email_confirmed_at=? WHERE id=?",
+                            (_now() if yes else None, self.call_id))
+
     def _after_read_back(self, said: str) -> tuple[str, bool] | None:
         last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
         note = str((last or {}).get("note") or "")
         if note.startswith("email: read back") and not script.email_in(said):
+            r = self.ctx.db.one("SELECT email_given FROM voice_calls WHERE id=?", (self.call_id,))
+            old = (r["email_given"] if r else None) or ""
+            new, words, spelled = script.correct_email(old, said) if not script.confirms(said) else (None, [], None)
+            if new:                                      # EMAILFIX (robot #90/#97/#103/#114): 'No, blocks - B, L, O,
+                self._store_email(new, script.email_kind(new))   # C, K, S.' -> the address corrected, the old one
+                self._confirmed(False)                   # never kept; only the corrected part read back
+                text = script.read_back_part(words, spelled)
+                self._say("ai", text, note="email: read back (corrected)")
+                return text, False
             if script.denies(said):
+                self._confirmed(False)
                 self._say("ai", script.EMAIL_UNCLEAR, note="email: not caught (read-back wrong)")
                 return script.EMAIL_UNCLEAR, False
             if script.confirms(said):
+                self._confirmed(True)
                 return self._close(script.EMAIL_THANKS)
         if note.startswith("email: named address") and not script.email_in(said) and script.keeps_personal(said):
             r = self.ctx.db.one("SELECT email_given FROM voice_calls WHERE id=?", (self.call_id,))

@@ -415,7 +415,9 @@ def test_a_personal_work_address_is_taken_when_there_is_no_team_one_and_a_wrong_
     assert s.hear("It's jane dot smith at oakblock dot co dot uk") == (script.EMAIL_ROLE_ASK, False)
     assert s.hear("No, there isn't one.") == ("So that's jane dot smith, at, oakblock, dot co dot uk. Is that right?",
                                              False)
-    assert s.hear("No, it's smyth.") == (script.EMAIL_UNCLEAR, False)          # wrong: asked again, never guessed
+    # EMAILFIX 17 Dec: their own correction is applied (never a guess) and only the corrected part read back
+    assert s.hear("No, it's smyth.") == ("So that's smyth. Is that right?", False)
+    assert ctx.db.scalar("SELECT email_given FROM voice_calls WHERE id=?", (s.call_id,)) == "jane.smyth@oakblock.co.uk"
     c = ctx.db.one("SELECT email_given, email_kind FROM voice_calls WHERE id=?", (s.call_id,))
     assert c["email_kind"] == "person" and "jane" not in str(ctx.db.all("SELECT data FROM events"))  # address only
     assert s.hear("jane dot smyth at oakblock dot co dot uk").__getitem__(0).startswith("So that's jane dot smyth")

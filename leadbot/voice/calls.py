@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS voice_calls (
   handed_off INTEGER NOT NULL DEFAULT 0,
   email_given TEXT,                 -- the contractors' address the caller gave (company / role, or a named one held)
   email_kind TEXT,                  -- role | person (the email lane's director check decides at hand-off)
+  email_confirmed_at TEXT,          -- EMAILFIX: they said yes to her read-back of email_given (else not confirmed)
   ray_list_at TEXT,                 -- HUMAN-D2: Ray tapped 'on their list' (never inferred)
   ray_job_at TEXT                   -- HUMAN-D2: Ray tapped 'first job' (never inferred)
 );
@@ -84,7 +85,9 @@ def ensure(db) -> None:
     db.executescript(SCHEMA)
     have = {r[1] for r in db.all("PRAGMA table_info(voice_calls)")}
     # Ray 23:19: the contractors' address; HUMAN-D2: Ray's taps 'on their list' / 'first job' (added to old tables)
-    for col in ("email_given", "email_kind", "ray_list_at", "ray_job_at"):
+    # EMAILFIX 17 Dec: email_confirmed_at - they said yes to her read-back of the address kept (a follow-up mails only
+    # a confirmed address)
+    for col in ("email_given", "email_kind", "ray_list_at", "ray_job_at", "email_confirmed_at"):
         if col not in have:
             db.execute(f"ALTER TABLE voice_calls ADD COLUMN {col} TEXT")
     from . import tags                                   # CALL-TAGS 17 Dec: auto_tag / ray_tag / ray_tag_at
