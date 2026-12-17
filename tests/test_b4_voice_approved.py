@@ -30,8 +30,17 @@ APPROVED = {
         "Hi, it's Sarah, ConstFix's virtual assistant, calling on behalf of the management team. We're calling to tell "
         "you about our repairs and maintenance services, and to ask whether you'd like to add us to your contractors "
         "list. We work right through Christmas, including the 31st. Would that be of interest?",
+    # Ray 17 Dec 2026 (~10:30 UK, option A; 10:35 'dont say ray say ur self')
     "truth when asked":
-        "I'm ConstFix's automated calling assistant, not a person. If you'd prefer, Ray can call you back himself.",
+        "Yes, I am. I'm ConstFix's AI assistant, calling about getting us onto your contractor list. Happy to carry on, "
+        "or I can get one of the team to ring you if you'd rather?",
+    "truth when asked if a person":
+        "I'm ConstFix's automated calling assistant, not a person. If you'd prefer, I can get one of the team to ring "
+        "you.",
+    "email read back": "So that's maintenance, at, oak blocks, dot co dot uk. Is that right?",
+    "recorded?": "No, the call isn't being recorded.",
+    "written down?": "Our system keeps a written note of what we say, so we can follow up properly.",
+    "gas": "We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.",
     "answerer who doesn't know ConstFix":
         "I'm ConstFix's automated calling assistant, not a person. ConstFix is a London repairs and maintenance "
         "company, and I'm calling on behalf of the management team to ask whether you'd like to add us to your "
@@ -40,7 +49,7 @@ APPROVED = {
         f"Thanks for your time. You can reach us at sales@constfix.co.uk or {ADDR}. If you'd rather we didn't call "
         "again, just say and we'll take you off our list.",
     "goodbye": "Goodbye.",
-    "fallback": "Ray will email you about that.",
+    "fallback": "We'll email you about that.",
     "do-not-call close":
         f"Of course. I'm sorry to have troubled you. We won't call again. You can reach us at sales@constfix.co.uk or "
         f"{ADDR}. Goodbye.",
@@ -48,10 +57,10 @@ APPROVED = {
         f"Sorry, I'm having trouble on this line. You can reach us at sales@constfix.co.uk or {ADDR}. Goodbye.",
     "voicemail, team briefed":
         "Hello, this is Sarah, ConstFix's assistant, calling on behalf of the management team about our repairs and "
-        f"maintenance services. Please call Ray on 020 3290 8568, or write to us at {ADDR}. Thank you.",
+        f"maintenance services. Please call us on 020 3290 8568, or write to us at {ADDR}. Thank you.",
     "voicemail, not briefed":
         "Hello, this is Sarah, ConstFix's virtual assistant, calling on behalf of the management team about our "
-        f"repairs and maintenance services. Please call Ray on 020 3290 8568, or write to us at {ADDR}. Thank you.",
+        f"repairs and maintenance services. Please call us on 020 3290 8568, or write to us at {ADDR}. Thank you.",
     "email taken": "Thank you, we'll email the details to that address.",
     "email: named address":
         "Thank you. Is there a general company address for contractors, such as contractors@ or maintenance@ your "
@@ -67,6 +76,8 @@ def rendered():
     return {
         "opening, team briefed": script.opening(True), "opening, not briefed": script.opening(False),
         "truth when asked": script.AI_DISCLOSURE, "answerer who doesn't know ConstFix": script.unbriefed_line(),
+        "truth when asked if a person": script.AI_TRUTH, "email read back": script.read_back("maintenance@oak blocks.co.uk"),
+        "recorded?": script.RECORDING_NO, "written down?": script.NOTES_KEPT, "gas": script.GAS_LINE,
         "close": script.close(LIVE), "goodbye": script.GOODBYE, "fallback": script.FALLBACK,
         "do-not-call close": script.opt_out_close(LIVE), "line failure": script.error_close(LIVE),
         "voicemail, team briefed": script.voicemail(True, LIVE),
@@ -125,7 +136,8 @@ def test_persona_and_knowledge_only_from_approved_copy():
     assert script.FACTS.count("£") == 3 and ("call-out price, word for word: £120 + VAT call-out to attend, "
                                              "investigate, find the problem and quote; every job quoted before work "
                                              "starts") in script.FACTS
-    assert "Urang, Crabtree, IPM, Rendall & Rittner, HML Group, Fexco Property Services, Encore" in script.FACTS
+    # coordinator 17 Dec (Ray, ~14:30 Tbilisi): no client names on calls - the list is not in her facts any more
+    assert "Urang" not in script.FACTS and "never name any client" in script.FACTS
     assert "we work right through Christmas, including the 31st" in script.FACTS
     src = (ROOT / "leadbot" / "voice" / "script.py").read_text()
     for f in ("leadbot/facts.py", "leadbot/outreach_mail/writer.py", "config/company_profile.yaml"):
@@ -150,7 +162,7 @@ def test_persona_and_knowledge_only_from_approved_copy():
 ])
 def test_in_code_replacements(bad, why):
     spoken, got = script.check_reply(bad)
-    assert got == why and spoken == (script.AI_DISCLOSURE if why.startswith("claimed") else script.FALLBACK)
+    assert got == why and spoken == (script.AI_TRUTH if why.startswith("claimed") else script.FALLBACK)
 
 
 @pytest.mark.parametrize("ok", ["Oh, lovely! Who looks after your contractors?", "Ah, I'm sorry to hear that.",

@@ -6,15 +6,18 @@ ConversationRelay text -> HERE -> text). So the rules are the same whatever carr
     assistant ends politely and the number + company go on the do-not-contact list at once (consent.withdraw);
   - the opening: Ray's line for a firm whose whole team was told the caller is an automated assistant (consent
     team_briefed, only from Ray), else 'Hi, it's Sarah, ConstFix's virtual assistant ...' (script.opening);
-  - 'am I talking to a real person / a robot?' is answered in code, always the truth: script.AI_DISCLOSURE ('I'm
-    ConstFix's automated calling assistant, not a person ...'); a model reply claiming or implying to be a person,
-    giving her a human job title or role (manager, staff, 'one of the team', 'from our office', colleagues) or
-    inventing a private life (age, home, family, an office / desk) is replaced by the same line;
+  - 'am I talking to a real person / a robot?' is answered in code, always the truth (Ray 17 Dec): 'are you an AI /
+    a robot?' -> script.AI_DISCLOSURE ('Yes, I am. I'm ConstFix's AI assistant ...'); 'a person / human / real?' ->
+    script.AI_TRUTH ('I'm ConstFix's automated calling assistant, not a person ...'); a model reply claiming or
+    implying to be a person, giving her a human job title or role (manager, staff, 'I'm one of the team', 'from our
+    office', colleagues) or inventing a private life (age, home, family, an office / desk) -> AI_TRUTH;
+  - 'is this recorded?' / 'is it written down?' -> RECORDING_NO / NOTES_KEPT, in code (Ray 17 Dec ~10:40 UK);
+  - never 'Ray' on a call (Ray 17 Dec 10:35): 'we' for the company, 'one of the team' for a person ringing back;
   - an answerer who plainly doesn't know ConstFix or Sarah ('who?', 'what company?', 'is this a sales call?') hears
     script.UNBRIEFED_LINE next ('I'm ConstFix's automated calling assistant, not a person ...');
   - every assistant reply passes script.check_reply() before it is spoken (no other price, no times / dates, no
-    booking, no gas, no fire-door certification ...); a reply that breaks a rule is replaced by 'Ray will email you
-    about that.';
+    booking, no gas, no fire-door certification ...); a reply that breaks a rule is replaced by 'We'll email you
+    about that.' (gas: Ray's gas line);
   - every ending says who we are and how to reach us (PECR reg 24: sales@ + the office address from config) and
     offers opt-out ('if you'd rather we didn't call again, just say'), also on 'not interested'; one more turn
     then hears 'don't call' (-> do-not-call) or anything else (-> goodbye);
@@ -76,6 +79,7 @@ class CallSession:
         self.t_start = clock()                           # the line is answered when a session starts
         self.unsent = False
         self.closed_at: float | None = None
+        self.opening_text: str | None = None             # what she actually said first (natural or classic)
 
     # ---------------------------------------------------------------- transcript
     def _say(self, who: str, text: str, note: str | None = None) -> None:
@@ -102,10 +106,71 @@ class CallSession:
         """The role to ask for (consent.who_role): never a person's name (Ray 17 Dec: names under NDA)."""
         return (consent.who_role(self.row["who"]) or None) if self.row is not None else None
 
+    def opening_style(self) -> str:
+        """'natural' (the model's own words, guarded) or 'classic' (Ray's fixed line): voice.opening_style_test for a
+        test call, voice.opening_style for a real one (HUMAN-C 17 Dec)."""
+        from .calls import cfg
+        c = cfg(self.ctx)
+        key = "opening_style_test" if self.call["test"] else "opening_style"
+        style = str(c.get(key) or "classic").lower()
+        return style if style in script.OPENING_STYLES else "classic"
+
+    def _metrics(self) -> dict:
+        r = self.ctx.db.one("SELECT metrics FROM voice_calls WHERE id=?", (self.call_id,))
+        try:
+            return json.loads((r["metrics"] if r else None) or "{}") or {}
+        except ValueError:
+            return {}
+
+    def _note_opening(self, extra: dict) -> None:
+        """Opening notes into voice_calls.metrics only (no event log: words never go to events)."""
+        m = self._metrics()
+        m.update(extra)
+        self.ctx.db.execute("UPDATE voice_calls SET metrics=? WHERE id=?", (json.dumps(m), self.call_id))
+
+    def natural_opening(self) -> str | None:
+        """The model's opening for this call, checked by script.opening_ok (None: not usable -> the classic line)."""
+        b = self.briefed()
+        try:
+            if self.llm is None:
+                self.llm = make_llm(self.ctx)
+            out = self.llm(script.system_prompt(self.row["company"] if self.row else None, self._who(), b),
+                           script.opening_task(b))
+            text = out if isinstance(out, str) else "".join(p for p in out if p)
+        except Exception as e:                           # noqa: BLE001 - the classic line instead
+            self._note_opening({"opening_natural": f"failed: {type(e).__name__}"})
+            return None
+        ok, why = script.opening_ok(text, b)
+        if not ok:
+            self._note_opening({"opening_natural": f"rejected: {why}"})
+            return None
+        return script.spoken(text)
+
+    def prepare_opening(self) -> str | None:
+        """While the line rings (the dialler thread): write the natural opening now, so it is spoken the moment the
+        call is answered (no model wait). Kept in voice_calls.metrics['opening_ready']."""
+        if self.opening_style() != "natural" or self._metrics().get("opening_ready"):
+            return None
+        text = self.natural_opening()
+        state = self.ctx.db.scalar("SELECT state FROM voice_calls WHERE id=?", (self.call_id,))
+        if text and state == "dialing":                  # answered already -> the classic line was said; keep out
+            self._note_opening({"opening_ready": text, "opening_natural": "ready"})
+            return text
+        return None
+
     def opening(self) -> str:
         b = self.briefed()
-        text = script.opening(b)
-        self._say("ai", text, note="team briefed (Ray): no assistant line" if b else "virtual assistant said")
+        text, how = None, "classic"
+        if self.opening_style() == "natural":
+            ready = self._metrics().get("opening_ready")
+            if ready and script.opening_ok(ready, b)[0]:
+                text, how = ready, "natural"
+        if text and script.OPT_OUT_IN_OPENING:
+            text = f"{text} {script.OPT_OUT_OFFER}"
+        text = text or script.opening(b)
+        self.opening_text = text
+        note = "team briefed (Ray): no assistant line" if b else "virtual assistant said"
+        self._say("ai", text, note=note + ("; natural opening" if how == "natural" else ""))
         return text
 
     def voicemail(self) -> str:
@@ -116,7 +181,9 @@ class CallSession:
         return text
 
     def _prompt(self) -> str:
-        lines = [f"{'Assistant' if t['who'] == 'ai' else 'Caller'}: {t['text']}" for t in self.transcript[-20:]]
+        lines = [f"{'Assistant' if t['who'] == 'ai' else 'Caller'}"
+                 f"{' (cut off - they spoke over you)' if t.get('note') == 'interrupted' else ''}: {t['text']}"
+                 for t in self.transcript[-20:]]
         return ("The call so far:\n" + "\n".join(lines) +
                 "\n\nWrite the assistant's next words only (one or two short sentences).")
 
@@ -182,8 +249,29 @@ class CallSession:
             self._store_email(email, "person")
             self._say("ai", script.EMAIL_ROLE_ASK, note="email: named address - asked for a company address")
             return script.EMAIL_ROLE_ASK, False
-        self._store_email(email, kind)
-        return self._close(script.EMAIL_THANKS)
+        self._store_email(email, kind)                  # Ray 10:27: a personal WORK address after one ask: taken
+        return self._read_back(email)
+
+    def _read_back(self, email: str) -> tuple[str, bool]:
+        """SALES 2.23: the address said back once before the close (only the address is kept - never a name)."""
+        text = script.read_back(email)
+        self._say("ai", text, note="email: read back")
+        return text, False
+
+    def _after_read_back(self, said: str) -> tuple[str, bool] | None:
+        last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
+        note = str((last or {}).get("note") or "")
+        if note.startswith("email: read back") and not script.email_in(said):
+            if script.denies(said):
+                self._say("ai", script.EMAIL_UNCLEAR, note="email: not caught (read-back wrong)")
+                return script.EMAIL_UNCLEAR, False
+            if script.confirms(said):
+                return self._close(script.EMAIL_THANKS)
+        if note.startswith("email: named address") and not script.email_in(said) and script.keeps_personal(said):
+            r = self.ctx.db.one("SELECT email_given FROM voice_calls WHERE id=?", (self.call_id,))
+            if r and r["email_given"]:
+                return self._read_back(r["email_given"])  # they won't give a team one: theirs, read back
+        return None
 
     def hear(self, text: str) -> tuple[str, bool]:
         """The caller said `text` -> (what the assistant says, whether the call ends after it): hear_stream joined."""
@@ -238,17 +326,26 @@ class CallSession:
         if last is not None and "interrupted" in str(last.get("note") or "") and \
                 str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
                 script.just_greeting(said):              # VOICE-A: 'Hello?' over the opening -> the opening again
-            text = script.opening(self.briefed())
+            text = self.opening_text or script.opening(self.briefed())
             self._say("ai", text, note="opening said again (the caller greeted over it)")
             return text, False
+        if script.asks_recorded(said) or script.asks_noted(said):   # Ray 17 Dec ~10:40 UK: the truth, in code
+            text = " ".join(x for x in ((script.RECORDING_NO if script.asks_recorded(said) else ""),
+                                        (script.NOTES_KEPT if script.asks_noted(said) else "")) if x)
+            self._say("ai", text, note="asked about recording / notes")
+            return text, False
         if script.asks_if_human(said):                   # the truth, in code, never left to the model
-            self._say("ai", script.AI_DISCLOSURE, note="asked if a person: AI disclosed")
-            return script.AI_DISCLOSURE, False
+            text = script.disclosure_for(said)           # 'a person?' -> 'not a person' first; 'an AI?' -> 'Yes, I am'
+            self._say("ai", text, note="asked if a person: AI disclosed")
+            return text, False
         if script.unbriefed_answerer(said):              # Ray 16 Dec: they weren't briefed - say what she is first
             line = script.unbriefed_line()
             self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
             return line, False
-        got = self._email(said)
+        if script.asks_about_gas(said):                  # Ray 17 Dec ~14:25: his gas line, word for word
+            self._say("ai", script.GAS_LINE, note="gas / boilers: Ray's line")
+            return script.GAS_LINE, False
+        got = self._after_read_back(said) or self._email(said)
         if got is not None:
             return got
         if self.turns > self.max_turns or self.clock() - self.t_start >= CLOSE_AT_S:
@@ -283,6 +380,12 @@ class CallSession:
             yield filler, False
             spoken.append(filler)
         end, why, total, pieces = False, None, 0, None
+        n_words = n_said = 0                             # HUMAN-C: a turn stops at its question / ~2 sentences
+        trimmed = False
+        last_ai = next((t["text"] for t in reversed(self.transcript) if t["who"] == "ai"), None)
+        last_reaction = script.reaction_of(filler) or script.reaction_of(last_ai)   # never the same twice running
+        um_free = True                                   # one 'um' a turn at most
+        first = True
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
@@ -300,6 +403,12 @@ class CallSession:
                     if script.ends(snt):
                         end = True
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None)
+                    if not why and words:
+                        if first:
+                            words = script.vary_reaction(words, last_reaction)
+                        first = False
+                        words, kept = script.tidy_um(words, um_free)
+                        um_free = um_free and not kept
                     if why == "empty":
                         why = None
                         continue
@@ -317,7 +426,10 @@ class CallSession:
                         yield (words if why else naturalness.with_tag(tag, words)), False   # never on a fixed line
                         spoken.append(words)
                         pending = None
-                    if why or not words:
+                        n_words += len(words.split())
+                        n_said += len(words.split()) > 3          # 'Oh, lovely.' / 'Sure.' don't count
+                        trimmed = script.turn_done(words, n_words, n_said)
+                    if why or not words or trimmed:
                         break
                 else:
                     continue
@@ -336,6 +448,12 @@ class CallSession:
             yield bye, True
             return
         finally:
+            if trimmed and not end and pieces is not None:
+                try:                                     # said enough: the rest is not spoken, but a goodbye
+                    rest = " ".join(sentences) + " " + buf + "".join(p for p in pieces if p)   # ([END]) still ends
+                    end = script.ends(rest)
+                except Exception:                        # noqa: BLE001 - what was said stands
+                    pass
             if hasattr(pieces, "close"):
                 pieces.close()                           # an early stop: the model stops writing (spend recorded)
         tail = []
@@ -349,7 +467,8 @@ class CallSession:
                 self.transcript[-1]["text"] = " ".join(spoken + [script.close(self.ctx.limits)])[:600]
             tail.append(script.close(self.ctx.limits))
         else:
-            self._say("ai", " ".join(spoken), note=f"replaced ({why})" if why and why != "empty" else None)
+            self._say("ai", " ".join(spoken), note=f"replaced ({why})" if why and why != "empty" else
+                      "trimmed (stopped at the question / turn length)" if trimmed else None)
         for t in tail:                                   # the transcript is written first: a barge-in loses nothing
             yield t, False
 

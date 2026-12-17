@@ -61,20 +61,30 @@ def test_any_other_amount_rate_or_discount_is_replaced(reply):
 
 # ---------------------------------------------------------------- A2: approved clients only, no work details
 def test_the_approved_clients_are_in_her_facts_and_only_them():
+    # coordinator 17 Dec (Ray, ~14:30 Tbilisi): no client names on CALLS at all (the email lane keeps its list)
     assert F.MAY_NAME_CLIENTS == ["Urang", "Crabtree", "IPM", "Rendall & Rittner", "HML Group",
                                   "Fexco Property Services", "Encore"]
-    assert ", ".join(F.MAY_NAME_CLIENTS) in script.FACTS
+    assert script.NAME_CLIENTS_ON_CALLS is False
+    assert not any(c in script.FACTS for c in F.MAY_NAME_CLIENTS)
     assert "Petty" not in script.FACTS and "Arrow" not in script.FACTS
-    assert "we already work with managing agents like ..." in script.system_prompt(None, None)
+    assert "Never name a client" in script.system_prompt(None, None)
+
+
+@pytest.mark.parametrize("reply", [
+    "Our clients include some of the big managing agents.",
+    "We work with lots of London managing agents.",
+])
+def test_naming_approved_clients_is_allowed(reply):           # 17 Dec: nameless only, on calls
+    assert script.check_reply(reply) == (reply, None)
 
 
 @pytest.mark.parametrize("reply", [
     "We already work with managing agents like Urang, Crabtree and Rendall & Rittner.",
     "Yes - we already work with managing agents like IPM, HML Group, Fexco Property Services and Encore.",
-    "Our clients include some of the big managing agents.",
+    "Urang have used us for years.",
 ])
-def test_naming_approved_clients_is_allowed(reply):
-    assert script.check_reply(reply) == (reply, None)
+def test_no_client_is_named_on_a_call(reply):
+    assert script.check_reply(reply) == (script.FALLBACK, "client named")
 
 
 @pytest.mark.parametrize("reply", [
