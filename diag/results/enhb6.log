@@ -1,0 +1,16 @@
+== diag enhb6 at 2026-12-17T01:28:56Z (server time UTC) ==
+
+$ sql: SELECT f.domain, e.ts, json_extract(e.data,'$.reason'), substr(json_extract(f.form_notes,'$.form_url'),1,120) FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='form_skipped' AND e.ts >= '2026-12-16 02:00' AND e.data LIKE '%never books%' AND f.domain IN ('huntpropertyservices.co.uk','claughtons.net','theprocuro.com','jacobliproperties.co.uk','huxleysurveyors.co.uk')
+domain	ts	json_extract(e.data,'$.reason')	substr(json_extract(f.form_notes,'$.form_url'),1,120)
+claughtons.net	2026-12-17 00:06:37	a booking form (it asks 'Subject *') - the bot never books or requests anything	https://claughtons.net/contact
+huntpropertyservices.co.uk	2026-12-16 19:55:20	a booking form (it asks 'Yes') - the bot never books or requests anything	https://huntpropertyservices.co.uk/contact/
+huxleysurveyors.co.uk	2026-12-16 15:25:29	a booking form (it asks 'Service required Please choose… Resident') - the bot never books or requests anything	https://www.huxleysurveyors.co.uk/contact/
+jacobliproperties.co.uk	2026-12-16 07:35:09	a booking form (it asks 'Service Required —Please choose an optio') - the bot never books or requests anything	https://jacobliproperties.co.uk/contact-us/
+theprocuro.com	2026-12-17 00:06:34	a booking form (it asks 'WHAT’S YOUR ENQUIRY ABOUT? Select... Por') - the bot never books or requests anything	https://theprocuro.com/contact
+(5 row(s))
+
+$ sql: SELECT f.domain, substr(json_extract(f.form_notes,'$.fields'),1,900) FROM firms f WHERE f.domain IN ('huntpropertyservices.co.uk','claughtons.net')
+domain	substr(json_extract(f.form_notes,'$.fields'),1,900)
+claughtons.net	[{"label":"Full Name *","type":"text","role":"name","required":true},{"label":"Email Address *","type":"email","role":"email","required":true},{"label":"Phone Number (Optional)","type":"tel","role":"phone","required":false},{"label":"Subject *","type":"text","role":"subject","required":true},{"label
+huntpropertyservices.co.uk	[{"label":"Name","type":"text","role":"name","required":true},{"label":"Email address","type":"email","role":"email","required":true},{"label":"Phone number","type":"tel","role":"phone","required":false},{"label":"Message","type":"textarea","role":"message","required":true},{"label":"I agree to the 
+(2 row(s))
