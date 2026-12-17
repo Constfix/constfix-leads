@@ -735,6 +735,9 @@ CARRY_FLOOR_DB = 6.0             # ... and never quieter than barge_floor_dbfs m
 BARGE_WARMUP_N = 25              # frames (~0.5 s) of her echo measured before the echo level is trusted
 PREROLL_MAX_S = 1.0              # the start of a barge-in kept and replayed (the first words), at most
 FLUSH_MAX_S = 0.3                # ... and of words begun just as her echo tail ended
+SHORT_PLAY_S = 1.5               # SARAH-TIMING: her audio this short ('Got it.', 'Mm.') - words under it ...
+SHORT_PLAY_MIN_S = 0.15          # ... this much over her expected echo come through once it ends
+FRAME_S = 0.02
 ECHO_AFTER_S = 1.5               # words starting this long after she was last audible can't be her echo
 ECHO_MIN_WORDS = 4               # shorter words match her by chance ('Yeah, go on' / '... go on your list')
 SEGMENTS_KEPT = 40               # per-segment numbers kept for the call's metrics
@@ -866,6 +869,27 @@ class EchoGuard:
         while self.confs and now - self.confs[0][0] > BARGE_WINDOW_S:
             self.confs.popleft()
 
+    def _short_play_words(self, now: float, pcm: bytes) -> bytes:
+        """SARAH-TIMING 17 Dec (robot call #194: the caller's 'Bye.' came under her 0.95 s 'Got it.' clip, was too
+        short / soft for a barge-in, and was silenced - no turn, 'still there?' 6 s later, the close only after a
+        second 'Bye now.'): when a short piece of her audio (<= SHORT_PLAY_S: an acknowledgement, a backchannel, a
+        one-word reply) ends, the caller's words under it come through after all - the frames REF_MARGIN_DB over the
+        echo her own audio should have made (EchoModel, measured on this call), at least SHORT_PLAY_MIN_S of them,
+        replayed from the first (within PREROLL_MAX_S). Without a measured echo nothing is replayed (her echo must
+        never become a turn)."""
+        since = getattr(self, "audible_since", None)
+        if since is None or now - since > SHORT_PLAY_S or not self.win:
+            return pcm
+        win = list(self.win)
+        over = [i for i, w in enumerate(win) if w[4] and w[3] >= since - FRAME_S]
+        got = sum(win[i][2] for i in over)
+        if not over or got + 1e-9 < SHORT_PLAY_MIN_S:
+            return pcm
+        if self.confs and self.confidence is not None and max(c for _, c in self.confs) < BARGE_CONF:
+            return pcm                                   # not speech (a bang, a cough)
+        self.short_replays = getattr(self, "short_replays", 0) + 1
+        return b"".join(w[0] for w in win[over[0]:]) + pcm
+
     def _over_echo(self, now: float) -> bool:
         """TIMING3: the expected-echo rule - barge_in_s of the line REF_MARGIN_DB over the echo her own audio should
         have made (EchoModel, measured on this call) within BARGE_WINDOW_S, pauses allowed, and speech in it."""
@@ -943,6 +967,8 @@ class EchoGuard:
                     keep.insert(0, chunk)
                     got += d
                 out = b"".join(keep) + pcm
+            elif self.was_audible and not self.barged:
+                out = self._short_play_words(now, pcm)   # SARAH-TIMING: 'Bye.' said under her 'Got it.'
             self.was_audible, self.barged = False, False
             self._drop_window()
             return out, False
@@ -1041,6 +1067,8 @@ class EchoGuard:
             out["echo_dbfs_p90"] = round(_pct(lv, 0.9), 1)
         if self.barge_log:
             out["echo_barges"] = self.barge_log
+        if getattr(self, "short_replays", 0):            # SARAH-TIMING: words under a short clip, let through
+            out["echo_short_replays"] = self.short_replays
         if self.model is not None:                       # TIMING3: the echo path measured on this call
             out.update(self.model.metrics())
         return out

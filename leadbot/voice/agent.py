@@ -568,6 +568,18 @@ class TurnBridge:
         lvl = hearing.caller_level(getattr(self, "caller_levels", None) or [])
         return None if not on or bg <= 0 or lvl is None else lvl - bg
 
+    def caller_onset(self, now: float | None = None) -> bool:
+        """SARAH-TIMING 18 Dec (robot calls #194 / #206: 'Got it.' / 'Mm, okay.' played over the caller starting again
+        - the clip goes out on a timer, and the VAD needs ~0.2 s of their voice before it says 'started'): the line
+        went loud within ONSET_HOLD_S while none of her audio (or its echo) was playing - a voice starting."""
+        now = self.clock() if now is None else now
+        if not self.voice_starting(now):
+            return False
+        try:
+            return not self.sarah_audible(now)
+        except Exception:                                # noqa: BLE001
+            return True
+
     def voice_starting(self, now: float | None = None) -> bool:
         """A voice may be starting on the callee's line right now (loud within ONSET_HOLD_S)."""
         la = getattr(self, "loud_at", None)
@@ -1201,6 +1213,8 @@ class TurnBridge:
             return None                                  # TIMING: one filler a turn (never 'Mm, okay.' + 'Bear with me')
         if self.speaking or self.caller_talking or getattr(self.session, "done", False) or self.on_hold is not None:
             return None
+        if self.caller_onset():                          # SARAH-TIMING: their voice is starting again (not yet a
+            return None                                  # VAD 'started'): no clip over it
         if getattr(self, "turns_since_filler", 99) < 2:  # TIMING (call 9): never two turns running, whatever
             return None                                  # voice.ack_every says
         if self.ending_heard():                          # BRAIN3: never 'Mm, okay.' before the close / opt-out

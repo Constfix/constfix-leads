@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import logging
 import re
 import time
 from datetime import datetime, timezone
@@ -80,6 +81,9 @@ def _fit(sentence: str, room: int) -> str | None:
     return None
 
 
+log = logging.getLogger(__name__)
+
+
 def _vlimit(ctx, key: str, default):
     try:
         v = ctx.limits.get("voice", key, default=default)
@@ -98,28 +102,81 @@ def split_system(system: str, on: bool = True):
     return [system[:i], system[i:]] if i > 0 else system
 
 
+MODEL_BACKUP = "claude-haiku-5-5"                         # SARAH-TIMING: limits voice.model_backup
+MODEL_EFFORT = "low"                                     # ... voice.model_effort (a model that always thinks)
+MODEL_MAX_TOKENS = 1024                                  # ... voice.model_max_tokens (its thinking + the reply)
+
+
 class VoiceModel:
     """LATENCY 17 Dec: the call's model, a callable (system, user) -> text pieces as before, that also pre-warms the
     API's prompt cache (prewarm) and keeps each answer's timings (stats: time to first words, cache reads)."""
 
     first_turn_ok = True                                 # LATENCY3: replies may be written in advance
 
-    def __init__(self, llm, split: bool = True, purpose: str = "voice_call", spend_provider: str = "llm"):
+    def __init__(self, llm, split: bool = True, purpose: str = "voice_call", spend_provider: str = "llm",
+                 backup=None, effort: str = MODEL_EFFORT, think_max_tokens: int = MODEL_MAX_TOKENS):
         self.llm, self.split, self.purpose = llm, split, purpose
         self.spend_provider = spend_provider              # LOOPBACK-SCALE: robot calls spend as 'llm_robot'
         self.stats: list[dict] = []
+        # SARAH-TIMING 18 Dec (robot calls #310 #312 #314 on Opus 5.5: ttft ~2 s and 15 replies 'The team will confirm
+        # that for you.' - the model thought before writing and its thinking ate the 160-token reply: 'Cheers, we'd
+        # like', 'Right.' + nothing): backup (voice.model_backup, a model that answers at once) takes over for the
+        # rest of the call once a reply is cut at max_tokens after thinking, and answers a turn the model left empty
+        self.backup = backup
+        self.switched: str | None = None
+        # a model that always thinks first (llm.ALWAYS_THINKS, Opus 5.5): low effort and room for its thinking and the
+        # reply together (voice.model_effort / voice.model_max_tokens); only its text is ever spoken
+        self.effort, self.think_max_tokens = effort, int(think_max_tokens)
 
     def __call__(self, system, user, stats: dict | None = None):
         st = {} if stats is None else stats
         if len(self.stats) < 60:
             self.stats.append(st)
+        use_backup = self.switched is not None and self.backup is not None
+        if use_backup:
+            st["backup"] = 1
+        gen = self._stream(self.backup if use_backup else self.llm, system, user, st)
+        return gen if use_backup or self.backup is None else self._watch(gen, system, user, st)
+
+    def _stream(self, llm, system, user, st):
         kw = {"spend_provider": self.spend_provider} if self.spend_provider != "llm" else {}
-        return self.llm.stream(split_system(system, self.split), user, max_tokens=160, purpose=self.purpose,
-                               cache_system=True, stats=st, **kw)
+        if getattr(llm, "always_thinks", False) is True:
+            kw["effort"] = self.effort
+        return llm.stream(split_system(system, self.split), user, max_tokens=self._max_tokens(llm),
+                          purpose=self.purpose, cache_system=True, stats=st, **kw)
+
+    def _max_tokens(self, llm) -> int:
+        return self.think_max_tokens if getattr(llm, "always_thinks", False) is True else 160
+
+    def _watch(self, gen, system, user, st):
+        """The model's answer as it comes; afterwards: cut at max_tokens after thinking -> the backup from the next
+        turn on (logged once); nothing written at all -> the backup answers this turn now."""
+        got = False
+        try:
+            for piece in gen:
+                got = got or bool(str(piece or "").strip())
+                yield piece
+        finally:
+            if hasattr(gen, "close"):
+                gen.close()
+        if st.get("stop") == "max_tokens" and (st.get("thinking") or not got) and self.switched is None:
+            self.switched = "the model's reply was cut at max_tokens (its thinking took the room)"
+            log.warning("voice model %s: replies cut by its thinking - %s answers the rest of this call",
+                        getattr(self.llm, "model", "?"), getattr(self.backup, "model", "?"))
+        if not got:
+            st["backup"] = 1
+            out = self._stream(self.backup, system, user, {})
+            try:
+                yield from out
+            finally:
+                if hasattr(out, "close"):
+                    out.close()
 
     def prewarm(self, system) -> dict | None:
         fn = getattr(self.llm, "prewarm", None)
         kw = {"spend_provider": self.spend_provider} if self.spend_provider != "llm" else {}
+        if getattr(self.llm, "always_thinks", False) is True:
+            kw["effort"] = self.effort                   # SARAH-TIMING: warmed as it will be asked
         return fn(split_system(system, self.split), purpose="voice_prewarm", **kw) if fn else None
 
 
@@ -254,7 +311,7 @@ def _snapshot(entries) -> tuple:
     return tuple((t.get("who"), t.get("text"), t.get("note")) for t in entries)
 
 
-def make_llm(ctx, purpose: str = "voice_call", spend_provider: str = "llm"):
+def make_llm(ctx, purpose: str = "voice_call", spend_provider: str = "llm", model: str | None = None):
     """A separate client on the cheap model (limits voice.model, default Claude Haiku), same key / AI spend cap. It
     STREAMS (yields text pieces): the first sentence is spoken while the rest is being written (latency target).
     STT-LATENCY 17 Dec: the client is kept for the process (no new TLS connection on a call's first turn) and the
@@ -266,22 +323,37 @@ def make_llm(ctx, purpose: str = "voice_call", spend_provider: str = "llm"):
 
     from ..llm import LLM
     base = getattr(ctx, "llm", None)
-    model = str(ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
+    model = str(model or ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
     provider = getattr(base, "provider", None) or ctx.settings.llm_provider
     key = getattr(base, "key", None) or ctx.settings.llm_key
     try:
         keep = min(max(float(_vlimit(ctx, "llm_keepalive_s", LLM_KEEPALIVE_S)), 5.0), 300.0)
     except (TypeError, ValueError):
         keep = LLM_KEEPALIVE_S
-    k = (provider, model, id(ctx.db), hash(key or ""), keep)
-    llm = _LLMS.get(k)
-    if llm is None:
-        client = httpx.Client(timeout=60.0, limits=httpx.Limits(max_keepalive_connections=4, keepalive_expiry=keep))
-        llm = _LLMS[k] = LLM(provider, key, model, db=ctx.db, client=client)
-    if base is not None and getattr(base, "cap_fn", None):
-        llm.cap_fn = base.cap_fn
-    return VoiceModel(llm, split=_on(_vlimit(ctx, "llm_cache_split", True)), purpose=purpose,
-                      spend_provider=spend_provider)
+
+    def client_for(m):
+        k = (provider, m, id(ctx.db), hash(key or ""), keep)
+        llm = _LLMS.get(k)
+        if llm is None:
+            client = httpx.Client(timeout=60.0, limits=httpx.Limits(max_keepalive_connections=4,
+                                                                    keepalive_expiry=keep))
+            llm = _LLMS[k] = LLM(provider, key, m, db=ctx.db, client=client)
+        if base is not None and getattr(base, "cap_fn", None):
+            llm.cap_fn = base.cap_fn
+        return llm
+    # SARAH-TIMING: the model that answers at once when the call's model can't (voice.model_backup, '' = none)
+    backup = str(_vlimit(ctx, "model_backup", MODEL_BACKUP) or "").strip()
+    backup = "" if backup.lower() in ("off", "none", "false", "0", "no") else backup
+    from ..llm import EFFORTS
+    effort = str(_vlimit(ctx, "model_effort", MODEL_EFFORT) or MODEL_EFFORT).strip().lower()
+    try:
+        think_max = min(max(int(_vlimit(ctx, "model_max_tokens", MODEL_MAX_TOKENS)), 160), 4096)
+    except (TypeError, ValueError):
+        think_max = MODEL_MAX_TOKENS
+    return VoiceModel(client_for(model), split=_on(_vlimit(ctx, "llm_cache_split", True)), purpose=purpose,
+                      spend_provider=spend_provider,
+                      backup=client_for(backup) if backup and backup != model else None,
+                      effort=effort if effort in EFFORTS else MODEL_EFFORT, think_max_tokens=think_max)
 
 
 # TIMING: the words in front of a question that only made sense the first time ('So, um... who ...?')
@@ -525,7 +597,11 @@ class CallSession:
                "llm_ttft_ms": ttft[:20] or None,
                "llm_cache_hits": sum(1 for x in st if (x.get("cache_read") or 0) > 0) if st else None,
                "llm_cache_writes": sum(1 for x in st if (x.get("cache_write") or 0) > 0) if st else None,
-               "llm_idle_s": [x.get("idle_s") for x in st][:20] or None}
+               "llm_idle_s": [x.get("idle_s") for x in st][:20] or None,
+               # SARAH-TIMING: replies the model thought before (and cut at max_tokens), and the backup's turns
+               "llm_thinking": sum(1 for x in st if x.get("thinking")) or None,
+               "llm_cut_max_tokens": sum(1 for x in st if x.get("stop") == "max_tokens") or None,
+               "llm_backup_turns": sum(1 for x in st if x.get("backup")) or None}
         if self.ahead_counts["started"]:
             out.update({f"ahead_{k}": v for k, v in self.ahead_counts.items()})
             if self.ahead_miss:

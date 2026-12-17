@@ -77,3 +77,21 @@ clips hello_there, hello_comma, oakfield and print.
 4. The slow-reply tail beyond the reaction wait. On Scribe, partial words that arrive before the VAD's start are
    wiped (`bridge.partial = None` on the started frame), so a bare "Yes." waits for the 0.9 s no-words path instead
    of the 0.6 s short-answer path. Seen on the bench only, so measure it live before changing it.
+
+## 18 Dec, after midnight: more lessons (pushed in wip/sarahtiming 759f23f7)
+
+| commit | what |
+|---|---|
+| 292b278c | **Words said under one of her short clips come through.** When a piece of her audio of 1.5 s or less ends ('Got it.', 'Mm.'), the caller frames under it that were clearly over her expected echo (EchoModel) go to the VAD after all. Example: #194, where 'Bye.' came under 'Got it.' and was lost. Her echo alone, a click, or an unmeasured echo path: nothing replayed. Metric: `echo_short_replays`. |
+| 4d5de32c | **No 'Mm, okay.' when the caller's voice is just starting again.** gap_filler skips the clip when the line went loud in the last 0.3 s and none of her audio was playing. Applies to clips only, so no reply waits. Seen on #194 and #206. |
+| ca8dbd83 + 61f4cabe | **Opus 5.5 always thinks.** Robot calls #310 #312 #314 ran on Opus after the agent's in-place memory restart re-read the bind-mounted limits. Its default medium thinking used up the 160-token reply ('Cheers, we'd like'), so 15 replies became the FALLBACK, and ttft was about 2 s. Changes: the 'disabled' thinking field is never sent to models in llm.ALWAYS_THINKS. Phone replies send output_config effort `voice.model_effort` (low) and max_tokens `voice.model_max_tokens` (1024). A reply cut at max_tokens hands the rest of the call to `voice.model_backup` (Haiku). Each request now records ttft and stop reason. New switch `voice.loopback.sarah_model` lets robot calls try a model first (unset; spend is Ray's call). |
+
+Item 3 (a background voice in her first second stops her) is barge-in, so it went to SARAH-INTERRUPT as a patch
+(/tmp/sarahtiming/bgstop-69c9f7f8.patch).
+
+Real-call yardsticks (2,000 calls, read-only, no speaker labels). Time from a question to the next word: median
+0.70 s, p75 1.16 s, p90 1.78 s. Over 2.5 s: 6.0%; over 2.0 s: 9.5%. Before a reaction word: median 0.62 s. A lone
+'Okay.' lasts 0.66 s. Overlap can't be measured from these transcripts.
+
+To do once Opus is live on robots: llm_ttft and reply gaps against the Haiku calls since #266 (gaps median 1.21 s,
+p90 2.22 s), plus llm_cut_max_tokens and llm_backup_turns.
