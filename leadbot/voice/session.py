@@ -37,7 +37,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import consent, naturalness, script, social, style
+from . import consent, gatekeeper, naturalness, script, social, style
 
 MAX_TURNS = 14
 # TIMING 17 Dec: a turn over length without a question says only the question that follows (at most this many
@@ -1018,6 +1018,10 @@ class CallSession:
                          "their contractor list for repairs), then one simple question.")
         if script.cant_hear(said):
             notes.append("They can't hear you well: fewer, simpler words. Don't spell anything out.")
+        if self._switch("gatekeeper", True):             # SARAH-GATEKEEPER (robot #307): the front desk
+            desk = gatekeeper.desk_note(said, self._email_taken())
+            if desk:
+                notes.append(desk)
         if script.greeted_her(said) and self._intro_heard():   # SARAH-FLOW (Ray's test call #18)
             notes.append("They've just greeted you by name, so they know who you are: don't say your name or ConstFix "
                          "again, and no 'Got it'. A quick 'Hi!', then why you're calling in one line.")
@@ -1635,6 +1639,9 @@ class CallSession:
         # straight after her who line -> never that line again (#189, #195); Ray's gas line once a call (#206, #208)
         busy = script.cant_talk(said)
         who_again = script.who_confused(said) and self._who_again()
+        # SARAH-GATEKEEPER (robot #307: 'I'm on reception, so I can take a message, but the premises side is out ...'
+        # got 'The team will confirm that for you.' twice and 'Who looks after contractors there?'): never pushed past
+        desk = not busy and gatekeeper.front_desk(said) and self._switch("gatekeeper", True)
         gas_seen = self._gas_said()
         gas_dropped = False
         client_dropped = False
@@ -1762,9 +1769,11 @@ class CallSession:
                         why, gas_dropped = None, True
                         continue
                     if not why and words and ((busy and script.keeps_going(words)) or
-                                              (who_again and script.same_line(words, script.BRIEFED_WHO))):
+                                              (who_again and script.same_line(words, script.BRIEFED_WHO)) or
+                                              (desk and gatekeeper.pushes(words))):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
-                            "call": self.call_id, "why": "kept going after 'can't talk'" if busy else "who line again"})
+                            "call": self.call_id, "why": "kept going after 'can't talk'" if busy else
+                            "pushed past the front desk" if desk and gatekeeper.pushes(words) else "who line again"})
                         continue
                     if why in ("invented", "human life", "client named") or \
                             (not why and unclear and script.takes_compliment(words)) or \
@@ -1858,7 +1867,8 @@ class CallSession:
                             elif n_said:                 # said something real already: this one is not started
                                 trimmed = True
                                 break
-                    if busy and why and why not in ("empty", "gas"):   # SARAH-FLOW (robot #256: a call-back time
+                    if (busy and why and why not in ("empty", "gas")) or (desk and why in gatekeeper.DROP_ON_DESK):
+                        # SARAH-FLOW (robot #256: a call-back time
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # for a caller who can't talk
                                               {"call": self.call_id, "why": why})       # -> 'The team will confirm that
                         why = None                                                      # for you.'): it just goes - the
@@ -1960,6 +1970,14 @@ class CallSession:
             before = " ".join(spoken + [script.LET_GO])
             self._close(before)
             for t in tail + [script.LET_GO, script.close(self.ctx.limits, thanked=script.thanks_in(before))]:
+                yield t, False
+            return
+        if desk and not end and not any(len(x.split()) > 3 for x in spoken if x != filler):
+            # SARAH-GATEKEEPER (robot #307 T4/T6): nothing left for the front desk (a time / a push dropped): Ray's
+            # close - our email and the opt-out - is the message, never 'The team will confirm that for you.'
+            before = " ".join(spoken)
+            self._close(before)
+            for t in tail + [script.close(self.ctx.limits, thanked=script.thanks_in(before))]:
                 yield t, False
             return
         if wrap and not end and all(x == filler or script.pleasantry(x) for x in spoken):
