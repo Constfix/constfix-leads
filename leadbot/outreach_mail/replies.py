@@ -47,6 +47,77 @@ STOP_RE = re.compile(r"\bno,? thanks?\b|\bno thank you\b|\bunsubscribe\b|\bremov
                      r"\btake (?:me|us) off\b|\bnot interested\b|\bdo not (?:contact|e-?mail)\b|"
                      r"\bdon'?t (?:contact|e-?mail)\b|\bstop (?:e-?mailing|contacting|sending|messaging)\b|"
                      r"^\s*stop\W*$|\bopt(?:ed)?[ -]?out\b", re.I | re.M)
+# ENH-C 17 Dec (live 16 Dec: MSR Surveying 'No thanks', Longbow, Brinpat; The Royal Parks 'we only buy through
+# procurement'): a polite NO that is not one of the stop words above - they have their own / an in-house team, buy only
+# through procurement or tenders, aren't taking on contractors, are not a property business, or don't need us. Same
+# effect as a stop for every lane (firm-wide do-not-contact: domain + company name, so forms, email AND the AI-call
+# consent list), but counted as 'declined', never as an opt-out of the sending mailbox, and Ray gets one short
+# Telegram line (a procurement route may be worth his own look). A reply that ALSO asks for something / keeps us on
+# file (POSITIVE_ASK) is never a decline: it stays a lead for Ray.
+_CONTRACTORS = (r"(?:contractors?|sub-?contractors?|suppliers?|tradesm[ae]n|trades(?:people|persons?)?|vendors?|"
+                r"maintenance (?:team|staff|company|companies|provider)|repairs? (?:team|company)|handym[ae]n|"
+                r"(?:property )?maintenance|team|panel|people)")
+DECLINE_RE = re.compile(
+    r"\b(?:we|i)(?:'ve| have| use| work with| already have| already use| already work with| currently (?:have|use|"
+    r"work with))\s+(?:our\s+own|an?\s+in[- ]?house|in[- ]?house|(?:a\s+)?(?:set|panel|list|team|pool|network)\s+of|"
+    r"(?:our\s+|an?\s+)?(?:own|existing|established|approved|preferred|regular|usual|trusted|dedicated|full)\b)"
+    r"(?:[\s-]+[\w-]+){0,4}?\s+" + _CONTRACTORS + r"\b|"
+    r"\b(?:we|i)\s+(?:do\s*n[o'\u2019]?t|do\s+not|won'?t|will\s+not|are\s+not|aren'?t|'re\s+not)\s+(?:currently\s+|"
+    r"at\s+(?:the\s+|this\s+)?(?:moment|time|present)\s+)?(?:need|require|use|looking\s+for|in\s+need\s+of|take\s+on|"
+    r"taking\s+on|accept(?:ing)?|engage|engaging|appoint(?:ing)?|recruit(?:ing)?|onboard(?:ing)?)\s+(?:any\s+)?(?:new\s+|"
+    r"more\s+|additional\s+|further\s+|external\s+|outside\s+|third[- ]party\s+|other\s+)?(?:contractors?|"
+    r"suppliers?|services?|trades(?:people)?|companies|maintenance|help|vendors?)\b|"
+    r"\b(?:not|no\s+longer)\s+(?:currently\s+)?(?:looking\s+for|taking\s+on|accepting|recruiting|onboarding|"
+    r"appointing|adding|seeking)\s+(?:any\s+)?(?:new\s+|more\s+|additional\s+)?(?:contractors?|suppliers?|trades|"
+    r"vendors?|companies)\b|"
+    r"\b(?:panel|list|framework|supplier\s+list|contractor\s+list)\s+is\s+(?:currently\s+|now\s+)?(?:full|closed)\b|"
+    r"\b(?:all\s+(?:of\s+)?|any\s+)?(?:our\s+)?(?:procurement|purchasing|contracts?|tenders?|supplier\s+appointments?|"
+    r"contractor\s+appointments?)\s+(?:is|are|goes?|go|must\s+go|has\s+to\s+go|have\s+to\s+go)\s+(?:only\s+)?"
+    r"(?:done\s+|managed\s+|handled\s+|run\s+|carried\s+out\s+)?(?:only\s+)?(?:through|via|by|on)\b|"
+    r"\b(?:only|solely|exclusively)\s+(?:(?:procure|buy|purchase|appoint|engage|use|accept)s?|works?\s+with)\b"
+    r"(?:\s+[\w-]+){0,4}?\s+(?:through|via|by|on)\s+(?:our\s+|a\s+|the\s+)?(?:formal\s+)?(?:procurement|tender|"
+    r"framework|portal|e-?tendering)|"
+    r"\b(?:procurement|tender(?:ing)?)\s+(?:process|portal|route|framework|team)\s+only\b|"
+    r"\b(?:we|i)\s+(?:do\s*n[o'\u2019]?t|do\s+not|don't)\s+(?:manage|deal\s+with|look\s+after|own|handle|carry\s+out)"
+    r"\s+(?:any\s+)?(?:property|properties|blocks?|buildings?|residential|lettings|repairs|maintenance)\b|"
+    r"\bnot\s+(?:relevant|applicable|something\s+we\s+(?:need|require|use|do))\s+(?:to|for)\s+(?:us|our\s+"
+    r"(?:business|company|firm|organi[sz]ation))\b|"
+    r"\b(?:you(?:'ve| have)\s+(?:got|contacted|reached|emailed)\s+)?(?:the\s+)?wrong\s+(?:company|business|"
+    r"organi[sz]ation|firm)\b|"
+    r"\bno\s+(?:need|requirement)\s+for\s+(?:your|these|this|such|any|external|outside)\b|"
+    r"\bplease\s+(?:do\s+not|don'?t)\s+(?:send|email|e-mail|write|message|contact)\b|"
+    r"\b(?:we|i)(?:'ll| will)\s+(?:pass|decline)\b|\b(?:we|i)\s+(?:must|have\s+to|will\s+have\s+to)\s+decline\b|"
+    r"\b(?:unable|not\s+able)\s+to\s+(?:help|assist|take\s+(?:this|it|you)\s+(?:forward|further))\b|"
+    # live 16 Dec, The Royal Parks: 'All commercial activity ... is awarded via a competitive procurement process'
+    r"\b(?:awarded|appointed|procured|tendered|let|selected|contracted)\s+(?:only\s+)?(?:via|through|by|under)\s+"
+    r"(?:an?\s+|our\s+|the\s+)?(?:competitive\s+|formal\s+|open\s+|public\s+)?(?:procurement|tender(?:ing)?|bidding)\b|"
+    r"\bnot\s+the\s+(?:answer|response|news)\s+you\s+(?:were|are|may\s+have\s+been|might\s+have\s+been)\s+hoping\s+for\b|"
+    # live 16 Dec, Brinpat: 'this is something we would not be interested in' (STOP_RE has the plain 'not interested')
+    r"\b(?:would|will|are|am|'d|'re)\s*(?:not|n't)\s+be\s+interested\b|\bwouldn'?t\s+be\s+interested\b|"
+    r"\b(?:is|isn'?t|not)\s+(?:really\s+)?(?:something|anything)\s+(?:we|i)(?:'d|\s+would|\s+are|'re)?\s+(?:be\s+)?"
+    r"(?:interested\s+in|need|require|looking\s+for)\b(?<!\bis something we need)(?<!\bis something we require)|"
+    r"\b(?:is|are)\s+not\s+of\s+interest\b|\bnot\s+(?:of\s+)?(?:any\s+)?interest\s+to\s+(?:us|me)\b",
+    re.I)
+# A decline that ALSO asks for something / keeps us on file stays a lead (Ray decides): 'we have our own contractors
+# but please send your insurance' / '... we'll keep your details on file'.
+POSITIVE_ASK = re.compile(
+    r"\b(?:keep|kept|hold|have)\s+(?:your|you|the)\s+(?:details\s+|info\w*\s+|contact\s+)?(?:on\s+file|on\s+record)|"
+    r"\bon\s+file\b|\bbear\s+(?:you|it|this)\s+in\s+mind\b|\b(?:back-?up|reserve|overflow|emergency\s+cover)\b|"
+    r"\b(?:please|kindly)\s+(?:send|forward|share|complete|fill)\b|\bsend\s+(?:me|us|over|through)\b|"
+    r"(?<!not )(?<!n't )(?<!not be )(?<!n't be )(?<!never )(?<!longer )\binterested\b|\bhappy\s+to\b|\bin\s+touch\s+(?:if|when|should)\b|"
+    r"\b(?:register|apply|sign\s+up)\s+(?:on|via|through|with|at)\b|\bapplication\s+form\b|"
+    r"\bsupplier\s+(?:form|application|questionnaire|registration)\b|\bcall\s+(?:me|us)\b|"
+    r"\b(?:what|how\s+much)\b.{0,40}\?", re.I)
+
+
+def declined(text: str) -> bool:
+    """Their polite no (DECLINE_RE) with no ask in the same reply (POSITIVE_ASK); 'not interested' etc. are STOP_RE."""
+    t = OUR_OPT_OUT.sub(" ", text or "")
+    if not DECLINE_RE.search(t):
+        return False
+    return not POSITIVE_ASK.search(t)
+
+
 # They've approved us / added us to their list: cross them off all cold outreach (Ray, 15 Dec) and tell Ray.
 APPROVED_RE = re.compile(
     r"\b(?:you(?:'ve| have) (?:now )?been|you are now|you're now|you've now been|constfix(?: ltd)? (?:has|have) "
@@ -179,7 +250,8 @@ def pick_template(cat: str, text: str = "") -> str:
     return tpl
 
 
-LABEL = {"job": "JOB REQUEST", "interested": "Interested", "price": "Price question", "certs": "Certificates asked",
+LABEL = {"declined": "Declined", "job": "JOB REQUEST", "interested": "Interested", "price": "Price question",
+         "certs": "Certificates asked",
          "call": "Call/meeting asked", "keep_on_file": "Keep on file", "question": "Question", "other": "Reply",
          "approved": "✅ APPROVED US (crossed off cold outreach)"}
 
@@ -253,6 +325,9 @@ def classify(ctx, subject: str, clean: str) -> tuple[str, str, str | None]:
         try:
             d = ctx.llm.json("Classify a reply to a cold email from a London repairs contractor. category is one of: "
                              "stop, complaint, approved (they have approved us or added us to their contractor/supplier list), "
+                             "declined (a polite no that asks for nothing: they have their own contractors, buy only "
+                             "through procurement or tenders, are not taking on contractors, or are not a property "
+                             "business), "
                              "interested, job, price, certs, call, keep_on_file, question, other. "
                              "Return {\"category\", \"summary\" (one line, under 25 words), \"first_name\" (sender's, "
                              "or null)}.", text[:3000], max_tokens=300, purpose="reply_classify")
@@ -267,9 +342,13 @@ def classify(ctx, subject: str, clean: str) -> tuple[str, str, str | None]:
         return "stop", summary, first
     if approved_us(clean):
         return "approved", summary, first
+    if declined(clean):            # ENH-C 17 Dec: their polite no (own contractors, procurement only ...), no ask
+        return "declined", summary, first
     if llm_cat == "approved":     # the AI alone never crosses a firm off: without a plain statement it's a lead
         llm_cat = "interested"
-    if llm_cat in ("stop", "complaint") or llm_cat in LEAD_CATS:
+    if llm_cat == "declined" and POSITIVE_ASK.search(OUR_OPT_OUT.sub(" ", clean)):
+        llm_cat = None            # they also asked for something / keep us on file: a lead, Ray decides
+    if llm_cat in ("stop", "complaint", "declined") or llm_cat in LEAD_CATS:
         return llm_cat, summary, first
     for cat, rx in RULES:
         if re.search(rx, clean, re.I):
@@ -299,6 +378,7 @@ def _re(subject: str) -> str:
 # ticket numbers, and sometimes add sales@ to their newsletter. None of that is a reply: stored as 'autoack' or
 # 'newsletter', never alerted, never counted, firm status unchanged.
 NOT_A_REPLY = ("bounce", "ooo", "autoack", "newsletter")
+BOOKING_WHY = "booking confirmation (valuation / viewing / appointment)"
 OUR_KINDS = tuple(dict.fromkeys(COLD_KINDS + ("rotation",)))
 CRM_DOMAINS = (
     "reapit.com", "reapit.net", "reapit.cloud", "reapitcloud.com", "alto.co.uk", "altosoftware.co.uk", "vebra.com",
@@ -389,6 +469,24 @@ def _before_our_echo(text: str) -> str:
 
 
 REPLY_PREFIX = re.compile(r"(?i)^\s*(?:re|aw|sv|antw|fw|fwd)\s*:")
+# ENH-C 17 Dec (live 15 Dec: Defoe Lettings 'Valuation confirmed - Wednesday 16 December at 17:00 ... Your valuation is
+# booked', read as a person's reply: firm 'replied', a lead alert): a site's confirmation of a booking its form made.
+# Never a lead (not counted, firm unchanged), but Ray is told once: ConstFix never books, he may want to cancel it.
+BOOKING = re.compile(
+    r"(?i)\b(?:valuation|viewing|appointment|consultation|survey|inspection|call ?back|meeting|visit)\s+(?:is\s+|has\s+"
+    r"been\s+)?(?:now\s+)?(?:confirmed|booked|scheduled|arranged|reserved)\b|\b(?:booking|appointment)\s+"
+    r"(?:confirmation|confirmed|reference)\b|\byour\s+(?:valuation|viewing|appointment|consultation|call|survey|visit|"
+    r"booking)\s+(?:is|has\s+been)\s+(?:booked|confirmed|scheduled|arranged)\b|\bcalendar\s+invite\b|"
+    r"\badd\s+(?:it\s+|this\s+)?to\s+your\s+(?:calendar|diary)\b")
+
+
+CALENDAR = re.compile(r"(?i)\bcalendar\s+invit\w*|\badd\s+(?:it\s+|this\s+)?to\s+your\s+(?:calendar|diary)\b|"
+                      r"\b(?:reschedule|cancel)\s+(?:your\s+)?(?:booking|appointment|valuation|viewing)\b")
+
+
+def booking_confirmation(subject: str, full: str) -> bool:
+    """A system's 'your valuation / viewing / appointment is booked' (subject or the first lines), never a 'Re:'."""
+    return not REPLY_PREFIX.match(subject or "") and bool(BOOKING.search(f"{subject or ''}\n{(full or '')[:800]}"))
 # BLOCKB 16 Dec (live 14:17 UTC: Yasmeen Residential's 'WPForms' notification and AJ Estate Agent's 'The message was
 # sent successfully.' - copies of the form WE filled in - were read as 'stop', the firms marked DNC and suppressed):
 # a site's copy of our form submission, never a person's reply.
@@ -452,6 +550,10 @@ def automated_kind(msg, from_addr: str, subject: str, full: str, clean: str) -> 
         return None, "approval statement"                      # even from a portal: Ray must know
     if form_copy(subject, full):
         return "autoack", "a copy of the form we filled in"     # never their stop / question (BLOCKB 16 Dec)
+    if booking_confirmation(subject, full) and not their_stop_words(subject, clean) and not HUMAN_ASK.search(
+            _before_our_echo(clean or "")) and (crm or sys_hdr or auto_hdr or noreply or list_hdr or quoted_ours
+                                                or bool(CALENDAR.search(full or ""))):
+        return "autoack", BOOKING_WHY                           # ENH-C: a system's, never a person's; Ray told once
     if re.match(r"(?i)\s*(?:out of (?:the )?office|ooo\b)", subject or "") or (
             (auto_hdr or OOO_SUBJ.match(subject or "")) and OOO_RE.search(text)):
         return "ooo", "out of office"                   # 'Automatic reply:' alone is not enough: check the words
@@ -501,6 +603,39 @@ def _recent_firms(ctx, days: int = 90) -> list[tuple[int, str, str | None]]:
     return out
 
 
+SIBLING_MIN_LABEL = 5          # 'brinpat' yes; 'abc' / 'home' style labels are too common to match on
+
+
+def _sibling_firm(ctx, domain: str | None, days: int = 90) -> int | None:
+    """ENH-C 17 Dec (live 16 Dec: Brinpat said 'not interested' from brinpat.co.uk; the bot had written to brinpat.com,
+    so the answer matched nothing and was left alone as Ray's own mail): the ONE firm we really contacted lately whose
+    domain has the same name with another ending (.com / .co.uk / .london / .uk ...). Freemail, CRMs, our own domain,
+    short names and two or more candidates -> None."""
+    from leadbot.finder.store import main_label, registrable
+    d = (domain or "").lower().strip(".")
+    if not d or "." not in d or d in FREEMAIL or _dom_in(d, CRM_DOMAINS) or d.endswith("constfix.co.uk"):
+        return None
+    label = main_label(d)
+    if len(label) < SIBLING_MIN_LABEL:
+        return None
+    kinds = ",".join(f"'{k}'" for k in OUR_KINDS)
+    rows = ctx.db.all(f"SELECT DISTINCT f.id, f.domain FROM firms f JOIN messages m ON m.firm_id=f.id WHERE f.domain "
+                      f"LIKE ? AND m.status IN ('sent','sent_unconfirmed') AND m.kind IN ({kinds}) AND "
+                      "m.sent_at>=datetime('now', ?)", (f"%{label}.%", f"-{days} days"))
+    hits = {r["id"] for r in rows if r["domain"] and main_label(r["domain"]) == label
+            and registrable(r["domain"]) != registrable(d)}
+    return hits.pop() if len(hits) == 1 else None
+
+
+def siblings(a: str | None, b: str | None) -> bool:
+    """Two different domains with the same name ('brinpat.com' / 'brinpat.co.uk')."""
+    from leadbot.finder.store import main_label, registrable
+    if not a or not b or "." not in a or "." not in b:
+        return False
+    la = main_label(a)
+    return len(la) >= SIBLING_MIN_LABEL and la == main_label(b) and registrable(a) != registrable(b)
+
+
 def _norm_name(name: str | None) -> str:
     n = re.sub(r"(?i)\b(?:limited|ltd|llp|plc|cic|the)\b\.?", " ", name or "").lower().replace("&", " and ")
     return " ".join(re.sub(r"[^a-z0-9 ]", " ", n).split())
@@ -544,6 +679,11 @@ def match_form_reply(ctx, msg, from_addr: str, full: str) -> tuple[dict | None, 
             m = _last_sent(ctx, r["id"])
             if m:
                 return m, f"domain {d}"
+    sib = _sibling_firm(ctx, _addr_dom(from_addr))
+    if sib:
+        m = _last_sent(ctx, sib)
+        if m:
+            return m, "sibling domain"
     firms = _recent_firms(ctx)
     display = _norm_name(re.split(r"(?i)\s+(?:via|from|\(|-|\|)\s*", parseaddr(str(msg.get("From", "")))[0])[0])
     if display:
@@ -593,8 +733,8 @@ def _match(ctx, hdr, from_addr: str) -> dict | None:
 
 # ------------------------------------------------------------------ polling
 def poll_replies(ctx) -> dict:
-    out = {"new": 0, "bounce": 0, "ooo": 0, "autoack": 0, "newsletter": 0, "stop": 0, "complaint": 0, "lead": 0,
-           "drafts": 0, "errors": 0}
+    out = {"new": 0, "bounce": 0, "ooo": 0, "autoack": 0, "newsletter": 0, "stop": 0, "complaint": 0, "declined": 0,
+           "lead": 0, "drafts": 0, "errors": 0}
     for mb in all_mailboxes(ctx):
         try:
             _poll_mailbox(ctx, mb, out)
@@ -849,6 +989,11 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
     if kind in ("autoack", "newsletter"):     # stored for the record; no alert, no count, firm status unchanged
         _insert_reply(ctx, mb, uid, rfc_id, orig, from_addr, subject, f"[{why}] {clean}", kind, handled=1)
         out[kind] = out.get(kind, 0) + 1
+        if why == BOOKING_WHY:                # ENH-C: a booking our form made by mistake - Ray may want to cancel
+            who = firm["name"] if firm else (_addr_dom(from_addr) or from_addr)
+            alert_once(ctx, f"booking_made:{firm_id or _addr_dom(from_addr)}:{rfc_id}",
+                       f"Check: {who} sent a booking confirmation ('{subject[:90]}') for something our contact form "
+                       "set up. ConstFix never books valuations or viewings - you may want to cancel it.", kind="reply")
         return
     cat, summary, first = classify(ctx, subject, clean)
     first = first or _display_first(msg, firm["name"] if firm else None)
@@ -883,6 +1028,16 @@ def _on_reply(ctx, mb, uid, rfc_id, msg, from_addr, orig, out) -> None:
         ctx.notifier.alert(f"Complaint from {who} <{from_addr}>: {summary}\nAdded to do-not-contact. "
                            "No reply sent; please handle it yourself.", kind="complaint")
         ctx.db.execute("UPDATE replies SET handled=1, alerted_at=? WHERE id=?", (utc_str(now_uk(ctx)), rid))
+        return
+    if cat == "declined":
+        # ENH-C 17 Dec: a polite no -> firm-wide do-not-contact in every lane (domain + company name: forms, email and
+        # the AI-call consent list), never counted as the mailbox's opt-out, no apology, no draft; one line to Ray.
+        _dnc(ctx, firm_id, [from_addr], DECLINED_REASON)
+        out["declined"] = out.get("declined", 0) + 1
+        ctx.db.log_event("declined", firm_id, "reply", {"domain": norm_domain(from_addr) or ""})
+        ctx.db.execute("UPDATE replies SET handled=1, alerted_at=? WHERE id=?", (utc_str(now_uk(ctx)), rid))
+        ctx.notifier.alert(f"Declined: {who} - {summary}\nAdded to do-not-contact (forms, email and AI calls). "
+                           "No reply sent.", kind="reply")
         return
     if cat == "approved" and firm_id:
         cross_off_approved(ctx, firm_id, "they approved us (reply)")
@@ -1033,6 +1188,7 @@ def cross_off_approved(ctx, firm_id: int, why: str) -> None:
 
 
 def _dnc(ctx, firm_id, emails: list[str], reason: str) -> None:
+    f = None
     if firm_id:
         f = ctx.db.one("SELECT name, domain FROM firms WHERE id=?", (firm_id,))
         if f and f["domain"] and f["domain"] not in FREEMAIL:
@@ -1044,8 +1200,11 @@ def _dnc(ctx, firm_id, emails: list[str], reason: str) -> None:
         ctx.db.suppress("email", e, reason, "reply")
         if not firm_id and norm_domain(e) not in FREEMAIL:
             ctx.db.suppress("domain", e, reason, "reply")
+        elif firm_id and f and siblings(norm_domain(e), f["domain"]):
+            ctx.db.suppress("domain", norm_domain(e), reason, "reply")     # ENH-C: their other domain too
 
 
+DECLINED_REASON = "declined (own contractors / procurement only / not for them)"
 CLEAR_REASON = "cleared: misclassified form copy"
 CLEARED_KEY = "stop_cleared:"                     # stop_cleared:<reply id> = what was changed (json; for the undo)
 # Review B1 (16 Dec): the clean-up never re-reads stored stops by rule - only the replies the lead checked by hand:

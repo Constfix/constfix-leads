@@ -278,8 +278,10 @@ def _snippet_text(msg) -> str:
 
 
 def verdict(subject: str, clean: str, is_reply: bool) -> str | None:
-    """'complaint' | 'stop' | None, with the bot's own reply rules (outreach_mail.replies)."""
-    from .outreach_mail.replies import COMPLAINT_CS, COMPLAINT_RE, STOP_RE, approved_us
+    """'complaint' | 'stop' | 'declined' | None, with the bot's own reply rules (outreach_mail.replies). 'declined'
+    (ENH-C 17 Dec: own contractors / procurement only / 'would not be interested', asking for nothing) only in a
+    reply - a fresh email's polite no is not about Ray's mail."""
+    from .outreach_mail.replies import COMPLAINT_CS, COMPLAINT_RE, STOP_RE, approved_us, declined
     if approved_us(clean):
         return None
     c = _SPAM_FOLDER.sub(" ", clean)
@@ -288,6 +290,8 @@ def verdict(subject: str, clean: str, is_reply: bool) -> str | None:
     hits = [m.group(0).strip() for m in STOP_RE.finditer(f"{subject}\n{clean}")]
     if hits and (is_reply or any(not _WEAK_STOP.match(h) for h in hits)):
         return "stop"
+    if is_reply and declined(clean):
+        return "declined"
     return None
 
 
@@ -314,6 +318,10 @@ def _stop(db, from_addr: str, domain: str, kind: str) -> str:
     db.suppress("domain", reg, STOP_REASON, INBOX_SOURCE)
     if reg != domain:
         db.suppress("domain", domain, STOP_REASON, INBOX_SOURCE)
+    # ENH-C 17 Dec: the firm's NAME too, so every lane stops - the AI-call consent list and the forms / finder name
+    # checks match on the company name, not the domain (live: a 'no thanks' left the firm callable)
+    for f in db.all("SELECT name FROM firms WHERE (domain=? OR domain LIKE ?) AND name IS NOT NULL", (reg, "%." + reg)):
+        db.suppress("name", f["name"], STOP_REASON, INBOX_SOURCE)
     db.execute("UPDATE firms SET status='dnc', updated_at=datetime('now') WHERE (domain=? OR domain LIKE ?) "
                "AND status IN ('found','checking','verified','contacted')", (reg, "%." + reg))
     db.log_event("ray_inbox_stop", source="sales", data={"kind": kind, "domain": reg})
@@ -378,7 +386,7 @@ def _inbox_message(ctx, raw: bytes, own: set[str], bot_ids: set[str], today: str
     is_reply = bool(thread) or bool(re.match(r"(?i)\s*(?:re|aw|sv|antw)\s*:", subject))
     v = verdict(subject, clean, is_reply)
     if v:
-        out[v] += 1
+        out[v] = out.get(v, 0) + 1
         out["suppressed"].append(_stop(db, from_addr, dom, v))
     if dom in FREEMAIL:
         return                                       # no firm domain to record
@@ -401,7 +409,7 @@ def run_inbox(ctx, M=None, max_messages: int | None = None) -> dict:
     db = ctx.db
     mb = ctx.settings.sales_mailbox
     out = {"messages": 0, "own": 0, "bot_thread": 0, "bounce": 0, "human": 0, "rows": 0, "stop": 0,
-           "complaint": 0, "suppressed": [], "last_uid": None}
+           "complaint": 0, "declined": 0, "suppressed": [], "last_uid": None}
     if mb is None:
         return {**out, "note": "sales@ not configured"}
     cap = INBOX_MAX_PER_RUN if max_messages is None else max_messages

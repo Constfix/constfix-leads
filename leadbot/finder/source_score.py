@@ -24,14 +24,14 @@ from datetime import timedelta
 from .keywords import GOOD_STATUSES, POSITIVE_REPLIES
 
 HUMAN = ("interested", "job", "price", "certs", "call", "keep_on_file", "question", "other", "stop", "complaint",
-         "approved")
+         "approved", "declined")
 # BLOCKB 16 Dec: only a POSITIVE person reply raises a source (live: directories x1.379 from Courtney Green's 'No
 # thanks', SIC 68310 x1.356 from Payinless's, and an automated 'valuation booked' mail counted as a person). An
 # opt-out counts against the source (OPTOUT_WEIGHT of a positive), a question / 'other' reply is neutral, and an
 # automated mail stored under a person's category (no-reply sender, CRM / booking system, acknowledgement wording)
 # is an auto-reply, never a person.
 POSITIVE = tuple(POSITIVE_REPLIES) + ("approved",)
-OPTOUT = ("stop", "complaint")
+OPTOUT = ("stop", "complaint", "declined")       # ENH-C 17 Dec: a polite no counts against the source too
 OPTOUT_WEIGHT = 0.5
 PRIOR_SENDS = 40          # shrink each source's reply rate towards the overall rate, as if it had 40 more sends
 MIN_HUMAN = 10            # POSITIVE replies overall before any source weight is used (P3 spec: MIN_POSITIVE 10)

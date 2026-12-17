@@ -14,6 +14,11 @@ A reply that is now 'autoack' / 'newsletter' / 'ooo' is an automated misread.
 'contacted' when it has no other real reply and Ray hasn't recorded an outcome for it (his judgement wins).
 NEVER sends anything to anyone; no alerts; mail is only read.
 
+ENH-C 17 Dec (version 2): also a person's polite NO stored as a lead ('other' / 'question' ...; live: The Royal Parks'
+'awarded via a competitive procurement process', 16 Dec) -> 'declined': the firm goes to do-not-contact in every lane
+(replies._dnc: domain + company name), never back into rotation; and a system's booking confirmation (live: Defoe's
+'Valuation confirmed') -> 'autoack', the firm left as it is (NOT back into rotation: its form books valuations).
+
 Automatic (job 'reclassify'): once per RECLASSIFY_VERSION - the dry run; if it finds fewer than APPLY_MAX misreads it
 applies them, otherwise it only logs (event reclassify_held) for the lead/Ray to look at.
 
@@ -29,7 +34,7 @@ from email import policy
 from . import replies as R
 from .common import all_mailboxes, imap_close, imap_fetch, imap_open, imap_search
 
-RECLASSIFY_VERSION = "1"            # bump when the automated-mail detector changes again
+RECLASSIFY_VERSION = "2"            # bump when the automated-mail detector changes again (2: ENH-C declines, bookings)
 APPLY_MAX = 50                      # the automatic run applies only below this many changes; else it just logs
 KV_DONE = "reclassify_done"
 PERSON_CATS = tuple(R.LEAD_CATS) + ("approved",)
@@ -101,11 +106,15 @@ def find_misreads(ctx, days: int = 30, use_imap: bool = True) -> list[dict]:
                 how = "mail"
                 subject = str(msg.get("Subject", "") or r["subject"] or "")
                 full = R.body_text(msg)
-                kind, why = R.automated_kind(msg, r["from_addr"] or "", subject, full, R.strip_quoted(full))
+                clean = R.strip_quoted(full)
+                kind, why = R.automated_kind(msg, r["from_addr"] or "", subject, full, clean)
             else:
+                clean = r["snippet"] or ""
                 kind = snippet_kind(r)
                 why = "our own words echoed back (stored text)" if kind else ""
-            if kind in AUTOMATED:
+            if kind is None and r["category"] != "approved" and R.declined(clean):
+                kind, why = "declined", "a polite no (own contractors / procurement only / not for them)"
+            if kind in AUTOMATED + ("declined",):
                 out.append({"reply_id": r["id"], "firm_id": r["firm_id"], "from": r["from_addr"],
                             "old": r["category"], "new": kind, "how": how, "why": why})
     finally:
@@ -148,6 +157,13 @@ def run(ctx, days: int = 30, apply: bool = False, use_imap: bool = True) -> dict
             if not cur.rowcount:
                 continue                                  # changed since we looked: leave it
             res["changed"] += 1
+            if it["new"] == "declined":                   # ENH-C: do-not-contact in every lane, never back in rotation
+                R._dnc(ctx, it["firm_id"], [it["from"]] if it["from"] else [], R.DECLINED_REASON)
+                ctx.db.log_event("declined", it["firm_id"], "reclassify", {"reply": it["reply_id"]})
+                it["firm_status"] = "dnc"
+                continue
+            if it["why"] == R.BOOKING_WHY:
+                continue                                  # its form books valuations: never back into rotation
             if _restore_firm(ctx, it["firm_id"], it["reply_id"]):
                 res["firms_restored"] += 1
                 it["firm_status"] = "contacted"
