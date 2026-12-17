@@ -333,7 +333,24 @@ def speak_addresses(text: str) -> str:
     return _POSTCODE.sub(_postcode_spoken, t)
 
 
-def speak_text(text: str, skip: tuple = ()) -> str:
+# SARAH-VOICE lesson 4: 'Const-fix' (the hyphen) came out of Grace as 'Constevix' / 'Constafix' - a vowel at the
+# hyphen - in 7 of 7 robot-call openings; Piper's 'Const Fix' (LOOPBACK6) was heard right 258 of 316 times. Two plain
+# words, behind limits voice.brand_respell (robot | true | false).
+BRAND_TWO_WORDS = "Const Fix"
+
+
+def brand_said(cfg: dict | None) -> str | None:
+    """How this call's voice says ConstFix: BRAND_TWO_WORDS when limits voice.brand_respell is true, or 'robot' (the
+    default) on a robot test call (cfg robot_call, set by loopback.call_cfg); None = the usual respelling."""
+    c = cfg or {}
+    v = c.get("brand_respell", "robot")
+    mode = "true" if v is True else "false" if v is False else str(v).strip().lower()
+    if mode in ("true", "on", "yes", "1") or (mode == "robot" and bool(c.get("robot_call"))):
+        return BRAND_TWO_WORDS
+    return None
+
+
+def speak_text(text: str, skip: tuple = (), brand: str | None = None) -> str:
     """The words as Sarah should SAY them (only the voice gets this; meaning never changes):
     '31st' -> 'thirty-first', '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '020 3290 8568' -> 'oh-two-oh,
     three-two-nine-oh, eight-five-six-eight', 'ConstFix' -> 'Const-fix', '24/7' -> 'twenty-four seven', '9:30' -> 'nine
@@ -345,7 +362,9 @@ def speak_text(text: str, skip: tuple = ()) -> str:
         return t
     t = speak_addresses(t)                               # SARAH-VOICE: before the brand, so no 'Const dash fix'
     t = _BRAND.sub("ConstFix", t)                        # one spelling, so the respelling / the dictionary meets it
-    if "ConstFix" not in skip:
+    if brand:                                            # SARAH-VOICE: said as two words (the dictionary, if any,
+        t = re.sub(r"\bConstFix\b", brand, t, flags=re.IGNORECASE)   # no longer meets it)
+    elif "ConstFix" not in skip:
         t = re.sub(r"\bConstFix\b", "Const-fix", t, flags=re.IGNORECASE)
     for w, a in _aliases(skip):                          # SARAH-VOICE: 'CHAS' -> 'Chaz' where no dictionary says it
         t = re.sub(r"\b" + re.escape(w) + r"\b", a, t)

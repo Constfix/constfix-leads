@@ -263,6 +263,7 @@ def call_cfg(c: dict, rctx, token: str | None) -> dict:
     except Exception:                                    # noqa: BLE001
         row = None
     out = {**c} if robot_scribe(c, rctx, token) else {**c, "stt_provider": "whisper"}
+    out["robot_call"] = True                             # SARAH-VOICE: 'robot' switches (voice.brand_respell) read this
     tts = (row["tts"] if row is not None else None) or "piper"
     if tts == "flash":
         out["flash_reason"] = "robot test call: Flash, same voice (limits voice.loopback.grace_per_day)"

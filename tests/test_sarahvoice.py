@@ -148,3 +148,57 @@ def test_statements_keep_their_full_stop(text):
 def test_no_approved_line_changes_its_tune():
     for t in S.APPROVED_TEXTS:
         assert N.question_tune(t) == t and N.list_tune(t) == t
+
+
+# ---------------------------------------------------------------- lesson 4: the brand said as two words (switch)
+import asyncio  # noqa: E402
+
+import yaml  # noqa: E402
+
+from leadbot.voice import loopback  # noqa: E402
+
+
+class _Voice:
+    """A stand-in voice class: keeps the text transforms it is built with."""
+    def __init__(self, text_transforms=None, **kw):
+        self.text_transforms = text_transforms
+
+
+def _said(cfg, text):
+    (_k, fn), = agent.spoken_voice(_Voice, cfg).text_transforms
+    return asyncio.run(fn(text))
+
+
+def test_brand_switch_robot_by_default_true_everywhere_false_never():
+    assert N.brand_said({}) is None                                  # a real call, default 'robot': unchanged
+    assert N.brand_said({"robot_call": True}) == "Const Fix"
+    assert N.brand_said({"brand_respell": True}) == "Const Fix"
+    assert N.brand_said({"brand_respell": "true"}) == "Const Fix"
+    assert N.brand_said({"brand_respell": "false", "robot_call": True}) is None
+    assert N.brand_said({"brand_respell": False, "robot_call": True}) is None
+    assert N.brand_said(None) is None
+
+
+def test_the_voice_says_the_brand_as_two_words_where_the_switch_is_on():
+    opening = "Hi, it's Sarah from ConstFix, have you got two minutes?"
+    assert _said({}, opening) == "Hi, it's Sarah from Const-fix, have you got two minutes?"          # real call
+    assert _said({"robot_call": True}, opening) == "Hi, it's Sarah from Const Fix, have you got two minutes?"
+    assert _said({"brand_respell": True}, "You can email us at sales@constfix.co.uk.") == \
+        "You can email us at sales at Const Fix, dot co dot uk."
+    # the dictionary (when attached) said 'Const-fix' too: with the switch on, the text no longer meets it
+    assert N.speak_text(opening, P.COVERED, "Const Fix") == "Hi, it's Sarah from Const Fix, have you got two minutes?"
+
+
+def test_robot_calls_are_marked_and_the_live_default_is_robot():
+    class _DB:
+        def one(self, *a, **k):
+            return None
+
+    class _R:
+        db = _DB()
+    c = loopback.call_cfg({"stt_provider": "auto", "loopback": {"scribe_share": 0}}, _R(), "rb-x")
+    assert c["robot_call"] is True
+    lim = yaml.safe_load(open("config/limits.yaml"))
+    assert lim["voice"]["brand_respell"] == "robot"
+    # the transcript and Ray's approved lines are never touched: this is the voice's text only
+    assert S.wording_approved() and "Const Fix" not in " ".join(S.APPROVED_TEXTS)
