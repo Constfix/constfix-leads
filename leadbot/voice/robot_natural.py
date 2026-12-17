@@ -127,3 +127,231 @@ def summary_line(a: dict) -> list[str]:
     if a.get("fixes"):
         out.append("  fixes the robots suggest most: " + "; ".join(f"'{k}' x{v}" for k, v in a["fixes"]))
     return out
+
+
+# ---------------------------------------------------------------- SARAH-CALIBRATE: is the scale right?
+# Ray's target is 'naturalness 100' = as natural as a skilled human caller. That only means something if real people
+# score about 90-100 and the same call gets about the same score twice. --calibrate N runs the judge (its own model,
+# provider llm_robot, inside the robot day budget) on N real exchanges from human_reference.json and on N re-scores of
+# recent judged robot calls, and prints the human median and spread and the re-score drift. N is capped at CAL_MAX in
+# code (<= 2 x 20 judge calls a run, ~$0.002 each on Haiku); one run per judge version per CAL_EVERY_H hours.
+SYSTEM = "You judge how natural a phone caller sounds: strict, fair, specific."
+JUDGE_VERSION = "teach-1"          # SARAH-TEACH's prompt; bump whenever the prompt or the scale changes
+CAL_MAX = 20
+CAL_KEY = "voice.natural.calibration"
+CAL_EVERY_H = 12
+CAL_USD_EACH = 0.005               # a generous per-judge-call estimate, for the budget check before a run
+CAL_PURPOSE = "voice_robot_natural_cal"
+HUMAN_TARGET = 90                  # real people should land at about 90-100
+DRIFT_OK = 5                       # median |re-score - stored score| at or under this = steady enough
+
+
+def human_call(ex: dict, side: str = "A") -> list[dict]:
+    """A real exchange as a call transcript: speaker `side` in Sarah's place, the other one as 'them'."""
+    return [{"who": "ai" if who == side else "them", "text": text} for who, text in ex["lines"]]
+
+
+def free_seed(ex_id: str):
+    """A seed whose 3 example exchanges in the prompt don't include the exchange being judged (no answer key)."""
+    from .human_reference import sample
+    for k in range(200):
+        s = f"calibrate:{ex_id}:{k}"
+        if all(e["id"] != ex_id for e in sample(s, 3)):
+            return s
+    return f"calibrate:{ex_id}"
+
+
+def spread(xs: list) -> dict:
+    """median, p10 / p25 / p75 / p90 (nearest rank), min, max of the scores given."""
+    import statistics
+    v = sorted(int(x) for x in xs if x is not None)
+    if not v:
+        return {"n": 0}
+
+    def q(p):
+        return v[min(len(v) - 1, max(0, int(round(p * (len(v) - 1)))))]
+    return {"n": len(v), "median": statistics.median(v), "p10": q(0.1), "p25": q(0.25), "p75": q(0.75), "p90": q(0.9),
+            "min": v[0], "max": v[-1]}
+
+
+def recent_judged(rdb, n: int, version: str | None = None) -> list[dict]:
+    """The n most recent robot calls the judge scored, with what it saw: Sarah's transcript and the timing numbers.
+    Calls scored by this prompt version (n.natural.v) come first; unstamped ones (before SARAH-CALIBRATE) fill up."""
+    out = []
+    for r in rdb.all("SELECT id, day, scores, sarah_call_id FROM voice_robot_calls WHERE state='done' AND scores "
+                     "LIKE '%\"natural\": {%' AND sarah_call_id IS NOT NULL ORDER BY id DESC LIMIT 300"):
+        try:
+            nn = (json.loads(r["scores"] or "{}") or {}).get("n") or {}
+            old = int((nn.get("natural") or {}).get("natural"))
+            row = rdb.one("SELECT transcript FROM voice_calls WHERE id=?", (r["sarah_call_id"],))
+            tr = [t for t in json.loads(row["transcript"] or "[]") if isinstance(t, dict)] if row else []
+        except (TypeError, ValueError):
+            continue
+        if not judged(tr):
+            continue
+        out.append({"call": int(r["id"]), "day": r["day"], "old": old, "n": nn, "transcript": tr,
+                    "v": (nn.get("natural") or {}).get("v")})
+    v = version or JUDGE_VERSION
+    same = [x for x in out if x["v"] == v]
+    return (same + [x for x in out if x["v"] is None])[:n]
+
+
+def _asker(ctx, c: dict):
+    from .loopback import SPEND, _llm
+    llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
+
+    def ask(user: str, purpose: str) -> str:
+        return llm.complete(SYSTEM, user, max_tokens=160, purpose=purpose, spend_provider=SPEND)
+    ask.model = getattr(llm, "model", None)
+    return ask
+
+
+def last_calibration(rdb) -> dict | None:
+    try:
+        d = json.loads(rdb.kv_get(CAL_KEY) or "null")
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def calibrate(ctx, n: int, ask=None, rdb=None, force: bool = False) -> dict:
+    """SARAH-CALIBRATE: one capped run (n <= CAL_MAX real exchanges + n <= CAL_MAX robot re-scores). Stored in the
+    robot database (kv voice.natural.calibration) so --report can print it again for free."""
+    from datetime import datetime, timezone
+
+    from . import loopback as lb
+    from .human_reference import sample
+    n = max(1, min(CAL_MAX, int(n or 0)))
+    rdb = rdb or lb.robot_db(ctx)
+    c = lb.cfg(ctx)
+    now = datetime.now(timezone.utc)
+    last = last_calibration(rdb)
+    if last and not force and last.get("version") == JUDGE_VERSION and (last.get("human") or {}).get("n"):
+        try:
+            age_h = (now - datetime.fromisoformat(last["at"])).total_seconds() / 3600
+        except (KeyError, TypeError, ValueError):
+            age_h = CAL_EVERY_H
+        if age_h < CAL_EVERY_H:
+            return {"refused": f"this judge ({JUDGE_VERSION}) was calibrated {age_h:.1f} h ago (one run per "
+                               f"{CAL_EVERY_H} h); the stored result is shown", "last": last}
+    u = lb.usage(ctx, rdb)
+    if u["llm_usd"] + 2 * n * CAL_USD_EACH >= float(c["llm_usd_per_day"]):
+        return {"refused": f"the robot model budget can't take {2 * n} judge calls today (${u['llm_usd']:.2f} of "
+                           f"${float(c['llm_usd_per_day']):.2f} used)", "last": last}
+    ask = ask or _asker(ctx, c)
+    t0 = now.strftime("%Y-%m-%d %H:%M:%S")
+    errors = 0
+
+    def judge(user: str, purpose: str) -> dict | None:
+        nonlocal errors
+        if errors >= 3:                                  # the model is failing: stop spending
+            return None
+        try:
+            got = parse(ask(user, f"{CAL_PURPOSE}#{purpose}"))
+        except Exception as e:                           # noqa: BLE001 - counted, the run goes on
+            errors += 1
+            return {"error": type(e).__name__}
+        return got
+    humans = []
+    for ex in sample("calibrate", n):
+        got = judge(prompt(human_call(ex), {}, seed=free_seed(ex["id"])), f"h-{ex['id']}") or {}
+        humans.append({"id": ex["id"], "kind": ex["kind"], "natural": got.get("natural"),
+                       "weakest": got.get("weakest"), "fix": got.get("fix") or got.get("error") or ""})
+    robots = []
+    for r in recent_judged(rdb, n):
+        got = judge(prompt(r["transcript"], r["n"], seed=r["call"]), f"r{r['call']}") or {}
+        robots.append({"call": r["call"], "day": r["day"], "old": r["old"], "new": got.get("natural"),
+                       "weakest": got.get("weakest"), "v": r["v"]})
+    pairs = [(x["old"], x["new"]) for x in robots if x["new"] is not None]
+    drift = [abs(b - a) for a, b in pairs]
+    try:
+        cost = float(ctx.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE note LIKE ? AND ts>=?",
+                                   (f"{CAL_PURPOSE}#%", t0), 0.0) or 0.0)
+        calls = int(ctx.db.scalar("SELECT COUNT(*) FROM spend WHERE note LIKE ? AND ts>=?",
+                                  (f"{CAL_PURPOSE}#%", t0), 0) or 0)
+    except Exception:                                    # noqa: BLE001
+        cost, calls = None, None
+    res = {"at": now.isoformat(timespec="seconds"), "version": JUDGE_VERSION, "model": getattr(ask, "model", None),
+           "n": n, "humans": humans, "human": spread([x["natural"] for x in humans]),
+           "robots": robots, "robot_old": spread([a for a, _ in pairs]), "robot_new": spread([b for _, b in pairs]),
+           "drift": spread(drift), "drift_signed_mean": round(sum(b - a for a, b in pairs) / len(pairs), 1)
+           if pairs else None, "moved_10": sum(1 for d in drift if d >= 10), "cost_usd": cost, "judge_calls": calls,
+           "errors": errors}
+    try:
+        rdb.kv_set(CAL_KEY, json.dumps(res))
+    except Exception:                                    # noqa: BLE001 - printed anyway
+        pass
+    return res
+
+
+def _sp(s: dict) -> str:
+    if not s.get("n"):
+        return "none scored"
+    return (f"median {s['median']:g}, p10 {s['p10']}, p25 {s['p25']}, p75 {s['p75']}, p90 {s['p90']}, "
+            f"range {s['min']}-{s['max']} ({s['n']} scored)")
+
+
+def calibration_text(res: dict | None) -> str:
+    if not res:
+        return "naturalness judge calibration: none run yet (leadbot voice.robot_natural --report --calibrate 20)"
+    if res.get("refused"):
+        return f"calibration not run: {res['refused']}\n" + (calibration_text(res["last"]) if res.get("last") else "")
+    h, d = res.get("human") or {}, res.get("drift") or {}
+    out = [f"== naturalness judge calibration {res.get('at')} (judge {res.get('model') or '?'}, prompt "
+           f"{res.get('version')}; {len(res.get('humans') or [])} real exchanges + {len(res.get('robots') or [])} robot "
+           "re-scores) ==",
+           f"real people (short real exchanges from human_reference.json, speaker A in Sarah's place; target "
+           f"{HUMAN_TARGET}-100): {_sp(h)}"]
+    kinds: dict = {}
+    for x in res.get("humans") or []:
+        kinds.setdefault(x["kind"], []).append(x["natural"])
+    out.append("  by kind: " + "; ".join(f"{k} " + "/".join("-" if v is None else str(v) for v in vs)
+                                         for k, vs in kinds.items()))
+    for x in sorted(res.get("humans") or [], key=lambda x: (x["natural"] is None, x["natural"] or 0))[:6]:
+        out.append(f"  low: {x['id']} {x['natural']} (weakest {x.get('weakest')}): {x.get('fix') or '-'}")
+    out.append(f"robot calls re-scored by the same judge (stored -> now): stored {_sp(res.get('robot_old') or {})}; "
+               f"now {_sp(res.get('robot_new') or {})}")
+    if d.get("n"):
+        out.append(f"  drift |now - stored|: median {d['median']:g}, p90 {d['p90']}, max {d['max']}; "
+                   f"{res.get('moved_10')} of {d['n']} moved 10+ points; signed mean {res.get('drift_signed_mean'):+g}"
+                   f" (steady = median {DRIFT_OK} or less)")
+    rb = res.get("robots") or []
+    if rb and any(x.get("v") != res.get("version") for x in rb):
+        out.append(f"  ({sum(1 for x in rb if x.get('v') == res.get('version'))} of {len(rb)} were first scored by "
+                   "this prompt version; the rest before versions were stamped, so a prompt change shows as drift)")
+    if rb:
+        out.append("  per call: " + ", ".join(f"#{x['call']} {x['old']}->{'-' if x['new'] is None else x['new']}"
+                                              for x in rb))
+    verdict = []
+    if h.get("n"):
+        verdict.append("humans score LOW: the scale's top is out of reach" if h["median"] < HUMAN_TARGET
+                       else "humans land at the top: the scale's 100 is real")
+    if d.get("n"):
+        verdict.append("re-scores DRIFT: one score is noisy" if d["median"] > DRIFT_OK else "re-scores are steady")
+    if verdict:
+        out.append("verdict: " + "; ".join(verdict))
+    cost = res.get("cost_usd")
+    out.append(f"cost: {'?' if cost is None else f'${cost:.4f}'} for {res.get('judge_calls')} judge calls (provider "
+               f"llm_robot, inside the robot day budget){'; errors ' + str(res['errors']) if res.get('errors') else ''}")
+    return "\n".join(out)
+
+
+def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CLI
+    import argparse
+    ap = argparse.ArgumentParser(prog="python -m leadbot.voice.robot_natural", description="naturalness judge")
+    ap.add_argument("--report", action="store_true")
+    ap.add_argument("--calibrate", type=int, default=None,
+                    help=f"run the judge on N real exchanges + N robot re-scores (N <= {CAL_MAX}); else print the last")
+    a = ap.parse_args(argv)
+    from ..context import build_context
+    from .loopback import robot_db
+    ctx = build_context()
+    if a.calibrate:
+        print(calibration_text(calibrate(ctx, a.calibrate)))
+    else:
+        print(calibration_text(last_calibration(robot_db(ctx))))
+    return 0
+
+
+if __name__ == "__main__":                               # pragma: no cover
+    raise SystemExit(main())

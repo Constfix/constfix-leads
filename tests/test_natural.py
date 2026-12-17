@@ -138,3 +138,133 @@ def test_no_judged_calls_no_line(ctx):
 def test_live_setting_is_on_inside_the_robot_budget():
     c = yaml.safe_load(open("config/limits.yaml"))["voice"]["loopback"]
     assert c["natural_judge"] is True and c["llm_usd_per_day"] <= 10
+
+
+# ---------------------------------------------------------------- 4. SARAH-CALIBRATE: is the scale right?
+def _judged_robot_calls(ctx, scores):
+    """Robot calls the judge already scored (stored n.natural), each with Sarah's transcript and timing."""
+    rdb = lb.robot_db(ctx)
+    from leadbot.voice import calls
+    calls.ensure(rdb)
+    ids = []
+    for s in scores:
+        sid = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at, transcript, "
+                         "outcome) VALUES (1, ?, 'sip', 1, 'done', datetime('now'), ?, 'talked')",
+                         (f"rb-c{next(_TOK)}", json.dumps(TALK)))
+        sc = {"n": {"natural": {"natural": s, "weakest": "wording", "fix": "x"}, "gap_median_s": 1.7, "gap_max_s": 3.1},
+              "fails": []}
+        ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, scores, spec, "
+                              "sarah_call_id) VALUES (datetime('now'), ?, 'local', 'game', 'piper', 'done', ?, '{}', ?)",
+                              (ctx.now().date().isoformat(), json.dumps(sc), sid)))
+    return rdb, ids
+
+
+class _Judge:
+    """A stand-in judge: real exchanges get `human`, robot calls their stored score + `shift`."""
+    model = "fake-judge"
+
+    def __init__(self, human=60, shift=0, stored=None):
+        self.human, self.shift, self.stored, self.seen = human, shift, stored or {}, []
+
+    def __call__(self, user, purpose):
+        self.seen.append((user, purpose))
+        if purpose.split("#")[1].startswith("h-"):
+            return json.dumps({"natural": self.human, "weakest": "wording", "fix": "Shorter."})
+        rid = int(purpose.split("#r")[1])
+        return json.dumps({"natural": self.stored[rid] + self.shift, "weakest": "timing", "fix": ""})
+
+
+def test_the_calibration_line_passes_the_diag_allowlist_and_n_is_capped_there():
+    from deploy.updater import core
+    cmd = core.parse_request("leadbot voice.robot_natural --report --calibrate 20\n")[0]
+    assert cmd.args == ["voice.robot_natural", "--report", "--calibrate", "20"]
+    assert core.parse_request("leadbot voice.robot_natural --report\n")[0].args == ["voice.robot_natural", "--report"]
+    for bad in ("--calibrate 21", "--calibrate 0", "--calibrate 5 --force", "--calibrate=999"):
+        with pytest.raises(core.RequestRejected):
+            core.parse_request(f"leadbot voice.robot_natural --report {bad}")
+
+
+def test_calibration_judges_real_people_and_re_scores_recent_robot_calls_at_most_20_each(ctx):
+    from leadbot.voice import human_reference as hr
+    rdb, ids = _judged_robot_calls(ctx, [40 + i for i in range(25)])
+    j = _Judge(human=66, shift=4, stored={r: 40 + i for i, r in enumerate(ids)})
+    res = rn.calibrate(ctx, 50, ask=j)                    # asked for 50: capped at 20 in code
+    assert len(res["humans"]) == 20 and len(res["robots"]) == 20 and len(j.seen) == 40
+    assert len({x["kind"] for x in res["humans"]}) == len(hr.KINDS)        # every kind of real exchange is in
+    assert all(p.startswith("voice_robot_natural_cal#") for _, p in j.seen)
+    # the judged exchange is never one of the prompt's own examples, and its speaker A is in Sarah's place
+    for user, purpose in j.seen[:20]:
+        ex = next(e for e in hr.exchanges() if e["id"] == purpose.split("#h-")[1])
+        call = user.split("The call (Sarah and the person she rang):\n")[1]
+        assert f"Sarah: {ex['lines'][0][1]}" in call
+        assert hr.fmt(ex) not in user.split("The call (Sarah")[0]
+    # the robot re-scores are the most recent judged calls, with the timing and examples the judge saw first time
+    assert [x["call"] for x in res["robots"]] == sorted(ids, reverse=True)[:20]
+    user, purpose = j.seen[20]
+    assert purpose == f"voice_robot_natural_cal#r{ids[-1]}" and user == rn.prompt(TALK, {
+        "natural": {"natural": 64, "weakest": "wording", "fix": "x"}, "gap_median_s": 1.7, "gap_max_s": 3.1},
+        seed=ids[-1])
+    assert res["human"]["median"] == 66 and res["drift"]["median"] == 4 and res["drift_signed_mean"] == 4
+    assert rn.last_calibration(rdb)["human"]["median"] == 66                # kept: --report prints it again free
+
+
+def test_the_report_names_the_human_median_spread_and_drift(ctx):
+    rdb, ids = _judged_robot_calls(ctx, [30, 50, 70])
+    res = rn.calibrate(ctx, 3, ask=_Judge(human=58, shift=-12, stored=dict(zip(ids, [30, 50, 70]))))
+    text = rn.calibration_text(res)
+    assert "real people (short real exchanges from human_reference.json, speaker A in Sarah's place; target 90-100):" \
+           " median 58" in text
+    assert "drift |now - stored|: median 12" in text and "3 of 3 moved 10+ points; signed mean -12" in text
+    assert "verdict: humans score LOW: the scale's top is out of reach; re-scores DRIFT: one score is noisy" in text
+    assert "cost: $0.0000 for 0 judge calls" in text      # the fake judge writes no spend; the real one does
+    assert rn.calibration_text(None).startswith("naturalness judge calibration: none run yet")
+
+
+def test_one_calibration_per_judge_version_and_never_past_the_robot_budget(ctx, monkeypatch):
+    _judged_robot_calls(ctx, [50])
+    rn.calibrate(ctx, 2, ask=lambda u, p: '{"natural": 90}')
+    again = []
+    res = rn.calibrate(ctx, 2, ask=lambda u, p: again.append(p) or '{"natural": 1}')
+    assert not again and "calibrated 0.0 h ago" in res["refused"] and res["last"]["human"]["median"] == 90
+    monkeypatch.setattr(rn, "JUDGE_VERSION", "next")      # a changed judge may be calibrated again
+    monkeypatch.setattr(lb, "usage", lambda *a, **k: {"llm_usd": 9.99, "llm_calls": 0})
+    res = rn.calibrate(ctx, 20, ask=lambda u, p: again.append(p) or '{"natural": 1}')
+    assert not again and "robot model budget" in res["refused"]
+
+
+def test_a_failing_model_stops_the_run_after_three_errors(ctx):
+    _judged_robot_calls(ctx, [50, 60])
+    tries = []
+
+    def broken(u, p):
+        tries.append(p)
+        raise RuntimeError("anthropic 529")
+    res = rn.calibrate(ctx, 10, ask=broken)
+    assert len(tries) == 3 and res["errors"] == 3 and res["human"] == {"n": 0}
+    assert rn.calibrate(ctx, 1, ask=lambda u, p: '{"natural": 93}')["human"]["median"] == 93   # a failed run: no lock
+
+
+def test_the_live_judge_and_the_calibration_use_the_same_system_line(ctx, monkeypatch):
+    seen = []
+
+    class Fake:
+        def complete(self, system, user, **k):
+            seen.append(system)
+            return '{"natural": 50}'
+    monkeypatch.setattr(lb, "_llm", lambda ctx, model=None: Fake())
+    lb._natural(ctx, {}, 9, TALK, {})
+    rn._asker(ctx, {})("x", "voice_robot_natural_cal#h-x")
+    assert seen == [rn.SYSTEM, rn.SYSTEM]
+
+
+def test_each_score_is_stamped_with_the_prompt_version_and_re_scores_prefer_that_version(ctx):
+    rdb, rid = _robot_call(ctx)
+    lb.score_row(ctx, rdb, rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid,)),
+                 natural=lambda *a: {"natural": 58, "weakest": "timing", "fix": ""})
+    stored = json.loads(rdb.one("SELECT scores FROM voice_robot_calls WHERE id=?", (rid,))["scores"])
+    assert stored["n"]["natural"] == {"natural": 58, "weakest": "timing", "fix": "", "v": rn.JUDGE_VERSION}
+    rdb, ids = _judged_robot_calls(ctx, [41, 42])                 # newer, but unstamped (before versions)
+    got = rn.recent_judged(rdb, 2)
+    assert [x["call"] for x in got] == [rid, ids[-1]] and got[0]["v"] == rn.JUDGE_VERSION
+    text = rn.calibration_text(rn.calibrate(ctx, 2, ask=lambda u, p: '{"natural": 50}'))
+    assert "(1 of 2 were first scored by this prompt version" in text

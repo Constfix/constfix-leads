@@ -1573,9 +1573,8 @@ def _natural(ctx, c: dict, rid: int, transcript: list, n: dict) -> dict | None:
     SARAH-TEACH: the call id picks the 3 real exchanges the judge compares her with."""
     from . import robot_natural as rn
     llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
-    text = llm.complete("You judge how natural a phone caller sounds: strict, fair, specific.",
-                        rn.prompt(transcript, n, seed=rid), max_tokens=160, purpose=f"voice_robot_natural#{rid}",
-                        spend_provider=SPEND)
+    text = llm.complete(rn.SYSTEM, rn.prompt(transcript, n, seed=rid), max_tokens=160,
+                        purpose=f"voice_robot_natural#{rid}", spend_provider=SPEND)
     return rn.parse(text)
 
 
@@ -1596,7 +1595,7 @@ def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None) 
         res["n"]["natural_skipped"] = f"failed: {type(e).__name__}"
         return
     if got:
-        res["n"]["natural"] = got
+        res["n"]["natural"] = {**got, "v": rn.JUDGE_VERSION}   # SARAH-CALIBRATE: which prompt scored it (re-score drift)
 
 
 def talk_measure(sarah: dict, res: dict) -> None:
