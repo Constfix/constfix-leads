@@ -335,6 +335,11 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # distil-small.en / base.en that transcribes ~3 s of speech within stt_budget_ms
                                    # (Ray's call 7: base.en misheard 'constricts'); or name one model to pin it
   stt_budget_ms: 350
+  stt_provider: auto               # DEEPGRAM-STT 17 Dec (Ray upgraded ElevenLabs to Creator 12:33): auto = ElevenLabs
+                                   # Scribe v2 Realtime on the same ElevenLabs key when its start-up check connects ->
+                                   # Deepgram only if DEEPGRAM_API_KEY is saved -> the whisper above; mid-call failure ->
+                                   # whisper for the rest of the call. scribe | deepgram | whisper pin one
+  stt_monthly_cap_gbp: 10          # hosted hearing (Scribe / Deepgram, spend table): above this month's spend -> whisper
   ack_at_s: 1.2                    # STT-LATENCY: the 'Mm, okay.' clip only if nothing is ready 1.2 s after the
   ack_every: 3                     # caller's last sound, and at most one turn in 3 (9 in 14 turns sounded canned)
   vad_start_s: 0.2                 # the caller is noticed within 0.2 s; Sarah stops once they keep talking over her

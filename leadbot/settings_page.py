@@ -46,7 +46,7 @@ FIELDS = [
     ("VOICE_TEST_NUMBER", "AI calls: your own phone for test calls", "With country code, e.g. +995 5xx xxx xxx or +44 7xxx xxxxxx. Only this number is called while calls are in test mode (Mini App: 'Call my test number'). On a Telnyx trial it must be the number you verified there.", "text"),
     ("CARTESIA_API_KEY", "AI calls voice: Cartesia API key (optional)", "A natural British voice instead of the built-in one. play.cartesia.ai > API keys. Empty = the built-in voice.", "secret"),
     ("ELEVENLABS_API_KEY", "AI calls voice: ElevenLabs API key (optional)", "elevenlabs.io > Profile > API keys. Used if no Cartesia key.", "secret"),
-    ("DEEPGRAM_API_KEY", "AI calls voice: Deepgram API key (optional)", "console.deepgram.com > API keys. Used if no Cartesia / ElevenLabs key.", "secret"),
+    ("DEEPGRAM_API_KEY", "AI calls hearing: Deepgram API key (optional)", "Only if ElevenLabs' speech-to-text isn't available: console.deepgram.com > API Keys > Create a New API Key (role Member). Sarah then hears callers with Deepgram instead of the built-in speech-to-text. Also her voice only if no Cartesia / ElevenLabs key.", "secret"),
     ("ASTERISK_ARI_PASSWORD", "AI calls: internal phone-box password", "Any long random text (only the bot and its phone box use it).", "secret"),
     ("TWILIO_ACCOUNT_SID", "AI calls fallback: Twilio account SID", "Only if the switchboard route is not possible. console.twilio.com.", "text"),
     ("TWILIO_AUTH_TOKEN", "AI calls fallback: Twilio auth token", "console.twilio.com > Account info.", "secret"),
