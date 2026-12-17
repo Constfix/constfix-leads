@@ -300,7 +300,7 @@ _WHQ = re.compile(r"(?i)^\W*" + _Q_LEAD + r"(?:(?:who|what|where|when|which|how|
                   r"do|does|did|can|could|would|will|should|has|have)\b)|(?:which|what)\s+(?!(?:we|i|you|they|he|she|it|that|"
                   r"this)\b)\w+\s+(?:is|are|do|does|did|"
                   r"would|should|can|could|will)\b|who\s+(?:\w+s|else)\b|how\s+(?:about|many|much|long|often)\b)")
-_TAGQ = re.compile(r"(?i),\s*(?:is that right|is that okay|is that alright|isn't it|is it|right|yeah|okay|alright|"
+_TAGQ = re.compile(r"(?i)^\W*(?:\S+\s+){2,}\S+,\s*(?:is that right|is that okay|is that alright|isn't it|is it|right|yeah|okay|alright|"
                    r"does that work|does that sound okay|does that make sense|don't you|aren't you|haven't you|do you)"
                    r"\s*\.$")
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[\[A-Z\"'])")
@@ -339,16 +339,22 @@ def list_tune(text: str) -> str:
 _FILLER = r"(?:um+|uh+|erm+|er)"
 _MARKER = r"(?:so|and|but|well|yeah|yep|okay|ok|right|oh|ah|now|then|basically|honestly|actually|look|anyway)"
 _COMMA_FILLER = re.compile(r"(?i),?\s*\b(" + _FILLER + r")\b(?:,|\.\.\.|\u2026)?(?=\s+[a-z])")
+_REACT = (r"(?:fair (?:point|enough|question)|(?:that )?makes sense|okay|ok|sure|thanks|thank you|no worries|"
+          r"no problem|of course|got it|brilliant|lovely|great|perfect|right|absolutely|cheers|alright|all right|"
+          r"mm|ah|oh|yeah|sorry)")
+_LEAD_REACT = re.compile(r"(?i)(^|(?<=[.!?]\s)|(?<=\]\s))(" + _REACT + r"(?:,? " + _REACT + r")?),\s+(?=[a-z]|I\b|I')")
 _LEAD_MARKER = re.compile(r"(?i)(^|(?<=[.!?]\s)|(?<=\]\s))((?:" + _MARKER + r"\s*,\s*)+)(?=[A-Za-z])")
 _MID_ELLIPSIS = re.compile(r"\s*(?:\.\.\.|\u2026)\s+(?=[a-z])")
 
 
 def light_pauses(text: str) -> str:
     """Fewer little pauses, the words unchanged: 'So, um, who looks after it?' -> 'So um who looks after it?',
+    a short reaction runs into its sentence ('Fair point, I'll be quicker.' -> 'Fair point I'll be quicker.'),
     'Yeah, so, basically, we do ...' -> 'Yeah so basically we do ...', 'we, um... do' -> 'we um do', a mid-sentence
     '...' -> ','. 'No, ...', 'Yes, I am.' and every list / name / number comma are left alone."""
     t = _COMMA_FILLER.sub(lambda m: " " + m.group(1), text)
     t = _LEAD_MARKER.sub(lambda m: m.group(1) + re.sub(r"\s*,\s*", " ", m.group(2)), t)
+    t = _LEAD_REACT.sub(lambda m: m.group(1) + m.group(2).replace(",", "") + " ", t)   # 'Fair point I'll ...' 
     t = _MID_ELLIPSIS.sub(", ", t)
     return re.sub(r"^\s+|(?<=[.!?\]])\s{2,}", lambda m: "" if m.start() == 0 else " ", t)
 
