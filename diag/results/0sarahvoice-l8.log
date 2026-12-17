@@ -1,0 +1,61 @@
+== diag 0sarahvoice-l8 at 2026-12-17T22:32:11Z (server time UTC) ==
+
+$ sql: SELECT id, started_at, json_extract(metrics,'$.tts_model') AS model, json_extract(metrics,'$.pace_wpm') AS wpm, json_extract(metrics,'$.pauses_per_100w') AS p100, json_extract(metrics,'$.pause_ms_median') AS pms, json_extract(metrics,'$.pause_ms_p75') AS p75, json_extract(metrics,'$.sentence_gap_ms_median') AS sgap, json_extract(metrics,'$.tags_spoken') AS tags, json_extract(metrics,'$.reset_st_median') AS reset, json_extract(metrics,'$.flow_replies') AS flow FROM voice_calls WHERE id >= 19 ORDER BY id DESC LIMIT 8
+id	started_at	model	wpm	p100	pms	p75	sgap	tags	reset	flow
+24	2026-12-17 22:32:05	None	None	None	None	None	None	None	None	None
+23	2026-12-17 21:34:12	eleven_v4_turbo	174	6.2	240	380	280	4	None	None
+22	2026-12-17 21:25:50	eleven_v4_turbo	174	10.6	240	360	None	5	None	None
+21	2026-12-17 20:59:21	eleven_v4_turbo	182	9.5	240	360	None	3	None	None
+20	2026-12-17 20:42:57	eleven_v4_turbo	None	None	None	None	None	5	None	None
+19	2026-12-17 19:59:11	eleven_v4_turbo	None	None	None	None	None	0	None	None
+(6 row(s))
+
+$ sql: SELECT v.id, j.key, json_extract(j.value,'$.text') FROM voice_calls v, json_each(v.transcript) j WHERE json_extract(j.value,'$.who')='ai' AND v.id IN (21, 22) ORDER BY v.id, j.key
+id	key	json_extract(j.value,'$.text')
+21	0	Hi, it's Sarah from ConstFix, have you got two minutes?
+21	2	Yeah, um, not bad, thanks for asking. We're a London repairs and maintenance firm, our own team plus trusted subcontractors, 24/7, even Christmas Day.
+21	4	Sorry, I'll keep it quick. We're a London repairs and maintenance firm. I'm calling to get ConstFix on your approved contractor list.
+21	6	Fair enough, and I'm an automated calling assistant. So I'm not a person, but I'm happy to keep it relaxed.
+21	8	No life of my own, I'm an AI, so the calls are my whole day.
+21	10	That's the Sarah character's backstory, not mine, I'm an AI, so no kids to speak of. What's the best email to send our details to?
+21	12	Fair question. It's so we can send over our insurance, CHAS certificate and a capability statement. So you can see what we do before anything else. Would that help?
+21	14	Mm, okay. Ask away, what would you like to know?
+21	16	Fair point, I'll be quicker. Um, our operatives are all DBS checked. So you've got that covered on site.
+21	18	That makes sense, let's start again. Every job gets before-and-after photos and an itemised invoice. So you always see where the money went.
+21	20	Let's go back to the start: we're a London repairs firm, all day-to-day maintenance. Did you want to know how getting on your contractor list works?
+21	22	Okay, fair enough, let's restart properly. Hi, it's Sarah from ConstFix, I'm an automated calling assistant. So you're talking to an AI.
+21	24	Fair point, I'll drop that. I'm an AI, so the honest answer on that's no, you didn't ask for me to say it. But I'll keep it natural from here.
+21	26	Sure. Let's go back to the start.
+21	28	Sorry, I'm not sure I caught that, could you say again?
+21	30	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+21	32	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+21	34	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+21	36	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+22	0	Hi there, it's Sarah from ConstFix, have you got two minutes?
+22	2	Sorry, didn't quite catch that, say again?
+22	4	Sure. Brilliant, thanks, that's plenty of time. It's just about getting ConstFix on your contractor list, a London repairs firm. Is now alright to chat?
+22	6	Sorry, was that "do you want to talk" or something else?
+22	8	Okay. I'm sorry, that's a lot of calls to get. We're a London repairs firm. We fix things in blocks of flats like leaks, damp, doors and electrics.
+22	10	Our operatives are all DBS checked, and we're CHAS and SafeContractor accredited. What's the best email to send our details to, for your approved list?
+22	12	Fair question. No, nobody's said we'll get approved, it's just us asking to be considered.
+22	14	Fair enough. Um, every job gets before-and-after photos and an itemised invoice. So you can see exactly what was done and what it cost.
+22	16	Got it. Let's have a chat. We've got a 12-month workmanship warranty on everything we do. So you're covered if anything comes back.
+22	18	Happy to chat. Um, is there anything in particular you'd like to know about how we work?
+22	20	Mm, okay. Did you want to ask about something in particular?
+22	22	Right. Of course. Um, we're a London repairs and maintenance firm, around thirty tradespeople of our own plus trusted subcontractors, with eight vans.
+22	24	Did you want to say something about it?
+22	26	Mm, okay. Sorry, I know that's a lot. We cover pretty much all the day-to-day stuff, leaks, damp and doors.
+22	28	Sure. That makes sense, um, I'll stop the sales patter. We're open 24/7, Christmas and bank holidays included, with no holiday surcharge. What would you like to know?
+22	30	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+22	32	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+22	34	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+22	36	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+(38 row(s))
+
+$ sql: SELECT v.id, json_extract(metrics,'$.delivery') FROM voice_calls v WHERE v.id >= 21 ORDER BY v.id DESC LIMIT 4
+id	json_extract(metrics,'$.delivery')
+24	None
+23	None
+22	None
+21	None
+(4 row(s))

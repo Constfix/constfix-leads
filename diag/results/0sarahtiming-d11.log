@@ -1,0 +1,82 @@
+== diag 0sarahtiming-d11 at 2026-12-17T22:32:11Z (server time UTC) ==
+
+$ logs voice-agent --since 90m --tail 5000 --grep carried on|caller stopped|turn: speech-to-text
+voice-agent-1  | 2026-12-17 22:23:29,480 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:23:32,133 INFO leadbot.voice.agent: turn: speech-to-text 3 ms, model first sentence 667 ms, voice first audio 125 ms; caller stopped -> answer 2304 ms
+voice-agent-1  | 2026-12-17 22:23:43,840 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:23:46,156 INFO leadbot.voice.agent: turn: speech-to-text 442 ms, model first sentence 350 ms, voice first audio 23 ms; caller stopped -> answer 1146 ms
+voice-agent-1  | 2026-12-17 22:23:59,240 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:24:00,783 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:24:03,548 INFO leadbot.voice.agent: turn: speech-to-text 837 ms, model first sentence -7 ms, voice first audio 96 ms; caller stopped -> answer 1558 ms
+voice-agent-1  | 2026-12-17 22:24:13,304 INFO leadbot.voice.agent: call ended: heard 9 speech segments, 9 transcribed, 0 dropped as no speech; first word 1776 ms after MEDIA_START; caller stopped -> first audio median 1781 ms (0 acknowledgements, 0 holding lines), -> answer audio median 1558 ms (speech-to-text 501 ms, model 350 ms, voice 96 ms; base.en)
+voice-agent-1  | 2026-12-17 22:24:29,288 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:24:31,350 INFO leadbot.voice.agent: turn: speech-to-text None ms, model first sentence None ms, voice first audio 430 ms; caller stopped -> answer 894 ms
+voice-agent-1  | 2026-12-17 22:24:59,597 INFO leadbot.voice.agent: call ended: heard 4 speech segments, 4 transcribed, 0 dropped as no speech; first word 2933 ms after MEDIA_START; caller stopped -> first audio median 3553 ms (0 acknowledgements, 0 holding lines), -> answer audio median 894 ms (speech-to-text 421 ms, model -841 ms, voice 430 ms; base.en)
+voice-agent-1  | 2026-12-17 22:25:12,146 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 22:25:14,933 INFO leadbot.voice.agent: turn: speech-to-text 624 ms, model first sentence 1421 ms, voice first audio 164 ms; caller stopped -> answer 2496 ms
+voice-agent-1  | 2026-12-17 22:25:23,037 INFO leadbot.voice.agent: turn: speech-to-text 2 ms, model first sentence 672 ms, voice first audio 175 ms; caller stopped -> answer 2360 ms
+voice-agent-1  | 2026-12-17 22:25:32,500 INFO leadbot.voice.agent: turn: speech-to-text 2 ms, model first sentence 778 ms, voice first audio 34 ms; caller stopped -> answer 2323 ms
+voice-agent-1  | 2026-12-17 22:25:39,768 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:25:41,841 INFO leadbot.voice.agent: turn: speech-to-text 191 ms, model first sentence 643 ms, voice first audio 439 ms; caller stopped -> answer 1884 ms
+voice-agent-1  | 2026-12-17 22:25:52,488 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:25:55,424 INFO leadbot.voice.agent: turn: speech-to-text 198 ms, model first sentence 766 ms, voice first audio 295 ms; caller stopped -> answer 1867 ms
+voice-agent-1  | 2026-12-17 22:26:06,628 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:26:08,732 INFO leadbot.voice.agent: turn: speech-to-text 420 ms, model first sentence 586 ms, voice first audio 101 ms; caller stopped -> answer 1454 ms
+voice-agent-1  | 2026-12-17 22:26:20,149 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:26:23,737 INFO leadbot.voice.agent: turn: speech-to-text 3 ms, model first sentence 887 ms, voice first audio 100 ms; caller stopped -> answer 1900 ms
+voice-agent-1  | 2026-12-17 22:26:39,445 INFO leadbot.voice.agent: turn: speech-to-text 460 ms, model first sentence 7 ms, voice first audio 177 ms; caller stopped -> answer 928 ms
+voice-agent-1  | 2026-12-17 22:26:47,551 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:26:52,047 INFO leadbot.voice.agent: turn: speech-to-text 417 ms, model first sentence 1 ms, voice first audio 4587 ms; caller stopped -> answer 5289 ms
+voice-agent-1  | 2026-12-17 22:26:54,323 INFO leadbot.voice.agent: turn: speech-to-text 457 ms, model first sentence 1 ms, voice first audio 243 ms; caller stopped -> answer 985 ms
+voice-agent-1  | 2026-12-17 22:26:59,287 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:27:03,550 INFO leadbot.voice.agent: turn: speech-to-text 2 ms, model first sentence 1380 ms, voice first audio 622 ms; caller stopped -> answer 2871 ms
+voice-agent-1  | 2026-12-17 22:27:09,009 INFO leadbot.voice.agent: call ended: heard 19 speech segments, 19 transcribed, 0 dropped as no speech; first word 2059 ms after MEDIA_START; caller stopped -> first audio median 2019 ms (2 acknowledgements, 0 holding lines), -> answer audio median 1900 ms (speech-to-text 420 ms, model 672 ms, voice 177 ms; base.en)
+voice-agent-1  | 2026-12-17 22:27:22,245 INFO leadbot.voice.agent: turn: speech-to-text 57 ms, model first sentence 10 ms, voice first audio 114 ms; caller stopped -> answer 1090 ms
+voice-agent-1  | 2026-12-17 22:27:30,439 INFO leadbot.voice.agent: turn: speech-to-text 3 ms, model first sentence 891 ms, voice first audio 59 ms; caller stopped -> answer 2463 ms
+voice-agent-1  | 2026-12-17 22:27:41,530 INFO leadbot.voice.agent: turn: speech-to-text 2 ms, model first sentence 743 ms, voice first audio 419 ms; caller stopped -> answer 2674 ms
+voice-agent-1  | 2026-12-17 22:27:52,746 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:27:54,738 INFO leadbot.voice.agent: turn: speech-to-text 425 ms, model first sentence 714 ms, voice first audio 271 ms; caller stopped -> answer 1702 ms
+voice-agent-1  | 2026-12-17 22:28:05,526 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:28:07,434 INFO leadbot.voice.agent: turn: speech-to-text 410 ms, model first sentence 497 ms, voice first audio 99 ms; caller stopped -> answer 1359 ms
+voice-agent-1  | 2026-12-17 22:28:21,261 INFO leadbot.voice.agent: call ended: heard 9 speech segments, 9 transcribed, 0 dropped as no speech; first word 2470 ms after MEDIA_START; caller stopped -> first audio median 1511 ms (2 acknowledgements, 0 holding lines), -> answer audio median 1702 ms (speech-to-text 122 ms, model 714 ms, voice 114 ms; base.en)
+voice-agent-1  | 2026-12-17 22:28:35,641 INFO leadbot.voice.agent: turn: speech-to-text 59 ms, model first sentence 5 ms, voice first audio 153 ms; caller stopped -> answer 1141 ms
+voice-agent-1  | 2026-12-17 22:28:41,171 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:28:43,250 INFO leadbot.voice.agent: turn: speech-to-text 887 ms, model first sentence 684 ms, voice first audio 55 ms; caller stopped -> answer 1970 ms
+voice-agent-1  | 2026-12-17 22:28:48,733 INFO leadbot.voice.agent: turn: speech-to-text 433 ms, model first sentence 306 ms, voice first audio 76 ms; caller stopped -> answer 1093 ms
+voice-agent-1  | 2026-12-17 22:28:49,450 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 22:28:51,251 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:28:54,411 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:28:55,491 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:28:58,106 INFO leadbot.voice.agent: turn: speech-to-text 533 ms, model first sentence 814 ms, voice first audio 29 ms; caller stopped -> answer 2285 ms
+voice-agent-1  | 2026-12-17 22:29:03,846 INFO leadbot.voice.agent: turn: speech-to-text 491 ms, model first sentence 853 ms, voice first audio 53 ms; caller stopped -> answer 1685 ms
+voice-agent-1  | 2026-12-17 22:29:10,156 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:29:12,338 INFO leadbot.voice.agent: turn: speech-to-text 415 ms, model first sentence 340 ms, voice first audio 57 ms; caller stopped -> answer 1177 ms
+voice-agent-1  | 2026-12-17 22:29:22,890 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:29:27,036 INFO leadbot.voice.agent: turn: speech-to-text 437 ms, model first sentence 18 ms, voice first audio 159 ms; caller stopped -> answer 916 ms
+voice-agent-1  | 2026-12-17 22:29:35,691 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:29:37,710 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:29:40,742 INFO leadbot.voice.agent: turn: speech-to-text 427 ms, model first sentence 792 ms, voice first audio 90 ms; caller stopped -> answer 1642 ms
+voice-agent-1  | 2026-12-17 22:29:45,550 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:29:48,135 INFO leadbot.voice.agent: turn: speech-to-text 182 ms, model first sentence 514 ms, voice first audio 49 ms; caller stopped -> answer 1354 ms
+voice-agent-1  | 2026-12-17 22:30:03,639 INFO leadbot.voice.agent: turn: speech-to-text 616 ms, model first sentence 900 ms, voice first audio 1097 ms; caller stopped -> answer 4119 ms
+voice-agent-1  | 2026-12-17 22:30:14,350 INFO leadbot.voice.agent: turn: speech-to-text 427 ms, model first sentence 627 ms, voice first audio 271 ms; caller stopped -> answer 1669 ms
+voice-agent-1  | 2026-12-17 22:30:15,941 INFO leadbot.voice.agent: turn: speech-to-text 631 ms, model first sentence 1 ms, voice first audio 88 ms; caller stopped -> answer 1059 ms
+voice-agent-1  | 2026-12-17 22:30:25,356 INFO leadbot.voice.agent: call ended: heard 22 speech segments, 22 transcribed, 0 dropped as no speech; first word 2231 ms after MEDIA_START; caller stopped -> first audio median 1506 ms (3 acknowledgements, 0 holding lines), -> answer audio median 1642 ms (speech-to-text 427 ms, model 627 ms, voice 88 ms; base.en)
+voice-agent-1  | 2026-12-17 22:30:48,043 INFO leadbot.voice.agent: turn: speech-to-text 506 ms, model first sentence 2 ms, voice first audio 206 ms; caller stopped -> answer 1005 ms
+voice-agent-1  | 2026-12-17 22:30:57,808 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:30:58,828 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:31:01,431 INFO leadbot.voice.agent: turn: speech-to-text 9 ms, model first sentence 47 ms, voice first audio 182 ms; caller stopped -> answer 1751 ms
+voice-agent-1  | 2026-12-17 22:31:05,724 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:31:07,081 INFO leadbot.voice.agent: call ended: heard 7 speech segments, 7 transcribed, 0 dropped as no speech; first word 2876 ms after MEDIA_START; caller stopped -> first audio median 1902 ms (0 acknowledgements, 0 holding lines), -> answer audio median 1751 ms (speech-to-text 429 ms, model 47 ms, voice 206 ms; base.en)
+voice-agent-1  | 2026-12-17 22:31:23,989 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:31:24,928 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:31:26,737 INFO leadbot.voice.agent: turn: speech-to-text 402 ms, model first sentence 725 ms, voice first audio 81 ms; caller stopped -> answer 1559 ms
+voice-agent-1  | 2026-12-17 22:31:32,690 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:31:35,036 INFO leadbot.voice.agent: turn: speech-to-text None ms, model first sentence None ms, voice first audio 212 ms; caller stopped -> answer 638 ms
+voice-agent-1  | 2026-12-17 22:31:43,989 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:31:45,196 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:31:48,109 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:31:49,530 INFO leadbot.voice.agent: turn: speech-to-text None ms, model first sentence None ms, voice first audio 155 ms; caller stopped -> answer 931 ms
+voice-agent-1  | 2026-12-17 22:32:04,552 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 22:32:06,046 INFO leadbot.voice.agent: turn: speech-to-text None ms, model first sentence None ms, voice first audio 319 ms; caller stopped -> answer 847 ms
+voice-agent-1  | 2026-12-17 22:32:06,948 INFO leadbot.voice.agent: call ended: heard 16 speech segments, 15 transcribed, 0 dropped as no speech; first word 2392 ms after MEDIA_START; caller stopped -> first audio median 3783 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1559 ms (speech-to-text 425 ms, model 29 ms, voice 212 ms; base.en)
