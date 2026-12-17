@@ -1,0 +1,108 @@
+== diag sarahqa-2 at 2026-12-17T21:10:26Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300
+== voice.loopback: Sarah rings the robot test caller (local, Sarah's voice: local Piper test voice) ==
+queued 2 robot call(s): decider, decider
+
+#340 local decider (Sarah's voice: local Piper test voice) 2026-12-17 21:10:27 UTC - done
+  line: 97.58 s, ended by sarah, outcome talked; first Sarah audio 2.5 s after pick-up, 0.9 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.9, 1.7, 1.1, 2.7, 2.06, 2.24, 0.98, 1.61] median 1.66 max 2.7; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 8 turns, words avg 17.7 max 25, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 51.3 s
+  her own metrics: {"sarah_first_word_ms": 2344, "sarah_reply_gaps_s": [1.57, 1.54, 1.39, 0.82, 2.86, 0.77, 0.23], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 935, "own_sarah_talk_s": 53.6, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 424, "
+  cost: model $0.0162, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.62 cores avg of 2.5, throttled 46371 ms; memory 2609 MB (+188 this call), 70 threads
+  reply stages: {"eot_ms_median": 626, "eot_ms_max": 1510, "stt_ms_median": 424, "llm_first_ms_median": 548, "llm_ttft_ms_median": 646, "tts_first_ms_median": 187, "answer_ms_median": 2176, "answer_ms_p90": 3335, "first_turn": {"prepared": 2, "missed": "words"}, "reaction_waits": [[288, 0], [0, 0], [0, 0], [300, 0]], "reaction_wait_ms_total": 588, "llm_cache_hits": 9, "llm_requests": 9, "short_answer_ends": 1, "smart_timeouts": 3}
+  natural: 62/100 vs a skilled human caller; weakest: listening; fix: When she mishears, ask a short repair question (e.g. 'Sorry, could you say that again?') instead of confirming, and pause before replying to 'Send me something'
+  FAIL slow replies: 2.7 s (> 2.5 s)
+  warn caller words she misheard: 'She'll...'
+  on the line (robot's view):
+      0.60-  1.60 CALLER Hello?
+      2.50-  5.12 SARAH  Hi, it's Sarah from Const Fix. Have you got two minutes?
+      6.20-  8.42 CALLER Yeah, sure.
+     10.12- 12.40 SARAH  Sorry, didn't quite catch that. What was that?
+     13.48- 15.70 CALLER Yeah, sure.
+     16.80- 26.38 SARAH  Right okay, oh lovely. We're alumn'd and repairs and maintenance firm. Our NTN Plus trusted subcontractors. We
+     27.46- 30.48 CALLER Okay. So what do you actually do?
+     33.18- 40.32 SARAH  Yeah, so pretty much all the day today repairs and maintenance, except gas and boilers. Damp doors and locks t
+     41.40- 44.14 CALLER Right. Why would I use you?
+     46.20- 53.88 SARAH  question. Well, we've done over 30,000 jobs since we started. We're on call 24-7 with no extra charge over Chr
+     54.96- 58.66 CALLER Okay. Send me something, then.
+     60.90- 68.52 SARAH  Sure. I'll get the team to send over our insurance, child certificate and capability statement. What's the bes
+     69.62- 74.40 CALLER Yeah. maintenance at oakfield blocks dot co dot uk.
+     75.38- 79.82 SARAH  So that's maintenance at ocfieldblocks.co.uk. Is that right?
+     80.90- 83.46 CALLER Yes, that's right.
+     85.07- 95.04 SARAH  Thank you, we'll email the details to that address. You can email us at sales at const fix.co.uk and if you'd 
+     96.00- 97.00 CALLER Bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: She'll...
+    ai  : Sorry, didn't quite catch that, what was that?  [trimmed (stopped at the question / turn length)]
+    them: Yeah!
+    ai  : Right, okay. Oh, lovely. We're a London repairs and maintenance firm, our own team plus trusted subcontractors  [trimmed (stopped at the question / turn length)]
+    them: Okay. So what do you actually do?
+    ai  : Yeah, so pretty much all the day-to-day repairs and maintenance, except gas and boilers. Damp, doors and locks  [trimmed (stopped at the question / turn length)]
+    them: Right, why would I use you?
+    ai  : Fair question. Well, we've done over thirty thousand jobs since we started, we're on call 24/7 with no extra c  [trimmed (stopped at the question / turn length)]
+    them: Okay, send me something Done!
+    ai  : Sure. I'll get the team to send over our insurance, CHAS certificate and capability statement. What's the best  [trimmed (stopped at the question / turn length)]
+    them: Yeah! Maintenance at Oakfieldblocks.co.uk
+    ai  : So that's maintenance, at, oakfieldblocks, dot co dot uk. Is that right?  [email: read back]
+    them: That's right.
+    ai  : Thank you, we'll email the details to that address. You can email us at sales at constfix dot co dot uk, and i  [close: contact details + opt-out offer]
+    them: Bye!
+
+#341 local decider (Sarah's voice: local Piper test voice) 2026-12-17 21:10:27 UTC - done
+  line: 88.29 s, ended by sarah, outcome talked; first Sarah audio 2.74 s after pick-up, 1.22 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.22, 1.95, 2.28, 1.09, 2.26, 2.23, 1.21, 1.15] median 1.58 max 2.28; talk-over: Sarah over caller 0.45 s, caller over Sarah 0.77 s (she yielded after [0.77] s)
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 1
+  Sarah: 9 turns, words avg 15.0 max 23, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 43.7 s
+  her own metrics: {"sarah_first_word_ms": 1960, "sarah_reply_gaps_s": [1.85, 0.92, 0.78, 1.67, 1.0, 1.13, 0.85, 0.76], "sarah_barge_ins": 2, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 866, "own_sarah_talk_s": 50.7, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 3
+  cost: model $0.0247, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.86 cores avg of 2.5, throttled 62451 ms; memory 1515 MB (+438 this call), 43 threads
+  reply stages: {"eot_ms_median": 356, "eot_ms_max": 1510, "stt_ms_median": 331, "llm_first_ms_median": 678, "llm_ttft_ms_median": 644, "tts_first_ms_median": 169, "answer_ms_median": 2055, "answer_ms_p90": 2352, "first_turn": {"prepared": 2, "used": "yes"}, "reaction_waits": [[0, 0], [301, 0], [301, 0], [0, 0], [67, 1]], "reaction_wait_ms_total": 602, "llm_cache_hits": 15, "llm_requests": 15, "short_answer_ends": 1, "smart_timeouts": 2}
+  natural: 52/100 vs a skilled human caller; weakest: listening; fix: Stop asking the caller to repeat 'Yeah' or 'Yeah, sure' and treat those as the agreement they are; answer what they actually asked, 'what do you actually do', w
+  warn replies over 1.5 s: 1.9, 2.3, 2.3, 2.2 s
+  warn caller lines Sarah never transcribed: 'Yes, that's right.'
+  on the line (robot's view):
+      0.60-  1.52 CALLER Hello?
+      2.74-  5.45 SARAH  Hi, it's Sarah from Const Fix. Have you got two minutes?
+      6.86-  8.80 CALLER Yeah, sure.
+     10.75- 11.83 SARAH  Sorry, what was that?
+     12.88- 14.86 CALLER Yeah, sure.
+     17.14- 20.43 SARAH  Not at thanks, so, we're London repairs and maintenance.
+     19.66- 21.44 CALLER Yeah, yeah.
+     22.53- 25.17 SARAH  Sorry, I'm not quite catching that. Do you mind saying it again?
+     26.22- 29.28 CALLER Okay. So what do you actually do?
+     28.37- 28.83 SARAH  
+     31.54- 37.47 SARAH  So we do all the day-to-day repairs and maintenance around London. Damp doors, that kind of thing.
+     38.52- 40.92 CALLER Right. Why would I use you?
+     43.15- 50.45 SARAH  We've done over 30,000 jobs. We covered 24-7. Christmas included. With no extra charge for it.
+     51.50- 55.26 CALLER Okay. Send me something, then.
+     56.47- 62.23 SARAH  Right, we'll send it over. Um, what's the best email to send our details to, for your approved list?
+     63.28- 67.38 CALLER Yeah. maintenance at oakfield blocks dot co dot uk.
+     68.53- 73.07 SARAH  So that's maintenance at dogfieldblox.co.uk. Is that right?
+     74.12- 76.30 CALLER Yes, that's right.
+     75.85- 85.85 SARAH  Thank you, we'll email the details to that address. You can email us at sales at const fix.co.uk and if you'd 
+     86.80- 87.80 CALLER Bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah Show
+    ai  : Sorry, what was that?  [trimmed (stopped at the question / turn length)]
+    them: Yeah Show.
+    ai  : Got it, thanks. So, we're a London repairs and maintenance firm, 24/7, even Christmas Day. How does that work   [trimmed (stopped at the question / turn length); interrupted]
+    them: Yeah.
+    ai  : Sorry, I'm not quite catching that, do you mind saying it again?  [trimmed (stopped at the question / turn length)]
+    them: Okay. Do you actually do?
+    ai  : So, um, we do all the day-to-day repairs and maintenance around London. Damp, doors, that kind of thing.  [trimmed (stopped at the question / turn length)]
+    them: Right Why would I use you?
+    ai  : Fair question. We've done over thirty thousand jobs. We cover 24/7, Christmas included, with no extra charge f  [trimmed (stopped at the question / turn length)]
+    them: Okay. Unsend me something. Then
+    ai  : Right. We'll send it over. Um, what's the best email to send our details to, for your approved list?  [trimmed (stopped at the question / turn length)]
+    them: Yeah maintenance at dogfieldblocks.co.uk
+    ai  : So that's maintenance, at, dogfieldblocks, dot co dot uk. Is that right?  [email: read back]
+    them: Yes.
+    ai  : Thank you, we'll email the details to that address. You can email us at sales at constfix dot co dot uk, and i  [close: contact details + opt-out offer]
+    them: Bye!
+
+batch: {"calls": 2, "clean": 1, "gap_median_s": 1.66, "gap_max_s": 2.7, "answer_ms_median_of_calls": 2116, "ahead_used_missed": null, "phantoms": 0, "top_fails": [["slow replies", 1]]}
+
+credits today (UK 2026-12-17): robot calls 341/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $3.67/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 380/6000

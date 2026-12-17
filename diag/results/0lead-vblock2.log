@@ -1,0 +1,45 @@
+== diag 0lead-vblock2 at 2026-12-17T21:10:26Z (server time UTC) ==
+
+$ df
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1       387G   36G  351G  10% /
+
+$ ps
+NAME                           IMAGE                      COMMAND                  SERVICE       CREATED          STATUS                    PORTS
+constfix-leads-asterisk-1      constfix-asterisk:latest   "/bin/sh /usr/local/…"   asterisk      18 minutes ago   Up 18 minutes (healthy)   
+constfix-leads-caddy-1         caddy:2                    "caddy run --config …"   caddy         2 days ago       Up 23 hours               0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest      "python -m leadbot.m…"   leadbot       24 minutes ago   Up 21 minutes             
+constfix-leads-settings-1      constfix-leads:latest      "python -m leadbot.s…"   settings      21 minutes ago   Up 21 minutes             127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest      "python -m leadbot.v…"   voice-agent   18 minutes ago   Up 18 minutes             
+constfix-leads-webapp-1        constfix-leads:latest      "python -m leadbot.w…"   webapp        21 minutes ago   Up 21 minutes             8080/tcp
+
+$ sql: SELECT type, MAX(ts) AS last FROM events WHERE type LIKE 'assist%' OR type LIKE 'regfinish%' OR type LIKE 'registration_session%' GROUP BY type
+type	last
+assist_closed	2026-12-15 17:03:58
+assist_input	2026-12-15 17:00:43
+assist_open	2026-12-15 17:00:13
+assist_prompt	2026-12-15 16:54:45
+assist_requeued	2026-12-15 16:54:44
+assist_setting	2026-12-15 17:03:58
+(6 row(s))
+
+$ sql: SELECT COUNT(*) AS sending FROM messages WHERE status='sending'
+sending
+0
+(1 row(s))
+
+$ sql: SELECT type, ts FROM events WHERE ts >= datetime('now','-45 minutes') AND type LIKE 'voice_%' AND type NOT LIKE 'voice_turn%' ORDER BY ts DESC LIMIT 12
+type	ts
+voice_error	2026-12-17 21:09:57
+voice_error	2026-12-17 21:09:54
+voice_error	2026-12-17 21:09:53
+voice_error	2026-12-17 21:09:51
+voice_error	2026-12-17 21:09:49
+voice_error	2026-12-17 21:09:47
+voice_error	2026-12-17 21:09:46
+voice_error	2026-12-17 21:09:44
+voice_call_done	2026-12-17 21:04:44
+voice_error	2026-12-17 21:04:39
+voice_error	2026-12-17 21:04:37
+voice_error	2026-12-17 21:04:36
+(12 row(s))
