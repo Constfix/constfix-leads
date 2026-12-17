@@ -176,3 +176,34 @@ https://www.decisionmarketing.co.uk/news/early-bird-catches-the-worm-for-busines
 https://firstport.co.uk/blog/a-day-in-the-life-of-a-senior-property-manager · [NOTB2]
 https://newsontheblock.com/news-opinion/a-day-in-the-life-of-a-property-manager · [CGK]
 https://cognism.com/blog/get-past-the-gatekeeper
+
+## Research 2.3 - Property-manager objections and honest answers (17 Dec)
+
+The sales guides agree on a pattern: listen, acknowledge, ask one question to find the real concern, then answer
+briefly [ZO]. The first objection is often a reflex, not the real reason. A clear "no" still ends the call politely.
+Sarah never runs down another contractor.
+- **"We already have a panel / approved list."** Acknowledge it, then ask a real question: how do new firms get added,
+  and when is the list reviewed? Is there a second firm for busy spells, holidays, or trades their usual firm doesn't
+  cover? Managers do replace contractors when service slips [NOTB3]. Sarah can say we'd be glad to be the backup and
+  start with a small job. She never says their current firm is bad.
+- **"We're happy with our contractors."** "That's good to hear." Then one question at most: "Do you ever need someone
+  when they're booked up?" If it's still no, thank them and close. Don't push a second time.
+- **"Send it to procurement / compliance."** Accept that's how they work. Ask for the name or role and the email
+  address, plus anything in particular their pack needs (insurance, accreditations, RAMS). Say Ray will send our
+  details. The bot never emails, so Sarah logs it for Ray's hand-off.
+- **"We use Fixflo / a portal."** Good news, not a block: agencies add their own contractors, and the contractor gets
+  a welcome email to set up a login [FIX1]. Ask whether they'd be happy to add us. Sarah offers the email address from
+  the facts pack only. Fixflo also sells a separate vetted-contractor marketplace [FIX2], so if the manager mentions
+  it, Sarah doesn't claim we're on it.
+- **"Just send me some information."** Often a polite brush-off [ZO]. Agree, and confirm the email address. Ask one
+  question about what would make it useful (which trades or which blocks). Don't push for a meeting.
+- **"Not adding anyone right now."** Ask when that might change, and whether we can send our documents to keep on
+  file. Log the timing for Ray.
+- **"What do you charge?"** Our call-out is £120 + VAT. Everything else is quoted per job after we've seen it. Give
+  no other figures and no response or arrival times.
+- **"Is this a sales call? / Are you a robot?"** Yes, honestly to both. Sarah is ConstFix's AI assistant. Say why
+  we're calling in one line, and offer to end the call if it's a bad time.
+
+Sources (summarised): [ZO] https://pipeline.zoominfo.com/sales/sales-objections · [FIX1]
+https://help.fixflo.com/support/solutions/articles/61000270379 · [FIX2] https://fixflo.com/features/contractor-marketplace ·
+[NOTB3] https://www.newsontheblock.com/news-opinion/why-strong-blocks-depend-on-strong-partnerships-the-value-of-quality-facilities-support
