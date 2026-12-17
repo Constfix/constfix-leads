@@ -466,3 +466,57 @@ def test_a_reply_that_was_all_self_blame_never_becomes_the_team_will_confirm(ctx
     s._say("ai", "Sorry, that came out wrong.")
     said, _ = s.hear("You are.")
     assert said != script.FALLBACK and said == mood.CLEARER_ACK + " " + mood.CLEARER
+
+
+# ---------------------------------------------------------------- lesson 7: what a rushed / unsure caller really says
+@pytest.mark.parametrize("said, want", [
+    ("Right. Well... Um, I'm not sure. Look, send me something in writing and I'll think about it.", "hesitant"),  # #325
+    ("Hmm, I'm not sure. Who else do you do work for round here, then?", "hesitant"),                           # #312
+    ("So what we'd want is... The thing is...", "trailing"), ("So what we'd want is, er", "trailing"),           # #334
+    ("We use a couple of firms and", "trailing"),
+    ("Look, I'm really rushed.", "rushed"), ("I'm really rushed.", "rushed"),                                     # #320
+    ("I am... now. Go on.", None), ("Erm... yeah, go on.", "hesitant"),
+])
+def test_rushed_unsure_and_half_finished_turns_are_read(said, want):
+    assert mood.read([said]).mood == want
+
+
+@pytest.mark.parametrize("said", [
+    "Right. Well... Um, I'm not sure. Lick. I'll send me something in writing and I'll think about it.",       # #325
+    "Great. Look. I'm really not sure I just send me something in writing and I'll have a thank.",              # #325
+    "Look! I'm really rushed. It just sent me something by email.",                                             # #320
+    "Just email me the details.", "Can you put it in an email?",
+])
+def test_a_request_for_it_in_writing_is_found_under_the_hedges(said):
+    assert mood.wants_writing(said) and mood.read([said]).mood != "chatty"
+
+
+def test_a_hedge_with_a_request_gets_the_address_ask_not_more_pitch(ctx):
+    seen = []
+    s = _started(ctx, ["Really understand, no pressure at all. What's the best email address for it?"], seen=seen)
+    s.hear("Great. Look. I'm really not sure I just send me something in writing and I'll have a thank.")
+    note = seen[-1][1]
+    assert "They want it by email" in note                 # SARAH-OBJECTIONS' address ask stays the one note on it
+    assert "They're chatty" not in note and "touch warmer" not in note   # #325: it used to read as chatty (pitch)
+
+
+def test_an_unsure_caller_who_asked_something_is_told_to_do_that_first(ctx):
+    seen = []
+    s = _started(ctx, ["We work with managing agents across London. Who looks after your contractors?"], seen=seen)
+    s.hear("Hmm, I'm not sure. Who else do you do work for round here, then?")
+    assert "they asked for something: do exactly that first" in seen[-1][1]
+
+
+def test_a_half_sentence_gets_a_word_and_she_lets_them_finish(ctx):
+    seen = []
+    s = _started(ctx, ["Go on, I'm listening.", "Right, so we're a London repairs firm, and we'd like to be on your "
+                       "list. Who handles contractors?"], seen=seen)
+    said, end = s.hear("So what we'd want is... The thing is...")                    # robot #334
+    assert "stopped mid-sentence" in seen[-1][1] and said == "Go on, I'm listening." and not end
+    said, _ = s.hear("We use a couple of firms and")
+    assert said == mood.TRAIL_REPLY                        # her reply was a pitch: only a short prompt to go on
+
+
+def test_really_rushed_is_short_of_time_for_the_call():
+    r = mood.read(["Look, I'm really rushed.", "Right.", "What do you do?"])
+    assert r.mood == "rushed" and r.budget == 14

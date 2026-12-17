@@ -2241,7 +2241,7 @@ class CallSession:
         sorry_said = md_on and any(moodread.apology(x) or moodread.self_blame(x) for t in self.transcript
                                    if t["who"] == "ai" for x in re.split(r"(?<=[.?!])\s+", str(t.get("text") or "")))
         short_said = False                               # SARAH-MOOD: busy / hold on - her one tiny reaction said
-        if md.mood == "holding":
+        if md.mood in ("holding", "trailing"):           # SARAH-MOOD: 'hold on' / stopped mid-sentence - a word
             max_sent, mw = 1, min(mw, moodread.BUSY_REACTION_MAX)
         callers = self._caller_lines()
         given = script.names_given(callers)
@@ -2415,9 +2415,10 @@ class CallSession:
                         continue
                     # SARAH-MOOD (#280 #298 #299 #306): busy / hold on - a few words, not 25: one tiny reaction, then
                     # (busy only) her one plain question (kept above); any other statement goes
-                    if md_on and not why and words and (busy or md.mood == "holding") and \
+                    if md_on and not why and words and (busy or md.mood in ("holding", "trailing")) and \
                             not (busy and script.turn_done(words, 0, 0)):
-                        if n_said or short_said or moodread.words(words) > moodread.BUSY_REACTION_MAX or "?" in words:
+                        if n_said or short_said or moodread.words(words) > moodread.BUSY_REACTION_MAX or \
+                                ("?" in words and (md.mood != "trailing" or moodread.words(words) > 2)):   # 'Mm?'
                             self.ctx.db.log_event("voice_reply_filtered", None, "voice",
                                                   {"call": self.call_id, "why": "busy / hold on: kept it short"})
                             continue
@@ -2760,9 +2761,10 @@ class CallSession:
         if held_q is not None and not end and not script.said_in(held_q[1], spoken):
             spoken.append(held_q[1])                     # SARAH-MOOD: her held question, after what they asked for
             tail.append(naturalness.with_tag(held_q[0], held_q[1]))
-        if md.mood == "holding" and not spoken and not end:     # SARAH-MOOD: 'hold on' - a word, then she waits
-            spoken.append(moodread.HOLD_REPLY)
-            tail.append(moodread.HOLD_REPLY)
+        if md.mood in ("holding", "trailing") and not spoken and not end:   # SARAH-MOOD: 'hold on' / a half-sentence
+            short = moodread.HOLD_REPLY if md.mood == "holding" else moodread.TRAIL_REPLY   # - a word, then she waits
+            spoken.append(short)
+            tail.append(short)
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)

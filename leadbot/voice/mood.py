@@ -3,7 +3,8 @@ fits them the way a person's does. Pure code: no extra model call, no new spend.
 
   read(callers, her) -> Reading(mood, budget, note)
     callers: the caller's lines so far (oldest first); her: her own lines so far.
-    mood:   'holding' | 'busy' | 'frustrated' | 'annoyed' | 'confused' | 'hesitant' | 'rushed' | 'curt' | 'chatty' | None
+    mood:   'holding' | 'busy' | 'frustrated' | 'annoyed' | 'trailing' | 'confused' | 'hesitant' | 'rushed' | 'curt' |
+            'chatty' | None
             (see NOTES-sarahmood.md)
     budget: the most words her turn should run this time (session lowers limits voice.turn_max_words to it), or None
     note:   one short line for the model (session._notes), or None
@@ -74,7 +75,14 @@ _ANNOYED = re.compile(
 def annoyed(said: str | None) -> bool:
     """Their words sound annoyed: social.mood's own list (HUMAN2) or the ones robot callers used that it missed."""
     t = " ".join(str(said or "").split())
-    return bool(t) and (social.mood(t) == "annoyed" or bool(_ANNOYED.search(t)))
+    if not t:
+        return False
+    if social.mood(t) == "annoyed":
+        return True
+    m = _ANNOYED.search(t)
+    if m and re.match(r"(?i)^\W*(?:look|listen)\b", m.group(0)) and rushed(t):
+        return False                                      # 'Look, I'm really rushed.' is a rush (lesson 7, #320)
+    return bool(m)
 
 
 # sorry once a call: what counts as an apology of hers (never a 'didn't catch that', a 'sorry to hear', her name/the
@@ -124,8 +132,8 @@ _CONFUSED = re.compile(
     r"\b(?:are|is) (?:you|this|it) (?:the|a|from the) (?:plumbers?|council|electricians?|gas|insurance|bank|"
     r"surveyors?|builders?|cleaners?|agents?|landlord)\b|\bwhat (?:is it|are you) (?:exactly|actually)\b|"
     r"\bso what (?:is it|are you) (?:you do|after|selling)\b|\bwhich (?:one|company|firm) (?:are|is) (?:you|this)\b")
-_HESITANT = re.compile(r"(?i)\b(?:um+|erm+|er+|uh+|hmm+|i'?m not (?:really )?sure|i don'?t (?:really )?know|"
-                       r"maybe|i suppose|i guess|i'?d have to (?:check|ask)|not sure)\b")
+_HESITANT = re.compile(r"(?i)\b(?:um+|erm+|er+|uh+|hmm+|i'?m not (?:really )?sure|i'?m really not sure|i don'?t (?:really )?"
+                       r"know|maybe|i suppose|i guess|i'?d have to (?:check|ask)|not sure|i'?ll (?:have a )?think)\b")
 SPLIT_OVER = 8                # her statements split at ', and / so / but' past this many words (12 otherwise)
 LIST_ITEMS = 2                # a list of three or more keeps two items (five-plus keeps three otherwise)
 
@@ -137,8 +145,48 @@ def confused(said: str | None) -> bool:
 
 
 def hesitant(said: str | None) -> bool:
-    """Unsure, feeling their way: two or more hesitations ('um', 'I'm not sure', 'maybe') in one turn."""
-    return len(_HESITANT.findall(str(said or ""))) >= 2
+    """Unsure, feeling their way: two or more hesitations ('um', 'I'm not sure', 'maybe') in one turn; a pause
+    written '...' counts as one (lesson 7: 'Right, well... Um, I'm not sure.' / 'I'm really not sure')."""
+    t = str(said or "")
+    return len(_HESITANT.findall(t)) + (1 if re.search(r"\.\.\.|\u2026", t) else 0) >= 2
+
+
+# ---------------------------------------------------------------- lesson 7: what a rushed / unsure caller really says
+# The lead's robot numbers since #266: misunderstandings a call - rushed 5.0, hesitant 2.33 (neutral 1.14). In the robot
+# calls (#320 #325 #334) she misread three things in their turns:
+#  - a request under the hedges: 'Right, well... Um, I'm not sure. Look, send me something in writing and I'll think
+#    about it.' (#325) got 'Sounds good, I'll get that sent over. For when your usual lot can't get out?' and then
+#    'no pressure at all. We're on file as a backup ...?' - never the address; they asked twice. (And this code read the
+#    second one as 'chatty': long, no question.)
+#  - a half-sentence: 'So what we'd want is, er... the thing is...' (#334) is not a finished turn: let them finish.
+#  - 'Look, I'm really rushed.' (#320) was not read as rushed (it read as curt).
+_WRITING = re.compile(
+    r"(?i)\bin writing\b|\bsend (?:me|us|it|that|them|over|something|some info|the details|your details|details|"
+    r"an e-?mail)\b[^.?!]{0,30}\b(?:writing|e-?mail|over|through|info|details)\b|\b(?:just )?(?:e-?mail|send) (?:me|us)"
+    r" (?:something|the details|your details|some(?: more)? info|it|that)\b|\bput (?:it|that|something) in an e-?mail\b|"
+    r"\bdrop (?:me|us) an e-?mail\b")
+_TRAIL = re.compile(r"(?i)(?:\.\.\.|\u2026|\b(?:is|was|the|a|an|and|but|so|or|because|cos|like|that|to|of|with|we|i|"
+                    r"er+|erm+|um+|uh+)[,\s]*-?)\s*$")
+TRAIL_REPLY = "Go on."                                   # NEW WORDING (voice.mood; OPEN DECISIONS): only if she had
+                                                         # nothing of 5 words or fewer of her own
+
+
+def wants_writing(said: str | None) -> bool:
+    """'Send me something in writing', 'just email me the details', 'put it in an email' - a request, even wrapped in
+    'um, I'm not sure' (#325: 'I just send me something in writing'). SARAH-OBJECTIONS' SEND_NOTE asks for the
+    address; here it only keeps such a turn from reading as 'chatty' (pitch back) and marks a hesitant turn as one
+    that asked for something."""
+    t = " ".join(str(said or "").split())
+    return bool(t) and (script.email_go_ahead(t) or bool(_WRITING.search(t))) and not script.email_in(t)
+
+
+def trailing(said: str | None) -> bool:
+    """They stopped mid-sentence: the turn ends on '...' or on a word that needs more ('the thing is...', 'so we
+    want, er'). A question or a short 'go on...' is a finished turn."""
+    t = " ".join(str(said or "").split())
+    if not t or "?" in t[-3:] or words(t) < 3:
+        return False
+    return bool(_TRAIL.search(t)) and not re.search(r"(?i)\b(?:go on|yeah|yes|okay|ok|right|sure|bye)\W*$", t)
 
 
 def simpler(m: str | None) -> bool:
@@ -198,7 +246,8 @@ def cut(sentence: str, max_words: int) -> str:
 # areas?' got the trades and HER question ('Which area is your block in?'); they asked 'which areas' three times.
 # social.py's rushed note says 'one short point or question' - so she answered one of their two questions.
 _RUSHED = re.compile(
-    r"(?i)\b(?:i'?ve |i |we'?ve )?(?:only )?got (?:about |maybe |like )?(?:two|a couple of|five|a few|one|a) "
+    r"(?i)\b(?:i'?m|we'?re|this is|it'?s|i am) (?:really |a bit |so |very |quite )?rushed\b|"
+    r"\b(?:i'?ve |i |we'?ve )?(?:only )?got (?:about |maybe |like )?(?:two|a couple of|five|a few|one|a) "
     r"(?:minutes?|mins?|secs?|seconds?)\b|\bquickly\W*$|\bkeep it (?:short|brief|quick)\b|\bshort version\b|"
     r"\bcut to the chase\b|\bbottom line\b|\bmake it snappy\b|\bbetween meetings\b|\bon my way (?:out|in)\b|"
     r"\b(?:got|have) to (?:run|dash|go) (?:soon|in a (?:sec|minute|moment))\b|\bin a (?:rush|hurry)\b")
@@ -360,6 +409,9 @@ NOTE["rushed"] = ("They're short of time: keep it brief - about a dozen words - 
                   "email.")
 ANSWER_ALL = ("They're in a hurry and asked {n} things: answer each one, in a few plain words, in the order they asked "
               "- then stop. No question back this time; they'll tell you what they want next.")
+NOTE["trailing"] = ("They stopped mid-sentence: let them finish - just a short 'Go on.' or 'Mm?', nothing else.")
+NOTE["hesitant_ask"] = ("They sound unsure, but they asked for something: do exactly that first, plainly - then stop. "
+                        "No pressure and no pitch.")
 NOTE["holding"] = ("They asked you to hold on: a word or two at most, then wait quietly. No question, nothing else.")
 NOTE["busy"] = ("Real people answer this in about five words: one tiny reaction and one short, simple question - "
                 "not an either/or, no apology speech.")
@@ -397,8 +449,10 @@ def _curt(last: str, before: str | None) -> bool:
 
 def _chatty(last: str) -> bool:
     """A long turn that tells her things and asks nothing: 15+ words with no question in them (a long turn that ends
-    in a question is them pressing for an answer, not chatting)."""
-    return words(last) >= CHATTY_MIN_WORDS and "?" not in last
+    in a question is them pressing for an answer, not chatting), no hedging and no request for it in writing
+    (lesson 7: '... I'm really not sure, just send me something in writing and I'll have a think.' is not chat)."""
+    return words(last) >= CHATTY_MIN_WORDS and "?" not in last and not _HESITANT.search(last) and \
+        not wants_writing(last)
 
 
 def read(callers: list[str] | None, her: list[str] | None = None) -> Reading:
@@ -422,10 +476,13 @@ def read(callers: list[str] | None, her: list[str] | None = None) -> Reading:
             return Reading("annoyed", CURT_BUDGET, AGAIN + (SORRY_DONE if sorry else ""), again=True)
         base = NOTE["annoyed_social"] if social.mood(last) == "annoyed" else NOTE["annoyed"]
         return Reading("annoyed", CURT_BUDGET, base + (SORRY_DONE if sorry else SORRY_ONCE))
+    if trailing(last):
+        return Reading("trailing", None, NOTE["trailing"])
     if confused(last):
         return Reading("confused", CURT_BUDGET, NOTE["confused_brain"] if script.confused(last) else NOTE["confused"])
     if hesitant(last):
-        return Reading("hesitant", CURT_BUDGET, NOTE["hesitant"])
+        asks = wants_writing(last) or "?" in last
+        return Reading("hesitant", None if asks else CURT_BUDGET, NOTE["hesitant_ask"] if asks else NOTE["hesitant"])
     if any(rushed(x) for x in lines):                    # short of time stays true for the call
         n = questions(last)
         if n >= 2:
