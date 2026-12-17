@@ -1,0 +1,23 @@
+== diag 0lead-ray24 at 2026-12-17T22:42:36Z (server time UTC) ==
+
+$ sql: SELECT id, created_at, ended_at, outcome, duration_s FROM voice_calls WHERE test=1 ORDER BY id DESC LIMIT 3
+(error: OperationalError: no such column: created_at)
+
+$ sql: SELECT j.key AS n, json_extract(j.value,'$.who') AS who, json_extract(j.value,'$.text') AS text, substr(json_extract(j.value,'$.note'),1,90) AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id=(SELECT max(id) FROM voice_calls WHERE test=1)
+n	who	text	note
+0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening; interrupted
+1	ai	Hi, sorry, it's Sarah from ConstFix.	opening said again (the caller greeted over it)
+2	ai	Hello? You still there?	silence: still there?; interrupted
+3	ai	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.	close: no answer after 'still there?'
+(4 row(s))
+
+$ leadbot voice.quality --report --n 1
+Conversion funnel (real calls, by UTC day, last 14 days; target 80% next step agreed among decision-makers reached; 'on their list' and 'first job' are Ray's taps)
+  no real calls yet
+Test calls (Ray's phone, not counted above): next step agreed with 0% of decision-makers reached (0 of 4; target 80%) · dialled 24 → reached 21 → decision-maker 4 → next step agreed 0 → on their list (Ray) 0 → first job (Ray) 0
+
+AI call quality (last 1 calls; numbers only)
+#24 test 2026-12-17 22:32:05 -> 2026-12-17 22:32:35 done/no_conversation
+   result: no conversation
+   turns: 0
+   voice model: eleven_v4_turbo

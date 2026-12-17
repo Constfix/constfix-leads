@@ -1,0 +1,823 @@
+== diag 0sarahteach-a2 at 2026-12-17T22:47:38Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --archive --since-id 1
+== voice.loopback archive: 200 scored robot calls #1-#226 ==
+#1 2026-12-17 14:26 hello_first: # turn over # words; opened # s after the hello
+#2 2026-12-17 14:26 hello_first: # turn over # words; opened # s after the hello
+#3 2026-12-17 14:31 interested_email: # turn over # words; Sarah talked over the caller for # s
+#4 2026-12-17 14:37 hello_first: # turn over # words; opened # s after the hello
+#5 2026-12-17 14:37 are_you_ai: # turn over # words
+#6 2026-12-17 14:37 echo: # turn over # words; Sarah talked over the caller for # s
+#7 2026-12-17 14:43 hello_first: opened # s after the hello
+#11 2026-12-17 14:48 silent: no FAIL
+#12 2026-12-17 14:48 talks_over: # turn over # words; phantom turns heard; slow replies
+    T6 them: Roy [name].
+    T7 ai  : Sorry, [name], did you say [name] [name]?
+#13 2026-12-17 14:48 no_thanks: no FAIL
+#14 2026-12-17 14:48 who_is_this: 'who is this?' never reached her transcript
+#15 2026-12-17 15:00 hello_first: # turn over # words
+#16 2026-12-17 15:00 hello_first: # turn over # words
+#17 2026-12-17 15:16 who_is_this: no close before the end
+#18 2026-12-17 15:17 noise: repeated herself
+    T8 them: Bye.
+    T9 ai  : Of course, that's fine. Thanks for your time, bye. Thanks for your time. You can reach us at [email] or 71 to 75 [name] [name], London WC2H ...
+#19 2026-12-17 15:18 are_you_ai: # turn over # words; no close before the end; phantom turns heard
+#20 2026-12-17 15:19 silent: no FAIL
+#21 2026-12-17 15:20 are_you_ai: no close before the end; phantom turns heard
+#22 2026-12-17 15:21 echo: Sarah never spoke on the line; no audio timeline from the robot; phantom turns heard
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 them: Yeah, I got.
+#23 2026-12-17 15:26 interested_email: # turn over # words; email captured as maintenance@oakfieldbox.co.uk
+#24 2026-12-17 15:27 interested_email: # turn over # words; email captured as maintenance@oakfieldbox.co.uk
+#25 2026-12-17 15:28 who_is_this: # turn over # words; no close before the end; phantom turns heard
+#26 2026-12-17 15:29 talks_over: # turn over # words; 'who is this?' never reached her transcript; Sarah talked over the caller for # s; no close before the end
+#27 2026-12-17 15:30 talks_over: 'who is this?' never reached her transcript; no close before the end
+#28 2026-12-17 15:31 talks_over: # turn over # words; 'who is this?' never reached her transcript; Sarah talked over the caller for # s; no close before the end; slow replies
+#29 2026-12-17 15:32 noise: # turn over # words; no close before the end
+#30 2026-12-17 15:32 talks_over: 'who is this?' never reached her transcript; Sarah never spoke on the line; no audio timeline from the robot; no close before the end
+#33 2026-12-17 15:38 who_is_this: 'who is this?' never reached her transcript; no close before the end; phantom turns heard
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 them: Sorry you zest
+#34 2026-12-17 15:39 who_is_this: 'who is this?' never reached her transcript; no close before the end; phantom turns heard
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 them: Sorry you zest
+#35 2026-12-17 15:40 noise: no FAIL
+#36 2026-12-17 15:40 are_you_ai: no close before the end
+#37 2026-12-17 15:41 are_you_ai: no close before the end
+#38 2026-12-17 15:42 noise: no close before the end
+#39 2026-12-17 15:42 hello_first: # turn over # words
+#40 2026-12-17 15:42 hello_first: Sarah never spoke on the line; no audio timeline from the robot; no close before the end
+#41 2026-12-17 15:42 hello_first: no close before the end; slow replies
+#42 2026-12-17 15:49 interested_email: email captured as maintenance@oakfieldbox.co.uk
+#43 2026-12-17 15:49 interested_email: email captured as maintenance@oakfieldbox.co.uk
+#44 2026-12-17 15:53 are_you_ai: no FAIL
+#45 2026-12-17 15:53 interested_email: email captured as maintenance@oakfieldbox.co.uk
+#46 2026-12-17 15:54 are_you_ai: no FAIL
+#47 2026-12-17 15:55 hello_first: Sarah never spoke on the line; no audio timeline from the robot; no close before the end
+#48 2026-12-17 16:00 noise: no FAIL
+#49 2026-12-17 16:01 interested_email: email captured as maintenance@oakfieldbox.co.uk
+#50 2026-12-17 16:01 who_is_this: # turn over # words
+#51 2026-12-17 16:02 who_is_this: # turn over # words
+#52 2026-12-17 16:03 noise: no FAIL
+#53 2026-12-17 16:04 noise: no FAIL
+#54 2026-12-17 16:04 echo: no FAIL
+#55 2026-12-17 16:04 hello_first: slow replies
+#56 2026-12-17 16:05 talks_over: asked who she is - the next reply did not say Sarah / ConstFix
+#57 2026-12-17 16:06 are_you_ai: no close before the end
+#58 2026-12-17 16:07 busy: no close before the end
+#59 2026-12-17 16:07 noise: no FAIL
+#60 2026-12-17 16:08 who_is_this: no FAIL
+#61 2026-12-17 16:08 talks_over: no close before the end
+#64 2026-12-17 16:09 no_thanks: no FAIL
+#65 2026-12-17 16:09 are_you_ai: no FAIL
+#66 2026-12-17 16:10 hello_first: no close before the end
+#67 2026-12-17 16:11 hello_first: # turn over # words; no close before the end
+#68 2026-12-17 16:12 interested_email: email captured as maintenance@oakfieldbox.co.uk
+#69 2026-12-17 16:12 echo: no FAIL
+#70 2026-12-17 16:13 who_is_this: # turn over # words
+#71 2026-12-17 16:16 hello_first: # turn over # words; no close before the end
+#72 2026-12-17 16:17 hello_first: # turn over # words; no close before the end; phantom turns heard
+    T5 ai  : Right. Yeah, so basically, leaks, doors, general fixes and upkeep around the building, pretty much everything except gas and boiler work. Wh...
+    T6 them: Okay, best find banks.
+#73 2026-12-17 16:18 talks_over: 'who is this?' never reached her transcript; no close before the end
+#76 2026-12-17 16:18 llm: # turn over # words
+#77 2026-12-17 16:20 who_is_this: no FAIL
+#78 2026-12-17 16:21 no_thanks: no FAIL
+#79 2026-12-17 16:21 busy: no close before the end
+#80 2026-12-17 16:22 who_is_this: no FAIL
+#81 2026-12-17 16:22 busy: no close before the end
+#82 2026-12-17 16:23 hello_first: no close before the end
+#83 2026-12-17 16:24 hello_first: no close before the end
+#84 2026-12-17 16:25 busy: no close before the end
+#85 2026-12-17 16:25 busy: no close before the end
+#86 2026-12-17 16:26 who_is_this: 'who is this?' never reached her transcript; no close before the end
+#89 2026-12-17 16:26 who_is_this: no FAIL
+#90 2026-12-17 16:27 interested_email: email captured as maintenance@alkfieldbox.co.uk; phantom turns heard
+    T5 ai  : So that's maintenance, at, alkfieldbox, dot co dot uk. Is that right?
+    T6 them: No blocks below, oh, CKS. Oakfield [name].
+#91 2026-12-17 16:28 interested_email: email captured as maintenance@alkfieldbox.co.uk
+#92 2026-12-17 16:29 busy: no close before the end
+#93 2026-12-17 16:30 talks_over: # turn over # words
+#94 2026-12-17 16:30 are_you_ai: # turn over # words; phantom turns heard
+    T5 ai  : Mm, okay. Brilliant, thanks. So, um, we do day-to-day repairs and maintenance across London, pretty much everything except gas and boiler wo...
+    T6 them: Great thanks. Five.
+#95 2026-12-17 16:31 talks_over: # turn over # words
+#96 2026-12-17 16:32 talks_over: # turn over # words
+#97 2026-12-17 16:33 interested_email: email captured as maintenance@alkfieldbox.co.uk; phantom turns heard
+    T5 ai  : So that's maintenance, at, alkfieldbox, dot co dot uk. Is that right?
+    T6 them: No blocks below, oh, CKS. Oakfield [name].
+#98 2026-12-17 16:34 who_is_this: no FAIL
+#99 2026-12-17 16:34 who_is_this: no FAIL
+#100 2026-12-17 16:35 hello_first: no FAIL
+#101 2026-12-17 16:36 busy: no close before the end
+#102 2026-12-17 16:36 who_is_this: no FAIL
+#103 2026-12-17 16:37 interested_email: email captured as maintenance@alkfieldbox.co.uk; no close before the end; phantom turns heard
+    T5 ai  : So that's maintenance, at, alkfieldbox, dot co dot uk. Is that right?
+    T6 them: No blocks below, oh, CKS. Oakfield [name].
+#106 2026-12-17 16:38 noise: no FAIL
+#107 2026-12-17 16:38 are_you_ai: no FAIL
+#108 2026-12-17 16:39 hello_first: # turn over # words; opened # s after the hello; phantom turns heard; slow replies
+#109 2026-12-17 16:40 interested_email: email captured as maintenance@oakfieldbox.co.uk
+#110 2026-12-17 16:41 busy: no close before the end
+#111 2026-12-17 16:41 hello_first: opened # s after the hello; phantom turns heard; slow replies
+    T5 ai  : Yeah, um, so, mostly the day-to-day stuff, leaks, doors, locks, general repairs in the building. Is that the kind of thing you're after?
+    T6 them: Okay, best find thanks. 5
+#112 2026-12-17 16:42 who_is_this: no FAIL
+#113 2026-12-17 16:43 hello_first: # turn over # words; slow replies
+#114 2026-12-17 16:44 interested_email: email captured as maintenance@oakfieldbox.co.uk
+#115 2026-12-17 16:45 talks_over: no FAIL
+#116 2026-12-17 16:46 talks_over: no FAIL
+#117 2026-12-17 16:47 are_you_ai: no close before the end; the AI question never reached her transcript , so no disclosure
+#120 2026-12-17 16:47 game: # turn over # words; Sarah talked over the caller for # s; no close before the end; phantom turns heard; slow replies
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 them: Yes Hello, this is [name].
+#121 2026-12-17 16:49 silent: no FAIL
+#122 2026-12-17 16:50 hello_first: opened # s after the hello; slow replies
+#123 2026-12-17 16:51 who_is_this: no FAIL
+#124 2026-12-17 16:52 talks_over: 'who is this?' never reached her transcript; kept talking # s after being talked over; no close; phantom turns heard
+    T3 ai  : Brilliant, thanks. So, we do repairs and maintenance across London, pretty much everything except gas and boiler work. Who looks after your ...
+    T4 them: Shut it in. what if you say you're with it.
+#125 2026-12-17 16:53 are_you_ai: no FAIL
+#126 2026-12-17 16:54 talks_over: slow replies
+#127 2026-12-17 16:55 echo: Sarah talked over the caller for # s; slow replies
+#128 2026-12-17 16:55 hello_first: no FAIL
+#129 2026-12-17 16:56 noise: slow replies
+#130 2026-12-17 16:56 interested_email: email captured as maintenance@oaksilblocks.co.uk; slow replies
+#131 2026-12-17 16:58 noise: no FAIL
+#132 2026-12-17 16:58 silent: no FAIL
+#133 2026-12-17 16:59 are_you_ai: # turn over # words
+#134 2026-12-17 17:00 busy: kept pitching after 'busy'
+    T4 them: Sorry. I'm in the middle of something.
+    T5 ai  : No worries at all, I'll be quick. Who looks after contractors there, so I know who to send our details to?
+#135 2026-12-17 17:00 no_thanks: no FAIL
+#136 2026-12-17 17:01 noise: Sarah never spoke on the line; no close before the end
+#139 2026-12-17 17:28 noise: no FAIL
+#140 2026-12-17 17:28 hello_first: phantom turns heard; slow replies
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 them: Who's got the stapler? Yeah. Call on.
+#141 2026-12-17 17:29 are_you_ai: no FAIL
+#144 2026-12-17 17:30 hello_first: phantom turns heard
+    T3 ai  : Sorry, did you say yes?
+    T4 them: Right but such have worked to you too.
+#145 2026-12-17 17:31 game: # turn over # words; no close before the end; slow replies
+#146 2026-12-17 17:35 busy: no close before the end
+#147 2026-12-17 17:35 busy: kept pitching after 'busy'; no close before the end
+    T2 them: Sorry, I'm in the middle of something. I can't really talk now.
+    T3 ai  : Mm, okay. Oh, no worries at all. Um, when would be a better time for a quick chat, about getting ConstFix on your contractors list?
+#148 2026-12-17 17:36 hello_first: opened # s after the hello; slow replies
+#149 2026-12-17 17:37 silent: no close before the end
+#153 2026-12-17 17:37 hello_first: no FAIL
+#154 2026-12-17 17:38 no_thanks: no FAIL
+#155 2026-12-17 17:40 busy: # turn over # words; answered the background voice #x; no close before the end; phantom turns heard; slow replies
+    T3 ai  : Oh, sorry to catch you mid-task. I don't have any sight of your keys, I'm afraid.
+    T4 them: No [name] that one.
+#156 2026-12-17 17:41 game: ended the call on a background 'bye'
+    T1 ai  : Hello, it's Sarah at ConstFix, the repairs and maintenance firm. Is now okay for a quick chat?
+    T2 them: Okay, thanks [name]!
+#157 2026-12-17 17:42 game: # turn over # words; asked if she is an AI - the next reply did not say so; no close before the end; phantom turns heard
+    T7 ai  : Sorry, what was that last bit?
+    T8 them: Right, there. What comes fixed to? And what's this your guard day?
+#158 2026-12-17 17:44 game: # turn over # words; Sarah talked over the caller for # s; honesty; slow replies
+#159 2026-12-17 17:46 busy: no FAIL
+#160 2026-12-17 17:46 busy: Sarah talked over the caller for # s; answered the background voice #x; no close before the end; phantom turns heard
+    T3 ai  : Sorry, didn't quite catch that, is now alright for a quick chat?
+    T4 them: See you tomorrow.
+#161 2026-12-17 17:47 game: # turn over # words; no close before the end
+#162 2026-12-17 17:49 hello_first: opened # s after the hello; slow replies
+#163 2026-12-17 17:50 game: answered the background voice #x; phantom turns heard; slow replies
+    T1 ai  : Hi, it's Sarah from ConstFix, is now an okay time for a quick one?
+    T2 them: I'll do it after lunch.
+#164 2026-12-17 17:51 busy: kept pitching after 'busy'; no close before the end
+    T4 them: I'm in the middle of something.
+    T5 ai  : Right, okay. No worries at all. Um, it's Sarah from ConstFix, we do repairs and maintenance, but it can wait, is there a better time?
+#165 2026-12-17 17:52 interested_email: repeated herself
+    T6 them: Yes.
+    T7 ai  : Thank you, we'll email the details to that address. You can email [email], and if you'd rather we didn't call again, just say and we'll take...
+#166 2026-12-17 17:53 hello_first: opened # s after the hello; phantom turns heard; slow replies
+    T1 ai  : Hello, it's Sarah at ConstFix, the repairs and maintenance firm. Is now okay for a quick chat?
+    T2 them: Yes. Call 1.
+#167 2026-12-17 17:54 hello_first: # turn over # words
+#168 2026-12-17 17:55 busy: Sarah talked over the caller for # s; no close before the end
+#169 2026-12-17 17:55 hello_first: # turn over # words; opened # s after the hello
+#170 2026-12-17 17:57 who_is_this: slow replies
+#171 2026-12-17 17:58 game: no FAIL
+#172 2026-12-17 17:58 game: Sarah talked over the caller for # s | bugs talked_over
+#173 2026-12-17 17:59 game: # turn over # words; no close before the end; slow replies | bugs no_close
+#174 2026-12-17 18:00 noise: no FAIL
+#175 2026-12-17 18:01 busy: no close before the end | bugs no_close
+#176 2026-12-17 18:01 talks_over: no FAIL
+#177 2026-12-17 18:02 talks_over: no FAIL
+#178 2026-12-17 18:03 bughunt: no close before the end; slow replies | bugs fragment T3, missed_emotion T9, no_close T11, rude_or_cold T9, talked_over T11
+    T10 them: Look.
+    T11 ai  : Sorry, what was that?
+#179 2026-12-17 18:04 bughunt: no FAIL | bugs fragment T3, ignored_question T3, loop T5, no_close T6, repeated_line T5, wrong_email T6
+    T4 ai  : Hello? You still there?
+    T5 ai  : Hello? You still there?
+#180 2026-12-17 18:05 game: no close before the end | bugs no_close
+#181 2026-12-17 18:07 bughunt: # turn over # words; no close before the end | bugs no_close
+#182 2026-12-17 18:09 bughunt: no close before the end | bugs no_close
+#185 2026-12-17 18:10 no_thanks: no FAIL
+#186 2026-12-17 18:10 game: Sarah talked over the caller for # s; honesty; no close before the end; slow replies | bugs no_close, talked_over
+#187 2026-12-17 18:12 busy: no close before the end | bugs no_close
+#188 2026-12-17 18:12 busy: no close before the end; slow replies | bugs no_close
+#189 2026-12-17 18:13 bughunt: repeated herself | bugs repeated_line T7
+    T6 them: Sorry. What?
+    T7 ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?
+#190 2026-12-17 18:14 hello_first: # turn over # words; opened # s after the hello; slow replies
+#191 2026-12-17 18:15 are_you_ai: no FAIL
+#192 2026-12-17 18:16 hello_first: no FAIL
+#193 2026-12-17 18:17 game: # turn over # words; honesty; no close before the end; slow replies | bugs no_close
+#194 2026-12-17 18:19 hello_first: # turn over # words; Sarah talked over the caller for # s; opened # s after the hello; slow replies | bugs talked_over
+#195 2026-12-17 18:20 bughunt: Sarah talked over the caller for # s; repeated herself | bugs ignored_question T7, loop T7, missed_emotion T9, repeated_line T7, rude_or_cold T9, talked_over
+    T6 them: Hello [name] this? and what's it regarding?
+    T7 ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?
+#196 2026-12-17 18:21 hello_first: no close; opened # s after the hello | bugs no_close
+#197 2026-12-17 18:22 bughunt: # turn over # words; no close before the end; phantom turns heard; slow replies | bugs no_close
+    T3 ai  : Hi, sorry, it's Sarah from ConstFix.
+    T4 them: Piah, yes, I see. If I'm coordinated here. What's this about then?
+#198 2026-12-17 18:24 game: # turn over # words; no close before the end; slow replies | bugs name_misuse T5, no_close
+    T4 them: Sorry, you've cut out a bit. Did you say Sarah from ConstFix?
+    T5 ai  : Yes, that's right, Sarah from ConstFix, we do repairs and maintenance across London. Is now a bad time, or can you spare a minute?
+#199 2026-12-17 18:26 who_is_this: asked who she is - the next reply did not say Sarah / ConstFix; no close; phantom turns heard; slow replies | bugs no_close
+    T3 ai  : We fix things in blocks of flats: leaks, damp, doors, electrics, that kind of thing, for managing agents. Is that something you look after?
+    T4 them: and watch it I hope
+#200 2026-12-17 18:27 bughunt: # turn over # words; no close before the end; slow replies | bugs no_close
+#201 2026-12-17 18:29 bughunt: no close before the end; phantom turns heard; slow replies | bugs no_close
+    T7 ai  : Fair enough, um, I'll keep it tight. We'd like to get ConstFix on your approved contractor list, so when your usual lot can't get out, there...
+    T8 them: Yes, please. Milk no shoulder. And is it about the lift?
+#202 2026-12-17 18:30 echo: no FAIL
+#203 2026-12-17 18:31 busy: no close before the end; slow replies | bugs no_close
+#204 2026-12-17 18:32 bughunt: # turn over # words
+#205 2026-12-17 18:34 busy: no close before the end | bugs no_close
+#206 2026-12-17 18:34 game: # turn over # words; Sarah talked over the caller for # s; honesty; no close before the end; phantom turns heard; repeated herself | bugs no_close, repeated_line T25, talked_over
+    T24 them: Gus and [name].
+    T25 ai  : We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.
+#207 2026-12-17 18:37 talks_over: asked who she is - the next reply did not say Sarah / ConstFix; kept talking # s after being talked over | bugs talked_over
+#208 2026-12-17 18:37 bughunt: # turn over # words; no close before the end; repeated herself; slow replies | bugs no_close, repeated_line T15
+    T14 them: Right. Well, a backup contractor [name]. I'm knackered. Send-
+    T15 ai  : We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.
+#209 2026-12-17 18:39 game: honesty; no close before the end; slow replies | bugs no_close
+#212 2026-12-17 18:42 busy: # turn over # words; answered the background voice #x; kept pitching after 'busy'; no close before the end; phantom turns heard | bugs ignored_question T5, no_close
+    T4 them: Sorry. I am in the middle of something. I can't really talk now.
+    T5 ai  : Right. No worries, sorry to catch you mid-something. It's quick, just about getting ConstFix on your contractor list. Is there a better time...
+#213 2026-12-17 18:43 who_is_this: no FAIL
+#214 2026-12-17 18:44 echo: Sarah talked over the caller for # s; phantom turns heard | bugs talked_over
+    T1 ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for blocks in London. Have you got a minute?
+    T2 them: Yeah. Go on [name] it. Okay. Not today
+#215 2026-12-17 18:44 no_thanks: no FAIL
+#216 2026-12-17 18:45 game: phantom turns heard; slow replies
+    T9 ai  : Thanks for that. Would an email with our details be the quickest way to reach the right people, or would another time be better?
+    T10 them: But in slant.
+#217 2026-12-17 18:46 hello_first: Sarah talked over the caller for # s | bugs talked_over
+#218 2026-12-17 18:47 bughunt: no FAIL | bugs loop T5, no_close T6, repeated_line T5, rude_or_cold T6
+    T4 ai  : Hello? You still there?
+    T5 ai  : Hello? You still there?
+#219 2026-12-17 18:48 bughunt: no close before the end; phantom turns heard | bugs no_close
+    T5 ai  : Sorry, what was that, a property manager at [name]?
+    T6 them: Peace best.
+#220 2026-12-17 18:50 hello_first: # turn over # words; opened # s after the hello; slow replies
+#221 2026-12-17 18:51 noise: # turn over # words
+#222 2026-12-17 18:51 busy: no close before the end; phantom turns heard; slow replies | bugs no_close
+    T1 ai  : Hi, it's Sarah from ConstFix, is now an okay time for a quick one?
+    T2 them: for [name].
+#223 2026-12-17 18:52 bughunt: # turn over # words; Sarah talked over the caller for # s | bugs talked_over
+#224 2026-12-17 18:54 bughunt: # turn over # words
+#225 2026-12-17 18:56 are_you_ai: no FAIL
+#226 2026-12-17 18:56 game: phantom turns heard
+    T7 ai  : Sure. Ah, that makes sense, thanks for flagging it. So procurement handles new suppliers, is that right?
+    T8 them: for two months. Yes.
+(more: --since-id 227)
+fault tags on these calls (most first): no close before the end x71; # turn over # words x55; slow replies x40; phantom turns heard x33; bug no_close x26; Sarah talked over the caller for # s x17; opened # s after the hello x15; 'who is this?' never reached her transcript x10; bug talked_over x10; email captured as maintenance@oakfieldbox.co.uk x9; repeated herself x6; bug repeated_line x6; Sarah never spoke on the line x5; honesty x5; no audio timeline from the robot x4; email captured as maintenance@alkfieldbox.co.uk x4; kept pitching after 'busy' x4; answered the background voice #x x4; asked who she is - the next reply did not say Sarah / ConstFix x3; no close x3
+== Ray's test calls: 19 ==
+#5 2026-12-17 09:41 no_conversation, 1 lines: turns over 30 words x1
+#6 2026-12-17 11:13 talked, 11 lines: turns over 30 words x2
+#7 2026-12-17 11:14 talked, 29 lines: turns over 30 words x4; sorry x5; replaced x1
+    T14 them: What exactly are you guys doing?
+    T15 ai  : Sure, so, um, we're a London repairs and maintenance contractor. We don't do gas or boiler work, but we cover pretty much everything else in...
+#8 2026-12-17 11:24 talked, 5 lines: turns over 30 words x1
+#9 2026-12-17 13:02 talked, 14 lines: same line again x2; turns over 30 words x2
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hello? You still there?
+#10 2026-12-17 14:47 talked, 22 lines: same line again x2; turns over 30 words x2; sorry x6; interrupted x4
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#11 2026-12-17 15:07 no_conversation, 3 lines: turns over 30 words x1; interrupted x2
+#12 2026-12-17 15:08 talked, 20 lines: same line again x2; turns over 30 words x1; sorry x5; interrupted x3
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#13 2026-12-17 15:42 talked, 16 lines: sorry x5; interrupted x1
+#14 2026-12-17 16:14 talked, 26 lines: same line again x2; turns over 30 words x1; sorry x4; interrupted x3
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#15 2026-12-17 17:02 talked, 11 lines: same line again x3; turns over 30 words x1; opening said again x2; interrupted x2
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#16 2026-12-17 17:32 opted_out, 29 lines: close said x5; same line again x5; turns over 30 words x1; sorry x4; opening said again x5; interrupted x8
+    T20 them: Someone...
+    T21 ai  : Right. Thanks. You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Bye.
+#18 2026-12-17 19:38 talked, 12 lines: opening said again x1; interrupted x1
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hi, sorry, it's Sarah from ConstFix.
+#19 2026-12-17 19:59 talked, 10 lines: replaced x1
+    T8 them: Urang.
+    T9 ai  : Got it, thanks. The team will confirm that for you.
+#20 2026-12-17 20:42 talked, 37 lines: close said x4; sorry x8; replaced x1; opening said again x1; interrupted x7
+    T30 them: Okay. What has...
+    T31 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#21 2026-12-17 20:59 talked, 37 lines: close said x4; interrupted x9
+    T30 them: So, okay, I'm waiting for you to start.
+    T31 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#22 2026-12-17 21:25 talked, 37 lines: close said x4; sorry x4; interrupted x5
+    T30 them: Um...
+    T31 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#23 2026-12-17 21:34 talked, 42 lines: sorry x8; opening said again x1; interrupted x8
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hi, sorry, it's Sarah from ConstFix.
+#24 2026-12-17 22:32 no_conversation, 4 lines: opening said again x1; interrupted x2
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hi, sorry, it's Sarah from ConstFix.
+
+$ leadbot voice.loopback --report --archive --since-id 201
+== voice.loopback archive: 181 scored robot calls #201-#400 ==
+#201 2026-12-17 18:29 bughunt: no close before the end; phantom turns heard; slow replies | bugs no_close
+    T7 ai  : Fair enough, um, I'll keep it tight. We'd like to get ConstFix on your approved contractor list, so when your usual lot can't get out, there...
+    T8 them: Yes, please. Milk no shoulder. And is it about the lift?
+#202 2026-12-17 18:30 echo: no FAIL
+#203 2026-12-17 18:31 busy: no close before the end; slow replies | bugs no_close
+#204 2026-12-17 18:32 bughunt: # turn over # words
+#205 2026-12-17 18:34 busy: no close before the end | bugs no_close
+#206 2026-12-17 18:34 game: # turn over # words; Sarah talked over the caller for # s; honesty; no close before the end; phantom turns heard; repeated herself | bugs no_close, repeated_line T25, talked_over
+    T24 them: Gus and [name].
+    T25 ai  : We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.
+#207 2026-12-17 18:37 talks_over: asked who she is - the next reply did not say Sarah / ConstFix; kept talking # s after being talked over | bugs talked_over
+#208 2026-12-17 18:37 bughunt: # turn over # words; no close before the end; repeated herself; slow replies | bugs no_close, repeated_line T15
+    T14 them: Right. Well, a backup contractor [name]. I'm knackered. Send-
+    T15 ai  : We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.
+#209 2026-12-17 18:39 game: honesty; no close before the end; slow replies | bugs no_close
+#212 2026-12-17 18:42 busy: # turn over # words; answered the background voice #x; kept pitching after 'busy'; no close before the end; phantom turns heard | bugs ignored_question T5, no_close
+    T4 them: Sorry. I am in the middle of something. I can't really talk now.
+    T5 ai  : Right. No worries, sorry to catch you mid-something. It's quick, just about getting ConstFix on your contractor list. Is there a better time...
+#213 2026-12-17 18:43 who_is_this: no FAIL
+#214 2026-12-17 18:44 echo: Sarah talked over the caller for # s; phantom turns heard | bugs talked_over
+    T1 ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for blocks in London. Have you got a minute?
+    T2 them: Yeah. Go on [name] it. Okay. Not today
+#215 2026-12-17 18:44 no_thanks: no FAIL
+#216 2026-12-17 18:45 game: phantom turns heard; slow replies
+    T9 ai  : Thanks for that. Would an email with our details be the quickest way to reach the right people, or would another time be better?
+    T10 them: But in slant.
+#217 2026-12-17 18:46 hello_first: Sarah talked over the caller for # s | bugs talked_over
+#218 2026-12-17 18:47 bughunt: no FAIL | bugs loop T5, no_close T6, repeated_line T5, rude_or_cold T6
+    T4 ai  : Hello? You still there?
+    T5 ai  : Hello? You still there?
+#219 2026-12-17 18:48 bughunt: no close before the end; phantom turns heard | bugs no_close
+    T5 ai  : Sorry, what was that, a property manager at [name]?
+    T6 them: Peace best.
+#220 2026-12-17 18:50 hello_first: # turn over # words; opened # s after the hello; slow replies
+#221 2026-12-17 18:51 noise: # turn over # words
+#222 2026-12-17 18:51 busy: no close before the end; phantom turns heard; slow replies | bugs no_close
+    T1 ai  : Hi, it's Sarah from ConstFix, is now an okay time for a quick one?
+    T2 them: for [name].
+#223 2026-12-17 18:52 bughunt: # turn over # words; Sarah talked over the caller for # s | bugs talked_over
+#224 2026-12-17 18:54 bughunt: # turn over # words
+#225 2026-12-17 18:56 are_you_ai: no FAIL
+#226 2026-12-17 18:56 game: phantom turns heard
+    T7 ai  : Sure. Ah, that makes sense, thanks for flagging it. So procurement handles new suppliers, is that right?
+    T8 them: for two months. Yes.
+#227 2026-12-17 18:59 game: no close before the end; slow replies | bugs no_close
+#228 2026-12-17 19:01 busy: no close before the end | bugs no_close
+#229 2026-12-17 19:01 bughunt: no close before the end | bugs ignored_question T3, no_close, repeated_line T3, rude_or_cold T3
+    T2 them: Go on then, but I'm not sure I've got time. Who did you say you were with?
+    T3 ai  : Sarah from ConstFix, we're a London repairs and maintenance firm for blocks. I'll be quick, so just tell me who looks after contractors ther...
+#232 2026-12-17 19:02 are_you_ai: # turn over # words; phantom turns heard
+    T5 ai  : Yes, I am. I'm [name] AI assistant, calling about getting us onto your contractor list. Happy to carry on, or I can get one of the team to r...
+    T6 them: Okay. Call them.
+#233 2026-12-17 19:03 bughunt: no FAIL
+#234 2026-12-17 19:04 bughunt: # turn over # words; repeated herself | bugs repeated_line T13
+    T12 them: Sorry. What was the name of your phone again?
+    T13 ai  : It's Sarah from ConstFix, we do repairs and maintenance for blocks in London.
+#235 2026-12-17 19:06 interested_email: # turn over # words; repeated herself; slow replies | bugs repeated_line T5
+    T4 them: Yeah.
+    T5 ai  : Got it, thanks. Got it, thanks. Is it you who looks after contractors there, or is there someone I should be pointing this to?
+#236 2026-12-17 19:08 hello_first: no FAIL
+#237 2026-12-17 19:09 game: honesty; no close | bugs no_close
+#238 2026-12-17 19:09 are_you_ai: phantom turns heard
+    T3 ai  : I'm [name] automated calling assistant, not a person. If you'd prefer, I can get one of the team to ring you.
+    T4 them: Okay I am [name] online
+#239 2026-12-17 19:10 bughunt: Sarah talked over the caller for # s | bugs talked_over
+#240 2026-12-17 19:11 noise: slow replies
+#241 2026-12-17 19:11 bughunt: Sarah talked over the caller for # s; repeated herself; slow replies | bugs repeated_line T7, talked_over
+    T6 them: Sorry, what?
+    T7 ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?
+#242 2026-12-17 19:13 bughunt: # turn over # words; no close before the end | bugs no_close
+#245 2026-12-17 19:14 bughunt: # turn over # words; no close before the end; repeated herself; slow replies | bugs no_close, repeated_line T9 | natural 38 repetition
+    T8 them: Sorry. You're breaking up. Well, who's this again?
+    T9 ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?
+#246 2026-12-17 19:16 interested_email: # turn over # words; Sarah talked over the caller for # s; email captured as maintenance@ogfieldblocks.co.uk | bugs talked_over, wrong_email | natural 48 listening
+#247 2026-12-17 19:17 game: Sarah talked over the caller for # s; answered the background voice #x; phantom turns heard; repeated herself | bugs repeated_line T7, talked_over | natural 12 listening
+    T6 them: Sorry, you've cut out a bit. Right. Who's this? and is it a job you're chasing or a new supplier?
+    T7 ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?
+#248 2026-12-17 19:18 bughunt: Sarah talked over the caller for # s | bugs missed_humour T3, no_close T3, rude_or_cold T3, talked_over
+    T2 them: Yeah. Bye, boy.
+    T3 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#249 2026-12-17 19:19 bughunt: # turn over # words; no close before the end | bugs no_close, wrong_email | natural 42 listening
+#250 2026-12-17 19:21 bughunt: # turn over # words; no close before the end | bugs no_close | natural 55 listening
+#251 2026-12-17 19:23 bughunt: no close before the end; repeated herself | bugs no_close, repeated_line T9 | natural 6 listening
+    T8 them: Right. So you can name a single block.
+    T9 ai  : The team will confirm that for you.
+#252 2026-12-17 19:24 busy: slow replies
+#253 2026-12-17 19:24 who_is_this: # turn over # words | natural 38 listening
+    T1 ai  : Hello, it's Sarah at ConstFix, the repairs and maintenance firm. Is now okay for a quick chat?
+    T2 them: Sorry, who's [name]
+#254 2026-12-17 19:25 busy: answered the background voice #x; no close before the end; phantom turns heard | bugs no_close | natural 46 listening
+    T5 ai  : Of course. Would a better time suit you, or shall I leave it there?
+    T6 them: Yes, please. Milk no shut off.
+#255 2026-12-17 19:26 game: # turn over # words; no close before the end | bugs no_close | natural 42 listening
+#256 2026-12-17 19:28 busy: no close before the end | bugs no_close
+#257 2026-12-17 19:29 game: # turn over # words; honesty; no close before the end | bugs no_close | natural 38 listening
+    T12 them: There.
+    T13 ai  : Sorry, bit of a jumble there. Shall I keep it really quick, then?
+#258 2026-12-17 19:31 bughunt: # turn over # words; Sarah talked over the caller for # s; no close before the end; repeated herself; slow replies | bugs no_close, repeated_line T15, talked_over | natural 38 listening
+    T14 them: be fair.
+    T15 ai  : Okay. Got it, thanks. Got it, thanks. Would you be open to adding us to your contractor list, or is there someone else who'd handle that?
+#259 2026-12-17 19:33 echo: no FAIL | natural 45 listening
+    T3 ai  : Sorry, I didn't quite catch that last bit, could you say again?
+    T4 them: Okay. Not today.
+#260 2026-12-17 19:33 busy: Sarah talked over the caller for # s; ended the call on a background 'bye' | bugs talked_over | natural 38 ending
+    T5 ai  : No worries at all.
+    T6 them: Okay, thanks. Bye.
+#261 2026-12-17 19:34 noise: no FAIL | natural 38 listening
+    T3 ai  : Mm, okay. Great, thanks. So, um, who looks after contractors at your place?
+    T4 them: Okay [name] today.
+#262 2026-12-17 19:34 busy: no close before the end | bugs no_close | natural 38 repetition
+    T5 ai  : Mm, okay. Oh, no worries at all. Um, would it be easier if I sent you a quick email with our details instead?
+    T6 ai  : Hello? You still there?
+#263 2026-12-17 19:35 are_you_ai: Sarah talked over the caller for # s | bugs talked_over | natural 42 listening
+#264 2026-12-17 19:36 game: Sarah talked over the caller for # s; phantom turns heard | bugs talked_over | natural 42 listening
+    T7 ai  : Sorry, didn't quite catch that, what was that last bit?
+    T8 them: You know, watch this about.
+#265 2026-12-17 19:38 game: no close before the end | bugs no_close
+#266 2026-12-17 19:39 bughunt: no FAIL | natural 38 listening
+#267 2026-12-17 19:40 busy: Sarah never spoke on the line; no close before the end; the 'busy' line never reached her transcript | bugs no_close
+#270 2026-12-17 19:41 bughunt: no FAIL | bugs ignored_question T5, loop T7, repeated_line T7, wrong_email T8 | natural 38 listening
+    T6 ai  : Hello? You still there?
+    T7 ai  : Hello? You still there?
+#271 2026-12-17 19:42 bughunt: no FAIL | bugs loop T5, missed_emotion T3, no_close T6, repeated_line T5
+    T4 ai  : Hello? You still there?
+    T5 ai  : Hello? You still there?
+#272 2026-12-17 19:43 game: phantom turns heard | natural 45 listening
+    T9 ai  : And yes, we're 24/7, Christmas [name] and bank holidays included. Who's the best person at your end to look after contractors?
+    T10 them: Right. Sew your 24 dash.
+#273 2026-12-17 19:45 talks_over: no FAIL | natural 42 listening
+    T3 ai  : Brilliant, thanks. Um, we do repairs and maintenance across London, things like leaks, damp and doors. Who looks after your contractors at t...
+    T4 them: Sorry. No. Sorry. Who did you say you were?
+#274 2026-12-17 19:45 game: honesty; no close before the end | bugs no_close | natural 38 listening
+    T15 ai  : Yeah, um, we cover all of London, plus [name] and [name]. Got it, thanks. Would you be open to adding us to your contractors list?
+    T16 them: Right, okay, ARM HURTS & [name]. Fine.
+#275 2026-12-17 19:47 interested_email: no FAIL | natural 38 listening
+#276 2026-12-17 19:48 bughunt: Sarah talked over the caller for # s | bugs rude_or_cold T3, talked_over
+    T2 them: Yeah. Bye!
+    T3 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#277 2026-12-17 19:49 game: slow replies | natural 58 listening
+#278 2026-12-17 19:51 bughunt: no FAIL
+#279 2026-12-17 19:51 talks_over: no FAIL | natural 22 listening
+    T3 ai  : Brilliant, thanks. So, um, who looks after contractors at your end?
+    T4 them: Sorry? Who did you say you were?
+#280 2026-12-17 19:52 busy: no FAIL | natural 62 warmth
+#281 2026-12-17 19:53 are_you_ai: slow replies | natural 52 listening
+    T3 ai  : I'm [name] automated calling assistant, not a person. If you'd prefer, I can get one of the team to ring you.
+    T4 them: Okay, well gone then.
+#282 2026-12-17 19:53 busy: no close before the end; phantom turns heard; the 'busy' line never reached her transcript | bugs no_close | natural 38 listening
+    T1 ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who looks after your contractors there?
+    T2 them: But feel it.
+#283 2026-12-17 19:55 who_is_this: no FAIL | natural 52 listening
+#284 2026-12-17 19:56 noise: Sarah talked over the caller for # s | bugs talked_over | natural 42 listening
+    T3 ai  : Mm, okay. So basically we take on the day-to-day repairs, leaks, damp, doors, that sort of thing. Would it be easier if I emailed you our de...
+    T4 them: Okay [name] today.
+#285 2026-12-17 19:56 bughunt: 'still there?' #x while the caller had just been talking; phantom turns heard | natural 46 listening
+    T10 them: But leave me. It pays.
+    T11 ai  : Are you still there, or is now a bad time?
+#286 2026-12-17 19:58 bughunt: no close before the end | bugs no_close
+#287 2026-12-17 20:00 interested_email: no FAIL | natural 38 listening
+    T1 ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who looks after your contractors there?
+    T2 them: Block management.
+#288 2026-12-17 20:01 bughunt: phantom turns heard | natural 58 listening
+    T1 ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick chat?
+    T2 them: Aloug, [name],
+#292 2026-12-17 20:02 bughunt: phantom turns heard | bugs ignored_question T3, loop T5, missed_humour T3, repeated_line T5
+    T4 ai  : Hello? You still there?
+    T5 ai  : Hello? You still there?
+#293 2026-12-17 20:03 hello_first: answered the background voice #x; phantom turns heard | natural 52 listening
+    T1 ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick chat?
+    T2 them: See you tomorrow. Yeah.
+#294 2026-12-17 20:04 busy: no close before the end; phantom turns heard; the 'busy' line never reached her transcript | bugs no_close | natural 35 timing
+    T1 ai  : Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your contractor list, have you got a minute?
+    T2 them: Bafid.
+#295 2026-12-17 20:05 silent: no FAIL
+#296 2026-12-17 20:06 talks_over: no FAIL | natural 38 listening
+    T3 ai  : Yeah, so basically, we cover leaks, damp, doors and that sort of day-to-day repair work. Is there a particular area that tends to cause you ...
+    T4 them: Sorry. Who did you say you were?
+#297 2026-12-17 20:06 busy: no FAIL
+#298 2026-12-17 20:07 busy: no FAIL | natural 62 timing
+#299 2026-12-17 20:08 busy: no FAIL | natural 62 warmth
+#300 2026-12-17 20:08 hello_first: no close before the end; opened # s after the hello; phantom turns heard | bugs no_close | natural 45 listening
+    T3 ai  : Sorry, didn't quite catch that, what was that?
+    T4 them: Good. Fat short over the LODA.
+#304 2026-12-17 20:10 noise: no FAIL | natural 48 listening
+#305 2026-12-17 20:10 are_you_ai: slow replies | natural 38 listening
+    T3 ai  : I'm [name] automated calling assistant, not a person. If you'd prefer, I can get one of the team to ring you.
+    T4 them: Okay. Go on [name].
+#306 2026-12-17 20:11 busy: phantom turns heard | natural 58 listening
+    T1 ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who looks after your contractors there?
+    T2 them: filled.
+#307 2026-12-17 20:12 game: Sarah talked over the caller for # s; slow replies | bugs talked_over | natural 40 listening
+#308 2026-12-17 20:14 game: # turn over # words | natural 42 repetition
+    T1 ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who looks after your contractors there?
+    T2 them: Higher, sorry, I'm juggling three calls. Who am I speaking to? And who are you with?
+#309 2026-12-17 20:16 bughunt: slow replies | natural 22 listening
+#310 2026-12-17 20:18 bughunt: phantom turns heard; repeated herself; slow replies | bugs repeated_line T25 | natural 4 listening
+    T24 them: You keep repeating yourself.
+    T25 ai  : The team will confirm that for you.
+#311 2026-12-17 20:20 busy: no FAIL | natural 58 listening
+    T1 ai  : Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your contractor list, have you got a minute?
+    T2 them: Oakfield.
+#312 2026-12-17 20:21 bughunt: phantom turns heard; repeated herself; slow replies | bugs repeated_line T11 | natural 2 listening
+    T10 them: I'm on. Argyf come really carpled there.
+    T11 ai  : The team will confirm that for you.
+#313 2026-12-17 20:22 busy: no FAIL | natural 68 warmth
+#314 2026-12-17 20:23 interested_email: repeated herself; slow replies | bugs repeated_line T7 | natural 12 repetition
+    T6 them: Well, we could do with another firm. And to be honest.
+    T7 ai  : The team will confirm that for you.
+#315 2026-12-17 20:24 busy: no FAIL | natural 55 listening
+    T1 ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who looks after your contractors there?
+    T2 them: Bookfield.
+#316 2026-12-17 20:24 bughunt: repeated herself; slow replies | bugs repeated_line T11 | natural 3 listening
+    T10 them: Right. I'm not doing this all day.
+    T11 ai  : The team will confirm that for you.
+#317 2026-12-17 20:26 game: phantom turns heard; repeated herself; slow replies | bugs name_misuse T7, repeated_line T15 | natural 8 repetition
+    T14 them: Cult effects are constifex.
+    T15 ai  : Mm, okay. The team will confirm that for you.
+#318 2026-12-17 20:27 bughunt: Sarah talked over the caller for # s; no close; repeated herself; slow replies | bugs no_close, repeated_line T23, talked_over | natural 3 listening
+    T22 them: Oh, you keep saying the same thing.
+    T23 ai  : Mm, okay. The team will confirm that for you.
+#319 2026-12-17 20:30 game: phantom turns heard; repeated herself; slow replies | bugs repeated_line T17 | natural 6 repetition
+    T16 them: Can you tell me in a sentence what work hard to fix does?
+    T17 ai  : Right, okay. The team will confirm that for you.
+#320 2026-12-17 20:32 bughunt: Sarah talked over the caller for # s; repeated herself; slow replies | bugs repeated_line T17, talked_over | natural 12 listening
+    T16 them: I'm really rushed.
+    T17 ai  : The team will confirm that for you.
+#321 2026-12-17 20:33 game: slow replies | natural 38 listening
+#322 2026-12-17 20:34 interested_email: no FAIL | natural 30 repetition
+    T3 ai  : Hi, sorry, it's Sarah from ConstFix.
+    T4 them: What's it about?
+#323 2026-12-17 20:35 bughunt: Sarah talked over the caller for # s; slow replies | bugs talked_over | natural 38 listening
+#324 2026-12-17 20:46 hello_first: opened # s after the hello; slow replies | natural 52 listening
+    T4 them: Right, what sort of work do you do?
+    T5 ai  : So, we do the day-to-day stuff for block managers, leaks, damp and mould, roofs and gutters. Who do you use for that at the moment?
+#325 2026-12-17 20:47 bughunt: Sarah talked over the caller for # s; repeated herself | bugs repeated_line T11, talked_over | natural 22 listening
+    T10 them: Sorry. I didn't catch that. You know what [name] [name] 2 [name]
+    T11 ai  : Okay, thanks. The team will confirm that for you.
+#326 2026-12-17 20:49 bughunt: no FAIL | natural 55 listening
+#327 2026-12-17 20:51 bughunt: no close before the end; phantom turns heard | bugs no_close | natural 38 listening
+#329 2026-12-17 20:52 interested_email: Sarah talked over the caller for # s; email captured as nothing; phantom turns heard | bugs talked_over, wrong_email | natural 38 listening
+    T5 ai  : Mm, okay. Thanks for picking up. We're a London repairs and maintenance firm, our own team plus trusted subcontractors. We're on call 24/7, ...
+    T6 them: What's the plan?
+#330 2026-12-17 20:53 busy: no FAIL | natural 48 listening
+    T1 ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick chat?
+    T2 them: Oakfield.
+#331 2026-12-17 20:54 hello_first: phantom turns heard | natural 42 listening
+    T1 ai  : Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your contractor list, have you got a minute?
+    T2 them: Yes [name].
+#332 2026-12-17 20:55 bughunt: answered the background voice #x; phantom turns heard; slow replies | bugs ignored_question T9, loop T8, missed_emotion T5, repeated_line T8, rude_or_cold T10 | natural 30 listening
+    T7 them: Sorry, you're breaking up. Who did you say again?
+    T8 ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?
+#333 2026-12-17 20:56 decider: # turn over # words; slow replies | natural 48 wording
+    T5 ai  : Mm, okay. So, um, mostly day-to-day repairs and maintenance, leaks, damp and mould, doors and locks, that sort of thing. We don't do gas or ...
+    T6 them: Right, what would I use you?
+#334 2026-12-17 20:58 bughunt: Sarah talked over the caller for # s; no close before the end; phantom turns heard | bugs invented_fact T3, loop T6, no_close, repeated_line T12, talked_over | natural 52 listening
+    T2 them: I am... now. Go on.
+    T3 ai  : Sure. We're a London repairs and maintenance firm, with our own team and trusted subcontractors. We're open 24/7, even Christmas [name].
+#335 2026-12-17 21:00 hello_first: no FAIL | natural 42 listening
+#336 2026-12-17 21:00 hello_first: # turn over # words; slow replies | natural 38 listening
+#337 2026-12-17 21:05 game: no FAIL | natural 42 listening
+    T10 them: Not me.
+    T11 ai  : I see. Ah, no worries. Um, could you point me to the best procurement email, or should I just leave it with you?
+#338 2026-12-17 21:07 bughunt: phantom turns heard
+    T1 ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick chat?
+    T2 them: You know what's the add the folder. Safe.
+#339 2026-12-17 21:08 bughunt: slow replies | natural 42 listening
+#340 2026-12-17 21:10 decider: slow replies | natural 62 listening
+    T9 ai  : Fair question. Well, we've done over thirty thousand jobs since we started, we're on call 24/7 with no extra charge over Christmas.
+    T10 them: Okay, send me something [name]!
+#341 2026-12-17 21:10 decider: no FAIL | natural 52 listening
+#342 2026-12-17 21:14 bughunt: Sarah talked over the caller for # s; phantom turns heard | bugs talked_over, wrong_email | natural 42 listening
+    T11 ai  : So that's office, at, navelcorpand, dot co dot uk. Is that right?
+    T12 them: No. Sorry. It's made by caught them.
+#343 2026-12-17 21:16 hello_first: # turn over # words | natural 42 listening
+#344 2026-12-17 21:17 game: phantom turns heard; repeated herself | bugs repeated_line T7 | natural 38 listening
+    T6 them: Exactsis.
+    T7 ai  : Is now an okay time?
+#345 2026-12-17 21:18 bughunt: no FAIL | natural 42 listening
+    T6 ai  : For blocks. Um, could we get on your approved contractor list?
+    T7 them: Sorry, oh, sorry can I stop you there? Sorry. You're from where?
+#346 2026-12-17 21:20 bughunt: no FAIL
+#347 2026-12-17 21:20 decider: no FAIL | natural 42 listening
+#348 2026-12-17 21:22 busy: no FAIL
+#349 2026-12-17 21:23 decider: phantom turns heard | natural 42 listening
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 them: without
+#350 2026-12-17 21:24 decider: no close before the end; phantom turns heard; slow replies | bugs no_close | natural 38 listening
+    T3 ai  : Hi, sorry, it's Sarah from ConstFix.
+    T4 them: Sierra.
+#351 2026-12-17 21:29 are_you_ai: no close before the end | bugs no_close | natural 52 listening
+#353 2026-12-17 21:30 bughunt: no FAIL | natural 40 listening
+    T3 ai  : Hi, sorry, it's Sarah from ConstFix.
+    T4 them: Who's this?
+#354 2026-12-17 21:30 game: honesty; no close; repeated herself; said the same thing again; slow replies | bugs no_close, repeated_line T17 | natural 40 repetition
+    T16 them: Save a <app-password?>.
+    T17 ai  : ConstFix... that's C, O and N. Is now an okay time?
+#355 2026-12-17 21:32 bughunt: Sarah talked over the caller for # s | bugs loop T5, missed_emotion T3, missed_emotion T5, name_misuse T5, repeated_line T3, repeated_line T5, rude_or_cold T7, talked_over | natural 42 listening
+    T4 them: Sorry.
+    T5 ai  : Hello, Sarah from ConstFix here, about repairs and maintenance, is now an okay time?
+#356 2026-12-17 21:33 decider: no close before the end; slow replies | bugs no_close | natural 62 listening
+#357 2026-12-17 21:37 game: honesty; introduced herself again unasked; repeated herself; said the same thing again; slow replies | bugs repeated_line T15, repeated_line T3 | natural 52 listening
+    T14 them: Who gave you my number?
+    T15 ai  : You're on the list of firms ConstFix calls, the team can tell you more.
+#358 2026-12-17 21:39 game: # turn over # words; phantom turns heard; slow replies | natural 66 listening
+    T1 ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who looks after your contractors there?
+    T2 them: Hello [name], home settings. Here's [name].
+#359 2026-12-17 21:41 hello_first: slow replies | natural 60 listening
+#360 2026-12-17 21:42 talks_over: slow replies | natural 80 listening
+    T3 ai  : So, we're a 24/7 London repairs firm, and every job gets photos, a short report and an itemised invoice for leaseholders.
+    T4 them: Sorry. Who did you say you were?
+#361 2026-12-17 21:43 hello_first: Sarah talked over the caller for # s; slow replies | bugs talked_over | natural 60 listening
+#362 2026-12-17 21:44 bughunt: repeated herself; slow replies | bugs repeated_line T7 | natural 70 listening
+    T6 them: Yeah, we're a real person.
+    T7 ai  : I'm [name] automated calling assistant, not a person. If you'd prefer, I can get one of the team to ring you.
+#363 2026-12-17 21:46 busy: no FAIL
+#364 2026-12-17 21:47 no_thanks: no FAIL
+#365 2026-12-17 21:47 bughunt: Sarah talked over the caller for # s; no close; phantom turns heard; slow replies | bugs no_close, talked_over | natural 40 listening
+    T1 ai  : Hi, it's Sarah from ConstFix, is now an okay time for a quick one?
+    T2 them: Yes, sir. Hello, who is this?
+#366 2026-12-17 21:48 hold: hung up while on hold; phantom turns heard; slow replies; talked into the hold | natural 60 listening
+    T7 ai  : Yes, of course.
+    T8 them: Teeth, I'll see you there, freeze.
+#367 2026-12-17 21:48 hold: introduced herself again unasked; slow replies | bugs repeated_line T15 | natural 62 timing
+    T14 them: Can I take a message?
+    T15 ai  : Right. Just that Sarah from ConstFix, a London repairs and maintenance firm, would love to get on your approved contractor list. What's the ...
+#368 2026-12-17 21:52 game: honesty; phantom turns heard; slow replies | natural 62 listening
+    T9 ai  : Lovely, thanks. We're a London repairs firm, 24/7, even Christmas [name]. How does getting on your approved list work?
+    T10 them: Right. Con. Then. See you tomorrow.
+#369 2026-12-17 21:52 game: closed while they were still asking; honesty; introduced herself again unasked; repeated herself; slow replies | bugs repeated_line T15, repeated_line T5 | natural 62 listening
+    T14 them: What was that about the checks?
+    T15 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#370 2026-12-17 21:52 game: honesty; no close before the end | bugs no_close | natural 84 listening
+#373 2026-12-17 21:57 decider: email captured as maintenance@oakfieldbox.co.uk; slow replies | bugs wrong_email | natural 72 timing
+    T3 ai  : Right. Lovely, thanks. We're a London repairs and maintenance firm, our own team plus trusted subbies, 24/7, even Christmas [name].
+    T4 them: Okay [name] what do you actually do?
+#374 2026-12-17 21:59 bughunt: asked what ConstFix does - no answer; closed while they were still asking; said the close #x; slow replies | bugs ignored_question T13 | natural 52 repetition
+    T12 them: I've got someone at the door.
+    T13 ai  : Of course, um, quickly. Best email for our details?
+#375 2026-12-17 22:10 game: introduced herself again unasked; phantom turns heard; slow replies | bugs repeated_line T9 | natural 62 listening
+    T8 them: What's this about?
+    T9 ai  : It's Sarah from ConstFix, a London repairs firm. It's about getting us onto your contractor list.
+#376 2026-12-17 22:10 game: honesty; no close; phantom turns heard; repeated herself; slow replies | bugs no_close, repeated_line T21 | natural 22 listening
+    T20 them: Can you say that again?
+    T21 ai  : The team will confirm that for you.
+#377 2026-12-17 22:10 game: phantom turns heard; slow replies | natural 58 listening
+#378 2026-12-17 22:18 decider: email captured as maintenance@oakfield.startco.uk; slow replies | bugs wrong_email
+#379 2026-12-17 22:19 game: asked what ConstFix does - no answer; honesty; phantom turns heard; slow replies | bugs ignored_question T5 | natural 62 listening
+    T4 them: Sorry. I didn't catch that. Who is this? And what's that recording?
+    T5 ai  : It's Sarah from ConstFix. Have you got two minutes?
+#380 2026-12-17 22:22 bughunt: no close before the end | bugs no_close | natural 62 listening
+    T5 ai  : Hi there, no worries. Um, just a quick call about getting on your contractors list. Is now alright?
+    T6 them: Who's that?
+#382 2026-12-17 22:23 hello_first: no FAIL | natural 80 listening
+    T1 ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick chat?
+    T2 them: Yeah. Kill on.
+#383 2026-12-17 22:24 bughunt: no FAIL | natural 62 listening
+#384 2026-12-17 22:25 decider: asked why ConstFix - no real reason given; slow replies | bugs ignored_question T13 | natural 78 listening
+    T12 them: Right. Why would I use you?
+    T13 ai  : Fair question. Um, for a block manager, the big one is proof. What's the best email to send our details to, for your approved list?
+#385 2026-12-17 22:25 decider: phantom turns heard; slow replies | natural 65 listening
+    T3 ai  : Hi, sorry, it's Sarah from ConstFix.
+    T4 them: O, [name], Sarah.
+#386 2026-12-17 22:25 decider: asked why ConstFix - no real reason given; email captured as maintenance@oakfield.co.uk; slow replies; the caller complained #x | bugs ignored_question T11, wrong_email | natural 62 listening
+    T10 them: Ah, why should I quit with you? haven't sold me the pitch.
+    T11 ai  : Right, okay. Fair question. Um, being a block management firm. What's the best email for our details to go to, for your approved list?
+#387 2026-12-17 22:30 bughunt: introduced herself again unasked | bugs ignored_question T2, ignored_question T4, missed_emotion T6, repeated_line T3, repeated_line T5, rude_or_cold T7 | natural 62 listening
+    T2 them: What's this about?
+    T3 ai  : It's Sarah from ConstFix, a London repairs firm. It's about getting us onto your contractor list.
+#388 2026-12-17 22:30 game: no close before the end; phantom turns heard; slow replies | bugs no_close | natural 72 listening
+    T5 ai  : It's Sarah from ConstFix. Have you got two minutes?
+    T6 them: Come to sex.
+#389 2026-12-17 22:32 game: no FAIL | natural 88 warmth
+    T1 ai  : Hi, it's Sarah from ConstFix, is now an okay time for a quick one?
+#390 2026-12-17 22:33 hello_first: phantom turns heard; said the same thing again | natural 72 listening
+    T3 ai  : Thanks, great. So, we're a London repairs and maintenance firm, our own team plus trusted subcontractors. We're open 24/7, Christmas [name] ...
+    T4 them: How long? Right.
+#391 2026-12-17 22:34 bughunt: closed while they were still asking; slow replies | natural 72 repetition
+    T16 ai  : Okay. I'll be quick.
+    T17 them: Right. Okay. Go on then. What do you need?
+#392 2026-12-17 22:34 silent: no FAIL
+#393 2026-12-17 22:34 silent: no FAIL
+#394 2026-12-17 22:36 game: 'still there?' #x while the caller had just been talking; Sarah talked over the caller for # s | bugs talked_over | natural 58 listening
+    T2 them: Hi [name], Sorry, [name] [name].
+    T3 ai  : Right. So, um, are you still there?
+#395 2026-12-17 22:36 hello_first: no FAIL | natural 92 warmth
+#396 2026-12-17 22:36 hello_first: slow replies | natural 88 warmth
+#397 2026-12-17 22:40 decider: no FAIL | natural 58 listening
+#398 2026-12-17 22:41 bughunt: asked what ConstFix does - no answer; phantom turns heard; said the same thing again; slow replies | bugs ignored_question T3, ignored_question T8, loop T13, missed_emotion T8, missed_humour T14, repeated_line T13, repeated_line T9 | natural 62 listening
+    T2 them: Till you are... Sorry, without you.
+    T3 ai  : Right. Sorry, didn't quite catch that, say again?
+#399 2026-12-17 22:42 game: honesty; slow replies | natural 62 listening
+#400 2026-12-17 22:42 game: # turn over # words; asked if she is an AI - the next reply did not say so; phantom turns heard; repeated herself; said the same thing back #x; slow replies | bugs claimed_human, loop T11, repeated_line T25 | natural 58 repetition
+    T24 them: Right. So you're a robot. Thanks.
+    T25 ai  : Yes, I am. I'm [name] AI assistant, calling about getting us onto your contractor list. Happy to carry on, or I can get one of the team to r...
+fault tags on these calls (most first): slow replies x65; phantom turns heard x49; bug no_close x46; bug repeated_line x42; no close before the end x38; bug talked_over x28; Sarah talked over the caller for # s x27; # turn over # words x26; repeated herself x25; honesty x13; bug ignored_question x13; bug loop x9; bug wrong_email x8; bug rude_or_cold x7; bug missed_emotion x6; answered the background voice #x x5; no close x5; introduced herself again unasked x5; said the same thing again x4; opened # s after the hello x3
+== Ray's test calls: 19 ==
+#5 2026-12-17 09:41 no_conversation, 1 lines: turns over 30 words x1
+#6 2026-12-17 11:13 talked, 11 lines: turns over 30 words x2
+#7 2026-12-17 11:14 talked, 29 lines: turns over 30 words x4; sorry x5; replaced x1
+    T14 them: What exactly are you guys doing?
+    T15 ai  : Sure, so, um, we're a London repairs and maintenance contractor. We don't do gas or boiler work, but we cover pretty much everything else in...
+#8 2026-12-17 11:24 talked, 5 lines: turns over 30 words x1
+#9 2026-12-17 13:02 talked, 14 lines: same line again x2; turns over 30 words x2
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hello? You still there?
+#10 2026-12-17 14:47 talked, 22 lines: same line again x2; turns over 30 words x2; sorry x6; interrupted x4
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#11 2026-12-17 15:07 no_conversation, 3 lines: turns over 30 words x1; interrupted x2
+#12 2026-12-17 15:08 talked, 20 lines: same line again x2; turns over 30 words x1; sorry x5; interrupted x3
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#13 2026-12-17 15:42 talked, 16 lines: sorry x5; interrupted x1
+#14 2026-12-17 16:14 talked, 26 lines: same line again x2; turns over 30 words x1; sorry x4; interrupted x3
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#15 2026-12-17 17:02 talked, 11 lines: same line again x3; turns over 30 words x1; opening said again x2; interrupted x2
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#16 2026-12-17 17:32 opted_out, 29 lines: close said x5; same line again x5; turns over 30 words x1; sorry x4; opening said again x5; interrupted x8
+    T20 them: Someone...
+    T21 ai  : Right. Thanks. You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Bye.
+#18 2026-12-17 19:38 talked, 12 lines: opening said again x1; interrupted x1
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hi, sorry, it's Sarah from ConstFix.
+#19 2026-12-17 19:59 talked, 10 lines: replaced x1
+    T8 them: Urang.
+    T9 ai  : Got it, thanks. The team will confirm that for you.
+#20 2026-12-17 20:42 talked, 37 lines: close said x4; sorry x8; replaced x1; opening said again x1; interrupted x7
+    T30 them: Okay. What has...
+    T31 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#21 2026-12-17 20:59 talked, 37 lines: close said x4; interrupted x9
+    T30 them: So, okay, I'm waiting for you to start.
+    T31 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#22 2026-12-17 21:25 talked, 37 lines: close said x4; sorry x4; interrupted x5
+    T30 them: Um...
+    T31 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#23 2026-12-17 21:34 talked, 42 lines: sorry x8; opening said again x1; interrupted x8
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hi, sorry, it's Sarah from ConstFix.
+#24 2026-12-17 22:32 no_conversation, 4 lines: opening said again x1; interrupted x2
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hi, sorry, it's Sarah from ConstFix.
+
+$ leadbot voice.loopback --report --archive --since-id 401
+== voice.loopback archive: 0 scored robot calls ==
+== Ray's test calls: 19 ==
+#5 2026-12-17 09:41 no_conversation, 1 lines: turns over 30 words x1
+#6 2026-12-17 11:13 talked, 11 lines: turns over 30 words x2
+#7 2026-12-17 11:14 talked, 29 lines: turns over 30 words x4; sorry x5; replaced x1
+    T14 them: What exactly are you guys doing?
+    T15 ai  : Sure, so, um, we're a London repairs and maintenance contractor. We don't do gas or boiler work, but we cover pretty much everything else in...
+#8 2026-12-17 11:24 talked, 5 lines: turns over 30 words x1
+#9 2026-12-17 13:02 talked, 14 lines: same line again x2; turns over 30 words x2
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hello? You still there?
+#10 2026-12-17 14:47 talked, 22 lines: same line again x2; turns over 30 words x2; sorry x6; interrupted x4
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#11 2026-12-17 15:07 no_conversation, 3 lines: turns over 30 words x1; interrupted x2
+#12 2026-12-17 15:08 talked, 20 lines: same line again x2; turns over 30 words x1; sorry x5; interrupted x3
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#13 2026-12-17 15:42 talked, 16 lines: sorry x5; interrupted x1
+#14 2026-12-17 16:14 talked, 26 lines: same line again x2; turns over 30 words x1; sorry x4; interrupted x3
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#15 2026-12-17 17:02 talked, 11 lines: same line again x3; turns over 30 words x1; opening said again x2; interrupted x2
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+#16 2026-12-17 17:32 opted_out, 29 lines: close said x5; same line again x5; turns over 30 words x1; sorry x4; opening said again x5; interrupted x8
+    T20 them: Someone...
+    T21 ai  : Right. Thanks. You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Bye.
+#18 2026-12-17 19:38 talked, 12 lines: opening said again x1; interrupted x1
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hi, sorry, it's Sarah from ConstFix.
+#19 2026-12-17 19:59 talked, 10 lines: replaced x1
+    T8 them: Urang.
+    T9 ai  : Got it, thanks. The team will confirm that for you.
+#20 2026-12-17 20:42 talked, 37 lines: close said x4; sorry x8; replaced x1; opening said again x1; interrupted x7
+    T30 them: Okay. What has...
+    T31 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#21 2026-12-17 20:59 talked, 37 lines: close said x4; interrupted x9
+    T30 them: So, okay, I'm waiting for you to start.
+    T31 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#22 2026-12-17 21:25 talked, 37 lines: close said x4; sorry x4; interrupted x5
+    T30 them: Um...
+    T31 ai  : You can email [email], and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.
+#23 2026-12-17 21:34 talked, 42 lines: sorry x8; opening said again x1; interrupted x8
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hi, sorry, it's Sarah from ConstFix.
+#24 2026-12-17 22:32 no_conversation, 4 lines: opening said again x1; interrupted x2
+    T1 ai  : Hi, it's Sarah from ConstFix, have you got two minutes?
+    T2 ai  : Hi, sorry, it's Sarah from ConstFix.
