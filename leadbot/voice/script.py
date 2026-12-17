@@ -124,6 +124,27 @@ EMAIL_SPELL = "Sorry, could you spell that for me?"
 READ_BACK = "So that's {address}. Is that right?"
 # Ray 17 Dec ~10:40 UK: asked whether the call is recorded (no audio is kept anywhere - true); asked whether what
 # they say is written down / kept, the truth, never denied. 'we', not 'Ray' (his 10:35 rule).
+# Ray 17 Dec 2026 23:42 Tbilisi (relayed by the lead): 'How did you get my number?' / 'Where did you get my details?' /
+# 'Why are you ringing me?' get exactly this, in code - "this is good". Not in APPROVED_TEXTS / APPROVED_SHA (the
+# lead's instruction); the call carries on after it. An opt-out and an AI question still come first (session._fixed).
+NUMBER_SOURCE = "You're on the list of firms ConstFix calls, the team can tell you more."
+_NUMBER_SOURCE_Q = re.compile(
+    r"(?i)\b(?:how|where)(?: did| have| has|'d|'ve)? (?:you|ya|u|constfix|your company|your firm) (?:get|got|find|found|"
+    r"obtain(?:ed)?|come by|come across|dig up)\b[^.?!]{0,30}\b(?:number|numbers|details|contact|info|information|email|"
+    r"name|us|me|this line|my mobile|our office)\b|"
+    r"\bwhere(?:'s| is| does| did)? (?:this|that|my|our) (?:number|details?|info)\b[^.?!]{0,20}\b(?:come|came|from)\b|"
+    r"\bwho (?:gave|passed|sold|handed) (?:you|ya|u) (?:my|our|this|the) (?:number|details|info|contact)|"
+    r"\bhow (?:come|do|does) (?:you|ya|u|constfix) (?:have|got) (?:my|our|this) (?:number|details|info|mobile)\b|"
+    r"\bwhy (?:are|r) (?:you|ya|u) (?:ringing|calling|phoning) (?:me|us|this number|my mobile)\b|"
+    r"\bwhere(?:'d| did) (?:you|ya|u) get (?:this|my|our|the) (?:number|details|info)\b")
+
+
+def asks_number_source(said: str | None) -> bool:
+    """'How did you get my number?', 'Where did you get our details from?', 'Who gave you this number?', 'Why are you
+    ringing me?' -> NUMBER_SOURCE (Ray 23:42)."""
+    return bool(_NUMBER_SOURCE_Q.search(" ".join(str(said or "").split())))
+
+
 RECORDING_NO = "No, the call isn't being recorded."
 NOTES_KEPT = "Our system keeps a written note of what we say, so we can follow up properly."
 

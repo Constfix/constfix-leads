@@ -393,3 +393,65 @@ def test_her_long_sentence_is_split_on_the_line(ctx):
                               "list. How does that work your side?"), "Yeah, go on, what's it about?")
     assert said.startswith("We're a London repairs and maintenance firm. We'd like to get on your contractor list.")
     assert "short sentences" in script.ANSWER_TIPS.lower() and "under ten words" in script.ANSWER_TIPS
+
+
+# ---------------------------------------------------------------- 7. 'How did you get my number?' (Ray 23:42)
+@pytest.mark.parametrize("said", [
+    "How did you get my number?", "Where did you get my details?", "Where did you get our details from?",
+    "Why are you ringing me?", "Who gave you this number?", "How have you got my mobile number, by the way?",
+    "Honestly, I'm not sure. How did you get my mobile number? By the way,", "Where's this number come from?",
+    "How come you have my number?", "Where'd you get this number?", "How did you get our details?"])
+def test_the_number_question_is_detected(said):
+    assert script.asks_number_source(said)
+
+
+@pytest.mark.parametrize("said", ["How did you get on with that?", "Where did you get the idea?", "What do you do?",
+                                  "Why are you calling?", "How do you get your contractors?"])
+def test_other_questions_are_not_the_number_question(said):
+    assert not script.asks_number_source(said)
+
+
+def test_rays_exact_line_is_said_in_code_and_the_call_carries_on(ctx):
+    assert script.NUMBER_SOURCE == "You're on the list of firms ConstFix calls, the team can tell you more."
+    assert script.NUMBER_SOURCE not in script.APPROVED_TEXTS and script.wording_approved()   # the lead: not pinned there
+    s = _session(ctx, "We do repairs for blocks in London. Who looks after contractors there?")
+    said, end = s.hear("Hang on, where did you get my details?")
+    assert (said, end) == (script.NUMBER_SOURCE, False) and not s.done
+    assert s.transcript[-1]["note"] == "asked where we got their number: Ray's line"
+    said, end = s.hear("Right, okay. What do you do then?")
+    assert said.startswith("We do repairs") and not end       # the model carries on
+
+
+def test_an_opt_out_still_wins(ctx):
+    s = _session(ctx, "x")
+    said, end = s.hear("Where did you get my details? Take me off your list.")
+    assert end and said == script.opt_out_close(ctx.limits) and s.outcome == "opted_out"
+    # do-not-call handling is a hard line: 'how did you get this / my / our number' has been an opt-out since B4
+    # (script.OPT_OUT) and stays one - Ray's line answers the other ways of asking (OPEN DECISION in the notes)
+    s2 = _session(ctx, "x")
+    said, end = s2.hear("How did you get my number?")
+    assert end and said == script.opt_out_close(ctx.limits) and s2.outcome == "opted_out"
+
+
+def test_an_ai_question_in_the_same_turn_still_gets_the_ai_answer(ctx):
+    s = _session(ctx, "x")
+    said, _ = s.hear("Are you a robot? And where did you get my details?")
+    assert said == script.disclosure_for("Are you a robot? And where did you get my details?")
+    assert script.NUMBER_SOURCE not in said
+
+
+def test_an_unbriefed_answerer_hears_what_she_is_first(ctx):
+    unbriefed = ("Number,What they do,Company,Who to call,consent,Team briefed\n"
+                 "020 7946 0001,Block management,Elm Lettings Ltd,Jane,yes,no\n")
+    consent.import_rows(ctx, consent.rows_from_upload("list2.csv", unbriefed.encode()))
+    calls.ensure(ctx.db)
+    cid = ctx.db.one("SELECT id FROM call_consent WHERE company='Elm Lettings Ltd'")["id"]
+    call = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
+                         "(?,?,?,?,datetime('now'))", (cid, "tok-unbriefed-number", "sip", "dialing"))
+    s = CallSession(ctx, call, llm=lambda system, user: iter(["x"]))
+    assert not s.briefed()
+    s.opening()
+    said, end = s.hear("Where did you get my details?")
+    assert said == f"{script.unbriefed_line()} {script.NUMBER_SOURCE}" and not end
+    said, _ = s.hear("Who gave you this number?")         # the opening said what she is; this answers the question
+    assert said == script.NUMBER_SOURCE
