@@ -39,6 +39,9 @@ ROOT = Path(__file__).resolve().parents[1]
     ("Wed 23 Dec, 9:30", "Wednesday the twenty-third of December, nine thirty"),
     ("between 9am and 2.30pm", "between nine a.m. and two thirty p.m."),
     ("at 10.15 a.m. sharp", "at ten fifteen a.m. sharp"),
+    ("approx. 2 hrs, w/c 4 Jan", "approximately 2 hours, week commencing the fourth of January"),
+    ("about 30 mins, i.e. a quick job at No. 12", "about 30 minutes, that is a quick job at number 12"),
+    ("1 hr", "1 hour"),
 ])
 def test_speak_text_says_it_like_a_londoner(text, spoken):
     assert N.speak_text(text) == spoken
