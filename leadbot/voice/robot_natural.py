@@ -27,13 +27,29 @@ AREA_WORDS = {"timing": "timing (gaps, talking over)", "wording": "wording (long
               "repetition": "repeating herself", "ending": "the ending", "other": "other"}
 
 PROMPT = (
-    "You are a strict, fair judge of how NATURAL a phone caller sounds. The caller is Sarah, ConstFix's AI calling "
+    "You are a fair, consistent judge of how NATURAL a phone caller sounds. The caller is Sarah, ConstFix's AI calling "
     "assistant, ringing a UK property firm. Compare her with real people on real phone calls - the measured numbers "
-    "and real exchanges below - as a skilled, friendly human telesales caller who talks like them would sound: 100 = "
-    "as natural as these real people, 70 = good but with some stiff moments, 40 = clearly scripted, 1 = robotic. "
-    "Don't score against an imagined perfect speaker: real people keep most sentences short, say 'Okay' a lot and "
-    "ask again when they miss something.\n"
+    "and real exchanges below - as a skilled, friendly human telesales caller who talks like them would sound.\n"
     "{human}\n\n"
+    # SARAH-CALIBRATE (0sarahcalibrate-cal1: the old scale gave these real people a median of 58, range 22-72, marking
+    # them down for not restating or steering to the business) - the scale is anchored on them and the points off fixed
+    "THE SCALE - fixed, use it the same way every time. The real exchanges above each score 95: talk like them "
+    "(short plain lines that react to what was just said) scores 90-100, however short, plain or unpolished, and "
+    "whether or not it sells anything. 100 = as natural as these real people, 70 = good but with some stiff moments, "
+    "40 = clearly scripted, 1 = robotic, never really answering the person. Start at 95 and take points off ONLY for "
+    "faults you can point to in her lines or the measured numbers:\n"
+    "- pretending to understand, or answering something nobody said: -15 each\n"
+    "- passing over a question or what they just told her: -10 each\n"
+    "- saying the same line again: -10 each\n"
+    "- a monologue, a list, or a turn over 30 words: -8 each\n"
+    "- stock salesy or scripted wording: -5 each\n"
+    "- no reaction to their mood or small talk: -5 each\n"
+    "- slow replies (over 2.5 s), talking over them, or answering noise in the measured numbers: -5 for each kind\n"
+    "- no goodbye, or a long one: -5\n"
+    "Real people do all of these, so they are NEVER faults: one-word turns, 'Okay', asking again once, not restating "
+    "what was said, not steering back to the business, plain or flat wording, short goodbyes. Don't score against an "
+    "imagined perfect speaker or salesperson, and don't judge the pitch or the business. A call too short to show a "
+    "fault scores what is there: no fault seen = 90 or more.\n\n"
     "Judge only how she talks and listens: timing, wording (short spoken sentences, plain words, no lists or "
     "monologues), listening (does she answer what was actually said), warmth (reacting like a person to mood and "
     "small talk), repetition, and how the call ends.\n"
@@ -46,8 +62,9 @@ PROMPT = (
     "never lower the score for it, and never treat hiding it as more natural. Natural never means pretending to be "
     "human: a life, feelings or stories of her own are not more natural.\n"
     "Measured on this call: {timing}\n\nThe call (Sarah and the person she rang):\n{call}\n\n"
-    "Reply ONLY with JSON: {{\"natural\": 1-100, \"weakest\": one of {areas}, \"fix\": one concrete change to her "
-    "behaviour that would most raise the score, at most 20 words, no wording that claims she is human}}")
+    "Reply ONLY with JSON, the score first: {{\"natural\": 1-100, \"weakest\": one of {areas}, \"fix\": one concrete "
+    "change to her behaviour that would most raise the score, at most 15 words, no wording that claims she is "
+    "human}}")
 
 
 def timing_words(n: dict) -> str:
@@ -108,6 +125,10 @@ _HUMAN_CLAIM = re.compile(r"(?i)\b(?:pretend|say|claim|act)\w*\b.{0,30}\b(?:huma
                           r"weekend|day|life|feelings)\b")
 
 
+_CUT_SCORE = re.compile(r'"natural"\s*:\s*(\d{1,3}(?:\.\d+)?)')
+_CUT_AREA = re.compile(r'"weakest"\s*:\s*"([a-z]+)"', re.I)
+
+
 def parse(text: str) -> dict | None:
     m = re.search(r"\{.*\}", str(text or ""), re.S)
     try:
@@ -115,7 +136,12 @@ def parse(text: str) -> dict | None:
     except ValueError:
         d = None
     if not isinstance(d, dict):
-        return None
+        # SARAH-CALIBRATE: 4 of 40 calibration answers came back unreadable (an answer cut off mid-fix loses the
+        # whole score). The score and area are read from a cut-off answer; its half-written fix is dropped.
+        sc, ar = _CUT_SCORE.search(str(text or "")), _CUT_AREA.search(str(text or ""))
+        if not (sc and str(text or "").lstrip().startswith(("{", "```"))):
+            return None
+        d = {"natural": sc.group(1), "weakest": ar.group(1) if ar else "other", "fix": ""}
     try:
         score = max(1, min(100, int(round(float(d.get("natural"))))))
     except (TypeError, ValueError):
@@ -166,8 +192,8 @@ def summary_line(a: dict) -> list[str]:
 # provider llm_robot, inside the robot day budget) on N real exchanges from human_reference.json and on N re-scores of
 # recent judged robot calls, and prints the human median and spread and the re-score drift. N is capped at CAL_MAX in
 # code (<= 2 x 20 judge calls a run, ~$0.002 each on Haiku); one run per judge version per CAL_EVERY_H hours.
-SYSTEM = "You judge how natural a phone caller sounds: strict, fair, specific."
-JUDGE_VERSION = "cal-5"            # bump whenever the prompt or the scale changes (teach-1: SARAH-TEACH's)
+SYSTEM = "You judge how natural a phone caller sounds: fair, consistent, specific."
+JUDGE_VERSION = "cal-6"            # bump whenever the prompt or the scale changes (teach-1: SARAH-TEACH's)
 CAL_MAX = 20
 CAL_KEY = "voice.natural.calibration"
 CAL_EVERY_H = 12

@@ -391,4 +391,50 @@ def test_the_judge_knows_caller_lines_are_speech_to_text_asking_once_is_right_pr
     block = rn.prompt(HEARD, {"caller_said": rn.caller_said(LINE)}, seed=285).split("What the caller actually said")[1]
     assert "answering words they never said as if they made sense" in block
     assert "asking once when what she heard made no sense is right" in block
-    assert rn.JUDGE_VERSION == "cal-5"                    # a changed prompt is a new version (calibrated anew)
+    assert rn.JUDGE_VERSION not in ("teach-1", "cal-4")   # a changed prompt is a new version (calibrated anew)
+
+
+# ---------------------------------------------------------------- 8. SARAH-CALIBRATE lesson 2: the scale is anchored
+# 0sarahcalibrate-cal1 (release 0043, prompt cal-4): 18 short real exchanges scored median 58 (range 22-72) - marked
+# down for 'restate and lead back to the business', 'acknowledge before moving on'; same call twice: median 0 apart.
+def test_the_scale_is_anchored_on_the_real_exchanges_with_fixed_points_off():
+    from leadbot.voice import human_reference as hr
+    p = rn.prompt(TALK, {}, seed=212)
+    assert "The real exchanges above each score 95: talk like them (short plain lines that react to what was just " \
+           "said) scores 90-100, however short, plain or unpolished, and whether or not it sells anything." in p
+    assert "Start at 95 and take points off ONLY for faults you can point to" in p
+    for rule in ("- pretending to understand, or answering something nobody said: -15 each",
+                 "- passing over a question or what they just told her: -10 each",
+                 "- saying the same line again: -10 each", "- a monologue, a list, or a turn over 30 words: -8 each",
+                 "- stock salesy or scripted wording: -5 each", "- no reaction to their mood or small talk: -5 each",
+                 "- no goodbye, or a long one: -5"):
+        assert rule in p
+    # what the old judge marked real people down for is named as never a fault
+    assert "so they are NEVER faults: one-word turns, 'Okay', asking again once, not restating what was said, not " \
+           "steering back to the business, plain or flat wording, short goodbyes" in p
+    assert "A call too short to show a fault scores what is there: no fault seen = 90 or more." in p
+    assert "strict" not in p and "strict" not in rn.SYSTEM
+    # the anchor sits between the real exchanges and the call, and still only those 3 exchanges are shown
+    assert p.index("HOW REAL PEOPLE TALK") < p.index("THE SCALE") < p.index("The call (Sarah and the person")
+    assert sum(1 for e in hr.exchanges() if hr.fmt(e) in p) == 3
+    assert "never lower the score for it" in p and "never treat hiding it as more natural" in p
+
+
+@pytest.mark.parametrize("text, want", [
+    ('{"natural": 62, "weakest": "listening", "fix": "Acknowledge what they said before moving on, e.g. \'Oh, just one',
+     {"natural": 62, "weakest": "listening", "fix": ""}),                # cut off mid-fix: the score is kept
+    ('```json\n{"natural": 88, "weakest": "tim', {"natural": 88, "weakest": "other", "fix": ""}),
+    ('I would say "natural": 50 here', None),                            # prose, not an answer
+    ('{"weakest": "timing", "fix": "x', None),                           # no score: no guess
+])
+def test_a_cut_off_answer_keeps_its_score(text, want):
+    assert rn.parse(text) == want
+
+
+def test_the_new_scale_is_a_new_judge_version_so_it_can_be_calibrated_again(ctx):
+    rdb = lb.robot_db(ctx)
+    rdb.kv_set(rn.CAL_KEY, json.dumps({"at": "2099-01-01T00:00:00+00:00", "version": "cal-4", "human": {"n": 18,
+                                                                                                      "median": 58}}))
+    asked = []
+    res = rn.calibrate(ctx, 1, ask=lambda u, p: asked.append(p) or '{"natural": 95}')
+    assert asked and res["version"] == rn.JUDGE_VERSION != "cal-4" and res["human"]["median"] == 95
