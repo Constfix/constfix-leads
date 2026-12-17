@@ -48,6 +48,8 @@ TRIM_Q_LOOKAHEAD = 3                                     # BRAIN2: 3 (was 2) - w
 # STYLE 17 Dec (one idea a turn): once this many words are said, a further statement that would take the turn past
 # limits voice.turn_max_words is not said - only the question after it (TIMING's rule above)
 STYLE_IDEA_WORDS = 10
+# SARAH-PITCH 18 Dec: on a pitch turn (the ask at its end) the statements stop this many words short of the turn's 30
+PITCH_ASK_ROOM = 8
 # lead 16 Dec: a call lasts at most 5 minutes (Twilio TimeLimit too); the close starts by CLOSE_AT_S so it and the wait
 # after it fit inside; after the close, CLOSE_SILENCE_S of silence -> 'Goodbye.' and hang up (tick(), every second)
 MAX_CALL_S = 300
@@ -972,13 +974,20 @@ class CallSession:
                          "quoted and approved; a 12-month warranty; photos and a report on every job; one firm for most "
                          "repairs), then ONE light question about their situation, like 'What's hardest to get covered "
                          "for you at the moment?' Not the list ask again.")
+        coach = self._pitch_coach()                      # SARAH-PITCH: sell like a top salesperson (voice.pitch_coach)
+        concerns = []
         if self._switch("answer_tips", True) and not script.asks_why_us(said):   # SARAH-STYLE: their worry ->
-            notes += script.concern_notes(said, script.facts_on(self.ctx.limits))  # the approved facts that answer it
+            concerns = script.concern_notes(said, script.facts_on(self.ctx.limits),  # the approved facts that answer
+                                            skip=("already having contractors",) if coach else ())   # it
+            notes += concerns
         if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last):
-            notes += self._pitch_notes(said)             # Ray's call #19: the pitch first, then one question
             step = script.next_step_note(said, self._email_taken())   # SARAH-STYLE: the small step, never a push
-            if step:
-                notes.append(step)
+            if coach:                                    # SARAH-PITCH: pitch, proof, backup, the ask (step inside)
+                notes += self._coach_notes(said, bool(concerns), step)
+            else:
+                notes += self._pitch_notes(said)         # Ray's call #19: the pitch first, then one question
+                if step:
+                    notes.append(step)
         if script.confused(said):                        # BRAIN6 (call 15: 'I don't know what it is')
             notes.append("They're not sure what this is about: say simply what we do, like 'We fix things in blocks of "
                          "flats: leaks, damp, doors, electrics, that kind of thing, for managing agents.', then one "
@@ -1254,6 +1263,76 @@ class CallSession:
             return [script.ASK_NOTE]
         found = [q for q in self._asked_questions() if script.question_intents(q) & {"who they use"}]
         return [script.ASK_NOW_NOTE] if found else []
+
+    # ---------------------------------------------------------------- SARAH-PITCH 18 Dec (Ray's test call #19)
+    def _pitch_coach(self) -> bool:
+        """limits voice.pitch_coach: true / 'robot' (default: robot calls only, measured before a real caller hears
+        it) / false. Needs the company facts (its proofs are COMPANY_FACTS lines)."""
+        return self._switch("pitch_coach", "robot") and script.facts_on(self.ctx.limits)
+
+    def firm_type(self) -> str | None:
+        """ROBOT-KNOWLEDGE's firm type of the firm we're calling: the call list's 'what they do', else its name."""
+        r = self.row
+        if r is None:
+            return None
+        keys = r.keys()
+        return script.firm_type(r["what_they_do"] if "what_they_do" in keys else "",
+                                r["company"] if "company" in keys else "")
+
+    def _coach_notes(self, said: str, concerns: bool, step: str | None) -> list[str]:
+        """Ray's call #19 ('why is she not advertising ConstFix to convince them to use us?'), the lead's coaching:
+        after 'yes / go on' who we are + why it matters to THEM (their firm type's angle) + the ask; when they engage,
+        ONE new proof a turn tied to what they said, then the small step; 'we've got contractors' -> agree, the backup
+        angle, one proof, 'could we send our details over?'; 'send an email' -> the address; 'I decide' -> the ask. A
+        clear no, a wrap-up, 'I can't talk' or an address already given: nothing (their own notes / the close)."""
+        t = " ".join(str(said or "").split())
+        if not t or self._email_taken() or script.wants_out(t) or script.cant_talk(t) or self._after_busy() or \
+                re.search(r"(?i)\bnot interested\b|\bno,? thanks?\b|\bno thank you\b|\bnot for us\b", t):
+            return []
+        mine = [t2 for t2 in self.transcript if t2["who"] == "ai"]
+        own = [str(x.get("text") or "") for x in mine if not str(x.get("note") or "").startswith(
+            ("team briefed", "virtual assistant", "opening", "silence", "close", "email:"))]
+        facts, ftype = script.facts_on(self.ctx.limits), self.firm_type()
+        reason = any(script.pitches(x) and re.search(r"(?i)\blist\b|\bpanel\b|\bon file\b", x)
+                     for x in [str(m.get("text") or "") for m in mine])
+        used = script.proofs_said(own)
+        ask_made = any(script.made_the_ask(x) for x in own)
+        asked = self._asked_questions()
+        if script.email_go_ahead(t) and not script.email_in(t):
+            if self._email_follow_through(t, asked) or any(script.asks_email_address(q) for q in asked):
+                return []                                # SARAH-STYLE's note asks for it / she already has
+            return [script.EMAIL_ASK_NOTE]
+        if script.decides_myself(t) and not ask_made:
+            if used:
+                return [script.DECIDER_NOTE]
+            kind, angle = script.pitch_angle(ftype, facts)
+            return [script.DECIDER_NOTE + f" First, in one short sentence, why it matters to them (they're {kind}: "
+                    f"{angle} - the one point that fits)."]
+        if script.has_contractors(t):
+            return [script.BACKUP_NOTE.format(proof=" or ".join(script.next_proofs(ftype, used, facts, most=2)))]
+        if not (reason and used) and len(own) < 2:      # the pitch (twice at most: never a third go)
+            return [] if concerns else [script.pitch_coach_note(ftype, facts, reason_said=reason)]
+        if concerns or script.asks_why_us(t):            # their own notes carry the facts that answer it
+            return [step] if step else []
+        if step:                                         # open -> the small step; unsure -> make it easy, no push
+            return [step]
+        out = []
+        if len(re.findall(r"[A-Za-z']+", t)) >= 3 or "?" in t:   # they engaged: advertise, one proof a turn
+            note = script.proof_note(script.next_proofs(ftype, used, facts), ask_made)
+            if note:
+                out.append(note)
+        if not ask_made and not out and any(script.question_intents(q) & {"who they use"} for q in asked):
+            out.append(script.ASK_NOW_NOTE)
+        return out
+
+    def _pitching_turn(self) -> bool:
+        """SARAH-PITCH: this turn's notes ask for a pitch / proof / backup line that ends on the ask."""
+        if not self._pitch_coach():
+            return False
+        try:
+            return any(str(n).startswith(script.ROOMY_NOTES) for n in self._notes())
+        except Exception:                                # noqa: BLE001 - never stop a turn over a note
+            return False
 
     def _email_taken(self) -> bool:
         """An address was given on this call (read back / kept) - no more asks for one."""
@@ -1649,6 +1728,11 @@ class CallSession:
         answering = script.asks_question(said) and not unclear and not self._unclear(self.transcript[-1])
         if answering:
             mw = max(mw, script.answer_max_words(self.ctx.limits))
+        # SARAH-PITCH: a pitch / proof / backup turn ends on the ask - it gets the whole turn (the scorer's 30 words),
+        # and its statements stop PITCH_ASK_ROOM short of that so the ask is always said, never cut
+        pitching = not answering and not unclear and not wrap and self._pitching_turn()
+        if pitching:
+            mw = max(mw, script.turn_ceiling(self.ctx.limits))
         callers = self._caller_lines()
         given = script.names_given(callers)
         held = None                                      # BRAIN2: her 'Thanks so much.' - said only if no close follows
@@ -1834,7 +1918,8 @@ class CallSession:
                         trimmed = True                   # BRAIN6: the answer is said - her question goes, not it
                         break
                     if not answering and mw and not want_q and not why and words and not end and n_words >= STYLE_IDEA_WORDS \
-                            and n_words + len(words.split()) > mw and not script.turn_done(words, 0, 0):
+                            and n_words + len(words.split()) > (mw - PITCH_ASK_ROOM if pitching else mw) and \
+                            not script.turn_done(words, 0, 0):
                         want_q = True                    # STYLE: one idea a turn - a 2nd statement that would run past
                     if want_q:                           # TIMING 17 Dec (call 9: her turn stopped after two long
                         is_q = not why and words and script.turn_done(words, 0, 0) and \

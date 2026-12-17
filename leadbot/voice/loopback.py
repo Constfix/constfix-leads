@@ -667,15 +667,36 @@ def voice_ready(v, name: str, files_only: bool = False) -> tuple[bool, str | Non
     return ok, st["err"]
 
 
-def _consent_row(rdb) -> int:
+def robot_firm(spec: dict | None) -> dict | None:
+    """SARAH-PITCH 18 Dec: the (invented, 'Example ...') firm a ROBOT-KNOWLEDGE game persona works at - its name and
+    firm type - so Sarah's call row says what a real call-list row says ('what they do'), and her firm-type pitch angle
+    is tested on every game call. None for the other personas (they keep robot_script.FIRM)."""
+    card = (spec or {}).get("card") or {}
+    if not card.get("rk"):
+        return None
+    try:
+        from . import robot_personas as rp
+        s = rp.rk_sample(card["rk"])
+    except Exception:                                    # noqa: BLE001 - ROBOT-KNOWLEDGE unreadable: the old row
+        return None
+    return {"company": str(s.get("firm_name") or "")[:80] or None, "what_they_do": str(s.get("label") or "")[:120],
+            "who": str(s.get("role") or "manager")[:60], "firm_type": s.get("firm_type")}
+
+
+def _consent_row(rdb, spec: dict | None = None) -> int:
     from .robot_script import FIRM
-    r = rdb.one("SELECT id FROM call_consent WHERE number='robot-loopback'")
+    firm, number = robot_firm(spec), "robot-loopback"
+    if firm:                                             # one row per invented firm (7 types x 3 names at most)
+        number = f"robot-loopback:{firm['firm_type']}:{re.sub(r'[^a-z0-9]+', '-', str(firm['company']).lower())[:40]}"
+    else:
+        firm = FIRM
+    r = rdb.one("SELECT id FROM call_consent WHERE number=?", (number,))
     if r is not None:
         return int(r["id"])
     return rdb.insert("INSERT INTO call_consent(number, company, what_they_do, who, consent_source, consent_date, line, "
                       "test, state, imported_at, imported_by, team_briefed, team_briefed_source) "
                       "VALUES (?,?,?,?,?,date('now'),?,?,?,datetime('now'),?,?,?)",
-                      ("robot-loopback", FIRM["company"], FIRM["what_they_do"], FIRM["who"],
+                      (number, firm["company"], firm["what_they_do"], firm["who"],
                        "robot test caller (no real firm)", "robot", 1, "ok", "loopback", 1, "robot test"))
 
 
@@ -1258,7 +1279,7 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None, restar
             rdb.execute("UPDATE voice_robot_calls SET state='failed', why=? WHERE id=?",
                         (f"robot voice (Piper) could not speak: {type(e).__name__}: {str(e)[:80]}", row["id"]))
             return 0
-    cid = _consent_row(rdb)
+    cid = _consent_row(rdb, spec)                       # SARAH-PITCH: a game persona's own (invented) firm
     sarah = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at, "
                        "est_gbp) VALUES (?,?,?,?,?,?,?,?)", (cid, row["token"], "sip", "robot", 1, "dialing", _utc(),
                                                              0))
