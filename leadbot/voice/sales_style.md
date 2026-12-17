@@ -291,3 +291,47 @@ https://www.twilio.com/en-us/blog/insights/ai-disclosure-transparency-gap · [TN
 https://telnyx.com/resources/voice-ai-trust-transparency-data-december-2025 · [EJM]
 https://www.emerald.com/insight/content/doi/10.1108/ejm-01-2022-0066/full/html · [AIS]
 https://link.springer.com/article/10.1007/s00146-023-01818-7
+
+## Research 2.6 - Realistic conversion benchmarks vs Ray's 80% target (17 Dec)
+
+**Published benchmarks (vendor data; methods vary)**
+- **Cold calls:**
+  - Cognism puts the industry-average success rate at about 2.7% in 2026. Its own trained team reaches about 11%
+    [COG26].
+  - Belkins: about 10% of dials connect, and about 4.6% of conversations book a meeting. That's roughly 1 meeting per
+    370 dials [BEL].
+  - Close calls a 15% reach rate standard and 30% very good [CLOSE].
+- **Warm / inbound:**
+  - Website leads have become opportunities at about 31% (older Salesforce / Implisit data) [CIR].
+  - Qualified demo requests book a meeting at a median of about 62% [CIR].
+  - Close's rule of thumb is that about half of the people reached qualify, and about half of those close [CLOSE].
+- No source gives figures for UK property managers adding contractors. Treat all of these as rough guides.
+
+**What this means for 80%**
+- Our list is far warmer than cold or inbound. Every firm on call_consent has already signed with us and agreed to
+  AI calls. So we should beat the warm benchmarks above by a wide margin. 80% is ambitious, but realistic for the
+  right stage of the funnel, not for "got a job".
+- Sarah can control whether a clear next step is agreed. She can't control the firm's compliance review, how fast Ray's
+  paperwork goes out, or whether a block actually needs work this month. Jobs follow from their demand.
+- **Suggested stages for Ray to track weekly:**
+  - dialled;
+  - reached someone;
+  - reached the person who decides or onboards;
+  - next step agreed (documents requested, add us on their portal or list, or a small job);
+  - added to the list (Ray confirms);
+  - first job.
+- **Suggested 80% target:** "next step agreed", measured among calls that reached the decision-maker. Track "added
+  to list" and "first job" separately, as Ray's hand-off results.
+- **Biggest levers, from earlier sections:**
+  - calling at good times (2.2);
+  - helpful reception routing (2.2);
+  - honest objection answers (2.3);
+  - Ray sending the docs the same day (2.4);
+  - a warm voice and early, relaxed AI disclosure (2.5).
+- **Guardrail:** the target never justifies pressure. No false urgency, no second push after a no, no promises
+  about times, no prices beyond £120 + VAT. A firm that says no is logged honestly. Gaming the metric would cost
+  trust with firms that already signed with us.
+
+Sources (summarised): [COG26] https://cognism.com/reports/cold-calling-report-2026 · [BEL]
+https://belkins.io/blog/cold-calling-benchmarks · [CLOSE] https://close.com/blog/cold-calling-conversion-funnel-analytics ·
+[CIR] https://www.cirrusinsight.com/blog/sales-conversion-rate-benchmarks
