@@ -1300,3 +1300,31 @@ Then stop and let them answer.
 Sources (summarised): [LUO] https://ideas.repec.org/a/inm/ormksc/v38y2019i6p937-947.html · [EJM] see 2.5 · [AIS] see 2.5 ·
 [TW-D] https://www.twilio.com/en-us/blog/insights/how-to-disclose-ai-to-customers · [RET-R]
 https://www.retellai.com/blog/ai-caller-refusal-human-handoff
+
+## Research 2.27 - Supplier-onboarding platforms and portals: which ones ConstFix should be on (note for Ray only; Sarah never claims membership) (17 Dec)
+
+| Platform | What it is | Cost to us (published) | Fit for ConstFix | Suggestion |
+|---|---|---|---|---|
+| CHAS / SafeContractor | SSIP health-and-safety schemes | Already held | Core | Keep both renewed to Apr 2027. Get the SafeContractor certificate reissued with the right company number (2.8) |
+| Constructionline (Once For All) | Prequalification with Bronze, Silver, Gold and Platinum levels. SSIP is included at every level, and Gold meets the Common Assessment Standard [CL] | Not listed on the page | Medium: construction and refurbishment buyers. Some agents list it beside CHAS (2.1) | Consider Silver or Gold only if agents ask for it |
+| Achilles UVDB | Prequalification for utilities and infrastructure buyers. £150-£1,570 a year, plus £390-£2,730 if a site audit is needed [ACH] | Paid | Low for residential blocks | Skip unless we chase utilities work |
+| Plentific marketplace | Platform where landlords and housing providers find contractors and send work. Says it charges nothing to sign up and checks qualifications [PLEN] | Free to join (fees beyond that not stated) | Good: large landlords and housing providers | Join. Ray to check the terms first |
+| Fixflo | Agents add their own contractors, who get a welcome email and a login (2.3). Its separate marketplace is a paid add-on for agents that uses vetted contractors [FIX2] | Agent-paid. Contractor cost not stated | High: widely used by agents | Accept every agent invite. Ask Fixflo how to join the marketplace |
+| Arthur | Property-management software with a contractor app: accept jobs, send updates and photos, bid on advertised jobs [ART] | Not stated | Medium: lettings and build-to-rent | Join when an agent invites us |
+| Property Inspect | Inspection and supplier tools for agents: work orders, booking, invoicing through a client portal [PI] | Not stated | Medium | Join when invited |
+| Agents' own portals and forms | Individual onboarding forms (the form-filling work the lead bot already does) | Usually free. Some agents charge a fee to join their list (2.1) | High | Keep doing this. Never pay a joining fee without Ray agreeing |
+
+**Order for Ray**
+1. Get SafeContractor reissued.
+2. Accept every agent's Fixflo, Arthur or Property Inspect invite.
+3. Sign up to Plentific (free).
+4. Price up Constructionline Silver or Gold if more than one or two agents ask for it.
+5. Skip Achilles.
+
+**Rule for Sarah:** she only names schemes we actually hold (CHAS, SafeContractor). If an agent mentions a platform, she
+says "Ray can get us set up on that", never "we're on it".
+
+Sources (summarised): [CL] https://www.constructionline.co.uk/products-services/memberships/sub-contractor-memberships/ · [ACH]
+https://www.achilles.com/features/uvdb-membership-pricing-and-features · [PLEN] https://www.plentific.com/providers/product/marketplace ·
+[FIX2] https://fixflo.com/features/contractor-marketplace · [ART] https://www.arthuronline.co.uk/feature/work-order-management/ ·
+[PI] https://propertyinspect.com/?p=622
