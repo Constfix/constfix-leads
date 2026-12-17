@@ -47,11 +47,32 @@ Judge versions: teach-1 (SARAH-TEACH), cal-4 (lesson 4, released in 0043), cal-5
 
 ## After
 
-AFTER_PLACEHOLDER
+The second approved run (`0sarahcalibrate-cal2`) was on release 0122, prompt cal-6, the same judge model and the same 20 exchanges:
+
+| | before (cal-4) | **after (cal-6)** |
+|---|---|---|
+| real people, median | 58 | **90** |
+| real people, spread | p10 38, p90 62, range 22-72 | p10 85, p25 88, p75 92, p90 92, range 72-95 |
+| real people scored | 18 of 20 | 20 of 20 |
+| Sarah's robot calls (#318-#327), median | 22 | 58 |
+| drift (same call and prompt scored twice) | median 0, max 16 | median 4, max 6; 0 of 9 moved 10+ |
+| unreadable answers | 4 of 40 | 1 of 40 |
+| cost | $0.0744 | $0.0913 |
+
+What this means:
+- Real people now land at 90 (85-92 for most). "100 = as natural as real people" can now be reached.
+- On the same ten robot calls, the new ruler gives Sarah +20 on average against their stored scores. So the gap to real people is about **32 points** (58 vs 90), not "she is at 22-42".
+- Drift stays small.
+- **Board:** the bar's jump at 0122 is the ruler changing, not Sarah improving. The lead was asked to mark a new baseline there.
+- The lowest humans:
+  - con-6 (72): a customer saying "My dog." then explaining. They are judged in Sarah's place, where the line reads oddly.
+  - war-2 (75): a short sympathy line with nothing asked.
+
+Total calibration spend: $0.1657 for 80 judge calls, two runs, both approved.
 
 ## Cost
 
-- **Calibration:** $0.0744 for the one approved run. The lead approved one more after the cal-6 release (~$0.08).
+- **Calibration:** $0.0744 (cal-4) + $0.0913 (cal-6, approved by the lead) = $0.1657 for 80 judge calls (llm_robot, inside the robot day budget).
 - **Judge prompt:** cal-6 is ~1,100 characters longer than cal-5 (~+280 tokens), plus the caller's real lines (lesson 4, a few hundred characters). That is roughly +$0.0003-0.0005 per judged robot call on Haiku, inside `llm_usd_per_day` <= $10. No caps, limits or switches were changed.
 
 ## Tests
@@ -63,7 +84,7 @@ AFTER_PLACEHOLDER
 
 ## Open decisions / for Ray
 
-1. **The board's 0-100 bar jumps when cal-6 ships.** The ruler changed, not Sarah, so mark a new baseline at that release. Before: real people 58 vs Sarah ~22-42 on the old ruler.
-2. **The rubric's point values** (-15 / -10 / -8 / -5) and the anchor (real exchanges = 95) are mine. Tune them if the second calibration lands humans outside 90-100.
+1. **The board's 0-100 bar jumped at release 0122 (cal-6).** The ruler changed, not Sarah: the same calls score +20 on average. Mark a new baseline there. Now: real people 90 vs Sarah 58 on the same judge.
+2. **The rubric's point values** (-15 / -10 / -8 / -5) and the anchor (real exchanges = 95) are mine. Real people landed at 90 (85-92), so they look right. Re-run `--calibrate 20` (~$0.09) after any prompt change: a new version is allowed one run per 12 h.
 3. **Who stands in Sarah's place in the calibration.** Speaker A of each real exchange is put in Sarah's place. In some exchanges A is the customer, not the business. Both are real people, so both should score as natural. The exchanges are 2-4 lines, which is easier than a full call, so the human median is an upper bound for a full human call.
 4. **`robot_natural.LOW = 70`** (the coach threshold for naming the measured gaps) is unchanged. On the new scale 70 still means "good but with some stiff moments".
