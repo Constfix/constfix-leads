@@ -779,6 +779,8 @@ class EchoGuard:
                  confidence=None, model: EchoModel | None = None, relaxed=None, caller_floor=None):
         self.s = {**ECHO_DEFAULTS, **(s or {})}
         self.caller_floor = caller_floor                 # SARAH-INTERRUPT: () -> dBFS the caller's own voice reaches
+        self.clean_echo = False                          # SARAH-INTERRUPT: never learn their short words as her echo
+        self.words_not_echo = 0                          # ... runs kept out of her echo level
         self.audible = audible or (lambda now: False)
         self.caller_talking = caller_talking or (lambda: False)
         self.clock = clock
@@ -820,6 +822,21 @@ class EchoGuard:
         self.win.clear()
         self.win_s, self.run_s, self.gap_s, self.run_lv = 0.0, 0.0, 0.0, []
         self.confs.clear()
+
+    def _learn_run(self, thr: float) -> bool:
+        """A loud run that died away with no barge-in: her echo after all - learned as such (her echo's level), as
+        before. SARAH-INTERRUPT 18 Dec (robot calls #250 / #285: 'Hello? Hello?' 0.5 s into her opening, she talked the
+        whole 7 s opening over it; offline bench: on a quiet-echo line she never stopped): a short word of the caller's
+        - too short for a barge-in, like a 0.4 s 'Hello?' - was learned as her echo, so her echo level jumped ~20 dB to
+        the caller's own and nothing they said could stop her for seconds. With clean_echo on (the pipeline sets it from
+        limits voice.echo_ignores_caller_words) a run whose middle is BARGE_SURE_DB over the threshold - clear speech by
+        the window rule's own measure, which her echo almost never is - is not learned, once her echo is measured."""
+        if not self.clean_echo or self.echo_dbfs() is None or not self.run_lv:
+            return True
+        if _pct(self.run_lv, 0.5) >= thr + BARGE_SURE_DB:
+            self.words_not_echo += 1
+            return False
+        return True
 
     def _speech_conf(self, pcm: bytes, now: float) -> None:
         if self.confidence is None:
@@ -943,7 +960,8 @@ class EchoGuard:
             if self.run_s > 0:
                 self.gap_s += dur
                 if self.gap_s > BARGE_GAP_S:
-                    self.levels.extend(self.run_lv)
+                    if self._learn_run(thr):
+                        self.levels.extend(self.run_lv)
                     self.run_s, self.gap_s, self.run_lv = 0.0, 0.0, []
         self.win.append([pcm, lv, dur, now, over, exp])  # the last PREROLL_MAX_S: the windowed rules + the replay
         self.win_s += dur
@@ -1003,6 +1021,8 @@ class EchoGuard:
                "echo_bursts": self.bursts}
         if getattr(self, "background_held", 0):          # SARAH-INTERRUPT: carry-on frames from a background voice
             out["echo_background_held"] = self.background_held
+        if getattr(self, "words_not_echo", 0):           # SARAH-INTERRUPT: their short words, not learned as echo
+            out["echo_words_not_echo"] = self.words_not_echo
         if lv:
             out["echo_dbfs_p50"] = round(_pct(lv, 0.5), 1)
             out["echo_dbfs_p90"] = round(_pct(lv, 0.9), 1)

@@ -402,6 +402,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   barge_ignores_background: robot  # SARAH-INTERRUPT 18 Dec (SARAH-TIMING's bench 'background'): in her answer's first
                                    # second a voice whose loud end is background_db under the caller's own level (known
                                    # after 2 turns) no longer stops her. robot = robot calls only | true | false
+  echo_ignores_caller_words: robot # SARAH-INTERRUPT 18 Dec (robot calls #250 / #285: 'Hello? Hello?' 0.5 s into her
+                                   # opening, she talked the whole opening over it): a short word of theirs, too short
+                                   # to stop her, is no longer learned as her echo level (which then locked out every
+                                   # later barge-in). robot = robot calls only | true | false
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
