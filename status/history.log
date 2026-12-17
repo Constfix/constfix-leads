@@ -59,3 +59,4 @@
 2026-12-17T03:49:09Z {"tag": "release-20261217-0746", "result": "deployed", "title": "Release: a website that fails on its stored address is tried as www / non-www / https; a page that looks sent with no request is never tried twice"}
 2026-12-17T03:51:37Z {"result": "voice voice up", "tag": "release-20261217-0746"}
 2026-12-17T04:12:31Z {"tag": "release-20261217-0807", "result": "deployed", "title": "Release: answer the bot's decisions with one tap (/decisions); company proof also looks up the company number the finder has; arrears / debt rates files never\u2026"}
+2026-12-17T04:15:04Z {"result": "voice voice up", "tag": "release-20261217-0807"}
