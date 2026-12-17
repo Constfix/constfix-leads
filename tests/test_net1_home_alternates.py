@@ -42,7 +42,8 @@ def test_alternates_are_the_same_site_only():
         "https://www.oakblocks.test/", "http://oakblocks.test/", "http://www.oakblocks.test/"]
     assert home_alternates("https://www.oakblocks.test/", "oakblocks.test")[0] == "https://oakblocks.test/"
     assert home_alternates("https://oakblocks.test/about-us/team", "oakblocks.test")[0] == "https://oakblocks.test/"
-    assert home_alternates("http://www.oakblocks.test/", "oakblocks.test") == ["http://oakblocks.test/"]
+    assert home_alternates("http://www.oakblocks.test/", "oakblocks.test") == [          # https first for http
+        "https://www.oakblocks.test/", "https://oakblocks.test/", "http://oakblocks.test/"]
     assert len(home_alternates("https://oakblocks.test/x", "oakblocks.test")) == S.ALT_TRIES
     assert home_alternates("https://localhost/", "localhost") == []                 # not a public site name
     for u in home_alternates("https://oakblocks.test/", "oakblocks.test"):
@@ -56,6 +57,7 @@ def test_alternates_are_the_same_site_only():
      "http://oakblocks.test/"),
     ("https://oakblocks.test/old/page.html", {}, "https://oakblocks.test/"),          # 404 on a deep address below
     ("https://oakblocks.test/", {"https://oakblocks.test": 503}, "https://www.oakblocks.test/"),
+    ("http://www.oakblocks.test/", {"http://www.oakblocks.test": "connect"}, "https://www.oakblocks.test/"),
 ])
 def test_a_network_error_or_404_tries_the_other_spellings_at_once(ctx, stored, answers, landed):
     seen = []

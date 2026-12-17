@@ -1038,7 +1038,8 @@ def _alt_worthy(page) -> bool:
 
 
 def home_alternates(start: str, domain: str | None) -> list[str]:
-    """The site's other spellings, most likely first: its home page (a deep address), www <-> no www, then http.
+    """The site's other spellings, most likely first: its home page (a deep address), www <-> no www, then the other
+    scheme (https for an 'http://' address - live: 35 of 159 network-error rejects were directories' 'http://www').
     Never another site: the same registrable host with or without 'www.' only."""
     p = urlparse(start)
     host = (p.hostname or domain or "").lower().strip(".")
@@ -1049,9 +1050,10 @@ def home_alternates(start: str, domain: str | None) -> list[str]:
     out = []
     if p.path not in ("", "/") or p.query:
         out.append(f"{scheme}://{host}/")
-    out.append(f"{scheme}://{other}/")
-    if scheme == "https":
-        out += [f"http://{host}/", f"http://{other}/"]
+    if scheme == "http":                     # directories store 'http://www...': many sites answer on https only
+        out += [f"https://{host}/", f"https://{other}/", f"http://{other}/"]
+    else:
+        out += [f"https://{other}/", f"http://{host}/", f"http://{other}/"]
     seen, keep = {start.rstrip("/")}, []
     for u in out:
         if u.rstrip("/") not in seen:
