@@ -124,18 +124,18 @@ VOICES = ("london_m", "northern_m", "scottish_f", "indian_f", "welsh_f", "belfas
           "birmingham_m", "dublin_m", "yorkshire_f", "english_f")
 MOODS = ("neutral", "rushed", "neutral", "tired", "hesitant", "neutral", "annoyed", "cheerful")
 CONDITIONS = ("clean", "noise")                          # noise: traffic behind even lines, office babble behind odd
-PRICE_USD_H = {"rt_v2": 0.22, "rt_v3": 0.22, "rt_v2_ctx": 0.22, "batch_v2": 0.20, "batch_v3": 0.20,
+PRICE_USD_H = {"rt_v2": 0.22, "rt_v3": 0.22, "rt_v2_ctx": 0.22, "rt_v2_fb": 0.22, "batch_v2": 0.20, "batch_v3": 0.20,
                "deepgram": 0.0077 * 60}
 KEYTERM_USD_H = 0.05                                     # ElevenLabs: keyterm prompting, per hour of audio
 OPTION_SETS = {
-    "quick": ("whisper_base", "rt_v2", "batch_v2"),
+    "quick": ("whisper_base", "rt_v2", "rt_v2_fb", "batch_v2"),     # HEARING-11: + background filter
     "local": ("whisper_base", "whisper_small", "whisper_base_hp", "whisper_base_dn"),
-    "hosted": ("rt_v2", "rt_v3", "rt_v2_ctx", "batch_v2", "batch_v3", "deepgram"),
+    "hosted": ("rt_v2", "rt_v3", "rt_v2_ctx", "rt_v2_fb", "batch_v2", "batch_v3", "deepgram"),
     "full": ("whisper_base", "whisper_small", "whisper_base_hp", "whisper_base_dn", "rt_v2", "rt_v3", "rt_v2_ctx",
-             "batch_v2", "batch_v3", "deepgram"),
+             "rt_v2_fb", "batch_v2", "batch_v3", "deepgram"),
 }
 TWO_PASS_BUDGETS_MS = (400, 800, 1500)
-MAX_HOSTED_AUDIO_S = 2400                                # a run never sends more than 40 min of audio (~$0.18)
+MAX_HOSTED_AUDIO_S = 3000                                # a run never sends more than 50 min of audio (~$0.22)
 
 
 # ---------------------------------------------------------------- scoring (pure Python: testable anywhere)
@@ -632,7 +632,7 @@ def context_terms(base: list[str], ctx: str | None) -> list[str]:
 
 
 def hear_realtime(model: str, clips: list, key: str, terms: list[str], ctxs: list | None = None,
-                  pace: float = 2.0) -> list[tuple[str, int | None]]:
+                  pace: float = 2.0, filter_bg: bool = False) -> list[tuple[str, int | None]]:
     """One realtime session for all clips (like a call): each clip streamed in 100 ms chunks (pace x real time), then
     committed; the time from the commit to the committed words. ctxs: update_keyterms before each clip."""
     import asyncio
@@ -642,7 +642,8 @@ def hear_realtime(model: str, clips: list, key: str, terms: list[str], ctxs: lis
 
     from .hearing import SCRIBE_LISTEN, _ws_connect
     q = urlencode({"model_id": model, "audio_format": "pcm_16000", "commit_strategy": "manual",
-                   "language_code": "en", **({"keyterms": terms} if terms else {})}, doseq=True)
+                   "language_code": "en", **({"keyterms": terms} if terms else {}),
+                   **({"filter_background_audio": "true"} if filter_bg else {})}, doseq=True)
 
     async def go():
         out = []
@@ -728,7 +729,8 @@ def run(ctx, req: dict, render_fn=None, engines=None, env=None) -> dict:
                 for c in conds:
                     pcs = [clips[(c, ln["id"])] for ln in lines]
                     fn = eng.get("realtime") or hear_realtime
-                    res = fn(model, pcs, xi, terms, [ln["ctx"] for ln in lines] if opt.endswith("_ctx") else None)
+                    res = fn(model, pcs, xi, terms, [ln["ctx"] for ln in lines] if opt.endswith("_ctx") else None,
+                             **({"filter_bg": True} if opt.endswith("_fb") else {}))
                     for ln, (text, ms) in zip(lines, res):
                         got[(c, ln["id"])] = (text, ms)
             else:
