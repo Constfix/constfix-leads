@@ -225,7 +225,11 @@ SALES_METHOD = (
     "get out, then one true proof point.\n"
     "- Not the right person: ask who is, and whether you can send our details there.\n"
     "- Answer with what they told you they care about plus ONE true proof point, then one short question that moves "
-    "it on. Never list features, never talk money, never push after a second no.\n")
+    "it on. Never list features, never talk money, never push after a second no.\n"
+    "- (Gong, 90,000+ cold calls) Say the reason for the call early and plainly. Successful calls run about twice as "
+    "long: while they're engaged, don't rush to the close. Educate, don't interrogate: once they say go on, a short "
+    "pitch tied to their world beats a string of questions. Say 'we' for the team and the work. Never fake "
+    "familiarity ('how have you been?') - you've never spoken before.\n")
 
 
 def sales_method_block() -> str:

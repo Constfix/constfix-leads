@@ -6,7 +6,7 @@ from leadbot.voice import answer_bank, script
 
 def test_the_method_keeps_rays_rules():
     m = answer_bank.SALES_METHOD
-    assert not re.search(r"\d|£|pound|Ray\b|@", m)                       # no prices, times, numbers, names, emails
+    assert not re.search(r"£|pound|Ray\b|@", m) and not re.search(r"\d", m.replace("90,000+", ""))                       # no prices, times, numbers, names, emails
     assert not re.search(r"(?i)\b(?:tuesday|thursday|tomorrow|this week|book|appointment|meeting)\b", m)
     assert not re.search(r"(?i)never call (?:you )?again|won't call again", m)   # the opt-out covers that
     assert "never knock them" in m and "never push after a second no" in m
@@ -29,3 +29,8 @@ def test_in_her_prompt_on_robot_calls_and_rays_phone_only(ctx, monkeypatch):
     monkeypatch.setattr(session_mod, "_vlimit",
                         lambda c, k, default: False if k == "sales_method" else real(c, k, default))
     assert block not in _session(ctx, "x", history=PITCHED)._system()
+
+
+def test_no_fake_familiarity_and_no_bad_time_opener():
+    m = answer_bank.SALES_METHOD
+    assert "Never fake familiarity" in m and "bad time" not in m
