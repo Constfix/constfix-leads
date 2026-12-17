@@ -2000,7 +2000,10 @@ def wants_out(text: str | None) -> bool:
 
 # ---------------------------------------------------------------- 'am I talking to a person?' (answered in code)
 ASKS_HUMAN = re.compile(
-    r"(?i)\b(?:are|r) (?:you|u) (?:a |an )?(?:real|actual|live|human|person|robot|bot|machine|computer|ai|a\.i\.|"
+    # SARAH-SMALLTALK 18 Dec: 'Ha, who's this, a robot?' / 'Who is it, a recording?' got the who-line, not the truth
+    r"(?i)\bwho(?:'?s| is| are) (?:this|that|it|calling|you)\W+(?:or )?(?:an? )?(?:robot|bot|machine|computer|ai|a\.i\.|"
+    r"recording|chat ?bot|real person|human)\W*\?|"
+    r"\b(?:are|r) (?:you|u) (?:a |an )?(?:real|actual|live|human|person|robot|bot|machine|computer|ai|a\.i\.|"
     r"artificial|automated|recording|recorded|chat ?bot|for real)\b|"
     r"\b(?:is|was) (?:this|that|it) (?:a |an )?(?:real |actual |live )?(?:person|human|robot|bot|machine|computer|"
     r"ai|a\.i\.|recording|recorded|automated|computer generated)\b|"
@@ -2933,7 +2936,9 @@ _NOT_NAMES = {"Sarah", "ConstFix", "Constfix", "London", "CHAS", "RAMS", "Zurich
               "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
               "Thanks", "Thank", "Sorry", "Okay", "Ok", "Right", "Lovely", "Great", "Brilliant", "Perfect", "Sure",
               "Yes", "Yeah", "No", "Oh", "Ah", "Hi", "Hello", "So", "And", "But", "Well", "Um", "Cheers", "Bye",
-              "Goodbye", "Fair", "Got", "Of", "Mm", "Hmm", "Alright", "Fine", "Cool", "Nice", "Course", "Worries"}
+              "Goodbye", "Fair", "Got", "Of", "Mm", "Hmm", "Alright", "Fine", "Cool", "Nice", "Course", "Worries",
+              # SARAH-SMALLTALK: 'Good, thanks.' / 'Not bad, you?' answer 'how are you?' - 'Good' is no name
+              "Good", "Glad", "Not", "Very", "Pretty", "Really", "Doing", "Grand", "Busy", "Ta"}
 
 
 def names_given(caller_lines) -> set[str]:
