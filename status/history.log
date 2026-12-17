@@ -110,3 +110,4 @@
 2026-12-17T15:57:47Z {"tag": "release-20261217-1945", "result": "deployed", "title": "Release: robot caller memory leak fixed (Piper voice loaded once), hung robot call watchdog, robot whisper 2 threads"}
 2026-12-17T16:00:12Z {"result": "voice voice up", "tag": "release-20261217-1945"}
 2026-12-17T16:06:55Z {"tag": "release-20261217-2003", "result": "deployed", "title": "Release: call-13 fixes (asks to repeat once, then moves on; never blames the line; never presses for competitor names or says misheard names back; in-code\u2026"}
+2026-12-17T16:09:28Z {"result": "voice voice up", "tag": "release-20261217-2003"}
