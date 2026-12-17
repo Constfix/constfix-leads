@@ -1735,3 +1735,39 @@ Sources (summarised): [11V4] https://elevenlabs.io/blog/eleven-v4 · [TC]
 https://techcrunch.com/2026/09/28/elevenlabs-new-v4-speech-model-supports-more-expression-control-and-90-languages/ ·
 [11V4P] https://elevenlabs.io/docs/best-practices/prompting/eleven-v4 · [11V3] https://elevenlabs.io/docs/best-practices/prompting/eleven-v3 ·
 [V3AT] https://elevenlabs.io/blog/v3-audiotags
+
+## Research 2.37 - Which emotional tone works on B2B calls: warmth vs enthusiasm, and laughter (17 Dec)
+
+**Evidence**
+- **Intensity backfires.** In studies reported by the Association for Psychological Science, customers saw a
+  salesperson's *intense* happiness (or sadness) as inappropriate and fake. It lowered trust and satisfaction, and
+  even later use of the product. Moderate or neutral displays did better than very happy ones [APS].
+- **Too friendly, too soon.** With a business contact and no relationship yet, friendliness made people want to end
+  the interaction sooner. It helped only where a relationship already existed. As the researchers put it, a
+  relationship is what calls for friendly behaviour [QU].
+- **Warmth and competence.** People judge warmth (intentions) first, then competence:
+  - Warmth drives relationship outcomes such as staying with a provider. Competence drives first-time choices.
+  - Warm emotional behaviour can reduce how effective a provider seems when they're handling queries [SCM].
+- **Laughter.** Successful humour, measured by real laughter in response, was linked to better outcomes on earnings
+  calls [LBS]. That evidence is about people laughing *at a shared joke*, not a laugh track. In 2.13, the reviewer
+  found an AI's chuckle humanising, but its hesitations a bit "measured".
+
+**What it means for Sarah**
+- **Default tone:** calm, friendly and capable. Think a pleasant, efficient office colleague, not an excited
+  salesperson.
+  - Warmth comes through in the voice. Competence comes through in what she says (facts, documents, clear next step).
+- **For firms that already signed with us** (an existing relationship): a little more warmth is right. For a new
+  contact or a busy one, lean towards competent and brief.
+- **No hype:** no "amazing", "fantastic", "super excited", and no sing-song enthusiasm. At most one [cheerfully], for
+  a real positive next step (2.36).
+- **Laughter only in response:** a soft laugh or chuckle only when the caller jokes or laughs first, at most once per
+  call. Never laugh at your own line, at a problem, at a complaint, or at a "no".
+- **Match their energy down, never up:**
+  - busy or terse → shorter and neutral;
+  - chatty → a touch warmer;
+  - annoyed → calm and sympathetic, never cheerful (2.19).
+
+Sources (summarised): [APS] https://www.psychologicalscience.org/news/minds-business/too-sad-too-happy-salesperson-emotions-affect-buyer-behavior-during-and-after-sale.html ·
+[QU] https://smith.queensu.ca/insight/content/is-your-friendly-customer-service-backfiring.php · [SCM]
+https://pmc.ncbi.nlm.nih.gov/articles/PMC11144869 · [LBS]
+https://www.london.edu/faculty-and-research/research/research-highlights/can-humour-really-make-a-difference-in-the-corporate-world
