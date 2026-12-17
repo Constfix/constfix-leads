@@ -128,6 +128,36 @@ def desk_note(said: str, email_taken: bool = False) -> str | None:
             "the best email to send our details to. Never a day or a time, and never ask for anyone's name.")
 
 
+# ---------------------------------------------------------------- screening: who's calling and what's it regarding?
+# The front desk screens: 'Hello, X, reception. Who's calling, please?' / 'Who's calling, and what's it regarding?'.
+# On a briefed call the who-question gets Ray's BRIEFED_WHO ('It's Sarah from ConstFix, we're a London repairs and
+# maintenance company. Have you got two minutes?', 15 words), which gives no reason and asks a screener for their time.
+# Real answers to 'who's calling / what's it regarding' run median 6 words, p90 17. SCREEN_WHO is NEW lead-facing
+# wording: limits voice.gatekeeper_who, default 'robot' (robot calls only) until Ray / the lead approve it (OPEN
+# DECISIONS in NOTES-sarahgatekeeper.md). It names her and ConstFix (the who-line's job) and the reason, in 16 words.
+SCREEN_WHO = "It's Sarah from ConstFix, a London repairs firm. It's about getting us onto your contractor list."
+SCREENS = re.compile(
+    r"(?i)\bwhat(?:'s| is| was) (?:it|this|the call|that) (?:about|regarding|in (?:connection|relation|regards?) "
+    r"(?:with|to)|concerning|for)\b|\b(?:may|can) i (?:ask|say) what (?:it'?s|it is|this is) (?:about|regarding)\b|"
+    r"\b(?:reception|front desk|switchboard|front office)\b|\bhow (?:can|may) i direct your call\b|"
+    r"\bwho (?:shall|should) i say\b")
+
+
+def screens(text: str | None) -> bool:
+    """The answerer screens the call: asks what it's about / regarding too, or is the reception / switchboard."""
+    return bool(SCREENS.search(" ".join(str(text or "").split())))
+
+
+def regarding_note(said: str) -> str | None:
+    """'And what's it regarding?' on its own (no who-question: that one is answered in code): one short reason."""
+    t = " ".join(str(said or "").split())
+    if not re.search(r"(?i)\bwhat(?:'s| is| was) (?:it|this|the call|that) (?:about|regarding|in (?:connection|"
+                     r"relation|regards?) (?:with|to)|concerning)\b", t):
+        return None
+    return ("They asked what the call is about: say it in one short sentence, about ten words - getting ConstFix "
+            "onto their contractor list for repairs. No 'have you got two minutes?' and no pitch; then stop.")
+
+
 # ---------------------------------------------------------------- hold / put through
 # agent.HOLD_ASK covers 'can you hold', 'hold on', 'one moment / a sec', 'bear with me', 'I'll put you through'. The
 # real calls add 'let me check / I'll just check' (4,943 of 14,412 hold phrases), 'hang on' and 'put you on hold'.

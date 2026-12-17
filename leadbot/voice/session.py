@@ -1025,6 +1025,9 @@ class CallSession:
             moved = gatekeeper.transfer_note(self.transcript)   # put through to someone new: a fresh short intro
             if moved:
                 notes.append(moved)
+            why = None if script.who_confused(said) else gatekeeper.regarding_note(said)   # 'And what's it
+            if why:                                                                       # regarding?'
+                notes.append(why)
         if script.greeted_her(said) and self._intro_heard():   # SARAH-FLOW (Ray's test call #18)
             notes.append("They've just greeted you by name, so they know who you are: don't say your name or ConstFix "
                          "again, and no 'Got it'. A quick 'Hi!', then why you're calling in one line.")
@@ -1477,6 +1480,10 @@ class CallSession:
                 self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
                 return line, False
             if script.who_confused(said) and not self._who_again():   # SIM 17 Dec: a briefed firm - who + what,
+                if gatekeeper.screens(said) and self._switch("gatekeeper_who", "robot"):   # SARAH-GATEKEEPER: the
+                    line = gatekeeper.SCREEN_WHO         # front desk screening - who, ConstFix and why (robot only)
+                    self._say("ai", line, note="asked who is calling (briefed, screening): name + ConstFix + why")
+                    return line, False
                 line = script.briefed_who_line()         # short (not the full assistant line); 'a robot?' is answered
                 self._say("ai", line, note="asked who is calling (briefed): name + ConstFix")   # above
                 return line, False

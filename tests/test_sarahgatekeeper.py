@@ -243,3 +243,64 @@ def test_since_put_through_is_the_whole_call_without_a_transfer():
               {"who": "them", "text": "Go on."}]
     assert gatekeeper.since_put_through(t2) == t2[2:]
     assert gatekeeper.transfer_note(t2) and gatekeeper.transfer_note(t) is None
+
+
+# ---------------------------------------------------------------- lesson 4: a short, clear reason to the screener
+# Robot #265 / #307 ('Hello, Example Healthcare, reception. Who's calling, please?'): the briefed who line asks a
+# screener 'Have you got two minutes?' and gives no reason. Real answers to 'who's calling / what's it regarding' run
+# median 6 words, p90 17. SCREEN_WHO is new wording: robot calls only (limits voice.gatekeeper_who 'robot').
+def _robot_session(ctx, replies, seen=None, robot=True, number="+442079460998"):
+    from leadbot.voice import loopback
+    cid = _row(ctx, number)
+    token = f"{loopback.TOKEN_PREFIX}gk{cid}" if robot else f"tokS{cid}"
+    call_id = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                            "(?, ?, 'sip', 1, 'dialing', datetime('now'))", (cid, token))
+    replies = list(replies)
+
+    def llm(system, user):
+        if seen is not None:
+            seen.append(user)
+        return replies.pop(0) if replies else pytest.fail("the model was not expected here")
+    return CallSession(ctx, call_id, llm=llm)
+
+
+@pytest.mark.parametrize("said", ["Hello, Example Healthcare, reception. Who's calling, please?",
+                                  "Who's calling, and what's it about?", "Hello? Who's this, and what's it regarding?"])
+def test_the_screener_hears_who_and_why_in_one_short_line_on_robot_calls(ctx, said):
+    s = _robot_session(ctx, [])
+    s.opening()
+    reply, end = s.hear(said)
+    assert reply == gatekeeper.SCREEN_WHO and not end      # before: BRIEFED_WHO, '... Have you got two minutes?'
+    assert "Sarah" in reply and "ConstFix" in reply and "contractor list" in reply
+    assert len(reply.split()) <= 17                        # real answers: p90 17 words
+    assert script.check_reply(reply, None)[1] is None      # within Ray's rules (no time, price, name ...)
+
+
+def test_real_calls_keep_rays_who_line_until_approved(ctx):
+    s = _robot_session(ctx, [], robot=False)
+    s.opening()
+    reply, _ = s.hear("Who's calling, and what's it about?")
+    assert reply == script.BRIEFED_WHO
+    assert script.wording_approved()                       # Ray's approved texts untouched
+
+
+def test_a_plain_whos_calling_still_gets_rays_line_and_the_screen_line_is_never_said_twice(ctx):
+    seen = []
+    s = _robot_session(ctx, ["Sorry, I'm calling to see if you'd add ConstFix to your contractor list for repairs."],
+                       seen)
+    s.opening()
+    assert s.hear("Who's calling?")[0] == script.BRIEFED_WHO   # no screening words: Ray's line, as before
+    s2 = _robot_session(ctx, ["It's about getting ConstFix onto your contractor list for repairs."], seen,
+                        number="+442079460999")
+    s2.opening()
+    assert s2.hear("Hello, reception. Who's calling, please?")[0] == gatekeeper.SCREEN_WHO
+    reply, _ = s2.hear("Sorry, who's this and what's it regarding?")  # asked again: SARAH-FLOW's who-loop guard
+    assert reply != gatekeeper.SCREEN_WHO
+
+
+def test_whats_it_regarding_alone_gets_a_one_line_reason_note(ctx):
+    seen = []
+    s = _session(ctx, ["It's about getting ConstFix onto your contractor list for repairs."], seen)
+    s.opening()
+    s.hear("And what's it regarding?")
+    assert "what the call is about" in seen[-1][1] and "two minutes" in seen[-1][1]
