@@ -1286,11 +1286,26 @@ def whisper_prompt(base: str, terms: list[str] | tuple, max_chars: int = 700) ->
 _NOT_CONTRACTORS = re.compile(r"(?i)\b(?:bins?|waste|rubbish|skips?|storage|shipping|recycling|refuse|food|plastic|"
                               r"garden|paint|chemical|oil|water|sharps|clinical|wheelie)\b")
 _FIRM_BEFORE = re.compile(r"(?i)\b(?:use|uses|using|used|with|from|for|at|called|through|via|by|it'?s|its|it is|"
-                          r"was|were|work|works|worked|contract|contracts|and|or|like|named|go to|goes to)[ ,]*$")
+                          r"was|were|work|works|worked|contract|contracts|and|or|like|named|go to|goes to|got)[ ,]*$")
+# VOCAB2 (Ray's call 14: 'You're wrong.' / 'We got it all wrong.' for Urang): 'you're wrong' is an ordinary objection,
+# so it is Urang only after words that need a firm's name ('we use', 'we've got', 'it's', 'from'...), before a firm's
+# words ('... management', '... do all our repairs'), or as the whole answer to 'who / which company...?' - never
+# after 'no' / 'but' / 'actually' or before 'about' / 'there' / 'again'
+_FIRM_BEFORE_STRICT = re.compile(r"(?i)\b(?:use|uses|using|used|with|from|through|via|called|named|it'?s|its|it is|"
+                                 r"got|go to|goes to|contract|contracts|contracted)[ ,]*$")
+_FIRM_AFTER_STRICT = re.compile(r"(?i)^[ ,]*(?:property|properties|management|managing|ltd|limited|group|services|"
+                                r"lettings|estates|do (?:all|most|our|the|everything|it)|does (?:all|most|our|the)|"
+                                r"handles?|looks? after|manages?|have been|has been)\b")
+_OBJECTION_BEFORE = re.compile(r"(?i)\b(?:no|nope|nah|but|well|sorry|actually|honestly|think|afraid|that'?s not|"
+                               r"not right|i'?m sorry|mate|love|and|so)\W*$")
+_OBJECTION_AFTER = re.compile(r"(?i)^\W*(?:about|there|again|on that|on this|mate|love|sorry|though|actually|that|"
+                              r"it|to|i|we|you|because|cos|'cause)\b")
+_FILLER = re.compile(r"(?i)\b(?:um+|er+|uh+|oh|yeah|yes|yep|well|so|it'?s|it is|we|they|use|using|that'?s|mostly|"
+                     r"usually|mainly|normally|at the moment|currently|got|we'?ve got|have got)\b")
 _FIRM_AFTER = re.compile(r"(?i)^[ ,]*(?:property|properties|management|managing|ltd|limited|group|services|lettings|"
                          r"estates|homes|do|does|did|handle|handles|look|looks|manage|manages|have|has)\b")
-_ASKS_FIRM = re.compile(r"(?i)\bwho\b[^.?!]{0,40}\b(?:look|looks|handle|handles|do|does|use|uses|deal|deals|call|"
-                        r"calls|manage|manages|sort|sorts)\b|\bwhich (?:company|firm|contractor|contractors|agent)\b|"
+_ASKS_FIRM = re.compile(r"(?i)\bwho\b(?=[^.?!]*\byou)[^.?!]{0,40}\b(?:look|looks|handle|handles|does|use|uses|deal|"
+                        r"deals|call|calls|manage|manages|sort|sorts)\b|\bwhich (?:company|firm|contractor|contractors|agent)\b|"
                         r"\bwho(?:'s| is| are) (?:your|you with)\b|\bwhat(?:'s| is) the (?:company|firm)\b")
 
 
@@ -1305,19 +1320,46 @@ def _waste_near(text: str, m) -> bool:
     return bool(_NOT_CONTRACTORS.search(words))
 
 
+def _whole_answer(before: str, after: str) -> bool:
+    """Nothing but fillers ('um', 'yeah', 'mostly', 'we use') around the match: it is their whole answer."""
+    return not re.search(r"[A-Za-z]{2,}", _FILLER.sub("", before + " " + after))
+
+
 def _firm_context(text: str, m, expect: bool) -> bool:
     before, after = text[:m.start()], text[m.end():]
     if _FIRM_BEFORE.search(before) or _FIRM_AFTER.search(after):
         return True
-    rest = re.sub(r"(?i)\b(?:um+|er+|uh+|oh|yeah|yes|well|so|it'?s|we|they|use|that'?s|mostly|usually)\b", "",
-                  before + " " + after)
-    return expect and not re.search(r"[A-Za-z]{2,}", rest)       # their whole answer, after 'who looks after...?'
+    return expect and _whole_answer(before, after)       # their whole answer, after 'who looks after...?'
+
+
+def _wrong_is_firm(text: str, m, expect: bool) -> bool:
+    """'you're wrong' is Urang only where nothing else makes sense: never as an objection (after 'no' / 'but' /
+    'actually', before 'about' / 'there' / 'again'); after 'we use' / 'we've got' / 'it's' / 'from', before a firm's
+    words, or as the whole answer when Sarah just asked who / which company."""
+    before, after = text[:m.start()], text[m.end():]
+    if _OBJECTION_BEFORE.search(before) or _OBJECTION_AFTER.search(after):
+        return False
+    if _FIRM_BEFORE_STRICT.search(before) or _FIRM_AFTER_STRICT.search(after):
+        return True
+    return expect and _whole_answer(before, after)
+
+
+_ALL_WRONG_BEFORE = re.compile(r"(?i)\b(?:we(?:'ve| have)? got|we use|we're using|it'?s|it is)[ ,]*$")
+
+
+def _all_wrong_is_firm(text: str, m, expect: bool) -> bool:
+    """'We got it all wrong.' (call 14) is 'We got Urang.' only as the whole answer to 'who / which company...?'."""
+    before, after = text[:m.start()], text[m.end():]
+    return expect and bool(_ALL_WRONG_BEFORE.search(before)) and _whole_answer(before, after)
 
 
 FIXES = (
     (re.compile(r"(?i)\bcontainers\b"), "contractors", lambda t, m, e: not _waste_near(t, m)),
     (re.compile(r"(?i)\bcontainer\b"), "contractor", lambda t, m, e: not _waste_near(t, m)),
-    (re.compile(r"(?i)\byou[ -]?rang\b"), "Urang", _firm_context),
+    (re.compile(r"(?i)\byoo[ -]?rang\b"), "Urang", lambda t, m, e: True),     # not English: always (call 14)
+    (re.compile(r"(?i)\b(?:you|your|u)[ -]?rang\b"), "Urang", _firm_context),
+    (re.compile(r"(?i)\b(?:you'?re|you are|your)[ -]wrong\b"), "Urang", _wrong_is_firm),
+    (re.compile(r"(?i)\b(?:it\s+)?all[ -]wrong\b"), "Urang", _all_wrong_is_firm),
     (re.compile(r"(?i)\b(?:react[ -]?i[qk]|react[ -]?ick|react[ -]?tick|reaktik|reactiq|reactic)\b"), "Reactik",
      lambda t, m, e: True),
     (re.compile(r"(?i)\bcon(?:st?)?[ -]?fix\b"), "ConstFix", lambda t, m, e: True),
@@ -1326,9 +1368,11 @@ FIXES = (
 
 def fix_words(text: str | None, expect_firm: bool = False) -> tuple[str, list[str]]:
     """(the caller's words with the known mishearings of our vocabulary mapped back, the terms fixed). Only the
-    FIXES above, each in its own context: 'containers' unless bins / waste / storage are near; 'you rang' only where
-    a firm's name fits (after 'we use', 'it's', 'from'...; before 'do', 'handle', 'management'...; or as their whole
-    answer when Sarah just asked who looks after it); 'ReactiQ' and its spellings always."""
+    FIXES above, each in its own context: 'containers' unless bins / waste / storage are near; 'you rang' / 'your
+    rang' / 'u rang' only where a firm's name fits (after 'we use', 'it's', 'from'...; before 'do', 'handle',
+    'management'...; or as their whole answer when Sarah just asked who looks after it); 'you're wrong' and 'we got it
+    all wrong' only where nothing but a firm's name makes sense, never as an objection; 'YooRang', 'ReactiQ' and
+    their spellings always."""
     t = str(text or "")
     fixed: list[str] = []
     for pat, rep, guard in FIXES:
