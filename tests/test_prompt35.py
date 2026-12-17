@@ -13,17 +13,18 @@ def test_tips_sit_after_rays_text_and_before_emotion_and_rays_text_is_verbatim()
     assert p.index(script.RAY_FACTS) < p.index(script.SPOKEN_TIPS) < p.index("Emotion (")
     for want in ("Never start two replies in a row the same way.",
                  "never in a fact, a number or an email, or when they're busy or annoyed",
-                 "'Sorry, it's a bit of a bad line, could you spell that for me?'", "never '!!!'"):
+                 "'Sorry, could you spell that for me?'", "never '!!!'"):   # BRAIN4: no made-up bad line
         assert want in script.SPOKEN_TIPS, want
     # about 2,000 words at most; BRAIN 17 Dec: + ~190 for the listening rules (Ray's call 9: 'dont even listen');
     # STYLE 17 Dec: + ~35 (a short reaction then one point in 8-18 words; the tag goes on the reaction)
-    assert len(p.split()) <= 2260          # BRAIN2 17 Dec: + ~20 for wrap-ups and names (robot calls)
+    assert len(p.split()) <= 2290          # BRAIN2 17 Dec: + ~20 for wrap-ups and names (robot calls); BRAIN4: + ~15
+                                           # for firms they mention (Ray's call 13)
     assert script.wording_approved()                                                  # no approved text changed
 
 
 def test_new_examples_obey_every_limit():
     for line in ("Yeah, we can, well, the team can send that over.",
-                 "Sorry, it's a bit of a bad line, could you spell that for me?"):
+                 "Sorry, could you spell that for me?"):
         assert line in script.TALK_EXAMPLES
         assert script.check_reply(line) == (line, None), line
 

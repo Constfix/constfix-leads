@@ -195,9 +195,10 @@ def test_an_email_address_question_is_not_the_postal_address():
 
 # ---------------------------------------------------------------- 4. names they never gave
 def test_a_misheard_name_is_never_used_robot_12(ctx):
+    # BRAIN4 (Ray's call 13): a name they said is never checked back ('did you say Roy Wright?') - the model is asked
+    # again, and its 'Thanks, Roy.' loses the name
     s = _talk(ctx, ["Sorry, Roy, did you say Roy Wright?", "Thanks, Roy. Who looks after contractors there?"])
-    assert s.hear("Roy Wright.")[0] == "Sorry, did you say Roy Wright?"
-    assert s.hear("No, sorry, I said we use a couple of firms.")[0] == "Thanks. Who looks after contractors there?"
+    assert s.hear("Roy Wright.")[0] == "Thanks. Who looks after contractors there?"
 
 
 def test_a_name_they_gave_may_be_used(ctx):
