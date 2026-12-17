@@ -136,3 +136,13 @@ def test_scripted_personas_are_never_cut_short_by_the_limit_wrap():
     e.answer(0.0)
     assert all(e.next_action(x / 10) is None for x in range(0, 99))
     assert e.next_action(10.0) == ("hangup", "max call length")
+
+
+def test_her_close_said_again_after_being_talked_over_is_not_a_repeat_robot_165():
+    close = script.close_and_bye()
+    tr = [{"who": "ai", "text": "Thank you, we'll email the details to that address. " + close,
+           "note": "interrupted close"}, {"who": "them", "text": "That's right."},
+          {"who": "ai", "text": close, "note": "close: contact details + opt-out offer"}]
+    assert ls.repeated(tr) == []
+    tr += [{"who": "them", "text": "Okay."}, {"who": "ai", "text": close}]
+    assert ls.repeated(tr)                                           # a third time is

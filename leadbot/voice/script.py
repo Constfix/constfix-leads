@@ -1765,6 +1765,15 @@ def same_line(text: str | None, line: str | None) -> bool:
     return False
 
 
+_OPT_OUT_OFFERED = re.compile(r"(?i)\b(?:didn'?t|did not) call (?:you )?again\b|\boff (?:our|the) list\b")
+
+
+def opt_out_offered(heard: str | None) -> bool:
+    """SARAH-FLOW: the part of her close the caller heard already holds the opt-out offer ('... if you'd rather we
+    didn't call again, just say and we'll take you off our list')."""
+    return bool(_OPT_OUT_OFFERED.search(str(heard or "")))
+
+
 def didnt_get_her(said: str | None) -> bool:
     """They didn't get what she said: who is calling, 'Sorry, what?', or they can't hear her."""
     return who_confused(said) or says_say_again(said) or cant_hear(said)

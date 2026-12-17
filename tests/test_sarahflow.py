@@ -241,3 +241,25 @@ def test_a_boiler_man_due_is_answered_by_the_model_not_the_gas_line_robot_201(ct
     reply, _ = s.hear("Right, go on then, what do you want? Be quick, I've got a boiler mandu.")
     assert script.GAS_LINE not in reply and "contractor list" in reply
     assert "don't mention gas, boilers or heating yourself" in seen[-1][1]
+
+
+# ---------------------------------------------------------------- 4. an interrupted close: never twice once heard
+def test_a_close_heard_up_to_the_opt_out_is_not_said_again_robot_165(ctx):
+    s = _session(ctx, ["[END]"])
+    s.opening()
+    s.hear("We're fine for contractors, thanks.")
+    s.interrupted("You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just "
+                  "say")
+    assert s.transcript[-1]["note"] == "interrupted close"
+    assert s.hear("That's right.") == (script.GOODBYE, True)        # it used to be the whole close again
+    assert s.done and SHORT not in s.transcript[-1]["text"]
+
+
+def test_a_close_cut_before_the_opt_out_is_still_said_again(ctx):
+    s = _session(ctx, ["[END]"])
+    s.opening()
+    s.hear("We're fine for contractors, thanks.")
+    s.interrupted("You can email us at sales at")
+    assert s.hear("That's right.") == (SHORT, False)                 # PECR: the opt-out offer must be heard
+    s.interrupted(SHORT)                                             # heard in full this time, 'Thanks, bye.' too
+    assert s.hear("Okay.") == ("", True)
