@@ -1127,6 +1127,11 @@ class CallSession:
         return script.confirms(said) and (script.is_check(txt) or any(
             script.recap(x) for x in re.split(r"(?<=[.?!])\s+", txt)))
 
+    def _fallback_last(self) -> bool:
+        """SARAH-FLOW: her last line ended with the stock 'The team will confirm that for you.'"""
+        last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
+        return bool(last) and str(last.get("text") or "").rstrip().endswith(script.FALLBACK)
+
     def _gas_said(self) -> bool:
         """SARAH-FLOW (#206, #208: three times in a call): Ray's gas line was said on this call already."""
         return any(t["who"] == "ai" and script.GAS_LINE in str(t.get("text") or "") for t in self.transcript)
@@ -1991,6 +1996,17 @@ class CallSession:
             spoken.append(ack)                           # SARAH-FLOW (#19): never 'The team will confirm that for
             tail.append(ack)                             # you.' for a name she may not say - 'Got it.' and go on
         if gas_lead and not spoken and not end:         # SARAH-FLOW: Ray's gas line was the turn - nothing to add
+            return
+        if (not spoken or (filler and len(spoken) == 1)) and not end and self._fallback_last():
+            # SARAH-FLOW (robot calls #310, #312, #316 after the model switch: 'The team will confirm that for you.'
+            # to every turn, 6-8 times running, naturalness 2-4/100): nothing usable twice running - she lets them go
+            # with Ray's close, never the same stock line again
+            text = f"{script.LET_GO} {script.close_and_bye(self.ctx.limits)}"
+            self._say("ai", " ".join(x for x in spoken + [text] if x), note="close: no usable reply twice running")
+            self._end("talked")
+            for t in tail:
+                yield t, False
+            yield text, True
             return
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
