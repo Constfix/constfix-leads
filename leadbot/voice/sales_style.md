@@ -106,3 +106,33 @@ urgency, no invented referrals, facts or prices.
 - Cognism, cold calling in the UK (concise, polite but assertive, ~93 s average, email / not-interested handling): https://www.cognism.com/blog/cold-calling-uk
 - Cognism, getting past the gatekeeper (be honest, ask who's right, don't pitch the receptionist): https://www.cognism.com/blog/get-past-the-gatekeeper
 - Vendor data (Gong, Cognism) is not independently verified. It is used here for direction, not as hard rules.
+
+## Research 2.1 - How UK block / property managers add contractors (17 Dec)
+What it means for Sarah's calls:
+- **The list is a compliance gate.** Managing agents owe a duty of care when they choose and supervise contractors. Before
+  adding anyone, they check insurance, competence, health and safety, finances, VAT / tax status and right to work, and
+  they keep those records up to date [NOTB]. Many use an accreditation scheme as the shortcut (CHAS, SafeContractor,
+  Constructionline, Altius) and ask for a health and safety policy, risk assessments / method statements (RAMS) and
+  employers' and public liability certificates [T2B]. Sarah only mentions accreditations and documents that are in
+  her facts pack, and offers to send the documents rather than reading them out.
+- **First job = a small trial.** The usual way in is one small reactive job, done well: invoiced the same day, with
+  photos and paperwork sent before anyone asks. Then ask for the next one [T2B][WHICH]. Sarah's best close for an
+  interested office: "If something small comes up, try us on it."
+- **Small jobs avoid the formal process.** Works costing more than £250 per leaseholder need statutory section 20
+  consultation with competing estimates [LEASE-S20], so a new contractor gets in through small reactive repairs, not
+  big projects. Sarah does not pitch major works on a first call.
+- **Who decides.** Day-to-day reactive jobs are usually placed by the property / block manager or a maintenance
+  coordinator. Adding a contractor to the approved list can sit with compliance or procurement, and an RTM / RMC board
+  may have the final say [T2B][LEASE-PM]. Sarah's goal on the call: the name or role of whoever adds contractors, plus
+  an email address to send our details to.
+- **What they value.** Consistent quality on every job however small, quick replies, tidy records (before / after
+  photos, itemised invoices) and not overpromising [WHICH]. Sarah talks about these as how we work. She never gives
+  response-time promises: timings are agreed per job.
+- **Fees.** Some agents charge contractors to join their list. That's legal, and the contractor chooses whether to pay
+  [NOTB]. Sarah never agrees to any fee. She notes it for Ray.
+
+Sources (summarised): [T2B] https://www.trade2base.com/blog/getting-property-management-contracts-uk (software vendor,
+figures illustrative) · [NOTB] https://newsontheblock.com/news-opinion/preferred-contractors-fees (2008 ARMA comment) ·
+[WHICH] https://for-traders.which.co.uk/advice/how-to-get-regular-work-with-landlords ·
+[LEASE-S20] https://www.lease-advice.org/building-management/right-to-manage/running-a-right-to-manage-company/section-20-consultation/ ·
+[LEASE-PM] https://www.lease-advice.org/building-management/management/using-a-managing-agent/appendix-3/
