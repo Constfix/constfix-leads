@@ -87,6 +87,19 @@ Evidence: robot calls #14-#245, read through the diag channel (`--report --call 
 
 The call's notes came from the live DB read-only: no turn was marked `unsure`; the check came from the soft misheard flag.
 
+### Ray's test call #19 (live, 19:59 UTC, Scribe)
+
+**12e. A firm's name is an answer.** "Who are you using at the moment for repairs?" got "Urang.", then "Sorry, what was that name again?", then "Urang." again.
+- A 1-4 word answer with a name in it, right after she asked who they use / which firm / that name again, is no longer treated as unclear, surely misheard or odd (`session._firm_answer`).
+- The model is told: that's their answer. No repeat, never the name back, nothing about that firm; move on.
+
+**12f. Client-name block.** When a sentence names one of our clients ("... alongside Urang"), only that sentence is dropped and the rest is said, then the next step via the move-on path.
+- If nothing is left, she says a plain "Got it." (an existing REACTIONS line), never the FALLBACK "The team will confirm that for you.", and the call doesn't end over it.
+- Session.py only, as the lead asked (SARAH-STYLE is changing script.py).
+- Reconciled with SARAH-STYLE 11/ (4d0ea42, merged in). There is now one client-name path, style's: the sentence goes and she moves on via `_move_on`. My separate block is gone.
+- I kept the guards: a client's name dropped in the reply or inside `_move_on` never ends the call; with nothing left she says "Got it.", never FALLBACK.
+- The firm-name-is-an-answer part (12e) stays. Style also drops "what was that name again?" as pressing for a firm's name.
+
 ### ab830047: robot hearing (robot only)
 
 **13.** The robot no longer takes a lone "Bye." heard from Sarah before her close as her close. In #196 its whisper heard her 0.3 s "Mm." as "Bye.", and it hung up.
@@ -100,9 +113,9 @@ The call's notes came from the live DB read-only: no turn was marked `unsure`; t
 - `leadbot/voice/robot_bugs.py`: the judge's close rule.
 
 ## Tests
-- `tests/test_sarahflow.py` (53) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
+- `tests/test_sarahflow.py` (57) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
 - `tests/test_loopback.py::test_a_game_caller_that_decides_to_go_says_it_then_hangs_up` was updated: the robot now waits for her close after "Not interested. Bye."
-- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 1940 passed, 1 skipped (after merging origin/main for 85876e23).
+- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 1971 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together, 159).
   - 2 tests fail the same way on main, both network-only (huggingface blocked here): test_smartturn.py::test_the_session_loader_records_why_and_never_raises and test_voiceb_loop_free.py::test_models_load_in_a_worker_thread_and_fall_back_to_the_loop.
 - `script.wording_approved()` is still True: no approved text changed, and no new fixed wording. Sarah only uses LET_GO, CLOSE_SHORT, BRIEFED_WHO, GAS_LINE, GOODBYE; the rest is the model's own words under notes.
 
