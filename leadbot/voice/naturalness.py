@@ -51,7 +51,9 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             # LATENCY 17 Dec: Scribe's words go on the moment they arrive after the turn's end; a bare reaction first
             # ('Right.') waits at most reaction_join_s for the sentence after it (said in one breath)
             "stt_flush_at_once": True, "reaction_join_s": 0.3, "short_answer_s": 0.6, "short_nowords_s": 0.9,
-            "short_voice_s": 0.8, "stt_trim": True}
+            "short_voice_s": 0.8, "stt_trim": True,
+            # SARAH-TIMING 17 Dec: the callee's greeting before the opening ends after this much silence (<= 2 s of voice)
+            "greet_pause_s": 0.5, "greet_voice_s": 2.0}
 # HUMAN-B 17 Dec: British female ElevenLabs voices Ray can pick by name (limits voice.elevenlabs_voice: a name below or
 # a voice id). Grace is the default since 17 Dec (Ray: 'the most humanly'): casual, calm, clear and one of the most
 # used British conversational voices in the Voice Library. Lily / Alice are ElevenLabs 'default' voices (ElevenLabs:
@@ -332,8 +334,15 @@ def turn_settings(cfg: dict | None) -> dict:
     except (TypeError, ValueError):                      # her question ends the turn after short_nowords_s
         nowords, voice = 0.9, 0.8
     nowords = 0.0 if nowords <= 0 else min(max(nowords, stop + 0.1, 0.3), cap)
+    try:                                                 # SARAH-TIMING: their greeting before the opening ('Hello?')
+        greet = float(c.get("greet_pause_s") if c.get("greet_pause_s") not in (None, "") else 0.5)
+        greet_voice = float(c.get("greet_voice_s") if c.get("greet_voice_s") not in (None, "") else 2.0)
+    except (TypeError, ValueError):                      # is over after greet_pause_s of silence (0 = off: the
+        greet, greet_voice = 0.5, 2.0                    # usual rules, up to the cap)
+    greet = 0.0 if greet <= 0 else min(max(greet, stop + 0.1, 0.3), cap)
     return {"detector": det if det in ("smart", "vad") else "vad", "vad_stop_s": stop, "cap_s": cap,
-            "short_answer_s": short, "short_nowords_s": nowords, "short_voice_s": min(max(voice, 0.2), 2.0)}
+            "short_answer_s": short, "short_nowords_s": nowords, "short_voice_s": min(max(voice, 0.2), 2.0),
+            "greet_pause_s": greet, "greet_voice_s": min(max(greet_voice, 0.5), 4.0)}
 
 
 # LATENCY 17 Dec: a whole short answer - 'Yes.', 'Not really.', 'Yeah, go on.', 'No, not at the moment.' - is a finished

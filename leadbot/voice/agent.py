@@ -1510,6 +1510,8 @@ class TurnBridge:
                     out[k] = v
             if getattr(g, "quick_ends", 0):              # LATENCY: turns a whole short answer ended early
                 out["short_answer_ends"] = g.quick_ends
+            if getattr(g, "greet_ends", 0):              # SARAH-TIMING: greetings ended on greet_pause_s
+                out["greet_ends"] = g.greet_ends
         return out
 
     def hearing_metrics(self) -> dict:
@@ -2215,6 +2217,9 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                             quick=lambda: getattr(bridge, "partial", None), quick_s=ts.get("short_answer_s", 0.0))
             gate.asked = bridge.asked_question           # LATENCY: no words (whisper) - a short reply to her question
             gate.nowords_s, gate.short_voice_s = ts.get("short_nowords_s", 0.0), ts.get("short_voice_s", 0.0)
+            gate.greeting = lambda: getattr(bridge, "opened_at", None) is None   # SARAH-TIMING: their 'Hello?'
+            gate.greet_s = ts.get("greet_pause_s", 0.0)
+            gate.greet_voice_s = ts.get("greet_voice_s", GREET_VOICE_S)
             gate.bye_on = bye_turn_on(cfg)               # BYE-TURN: a goodbye / opt-out ends the turn at once
             if gate.bye_on and hasattr(stt, "leadbot_reuse"):  # whisper hears this call: its words early, used once
                 prompt = getattr(getattr(stt, "_model", None), "_prompt", None)
@@ -4672,6 +4677,7 @@ SMART_TURN_TIMEOUT_S = 0.4                               # a prediction slower t
 # the turn cap like an unfinished sentence.
 SURE_P = 0.8
 SOFT_WAIT_S = 0.35
+GREET_VOICE_S = 2.0                                      # SARAH-TIMING: a greeting this short ends on greet_pause_s
 _DANGLING = re.compile(r"(?i)(?:[,\-\u2026]|\.\.\.)\s*$|\b(?:and|but|or|so|because|cos|if|the|a|an|my|our|your|their|"
                        r"um+|uh+|er+|erm|like|with|also|just|basically|honestly|to be honest|you know|i mean)\W*$")
 
@@ -4777,6 +4783,12 @@ class TurnGate:
         # ends the turn after nowords_s of silence: asked() -> she ended on a question; short_voice_s of voice at most
         self.asked, self.nowords_s, self.short_voice_s = None, 0.0, 0.0
         self.voiced_s = 0.0
+        # SARAH-TIMING 17 Dec (robot calls #185-#220 after release 2204: hello_first opened 1.6-3.8 s after 'Hello?' /
+        # 'Hello there!', eot = the 1.5 s cap): before the opening, the callee's greeting is no sentence to judge -
+        # greeting() -> the opening has not been said yet; a greeting of at most greet_voice_s of voice is over after
+        # greet_s of silence, whatever Smart Turn says (words that leave it open - 'Hello, Oakfield and' - still wait)
+        self.greeting, self.greet_s, self.greet_voice_s = None, 0.0, GREET_VOICE_S
+        self.greet_ends = 0
         self.clock = clock
         self.on_end = on_end                             # (speech_end_at, held: bool) -> None, when a turn ends
         self.speaking = False                            # the VAD hears the caller now
@@ -4851,6 +4863,10 @@ class TurnGate:
             return self._release(held=True)
         if _complete(state):                             # the analyzer's own silence timeout (it has cleared)
             self.timeouts += 1
+            return self._release(held=True)
+        if self._greeting_over():                        # SARAH-TIMING: their 'Hello?' - the opening is due now
+            self._clear_analyzer()
+            self.greet_ends += 1
             return self._release(held=True)
         if self.hold_at is not None and self.clock() - self.hold_at >= self.cap_s - self.vad_stop_s:
             try:
@@ -4990,6 +5006,20 @@ class TurnGate:
 
     def _open_words(self) -> bool:
         return leaves_open(self._words())
+
+    def _greeting_over(self) -> bool:
+        """SARAH-TIMING: a held greeting before the opening ('Hello?', 'Hello there!', 'Hello, Oakfield.') is over:
+        at most greet_voice_s of voice, greet_s of silence since their last sound, no words that leave it open."""
+        if self.greet_s <= 0 or self.greeting is None or self.hold_at is None or self.voiced_s > self.greet_voice_s:
+            return False
+        if self.clock() - self.hold_at < self.greet_s - self.vad_stop_s:
+            return False
+        try:
+            if not self.greeting():
+                return False
+        except Exception:                                # noqa: BLE001 - the usual rules decide
+            return False
+        return not self._open_words()
 
     def _sure(self, prob) -> bool:
         """TIMING4: Smart Turn's 'finished' stands at once: it is sure, or the words are a whole short answer / a
