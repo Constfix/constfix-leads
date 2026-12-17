@@ -27,7 +27,7 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             "fillers": 0.25, "backchannels": True, "twilio_tts_provider": "Amazon", "twilio_voice": "Amy-Generative",
             "first_audio_target_ms": 800, "tts_provider": "auto",
             "cartesia_voice": "79a125e8-cd45-4c13-8a67-188112f4dd22",     # Cartesia 'British Lady'
-            "elevenlabs_voice": "pFZP5JQG7iQjIQuC4Bku",                    # ElevenLabs 'Lily' (British, warm)
+            "elevenlabs_voice": "LZAcK8Cx5QjdQhfBsJQZ",                    # ElevenLabs 'Grace' (British, conversational)
             "elevenlabs_model": "eleven_flash_v2_5",                      # the low-latency model
             "deepgram_voice": "aura-2-pandora-en",                        # Deepgram Aura-2 'Pandora' (British)
             # HUMAN-B 17 Dec (Ray 09:42: 'really robotic'): ElevenLabs voice settings for a natural phone voice -
@@ -36,13 +36,16 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             "elevenlabs_speaker_boost": True, "elevenlabs_speed": 1.0,
             "speak_normalise": True}                                      # speak_text() before the voice
 # HUMAN-B 17 Dec: British female ElevenLabs voices Ray can pick by name (limits voice.elevenlabs_voice: a name below or
-# a voice id). Lily / Alice are ElevenLabs 'default' voices (ElevenLabs: default voices are replaced by Infinity voices
-# and expire 31 Dec 2026); the others are Voice Library voices: Ray adds the one he picks to 'My Voices' in ElevenLabs
-# first. A voice the key can't use falls back to Lily (agent.eleven_pick), so a wrong pick never silences Sarah.
+# a voice id). Grace is the default since 17 Dec (Ray: 'the most humanly'): casual, calm, clear and one of the most
+# used British conversational voices in the Voice Library. Lily / Alice are ElevenLabs 'default' voices (ElevenLabs:
+# default voices are replaced by Infinity voices and expire 31 Dec 2026); the others are Voice Library voices that sit
+# in 'My Voices' on Ray's ElevenLabs account first. A voice the key can't use falls back to Lily (agent.eleven_pick),
+# so a wrong pick never silences Sarah.
 ELEVENLABS_VOICES = {
-    "lily": "pFZP5JQG7iQjIQuC4Bku",      # default voice: British, calm, narration (live until 17 Dec)
+    "lily": "pFZP5JQG7iQjIQuC4Bku",      # default voice: British, calm, narration (live until 17 Dec; the fallback)
     "alice": "Xb7hH8MSUJpSbSDYk0k2",     # default voice: British, confident, news
-    "grace": "LZAcK8Cx5QjdQhfBsJQZ",     # library: British, casual, calm, clear - conversational
+    "grace": "LZAcK8Cx5QjdQhfBsJQZ",     # library: British, casual, calm, clear - conversational (THE DEFAULT)
+    "ophelia": "YCMgeo2Dvws6xwm7kQNN",   # library: clear British customer-support voice
     "olivia": "hirW4m9pmnP4XSEykXGe",    # library: British, conversational, pleasant
     "ella": "kzu3kyvzVxdPA7NdrgD7",      # library: British, friendly, warm, articulate
 }

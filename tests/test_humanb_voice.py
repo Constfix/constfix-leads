@@ -66,10 +66,11 @@ def test_voice_settings_natural_phone_defaults_and_clamped():
     assert wild["stability"] == 1.0 and wild["speed"] == 1.2 and wild["style"] == 0.0
 
 
-def test_limits_carry_the_voice_settings_and_lily_stays_default():
+def test_limits_carry_the_voice_settings_and_grace_is_the_default():
     v = yaml.safe_load((ROOT / "config/limits.yaml").read_text())["voice"]
     assert N.elevenlabs_voice_settings(v)["stability"] == 0.4
-    assert N.elevenlabs_voice_id(v["elevenlabs_voice"]) == N.ELEVENLABS_VOICES["lily"]
+    assert N.elevenlabs_voice_id(v["elevenlabs_voice"]) == N.ELEVENLABS_VOICES["grace"] == "LZAcK8Cx5QjdQhfBsJQZ"
+    assert N.elevenlabs_voice_id(N.DEFAULTS["elevenlabs_voice"]) == N.ELEVENLABS_VOICES["grace"]
     assert N.settings(v)["elevenlabs_model"] == "eleven_flash_v2_5"
     assert N.settings(v)["speak_normalise"] is True
 
@@ -79,6 +80,7 @@ def test_voice_names_map_to_ids():
     assert N.elevenlabs_voice_id("olivia") == "hirW4m9pmnP4XSEykXGe"
     assert N.elevenlabs_voice_id("ella") == "kzu3kyvzVxdPA7NdrgD7"
     assert N.elevenlabs_voice_id("alice") == "Xb7hH8MSUJpSbSDYk0k2"
+    assert N.elevenlabs_voice_id("Ophelia") == "YCMgeo2Dvws6xwm7kQNN"
     assert N.elevenlabs_voice_id("abc123") == "abc123"               # an id stays an id
     assert N.elevenlabs_voice_id("") == N.ELEVENLABS_VOICES["lily"]
 
@@ -123,7 +125,7 @@ def test_elevenlabs_built_with_settings_api_at_pipeline_rate():
     assert tts.settings.kw == {"voice": "pFZP5JQG7iQjIQuC4Bku", "model": "eleven_flash_v2_5", "stability": 0.4,
                                "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": True, "speed": 1.0}
     (_kind, fn), = tts.text_transforms
-    assert kind == "*"
+    assert _kind == "*"
     assert asyncio.run(fn("£120 + VAT on the 31st", "sentence")) == "a hundred and twenty pounds plus VAT on the " \
                                                                     "thirty-first"
 
@@ -175,7 +177,15 @@ def test_tts_service_routes_elevenlabs_through_the_new_builder(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(A, "elevenlabs_tts", lambda cfg, key, voice: seen.update(key=key, voice=voice) or "tts")
     assert A.tts_service({}) == "tts"
-    assert seen == {"key": "k", "voice": "pFZP5JQG7iQjIQuC4Bku"}
+    assert seen == {"key": "k", "voice": "LZAcK8Cx5QjdQhfBsJQZ"}                  # Grace by default
+
+
+def test_grace_by_default_and_lily_if_she_is_not_in_my_voices():
+    tts = A.elevenlabs_tts({}, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven, get=lambda p, k: (200, {}))
+    assert tts.settings.kw["voice"] == "LZAcK8Cx5QjdQhfBsJQZ"
+    A._ELEVEN_OK.clear()
+    tts = A.elevenlabs_tts({}, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven, get=lambda p, k: (404, None))
+    assert tts.settings.kw["voice"] == "pFZP5JQG7iQjIQuC4Bku"                 # never silent: Lily
 
 
 def test_no_key_ever_logged(caplog):
