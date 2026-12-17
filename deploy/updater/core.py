@@ -459,6 +459,9 @@ MODULES: dict[str, dict] = {
     "voice.quality": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 50)}},   # HUMAN-D: how human calls sound
     # V4-TTD 17 Dec: sets kv voice.reresolve only (the voice-agent re-checks Sarah's ElevenLabs voice) + prints it
     "voice.reresolve": {"pos": set(), "flags": {"--report": None}},
+    # PHONE-AUDIO 17 Dec: Grace's voice presets rendered (cached; at most --max-credits ElevenLabs credits a run),
+    # put through a G.711 phone line and measured (LUFS, level, peak, clipping, hiss) - numbers only, never a key
+    "voice.phonecheck": {"pos": set(), "flags": {"--report": None, "--max-credits": _int(100, 5000)}},
     # SIM 17 Dec: Sarah's words against scripted callers - text only, a throwaway database with one made-up row, never
     # dials or emails; model spend on the live database (cap), at most 120 model calls and one run per 15 min
     "voice.simulate": {"pos": set(), "flags": {"--report": None, "--max-calls": _int(1, 120), "--persona": _choice(
