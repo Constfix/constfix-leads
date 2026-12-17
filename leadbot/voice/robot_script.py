@@ -67,7 +67,11 @@ PERSONAS: dict[str, dict] = {
     "llm": {"title": "a property manager played by the cheap model", "llm": True, "give_up_turns": 99, "steps": [
         S("answer", "Hello, Harbour Estates.", 0.5), S("close", "Bye.")], "expect": {}},
 }
-GROUPS = {"all": [k for k in PERSONAS if k != "llm"], "core": ["hello_first", "silent", "are_you_ai", "talks_over",
+# ROBOT-PLUS: a model-played caller with a hidden state (robot_personas.py); its greeting / mood come per call
+PERSONAS["game"] = {"title": "persuasion game: a model-played manager with hidden concerns", "llm": True, "game": True,
+                    "give_up_turns": 99, "steps": [S("answer", "Hello?", 0.6), S("close", "Bye.")],
+                    "expect": {"closes": True}}
+GROUPS = {"all": [k for k in PERSONAS if k not in ("llm", "game")], "core": ["hello_first", "silent", "are_you_ai", "talks_over",
                                                                  "echo"],
           "quick": ["hello_first", "are_you_ai", "echo"]}
 LLM_SYSTEM = ("You are playing a busy UK property manager at Harbour Estates who has just picked up the phone to a "
@@ -101,7 +105,8 @@ class PersonaEngine:
                  llm_cap: int = 6):
         self.p = persona
         self.steps = [dict(s) for s in persona.get("steps") or []]
-        self.max_call_s, self.gap, self.llm_cap = max_call_s, gap, llm_cap
+        self.max_call_s, self.gap, self.llm_cap = max_call_s, float(persona.get("gap") or gap), llm_cap
+        self.hang_after: str | None = None               # ROBOT-PLUS: the persona decided to end the call
         self.give_up_turns = int(persona.get("give_up_turns", give_up_turns))
         self.answered_at: float | None = None
         self.sarah_on = False
@@ -149,10 +154,12 @@ class PersonaEngine:
         self.turns_since_robot = 0
         self.said.append(text)
 
-    def llm_reply(self, text: str | None) -> None:
+    def llm_reply(self, text: str | None, hang_up: bool = False) -> None:
         self.llm_wait = False
         if text and text.strip():
             self.queued.append(text.strip())
+        if hang_up:                                      # ROBOT-PLUS: says it, then puts the phone down
+            self.hang_after = "the caller ended the call"
 
     # ------------------------------------------------------------------ what it does next
     def _pending(self, *kinds: str) -> bool:
@@ -172,6 +179,8 @@ class PersonaEngine:
             return self._hang("max call length")
         if t < self.robot_until:
             return None
+        if self.hang_after and not self.queued and t >= self.robot_until + 0.8:
+            return self._hang(self.hang_after)
         if self.close_at is not None and not self.sarah_on:
             step = next((s for s in self.steps if s["on"] == "close"), None)
             if step is not None and self._quiet_for(t) >= 0.6:

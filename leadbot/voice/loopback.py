@@ -68,7 +68,9 @@ DEFAULTS = {"enabled": True, "per_day": 1000, "auto": True, "parallel": 1, "teln
             "sarah_test_voice": "en_GB-cori-medium", "robot_voice": "en_GB-northern_english_male-medium",
             "max_call_s": 120, "llm_usd_per_day": 10.0, "robot_model": "", "llm_calls_per_call": 6,
             "llm_calls_per_day": 60, "queued_max_min": 15, "keep_days": 14, "robot_stt_model": "tiny.en",
-            "pause_after_failures": 5, "pause_min": 30, "recycle_mb": 2300}
+            "pause_after_failures": 5, "pause_min": 30, "recycle_mb": 2300,
+            "llm_share": 0.4, "background_share": 0.5, "accents": True, "persona_gen_per_day": 8, "voices_loaded": 3,
+            "voices_disk_mb": 1200}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_robot_calls (
   id INTEGER PRIMARY KEY,
@@ -94,7 +96,17 @@ CREATE TABLE IF NOT EXISTS voice_robot_calls (
   cpu TEXT                           -- json: the voice-agent's CPU during the call (cores, cgroup throttling)
 );
 """
-ADDED = (("llm_usd", "REAL NOT NULL DEFAULT 0"), ("cpu", "TEXT"))
+ADDED = (("llm_usd", "REAL NOT NULL DEFAULT 0"), ("cpu", "TEXT"), ("spec", "TEXT"))
+# ROBOT-PLUS: persona cards written by the cheap model (generate_cards), picked for model-played calls
+PERSONA_SCHEMA = """
+CREATE TABLE IF NOT EXISTS voice_robot_personas (
+  id INTEGER PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  day TEXT NOT NULL,
+  card TEXT NOT NULL,                -- json: type, firm, role, mood, openness, concerns, quirks, hard, style
+  active INTEGER NOT NULL DEFAULT 1
+);
+"""
 
 
 class LoopbackError(RuntimeError):
@@ -160,6 +172,7 @@ def robot_db(ctx):
         db = _robot_db_class()(path, live=ctx.db)
         calls.ensure(db)
         db.executescript(SCHEMA)
+        db.executescript(PERSONA_SCHEMA)
         have = {r[1] for r in db.all("PRAGMA table_info(voice_robot_calls)")}
         for col, kind in ADDED:                          # a robot database made by release 1815
             if col not in have:
@@ -517,7 +530,7 @@ def originate(row, token: str, http=None, env=None, ari: str | None = None) -> s
 
 # ---------------------------------------------------------------- queueing (any container)
 def queue(ctx, personas: list[str], mode: str = "local", voice="piper", n: int = 1,
-          batch: str | None = None) -> tuple[list[int], str | None]:
+          batch: str | None = None, spec_fn=None) -> tuple[list[int], str | None]:
     """voice: piper (Sarah's local test voice, default) | flash (Grace, a sound check) | v4 (Grace on v4)."""
     from .robot_script import PERSONAS
     if voice is True:
@@ -535,9 +548,11 @@ def queue(ctx, personas: list[str], mode: str = "local", voice="piper", n: int =
         if p not in PERSONAS:
             why = f"unknown persona {p!r}"
             break
-        ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, batch, state, token) "
-                              "VALUES (?,?,?,?,?,?,?,?)", (_utc(), _today(ctx), mode, p, voice, batch, "queued",
-                                                           TOKEN_PREFIX + secrets.token_urlsafe(15))))
+        spec = spec_fn(p) if spec_fn else (make_spec(ctx, p) if p == "game" else None)
+        ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, batch, state, token, "
+                              "spec) VALUES (?,?,?,?,?,?,?,?,?)",
+                              (_utc(), _today(ctx), mode, p, voice, batch, "queued",
+                               TOKEN_PREFIX + secrets.token_urlsafe(15), json.dumps(spec) if spec else None)))
     return ids, why
 
 
@@ -712,6 +727,133 @@ def persona_weights(rdb, keys: list[str], n: int = 300) -> dict:
     return {k: (1.0 + 4.0 * stats[k][1] / stats[k][0]) if stats.get(k) else 3.0 for k in keys}
 
 
+def _spec_of(r) -> dict:
+    try:
+        return json.loads(r["spec"] or "{}") or {} if "spec" in r.keys() else {}
+    except (ValueError, TypeError):
+        return {}
+
+
+def dim_weights(rdb, dim: str, keys: list[str], n: int = 400) -> dict:
+    """ROBOT-PLUS: the hardest accents / moods / backgrounds / persona cards get picked most - weight 1 + 3 x the share
+    of their recent calls with a FAIL; one not tried yet gets 2."""
+    stats: dict = {}
+    for r in rdb.all("SELECT spec, fails FROM voice_robot_calls WHERE state='done' AND spec IS NOT NULL "
+                     "ORDER BY id DESC LIMIT ?", (int(n),)):
+        k = _spec_of(r).get(dim)
+        if k is None:
+            continue
+        st = stats.setdefault(k, [0, 0])
+        st[0] += 1
+        st[1] += 1 if (r["fails"] or 0) > 0 else 0
+    return {k: (1.0 + 3.0 * stats[k][1] / stats[k][0]) if stats.get(k) else 2.0 for k in keys}
+
+
+def accent_ok(ctx, key: str, rdb=None) -> bool | None:
+    """A non-English voice's intelligibility check, kept in the robot database (None: not checked yet)."""
+    v = (rdb or robot_db(ctx)).kv_get(f"robot.accent_ok.{key}")
+    return None if v is None else v == "1"
+
+
+def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
+    """ROBOT-PLUS: who calls this time - an accent, a mood, what's in the background, and for a model-played caller its
+    persona card (library or generated) with hidden openness / concerns."""
+    import random
+
+    from . import robot_personas as rp
+    from . import robot_voices as rv
+    rng = rng or random.Random()
+    rdb = rdb or robot_db(ctx)
+    c = cfg(ctx)
+    accents = [a[0] for a in rv.ACCENTS if not a[6] or accent_ok(ctx, a[0], rdb) is not False]
+    accent = rv.pick(rng, dim_weights(rdb, "accent", accents), accents)
+    spec: dict = {"accent": accent}
+    if persona == "game":
+        cards = {f"lib:{k}": v for k, v in rp.LIBRARY.items()}
+        for r in rdb.all("SELECT id, card FROM voice_robot_personas WHERE active=1 ORDER BY id DESC LIMIT 40"):
+            try:
+                cards[f"gen:{r['id']}"] = json.loads(r["card"])
+            except ValueError:
+                continue
+        keys = list(cards)
+        ck = rng.choices(keys, weights=[dim_weights(rdb, "card", keys)[k] for k in keys], k=1)[0]
+        card = rp.make_card(ck, rng, accent, cards[ck])
+        card.pop("pack", None)                           # looked up again at call time (kept small in the row)
+        spec.update(card=card, card_key=ck, mood=card.get("mood") or "neutral")
+    else:
+        moods = list(rv.MOODS)
+        spec["mood"] = rng.choices(moods, weights=[dim_weights(rdb, "mood", moods)[m] for m in moods], k=1)[0]
+    if rng.random() < float(c.get("background_share") or 0):
+        kinds = [k for k in rv.BACKGROUNDS if k != "none"]
+        spec["background"] = rng.choices(kinds, weights=[dim_weights(rdb, "background", kinds)[k] for k in kinds],
+                                         k=1)[0]
+        spec["bg_db"] = round(rng.uniform(-25.0, -15.0), 1)
+        spec["bg_accent"] = rng.choice([a[0] for a in rv.ACCENTS if a[1] == "en_GB-vctk-medium"])
+    else:
+        spec["background"] = "none"
+    spec["seed"] = rng.randint(1, 10 ** 6)
+    return spec
+
+
+_PREPARED: dict = {}
+
+
+def prepare_call(ctx, rdb, row, c: dict, persona: dict, hear=None) -> dict:
+    """ROBOT-PLUS: the caller's voice (accent + mood), the room behind it, the persona's lines pre-rendered - before it
+    rings. Kept for handle_ws by robot call id. A non-English accent that fails the intelligibility check is swapped for
+    an English one (and remembered)."""
+    from . import robot_voices as rv
+    spec = _spec_of(row)
+    if not spec:
+        return {}
+    vb = rv.bank(c)
+    a = rv.ACCENT.get(spec.get("accent")) or rv.ACCENT["northern_m"]
+    if a[6]:
+        ok = accent_ok(ctx, a[0], rdb)
+        if ok is None:
+            from .robot import whisper_hear
+            ok = vb.intelligible(a[0], hear or whisper_hear)
+            rdb.kv_set(f"robot.accent_ok.{a[0]}", "1" if ok else "0")
+        if not ok:
+            spec["accent_dropped"], spec["accent"] = a[0], "northern_m"
+            rdb.execute("UPDATE voice_robot_calls SET spec=? WHERE id=?", (json.dumps(spec), row["id"]))
+    seed = int(spec.get("seed") or 1)
+    voice = rv.MoodVoice(spec["accent"], spec.get("mood") or "neutral", seed, vb)
+    for line in [s2["say"] for s2 in persona.get("steps") or []]:
+        voice.synth(line)
+    bg = None
+    kind = spec.get("background") or "none"
+    if kind != "none":
+        bgv = rv.MoodVoice(spec.get("bg_accent") or "london_m", "neutral", seed + 1, vb)
+        bg = rv.Background(kind, float(spec.get("bg_db") or -20.0), seed, voice=bgv)
+        others = [rv.MoodVoice(k, "neutral", seed + i, vb) for i, k in
+                  enumerate(("london_m", "manchester_f", "birmingham_m", "yorkshire_f"))] if kind in ("babble", "tv") \
+            else None
+        bg.prepare(others)
+    out = {"voice": voice, "background": bg, "spec": spec}
+    _PREPARED[int(row["id"])] = out
+    while len(_PREPARED) > 8:                            # never grows: only the next few calls are kept
+        _PREPARED.pop(next(iter(_PREPARED)))
+    return out
+
+
+def persona_for(row, spec: dict) -> dict:
+    """The engine's persona for this call: the scripted one (with its mood's pace) or the game card's caller."""
+    from .robot_script import PERSONAS, S
+    from .robot_voices import MOODS
+    base = dict(PERSONAS[row["persona"]])
+    mood = MOODS.get(spec.get("mood") or "neutral") or MOODS["neutral"]
+    if spec:
+        base["gap"] = mood["gap"]
+    if row["persona"] == "game" and spec.get("card"):
+        card = spec["card"]
+        hello = {"rude": "Yeah?", "rushed": "Hello, quickly?", "cheerful": "Hello there!", "tired": "Hello...",
+                 "suspicious": "Hello, who's calling?"}.get(card.get("mood"), "Hello?")
+        base["steps"] = [S("answer", f"{hello}", 0.6), S("close", "Bye.")]
+        base["card"] = card
+    return base
+
+
 def auto_queue(ctx, rdb, c: dict, rng=None) -> int | None:
     """The robot scheduler: keep `parallel` robot calls going back to back, up to per_day; a Grace sound check now
     and then (grace_per_day, spread over the day), otherwise Sarah's local test voice. -> the queued id or None."""
@@ -736,16 +878,18 @@ def auto_queue(ctx, rdb, c: dict, rng=None) -> int | None:
     rng = rng or random
     keys = list(GROUPS["all"])
     u = usage(ctx, rdb)
-    if u["llm_calls"] < int(c["llm_calls_per_day"]) * 0.8:
-        keys.append("llm")
-    w = persona_weights(rdb, keys)
-    if "llm" in w:
-        w["llm"] = min(w["llm"], 1.0)                    # the model-played caller costs more: rarely
-    persona = rng.choices(keys, weights=[w[k] for k in keys], k=1)[0]
+    game_ok = u["llm_calls"] < int(c["llm_calls_per_day"]) * 0.9 and \
+        u["llm_usd"] < float(c["llm_usd_per_day"]) * 0.9
+    if game_ok and rng.random() < float(c.get("llm_share") or 0):   # ROBOT-PLUS: a model-played caller
+        persona = "game"
+    else:
+        w = persona_weights(rdb, keys)
+        persona = rng.choices(keys, weights=[w[k] for k in keys], k=1)[0]
+    spec_fn = (lambda p: make_spec(ctx, p, rng=rng, rdb=rdb)) if c.get("accents", True) else None
     every = max(1, int(c["per_day"]) // max(1, int(c["grace_per_day"])))
     voice = "flash" if u["grace"] < int(c["grace_per_day"]) and u["local"] % every == 0 else "piper"
     for v in ((voice, "piper") if voice != "piper" else ("piper",)):
-        ids, why = queue(ctx, [persona], "local", v, 1, batch="auto")
+        ids, why = queue(ctx, [persona], "local", v, 1, batch="auto", spec_fn=spec_fn)
         if ids:
             return ids[0]
     return None
@@ -798,6 +942,11 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None, restar
     housekeeping(ctx, rdb)
     if not c.get("enabled") or _live_busy(ctx):
         return 0
+    if c.get("auto"):
+        try:                                             # ROBOT-PLUS: new persona cards, once a day
+            generate_personas(ctx, rdb, c)
+        except Exception as e:                           # noqa: BLE001
+            log.warning("robot personas not generated: %s", type(e).__name__)
     try:
         if ctx.db.one("SELECT 1 FROM voice_calls WHERE state='dialing' AND provider_ref='queued' LIMIT 1"):
             return 0                                     # a real call waits: it goes first
@@ -839,7 +988,15 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None, restar
             if why:
                 rdb.execute("UPDATE voice_robot_calls SET state='failed', why=? WHERE id=?", (why[:160], row["id"]))
             return 0
-    if persona.get("steps"):                             # the robot's lines are ready before it rings
+    spec = _spec_of(row)
+    if spec:                                             # ROBOT-PLUS: accent, mood, the room - ready before it rings
+        try:
+            prepare_call(ctx, rdb, row, c, persona_for(row, spec))
+        except Exception as e:                           # noqa: BLE001
+            rdb.execute("UPDATE voice_robot_calls SET state='failed', why=? WHERE id=?",
+                        (f"robot voices not ready: {type(e).__name__}: {str(e)[:80]}", row["id"]))
+            return 0
+    elif persona.get("steps"):                           # the robot's lines are ready before it rings
         v = vf(str(c["robot_voice"]))
         ok, why = voice_ready(v, str(c["robot_voice"]))
         if not ok:
@@ -1005,6 +1162,66 @@ def cpu_used(a: dict, b: dict) -> dict:
     return out
 
 
+class GameMind:
+    """ROBOT-PLUS: the model-played caller's mind for one call - reply(heard, said) -> its state (what it says + the
+    hidden openness / concerns addressed / decision / likeability / honesty flags). Spend: provider llm_robot."""
+
+    def __init__(self, card: dict, complete, can_spend=lambda: True):
+        from . import robot_personas as rp
+        self.card = {**card, "pack": card.get("pack") or rp.knowledge_pack(card.get("firm"))}
+        self.complete, self.can_spend = complete, can_spend
+        self.state: dict = {"openness": self.card.get("openness"), "concerns_addressed": [], "likeability": 5,
+                            "flags": [], "decision": "continue", "converted": False, "turns": 0}
+        self.system = rp.system_prompt(self.card)
+
+    def reply(self, heard: list[str], said: list[str]) -> dict:
+        from . import robot_personas as rp
+        if not self.can_spend():                         # the day's model budget for robot calls is used
+            self.state = {**self.state, "say": "Sorry, I've got to go. Bye.", "decision": "hang_up"}
+            return self.state
+        text = self.complete(self.system, rp.user_prompt(heard, said, self.state))
+        self.state = rp.parse_reply(text, self.card, self.state)
+        return self.state
+
+
+def game_mind(ctx, c: dict, rid: int, card: dict) -> GameMind:
+    model = str(c.get("robot_model") or "").strip() or None
+    llm = _llm(ctx, model)
+
+    def complete(system: str, user: str) -> str:
+        return "".join(llm.stream(system, user, max_tokens=220, purpose=f"voice_robot#{rid}", spend_provider=SPEND,
+                                  cache_system=True))
+
+    def can_spend() -> bool:
+        u = usage(ctx)
+        return u["llm_usd"] < float(c["llm_usd_per_day"]) and u["llm_calls"] < int(c["llm_calls_per_day"])
+    return GameMind(card, complete, can_spend)
+
+
+def generate_personas(ctx, rdb, c: dict, complete=None, rng=None) -> int:
+    """ROBOT-PLUS: once a UK day, the cheap model writes persona_gen_per_day new persona cards (provider llm_robot,
+    inside the day's model budget) so the callers keep changing. -> cards added."""
+    from . import robot_personas as rp
+    n = int(c.get("persona_gen_per_day") or 0)
+    day = _today(ctx)
+    if n <= 0 or rdb.kv_get("robot.personas_day") == day:
+        return 0
+    rdb.kv_set("robot.personas_day", day)
+    if usage(ctx, rdb)["llm_usd"] >= float(c["llm_usd_per_day"]) * 0.8:
+        return 0
+    if complete is None:
+        llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
+
+        def complete(system, user):
+            return llm.complete(system, user, max_tokens=2500, purpose="voice_robot_personas", spend_provider=SPEND)
+    cards = rp.generate_cards(complete, n, rng)
+    for card in cards:
+        rdb.insert("INSERT INTO voice_robot_personas(created_at, day, card) VALUES (?,?,?)",
+                   (_utc(), day, json.dumps(card)))
+    rdb.execute("UPDATE voice_robot_personas SET active=0 WHERE day < date(?, '-14 day')", (day,))
+    return len(cards)
+
+
 async def handle_ws(websocket, ctx) -> None:
     """One robot call: Asterisk's WebSocket channel (constfix-robot) for the CALLED side of a robot test call."""
     import asyncio
@@ -1025,12 +1242,16 @@ async def handle_ws(websocket, ctx) -> None:
             pass
         return
     c = cfg(ctx)
-    persona = PERSONAS[row["persona"]]
-    voice = robot_voice(str(c["robot_voice"])) if persona.get("steps") else None
+    spec = _spec_of(row)
+    prep = _PREPARED.pop(int(row["id"]), None) or {}
+    persona = persona_for(row, spec) if spec else PERSONAS[row["persona"]]
+    voice = prep.get("voice") or (robot_voice(str(c["robot_voice"])) if persona.get("steps") else None)
     model = str(c.get("robot_stt_model") or "").strip() or None
     call = RobotCall(websocket, persona, voice=voice, hear=lambda pcm: whisper_hear(pcm, model),
-                     think=_thinker(ctx, c, int(row["id"])) if persona.get("llm") else None,
-                     max_call_s=float(c["max_call_s"]), llm_cap=int(c["llm_calls_per_call"]))
+                     think=(game_mind(ctx, c, int(row["id"]), persona["card"]) if persona.get("card") else
+                            _thinker(ctx, c, int(row["id"])) if persona.get("llm") else None),
+                     background=prep.get("background"), max_call_s=float(c["max_call_s"]),
+                     llm_cap=int(c.get("game_turns") or 12) if persona.get("card") else int(c["llm_calls_per_call"]))
     why = None
     cpu0 = cpu_now()
     try:
@@ -1084,7 +1305,9 @@ def score_row(ctx, rdb, row) -> dict:
     except (TypeError, ValueError):
         st = 6.0
     expect = (PERSONAS.get(row["persona"]) or {}).get("expect") or {}
-    res = score(line, sarah, expect, still_there_s=st)
+    spec = _spec_of(row)
+    res = score(line, sarah, expect, still_there_s=st, card=spec.get("card"))
+    res["n"].update({k: spec.get(k) for k in ("accent", "mood", "background") if spec.get(k)})
     if not line.get("events"):
         res["fails"].insert(0, "no audio timeline from the robot (the call never connected both ways)")
     grace = (row["tts"] if "tts" in row.keys() else "flash") in GRACE
@@ -1220,12 +1443,40 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     per: dict = defaultdict(lambda: {"calls": 0, "clean": 0, "fails": Counter()})
     first, gaps, phantoms, still_wrong, over, usd, cores, thr = [], [], 0, 0, [], [], [], 0
     mem_d, mem_last = [], None
+    dims: dict = {d: defaultdict(lambda: {"calls": 0, "clean": 0, "mis": 0, "gaps": [], "sales": 0, "won": 0})
+                  for d in ("accent", "mood", "background", "card")}
+    sales = {"calls": 0, "won": 0, "likeability": [], "concern_rate": [], "honesty": 0}
+    lost: Counter = Counter()
     for r in done:
         try:
             sc = json.loads(r["scores"])
         except ValueError:
             continue
         n = sc.get("n") or {}
+        spec = _spec_of(r)                               # ROBOT-PLUS: per accent / mood / background / card
+        sale = n.get("sale")
+        for d in dims:
+            k = spec.get("card_key" if d == "card" else d)
+            if not k:
+                continue
+            g = dims[d][k]
+            g["calls"] += 1
+            g["clean"] += 0 if sc.get("fails") else 1
+            g["mis"] += int(n.get("misunderstandings") or 0)
+            g["gaps"] += [float(x) for x in n.get("gaps_s") or []]
+            if sale:
+                g["sales"] += 1
+                g["won"] += 1 if sale.get("converted") else 0
+        if sale:
+            sales["calls"] += 1
+            sales["won"] += 1 if sale.get("converted") else 0
+            if sale.get("likeability") is not None:
+                sales["likeability"].append(float(sale["likeability"]))
+            if sale.get("concern_rate") is not None:
+                sales["concern_rate"].append(float(sale["concern_rate"]))
+            sales["honesty"] += 1 if sale.get("flags") else 0
+            if not sale.get("converted"):
+                lost[str(sale.get("lost_reason") or "?")[:40]] += 1
         p = per[r["persona"]]
         p["calls"] += 1
         fl = sc.get("fails") or []
@@ -1269,7 +1520,18 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             "cores_median": round(statistics.median(cores), 2) if cores else None, "cores_max": max(cores) if cores
             else None, "throttled_ms": thr, "throttled_ms_per_call": round(thr / len(cores)) if cores else None,
             "mem_mb_per_call_median": statistics.median(mem_d) if mem_d else None, "mem_mb_last": mem_last,
-            "minutes": round(sum(float((json.loads(r["line"] or "{}") or {}).get("ended_s") or 0) for r in done) / 60, 1)}
+            "minutes": round(sum(float((json.loads(r["line"] or "{}") or {}).get("ended_s") or 0) for r in done) / 60, 1),
+            "dims": {d: {k: {"calls": g["calls"], "clean": g["clean"],
+                             "misunderstandings_avg": round(g["mis"] / g["calls"], 2) if g["calls"] else None,
+                             "gap_median_s": round(statistics.median(g["gaps"]), 2) if g["gaps"] else None,
+                             "won": g["won"], "sales": g["sales"]}
+                         for k, g in sorted(v.items(), key=lambda kv: -kv[1]["calls"])} for d, v in dims.items()},
+            "sales": {"calls": sales["calls"], "won": sales["won"],
+                      "rate": round(sales["won"] / sales["calls"], 2) if sales["calls"] else None,
+                      "likeability_avg": round(statistics.mean(sales["likeability"]), 1) if sales["likeability"]
+                      else None, "concerns_answered_avg": round(statistics.mean(sales["concern_rate"]), 2)
+                      if sales["concern_rate"] else None, "honesty_fails": sales["honesty"],
+                      "lost_reasons": lost.most_common(6)}}
 
 
 def call_text(ctx, call_id: int) -> str:
@@ -1300,6 +1562,21 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
     for k, v in s["personas"].items():
         top = "; ".join(f"{t} x{n}" for t, n in v["top"]) or "-"
         out.append(f"  {k:17s} {v['calls']:4d} / {v['clean']:4d}   {top}")
+    sa = s.get("sales") or {}
+    if sa.get("calls"):                                  # ROBOT-PLUS: Sarah's sales score (Ray's goal: 80%)
+        out.append(f"Sarah's sales score: {sa['won']}/{sa['calls']} won ({int(100 * (sa['rate'] or 0))}%; goal 80%); "
+                   f"concerns answered {sa['concerns_answered_avg']}; likeability {sa['likeability_avg']}/10; "
+                   f"honesty fails {sa['honesty_fails']}")
+        out.append("  lost because: " + "; ".join(f"{k} x{v}" for k, v in sa["lost_reasons"]))
+    for d, label in (("accent", "per accent"), ("mood", "per mood"), ("background", "per background"),
+                     ("card", "per persona card")):
+        rows = (s.get("dims") or {}).get(d) or {}
+        if not rows:
+            continue
+        out.append(f"{label} (calls / no FAIL / misunderstandings a call / gap median / won):")
+        for k, g in list(rows.items())[:14]:
+            out.append(f"  {str(k)[:22]:22s} {g['calls']:4d} / {g['clean']:4d}   {g['misunderstandings_avg']}   "
+                       f"{g['gap_median_s']}   {g['won']}/{g['sales']}")
     out.append("")
     out.extend(credits_lines(ctx))
     return "\n".join(out)

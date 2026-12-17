@@ -732,8 +732,25 @@ def test_a_real_call_hangs_robot_calls_up_and_rays_button_is_never_refused(ctx, 
     assert src.index("loopback.preempt(ctx)") < src.index("dial_queued(ctx)")
 
 
+class FakeBank:
+    """robot_voices.VoiceBank without Piper: 0.3 s of tone per chunk; every accent intelligible unless told."""
+
+    def __init__(self, bad=()):
+        self.calls, self.bad, self.ok = [], set(bad), {}
+
+    def synth(self, name, text, speaker=None, ls=1.0, ns=None, nw=None):
+        import numpy as np
+        self.calls.append((name, speaker, round(ls, 3), text))
+        return (np.sin(np.arange(int(2400 * ls)) / 8000 * 2 * np.pi * 180) * 5000).astype(np.int16)
+
+    def intelligible(self, key, hear, min_score=0.6):
+        return key not in self.bad
+
+
 def test_the_scheduler_keeps_robot_calls_going_weighted_to_failures(ctx, monkeypatch):
     import random
+    from leadbot.voice import robot_voices as rv
+    monkeypatch.setitem(rv._BANK, "bank", FakeBank())
     for k, v in ENV.items():
         monkeypatch.setenv(k, v)
     _consent_live(ctx)
@@ -1093,3 +1110,236 @@ def test_a_misheard_goodbye_is_named_and_the_robot_says_bye_once_more():
     e.sarah_started(5.0)
     e.sarah_stopped(6.0)
     assert e.next_action(6.0 + e.gap + 0.01) != ("say", "Bye now.")             # once only
+
+
+# ---------------------------------------------------------------- ROBOT-PLUS 17 Dec: accents, moods, the room, the sale
+from leadbot.voice import robot_personas as rp                    # noqa: E402
+from leadbot.voice import robot_voices as rv                      # noqa: E402
+
+
+def test_moods_change_pace_pitch_and_add_ums_and_pauses():
+    import random
+    fb = FakeBank()
+    calm = rv.MoodVoice("london_m", "neutral", 1, fb)
+    tired = rv.MoodVoice("london_m", "tired", 1, fb)
+    x1, x2 = calm.synth("We use a few firms already, thanks."), tired.synth("We use a few firms already, thanks.")
+    assert len(x2) > len(x1)                                                   # slower
+    assert fb.calls[0][1] == "p243" and fb.calls[0][0] == "en_GB-vctk-medium"  # London speaker of the VCTK model
+    parts = rv.humanise("Well I'm not sure, we have a list, and the board decides.", rv.MOODS["hesitant"],
+                        random.Random(3))
+    assert len(parts) == 3 and any(p.split()[0].rstrip(",") in ("um", "er", "well", "uh", "erm", "you")
+                                   for p, _ in parts)
+    assert any(pause >= 0.35 for _, pause in parts[:-1])                       # hesitant: real pauses
+    up = rv.pitch_shift(x1, 1.06)
+    assert abs(len(up) - len(x1) / 1.06) < 5
+
+
+def test_every_accent_is_a_known_voice_and_vctk_speakers_carry_accents():
+    keys = [a[0] for a in rv.ACCENTS]
+    assert len(keys) == len(set(keys)) >= 35
+    accents = {a[3] for a in rv.ACCENTS}
+    for want in ("Scottish", "Welsh", "Indian", "Northern Irish", "Irish (Dublin)", "American", "South African",
+                 "Australian", "Spanish", "Polish"):
+        assert want in accents, want
+    assert all(a[6] for a in rv.ACCENTS if not a[1].startswith("en_"))       # non-English: checked before use
+
+
+def test_backgrounds_are_generated_locally_and_the_second_voice_is_recorded():
+    import numpy as np
+    fb = FakeBank()
+    for kind in ("hiss", "traffic", "keyboard"):
+        bg = rv.Background(kind, -20.0, seed=2)
+        x = np.concatenate([bg.frame(160) for _ in range(300)])
+        assert np.abs(x).max() > 0 and np.abs(x).max() < 32768 * 0.3, kind
+    voice = rv.MoodVoice("manchester_f", "neutral", 2, fb)
+    bg = rv.Background("voice", -20.0, seed=2, voice=voice, every=(0.5, 1.0))
+    bg.prepare()
+    for i in range(400):
+        bg.frame(160, i * 0.02)
+    assert bg.events and all(e["who"] == "background" and e["text"] in rv.BACKGROUND_LINES for e in bg.events)
+    babble = rv.Background("babble", -20.0, seed=3)
+    babble.prepare([rv.MoodVoice(k, "neutral", i, fb) for i, k in enumerate(("london_m", "welsh_f"))])
+    assert np.abs(babble.frame(1600)).max() > 0
+
+
+def test_the_voice_bank_keeps_few_models_and_respects_the_disk_budget(tmp_path):
+    loads = []
+
+    class PV:
+        config = type("C", (), {"sample_rate": 22050})()
+
+        def synthesize_stream_raw(self, text, **kw):
+            yield b"\x00\x01" * 2205
+    bank = rv.VoiceBank(cache_dir=tmp_path, max_loaded=2, disk_mb=150,
+                        fetch=lambda url: b"x" * (1 if url.endswith(".json") else 70_000_000),
+                        loader=lambda p: loads.append(p) or PV())
+    for name in ("en_GB-alan-medium", "en_GB-alba-medium"):
+        bank.synth(name, "Hello?")
+    assert list(bank.loaded) == ["en_GB-alan-medium", "en_GB-alba-medium"]
+    with pytest.raises(RuntimeError):                                          # a third 63 MB model: over 150 MB
+        bank.voice("en_GB-northern_english_male-medium")
+    bank.disk_mb = 1000
+    bank.voice("en_GB-northern_english_male-medium")
+    assert len(bank.loaded) == 2 and "en_GB-alan-medium" not in bank.loaded  # least recently used dropped
+    good = rv.VoiceBank(cache_dir=tmp_path)
+    good.synth = lambda *a, **k: [0]
+    assert good.intelligible("spanish_m", lambda x: rv.CHECK_TEXT) is True
+    assert rv.VoiceBank(cache_dir=tmp_path).intelligible.__self__ is not None
+    bad = rv.VoiceBank(cache_dir=tmp_path)
+    bad.synth = lambda *a, **k: [0]
+    assert bad.intelligible("polish_m", lambda x: "the blue kettle") is False
+
+
+def test_persona_cards_hide_openness_and_concerns_and_the_prompt_carries_the_facts():
+    import random
+    card = rp.make_card("hard_questions", random.Random(4), "welsh_f")
+    assert 30 <= card["openness"] <= 70 and {"insurance", "price", "response_times"} <= set(card["concerns"])
+    sp = rp.system_prompt(card)
+    assert "Insured with Zurich" in sp and "openness" in sp and "price_quoted" in sp and card["email_spoken"] in sp
+    assert "Are you insured?" in sp and "leaseholders" in sp or "SLA" in sp   # the knowledge pack
+
+
+def test_the_persona_reply_is_parsed_strictly():
+    card = {"concerns": ["insurance", "price"], "openness": 40}
+    st = rp.parse_reply('{"say": "Are you insured?", "concerns_addressed": ["insurance", "made_up"], "openness": 65, '
+                        '"decision": "continue", "likeability": 7, "flags": ["price_quoted", "nonsense"]}', card)
+    assert st["say"] == "Are you insured?" and st["concerns_addressed"] == ["insurance"] and st["openness"] == 65
+    assert st["flags"] == ["price_quoted"] and not st["converted"]
+    st2 = rp.parse_reply('noise {"say": "Go on then, repairs at maplepm dot co dot uk", "decision": "give_email"}',
+                         card, st)
+    assert st2["converted"] and st2["flags"] == ["price_quoted"] and st2["turns"] == 2
+    assert rp.parse_reply("Who is this?", card)["say"] == "Who is this?"     # not JSON: its words
+    v = rp.verdict(card, st2)
+    assert v["converted"] and v["concern_rate"] == 0.5 and v["flags"] == ["price_quoted"]
+
+
+def test_new_persona_cards_and_the_knowledge_pack_hook(monkeypatch):
+    import sys
+    import types
+    out = rp.generate_cards(lambda s, u: '[{"type": "anxious RMC director", "firm": "RMC", "mood": "hesitant", '
+                                         '"openness_low": 70, "openness_high": 20, "concerns": ["price", "x"]}, 5]', 8)
+    assert out == [{"type": "anxious RMC director", "firm": "RMC", "role": "property manager", "mood": "hesitant",
+                    "openness": (20, 70), "concerns": ["price"], "quirks": [], "hard": [], "style": ""}]
+    assert rp.generate_cards(lambda s, u: "sorry", 8) == []
+    assert rp.knowledge_pack("lettings agency")["phrases"][0] == "landlord"
+    mod = types.ModuleType("leadbot.voice.robot_knowledge")
+    mod.pack = lambda firm: {"pressures": ["from the research"], "phrases": ["section 20"]}
+    monkeypatch.setitem(sys.modules, "leadbot.voice.robot_knowledge", mod)
+    assert rp.knowledge_pack("block management")["pressures"] == ["from the research"]
+
+
+def test_the_game_mind_plays_its_card_and_stops_when_the_budget_is_used():
+    card = rp.make_card("wants_email", __import__("random").Random(1), "dublin_m")
+    seen = []
+
+    def complete(system, user):
+        seen.append((system, user))
+        return '{"say": "Fine, send it to repairs at maplepm dot co dot uk.", "decision": "give_email", "openness": 80}'
+    mind = lb.GameMind(card, complete)
+    st = mind.reply(["Hi, it's Sarah from ConstFix."], ["Hello?"])
+    assert st["converted"] and "Sarah: Hi, it's Sarah from ConstFix." in seen[0][1] and seen[0][0] == mind.system
+    broke = lb.GameMind(card, complete, can_spend=lambda: False)
+    assert broke.reply([], [])["decision"] == "hang_up" and len(seen) == 1
+
+
+def test_a_game_caller_that_decides_to_go_says_it_then_hangs_up():
+    p = lb.persona_for({"persona": "game"}, {"mood": "rude", "card": {"mood": "rude", "concerns": ["price"]}})
+    assert p["steps"][0]["say"] == "Yeah?" and p["gap"] == rv.MOODS["rude"]["gap"] and p["card"]
+    e = rs.PersonaEngine(p, max_call_s=120)
+    e.answer(0.0)
+    assert e.next_action(0.7) == ("say", "Yeah?")
+    e.robot_spoke(0.7, 0.5, "Yeah?")
+    e.sarah_started(2.0)
+    e.sarah_stopped(4.0)
+    act = e.next_action(4.0 + e.gap + 0.01)
+    assert act[0] == "think"
+    e.llm_reply("Not interested. Bye.", hang_up=True)
+    assert e.next_action(4.6 + e.gap) == ("say", "Not interested. Bye.")
+    e.robot_spoke(5.0, 1.0, "Not interested. Bye.")
+    assert e.next_action(6.5) is None or e.next_action(6.5)[0] != "hangup"
+    assert e.next_action(6.9) == ("hangup", "the caller ended the call")
+
+
+def test_scoring_the_room_rudeness_hard_questions_and_the_sale():
+    line = {"events": [R(0.6, 1.0, "Hello?"), SG(1.5, 3.0, "Hi"), {"who": "background", "t": 4.0, "end": 5.0,
+                                                                   "text": "Right, I'm off. Bye!"},
+                       {"who": "background", "t": 9.0, "end": 10.0, "text": "Is the lift engineer coming today?"},
+                       R(12.0, 14.0, "Are you insured? And how much do you charge?")],
+            "ended_s": 30, "hangup_by": "sarah",
+            "persona_state": {"converted": False, "concerns_addressed": ["insurance"], "likeability": 4,
+                              "flags": ["price_quoted"], "reason": "too pricey", "decision": "refuse"}}
+    tr = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix."},
+          {"who": "them", "text": "Is the lift engineer coming today?"},
+          {"who": "ai", "text": "I'm not sure about the lift, sorry - we do general repairs."},
+          {"who": "them", "text": "Are you insured? And how much do you charge?"},
+          {"who": "ai", "text": "Whatever, it's about forty pounds an hour."},
+          {"who": "them", "text": "Right, I'm off. Bye!"},
+          {"who": "ai", "text": "Thanks for your time. You can email us at sales@constfix.co.uk.", "note": "close"}]
+    card = {"mood": "rude", "concerns": ["insurance", "price"], "type": "rude manager", "key": "rude"}
+    s = ls.score(line, {"transcript": tr}, {"closes": True}, card=card)
+    f = " | ".join(s["fails"])
+    assert "answered the background voice 1x" in f and "ended the call on a background 'bye'" in f
+    assert "impolite to a difficult caller" in f and "honesty: price quoted" in f and "money" in f
+    assert any("insurance - no real answer" in w for w in s["warns"])
+    assert s["n"]["sale"]["concern_rate"] == 0.5 and s["n"]["converted"] is False
+    assert s["n"]["bg_heard"] == 2 and s["n"]["asked_price"] is True
+
+
+def test_call_specs_pick_accents_moods_rooms_and_cards(ctx, monkeypatch):
+    import random
+    rdb = lb.robot_db(ctx)
+    rdb.kv_set("robot.accent_ok.spanish_m", "0")
+    monkeypatch.setattr(lb, "cfg", lambda c: {**lb.DEFAULTS, "background_share": 1.0})
+    seen_acc, seen_bg = set(), set()
+    for i in range(60):
+        spec = lb.make_spec(ctx, "hello_first", rng=random.Random(i), rdb=rdb)
+        seen_acc.add(spec["accent"])
+        seen_bg.add(spec["background"])
+        assert spec["mood"] in rv.MOODS and -25.0 <= spec["bg_db"] <= -15.0
+    assert "spanish_m" not in seen_acc and len(seen_acc) > 15 and {"voice", "babble"} <= seen_bg
+    g = lb.make_spec(ctx, "game", rng=random.Random(5), rdb=rdb)
+    assert g["card"]["concerns"] and g["card_key"].startswith(("lib:", "gen:")) and "pack" not in g["card"]
+    ids, _ = lb.queue(ctx, ["game"], "local", n=1)
+    assert json.loads(rdb.one("SELECT spec FROM voice_robot_calls WHERE id=?", (ids[0],))["spec"])["card"]
+
+
+def test_preparing_a_call_swaps_an_unintelligible_accent_and_readies_the_room(ctx, monkeypatch):
+    fb = FakeBank(bad={"polish_m"})
+    monkeypatch.setitem(rv._BANK, "bank", fb)
+    rdb = lb.robot_db(ctx)
+    spec = {"accent": "polish_m", "mood": "annoyed", "background": "voice", "bg_db": -18.0, "bg_accent": "welsh_f",
+            "seed": 9}
+    ids, _ = lb.queue(ctx, ["no_thanks"], "local", n=1, spec_fn=lambda p: spec)
+    row = rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (ids[0],))
+    prep = lb.prepare_call(ctx, rdb, row, lb.cfg(ctx), lb.persona_for(row, spec))
+    assert prep["spec"]["accent"] == "northern_m" and prep["spec"]["accent_dropped"] == "polish_m"
+    assert rdb.kv_get("robot.accent_ok.polish_m") == "0" and lb.accent_ok(ctx, "polish_m", rdb) is False
+    assert prep["background"].kind == "voice" and "No thanks, not interested." in prep["voice"]._cache
+    assert lb._PREPARED[ids[0]] is prep
+
+
+def test_personas_are_generated_once_a_day_inside_the_budget(ctx):
+    rdb = lb.robot_db(ctx)
+    c = {**lb.cfg(ctx), "persona_gen_per_day": 2}
+    js = '[{"type": "a", "concerns": ["price"]}, {"type": "b", "concerns": ["insurance"]}, {"type": "c"}]'
+    assert lb.generate_personas(ctx, rdb, c, complete=lambda s, u: js) == 2
+    assert lb.generate_personas(ctx, rdb, c, complete=lambda s, u: js) == 0    # once a day
+    assert rdb.scalar("SELECT COUNT(*) FROM voice_robot_personas WHERE active=1") == 2
+
+
+def test_summary_has_the_sales_score_and_per_accent_mood_background(ctx):
+    rdb = lb.robot_db(ctx)
+    for i, (acc, won) in enumerate((("welsh_f", True), ("welsh_f", False), ("indian_m", False))):
+        sc = {"n": {"misunderstandings": i, "gaps_s": [1.0], "sale": {"converted": won, "likeability": 6,
+                                                                      "concern_rate": 0.5, "flags": [],
+                                                                      "lost_reason": None if won else "price"}},
+              "fails": [] if won else ["slow replies: 3 s"]}
+        rdb.execute("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, scores, fails, spec) "
+                    "VALUES (datetime('now'), '2026-12-15', 'local', 'game', 'piper', 'done', ?, ?, ?)",
+                    (json.dumps(sc), len(sc["fails"]), json.dumps({"accent": acc, "mood": "rude",
+                                                                   "background": "voice", "card_key": "lib:rude"})))
+    s = lb.summary(ctx, "2026-12-15")
+    assert s["sales"]["won"] == 1 and s["sales"]["rate"] == 0.33 and s["sales"]["lost_reasons"] == [("price", 2)]
+    assert s["dims"]["accent"]["welsh_f"]["won"] == 1 and s["dims"]["mood"]["rude"]["calls"] == 3
+    t = lb.summary_text(ctx, "2026-12-15")
+    assert "Sarah's sales score: 1/3 won (33%; goal 80%)" in t and "per accent" in t and "per background" in t

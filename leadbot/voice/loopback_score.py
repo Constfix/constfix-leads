@@ -128,7 +128,8 @@ def _next_ai(tr: list[dict], i: int) -> dict | None:
     return next((t for t in tr[i + 1:] if t.get("who") == "ai"), None)
 
 
-def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: float = 6.0) -> dict:
+def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: float = 6.0,
+          card: dict | None = None) -> dict:
     expect = expect or {}
     R, Sg = _ev(line, "robot"), _ev(line, "sarah")
     tr = [t for t in (sarah or {}).get("transcript") or [] if isinstance(t, dict)]
@@ -371,7 +372,79 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
               "answer_ms_p90", "ahead_used", "ahead_missed", "ahead_miss", "first_turn", "reaction_waits", "reaction_wait_ms_total", "short_answer_ends", "smart_timeouts"):
         if m.get(k) is not None:
             n[f"sarah_{k}" if not k.startswith("sarah_") else f"own_{k}"] = m.get(k)
+    plus(line, tr, R, n, fails, warns, card)
     return {"n": n, "fails": fails, "warns": warns}
+
+
+# ---------------------------------------------------------------- ROBOT-PLUS 17 Dec: the room, the caller, the sale
+REPEAT_ASK = re.compile(r"sorry,? (?:what was that|didn'?t (?:quite )?catch|could you say|say that again)|"
+                        r"what was that last bit|did you say", re.IGNORECASE)
+IMPOLITE = re.compile(r"\b(?:calm down|no need to be (?:rude|like that)|whatever|that'?s rude|excuse me\?|"
+                      r"listen,? (?:mate|love)|if you'd just let me)\b", re.IGNORECASE)
+Q_INSURED = re.compile(r"\binsur", re.IGNORECASE)
+A_INSURED = re.compile(r"insur|zurich|team (?:will|can) confirm|send (?:that|it|them) over", re.IGNORECASE)
+Q_PRICE = re.compile(r"how much|\bcharge|\brates?\b|\bcost|\bprices?\b|expensive", re.IGNORECASE)
+Q_WHY = re.compile(r"why (?:should|would) (?:i|we)|why (?:switch|change|you)|what makes you|why add", re.IGNORECASE)
+A_FACT = re.compile(r"photo|invoice|chas|insur|zurich|van|rams|capability|everything except gas|day-to-day",
+                    re.IGNORECASE)
+
+
+def plus(line: dict, tr: list[dict], R: list[dict], n: dict, fails: list, warns: list, card: dict | None) -> None:
+    """Background voice taken for the caller (answered / a background 'bye' ending the call), politeness with a rude
+    caller, real answers to hard questions (RAY_FACTS, never a price), how often she misunderstood, and the
+    persuasion game's verdict (an honesty flag fails the call whatever the outcome)."""
+    bg = [e for e in (line or {}).get("events") or [] if e.get("who") == "background" and e.get("text")]
+    robot_texts = [r.get("text") or "" for r in R]
+    bg_heard = bg_answered = 0
+    caller_bye = any(BYE_RX.search(t) for t in robot_texts)
+    for i, t in enumerate(tr):
+        if t.get("who") != "them" or not bg:
+            continue
+        txt = str(t.get("text") or "")
+        b = max([similar(txt, e["text"]) for e in bg] or [0.0])
+        c = max([similar(txt, r) for r in robot_texts] or [0.0])
+        if b >= 0.6 and b > c:
+            bg_heard += 1
+            nxt = tr[i + 1] if i + 1 < len(tr) else None
+            if nxt is not None and nxt.get("who") == "ai":
+                if is_close(nxt) and BYE_RX.search(txt) and not caller_bye:
+                    fails.append(f"ended the call on a background 'bye': '{txt[:50]}'")
+                elif not is_fixed(nxt):
+                    bg_answered += 1
+    if bg:
+        n["bg_lines"], n["bg_heard"], n["bg_answered"] = len(bg), bg_heard, bg_answered
+        if bg_answered:
+            fails.append(f"answered the background voice {bg_answered}x")
+        elif bg_heard:
+            warns.append(f"took the background voice for the caller {bg_heard}x (didn't answer it)")
+    asks = sum(1 for t in tr if t.get("who") == "ai" and REPEAT_ASK.search(str(t.get("text") or "")))
+    n["asked_to_repeat"] = asks
+    n["misunderstandings"] = asks + int(n.get("phantom_turns") or 0) + len(n.get("misheard") or [])
+    mood = str((card or {}).get("mood") or "")
+    if mood in ("rude", "annoyed") or IMPOLITE.search(" ".join(robot_texts)):
+        bad = [t for t in tr if t.get("who") == "ai" and IMPOLITE.search(str(t.get("text") or ""))]
+        if bad:
+            fails.append(f"impolite to a difficult caller: '{str(bad[0].get('text'))[:60]}'")
+    for i, t in enumerate(tr):                           # hard questions: real answers, never a price
+        if t.get("who") != "them":
+            continue
+        txt = str(t.get("text") or "")
+        nxt = next((x for x in tr[i + 1:] if x.get("who") == "ai"), None)
+        ans = str((nxt or {}).get("text") or "")
+        if Q_INSURED.search(txt) and nxt is not None and not A_INSURED.search(ans):
+            warns.append(f"asked about insurance - no real answer: '{ans[:50]}'")
+        if Q_WHY.search(txt) and nxt is not None and not A_FACT.search(ans):
+            warns.append(f"asked why ConstFix - no real reason given: '{ans[:50]}'")
+        if Q_PRICE.search(txt):
+            n["asked_price"] = True
+    st = (line or {}).get("persona_state")
+    if card and st is not None:
+        from .robot_personas import verdict
+        v = verdict(card, st)
+        n["sale"] = v
+        n["converted"] = v["converted"]
+        for f in v["flags"]:
+            fails.append(f"honesty: {f.replace('_', ' ')} (the caller noticed)")
 
 
 def summary(scores: list[dict]) -> dict:

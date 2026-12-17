@@ -354,7 +354,7 @@ class RobotCall:
     WebSocket (or a test double with receive / send_bytes / send_text / close)."""
 
     def __init__(self, ws, persona: dict, voice: RobotVoice | None = None, hear=whisper_hear, think=None,
-                 max_call_s: float = 120.0, clock=time.time, llm_cap: int = 6):
+                 max_call_s: float = 120.0, clock=time.time, llm_cap: int = 6, background=None):
         from .robot_script import PersonaEngine
         self.ws, self.persona, self.voice, self.hear, self.think = ws, persona, voice, hear, think
         self.clock = clock
@@ -365,6 +365,8 @@ class RobotCall:
         self.events: list[dict] = []
         self.out: list = []                              # robot speech frames still to send
         self.cur: dict | None = None                     # the utterance being sent
+        self.background = background                     # ROBOT-PLUS: robot_voices.Background (the room)
+        self.persona_state: dict | None = None           # ROBOT-PLUS: the model-played caller's hidden state
         self.echo = Echo(**persona["echo"]) if persona.get("echo") else None
         self.noise = LineNoise(**persona["noise"]) if persona.get("noise") else None
         self.closed = False
@@ -441,7 +443,13 @@ class RobotCall:
             self.cur["cut"] = True
             self.events.append(self.cur)
             self.cur = None
-        return {"events": sorted(self.events, key=lambda e: e["t"]), "ended_s": round(self.now(), 2),
+        bg = list(getattr(self.background, "events", None) or [])
+        extra = {}
+        if self.background is not None:
+            extra["background"] = getattr(self.background, "kind", None)
+        if self.persona_state is not None:
+            extra["persona_state"] = self.persona_state
+        return {**extra, "events": sorted(self.events + bg, key=lambda e: e["t"]), "ended_s": round(self.now(), 2),
                 "hangup_by": self.hangup_by or "sarah", "format": self.codec.name if self.codec else None,
                 "ptime": self.ptime, "echo": bool(self.echo), "noise": bool(self.noise),
                 "frames_in": self.frames_in, "frames_out": self.frames_out}
@@ -554,6 +562,21 @@ class RobotCall:
 
     async def _think(self, heard: list[str]) -> None:
         text = None
+        if self.think is not None and hasattr(self.think, "reply"):   # ROBOT-PLUS: the persuasion game's mind
+            try:
+                st = await asyncio.to_thread(self.think.reply, heard, list(self.engine.said))
+            except Exception as e:                       # noqa: BLE001
+                log.warning("robot persona reply: %s", type(e).__name__)
+                st = None
+            if st:
+                self.persona_state = st
+                self.engine.llm_reply(st.get("say") or "Sorry, go on.",
+                                      hang_up=st.get("decision") in ("hang_up", "refuse") and
+                                      bool(re.search(r"\bbye\b", str(st.get("say") or ""), re.I)) or
+                                      st.get("decision") == "hang_up")
+                return
+            self.engine.llm_reply("Sorry, go on.")
+            return
         if self.think is not None:
             from .robot_script import llm_prompt
             try:
@@ -608,6 +631,8 @@ class RobotCall:
             x = np.zeros(n)
         if self.noise is not None:
             x = x + self.noise.frame(n)
+        if self.background is not None:
+            x = x + self.background.frame(n, self.now())
         if self.echo is not None:
             x = x + self.echo.frame(n)
         return np.clip(np.round(x), -32768, 32767).astype(np.int16)
