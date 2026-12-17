@@ -863,6 +863,13 @@ class TurnBridge:
         self._new_turn()
         self.caller_stopped()
 
+    def reaction_joined(self, ms: int, joined: bool) -> None:
+        """LATENCY3: a reply's first reaction ('Brilliant, thanks.') waited `ms` for the sentence after it - said with
+        it (joined) or alone after voice.reaction_join_s. Per turn, numbers only."""
+        jl = self.__dict__.setdefault("join_log", [])
+        if len(jl) < 40:
+            jl.append((int(ms), bool(joined), len(getattr(self, "turn_log", []) or [])))
+
     def asked_question(self) -> bool:
         """LATENCY: her last words to the caller asked them something (ended on a question)."""
         tr = getattr(self.session, "transcript", None) or []
@@ -1044,6 +1051,10 @@ class TurnBridge:
         answers = sorted(x["answer_ms"] for x in stages if x.get("answer_ms") is not None)
         if answers:                                      # LATENCY: the target is a median <= 1.2 s, p90 <= 1.6 s
             out["answer_ms_p90"] = answers[min(len(answers) - 1, (len(answers) * 9) // 10)]
+        jl = getattr(self, "join_log", None) or []
+        if jl:                                           # LATENCY3: [ms the reaction waited, 1 = said with the next
+            out["reaction_waits"] = [[ms, int(ok)] for ms, ok, _ in jl[:20]]     # sentence / 0 = alone]
+            out["reaction_wait_ms_total"] = sum(ms for ms, ok, _ in jl if not ok)  # time lost waiting in vain
         nat = getattr(self, "nat", None)
         out["stt_model"] = resolve_stt(nat.get("stt_model") if isinstance(nat, dict) else None)
         return {k: v for k, v in out.items() if v is not None}
@@ -1854,7 +1865,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             try:
                 await speak_turn(q, say, lambda: proc.push_frame(EndFrame()), cut=lambda: bridge.cut,
                                  join_s=reaction_join_s(getattr(bridge, "nat", None)),
-                                 voice=voice)
+                                 voice=voice, on_join=bridge.reaction_joined)
                 if voice is not None:                # model + emotion tags spoken so far -> the call's metrics
                     m = voice.metrics()
                     (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.add_metrics(m))
@@ -2073,7 +2084,8 @@ def reaction_join_s(nat: dict | None) -> float:
     return _num((nat or {}).get("reaction_join_s"), REACTION_JOIN_S, 0.0, 0.5)
 
 
-async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: False, voice=None) -> None:
+async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: False, voice=None,
+                     on_join=None) -> None:
     """One reply from the queue ((sentence, end) items, None when done) to the voice: each whole sentence as one
     TTSSpeakFrame (the voice gets the full sentence, so its pitch falls at the end and a question rises). A short
     reaction first ('Right.', 'Got it. Um,' - naturalness.is_reaction) waits up to REACTION_JOIN_S for the first
@@ -2085,6 +2097,15 @@ async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: Fa
     wait = REACTION_JOIN_S if join_s is None else join_s
     budget = [TAGS_PER_TURN]
     _say = say
+    held_at = None
+    clock = asyncio.get_running_loop().time
+
+    def joined(ok: bool) -> None:                        # LATENCY3: how long a reaction waited, said with / alone
+        if on_join is not None and held_at is not None:
+            try:
+                on_join(round((clock() - held_at) * 1000), ok)
+            except Exception:                            # noqa: BLE001 - a measurement never stops her speaking
+                pass
 
     async def say(text):                                 # noqa: F811 - every piece through the tag policy
         await _say(voice.turn(text, budget) if voice is not None else strip_tags(text) if "[" in text else text)
@@ -2096,6 +2117,7 @@ async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: Fa
             try:
                 item = await asyncio.wait_for(q.get(), wait)
             except (asyncio.TimeoutError, TimeoutError):
+                joined(False)
                 if not cut():
                     await say(held)
                 held = None
@@ -2104,9 +2126,10 @@ async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: Fa
             break
         chunk, end = item
         if held is not None:
+            joined(bool(chunk))
             chunk, held = (held + " " + chunk).strip() if chunk else held, None
         elif chunk and first and not end and is_reaction(strip_tags(chunk)):
-            held, first = chunk, False
+            held, first, held_at = chunk, False, clock()
             continue
         if chunk:
             first = False
@@ -2114,6 +2137,7 @@ async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: Fa
         if end:
             await finish()
     if held is not None and not cut():
+        joined(False)
         await say(held)
 
 

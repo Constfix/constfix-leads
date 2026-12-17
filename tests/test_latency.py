@@ -568,3 +568,149 @@ def test_every_missed_early_answer_says_why(ctx):
     m = s.model_metrics()
     assert m["ahead_miss"] == {"words_lag": 1, "words": 1, "fixed": 1, "stale": 1, "new_turn": 1}
     assert m["ahead_missed"] == 5 and m["ahead_used"] == 0
+
+
+# ---------------------------------------------------------------- LATENCY3: her first reply, written during the opening
+@pytest.mark.parametrize("said, kind", [
+    ("Yes.", "yes"), ("Yeah, go on.", "yes"), ("Yes, go ahead.", "yes"), ("Sure, two minutes is fine.", "yes"),
+    ("What's it about?", "about"), ("Yeah, go on, what's it about?", "about"), ("Hello, what is this regarding?", "about"),
+    ("Okay.", None), ("Hello?", None), ("Yes, but I'm busy.", None), ("Who is this?", None), ("No.", None),
+    ("Yes, I look after the contractors here.", None), ("Not really.", None), ("Is this a sales call?", None),
+    ("", None)])
+def test_only_plain_answers_get_the_reply_written_in_advance(said, kind):
+    assert S.first_turn_kind(said) == kind
+
+
+class _Counting:
+    """A model stand-in: counts requests and what each was asked; answers per the sample words in the request."""
+
+    first_turn_ok = True
+
+    def __init__(self):
+        self.asked = []
+
+    def __call__(self, system, user):
+        self.asked.append(user)
+        if "Caller: Yeah, go on, what's it about?" in user:
+            return iter(["We do repairs and maintenance across London. ", "Who looks after that for you?"])
+        if "Caller: Yes, go on." in user:
+            return iter(["Brilliant, thanks. ", "Who looks after your contractors at the moment?"])
+        return iter(["Sorry, what was that?"])
+
+
+def _first_session(ctx, model):
+    calls.ensure(ctx.db)
+    consent.ensure(ctx.db)
+    num = f"+4420794{time.time_ns() % 100000:05d}"
+    cid = ctx.db.insert("INSERT INTO call_consent(number, company, state, test, line, team_briefed, consent_source, "
+                        "imported_at) VALUES (?, 'Ray (test phone)', 'ok', 1, 'test', 1, 'x', datetime('now'))", (num,))
+    call_id = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                            "(?, ?, 'sip', 1, 'dialing', datetime('now'))", (cid, f"tf{time.time_ns()}"))
+    return CallSession(ctx, call_id, llm=model)
+
+
+def _wait_prepared(s):
+    for a, *_ in list(s._first.values()):
+        a.thread.join(2)
+
+
+def test_her_reply_to_a_plain_yes_is_written_while_the_opening_plays_and_used_at_once(ctx):
+    m = _Counting()
+    s = _first_session(ctx, m)
+    s.opening()
+    assert set(s._first) == {"yes", "about"} and len(m.asked) == 2              # both written during the opening
+    _wait_prepared(s)
+    said, end = s.hear("Yeah.")
+    assert said.endswith("Who looks after your contractors at the moment?") and not end
+    assert len(m.asked) == 2                                                     # no new request: it was ready
+    assert s.first_turn == {"prepared": 2, "used": "yes"}
+    assert [t["text"] for t in s.transcript if t["who"] == "them"] == ["Yeah."]  # the caller's own words are kept
+    assert s.model_metrics()["first_turn"]["used"] == "yes"
+
+
+def test_whats_it_about_gets_its_own_reply(ctx):
+    m = _Counting()
+    s = _first_session(ctx, m)
+    s.opening()
+    _wait_prepared(s)
+    said, _ = s.hear("Yeah, go on. What's it about?")                           # (alone, it is answered in code)
+    assert "Who looks after that for you?" in said and len(m.asked) == 2 and s.first_turn["used"] == "about"
+
+
+def test_anything_else_drops_the_written_replies_and_asks_the_model(ctx):
+    m = _Counting()
+    s = _first_session(ctx, m)
+    s.opening()
+    _wait_prepared(s)
+    said, _ = s.hear("We already have contractors, thanks.")
+    assert len(m.asked) == 3 and "Caller: We already have contractors, thanks." in m.asked[-1]
+    assert s.first_turn["missed"] == "words" and not s._first
+    s2 = _first_session(ctx, _Counting())
+    s2.opening()
+    s2.hear("Are you a robot?")                                                  # answered in code
+    assert s2.first_turn["missed"] == "fixed" and not s2._first
+
+
+def test_a_bare_okay_is_not_a_yes_so_the_written_reply_is_not_used(ctx):
+    m = _Counting()
+    s = _first_session(ctx, m)
+    s.opening()
+    _wait_prepared(s)
+    s.hear("Okay.")                                                              # BRAIN: not a yes - no pitch
+    assert len(m.asked) == 3 and s.first_turn.get("used") is None
+
+
+def test_after_the_opening_is_said_again_the_replies_are_written_again(ctx):
+    m = _Counting()
+    s = _first_session(ctx, m)
+    s.opening()
+    _wait_prepared(s)
+    said, _ = s.hear("Hello?")                                                   # didn't hear it: the opening again
+    assert said == s.opening_text and len(m.asked) == 4 and set(s._first) == {"yes", "about"}
+    _wait_prepared(s)
+    said, _ = s.hear("Yes, go on.")
+    assert said.endswith("at the moment?") and len(m.asked) == 4 and s.first_turn["used"] == "yes"
+
+
+def test_switched_off_nothing_is_written_in_advance(ctx, monkeypatch):
+    from leadbot.voice import calls as C
+    base = C.cfg
+    monkeypatch.setattr(C, "cfg", lambda c: {**base(c), "first_turn_ahead": []})
+    m = _Counting()
+    s = _first_session(ctx, m)
+    s.opening()
+    assert not s._first and not m.asked
+
+
+def test_the_reaction_wait_is_measured_per_turn():
+    got = []
+
+    async def go(gap_s):
+        q = asyncio.Queue()
+        said = []
+
+        async def say(t):
+            said.append(t)
+
+        async def finish():
+            pass
+
+        async def feed():
+            await q.put(("Brilliant, thanks.", False))
+            await asyncio.sleep(gap_s)
+            await q.put(("Who looks after your contractors?", False))
+            await q.put(None)
+        await asyncio.gather(feed(), agent.speak_turn(q, say, finish, join_s=0.1,
+                                                      on_join=lambda ms, ok: got.append((ms, ok))))
+        return said
+    assert asyncio.run(go(0.02)) == ["Brilliant, thanks. Who looks after your contractors?"]   # joined in time
+    assert asyncio.run(go(0.3))[0] == "Brilliant, thanks."                                     # said alone
+    assert [ok for _, ok in got] == [True, False] and got[1][0] >= 90
+
+
+def test_a_model_that_cannot_be_reached_never_stops_the_opening(ctx, monkeypatch):
+    def broken(c):
+        raise RuntimeError("no key")
+    monkeypatch.setattr(S, "make_llm", broken)
+    s = _first_session(ctx, None)
+    assert s.opening() and s.first_turn == {"failed": "RuntimeError"}
