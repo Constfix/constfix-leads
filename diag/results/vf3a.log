@@ -1,0 +1,134 @@
+== diag vf3a at 2026-12-17T01:55:36Z (server time UTC) ==
+
+$ ps
+NAME                           IMAGE                                                                     COMMAND                  SERVICE       CREATED          STATUS                         PORTS
+constfix-leads-asterisk-1      sha256:1660c279e266b48b1f9ea60d15ccc1ee1d7405a42684411d9a5eaaea3565711b   "/bin/sh /usr/local/…"   asterisk      4 hours ago      Up 4 hours (healthy)           
+constfix-leads-caddy-1         caddy:2                                                                   "caddy run --config …"   caddy         37 hours ago     Up 4 hours                     0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest                                                     "python -m leadbot.m…"   leadbot       4 minutes ago    Up 4 minutes                   
+constfix-leads-settings-1      constfix-leads:latest                                                     "python -m leadbot.s…"   settings      4 minutes ago    Up 4 minutes                   127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest                                                     "python -m leadbot.v…"   voice-agent   13 minutes ago   Restarting (1) 3 seconds ago   
+constfix-leads-webapp-1        constfix-leads:latest                                                     "python -m leadbot.w…"   webapp        4 minutes ago    Up 4 minutes                   8080/tcp
+
+$ logs voice-agent --since 30m --tail 120
+voice-agent-1  | 2026-12-17 01:50:23,037 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 01:50:23,037 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 01:50:23,037 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 01:50:23,037 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 01:50:23,316 ERROR leadbot.voice.agent: voice-agent failed to start
+voice-agent-1  | Traceback (most recent call last):
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 377, in main
+voice-agent-1  |     return _run()
+voice-agent-1  |            ^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 392, in _run
+voice-agent-1  |     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
+voice-agent-1  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 293, in resolve_transport
+voice-agent-1  |     raise ImportError("no Asterisk transport class found. Tried - " + " | ".join(errors) +
+voice-agent-1  | ImportError: no Asterisk transport class found. Tried - pipecat_asterisk:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebsocketServerTransport' | pipecat_asterisk:AsteriskTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk.transport:AsteriskTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebsocketServerTransport' | pipecat.transports.network.asterisk:AsteriskTransport: ModuleNotFoundError: No module named 'pipecat.transports.network'. Run `python -m leadbot.voice.agent --selftest` for the installed names.
+voice-agent-1  | 2026-12-17 01:51:24,885 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 01:51:24,885 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 01:51:24,885 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 01:51:24,885 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 01:51:24,885 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 01:51:24,885 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 01:51:24,885 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 01:51:24,885 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 01:51:24,885 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 01:51:24,885 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 01:51:25,137 ERROR leadbot.voice.agent: voice-agent failed to start
+voice-agent-1  | Traceback (most recent call last):
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 377, in main
+voice-agent-1  |     return _run()
+voice-agent-1  |            ^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 392, in _run
+voice-agent-1  |     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
+voice-agent-1  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 293, in resolve_transport
+voice-agent-1  |     raise ImportError("no Asterisk transport class found. Tried - " + " | ".join(errors) +
+voice-agent-1  | ImportError: no Asterisk transport class found. Tried - pipecat_asterisk:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebsocketServerTransport' | pipecat_asterisk:AsteriskTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk.transport:AsteriskTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebsocketServerTransport' | pipecat.transports.network.asterisk:AsteriskTransport: ModuleNotFoundError: No module named 'pipecat.transports.network'. Run `python -m leadbot.voice.agent --selftest` for the installed names.
+voice-agent-1  | 2026-12-17 01:52:26,811 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 01:52:26,812 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 01:52:26,812 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 01:52:26,812 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 01:52:26,812 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 01:52:26,812 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 01:52:26,812 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 01:52:26,812 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 01:52:26,812 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 01:52:26,812 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 01:52:27,119 ERROR leadbot.voice.agent: voice-agent failed to start
+voice-agent-1  | Traceback (most recent call last):
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 377, in main
+voice-agent-1  |     return _run()
+voice-agent-1  |            ^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 392, in _run
+voice-agent-1  |     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
+voice-agent-1  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 293, in resolve_transport
+voice-agent-1  |     raise ImportError("no Asterisk transport class found. Tried - " + " | ".join(errors) +
+voice-agent-1  | ImportError: no Asterisk transport class found. Tried - pipecat_asterisk:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebsocketServerTransport' | pipecat_asterisk:AsteriskTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk.transport:AsteriskTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebsocketServerTransport' | pipecat.transports.network.asterisk:AsteriskTransport: ModuleNotFoundError: No module named 'pipecat.transports.network'. Run `python -m leadbot.voice.agent --selftest` for the installed names.
+voice-agent-1  | 2026-12-17 01:53:28,682 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 01:53:28,682 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 01:53:28,682 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 01:53:28,682 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 01:53:28,682 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 01:53:28,682 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 01:53:28,682 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 01:53:28,682 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 01:53:28,682 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 01:53:28,682 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 01:53:28,983 ERROR leadbot.voice.agent: voice-agent failed to start
+voice-agent-1  | Traceback (most recent call last):
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 377, in main
+voice-agent-1  |     return _run()
+voice-agent-1  |            ^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 392, in _run
+voice-agent-1  |     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
+voice-agent-1  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 293, in resolve_transport
+voice-agent-1  |     raise ImportError("no Asterisk transport class found. Tried - " + " | ".join(errors) +
+voice-agent-1  | ImportError: no Asterisk transport class found. Tried - pipecat_asterisk:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebsocketServerTransport' | pipecat_asterisk:AsteriskTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk.transport:AsteriskTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebsocketServerTransport' | pipecat.transports.network.asterisk:AsteriskTransport: ModuleNotFoundError: No module named 'pipecat.transports.network'. Run `python -m leadbot.voice.agent --selftest` for the installed names.
+voice-agent-1  | 2026-12-17 01:54:30,568 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 01:54:30,568 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 01:54:30,568 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 01:54:30,568 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 01:54:30,568 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 01:54:30,568 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 01:54:30,568 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 01:54:30,568 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 01:54:30,568 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 01:54:30,568 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 01:54:30,826 ERROR leadbot.voice.agent: voice-agent failed to start
+voice-agent-1  | Traceback (most recent call last):
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 377, in main
+voice-agent-1  |     return _run()
+voice-agent-1  |            ^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 392, in _run
+voice-agent-1  |     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
+voice-agent-1  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 293, in resolve_transport
+voice-agent-1  |     raise ImportError("no Asterisk transport class found. Tried - " + " | ".join(errors) +
+voice-agent-1  | ImportError: no Asterisk transport class found. Tried - pipecat_asterisk:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebsocketServerTransport' | pipecat_asterisk:AsteriskTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk.transport:AsteriskTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebsocketServerTransport' | pipecat.transports.network.asterisk:AsteriskTransport: ModuleNotFoundError: No module named 'pipecat.transports.network'. Run `python -m leadbot.voice.agent --selftest` for the installed names.
+voice-agent-1  | 2026-12-17 01:55:32,338 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 01:55:32,338 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 01:55:32,338 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 01:55:32,338 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 01:55:32,338 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 01:55:32,338 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 01:55:32,338 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 01:55:32,338 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 01:55:32,338 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 01:55:32,338 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 01:55:32,609 ERROR leadbot.voice.agent: voice-agent failed to start
+voice-agent-1  | Traceback (most recent call last):
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 377, in main
+voice-agent-1  |     return _run()
+voice-agent-1  |            ^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 392, in _run
+voice-agent-1  |     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
+voice-agent-1  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+voice-agent-1  |   File "/app/leadbot/voice/agent.py", line 293, in resolve_transport
+voice-agent-1  |     raise ImportError("no Asterisk transport class found. Tried - " + " | ".join(errors) +
+voice-agent-1  | ImportError: no Asterisk transport class found. Tried - pipecat_asterisk:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskWebsocketServerTransport' | pipecat_asterisk:AsteriskTransport: AttributeError: module 'pipecat_asterisk' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebSocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebSocketServerTransport' | pipecat_asterisk.transport:AsteriskTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskTransport' | pipecat_asterisk.transport:AsteriskWebsocketServerTransport: AttributeError: module 'pipecat_asterisk.transport' has no attribute 'AsteriskWebsocketServerTransport' | pipecat.transports.network.asterisk:AsteriskTransport: ModuleNotFoundError: No module named 'pipecat.transports.network'. Run `python -m leadbot.voice.agent --selftest` for the installed names.
+
+$ logs asterisk --since 2h --tail 60
