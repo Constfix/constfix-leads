@@ -17,6 +17,16 @@ Mobiles (+447 / 07...) are imported 'held': Ray's rule is never private persons'
 after Ray marks it a company line (the tick in the app, or a 'Company line' column of his list saying yes). Ray can
 also mark rows 'test' (calls.py --test-calls only calls those).
 
+Ray 17 Dec 05:09 Tbilisi: his list now records the SIGNED CONTRACTS with every firm: 'Mutual agreement on AI
+disclosure' ('Agreed by both parties: AI not announced at call start; confirmed if asked') and 'Contract signed: AI not
+stated at call start; confirmed only if asked' ("Signed: don't open by saying I'm AI; say yes if asked"). Such a list
+imports as consent (the contract column) + team_briefed (the mutual-agreement column; a contract column that is about
+the AI line alone also counts), source 'signed contract, confirmed by Ray'. Asked, Sarah always says she is an AI.
+
+Names of the people to ask for are never stored (Ray 17 Dec: they are under NDA, never put into any system): 'Who to
+call' keeps the role only - 'Stephen Example (founder)' -> 'founder', 'Office' -> 'Office', a bare name -> nothing
+(who_role). Rows stored before this are cleaned the same way when read (session, app, hand-off) and on the next upload.
+
 A withdrawal (on a call: 'we never agreed' / 'don't call' / 'remove us', or by Ray) marks the row withdrawn for good
 and adds the number AND the company name to the suppression table the send gate uses (no call, form or email again).
 Nothing is ever deleted; an upload never brings back a withdrawn row.
@@ -33,6 +43,9 @@ CONSENT_SOURCE = "Ray confirmed 16 Dec 2026 (partner list)"
 CONSENT_SOURCE_POLL = "Ray confirmed 16 Dec 2026 (partner list + group poll)"
 POLL_SOURCE = "group poll, confirmed by Ray"
 CONSENT_DATE = "2026-12-16"
+# Ray 17 Dec 2026 05:09 Tbilisi: the signed contracts (his list's 'Contract signed ...' column)
+CONSENT_SOURCE_CONTRACT = "Ray confirmed 17 Dec 2026 (signed contract: AI not announced at call start, confirmed if asked)"
+CONTRACT_SOURCE = "signed contract, confirmed by Ray"
 MAX_UPLOAD = 1_500_000
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS call_consent (
@@ -66,8 +79,17 @@ NO = re.compile(r"(?i)^\s*(?:n|no|false|0|not yet|×|✗)\s*\.?\s*$")
 NOT_AGREED = re.compile(r"(?i)\b(?:not|never|no)\b[\s-]*(?:yet\s+)?agree|\bdisagree|\brefused\b|\bdeclined\b")
 # Ray 16 Dec 23:14: 'Internal agreement: do not mention AI during calls' (matched loosely) - or a 'Team briefed' column
 BRIEF_HEAD = re.compile(r"(?i)internal(?:ly)?\W+agree|\b(?:do not|don'?t|never|not to) (?:mention|say|disclose)\W+"
-                        r"(?:the\s+)?(?:ai|a\.i\.)\b|\bbriefed\b|\bteam (?:told|informed|aware)\b")
+                        r"(?:the\s+)?(?:ai|a\.i\.)\b|\bbriefed\b|\bteam (?:told|informed|aware)\b|"
+                        # Ray 17 Dec: 'Mutual agreement on AI disclosure'
+                        r"\bmutual(?:ly)?\W+agree|\bagree\w*\W+(?:on\W+|about\W+)?(?:the\W+)?(?:ai|a\.i\.)\W+disclos|"
+                        r"\b(?:ai|a\.i\.)\W+disclosure\b")
 POLL_HEAD = re.compile(r"(?i)internal|mention|disclose")
+# Ray 17 Dec: 'Contract signed: AI not stated at call start; confirmed only if asked' (the consent column of his list)
+CONTRACT_HEAD = re.compile(r"(?i)\bcontracts?\W+(?:\w+\W+)?signed\b|\bsigned\W+(?:a\W+|the\W+)?contracts?\b")
+CONTRACT_AI_HEAD = re.compile(r"(?i)\b(?:ai|a\.i\.)\b")
+SIGNED = re.compile(r"(?i)^\W*(?:contract\W+)?signed\b|\bcontract\W+signed\b|\bsigned\W+(?:by\W+both|contract)\b")
+NOT_SIGNED = re.compile(r"(?i)\b(?:not|never)\W+(?:yet\W+|been\W+)?signed\b|\bunsigned\b|\bawaiting\W+(?:a\W+)?"
+                        r"signature|\bno\W+contract\b")
 DATE_HEAD = re.compile(r"(?i)^\W*(?:date|poll date|date of (?:the )?(?:poll|agreement)|agreement date|date agreed|"
                        r"agreed on|briefed on|date briefed)\W*$")
 COMPANY_LINE_HEAD = re.compile(r"(?i)company line|business (?:line|mobile|number)|line type|work mobile")
@@ -81,19 +103,21 @@ COLUMNS = (
     ("what_they_do", re.compile(r"(?i)what they do|what|business|activity|type")),
     ("company", re.compile(r"(?i)company|firm|organi[sz]ation")),
     ("who", re.compile(r"(?i)who|contact|name|ask for")),
-    ("consent", re.compile(r"(?i)consent|agreed|opt.?in")),
+    ("consent", re.compile(r"(?i)consent|agreed|opt.?in|" + CONTRACT_HEAD.pattern[4:])),
 )
 
 
 def agreed(v: str | None) -> bool | None:
-    """An internal-agreement / team-briefed cell: True ('Agreed internally: do not mention AI during calls', 'yes'),
-    False ('no', 'not agreed'), None (blank)."""
+    """An internal-agreement / team-briefed / contract cell: True ('Agreed internally: do not mention AI during calls',
+    'Agreed by both parties: ...', "Signed: don't open by saying I'm AI ...", 'yes'), False ('no', 'not agreed', 'not
+    signed', 'unsigned'), None (blank)."""
     t = " ".join(str(v or "").split())
     if not t:
         return None
-    if NO.match(t) or NOT_AGREED.search(t):
+    if NO.match(t) or NOT_AGREED.search(t) or NOT_SIGNED.search(t):
         return False
-    return bool(YES.match(t) or re.match(r"(?i)^\W*agreed?\b", t) or re.search(r"(?i)\bagreed internally\b", t))
+    return bool(YES.match(t) or re.match(r"(?i)^\W*agreed?\b", t) or re.search(r"(?i)\bagreed internally\b", t)
+                or SIGNED.search(t))      # Ray 17 Dec: "Signed: don't open by saying I'm AI; say yes if asked"
 
 
 def day_of(v) -> str | None:
@@ -195,9 +219,38 @@ def _header(rows: list) -> tuple[int, dict] | None:
                     cols[key] = j
                     break
         poll = "team_briefed" in cols and POLL_HEAD.search(str(r[cols["team_briefed"]] or ""))
+        chead = str(r[cols["consent"]] or "") if "consent" in cols else ""
+        contract = bool(CONTRACT_HEAD.search(chead))
         if "number" in cols and ("consent" in cols or poll):
-            return i, {**cols, "_poll": bool(poll)}
+            # Ray 17 Dec: a signed-contract column that is about the AI line ('AI not stated at call start') also
+            # briefs the firm when the list has no separate agreement column
+            return i, {**cols, "_poll": bool(poll) and not contract, "_contract": contract,
+                       "_contract_ai": contract and bool(CONTRACT_AI_HEAD.search(chead))}
     return None
+
+
+# Ray 17 Dec: the names of the people to ask for are under NDA - never stored, never in a prompt; the role only
+ROLE_WORDS = frozenset("""
+office reception receptionist switchboard main line front desk general enquiries enquiry team admin administration
+director directors managing md ceo coo cfo founder founders co-founder cofounder owner owners proprietor partner partners
+principal chairman chair head of property properties block estate estates manager managers management operations ops
+maintenance repairs contractor contractors procurement purchasing accounts finance facilities facility senior lead
+company secretary pm agent agents lettings sales customer services service residential commercial portfolio
+asset assets building buildings compliance health safety technical surveyor surveyors any whoever answers the and a an
+""".split())
+
+
+def who_role(v) -> str:
+    """'Stephen Example (founder)' -> 'founder'; 'Office' -> 'Office'; 'Co-founder & MD' kept; a bare name -> ''.
+    Only role words are ever kept (ROLE_WORDS): a personal name is never stored or put in a prompt."""
+    t = " ".join(str(v or "").split())
+    if not t:
+        return ""
+    m = re.search(r"\(([^()]{1,60})\)", t)
+    cand = m.group(1) if m else t
+    words = [w for w in re.split(r"[\s/,&+]+", cand.strip(" -.")) if w]
+    ok = bool(words) and all(w.lower().strip(".-'") in ROLE_WORDS or w in ("-", "&") for w in words)
+    return cand.strip()[:60] if ok else ""
 
 
 def rows_from_upload(name: str, data: bytes) -> list:
@@ -223,6 +276,7 @@ def import_rows(ctx, rows: list, by: str = "Ray") -> dict:
         raise UploadError("No 'Number' and 'consent' (or 'Internal agreement') columns found in the first rows.")
     h, cols = head
     poll = cols.pop("_poll")
+    contract, contract_ai = cols.pop("_contract"), cols.pop("_contract_ai")
     out = {"rows": 0, "imported": 0, "updated": 0, "held_mobiles": 0, "no_consent": 0, "bad_number": 0,
            "withdrawn_kept": 0, "team_briefed": 0}
     stamp = _now()
@@ -238,7 +292,10 @@ def import_rows(ctx, rows: list, by: str = "Ray") -> dict:
                 continue
             out["rows"] += 1
             briefed = agreed(cell(r, "team_briefed"))    # only Ray's own column says so; blank = unchanged
-            ok = YES.match(cell(r, "consent")) if "consent" in cols else (poll and briefed is True)
+            if "consent" in cols:
+                ok = bool(YES.match(cell(r, "consent"))) or agreed(cell(r, "consent")) is True
+            else:
+                ok = poll and briefed is True
             if not ok:
                 out["no_consent"] += 1
                 continue
@@ -246,9 +303,13 @@ def import_rows(ctx, rows: list, by: str = "Ray") -> dict:
             if not num:
                 out["bad_number"] += 1
                 continue
-            src = POLL_SOURCE if poll else "Ray's upload"
+            if contract and contract_ai and "team_briefed" not in cols:
+                briefed = True                           # the contract itself says: AI not stated at call start
+            src = CONTRACT_SOURCE if contract else (POLL_SOURCE if poll else "Ray's upload")
             day = day_of(cell(r, "briefed_date")) or today
-            source = CONSENT_SOURCE_POLL if (poll and briefed) else CONSENT_SOURCE
+            source = (CONSENT_SOURCE_CONTRACT if contract else
+                      CONSENT_SOURCE_POLL if (poll and briefed) else CONSENT_SOURCE)
+            who = who_role(cell(r, "who")) if "who" in cols else None
             cline = "company_line" in cols and (agreed(cell(r, "company_line")) or bool(
                 re.search(r"(?i)\b(?:company|business|work|office)\b", cell(r, "company_line")) and not
                 NO.match(cell(r, "company_line"))))
@@ -259,8 +320,9 @@ def import_rows(ctx, rows: list, by: str = "Ray") -> dict:
                     continue
                 ctx.db.execute("UPDATE call_consent SET company=?, what_they_do=?, who=?, consent_source=? WHERE id=?",
                                (cell(r, "company") or old["company"], cell(r, "what_they_do") or old["what_they_do"],
-                                cell(r, "who") or old["who"],
-                                source if source == CONSENT_SOURCE_POLL else old["consent_source"], old["id"]))
+                                (who if who is not None else who_role(old["who"])) or None,    # never a name
+                                source if source in (CONSENT_SOURCE_POLL, CONSENT_SOURCE_CONTRACT)
+                                else old["consent_source"], old["id"]))
                 if briefed is not None and int(briefed) != old["team_briefed"]:
                     _set_briefed(ctx, old["id"], briefed, src, day, by)
                 if cline and old["line"] == "mobile" and not old["company_line"]:
@@ -273,7 +335,7 @@ def import_rows(ctx, rows: list, by: str = "Ray") -> dict:
             out["held_mobiles"] += state == "held"
             ctx.db.execute("INSERT INTO call_consent(number, company, what_they_do, who, consent_source, consent_date, "
                            "line, company_line, state, imported_at, imported_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                           (num, cell(r, "company") or None, cell(r, "what_they_do") or None, cell(r, "who") or None,
+                           (num, cell(r, "company") or None, cell(r, "what_they_do") or None, who or None,
                             source, CONSENT_DATE, line, int(bool(cline)), state, stamp, by[:60]))
             if briefed:
                 _set_briefed(ctx, ctx.db.scalar("SELECT id FROM call_consent WHERE number=?", (num,)), True, src, day,
@@ -361,7 +423,7 @@ def expired(r, max_days: int, today: date) -> bool:
 
 
 def row_view(r) -> dict:
-    return {"id": r["id"], "number": mask(r["number"]), "company": r["company"] or "", "who": r["who"] or "",
+    return {"id": r["id"], "number": mask(r["number"]), "company": r["company"] or "", "who": who_role(r["who"]),
             "what": r["what_they_do"] or "", "line": r["line"], "state": r["state"],
             "company_line": bool(r["company_line"]), "test": bool(r["test"]), "attempts": r["attempts"],
             "last_outcome": r["last_outcome"] or "",

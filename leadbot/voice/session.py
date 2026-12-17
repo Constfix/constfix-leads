@@ -99,7 +99,8 @@ class CallSession:
         return bool(r is not None and "team_briefed" in r.keys() and r["team_briefed"])
 
     def _who(self) -> str | None:
-        return self.row["who"] if self.row is not None else None
+        """The role to ask for (consent.who_role): never a person's name (Ray 17 Dec: names under NDA)."""
+        return (consent.who_role(self.row["who"]) or None) if self.row is not None else None
 
     def opening(self) -> str:
         b = self.briefed()

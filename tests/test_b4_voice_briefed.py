@@ -3,7 +3,7 @@ told that ConstFix's caller is an automated assistant, the opening need not say 
 'Sarah', never with a human job title or role. Wording approved by Ray 23:23; voice pinned OFF in tests (conftest):
   1) consent rows get team_briefed (+ date, + who set it): default false, set only by Ray (his upload's 'Team briefed'
      column or the tick per firm in the Mini App), never inferred;
-  2) briefed -> 'Hello, this is Sarah calling from ConstFix on behalf of the management team, for <owner> ...'; not
+  2) briefed -> 'Hi, it's Sarah from ConstFix, calling on behalf of the management team ...' (Ray 17 Dec 05:09); not
      briefed -> 'Hi, it's Sarah, ConstFix's virtual assistant, calling for <owner> ...'; office rows: 'the director';
   3) both: never says or implies she is a person; asked -> the truth at once (in code); a model reply claiming to be
      human, a job title or role (manager, staff, 'one of the team', 'from our office', colleagues) or an office /
@@ -99,7 +99,7 @@ def test_only_rays_column_or_tick_sets_it(ctx):
 # ---------------------------------------------------------------- 2) the two openings
 BODY = ("We're calling to tell you about our repairs and maintenance services, and to ask whether you'd like to add "
         "us to your contractors list. We work right through Christmas, including the 31st. Would that be of interest?")
-BRIEFED = "Hello, this is Sarah calling from ConstFix on behalf of the management team. " + BODY
+BRIEFED = "Hi, it's Sarah from ConstFix, calling on behalf of the management team. " + BODY
 UNBRIEFED = "Hi, it's Sarah, ConstFix's virtual assistant, calling on behalf of the management team. " + BODY
 
 
@@ -123,7 +123,7 @@ def test_twilio_greeting_follows_the_row(ctx):
     cid = call(ctx)
     tok = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid,))
     code, body = relay.answer(ctx, tok, {"AnsweredBy": "human"}, "https://voice.example")
-    assert code == 200 and "Hello, this is Sarah calling from ConstFix on behalf of the management team. We" in body
+    assert code == 200 and "Hi, it's Sarah from ConstFix, calling on behalf of the management team. We" in body
     cid2 = call(ctx, "Elm Estates Ltd")
     tok2 = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid2,))
     body2 = relay.answer(ctx, tok2, {"AnsweredBy": "human"}, "https://voice.example")[1]
@@ -416,3 +416,68 @@ def test_no_price_no_booking_no_times_on_these_calls():
     assert script.check_reply("Our call-out is £120 + VAT to attend, investigate, find the problem and quote.")[1] \
         is None
     assert "Never any other price, rate, day rate" in script.system_prompt(None, None)
+
+
+# ---------------------------------------------------------------- Ray 17 Dec 05:09: signed contracts, no names stored
+# Ray's list (17 Dec) carries the signed contracts: 'Mutual agreement on AI disclosure' + 'Contract signed: AI not
+# stated at call start; confirmed only if asked'. Fake firms / numbers / names only.
+CONTRACT_HEAD = ("Number,What they do,Company,Who to call,Mutual agreement on AI disclosure,"
+                 "Contract signed: AI not stated at call start; confirmed only if asked\n")
+AGREED = "Agreed by both parties: AI not announced at call start; confirmed if asked"
+SIGNED = "Signed: don't open by saying I'm AI; say yes if asked"
+CONTRACT_LIST = (CONTRACT_HEAD
+                 + f'020 7946 0000,Block management,Oak Block Management Ltd,Jane Example (founder),"{AGREED}","{SIGNED}"\n'
+                 + f'020 7946 0002,Block management,Elm Estates Ltd,Office,"{AGREED}","{SIGNED}"\n'
+                 + f'020 7946 0003,Lettings,Ash Lettings Ltd,Sam Example,"{AGREED}",Not signed\n'
+                 + f'07700 900123,Block management,Fir Mobile Ltd,Office,"{AGREED}","{SIGNED}"\n')
+
+
+def test_rays_signed_contract_list_imports_briefed(ctx):
+    out = load(ctx, CONTRACT_LIST)
+    assert out["imported"] == 3 and out["no_consent"] == 1 and out["team_briefed"] == 3 and out["held_mobiles"] == 1
+    for company in ("Oak Block Management Ltd", "Elm Estates Ltd", "Fir Mobile Ltd"):
+        r = row(ctx, company)
+        assert r["team_briefed"] == 1 and r["team_briefed_source"] == consent.CONTRACT_SOURCE
+        assert r["consent_source"] == consent.CONSENT_SOURCE_CONTRACT
+    assert row(ctx, "Ash Lettings Ltd") is None                       # 'Not signed': not imported, never called
+    assert row(ctx, "Fir Mobile Ltd")["state"] == "held"              # a mobile still waits for Ray's company-line tick
+
+
+def test_a_contract_column_alone_about_the_ai_line_also_briefs(ctx):
+    text = ("Number,Company,Who to call,Contract signed: AI not stated at call start; confirmed only if asked\n"
+            f'020 7946 0000,Oak Block Management Ltd,Office,"{SIGNED}"\n')
+    out = load(ctx, text)
+    assert out["imported"] == 1 and row(ctx, "Oak Block Management Ltd")["team_briefed"] == 1
+
+
+def test_contract_firm_hears_hi_its_sarah_from_constfix_and_the_truth_when_asked(ctx):
+    load(ctx, CONTRACT_LIST)
+    s = CallSession(ctx, call(ctx), llm=lambda *a: "I'm Sarah from the office team.")
+    first = s.opening()
+    assert first.startswith("Hi, it's Sarah from ConstFix, calling on behalf of the management team. ")
+    assert "assistant" not in first.lower() and " ai" not in first.lower()
+    for asked in ASKED + ["Are you a virtual assistant?", "Is this artificial intelligence?", "You a robot?", "AI?",
+                          "Is Sarah a real person?", "This sounds like AI", "Is that a computer voice?",
+                          "Are you real?", "Is this a recording?"]:
+        said, end = s.hear(asked)                     # the truth, in code, every time - never left to the model
+        assert said == script.AI_DISCLOSURE and not end, asked
+    for not_asked in ("Is it a real problem?", "Is this a sales call?", "Are you a contractor?"):
+        assert not script.asks_if_human(not_asked), not_asked
+
+
+def test_names_are_never_stored_or_prompted(ctx):
+    load(ctx, CONTRACT_LIST)
+    assert row(ctx, "Oak Block Management Ltd")["who"] == "founder"
+    assert row(ctx, "Elm Estates Ltd")["who"] == "Office"
+    dump = " ".join(str(v) for r in ctx.db.all("SELECT * FROM call_consent") for v in tuple(r))
+    assert "Jane" not in dump and "Example" not in dump
+    # a row stored before (a name in it) is cleaned when read and on the next upload
+    ctx.db.execute("UPDATE call_consent SET who='Jane Example' WHERE company='Elm Estates Ltd'")
+    assert consent.row_view(row(ctx, "Elm Estates Ltd"))["who"] == ""
+    s = CallSession(ctx, call(ctx, "Elm Estates Ltd"), llm=lambda *a: "Lovely. [END]")
+    assert s._who() is None
+    load(ctx, CONTRACT_LIST.replace("Elm Estates Ltd,Office", "Elm Estates Ltd,"))
+    assert row(ctx, "Elm Estates Ltd")["who"] is None
+    for name, role in (("Jane Example (founder)", "founder"), ("Pat Example (Co-founder & MD)", "Co-founder & MD"),
+                       ("Head of Maintenance", "Head of Maintenance"), ("Jane", ""), ("Mr Example", ""), ("", "")):
+        assert consent.who_role(name) == role, name

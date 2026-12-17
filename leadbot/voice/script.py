@@ -39,8 +39,11 @@ CALLBACK_EMAIL = "sales@constfix.co.uk"
 # an automated assistant (consent row team_briefed - only from Ray: his list's internal-agreement column or his tick in
 # the Mini App, never inferred), the opening need not say so; every other firm hears 'ConstFix's virtual assistant'.
 # Ray 23:19: the script - the same body for both openings.
+# Ray 17 Dec 05:09 Tbilisi: every firm on his list has SIGNED a contract (mutual agreement: AI not announced at the
+# start of the call, confirmed if asked) -> the briefed opening is now 'Hi, it's Sarah from ConstFix ...' (Ray's words);
+# asked whether she is an AI / a person, she always says yes, she's an AI (AI_DISCLOSURE, in code).
 NAME = "Sarah"
-OPENING_BRIEFED = "Hello, this is Sarah calling from ConstFix on behalf of the management team."
+OPENING_BRIEFED = "Hi, it's Sarah from ConstFix, calling on behalf of the management team."
 OPENING_UNBRIEFED = "Hi, it's Sarah, ConstFix's virtual assistant, calling on behalf of the management team."
 OPENING_BODY = ("We're calling to tell you about our repairs and maintenance services, and to ask whether you'd like "
                 "to add us to your contractors list. We work right through Christmas, including the 31st. Would that "
@@ -127,11 +130,11 @@ def unbriefed_line() -> str:
 VOICEMAIL = voicemail(False)                     # the default (team_briefed false), built-in office address
 
 
-# the texts Ray approved 16 Dec 2026 23:23 Tbilisi (templates: {email} / {address} come from config at call time)
+# the texts Ray approved 16 Dec 2026 23:23 Tbilisi; OPENING_BRIEFED changed and approved by Ray 17 Dec 2026 05:09 (templates: {email} / {address} come from config at call time)
 APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSURE, UNBRIEFED_LINE, CONTACT, CLOSE,
                   GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
                   EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR)
-APPROVED_SHA = "f29916bb6b1359cf300f538cda94da0b5ad19a6210e0bae507799a3263fb00de"
+APPROVED_SHA = "c004b51191f9e69753ad78b742411b1de9b491ba088ef1f54a5ced1537ceddc7"
 
 
 def texts_sha() -> str:
@@ -281,7 +284,18 @@ ASKS_HUMAN = re.compile(
     r"\b(?:am i|i'?m|are we) (?:talking|speaking|chatting) (?:to|with) (?:a |an )?(?:real |actual |live )?"
     r"(?:person|human|robot|bot|machine|computer|ai|a\.i\.|someone real)\b|"
     r"\b(?:you'?re|you are|you sound like) (?:a |an )?(?:robot|bot|machine|ai|computer|recording)\b|"
-    r"\breal person\b|\bhuman being\b|\bwho am i (?:talking|speaking) to\b")
+    r"\breal person\b|\bhuman being\b|\bwho am i (?:talking|speaking) to\b|"
+    # Ray 17 Dec: the briefed opening no longer says 'virtual assistant', so every way of asking counts
+    r"\b(?:are|r) (?:you|u) (?:a |an )?(?:virtual|artificial intelligence|chat ?gpt|synthetic|computer generated|"
+    r"real one)\b|"
+    r"\b(?:is|was) (?:this|that|it) (?:a |an )?(?:virtual|artificial intelligence|chat ?gpt|synthetic|"
+    r"computer|robot|fake|generated) ?(?:assistant|voice|call|caller|intelligence)?\b|"
+    r"\b(?:is|was) (?:sarah|she|this sarah) (?:a |an )?(?:real|human|person|robot|bot|ai|a\.i\.|machine|computer|"
+    r"virtual|recording)\b|"
+    r"\b(?:you'?re|you are|you aren'?t|you're not|you are not) (?:not )?(?:a )?(?:real|human)\b|"
+    r"\b(?:this|it|that|you) sounds? like (?:a |an )?(?:robot|bot|machine|ai|a\.i\.|computer|recording)\b|"
+    r"^\W*(?:you|u) (?:a |an )?(?:real|human|person|robot|bot|machine|computer|ai|a\.i\.)\b|"
+    r"^\W*(?:an? )?(?:ai|a\.i\.|robot|bot|human|real person|machine)\W*$")
 
 
 def asks_if_human(text: str | None) -> bool:

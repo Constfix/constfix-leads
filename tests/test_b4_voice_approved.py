@@ -22,7 +22,8 @@ LIVE = Limits(ROOT / "config" / "limits.yaml")
 ADDR = "71 to 75 Shelton Street, London WC2H 9JQ"
 APPROVED = {
     "opening, team briefed":
-        "Hello, this is Sarah calling from ConstFix on behalf of the management team. We're calling to tell you about "
+        # Ray 17 Dec 2026 05:09 Tbilisi: 'Hi, it's Sarah from ConstFix' (signed contracts; AI confirmed if asked)
+        "Hi, it's Sarah from ConstFix, calling on behalf of the management team. We're calling to tell you about "
         "our repairs and maintenance services, and to ask whether you'd like to add us to your contractors list. We "
         "work right through Christmas, including the 31st. Would that be of interest?",
     "opening, not briefed":

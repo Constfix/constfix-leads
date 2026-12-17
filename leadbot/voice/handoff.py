@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 
-from . import script
+from . import consent, script
 
 # Ray 23:19: the call asks whether they'd add ConstFix to their contractors list
 FIELDS = ("who_looks_after_contractors", "notes")
@@ -63,7 +63,7 @@ def email_text(call, row, summary: dict, ctx=None) -> tuple[str, str]:
     company = (row["company"] if row else None) or "a consented firm"
     outcome = OUTCOME_WORDS.get(call["outcome"] or "", call["outcome"] or "?")
     subject = f"AI call{' (TEST)' if call['test'] else ''}: {company} - {outcome}"
-    lines = [f"Company: {company}", f"Who to ask for: {(row['who'] if row else '') or '-'}",
+    lines = [f"Company: {company}", f"Who to ask for: {(consent.who_role(row['who']) if row else '') or '-'}",
              f"Number called: {(row['number'] if row else '') or '-'}",
              f"When (UTC): {call['started_at']} - {call['ended_at'] or '?'}", f"Outcome: {outcome}",
              f"Consent: {(row['consent_source'] if row else '') or '-'}"]
