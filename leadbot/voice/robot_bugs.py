@@ -156,7 +156,9 @@ def trick_lines(tr: dict) -> list[str]:
     return out
 
 
-def system_prompt(card: dict) -> str:
+def system_prompt(card: dict, seed=None) -> str:
+    """SARAH-TEACH: + how real callers talk and 2 real exchanges (human_reference; seed = the robot call id)."""
+    from .human_reference import caller_block, card_seed
     talk = [k for k in card.get("traps") or [] if not TRAPS[k][0]]
     lines = "\n".join(f"- {k}: {TRAPS[k][1].format(**card)}" for k in talk) or "- (the line plays your trap; just " \
         "be a normal, slightly difficult person)"
@@ -171,6 +173,7 @@ def system_prompt(card: dict) -> str:
             "Otherwise talk normally. British English, everyday words, at most 20 words a turn (one or two short "
             "sentences), no stage directions, no emojis, never say you are testing her. When your traps are used "
             "(or after about 8 turns) let her wrap up; if she says goodbye, say bye.\n"
+            + caller_block(card_seed(card) if seed is None else seed) + "\n"
             "Reply ONLY with one JSON object: {\"say\": what you say out loud, \"trap\": the trap key you use in "
             "this turn or \"\", \"decision\": \"continue\" or \"hang_up\"}")
 
@@ -212,10 +215,10 @@ def parse_reply(text: str, card: dict, prev: dict | None = None) -> dict:
 class BugMind:
     """The bug hunter's mind for one call - reply(heard, said) -> its state ('say' + the traps used, by turn)."""
 
-    def __init__(self, card: dict, complete, can_spend=lambda: True):
+    def __init__(self, card: dict, complete, can_spend=lambda: True, seed=None):
         self.card, self.complete, self.can_spend = card, complete, can_spend
         self.state: dict = {"bughunt": True, "used": [], "turns": 0, "decision": "continue"}
-        self.system = system_prompt(card)
+        self.system = system_prompt(card, seed)
 
     def reply(self, heard: list[str], said: list[str]) -> dict:
         if not self.can_spend():                         # the day's model budget for robot calls is used
