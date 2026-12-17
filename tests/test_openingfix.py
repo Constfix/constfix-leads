@@ -102,7 +102,7 @@ def test_after_the_caller_has_spoken_still_there_twice_then_the_close(ctx):
     b = _bridge(ctx, clk)
     _sarah_speaks(b, clk, 0.5, 3.0)
     clk.at(4.0)
-    b.heard("Yes, hello.")                               # they spoke
+    b.heard("Yes, I look after the contractors.")        # they spoke (more than a greeting)
     _sarah_speaks(b, clk, 5.0, 7.0)
     clk.at(13.1)
     assert b.tick() == (script.STILL_THERE, False)
