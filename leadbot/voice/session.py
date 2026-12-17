@@ -484,6 +484,21 @@ class CallSession:
         """SARAH-SMALLTALK: she has asked how they are on this call ('And you?')."""
         return any(t["who"] == "ai" and social.asks_how(t.get("text")) for t in self.transcript)
 
+    def _side_stage(self, said: str | None) -> int:
+        """SARAH-SMALLTALK lesson 6: 0 = on topic; 1 = their first off-topic turn in a row (chat); 2 = the next one
+        (back to ConstFix); 3+ = still going (straight back)."""
+        if not social.side_topic(said):
+            return 0
+        them = [t for t in self.transcript if t["who"] == "them"]
+        if them and str(them[-1].get("text") or "") == str(said or ""):
+            them = them[:-1]                             # the turn being answered
+        n = 1
+        for t in reversed(them):
+            if not social.side_topic(t.get("text")):
+                break
+            n += 1
+        return n
+
     def _hello_back(self, said: str) -> bool:
         """SARAH-SMALLTALK lesson 4: a plain 'how are you?' (nothing else asked, how they are not said, no mood that
         needs the model, not asked back yet on this call) is answered in code, with no model request."""
@@ -1272,9 +1287,12 @@ class CallSession:
                          "again, confirm in a few words that we don't do gas or boilers, then answer the rest.")
         if self._social_on():                            # HUMAN2: their mood, small talk, a personal question
             st = self._social_state()
-            notes += social.notes(said, st["small_talk"], st["laughed"], st["cheered"], smalltalk=hello)
-            if hello and (social.small_talk(said) or social.mood(said) in ("joking", "stressed", "happy", "sad")
-                          or (social.personal(said) and not hay)):
+            side = self._side_stage(said) if hello else 0      # SARAH-SMALLTALK lesson 6: chat, then back
+            notes += social.notes(said, st["small_talk"], st["laughed"], st["cheered"], smalltalk=hello,
+                                  side_stage=side)
+            if hello and side != 1 and (social.small_talk(said) or social.mood(said) in ("joking", "stressed",
+                                                                                          "happy", "sad")
+                                        or (social.personal(said) and not hay)):
                 notes.append(social.ONE_ASK_NOTE)        # SARAH-SMALLTALK (Teacher's #14, robot #288)
             if hay:                                      # SARAH-SMALLTALK: a short answer, asked back once, then stop
                 notes.append(social.greeting_note(said, self._asked_how(), self._time_ok()))
@@ -2221,6 +2239,8 @@ class CallSession:
         no_ask_back = hello and (not social.greeting_q(said) or social.real_question(said) or social.says_how(said)
                                  or self._asked_how())
         one_ask = hello and (chat_turn or mood in ("joking", "stressed", "happy", "sad"))   # Teacher's #14 (#288)
+        side = self._side_stage(said) if hello else 0    # lesson 6: 1 = a chat turn (two chat lines), 2+ = back
+        chat_n = 0
         if mood in ("annoyed", "rushed", "sad"):
             sty.um_wanted = False
         um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
@@ -2257,12 +2277,13 @@ class CallSession:
                         life_dropped = True
                     elif soc and not why and words:
                         soc_drop = self._social_drop(words, persona, persona_left, her_before,
-                                                     small_said and chat_turn)
+                                                     small_said and chat_turn and not (side == 1 and chat_n < 2))
                         if soc_drop == "persona":
                             life_dropped = True
                         elif soc_drop is None:
                             if social.is_small_talk(words) or (chat_turn and social.is_chat(words)):
                                 small_said = True
+                                chat_n += 1
                             if persona is not None and persona.claims(words) and script.LIFE_CLAIM.search(words):
                                 persona_left = False     # one persona detail a turn (more only when they ask again)
                     if soc_drop:
@@ -2630,6 +2651,10 @@ class CallSession:
                 yield t, False
             yield script.GOODBYE, True
             return
+        if side >= 2 and not end and spoken and not any(social.on_business(x) for x in spoken) and \
+                not any(t["who"] == "ai" and social.BRIDGE in str(t.get("text") or "") for t in self.transcript):
+            spoken.append(social.BRIDGE)                 # SARAH-SMALLTALK lesson 6: a turn of chat is enough -
+            tail.append(social.BRIDGE)                   # always back to ConstFix (Ray 01:40)
         if end:                                          # done / not interested / bad time: the close first
             said_before = " ".join(spoken)
             thanked = script.thanks_in(said_before)      # BRAIN2: her own thanks already said -> not again

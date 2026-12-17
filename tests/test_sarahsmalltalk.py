@@ -312,7 +312,7 @@ def test_after_small_talk_one_ask_a_turn_robot_288(ctx):
     assert "sounds miserable" in said                                     # the line back stays
     assert said.lower().endswith("would you be open to adding us to your contractor list?")   # old: both asks
     assert "best email" not in said and len(script.question_intents(said)) == 1
-    assert social.ONE_ASK_NOTE in seen[-1][1]
+    assert "Chat like a person" in seen[-1][1]           # lesson 6: their first off-topic turn is chat (no pitch);
 
 
 @pytest.mark.parametrize("text, want", [
@@ -342,3 +342,49 @@ def test_a_later_goodbye_never_brings_the_close_back_flow_20(ctx):
     s2._close()
     s2.hear("Oh, one more thing, do you do roofs?")
     assert s2.hear("Lovely, have a good Christmas. Bye.") == (social.BYE_BACK, True)
+
+
+# ---------------------------------------------------------------- lesson 6 (Ray 01:40): off topic - chat, then back
+@pytest.mark.parametrize("said, topic", [("Freezing out there today, isn't it?", "weather"),
+                                         ("Did you see the Arsenal game?", "football"),
+                                         ("Did you have a good weekend?", "a question about you"),
+                                         ("Ha, can you fix my Monday too?", "a joke"),
+                                         ("Hi Sarah, how are you?", None), ("This government's useless.", None),
+                                         ("Our pipes are freezing, can you help?", None), ("Yes, go on.", None)])
+def test_what_takes_the_call_off_topic(said, topic):
+    assert social.side_topic(said) == topic
+
+
+def test_off_topic_chat_a_turn_then_back_to_constfix(ctx):
+    seen = []
+    s = _ready(ctx, ["Ah no, that's a pain. Sounds like a proper winter one. Is the office warm at least?",
+                     "Ha, miserable weather is when the leaks show up, that's actually why I rang. Who looks after "
+                     "contractors there?"], seen=seen)
+    first, _ = s.hear("Freezing out there today, isn't it?")
+    note = seen[-1][1]
+    assert "Chat like a person" in note and "No pitch this turn" in note and "then why you called" not in note
+    assert "that's a pain" in first and "proper winter one" in first     # old: the second chat line was dropped
+    second, _ = s.hear("Ha, no, it's grey and miserable out there all week.")
+    note2 = seen[-1][1]
+    assert "now bring it back to ConstFix" in note2 and social.ONE_ASK_NOTE in note2
+    assert second.endswith("Who looks after contractors there?") and social.BRIDGE not in second
+
+
+def test_she_always_comes_back_if_the_model_does_not(ctx):
+    s = _ready(ctx, ["Ha, I bet. Do you get out much in it?", "Ha, sounds grim, hope it brightens up.",
+                     "Oh dear, what a week."])
+    s.hear("Freezing out there today, isn't it?")
+    second, _ = s.hear("Ha, no, it's grey and miserable out there all week.")
+    assert second.endswith(social.BRIDGE)                                 # old: chat, chat, no way back
+    third, _ = s.hear("Honestly, it's been miserable out all week.")
+    assert social.BRIDGE not in third                                     # never twice a call
+
+
+def test_off_topic_is_as_before_on_real_calls(ctx):
+    seen = []
+    s = _ready(ctx, ["Ha, sounds grim, hope it brightens up.", "Ha, sounds grim, hope it brightens up."], robot=False,
+               seen=seen)
+    s.hear("Freezing out there today, isn't it?")
+    assert "then why you called, in the same turn" in seen[-1][1]
+    second, _ = s.hear("Ha, no, it's grey and miserable out there all week.")
+    assert social.BRIDGE not in second
