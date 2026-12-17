@@ -19,7 +19,26 @@ decide.
 
 | 544bae77 | **6. On a silent line she opens before the callee's own "Hello?"** (lead, after Ray's #23 at 01:22: opening cut, "Hi, sorry, it's Sarah from ConstFix.", "Hi Sarah"). Ray picks up silent and says "Hello?" ~1.8-2.0 s in; she opened into the silence at 1.7 s + the voice (#20: first word 1803 ms after the line opened; robot #295 'silent': first audio 2.07 s after pick-up), so the two collided. With the switch, the silence wait is `OPEN_EARLY_S` 1.1 s (bounded 0.8-1.7 s): heard ~1.35 s after the line opens, ~0.5 s before his "Hello?". A voice starting on the line still holds her (ONSET_HOLD_S, up to OPEN_ONSET_MAX_S); a callee who speaks first is answered as before (SARAH-TIMING's greet_pause_s untouched); an opening they talk over before hearing it is still withdrawn. Metric `open_early` in the opening numbers. **The number is not yet agreed with SARAH-TIMING** (SendMessage: "No agent named 'sarahtiming' is reachable"; its notes say nothing on the open wait) - the lead to confirm. | `open_early: robot`, `open_early_s: 1.1` |
 
-Merges of origin/main: 1009811c, e1aadbab, bad3c9d3, 6c7c9e11, f64ff9e8, 9692f042.
+| 30eda9c4 | **7. On a line with no echo of her, she stops 0.2 s into the caller's words** (lead: Ray talked over her 7 / 9 / 5 / 9 times in #20-#23 - where and why; analysis below). His line carries almost none of her echo ("line under Sarah p90" -70 / -69 dBFS), yet she needed 0.4 s of loud audio (or 0.4 s within 0.8 s) to stop: his short-word interruptions ran on under her. Once her echo on a line is measured at or under -60 dBFS, 0.2 s of clear speech (BARGE_SURE_DB over the threshold; speech by the speech model where it scores the line) stops her. Bench, her echo -54 dB (line ~-70 like Ray's): "Sorry, can I just stop you there?" 0.68 -> 0.18 s; "Sorry, sorry - ..." 0.74 -> 0.18 s; "Hello? Hello?" 0.38 -> 0.22 s; Ray-rhythm "No, no, no, no." 0.56 -> 0.20 s, "Stop, stop, stop." 0.60 -> 0.20 s. No change where her echo is measurable (-40 / -30 / -15 dB lines). No false stop with no caller or a cough-like burst. Cost: a 0.26 s "mm" now stops her (real "okay"s, 0.68 s median, already did at 0.4 s; lesson 4 picks her line up after it). Metric: rule "quick" in echo_barges. | `quick_yield_clear_line: robot` |
+
+Merges of origin/main: 1009811c, e1aadbab, bad3c9d3, 6c7c9e11, f64ff9e8, 9692f042, 3c916d24.
+
+## Ray's test calls #20-#23: where and why he talked over her (lesson 7's analysis)
+
+From the transcripts (diag lead-raycall20b, 0lead-raycall21/22/23; 'interrupted' notes) - 29 lines cut:
+- **10 her close**, said again word for word after the turn cap (MAX_TURNS 14) closed mid-conversation and he talked
+  over it ("Why you telling me your email?", "You should be pitching to me"): 13 closes said, 10 cut. SARAH-FLOW has
+  fixed this on main (`_talks_on` / `_close_talk`: a question over the close is answered, the close is never said
+  back to them) - I had the same fix half-written and dropped it.
+- **2 her opening** colliding with his "Hello?" (#20, #23): lesson 6.
+- **17 other lines**, and length alone doesn't explain them: cut lines median 19 words, uncut 19 words; by sentences
+  1: 3/13 cut, 2: 6/23, 3: 6/17, 4+: 2/7 (a mild rise). His words right after say why - mostly lines he didn't want:
+  proof / pitch he hadn't asked for ("I never said you are insured", "You already said this", "Did I ask you for
+  that?"), reactions he dislikes ("Why did you say 'Got it'?", "Why did you thank me?"), two mishearings. That's
+  PITCH / WORDS / ACKS, for the board. In this lane: one handover point missed (#23 turn 11: "...so you're the one
+  who decides." - he answered that check while she went on to "What's the best email...?") and, in every one of
+  them, how long she talked on over him - lesson 7. WORDS / MOOD: she talked 115-125 s to his 50-53 s per call; a
+  check sentence ("so you're the one who decides") is a handover point - a turn shouldn't go on past it.
 From release 0143 'robot' switches also cover Ray's own test phone (session._switch: robot calls + his test phone,
 never a firm). Lessons 1-2 went out in release 0043 (robot switches).
 
@@ -86,6 +105,8 @@ Run green with them: `tests/test_b4_voice_briefed.py`, `tests/test_loopback.py`,
    turns from the phone and goes on 12+ dB quieter can't stop her (opt-outs / "are you a robot?" are still heard
    once she finishes: the segment screen keeps them).
 3. `echo_ignores_caller_words` (robot): their short words are never learned as her echo. For real calls: true.
+6. `quick_yield_clear_line` (robot): she stops after 0.2 s of clear speech on lines with no echo of her. For real
+   calls: true once robot / Ray numbers hold. Risk: the shortest "mm"s stop her too (lesson 4 resumes after them).
 5. `open_early` / `open_early_s` 1.1 (robot): proof still to come - after a release, run
    `leadbot voice.loopback --report --persona silent --max-calls 2` (and `hello_first`, which must not get worse:
    its "opened after the hello" / "spoke over the hello" checks) and compare "first Sarah audio ... after pick-up"

@@ -413,6 +413,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   open_early: robot                # SARAH-INTERRUPT 18 Dec (Ray's #20 / #23: he says 'Hello?' ~1.8-2.0 s after pick-up,
                                    # just as she opened into the silence): a silent line gets the opening after
   open_early_s: 1.1                # open_early_s instead of open_wait_s (1.7). robot = robot calls + Ray's test phone | true | false
+  quick_yield_clear_line: robot    # SARAH-INTERRUPT 18 Dec (Ray's #20-#23: talked over her 29 times, his line has no
+                                   # echo of her, -70 dBFS): on such a line 0.2 s of clear speech stops her (0.4 s
+                                   # elsewhere). robot = robot calls + Ray's test phone | true | false
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
