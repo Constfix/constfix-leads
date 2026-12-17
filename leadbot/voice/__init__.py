@@ -27,6 +27,9 @@ specific prior consent to calls from us; say it is an AI; never withhold the cal
   relay.py    Twilio side: TwiML answer (voicemail or ConversationRelay), status callbacks (signature checked), the
               ConversationRelay WebSocket (stdlib, no new package) - profile 'voice-twilio'.
   handoff.py  after a call: summary + transcript to sales@ and a Telegram alert (leadbot's own job).
+  firmbrief.py  FIRM-BRIEF 17 Dec: a <= 80-word brief per call-list firm from our own data (type, areas, size in
+              words, what its own site offers, supplier page / portal, our history, the angle) for Sarah's prompt;
+              job firm_briefs (weekly refresh, one polite read of a thin firm's own home / about page).
 
 OFF until ALL of: limits voice.enabled true, voice.monthly_cap_gbp > 0, the line's keys on Ray's Settings page
 (SIP_* + ASTERISK_ARI_PASSWORD, or TWILIO_*), the compose profile started by a person, and script.wording_approved()

@@ -88,6 +88,8 @@ def ensure(db) -> None:
     for col in ("email_given", "email_kind", "ray_list_at", "ray_job_at", "firm_brief"):
         if col not in have:
             db.execute(f"ALTER TABLE voice_calls ADD COLUMN {col} TEXT")
+    from . import tags                                   # CALL-TAGS 17 Dec: auto_tag / ray_tag / ray_tag_at
+    tags.ensure(db)
     scrub_names(db)
 
 

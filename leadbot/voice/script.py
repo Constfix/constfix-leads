@@ -342,10 +342,57 @@ _SPOKEN = ((r"\s+(?:at|@)\s+", "@"), (r"\s+(?:dot|\.)\s+", "."), (r"\s+underscor
            (r"\s+(?:dash|hyphen)\s+", "-"))
 
 
-def email_in(text: str | None) -> str | None:
-    """An email address the caller said ('contractors at oak block dot co dot uk' / 'contractors@oakblock.co.uk'),
-    lower case, else None. Spaces inside the domain are dropped (speech-to-text splits words)."""
+def email_in_v0(text: str | None) -> str | None:
+    """The address parser before HEARING-10 (kept for the hearing bench's before / after)."""
     t = " " + " ".join(str(text or "").lower().split()) + " "
+    for rx, rep in _SPOKEN:
+        t = re.sub(rx, rep, t)
+    t = re.sub(r"\s*@\s*", "@", t)
+    m = re.search(r"([a-z0-9][a-z0-9._%+-]{0,63})@([a-z0-9][a-z0-9 -]{0,60}(?:\.[a-z0-9-]{1,30})+)", t)
+    if not m:
+        return None
+    dom = m.group(2).replace(" ", "").strip(".-")
+    return f"{m.group(1).strip('.')}@{dom}"
+
+
+# HEARING-10 17 Dec: how people really give an address on the phone - letters spelled out ('B, L, O, C, K, S'), the
+# phonetic alphabet ('hotel, alpha, lima, echo'), a word then its spelling ('admin, A, D, M, I, N'), 'double L',
+# 'all one word', 'at sign', commas around 'at' / 'dot' (speech-to-text puts them in)
+_NATO = {"alpha": "a", "alfa": "a", "bravo": "b", "charlie": "c", "delta": "d", "echo": "e", "foxtrot": "f",
+         "golf": "g", "hotel": "h", "india": "i", "juliet": "j", "juliett": "j", "kilo": "k", "lima": "l", "mike": "m",
+         "november": "n", "oscar": "o", "papa": "p", "quebec": "q", "romeo": "r", "sierra": "s", "tango": "t",
+         "uniform": "u", "victor": "v", "whiskey": "w", "whisky": "w", "x-ray": "x", "xray": "x", "yankee": "y",
+         "zulu": "z"}
+_NATO_RUN = re.compile(r"\b(?:" + "|".join(sorted(_NATO, key=len, reverse=True)) + r")(?:[\s,.;-]+(?:" +
+                       "|".join(sorted(_NATO, key=len, reverse=True)) + r"))+\b")
+_LETTER_RUN = re.compile(r"(?<![a-z0-9'])[a-z](?:(?:[\s,.;]+|-)[a-z])+(?![a-z0-9'])")
+
+
+def _spelled(t: str) -> str:
+    """Spelled-out letters / phonetic words joined into the word they spell; a word followed by its own spelling kept
+    once ('admin, a, d, m, i, n' -> 'admin')."""
+    t = _NATO_RUN.sub(lambda m: "".join(_NATO[w] for w in re.split(r"[\s,.;]+|(?<!x)-", m.group(0)) if w in _NATO),
+                      t)
+    t = re.sub(r"\bdouble ([a-z])\b", r"\1\1", t)
+
+    def join(m):
+        letters = re.findall(r"[a-z]", m.group(0))
+        return "".join(letters) if len(letters) >= 3 or len(m.group(0).replace(" ", "")) > 2 else m.group(0)
+    t = _LETTER_RUN.sub(join, t)
+    return re.sub(r"\b([a-z]{2,})[\s,;]+\1\b", r"\1", t)        # 'admin, admin' -> 'admin'
+
+
+def email_in(text: str | None) -> str | None:
+    """An email address the caller said ('contractors at oak block dot co dot uk' / 'contractors@oakblock.co.uk' /
+    'B, L, O, C, K, S at hallmark dot co dot uk'), lower case, else None. Spaces inside the domain are dropped
+    (speech-to-text splits words)."""
+    t = " " + " ".join(str(text or "").lower().replace("’", "'").split()) + " "
+    t = re.sub(r"\b(?:all one word|one word|all lower ?case|lower ?case)\b", " ", t)
+    t = re.sub(r"\bat (?:sign|symbol)\b", " at ", t)
+    if " at " in t or "@" in t:
+        t = _spelled(t)
+    t = re.sub(r"[\s,;]+(?:at|@)[\s,;]+", "@", t)
+    t = re.sub(r"[\s,;]+(?:dot|\.)[\s,;]+", ".", t)
     for rx, rep in _SPOKEN:
         t = re.sub(rx, rep, t)
     t = re.sub(r"\s*@\s*", "@", t)
@@ -724,6 +771,80 @@ def _ray_prompt() -> str:
     return RAY_PROMPT + "\n# What you know about ConstFix\n" + RAY_FACTS + "\n"
 
 
+# ---------------------------------------------------------------- COMPANY-FACTS 17 Dec (Ray 16:34 UK: 'give Sarah all
+# the company knowledge'; FACTS-FINDER from his inbox, website, certificates and forms; Ray's answers 16:45 UK relayed by
+# the coordinator). Call-ready lines, in the prompt AFTER Ray's own prompt and RAY_FACTS (both verbatim). limits
+# voice.company_facts (default true, Ray 16:45 'all of it') and voice.company_facts_items (the keys on, in order; his
+# answers to open questions go in as new keys or as voice.company_facts_extra lines, no code change).
+# Never on a call (code, check_reply / unasked_detail): client or worker names, prices, an arrival or response time,
+# the website's jobs counter, Liverpool, a VAT number; the company number / insurance amounts / review numbers only
+# when asked; NICEIC / Gas Safe / TrustMark / Constructionline / Checkatrade never as ours.
+COMPANY_FACTS = {
+    "company": "ConstFix Ltd, London-based, trading since 2020 and VAT registered. Never read out a VAT number; the "
+               "company number (12550743) only if they ask for it.",
+    "team": "Around 30 tradespeople of our own, plus trusted subcontractors. We've got eight vans.",
+    "dbs": "All our operatives are DBS checked.",
+    "services": "Leaks and leak detection (thermal and acoustic), escape of water make-safe and repairs, damp and mould "
+                "(find the cause, fix, treat and redecorate), pitched and flat roof repairs, gutters, drainage, "
+                "carpentry, electrical fault-finding and EICR remedials through our NICEIC-registered electrical "
+                "subcontractor, FD30 and FD60 fire doors supplied, fitted and repaired (never claim any "
+                "certification), doors, locks, glazing, voids, kitchens, bathrooms, decorating, plastering, tiling, "
+                "flooring, masonry and waste removal. No gas or boiler work.",
+    "cover": "All London boroughs and the towns around London: Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, "
+             "Buckinghamshire and Bedfordshire.",
+    "hours": "24/7, including Christmas Day, Boxing Day, New Year and bank holidays, with no holiday surcharge (never a "
+             "price).",
+    "response": "We move fast on emergencies, and once a job's quoted and approved we get it done as soon as possible "
+                "(never a time in hours or days).",
+    "emergency_number": "For emergencies they can ring us on 020 3290 8568.",
+    "insurance": "Insured with Zurich: £5m public liability, £10m employers' liability and £100k professional "
+                 "indemnity (the amounts only if they ask about insurance).",
+    "accreditations": "CHAS and SafeContractor accredited (CHAS valid to April 2027), and a licensed waste carrier. "
+                      "No other scheme or body as ours.",
+    "warranty": "12-month workmanship warranty (never call it insurance-backed). Every job gets before-and-after "
+                "photos, a short report and an itemised invoice; any extra work is priced and approved first.",
+    "payment": "We invoice after the job, paid by bank transfer (never card payments or payment terms).",
+    "send_a_job": "To send us a job: the address, a short description, photos and access details, by email to "
+                  "sales@constfix.co.uk, by phone or WhatsApp, or through their portal; we already work through "
+                  "Fixflo.",
+    "documents": "We can email our insurance certificate, CHAS certificate, capability statement, brochure, health and "
+                 "safety policy, RAMS, waste carrier licence and references.",
+    "reviews": "Rated Excellent on Trustpilot (the numbers only if asked: 4.8 from 43 reviews).",
+    # Ray (owner) 17 Dec ~16:55 UK: 'we've done over 30 thousand jobs' - in words, never the website counter's number
+    "jobs_done": "We've done over thirty thousand jobs since we started.",
+    # the lead 17 Dec 16:50 UK, from Tradify (aggregates only - never a client's name on a call)
+    "who_we_work_for": "Most of our work is for London managing agents, RTM and residents' management companies and "
+                       "housing providers: leaks, damp, communal repairs, fire doors. Never name any of them.",
+}
+
+
+def facts_on(limits=None) -> bool:
+    """limits voice.company_facts (default true - Ray 17 Dec 16:45 UK: all of it to Sarah)."""
+    try:
+        v = limits.get("voice", "company_facts", default=True) if limits is not None else True
+    except Exception:                                    # noqa: BLE001
+        return True
+    return not (v is False or str(v).strip().lower() in ("false", "off", "0", "no"))
+
+
+def company_facts(limits=None) -> str:
+    """The 'More about ConstFix' block for the prompt ('' when off): the keys in limits voice.company_facts_items (all,
+    in order, by default) plus voice.company_facts_extra lines (Ray's answers to open questions)."""
+    if not facts_on(limits):
+        return ""
+    try:
+        keys = limits.get("voice", "company_facts_items", default=None) if limits is not None else None
+        extra = limits.get("voice", "company_facts_extra", default=None) if limits is not None else None
+    except Exception:                                    # noqa: BLE001
+        keys, extra = None, None
+    keys = list(COMPANY_FACTS) if not keys else [k for k in keys if k in COMPANY_FACTS]
+    lines = [COMPANY_FACTS[k] for k in keys] + [" ".join(str(x).split())[:240] for x in (extra or []) if str(x).strip()]
+    if not lines:
+        return ""
+    return ("# More about ConstFix (also true - use it the same way: one fact that fits, never the list; anything in "
+            "neither list, the team will confirm)\n" + "".join(f"- {x}\n" for x in lines))
+
+
 # FIRM-BRIEF 17 Dec (Ray 16:41 UK: "give sarah all knowledge of every company ... so she has info on every company she
 # calls so it makes her better at sales"): the firm's brief (voice/firmbrief.py: <= 80 words from our own data) in the
 # call's own tail of the prompt (after CACHE_SPLIT_AT: the shared part stays cached), with how she may use it. Code
@@ -748,9 +869,11 @@ def firm_block(brief: str | None) -> str:
     return "What you know about this firm (from our own notes):\n" + b + "\n" + FIRM_RULES
 
 
-def system_prompt(company: str | None, who: str | None, briefed: bool = False, firm: str | None = None) -> str:
-    """The assistant's instructions. Never holds a phone number or the consent record. firm: the firm's brief
-    (firmbrief.compose; FIRM-BRIEF 17 Dec)."""
+def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "",
+                  firm: str | None = None) -> str:
+    """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
+    after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). firm: the firm's brief (firmbrief.compose; FIRM-BRIEF
+    17 Dec), in the call's own tail."""
     return (
         # BRAIN 17 Dec (Ray's call 9: 'Hi again, it's Sarah from ConstFix, calling on behalf of the management team'):
         # this line and 'You may say you are calling on behalf of the management team' were where she got it - to a
@@ -771,7 +894,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "say you're calling on behalf of anyone, or who asked you to call. Never invent a personal life: no home, "
         "family, age, weekend, holidays, "
         "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
-        + _ray_prompt() + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
+        + _ray_prompt() + (facts or "") + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
         "the emotion tags below.\n" + SPOKEN_TIPS + TALK_EXAMPLES + "\n"
         + EMOTION + HOUSE_RULES +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
@@ -782,7 +905,8 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "If they are interested, offer that we'll email our details to whoever looks after contractors and ask for "
         "that email address: a company or role address (such as contractors@ or maintenance@ their company), never a personal "
         "webmail address.\n"
-        "Use ONLY these facts: the list under 'What you know about ConstFix' above.\n"
+        "Use ONLY these facts: the list under 'What you know about ConstFix' above"
+        + (" and 'More about ConstFix'" if facts else "") + ".\n"
         "Rules: never give any price, rate, fee, figure or discount: asked about price, say it depends on the job, the "
         "team quotes properly once they know what's needed, and every job comes with an itemised invoice. Never name a client or any other firm. "
         "Never promise an arrival or response time, a date or a day. Never book, schedule or hold a visit, "
@@ -1063,6 +1187,8 @@ BANNED = (
         r"(?:to you )?again\b|\bremember (?:me|us)\b|\blong time no (?:speak|see|talk)\b|\bas always\b|"
         r"\bour (?:last|previous|earlier) (?:call|chat|conversation)\b")),
 )
+_OURS = re.compile(r"(?i)\b(?:we|we've|we're|we'd|we'll|our|ours|us|constfix)\b")
+_THEIRS = re.compile(r"(?i)\b(?:you|your|yours|you've|you're|you'd|they|their|theirs|they've|they're)\b")
 # FIRM-BRIEF 17 Dec: these sentences are dropped (not replaced by FALLBACK): her next sentence may be said
 DROPPED = ("invented", "how we know", "firm figure", "fake familiarity", "unbacked contact")
 # contact we made: said only when the call's brief records a form / email sent (firmbrief: contacted)
@@ -1091,6 +1217,8 @@ _CLIENT_CUE = re.compile(r"(?i)\b(?:work(?:s|ed|ing)? (?:with|for)|clients?|cust
                          r"companies like|such as|including|the likes of|people like)\b")
 _PROPER = re.compile(r"\b[A-Z][A-Za-z'.-]*(?:\s+(?:&|and|of)\s+[A-Z][A-Za-z'.-]*|\s+[A-Z][A-Za-z'.-]*)*")
 _NOT_A_FIRM = {"i", "we", "they", "you", "london", "constfix", "ray", "sarah", "uk", "christmas", "safecontractor",
+               "rtm", "rmc", "rmcs", "housing", "managing", "residents'",           # COMPANY-FACTS: kinds of client
+               "day", "boxing", "new", "year", "eve", "easter", "bank", "holidays",  # ... and the holidays we work
                "chas", "trustpilot", "vat", "and", "the", "our", "your", "their", "yes", "no", "oh", "ah", "so",
                "great", "lovely", "well", "right", "sure", "absolutely", "actually", "of", "course", "thanks", "thank",
                "that", "it", "this", "there", "do", "does", "is", "are", "who", "what", "which", "how", "many", "most",
@@ -1152,11 +1280,17 @@ _INSURANCE_WORDS = re.compile(r"(?i)\b(?:five|ten) million(?: pounds?)?\b")
 _WORD_MONEY = re.compile(r"(?i)\b(?:pounds?|quid|fiver|tenner|sterling)\b|\b" + _NUMW + r"[\s-]+grand\b")
 
 
-def _money_ok(text: str) -> bool:
+# COMPANY-FACTS: the professional indemnity cover (£100k), only in a sentence about it
+_INDEMNITY = re.compile(r"(?i)(?:£\s?100\s?k\b|£\s?100,000\b|\b(?:a|one) hundred thousand(?: pounds?)?\b)")
+
+
+def _money_ok(text: str, facts: bool = False) -> bool:
     t = text or ""
     if PRICES_ON_CALLS:
         t = _OK_MONEY_WORDS.sub(" ", _OK_MONEY.sub(" ", t))
     rest = _INSURANCE_WORDS.sub(" ", _INSURANCE.sub(" ", t))
+    if facts and re.search(r"(?i)\bindemnity\b", rest):
+        rest = re.sub(r"(?i)\bpounds?\b", " ", _INDEMNITY.sub(" ", rest)) if _INDEMNITY.search(rest) else rest
     return not _MONEY.search(rest) and not _WORD_MONEY.search(rest)
 
 
@@ -1454,13 +1588,15 @@ def wrapping_up(said: str | None) -> bool:
 # Ray 17 Dec 15:10 UK: the address only when they ask for it -> CONTACT (sales@ + the registered office)
 _ADDRESS_ASK = re.compile(
     r"(?i)\b(?:your|the|ur|company'?s?|office) (?:postal |registered |office |business |company |full |street )?"
-    r"address\b(?<!email address)(?<!e-mail address)|\bwhere (?:are|r) (?:you|u) (?:based|located)\b|"
-    r"\bwhere(?:'s| is) (?:your|the) (?:office|company|business|head office)\b|\bwhere are you from\b|"
+    r"address\b(?<!email address)(?<!e-mail address)|"
     r"\bwhat(?:'s| is) (?:your|the) postcode\b|\b(?:postal|registered|office|street) address\b")
+# COMPANY-FACTS (coordinator 16:45 UK): 'where are you based?' -> 'We're London-based' (the model, from the facts); the
+# registered office line only when they ask for the address
 
 
 def asks_address(said: str | None) -> bool:
-    """'What's your address?', 'Where are you based?', 'Postal address?' - never 'what's your email address?'."""
+    """'What's your address?', 'Postal address?', 'Registered address?' - never 'what's your email address?' and not
+    'where are you based?' (that is 'We're London-based')."""
     t = " ".join(str(said or "").split())
     return bool(_ADDRESS_ASK.search(t)) and not re.search(r"(?i)\be-?mail\b", t)
 
@@ -1726,6 +1862,30 @@ def asks_why_us(said: str | None) -> bool:
     return bool(_WHY_US.search(said or ""))
 
 
+# ---------------------------------------------------------------- COMPANY-FACTS: details only when asked
+_COMPANY_NO = re.compile(r"\b12550743\b|\bcompany (?:number|no\.?|registration number)\b", re.I)
+_ASKS_COMPANY_NO = re.compile(r"(?i)\bcompany (?:number|no|reg(?:istration)?)\b|\bregistration number\b|"
+                              r"\bcompanies house\b|\bregistered (?:number|company)\b")
+_INS_AMOUNT = re.compile(r"(?i)£\s?(?:5|10)\s?m(?:illion)?\b|\b(?:five|ten) million\b|£\s?100\s?k\b|£\s?100,000\b|"
+                         r"\bhundred thousand\b")
+_ASKS_INSURANCE = re.compile(r"(?i)\binsur\w*|\bliabilit\w*|\bindemnit\w*|\bcover(?:ed)? for\b|\bhow much cover\b")
+_REVIEW_NUMBERS = re.compile(r"(?i)\b4(?:\.|\s?point\s?)8\b|\bfour point eight\b|\b43 reviews\b|\bforty-?three\b")
+_ASKS_REVIEWS = re.compile(r"(?i)\breviews?\b|\btrustpilot\b|\brating\b|\brated\b|\bstars?\b|\bscore\b")
+
+
+def unasked_detail(words: str | None, said: str | None) -> str | None:
+    """COMPANY-FACTS: a detail said only when they asked for it - the company number, the insurance amounts, the review
+    numbers. Returns why it is not said now, or None."""
+    w, t = str(words or ""), str(said or "")
+    if _COMPANY_NO.search(w) and not _ASKS_COMPANY_NO.search(t):
+        return "company number not asked for"
+    if _INS_AMOUNT.search(w) and not _ASKS_INSURANCE.search(t):
+        return "insurance amounts not asked for"
+    if _REVIEW_NUMBERS.search(w) and not _ASKS_REVIEWS.search(t):
+        return "review numbers not asked for"
+    return None
+
+
 # ---------------------------------------------------------------- turn length (BRAIN2 owns it; STYLE reads the same key)
 # Robot calls: 18-25 words a turn on average, up to 40 (10-18 s). limits voice.turn_max_words (default 20): a turn
 # stops at the sentence end past it, a 2nd statement past it is not said (STYLE's 'one idea'), and a single sentence
@@ -1942,7 +2102,25 @@ def takes_compliment(text: str | None) -> bool:
 _CHAS_CERT = re.compile(r"(?i)\bchas\s+(?:accreditation\s+)?certific\w*")
 
 
-def check_reply(text: str | None, called: str | None = None, contacted: bool = False) -> tuple[str, str | None]:
+# COMPANY-FACTS 17 Dec (coordinator from FACTS-FINDER + Ray 16:45 UK): never on a call, facts on or off
+NEVER_SAY = re.compile(
+    r"(?i)\bliverpool\b|\binsurance[- ]backed\b|"
+    # a job count other than the facts' 'over thirty thousand' (never the website counter's exact number)
+    r"(?<![\d,])(?!30,?000\b)\d[\d,]*\+? (?:jobs|projects|repairs)\b|"
+    r"\b(?!thirty\b)(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
+    r"sixteen|seventeen|eighteen|nineteen|twenty|forty|fifty|sixty|seventy|eighty|ninety|a hundred)[\w -]{0,12} "
+    r"thousand (?:jobs|projects|repairs)\b|"
+    r"\b(?:take|accept|pay by|pay with|by) (?:credit |debit )?cards?\b|"
+    r"\b(?:credit|debit) cards?\b|\bvat (?:number|no\.?) (?:is|'s)\b|\b\d+[- ]day (?:payment )?terms\b|"
+    r"\bpayment terms of\b")
+_NICEIC_OK = re.compile(r"(?i)\bniceic[- ]registered (?:electrical )?(?:sub-?contractor|partner)s?\b|\b(?:sub-?contractor|"
+                        r"partner)s?\b[^.]{0,40}\bniceic\b")
+_PORTAL_FACT = re.compile(r"(?i)\bwork(?:ing)? (?:through|on|with) fixflo\b|\b(?:we're|we are) (?:already )?(?:on|set up on)"
+                          r" fixflo\b")
+
+
+def check_reply(text: str | None, called: str | None = None, facts: bool = False,
+                contacted: bool = False) -> tuple[str, str | None]:
     """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
     to be a person or invents personal details becomes AI_DISCLOSURE. Stage directions / markdown are dropped first
     (HUMAN-C: a voice reading '*laughs*' or a bullet list is what sounds robotic)."""
@@ -1959,11 +2137,17 @@ def check_reply(text: str | None, called: str | None = None, contacted: bool = F
         return FALLBACK, "invented"
     if CLAIMS_HUMAN.search(t):
         return AI_TRUTH, "claimed to be a person / personal details"
-    if not _money_ok(t):
+    if not _money_ok(t, facts):
         return FALLBACK, "price"
     if not clients_ok(t, called):
         return FALLBACK, "client named"
+    if NEVER_SAY.search(t):                              # COMPANY-FACTS: Liverpool, 'insurance-backed', the jobs
+        return FALLBACK, "never said on a call"          # counter, card payments, payment terms, a VAT number
     for why, rx in BANNED:
+        if facts and why == "accreditation" and _NICEIC_OK.search(t) and not rx.search(_NICEIC_OK.sub(" ", t)):
+            continue                                     # COMPANY-FACTS: our NICEIC-registered electrical subcontractor
+        if facts and why == "portal claim" and _PORTAL_FACT.search(t):
+            continue                                     # COMPANY-FACTS: we already work through Fixflo (true)
         if why == "other number":
             if any(n for n in rx.findall(t) if re.sub(r"\D", "", n) != re.sub(r"\D", "", CALLBACK)):
                 return FALLBACK, why
@@ -1971,6 +2155,10 @@ def check_reply(text: str | None, called: str | None = None, contacted: bool = F
         if why == "gas":
             if gas_claim(t):                             # TALK-FIX: only an offer / claim of gas work; 'we don't do gas' passes
                 return GAS_LINE, why
+            continue
+        if why == "firm figure":                         # FIRM-BRIEF: a figure about THEM; ConstFix's own facts
+            if rx.search(t) and not (_OURS.search(t) and not _THEIRS.search(t)):    # ('around thirty people of our
+                return FALLBACK, why                     # own', 'trading since 2020') pass
             continue
         if why == "fire-door certification":             # BRAIN: Ray's own step 5 says 'our CHAS certificate'
             if rx.search(_CHAS_CERT.sub(" ", t)):

@@ -141,6 +141,11 @@ OUTCOME_GIST = {"job": "they've sent us work", "approved": "they approved us as 
                 "positive": "they replied positively", "neutral": "they replied", "stop":
                 "they asked us not to email again", "complaint": "they weren't happy with our email"}
 NO_PITCH = ("stop", "complaint", "declined")
+# an earlier AI call's outcome tag (voice/tags.py) -> how it went, in words
+CALL_GIST = {"interested": "on an earlier call they sounded interested",
+             "call_back": "on an earlier call they asked us to try another time",
+             "not_interested": "on an earlier call they said they weren't interested, so keep it light",
+             "wrong_person": "an earlier call reached the wrong person, so ask who looks after contractors"}
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
           "November", "December")
 
@@ -367,7 +372,7 @@ def history(ctx, row, firm) -> dict:
     sent = []
     if fid is not None:
         for m in db.all("SELECT channel, sent_at FROM messages WHERE firm_id=? AND status='sent' AND sent_at IS NOT "
-                        "NULL AND kind IN ('first', 'followup', 'prospect') ORDER BY sent_at", (fid,)):
+                        "NULL AND kind NOT IN ('apology', 'reply') ORDER BY sent_at", (fid,)):
             sent.append((str(m["sent_at"])[:10], "form" if m["channel"] == "form" else "email"))
         for r in db.all("SELECT category, received_at FROM replies WHERE firm_id=? AND category IS NOT NULL "
                         "AND category NOT IN ('bounce', 'ooo') ORDER BY COALESCE(received_at, '') DESC", (fid,)):
@@ -399,6 +404,8 @@ def history(ctx, row, firm) -> dict:
         for r in db.history_for([dom], _col(firm, "name") or _col(row, "company")) if (dom or firm is not None) \
                 else []:
             ch = str(r["channel"] or "")
+            if re.search(r"not_sent|fail|dry", str(r["source"] or "")):
+                continue                                 # a form that was never sent (forms_used:worked_not_sent)
             if r["contacted_on"] and ch:
                 sent.append((str(r["contacted_on"])[:10], "form" if "form" in ch else "email"))
             if r["replied"] and h["reply"] is None:
@@ -408,12 +415,16 @@ def history(ctx, row, firm) -> dict:
     cid = _col(row, "id")
     if cid is not None and _has(db, "voice_calls"):
         cols = {r[1] for r in db.all("PRAGMA table_info(voice_calls)")}
-        for c in db.all("SELECT * FROM voice_calls WHERE consent_id=? AND test=0", (cid,)):
+        for c in db.all("SELECT * FROM voice_calls WHERE consent_id=? AND test=0 ORDER BY id", (cid,)):
             h["called"] |= c["outcome"] == "talked"
             if "ray_list_at" in cols and c["ray_list_at"]:
                 h["on_list"] = True
             if "ray_job_at" in cols and c["ray_job_at"]:
                 h["job"] = True
+            tag = (c["ray_tag"] if "ray_tag" in cols and c["ray_tag"] else None) or \
+                (c["auto_tag"] if "auto_tag" in cols else None)          # CALL-TAGS: Ray's tag wins
+            if tag in CALL_GIST:
+                h["call"] = CALL_GIST[tag]                # the latest call's gist
     seen, out = set(), []
     for day, ch in sorted(sent, reverse=True):           # newest first, one per channel
         if ch not in seen and (w := _when(day, today)):
@@ -445,12 +456,6 @@ def size_words(blocks) -> str | None:
 
 def _area_words(ctx, firm, agent, site_places) -> list[str]:
     out: list[str] = []
-    try:
-        for a in json.loads(_col(agent, "areas") or "[]") or []:
-            if str(a).upper() in PC_AREA:
-                out.append(PC_AREA[str(a).upper()])
-    except (TypeError, ValueError):
-        pass
     places = set(_places(ctx))
     area = str(_col(firm, "area") or "").strip()
     if area in places:
@@ -459,6 +464,12 @@ def _area_words(ctx, firm, agent, site_places) -> list[str]:
     if pc and pc.group(1) in PC_AREA:
         out.append(PC_AREA[pc.group(1)])
     out += list(site_places or [])
+    try:                                                 # where its block companies are registered (its office)
+        for a in json.loads(_col(agent, "areas") or "[]") or []:
+            if str(a).upper() in PC_AREA:
+                out.append(PC_AREA[str(a).upper()])
+    except (TypeError, ValueError):
+        pass
     seen, keep = set(), []
     for a in out:
         k = a.lower()
@@ -553,10 +564,12 @@ def _history_line(h: dict) -> str | None:
                 ", so never mention our emails or forms.")
     if parts:
         line = "Our history: we sent our details " + _join(parts)
-        line += "; " + h["reply"] + "." if h.get("reply") else "; no reply yet."
-        return line
+        line += "; " + h["reply"] if h.get("reply") else "; no reply yet"
+        return line + ("; " + h["call"] if h.get("call") else "") + "."
     if h.get("reply"):
         return "Our history: " + h["reply"] + "."
+    if h.get("call"):
+        return "Our history: " + h["call"] + "."
     if h.get("called"):
         return "Our history: we rang them once before."
     return "Our history: no earlier contact from us."
@@ -574,7 +587,7 @@ def compose(facts: dict, max_words: int = MAX_WORDS) -> str:
         if kind and size:
             s += " looking after " + size
         if areas:
-            s += (", mostly around " if size or kind else " around ") + _join(areas[:2])
+            s += ", around " + _join(areas[:2])
         if facts.get("growing"):
             s += "; " + facts["growing"]
         lines.append((0, s + "."))
@@ -593,12 +606,12 @@ def compose(facts: dict, max_words: int = MAX_WORDS) -> str:
     if facts.get("supplier_page"):
         sp.append("they have an approved-contractor or supplier page on their site")
     if facts.get("portal"):
-        sp.append("tenants report repairs through " + facts["portal"])
+        sp.append("residents report repairs through " + facts["portal"])
     if sp:
         lines.append((2, _cap("; ".join(sp)) + "."))
     h = facts.get("history") or {}
     hl = _history_line(h)
-    has_history = bool(h.get("sent") or h.get("reply") or h.get("on_list") or h.get("called"))
+    has_history = bool(h.get("sent") or h.get("reply") or h.get("on_list") or h.get("called") or h.get("call"))
     if hl and (known or has_history or sp):
         lines.append((1, hl))
     angle = facts.get("angle")
@@ -784,7 +797,7 @@ def facts_line(facts: dict) -> str:
     if f.get("supplier_page"):
         bits.append("your website has an approved-contractor page")
     if f.get("portal"):
-        bits.append("tenants report repairs through " + f["portal"])
+        bits.append("residents report repairs through " + f["portal"])
     h = f.get("history") or {}
     if h.get("on_list"):
         bits.append("ConstFix is already on your approved contractor list")

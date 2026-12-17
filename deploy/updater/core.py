@@ -469,6 +469,11 @@ MODULES: dict[str, dict] = {
     # PHONE-AUDIO 17 Dec: Grace's voice presets rendered (cached; at most --max-credits ElevenLabs credits a run),
     # put through a G.711 phone line and measured (LUFS, level, peak, clipping, hiss) - numbers only, never a key
     "voice.phonecheck": {"pos": set(), "flags": {"--report": None, "--max-credits": _int(100, 5000)}},
+    # HEARING-10 17 Dec: the hearing bench - fixed synthetic caller lines (robot voices, G.711) heard by each option
+    # (local whisper, Scribe realtime / batch, Deepgram only with its key); never dials; hosted audio capped per run
+    # (~25 min, cents); --run asks the voice-agent to start it (background), --report prints the last result
+    "voice.hearbench": {"pos": set(), "flags": {"--report": None, "--run": None, "--set": _choice(
+        "quick", "local", "hosted", "full"), "--clean-only": None, "--lines": _int(5, 80), "--wait": _int(0, 540)}},
     # SIM 17 Dec: Sarah's words against scripted callers - text only, a throwaway database with one made-up row, never
     # dials or emails; model spend on the live database (cap), at most 120 model calls and one run per 15 min
     "voice.simulate": {"pos": set(), "flags": {"--report": None, "--max-calls": _int(1, 120), "--persona": _choice(

@@ -340,3 +340,31 @@ def test_robot_persona_and_sarah_share_one_fake_firm():
     assert "deception" in prompt and "quotes a number about you" in prompt
     scripted = fb.robot_brief(fb.robot_facts({}))
     assert "Croydon" in scripted["brief"] and scripted["contacted"] is True
+
+
+@pytest.mark.parametrize("ours", [
+    "We've been trading since 2020.",
+    "We've got around thirty people of our own and eight vans.",
+    "We've done over thirty thousand jobs since we started.",
+])
+def test_constfix_own_figures_still_pass(ours):
+    assert script.check_reply(ours, facts=True) == (ours, None)
+
+
+def test_the_company_facts_lines_pass_the_brief_guards():
+    for line in script.COMPANY_FACTS.values():
+        for snt in re.split(r"(?<=[.!?])\s+", line):
+            assert script.check_reply(snt, facts=True)[1] not in script.DROPPED, snt
+
+
+def test_an_earlier_calls_tag_goes_into_the_history(ctx):
+    _, cid = _rich(ctx)
+    calls.ensure(ctx.db)
+    from leadbot.voice import tags
+    tags.ensure(ctx.db)
+    ctx.db.execute("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at, outcome, auto_tag, "
+                   "ray_tag) VALUES (?, 't1', 'sip', 0, 'done', datetime('now'), 'talked', 'not_interested', "
+                   "'call_back')", (cid,))
+    rec = fb.build(ctx, ctx.db.one("SELECT * FROM call_consent WHERE id=?", (cid,)))
+    assert "asked us to try another time" in rec["brief"]                 # Ray's tag wins over the automatic one
+    assert len(rec["brief"].split()) <= fb.MAX_WORDS
