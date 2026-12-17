@@ -84,3 +84,4 @@
 2026-12-17T12:54:39Z {"tag": "release-20261217-1650", "result": "deployed", "title": "Release: v4 emotions via Text to Dialogue (Flash fallback), re-resolve without restart, /voices + /designvoices, pronunciation dictionary, Smart Turn\u2026"}
 2026-12-17T12:57:13Z {"result": "voice voice up", "tag": "release-20261217-1650"}
 2026-12-17T13:06:10Z {"tag": "release-20261217-1702", "result": "deployed", "title": "Release: Sarah hears callers with ElevenLabs Scribe v2 Realtime (whisper fallback, \u00a310/month cap)"}
+2026-12-17T13:08:44Z {"result": "voice voice up", "tag": "release-20261217-1702"}
