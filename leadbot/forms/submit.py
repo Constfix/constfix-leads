@@ -1312,6 +1312,20 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
             return refused
         _proof(before, "page", None, net)
         return "sent", "success message seen"
+    if not st["form_present"] and _left_browser(before):
+        # FORMS-SPEED 17 Dec (live #1097 Netlify 'Thank you! Your form submission has been received.' -> 'not sure';
+        # #1093 their PHP shown as text -> 'not sure'): Send replaced the page - read the NEW page on its own terms
+        said = P.new_page_says(page, before, before.get("ours") or "")
+        if said and said[0] == "broken":
+            _proof(before, "failed", said[1], net)
+            before["error_words"] = "their form's program showed as text instead of running"
+            return "failed", f"{SOURCE_SHOWN_PREFIX} instead of running ('{said[1][:60]}') - nothing was sent"[:300]
+        if said:
+            refused = _thanks_refused(before, net, said[1])
+            if refused:
+                return refused
+            _proof(before, "page", said[1], net)
+            return "sent", f"their new page says '{said[1]}'"[:200]
     words = _send_says_thanks(page, before)     # CONV1: their Send button itself now says thank you (Framer-style)
     if words and _carried_and_taken(before):
         _proof(before, "page", words, net)
@@ -1745,6 +1759,10 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         before = {"frame": form["frame"], "index": form["index"], "fields": fields or [], "url": page.url,
                   "texts": P.texts(page), "invalid": _invalid(page), "ours": st.get("ours") or "",
                   "targets": P.success_targets(page, form), "send_text": send.get("text") or ""}
+        try:                                   # FORMS-SPEED: the frame we pressed Send in (P.new_page_says)
+            before["form_frame"] = page.frames[form["frame"]]
+        except Exception:
+            before["form_frame"] = None
         before["state"] = B.judge_state(page, before["frame"], before["index"], before["fields"])
         st["before"] = before
         before["net"] = P.NetLog(page)          # what the site's server answers (summaries only, never bodies)
@@ -2061,6 +2079,7 @@ def _refresh_stale_mx(ctx, fid: int) -> None:
 
 # a thank-you on their page with no request leaving the browser (see _after_failure: never tried again)
 NOT_CONNECTED_PREFIX = "nothing was sent: their page showed a thank-you"
+SOURCE_SHOWN_PREFIX = "their website is broken: its form program showed as text"    # FORMS-SPEED (_judge)
 LANE = {"hand": "put on your 'send by hand' list", "none": "their form is marked broken",
         "email": "moved to the email lane (their address passed the checks; normal email limits)",
         "rotation": "taken out of the bot's form rotation",
@@ -2097,6 +2116,14 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         to = _reroute(ctx, firm, notes, rotation, "their form shows a thank-you but sends nothing", False, url=url,
                       mid=mid)                      # nothing for Ray to do by hand
         _note_blockers(ctx, fid, ["not_connected"], stats)
+        return (f"{detail} – not tried again; {LANE[to]}")[:300]
+    if (detail or "").startswith(SOURCE_SHOWN_PREFIX):
+        # FORMS-SPEED 17 Dec (live #1093 askestates): their server showed its form program as plain text instead of
+        # running it - nothing was delivered, and another day gives the same page. Their side; never tried again.
+        url = (notes or {}).get("form_url") or firm["form_url"] or ""
+        to = _reroute(ctx, firm, notes, rotation, "their form's program shows as text (broken)", False, url=url,
+                      mid=mid)
+        _note_blockers(ctx, fid, ["server_error"], stats)
         return (f"{detail} – not tried again; {LANE[to]}")[:300]
     try:
         net = before["net"].evaluate() if before.get("net") else P.empty_net()

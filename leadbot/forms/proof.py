@@ -58,6 +58,9 @@ ERROR = re.compile(ERROR.pattern + r"|something\s+went\s+wrong|please\s+fix\s+th
                    # CONV1 (live 16 Dec #780 alixproperty 'Failed to fetch' under the form, #571 mosslondonlettings
                    # 'Sorry we are unable to complete your request'): their page saying its own request failed
                    r"failed\s+to\s+fetch|networkerror\s+when\s+attempting|"
+                   # FORMS-SPEED 17 Dec (live #914 lion-insurance: their server sent the form back with 'Please
+                   # indicate the type of cover you are looking for.' - logged 'not sure: form disappeared')
+                   r"please\s+indicate\b|"
                    r"unable\s+to\s+(?:complete|process|submit)\s+(?:your|the|this)\s+(?:request|enquiry|message|form|submission)",
                    re.I)
 
@@ -1004,9 +1007,22 @@ def plain_quotes(s: str | None) -> str:
     return (s or "").translate(TYPO_QUOTES)
 
 
+# FORMS-SPEED 17 Dec (live #985 / #1031 hatterspropertyservices: 'Your enquiry has been sent successfully. We'll get
+# back to you as soon as possible.' was logged FAILED - "error or validation message: '... Map data ©2026 Google Terms
+# Report a map error ...'" - and the same enquiry was sent a second time the next day; #886 / #1037 southeastbml the
+# same): a Google map drawn after Send (lazy loading, or on the page their server sent us to) carries the map's own
+# 'Report a map error' link. That is the map's furniture, never the site answering our form.
+WIDGET_NOISE = re.compile(r"report\s+a\s+map\s+error", re.I)
+
+
+def _quiet(s: str) -> str:
+    return WIDGET_NOISE.sub(" ", plain_quotes(s))
+
+
 def texts(page) -> dict:
     """{'all': page text without cookie banners, 'near': text around our form, 'added': text that appeared since
-    prepare()} over every frame (typographic apostrophes / quotes read as plain ones, CONV1)."""
+    prepare()} over every frame (typographic apostrophes / quotes read as plain ones, CONV1; a map's 'Report a map
+    error' link left out, FORMS-SPEED)."""
     out = {"all": [], "near": [], "added": []}
     for fr in page.frames:
         if VENDOR_FRAME.search(getattr(fr, "url", "") or ""):
@@ -1017,8 +1033,79 @@ def texts(page) -> dict:
             continue
         for k in out:
             if r.get(k):
-                out[k].append(plain_quotes(r[k]))
+                out[k].append(_quiet(r[k]))
     return {k: "\n".join(v) for k, v in out.items()}
+
+
+# FORMS-SPEED 17 Dec (live #1097 divinewillestates, a Netlify form: their server answered our POST with its own page
+# 'Thank you! Your form submission has been received. Back to our site' - logged only 'not sure: form disappeared,
+# no confirmation'): when Send REPLACES the page (a classic form post answered with a new page, same address or
+# another), 'more thank-you words than before' compares two different pages - a contact page that already says
+# "we'll get back to you" can hide the new page's thank-you. On a NEW page (the page we pressed Send on is gone - our
+# own marks with it), a confirmation sentence that was nowhere on the form's page counts - on a short page (a
+# confirmation page) or as a heading / alert / status line. Pleasantries ('Thanks for visiting') never do.
+NEW_DOC_JS = r"""
+([consentSel]) => {
+  if (window.__lbAdded !== undefined || !document.body) return null;    // still the page we pressed Send on
+  const vis = el => { if (!el || !el.isConnected || !el.getClientRects().length) return false; const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && s.display !== 'none' && parseFloat(s.opacity || '1') > 0.05; };
+  let consent = []; try { consent = Array.from(document.querySelectorAll(consentSel)); } catch (e) {}
+  consent = consent.filter(e => !e.closest('form'));
+  const clean = s => (s || '').replace(/\s+/g, ' ').trim();
+  let all = document.body.innerText || '';
+  for (const c of consent) { const t = c.innerText || ''; if (t.trim().length > 3) all = all.split(t).join(' '); }
+  const heads = [];
+  for (const e of document.querySelectorAll('h1, h2, h3, h4, [role=alert], [role=status], .alert, [class*="success" i], ' +
+                                            '[class*="thank" i], [class*="confirm" i]')) {
+    if (heads.length >= 25) break;
+    if (!vis(e) || consent.some(c => c.contains(e)) || e.closest('button, [role=button], nav, footer')) continue;
+    const t = clean(e.innerText); if (t && t.length <= 200) heads.push(t);
+  }
+  return {all: clean(all).slice(0, 20000), raw: (document.body.innerText || '').slice(0, 400), heads: heads};
+}
+"""
+SHORT_PAGE = 1200            # visible characters: a page this short that says thank you is a confirmation page
+PLEASANTRY = re.compile(r"thank(?:s|\s+you)\s+for\s+(?:visiting|your\s+visit|stopping\s+by|reading|watching|shopping|"
+                        r"choosing|subscribing|your\s+(?:patience|support|custom|business|loyalty)|"
+                        r"being\s+(?:a\s+)?(?:customer|client|patient))", re.I)
+SCRIPT_SOURCE = re.compile(r"<\?php\b|^\s*<%@?\s*(?:page|import)\b", re.I)
+
+
+def new_page_says(page, before: dict, ours: str = "") -> tuple[str, str] | None:
+    """After Send replaced the page (main frame or the form's own frame): ('thanks', their words) for a new
+    confirmation sentence, ('broken', what) when their server showed its program's source instead of running it
+    (live #1093 askestates: '<?php require ... smtp_send(...)' as plain text - nothing was sent), else None. A frame
+    that only appeared after Send (a map, a chat window) is never read: only frames we had marked before the click."""
+    old = " ".join(strip_ours(plain_quotes((before.get("texts") or {}).get("all") or ""), ours).split()).lower()
+    frames = []
+    for fr in (page.main_frame, before.get("form_frame")):
+        if fr is not None and fr not in frames:
+            try:
+                if fr.is_detached():
+                    continue
+            except Exception:
+                continue
+            frames.append(fr)
+    for fr in frames:
+        try:
+            r = fr.evaluate(NEW_DOC_JS, [CONSENT_SEL])
+        except Exception:
+            continue
+        if not r:
+            continue
+        if SCRIPT_SOURCE.search(r.get("raw") or "") and not SCRIPT_SOURCE.search(old):
+            return "broken", " ".join((r.get("raw") or "").split())[:80]
+        allt = _quiet(r.get("all") or "")
+        cands = [_quiet(h) for h in r.get("heads") or []]
+        if len(allt) <= SHORT_PAGE:
+            cands += re.split(r"(?<=[.!?])\s+|\s+\|\s+", allt)
+        for c in cands:
+            c = " ".join(strip_ours(c, ours).split())
+            if not 2 < len(c) <= 200 or c.lower() in old or PLEASANTRY.search(c) or ERROR.search(c):
+                continue
+            if _hits(STRONG, c):
+                return "thanks", c[:80]
+    return None
 
 
 def _count(rx, s: str) -> int:
