@@ -91,8 +91,8 @@ REFER = re.compile(
 ROLE_EXTRA = frozenset("""department dept desk buyer buyers estimator estimators estimating quantity surveying project
 projects site supply chain supplier suppliers vendor vendors hr legal qs approvals onboarding subcontract subcontractor
 subcontractors trades works coordinator coordinators administrator administrators officer officers in charge of
-property-management""".split())
-_FILLER = frozenset("the and a an any whoever answers of in to for".split())
+property-management our their""".split())
+_FILLER = frozenset("the and a an any whoever answers of in to for our their".split())
 
 
 def role_only(v) -> str:

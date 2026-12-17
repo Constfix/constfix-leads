@@ -6,6 +6,7 @@ Ray's conversation now and the bot sends that firm nothing more. Dry run: nothin
 from __future__ import annotations
 
 import json
+import re
 
 from . import consent, script
 
@@ -20,10 +21,27 @@ SUMMARY_SYSTEM = ("From this phone call transcript, take ONLY what the caller sa
                   "portal, or to send their supplier or onboarding form), small_job (yes/no: they offered or asked "
                   "about a specific job), callback_when (when they asked us to call back, in time words only such as "
                   "'tomorrow morning'; 'yes' if no time was said), referred_role (the role or department they said to "
-                  "contact, such as 'procurement team'; NEVER a person's name). Empty string when not said.")
+                  "contact, such as 'procurement team'; NEVER a person's name). who_looks_after_contractors is a role or "
+                  "department only and notes never name a person (say their role). Empty string when not said.")
 OUTCOME_WORDS = {"talked": "talked", "opted_out": "asked not to be called (do-not-call set)", "voicemail":
                  "voicemail left", "no_answer": "no answer", "no_conversation": "hung up before talking",
                  "error": "ended on a line / AI problem", "failed": "call not placed"}
+
+
+def role_of(v) -> str:
+    """who_looks_after_contractors, role words only (Ray's NDA: never a person's name): consent.who_role, else the
+    wider role vocabulary on each part ('Jane, our office manager' -> 'office manager', 'Jane in procurement' ->
+    'procurement'); a bare name -> ''."""
+    from .quality import role_only
+    t = " ".join(str(v or "").split())[:200]
+    if not t:
+        return ""
+    tail = re.search(r"(?i)\b(?:in|from|at|on|runs|heads|leads)\s+(.+)$", t)
+    for cand in (t, *re.split(r"[,;()]|\s-\s", t), tail.group(1) if tail else ""):
+        got = consent.who_role(cand) or role_only(cand)
+        if got:
+            return got[:60]
+    return ""
 
 
 def summarise(ctx, transcript: list[dict], llm=None) -> dict:
@@ -41,6 +59,7 @@ def summarise(ctx, transcript: list[dict], llm=None) -> dict:
         if not isinstance(obj, dict):
             return {}
         out = {k: str(obj.get(k) or "")[:200] for k in (*FIELDS, "interested")}
+        out["who_looks_after_contractors"] = role_of(out["who_looks_after_contractors"])    # never a name
         from .quality import (  # role words / time words only: never a name
             role_only,
             when_words,

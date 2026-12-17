@@ -438,7 +438,7 @@ def test_handoff_to_sales_and_telegram(ctx):
                            send=lambda c, subj, body: mails.append((subj, body)) or True)
     assert res["sent"] and mails[0][0] == "AI call: Oak Block Management Ltd - talked"
     body = mails[0][1]
-    assert "who looks after contractors: Jane" in body and "Them: Yes, that could be useful" in body
+    assert "who looks after contractors" not in body and "Them: Yes, that could be useful" in body   # NDA: no name
     assert "Email for contractors: contractors@oakblock.co.uk (company / role address: OK to send the details)" in body
     assert "quoted no price and booked nothing" in body
     assert "Number called: +442079460000" in body                         # Ray needs it; sales@ only
