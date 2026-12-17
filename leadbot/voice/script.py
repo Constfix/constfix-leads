@@ -1276,6 +1276,23 @@ _MORE = re.compile(r"(?i)\bwhat else\b|\btell me (?:more|everything|about)\b|\bm
                    r"\bconversation first\b")
 
 
+# Ray's #22 T18 / T20 / T28: 'is there anything in particular you'd like to know about how we work?', 'Did you want to
+# ask about something in particular?', 'What would you like to know?' - she handed the call back ('You should be
+# pitching to me. Why are you asking me what you'd like to know?'). Such a sentence is never said (session._drop_why).
+_HAND_BACK = re.compile(
+    r"(?i)\bwhat (?:else )?would you like to (?:know|ask|hear)\b|\bwhat (?:else )?do you want to know\b|"
+    r"\banything (?:else )?(?:in particular )?(?:you'?d|you would|you) (?:like|want) to (?:know|ask|hear)\b|"
+    r"\bdid you want to (?:ask|know) (?:about )?(?:something|anything)\b|\bwhat (?:else )?can i tell you\b|"
+    r"\b(?:do you have|have you got|got) any questions\b|\bany questions(?: for me)?\?|"
+    r"\bwhere would you like (?:me )?to start\b|\banything (?:else )?i can (?:tell you|help (?:you )?with)\b|"
+    r"\bwhat (?:would|do) you want me to (?:tell you|go through|cover)\b")
+
+
+def hands_back(text: str | None) -> bool:
+    """Her sentence hands the call back to them ('What would you like to know?') instead of leading it."""
+    return bool(_HAND_BACK.search(str(text or "")))
+
+
 def pain_hook(ftype: str | None, i: int = 0) -> tuple[str, str]:
     """(their kind of firm's usual problem, a question that gets them talking about it) - the i-th, wrapping."""
     hooks = PAIN_HOOKS.get(ftype or "", GENERIC_HOOKS)

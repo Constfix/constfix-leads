@@ -617,3 +617,51 @@ def test_the_hooks_are_about_them_and_claim_nothing_about_us():
         for k in keys:
             fact = dict((p[0], p[2]) for p in script.PROOFS)[k]
             assert script.unbacked_claims(fact) == [], fact
+
+
+# ---------------------------------------------------------------- 12. ray22-2: she never hands the call back
+@pytest.mark.parametrize("line", [
+    "Um, is there anything in particular you'd like to know about how we work?",          # T18
+    "Did you want to ask about something in particular?",                                 # T20
+    "What would you like to know?",                                                       # T28
+    "Do you have any questions for me?", "What else can I tell you?", "Where would you like me to start?",
+    "Is there anything you want to ask?"])
+def test_a_hand_back_is_spotted(line):
+    assert script.hands_back(line), line
+
+
+@pytest.mark.parametrize("line", [
+    "What's the best email to send our details to, for your approved list?",
+    "How do you find your current lot on turning up and reporting back?",
+    "Did you want to say something about it?",               # T24 after he was cut off: an invitation, not a hand-back
+    "Would you be happy to add us to your approved list?", "Sorry, go on.", "What tends to go wrong with contractors?"])
+def test_leading_lines_are_not_hand_backs(line):
+    assert not script.hands_back(line), line
+
+
+def test_ray22_t28_the_hand_back_question_is_never_said(ctx, monkeypatch):
+    reply = ("Sure. That makes sense, um, I'll stop the sales patter. We're open 24/7, Christmas and bank holidays "
+             "included, with no holiday surcharge. What would you like to know?")
+    s = _ray22(ctx, monkeypatch, 27, reply=reply)
+    said = " ".join(p for p, _end in s.hear_stream(RAY22[27][1]) if p)
+    assert "24/7" in said and "would you like to know" not in said, said
+
+
+def test_ray22_t18_a_turn_that_only_hands_back_leads_instead(ctx, monkeypatch):
+    prompts = []
+    s = _ray22(ctx, monkeypatch, 17, reply=["Happy to chat. Um, is there anything in particular you'd like to know "
+                                            "about how we work?",
+                                            "How do you find your current contractors on turning up and reporting "
+                                            "back?"])
+    inner = s.llm
+    s.llm = lambda system, user: (prompts.append(user), inner(system, user))[1]
+    said = " ".join(p for p, _end in s.hear_stream(RAY22[17][1]) if p)
+    assert "like to know" not in said and said.rstrip().endswith("turning up and reporting back?"), said
+    assert any("Lead the call - never hand it back" in u for u in prompts)
+
+
+def test_a_firm_call_never_hands_back_either(ctx):
+    s = _session(ctx, robot=False, reply="Right, we do repairs across London. What would you like to know?",
+                 history=[("them", "Yeah, go on."), ("ai", "We're a London repairs firm."), ("them", "Okay, and?")])
+    said = _say(s, "Okay, and?")
+    assert "would you like to know" not in said and "repairs across London" in said, said

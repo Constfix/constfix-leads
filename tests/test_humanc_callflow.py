@@ -132,7 +132,10 @@ def test_a_long_turn_stops_after_about_forty_words(ctx):
 def test_a_goodbye_after_the_cut_still_ends_the_call(ctx):
     s = session(ctx, "Lovely, thanks so much. Anything else you'd want to know about us? Have a good day. [END]")
     said, _ = s.hear("Mostly blocks in Croydon.")
-    assert s.closed_at is not None and said.startswith("Lovely, thanks so much. Anything else you'd want to know about us? ")
+    # SARAH-PITCH ray22-2 (Ray's #22: 'Why are you asking me what you'd like to know?'): the hand-back question is
+    # never said now; the goodbye after it still ends the call with the PECR close, and 'Have a good day' still goes
+    # (her held 'Lovely, thanks so much.' gives way to the close's own thanks - BRAIN2: never thanks twice)
+    assert s.closed_at is not None and "want to know" not in said and said.lower().count("thank") == 1
     assert "Have a good day" not in said and s.transcript[-1]["note"].startswith("close")   # PECR close said
 
 

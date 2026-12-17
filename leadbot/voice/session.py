@@ -1039,6 +1039,8 @@ class CallSession:
             return "a question back to 'why should I add you?'"
         if (clarified or unclear) and script.offers_call_back(words):
             return "call-back over a missed word"
+        if script.hands_back(words):                     # SARAH-PITCH (Ray's #22: 'Why are you asking me what you'd
+            return "handed the call back"                # like to know? You should be pitching to me.')
         if script.presses_for_firm(words):
             return "pressed for a firm"
         if script.names_other_firm(words, callers, company, given):
@@ -1055,6 +1057,10 @@ class CallSession:
                 "our details." if clarified or not check_ok else
                 "If you didn't catch something, say only 'Sorry, I didn't catch that.' and ask once. Never repeat or "
                 "check a firm's name; if they use several firms, ask if they'd be open to adding us to their list.")
+        if self._pitch_coach():                          # SARAH-PITCH (Ray's #22): she leads, never hands it back
+            hooks = sum(1 for q in asked if script.is_hook_question(q))
+            note += (" Lead the call - never hand it back ('what would you like to know?'): ask about a problem their "
+                     f"kind of firm often has, like '{script.pain_hook(self.firm_type(), hooks)[1]}', or the ask.")
         if done:
             note += (" Already asked on this call (never again): " + ", ".join(done) + ". If nothing is left to ask, "
                      "add [END].")
@@ -2330,6 +2336,8 @@ class CallSession:
                         if held is None and not want_q:
                             held = (tag, words)
                             continue
+                        if held is not None:             # SARAH-PITCH (ray22-2): a second pleasantry straight after
+                            continue                     # the held one ('Lovely, thanks. Have a good day.') is not said
                     if not why and words:
                         if first:
                             words = script.vary_reaction(words, last_reaction)
