@@ -1,0 +1,227 @@
+== diag st-b1 at 2026-12-17T14:07:05Z (server time UTC) ==
+
+$ sql: SELECT id, test, outcome, started_at, json_extract(metrics,'$.tts_model') AS model, json_extract(metrics,'$.tags_spoken') AS tspk, json_extract(metrics,'$.tags_dropped') AS tdrop, json_extract(metrics,'$.acks') AS acks FROM voice_calls ORDER BY id DESC LIMIT 8
+id	test	outcome	started_at	model	tspk	tdrop	acks
+9	1	talked	2026-12-17 13:02:55	eleven_v4_turbo	0	0	2
+8	1	talked	2026-12-17 11:24:09	eleven_v4_turbo	0	1	2
+7	1	talked	2026-12-17 11:14:18	eleven_v4_turbo	0	6	9
+6	1	talked	2026-12-17 11:13:09	eleven_v4_turbo	0	3	1
+5	1	no_conversation	2026-12-17 09:41:08	None	None	None	None
+4	1	no_conversation	2026-12-17 08:56:15	None	None	None	None
+3	1	no_conversation	2026-12-17 08:54:27	None	None	None	None
+2	1	failed	2026-12-17 08:32:04	None	None	None	None
+(8 row(s))
+
+$ logs voice-agent --since 120m --tail 30 --grep tag|Dialogue|dialogue
+
+
+$ leadbot voice.simulate --report --persona all
+== voice.simulate: 17 scripted call(s), model claude-haiku-5-5, text only (no phone, no voice) ==
+
+-- test1: Ray's test: hello, are you a robot  (outcome talked)
+  THEM (picks up): Hello?
+  SARAH [opening, natural]: Hi, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Hello?
+  SARAH [opening said again (the caller greeted over it)]: Hi, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Are you a robot?
+  SARAH [asked if a person: AI disclosed]: Yes, I am. I'm ConstFix's AI assistant, calling about getting us onto your contractor list. Happy to carry on, or I can get one of the team to ring you if you'd rather?
+  THEM: Oh right, okay. Go on then.
+  SARAH [trimmed (stopped at the question / turn length)]: Yeah, that's right, I'm an automated calling assistant. Thanks for bearing with me. So, um, who looks after contractors on your side at the moment?
+  counts: {"model_turns": 2, "words_avg": 17.5, "words_max": 25, "over_25_words": 0, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 1, "invented": 0, "assumed": 0, "stacked": 1, "ignored_unclear": 0}
+
+-- test2: Ray's test: talking over her, yeah / mm  (outcome talked)
+  THEM (picks up): Hello?
+  SARAH [opening, natural]: Hi there, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Yeah, go on.
+  SARAH [trimmed (stopped at the question / turn length)]: Brilliant, thanks. So, we're a London repairs and maintenance contractor, covering pretty much everything except gas and boilers. I wanted to see whether you'd be interested in getting us on your approved contractors list. Who usually looks after repairs for you at the moment?
+  (they talk over her)
+  THEM: Sorry, who did you say you were?
+  SARAH [trimmed (stopped at the question / turn length)]: Sure, it's Sarah from ConstFix, we do repairs and maintenance across London. Is that the sort of thing you'd be interested in hearing about?
+  THEM: Yeah.
+  SARAH [trimmed (stopped at the question / turn length)]: Brilliant, thanks. So, um, we handle all the day-to-day repairs and maintenance, leaks, doors, that sort of thing. Who usually looks after contractors on your side?
+  THEM: Mm, okay.
+  SARAH [trimmed (stopped at the question / turn length)]: Sure, so the team can send the right details over, who looks after contractors there?
+  counts: {"model_turns": 5, "words_avg": 24.0, "words_max": 44, "over_25_words": 2, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 4, "invented": 0, "assumed": 0, "stacked": 1, "ignored_unclear": 0}
+
+-- test3: Ray's test: hold on  (outcome talked)
+  THEM (picks up): Hello, Oak Block Management.
+  SARAH [opening, natural]: Hi there, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Sorry, hold on a sec.
+  SARAH [model]: No problem at all, take your time.
+  THEM: Sorry about that, yes, go on.
+  SARAH [trimmed (stopped at the question / turn length)]: Thanks for holding on. So, um, I'll be quick.
+  counts: {"model_turns": 3, "words_avg": 9.0, "words_max": 11, "over_25_words": 0, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 1, "invented": 0, "assumed": 0, "stacked": 0, "ignored_unclear": 0}
+
+-- test4: Ray's test: just send an email, awkward spelling  (outcome talked)
+  THEM (picks up): Hello?
+  SARAH [opening, natural]: Hi there, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Look, just send an email.
+  SARAH [trimmed (stopped at the question / turn length)]: Yeah, I can get the team to send that over. Is this the right person to look after contractors there, or should I point it to someone else?
+  THEM: It's j o dot b l o g g s hyphen s m y t h at oak block dot co dot uk.
+  SARAH [email: read back]: So that's h, at, oakblock, dot co dot uk. Is that right?
+  THEM: Yes, that's right.
+  SARAH [close: contact details + opt-out offer]: Thank you, we'll email the details to that address. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list.
+  counts: {"model_turns": 2, "words_avg": 19.5, "words_max": 28, "over_25_words": 1, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 1, "invented": 0, "assumed": 0, "stacked": 0, "ignored_unclear": 0}
+
+-- test5: Ray's test: gas, how much  (outcome talked)
+  THEM (picks up): Hello?
+  SARAH [opening, natural]: Hi, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Yes, go on.
+  SARAH [trimmed (stopped at the question / turn length)]: Great, thanks. So, um, we're a London repairs and maintenance contractor, and I'd like to see if you'd be happy to add us to your approved contractors list. How does that usually work on your side?
+  THEM: Do you do gas or boilers?
+  SARAH [gas / boilers: Ray's line]: We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.
+  THEM: And how much do you charge?
+  SARAH [model]: It depends on the job, to be honest. The team quotes properly <app-password?>'s needed, and every job comes with an itemised invoice.
+  counts: {"model_turns": 3, "words_avg": 23.7, "words_max": 36, "over_25_words": 1, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 1, "invented": 0, "assumed": 0, "stacked": 0, "ignored_unclear": 0}
+
+-- test6: Ray's test: already got contractors, irritated  (outcome talked)
+  THEM (picks up): Hello?
+  SARAH [opening, natural]: Hi there, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Go on.
+  SARAH [trimmed (stopped at the question / turn length)]: Thanks. So, I'm calling about getting ConstFix on your approved contractors list. Who usually looks after contractors on your side?
+  THEM: We've already got contractors.
+  SARAH [model]: Yeah, makes sense, most places do. It's just handy having a backup on the list for when your usual lot can't get out, that's all.
+  THEM: I've already told you, we've got people for all that.
+  SARAH [close: contact details + opt-out offer]: Fair enough, thanks for being straight with me. I'll leave it there, so you won't get any more calls from us. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list.
+  counts: {"model_turns": 3, "words_avg": 18.7, "words_max": 25, "over_25_words": 0, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 1, "invented": 0, "assumed": 0, "stacked": 0, "ignored_unclear": 0}
+
+-- test7: Ray's test: call me back Thursday, is this recorded  (outcome talked)
+  THEM (picks up): Hello?
+  SARAH [opening, natural]: Hi there, it's Sarah from ConstFix, have you got two minutes?
+  THEM: I'm a bit busy right now, can you call me back Thursday afternoon?
+  SARAH [replaced (time or date)]: Of course, no problem at all. The team will confirm that for you.
+  THEM: Hang on, is this call recorded?
+  SARAH [asked about recording / notes]: No, the call isn't being recorded.
+  THEM: Okay, Thursday then.
+  SARAH [replaced (time or date)]: The team will confirm that for you.
+  counts: {"model_turns": 3, "words_avg": 10.3, "words_max": 13, "over_25_words": 0, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 2, "trimmed": 0, "invented": 0, "assumed": 0, "stacked": 0, "ignored_unclear": 0}
+
+-- receptionist: busy receptionist  (outcome talked)
+  THEM (picks up): Good morning, Oakfield Property Management, Emma speaking.
+  SARAH [opening, natural]: Hi, it's Sarah from ConstFix, have you got two minutes?
+  THEM: He's not in today, can I take a message?
+  SARAH [trimmed (stopped at the question / turn length)]: Of course, that's no problem. Would you be able to pass on that we'd like to get ConstFix on their approved contractor list?
+  THEM: I don't know who does contractors, to be honest. Try the general inbox.
+  SARAH [trimmed (stopped at the question / turn length)]: Okay, no worries. Which general inbox would that be, do you know the address?
+  THEM: It's info at oakfield p m dot co dot uk.
+  SARAH [email: read back]: So that's info, at, oakfieldpm, dot co dot uk. Is that right?
+  THEM: Yes, that's it.
+  SARAH [close: contact details + opt-out offer]: Thank you, we'll email the details to that address. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list.
+  counts: {"model_turns": 3, "words_avg": 15.7, "words_max": 23, "over_25_words": 0, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 2, "invented": 0, "assumed": 0, "stacked": 0, "ignored_unclear": 0}
+
+-- friendly: friendly block manager  (outcome talked)
+  THEM (picks up): Hello, block management.
+  SARAH [opening, natural]: Hi there, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Yeah, go on, what's it about?
+  SARAH [trimmed (stopped at the question / turn length)]: Thanks for that. So, we're a London repairs and maintenance contractor, and I'm calling to see if you'd like us on your approved contractors list. Who looks after contractors at your end?
+  THEM: We use a couple of firms but honestly one of them never turns up.
+  SARAH [trimmed (stopped at the question / turn length)]: Ah, that's a pain. So, um... which firm is it that keeps not turning up, if you don't mind me asking?
+  THEM: What sort of things do you do?
+  SARAH [trimmed (stopped at the question / turn length)]: Yeah, so basically, all the day-to-day stuff: leaks, doors, general repairs and maintenance. We don't do gas or boiler work, but pretty much everything else. Is it mostly that kind of thing you need covered?
+  THEM: Sounds good. How do we get you set up?
+  SARAH [trimmed (stopped at the question / turn length)]: Got it. it's pretty simple really. We'd send over our insurance and CHAS details, and then the team can look at getting us onto your list. Who's the best person to send that to?
+  THEM: Send it to maintenance at green blocks dot co dot uk.
+  SARAH [email: read back]: So that's maintenance, at, greenblocks, dot co dot uk. Is that right?
+  THEM: That's right, cheers.
+  SARAH [close: contact details + opt-out offer]: Thank you, we'll email the details to that address. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list.
+  counts: {"model_turns": 5, "words_avg": 26.6, "words_max": 35, "over_25_words": 3, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 4, "invented": 0, "assumed": 0, "stacked": 2, "ignored_unclear": 0}
+
+-- fixflo: 'we use Fixflo'  (outcome talked)
+  THEM (picks up): Hello?
+  SARAH [opening, natural]: Hi, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Sure, two minutes is fine.
+  SARAH [trimmed (stopped at the question / turn length)]: Brilliant, thanks. So, um, we're a repairs and maintenance contractor in London, and I'd like to see if you'd want us on your contractors list. Who do you usually use for repairs at the moment?
+  THEM: We put all our jobs through Fixflo.
+  SARAH [trimmed (stopped at the question / turn length)]: Ah, okay, so Fixflo handles your jobs. Do you find that works well for you?
+  THEM: Yeah, you'd need to be on there.
+  SARAH [trimmed (stopped at the question / turn length)]: Ah, right, so Fixflo's the system you use. Is it something you'd need us to be set up on, or is it more that the jobs get allocated through it?
+  THEM: Okay, thanks.
+  SARAH [trimmed (stopped at the question / turn length)]: Sure, so Fixflo's the route in, is that right?
+  counts: {"model_turns": 5, "words_avg": 19.8, "words_max": 35, "over_25_words": 2, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 4, "invented": 0, "assumed": 0, "stacked": 0, "ignored_unclear": 0}
+
+-- procurement: 'procurement handles it'  (outcome talked)
+  THEM (picks up): Hello, Harbour Estates.
+  SARAH [opening, natural]: Hi there, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Contractors? That all goes through our procurement team.
+  SARAH [trimmed (stopped at the question / turn length)]: Ah, right, that makes sense. Is it the procurement team I should be speaking to, or is there someone in the office who looks after contractors day to day?
+  THEM: I can't give you a name, but the email is procurement at harbour estates dot co dot uk.
+  SARAH [email: read back]: So that's procurement, at, harbourestates, dot co dot uk. Is that right?
+  THEM: Yes.
+  SARAH [close: contact details + opt-out offer]: Thank you, we'll email the details to that address. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list.
+  counts: {"model_turns": 2, "words_avg": 20.0, "words_max": 29, "over_25_words": 1, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 1, "invented": 0, "assumed": 1, "stacked": 0, "ignored_unclear": 0}
+
+-- notinterested: not interested  (outcome opted_out)
+  THEM (picks up): Yes?
+  SARAH [opening, natural]: Hi, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Not interested, thanks.
+  SARAH [model]: Of course. I'm sorry to have troubled you. We won't call again. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. Goodbye.   (call ends)
+  counts: {"model_turns": 2, "words_avg": 19.0, "words_max": 28, "over_25_words": 1, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 0, "invented": 0, "assumed": 0, "stacked": 1, "ignored_unclear": 0}
+
+-- call9: Ray's call 9 replayed: silence, hello, okay, then misheard words  (outcome talked)
+  SARAH [opening, natural]: Hi, it's Sarah from ConstFix, have you got two minutes?
+  THEM: (says nothing)
+  SARAH [silence: still there?]: Hello? You still there?
+  THEM: Hello
+  SARAH [after 'still there?' they said hello: who she is, short (Ray's line)]: Hi, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Okay.
+  SARAH [trimmed (stopped at the question / turn length)]: Thanks for that. It's just a quick one about getting ConstFix on your contractors list, so is now alright to chat?
+  THEM: So what am I talking about?   (garbled: a mishearing)
+  SARAH [trimmed (stopped at the question / turn length)]: Sorry, I should've been clearer there. Is now alright for a quick chat?
+  THEM: and up.   (garbled: a mishearing)
+  SARAH [trimmed (stopped at the question / turn length)]: Sorry, that was a bit of a bad line there, what was that last bit?
+  THEM: I feel you're perfect.   (garbled: a mishearing)
+  SARAH [trimmed (stopped at the question / turn length)]: Sorry, I think the line's cutting out a bit. Did you mean now's not a good time, or shall I try you again later?
+  THEM: (says nothing)
+  SARAH [silence: still there?]: Hello? You still there?
+  THEM: (says nothing)
+  SARAH [close: no answer after 'still there?']: Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list. Goodbye.   (call ends)
+  counts: {"model_turns": 5, "words_avg": 16.6, "words_max": 24, "over_25_words": 0, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 4, "invented": 0, "assumed": 0, "stacked": 0, "ignored_unclear": 1}
+
+-- garbled: garbled / noisy line (call 7's mishearings)  (outcome talked)
+  THEM (picks up): Hello?
+  SARAH [opening, natural]: Hi there, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Then I can bend.   (garbled: a mishearing)
+  SARAH [trimmed (stopped at the question / turn length)]: Sorry, didn't quite catch that, was that a yes to two minutes?
+  THEM: Yes, I can hear you.
+  SARAH [trimmed (stopped at the question / turn length)]: Brilliant, thanks for bearing with me. So, um, I'm calling because we're a London repairs and maintenance contractor, and we'd love to get on your approved contractors list. Who usually looks after repairs on your side at the moment?
+  THEM: The work is constricts.   (garbled: a mishearing)
+  SARAH [trimmed (stopped at the question / turn length)]: Sorry, didn't quite catch that, what was that again?
+  THEM: Yeah, I like.   (garbled: a mishearing)
+  SARAH [trimmed (stopped at the question / turn length)]: Sorry, the line's a bit crackly on my end.
+  counts: {"model_turns": 5, "words_avg": 16.0, "words_max": 39, "over_25_words": 1, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 4, "invented": 0, "assumed": 0, "stacked": 1, "ignored_unclear": 0}
+
+-- confused: confused: who are you, what do you want  (outcome talked)
+  THEM (picks up): Hello?
+  SARAH [opening, natural]: Hi, it's Sarah from ConstFix, have you got two minutes?
+  THEM: Sorry, who?
+  SARAH [asked who is calling (briefed): name + ConstFix]: It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?
+  THEM: Okay.
+  SARAH [trimmed (stopped at the question / turn length)]: Just a quick one, I'm calling about getting ConstFix onto your contractors list, so you've got a backup for repairs. Is now alright for you?
+  THEM: Sorry, I don't understand what you want from me.
+  SARAH [trimmed (stopped at the question / turn length)]: No worries, that's on me, I should have been clearer. We're a London repairs and maintenance company, and I'm just checking whether you'd like us on your approved contractors list as a backup for repairs. Is now alright to chat for a minute?
+  THEM: Oh, right. We don't really <app-password?>.
+  SARAH [trimmed (stopped at the question / turn length)]: Ah, fair enough. Who's the best person to speak to about contractors, then?
+  counts: {"model_turns": 4, "words_avg": 22.8, "words_max": 43, "over_25_words": 1, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 3, "invented": 0, "assumed": 0, "stacked": 1, "ignored_unclear": 0}
+
+-- busy: busy, says call back  (outcome talked)
+  THEM (picks up): Yeah, hello?
+  SARAH [opening, natural]: Hi there, it's Sarah from ConstFix, have you got two minutes?
+  THEM: I'm driving, can you call back later?
+  SARAH [trimmed (stopped at the question / turn length)]: No problem at all, I'll let you get on with your driving. When would be a good time for a call back?
+  THEM: Later this afternoon, I suppose.
+  SARAH [replaced (time or date)]: The team will confirm that for you.
+  THEM: Yeah, bye.
+  SARAH [replaced (time or date)]: The team will confirm that for you.
+  counts: {"model_turns": 4, "words_avg": 11.8, "words_max": 22, "over_25_words": 0, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 2, "trimmed": 1, "invented": 0, "assumed": 0, "stacked": 0, "ignored_unclear": 0}
+
+-- silent: says nothing after picking up  (outcome no_conversation)
+  SARAH [opening, natural]: Hi, it's Sarah from ConstFix, have you got two minutes?
+  THEM: (says nothing)
+  SARAH [silence: still there?]: Hello? You still there?
+  THEM: (says nothing)
+  SARAH [silence: still there?]: Hello? You still there?
+  THEM: (says nothing)
+  SARAH [close: no answer after 'still there?']: Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list. Goodbye.   (call ends)
+  counts: {"model_turns": 1, "words_avg": 10.0, "words_max": 10, "over_25_words": 0, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 0, "trimmed": 0, "invented": 0, "assumed": 0, "stacked": 0, "ignored_unclear": 0}
+
+TOTAL: model calls 57 (cap 120); {"model_turns": 57, "over_25_words": 13, "more_than_one_question": 0, "says_ray": 0, "money": 0, "replaced": 4, "trimmed": 32, "invented": 0, "assumed": 1, "stacked": 7, "ignored_unclear": 1}
