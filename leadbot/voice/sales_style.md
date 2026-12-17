@@ -1958,3 +1958,49 @@ Sources: [EL-billing] https://elevenlabs.io/docs/overview/administration/billing
 [EL-clone] https://elevenlabs.io/docs/help-center/product/voices/voice-cloning/are-there-any-restrictions-on-what-voices-i-can-upload-for-voice-cloning ·
 [bigvu] https://bigvu.tv/blog/elevenlabs-pricing-2026-plans-credits-commercial-rights-api-costs/ ·
 [quiq] https://quiq.com/blog/elevenlabs-pricing/
+
+### 3.2 Voice Design prompts for "Sarah" (ready to use)
+
+ElevenLabs' guide [EL-vd] recommends this shape: "Native <Language>. <Gender>, <Age range>. <Quality level>.
+Persona: <2–5 words>. Emotion: <2–3 adjectives>." Then add one or two sentences on timbre, pacing and delivery. Name the
+regional variant first, be specific about accent, and **don't use FX words ("phone", "reverb", "tape")**: they bake
+the effect in. Use a higher guidance scale when accent accuracy matters. The preview text should match the persona and
+be a full paragraph (100–1000 chars) for a stable result.
+
+**Prompt A, the warm office all-rounder (first choice)**
+> Native English, British (South East England, neutral London). Female, late 20s to early 30s. Studio quality.
+> Persona: friendly office coordinator. Emotion: warm, relaxed, upbeat. A clear, mid-pitched, slightly bright voice with
+> a natural smile in it; conversational pace that speeds up a touch when chatty and slows on details; easy, unforced
+> delivery with natural rises on questions.
+
+**Prompt B, calm and switched-on (busier, more businesslike firms)**
+> Native English, British (Home Counties, soft Received Pronunciation). Female, early 30s. Studio quality.
+> Persona: capable operations manager. Emotion: calm, friendly, confident. Smooth mid-low timbre with crisp consonants;
+> steady, unhurried pace with short natural pauses between ideas; sounds like someone who is good at her job and
+> enjoys a chat.
+
+**Prompt C, lively and casual (closest to Ray's "enjoys a chat")**
+> Native English, British (Greater London, light Estuary). Female, mid 20s to early 30s. Good quality.
+> Persona: chatty receptionist who knows everyone. Emotion: cheerful, relaxed, genuine. Light, bright timbre with
+> lively intonation; quick, flowing pace with the odd relaxed "so" or "yeah" lead-in; laughs easily but never
+> sounds rushed.
+
+**Preview text** (use the same for all three, so they're compared fairly; about 330 chars):
+> Hi, it's Sarah from ConstFix, have you got two minutes? Oh brilliant, thanks. So, um, we're a London repairs and
+> maintenance firm, and we'd love to get on your approved contractor list. How does that usually work on your side?
+> Ah, fair enough. Would it help if the team sent over our insurance and CHAS certificate?
+
+**The request (for whoever builds it; no code here):**
+1. `POST https://api.elevenlabs.io/v1/text-to-voice/design`, JSON body `voice_description` = one prompt above,
+   `model_id` = `eleven_ttv_v4` (it matches the v4 TTS model; use `eleven_ttv_v3` if v4 design is refused),
+   `text` = the preview text, `guidance_scale` about 5–7 (higher for accent accuracy), `loudness` 0.5, and a fixed
+   `seed` so the result can be reproduced. It returns 3 `previews` (MP3 base64), each with a `generated_voice_id` [EL-ttv].
+2. Ray (or the team) listens and picks one. Then `POST https://api.elevenlabs.io/v1/text-to-voice` with
+   `voice_name` "Sarah - ConstFix A", `voice_description`, `generated_voice_id`, and optional `labels` (accent: british,
+   use: phone agent). It returns the new `voice_id` [EL-ttv-create], which goes into limits `voice.elevenlabs_voice`.
+   It uses one of Creator's custom voice slots [EL-vd].
+3. Judge it the same way as Grace: through the phone path, on Ray's test phone, not on laptop speakers (see 3.4).
+
+Sources: [EL-vd] https://elevenlabs.io/docs/eleven-creative/voices/voice-design ·
+[EL-ttv] https://elevenlabs.io/docs/api-reference/text-to-voice/design ·
+[EL-ttv-create] https://elevenlabs.io/docs/api-reference/text-to-voice/create
