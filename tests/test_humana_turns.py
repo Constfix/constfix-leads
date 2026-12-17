@@ -589,13 +589,13 @@ def test_the_pipeline_checks_machines_and_hold_before_answering():
 
 # ---------------------------------------------------------------- 6) a quiet phone line is still heard
 def test_the_vad_gate_suits_a_phone_line():
-    assert agent.vad_gate({}) == {"min_volume": 0.3, "confidence": 0.6}
-    assert agent.vad_gate({"vad_min_volume": 0.5, "vad_confidence": 0.7}) == {"min_volume": 0.5, "confidence": 0.7}
-    assert agent.vad_gate({"vad_min_volume": "x", "vad_confidence": 2}) == {"min_volume": 0.3, "confidence": 0.95}
+    assert agent.vad_gate({}) == {"min_volume": 0.5, "confidence": 0.6}          # PHANTOM: -60 LUFS, a real floor
+    assert agent.vad_gate({"vad_min_volume": 0.4, "vad_confidence": 0.7}) == {"min_volume": 0.4, "confidence": 0.7}
+    assert agent.vad_gate({"vad_min_volume": "x", "vad_confidence": 2}) == {"min_volume": 0.5, "confidence": 0.95}
     import yaml
     with open("config/limits.yaml") as f:
         voice = yaml.safe_load(f)["voice"]
-    assert agent.vad_gate(voice) == {"min_volume": 0.3, "confidence": 0.6}
+    assert agent.vad_gate(voice) == {"min_volume": 0.5, "confidence": 0.6}
 
 
 def test_the_callers_line_level_is_measured_and_logged():

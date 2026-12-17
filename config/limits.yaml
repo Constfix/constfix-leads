@@ -360,8 +360,18 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   leave_voicemail: false           # Ray 17 Dec ~10:40: OFF - an answering machine (known by its greeting's words) gets
                                    # no message: Sarah hangs up at once (outcome 'voicemail'). true = his approved
                                    # voicemail (name, reason, how to reach us) before hanging up
-  vad_min_volume: 0.3              # the VAD's loudness floor (Pipecat's 0.6 can miss a quiet phone line: HUMAN-A);
-                                   # each call logs the caller's level p50/p95 dBFS to tune it
+  vad_min_volume: 0.5              # the VAD's loudness floor, 0-1 = -110..-10 LUFS (PHANTOM 17 Dec: 0.3 = -80 LUFS was
+                                   # no floor - hiss and echo started 'turns'; 0.5 = -60 LUFS, ~24 dB under Ray's voice;
+                                   # Pipecat's 0.6 can miss a quiet line: HUMAN-A). Each call logs the caller's level
+                                   # p50/p95 dBFS and every segment's level (hearing_segments) to tune it
+  echo_gate: true                  # PHANTOM 17 Dec: while Sarah's audio plays at the phone her echo is not heard; the
+  barge_margin_db: 8               # caller cuts in only barge_margin_db louder than her echo on the line (never under
+  barge_floor_dbfs: -42            # barge_floor_dbfs), kept up barge_in_s. A segment under min_speech_s of audio at
+  barge_in_s: 0.4                  # min_speech_dbfs is not a turn; the speech-to-text's stock phrases ('Thank you.',
+  min_speech_s: 0.2                # 'and up.') from a segment quieter than phantom_dbfs are dropped; words that match
+  min_speech_dbfs: -55             # what she just said (echo_text_ratio) are her echo
+  phantom_dbfs: -48
+  echo_text_ratio: 0.78
   vad_confidence: 0.6              # Silero speech confidence to count as the caller talking (Pipecat's 0.7)
   fillers: 0.25                    # share of model turns with a short 'Right.' / 'Okay.' first (never twice running)
   backchannels: true               # 'Mm.' / 'Yeah.' while the caller talks a while (SIP line only)

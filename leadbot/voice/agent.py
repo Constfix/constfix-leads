@@ -269,6 +269,19 @@ class TurnBridge:
         # HUMAN-D3 17 Dec: a copy of Sarah's own TTS audio ([rate, bytes] per TTS run), measured after the call
         self.tts_segments: list = []
         self._tts_bytes = 0
+        # PHANTOM 17 Dec (Ray's call 9): what was heard while Sarah's audio was playing at the phone (hearing.py)
+        from collections import deque
+
+        from . import hearing
+        self.echo = hearing.echo_settings(vcfg)
+        self.guard = None                                # hearing.EchoGuard (build_pipeline)
+        self._seg = None                                 # the segment the VAD is hearing: over her? a barge-in?
+        self._seg_numbers = None                         # its SegmentMeter numbers, until the VAD's 'stopped'
+        self._barged_at: float | None = None             # a barge-in stopped her at (clock)
+        self._said = deque(maxlen=16)                    # (clock, text): reply pieces, clips, backchannels
+        self.hear_log: list = []                         # per segment: numbers + verdict (never words)
+        self.echo_dropped = 0
+        self.phantom_dropped = 0
 
     @property
     def lane(self):
@@ -489,34 +502,159 @@ class TurnBridge:
         """HUMAN-A 17 Dec: the VAD hears the caller. While Sarah speaks it is only a possible barge-in: a 'mm' or
         'yeah' must not stop her dead mid-sentence (people don't), so she stops once the caller has kept talking
         BARGE_IN_S (vad_speaking). wait=False (no 'still speaking' frames in this Pipecat): stop at once.
-        True = interrupt her audio now."""
+        True = interrupt her audio now.
+        PHANTOM 17 Dec: 'Sarah speaks' = her audio is audible at the phone (the playout clock), not 'the voice is
+        still making audio' - that ended seconds before the phone stopped playing it (call 9)."""
         self.vad_segments += 1
         self.caller_talking = True
         self.quiet_from = None                           # OPENING-FIX: the caller is talking - not silent
-        if getattr(self, "_opening_live", False) and self.speaking:
+        speaking = self.sarah_audible()
+        if getattr(self, "_opening_live", False) and speaking:
             self.talked_over_opening += 1                # TIMING: they began while the opening was being heard
-        self._over_sarah = self.speaking
+        self._over_sarah = speaking
+        self._seg = self._segment_start(speaking)
         self.backchannel.caller_started()
-        if self.speaking and wait:
+        if speaking and wait:
             self.barge_at = self.clock()
             return False
-        was = self.speaking
         self.caller_started()
-        return was
+        return speaking
 
     def vad_speaking(self) -> bool:
         """The caller is still talking (Pipecat's UserSpeakingFrame, ~every 0.2 s). True = a real barge-in: stop."""
         if self.barge_at is None:
             return False
-        if not self.speaking:                            # she finished on her own: an ordinary turn
+        if not self.sarah_audible():                     # she finished on her own: an ordinary turn
             self.barge_at = None
+            self._over_sarah = False                     # PHANTOM: still talking after her echo ended: a person
+            if self._seg is not None:
+                self._seg["over"] = False
             return False
         if self.clock() - self.barge_at < BARGE_IN_S:
             return False
         self.barge_at = None
         self._over_sarah = False                         # a real barge-in: their words are a turn of their own
+        if self._seg is not None:
+            self._seg["barge"] = True
         self.caller_started()
         return True
+
+    # ---- PHANTOM 17 Dec: hearing only the caller (hearing.py: EchoGuard, SegmentMeter, screen)
+    def sarah_audible(self, at: float | None = None, tail: float | None = None) -> bool:
+        """Is Sarah's audio playing at the phone (with its echo tail) - the playout clock (bridge.audible), or
+        Pipecat's 'bot speaking' where there is none. False just after a barge-in stopped her (the caller has the
+        floor; her cut-off audio's echo is guarded by the EchoGuard)."""
+        now = self.clock() if at is None else at
+        if self._barged_at is not None and 0 <= now - self._barged_at < 1.5:
+            return False
+        if bool(getattr(self, "_bot_speaking", False)):  # Pipecat is still sending her audio
+            return True
+        fn = getattr(self, "audible", None)
+        if callable(fn):
+            try:
+                return bool(fn(now, tail))               # PLAYOUT: playing at the phone + voice.echo_tail_s
+            except Exception:                            # noqa: BLE001 - never breaks hearing
+                pass
+        return bool(getattr(self, "speaking", False))
+
+    def _segment_start(self, over: bool) -> dict:
+        """The segment the VAD just noticed: did it begin over Sarah, how long after she was last audible."""
+        from .naturalness import pipeline_settings
+        now = self.clock()
+        start = now - float(pipeline_settings(self.nat)["vad_start_s"])
+        since = None
+        g = self.guard
+        last = getattr(g, "audible_until", None) if g is not None else None
+        if last is None:
+            last = getattr(self, "play_end", None)       # the playout clock's end of her audio, if no guard ran
+        if over:
+            since = 0.0
+        elif last is not None:
+            since = round(max(0.0, start - float(last)), 2)
+        barge = self._barged_at is not None and 0 <= now - self._barged_at < 1.5
+        return {"over": bool(over), "since": since, "barge": barge, "t": now}
+
+    def barge_in(self) -> None:
+        """The EchoGuard heard the caller talk over Sarah - clearly louder than her echo, kept up: a real barge-in.
+        She stops (the stage broadcasts the interruption); the rest of her reply is dropped; their words are a turn."""
+        self.barge_at = None
+        self._barged_at = self.clock()
+        self._over_sarah = False
+        if self._seg is not None:
+            self._seg["barge"] = True
+        q = getattr(self, "q", None)
+        if q is not None:
+            q["barge_ins"] += 1
+            if self._sarah_from is not None:
+                q["sarah_talk"] += max(0.0, self.clock() - self._sarah_from)
+                self._sarah_from = None
+        self.cut = True                                  # the reply being written stops at its next chunk
+        self.speaking = False
+        (self.defer or (lambda fn: fn()))(self.session.interrupted)
+
+    def segment_measured(self, numbers: dict | None) -> None:
+        """The SegmentMeter's numbers for the segment the VAD just ended (before the Bridge hears 'stopped')."""
+        self._seg_numbers = numbers
+
+    def note_said(self, text: str | None) -> None:
+        """Words of Sarah's on their way to the phone (reply pieces, clips, backchannels): her echo can come back."""
+        t = " ".join(str(text or "").split())
+        if t:
+            self._said.append((self.clock(), t))
+
+    def sarah_said(self, window_s: float = 45.0) -> list[str]:
+        """What Sarah said lately: her last lines in the transcript and the pieces on their way to the phone."""
+        out = [str(t.get("text") or "") for t in list(getattr(self.session, "transcript", []) or [])[-4:]
+               if t.get("who") == "ai"]
+        now = self.clock()
+        out += [t for at, t in list(self._said) if now - at <= window_s]
+        return [t for t in out if t]
+
+    def screen_words(self, text: str) -> str | None:
+        """PHANTOM: the caller's words for the segment just heard -> None (a turn), 'echo' (Sarah's own voice coming
+        back, or said over her with no barge-in) or 'phantom' (line noise / the speech-to-text's inventions). Every
+        segment's numbers (never words) -> hear_log (metrics)."""
+        from . import hearing, script
+        t = self.turn or {}
+        seg = t.get("seg") or {}
+        numbers = t.get("numbers")
+        res = hearing.screen(text, numbers, self.echo, over_sarah=bool(seg.get("over")) and not seg.get("barge"),
+                             barge=bool(seg.get("barge")), since_sarah_s=seg.get("since"), said=self.sarah_said(),
+                             urgent=lambda x: script.wants_out(x) or script.asks_if_human(x))
+        v = res["verdict"]
+        media = getattr(self, "media_at", None)
+        row = {"t_s": round(float(seg.get("t", self.clock())) - media, 1) if media is not None else None,
+               **({k: numbers[k] for k in ("dur_s", "voiced_s", "p90_dbfs")} if numbers else {}),
+               "over_sarah": bool(seg.get("over")), "barge": bool(seg.get("barge")),
+               "since_sarah_s": seg.get("since"), "similarity": res["similarity"], "verdict": v or "turn",
+               "why": res["why"]}
+        if len(self.hear_log) < hearing.SEGMENTS_KEPT:
+            self.hear_log.append({k: x for k, x in row.items() if x is not None})
+        if v is None:
+            return None
+        if v == "echo":
+            self.echo_dropped += 1
+        else:
+            self.phantom_dropped += 1
+        t["dropped"] = v
+        log.info("hearing: a caller segment dropped as %s (%s; %s s long, %s s voiced, %s dBFS, over Sarah %s, "
+                 "barge-in %s, similarity %s)", v, res["why"], row.get("dur_s"), row.get("voiced_s"),
+                 row.get("p90_dbfs"), row["over_sarah"], row["barge"], res["similarity"])
+        if self.pre_open > 0:                            # OPENING-FIX's count of their words before the opening
+            self.pre_open -= 1
+        if self.quiet_from is None and not self.caller_talking and not self.sarah_audible():
+            self.quiet_from = self.clock()               # nothing was said: the silence goes on (still there?)
+        return v
+
+    def hearing_counts(self) -> dict:
+        """PHANTOM: per call - segments dropped as echo / phantom, what the EchoGuard did, per-segment numbers."""
+        out = {"echo_dropped": self.echo_dropped, "phantom_dropped": self.phantom_dropped,
+               "echo_gate": "on" if self.echo.get("echo_gate", True) else "off"}
+        if self.guard is not None:
+            out.update(self.guard.metrics())
+        if self.hear_log:
+            out["hearing_segments"] = self.hear_log
+        return out
 
     def vad_stopped(self) -> None:
         self.barge_at = None                             # a short 'mm' over her: she carries on
@@ -532,7 +670,7 @@ class TurnBridge:
         answer (people don't reply to 'mm-hm'). If she has finished by now it may have answered her question: it
         counts."""
         t = self.turn
-        if t is None or not t.get("over_sarah") or not self.speaking:
+        if t is None or not t.get("over_sarah") or not self.sarah_audible():
             return False
         return bool(_BACKCHANNEL_ONLY.match(" ".join(str(text or "").split())))
 
@@ -550,6 +688,8 @@ class TurnBridge:
         self.eot_ms.append(round((now - end) * 1000))
         self.turn = {"end": end, "vad_at": now, "over_sarah": self._over_sarah, "no_ack": self._over_sarah}
         self._over_sarah = False
+        self.turn["seg"], self._seg = getattr(self, "_seg", None), None              # PHANTOM: began over her?
+        self.turn["numbers"], self._seg_numbers = getattr(self, "_seg_numbers", None), None   # length, level
 
     def turn_heard(self, text: str) -> None:
         """The caller's words for this turn arrived. In-code answers (the AI disclosure, an opt-out, a greeting said
@@ -677,7 +817,7 @@ class TurnBridge:
         self.backchannel.caller_started()
         self.q["segments"] += 1
         self._caller_from = self.clock()
-        if self.speaking:
+        if self.sarah_audible(tail=0.0):                 # PHANTOM: her audio at the phone (not after a barge-in)
             self.q["barge_ins"] += 1
             if self._sarah_from is not None:             # her audio is cut here
                 self.q["sarah_talk"] += max(0.0, self._caller_from - self._sarah_from)
@@ -1294,6 +1434,11 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             if isinstance(frame, TranscriptionFrame):
                 bridge.transcripts += 1
                 loop = asyncio.get_running_loop()
+                if bridge.screen_words(frame.text):      # PHANTOM: her own voice coming back / line noise: no turn
+                    return
+                if (bridge.turn or {}).get("over_sarah") and bridge.sarah_audible():
+                    bridge.barge_in()                    # PHANTOM: an opt-out / 'are you a robot?' said over her
+                    await interrupt(self, bridge)
                 if bridge.machine:                       # HUMAN-A: the voicemail is being left; words that sound
                     bridge.after_machine(frame.text)     # like a person are counted (report: false machine rate)
                     return
@@ -1336,6 +1481,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     chunk = text[len(lead):]
                     chunk = bridge.answer_chunk(chunk)   # no acknowledgement after this; no 'Got it. Got it.'
                     if chunk:
+                        bridge.note_said(chunk)          # PHANTOM: her echo of it is not the caller
                         await self.push_frame(TTSSpeakFrame((lead.strip() + " " + chunk).strip()))
                 try:
                     await speak_turn(q, say, lambda: self.push_frame(EndFrame()), cut=lambda: bridge.cut,
@@ -1361,6 +1507,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             phrase = bridge.gap_filler(kind)
             if phrase is None:                           # STT-LATENCY: no ack this turn -> still the 3 s hold line
                 continue
+            bridge.note_said(phrase)                     # PHANTOM: her echo of it is not the caller
             await proc.push_frame(clip_cls(audio=bridge.clips[phrase], sample_rate=AUDIO_RATE, num_channels=1))
             if tts_stopped is not None:
                 await proc.push_frame(tts_stopped())
@@ -1375,6 +1522,51 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 if len(bridge.levels) < 20000:
                     bridge.levels.append(level)
                 bridge.audio_in(level)                   # TIMING: a voice starting holds the opening
+            await self.push_frame(frame, direction)
+
+    # PHANTOM 17 Dec (Ray's call 9): while Sarah's audio is audible at the phone the caller's line carries her own voice
+    # back (echo); the VAD, Smart Turn and speech-to-text get silence instead - unless the caller clearly talks over her
+    # (louder than her echo, kept up): then she stops and their words go on (hearing.EchoGuard / SegmentMeter)
+    from . import hearing as _hearing
+    guard = _hearing.EchoGuard(getattr(bridge, "echo", None), audible=lambda now: bridge.sarah_audible(now),
+                               caller_talking=lambda: bool(getattr(bridge, "caller_talking", False)),
+                               clock=getattr(bridge, "clock", time.monotonic))
+    bridge.guard = guard
+    meter = _hearing.SegmentMeter(getattr(bridge, "echo", None), clock=getattr(bridge, "clock", time.monotonic))
+
+    class EchoGuard(FrameProcessor):
+        async def process_frame(self, frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+            if audio_in is not None and isinstance(frame, audio_in) and direction == FrameDirection.DOWNSTREAM:
+                pcm = getattr(frame, "audio", b"") or b""
+                try:
+                    out, barge = guard.frame(pcm, getattr(frame, "sample_rate", AUDIO_RATE))
+                except Exception as e:                   # noqa: BLE001 - hearing as before beats no hearing
+                    log.debug("echo guard: %s", type(e).__name__)
+                    out, barge = pcm, False
+                if barge:                                # a real barge-in: she stops now (Asterisk's queue too)
+                    bridge.barge_in()
+                    await interrupt(self, bridge)
+                if out is not pcm:
+                    if len(out) == len(pcm):
+                        frame.audio = out                # her echo -> silence (same length: timing unchanged)
+                    else:                                # the barge-in's start, replayed with this frame
+                        frame = audio_in(audio=out, sample_rate=frame.sample_rate, num_channels=frame.num_channels)
+            await self.push_frame(frame, direction)
+
+    class Meter(FrameProcessor):                         # PHANTOM: each caller segment's length and level
+        async def process_frame(self, frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+            if direction == FrameDirection.DOWNSTREAM:
+                try:
+                    if started and isinstance(frame, started):
+                        meter.started(getattr(frame, "start_secs", 0.0) or ps["vad_start_s"])
+                    elif stopped and isinstance(frame, stopped):
+                        bridge.segment_measured(meter.stopped())
+                    elif audio_in is not None and isinstance(frame, audio_in):
+                        meter.audio(getattr(frame, "audio", b"") or b"", getattr(frame, "sample_rate", AUDIO_RATE))
+                except Exception as e:                   # noqa: BLE001 - a measurement never breaks hearing
+                    log.debug("segment meter: %s", type(e).__name__)
             await self.push_frame(frame, direction)
 
     class Watch(FrameProcessor):                         # after the voice: when the real answer's audio starts
@@ -1450,7 +1642,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             gate_proc = [Gate()]
     else:
         vad = vad_stage(cfg)
-    vad_and_gate = ([vad] if vad is not None else []) + gate_proc
+    vad_and_gate = ([vad] if vad is not None else []) + gate_proc + [Meter()]     # PHANTOM: Meter after the turn gate
     bp = Bridge()
     if hasattr(tts, "leadbot_resay"):                    # V4-TTD: sentences the v4 voice owed, said again on Flash
         async def resay(text: str) -> None:
@@ -1460,7 +1652,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
         def lost(why):                                   # (the ticker hangs up; no holding line meanwhile)
             bridge.voice_lost = why
         tts.leadbot_on_lost = lost
-    return Pipeline([transport.input(), Ear(), *vad_and_gate, stt, bp, tts, Watch(), Tap(),
+    return Pipeline([transport.input(), Ear(), EchoGuard(), *vad_and_gate, stt, bp, tts, Watch(), Tap(),
                      Playout(), transport.output()])
 
 
@@ -1588,7 +1780,8 @@ _WHISPER_STATS = {"segments": 0, "kept": 0, "dropped_no_speech": 0}
 # the segment held speech (no_speech_prob >= NO_SPEECH_SURE), so a caller's real 'Thank you.' still counts.
 NO_SPEECH_SURE = 0.4
 PHANTOMS = frozenset({"you", "thank you", "thanks for watching", "thank you for watching", "thank you very much for "
-                      "watching", "please subscribe", "subtitles by the amara.org community", ""})
+                      "watching", "please subscribe", "subtitles by the amara.org community", "",
+                      "and up", "bye", "bye bye"})       # PHANTOM 17 Dec: call 9's 'and up.' (hearing.screen too)
 
 
 def phantom(text: str, no_speech_prob: float) -> bool:
@@ -2104,6 +2297,20 @@ def call_hearing(bridge) -> dict:
     summary = getattr(bridge, "turn_summary", None)
     if callable(summary):
         out.update(summary())
+    counts = getattr(bridge, "hearing_counts", None)     # PHANTOM: echo / phantom segments, the EchoGuard
+    if callable(counts):
+        try:
+            h = counts()
+            out.update(h)
+            q = getattr(bridge, "q", None) or {}
+            log.info("call ended: hearing - %d segments dropped as Sarah's echo, %d as line noise; %s barge-ins; caller "
+                     "audio silenced %s s while she was audible (%s loud bursts of her echo kept from the VAD); the "
+                     "line under her p50 %s / p90 %s dBFS (echo gate %s)",
+                     h.get("echo_dropped", 0), h.get("phantom_dropped", 0), q.get("barge_ins", "n/a"),
+                     h.get("echo_guarded_s", 0), h.get("echo_bursts", 0), h.get("echo_dbfs_p50", "n/a"),
+                     h.get("echo_dbfs_p90", "n/a"), h.get("echo_gate"))
+        except Exception as e:                           # noqa: BLE001 - a measurement never breaks the call's close
+            log.warning("hearing counts: %s", type(e).__name__)
     return out
 
 
@@ -3858,7 +4065,10 @@ class TurnGate:
 def vad_gate(cfg: dict | None) -> dict:
     """HUMAN-A 17 Dec: Pipecat's VAD also gates on loudness (min_volume 0.6, about -50 LUFS on its 0-1 scale): a quiet
     phone line can stay under it, so the caller is never 'heard' (call 5: 0 turns). limits voice.vad_min_volume
-    (default 0.3) / voice.vad_confidence (default 0.6); Silero's speech confidence does the real gating."""
+    (default 0.5) / voice.vad_confidence (default 0.6); Silero's speech confidence does the real gating.
+    PHANTOM 17 Dec: the scale is -110..-10 LUFS, so 0.3 was -80 LUFS - under BS.1770's own -70 LUFS gate, i.e. no floor
+    at all: line hiss and Sarah's faint echo could start a 'turn'. 0.5 = -60 LUFS: well over the idle line (call 9: p50
+    -72 dBFS) and ~24 dB under Ray's voice (p95 -35.7 dBFS)."""
     c = cfg or {}
 
     def num(key, default, lo, hi):
@@ -3867,7 +4077,7 @@ def vad_gate(cfg: dict | None) -> dict:
         except (TypeError, ValueError):
             v = default
         return min(max(v, lo), hi)
-    return {"min_volume": num("vad_min_volume", 0.3, 0.0, 0.9), "confidence": num("vad_confidence", 0.6, 0.3, 0.95)}
+    return {"min_volume": num("vad_min_volume", 0.5, 0.0, 0.9), "confidence": num("vad_confidence", 0.6, 0.3, 0.95)}
 
 
 def dbfs(pcm: bytes) -> float:
@@ -4101,7 +4311,16 @@ def _hearing_report(cfg: dict | None = None) -> list[str]:
         out.append(f"hearing: VAD model check failed ({type(e).__name__})")
     gate = vad_gate(cfg)
     out.append(f"hearing: VAD speech confidence >= {gate['confidence']}, loudness >= {gate['min_volume']} "
-               "(Pipecat's 0.6 could miss a quiet phone line)")
+               f"(= {-110 + 100 * gate['min_volume']:.0f} LUFS; Pipecat's 0.6 could miss a quiet phone line)")
+    try:                                                 # PHANTOM: the echo guard and the speech floor
+        from . import hearing
+        e = hearing.echo_settings(cfg)
+        out.append(f"hearing: echo guard {'on' if e['echo_gate'] else 'off'} - while Sarah is audible the caller counts "
+                   f"only {e['barge_margin_db']:g} dB over her echo (>= {e['barge_floor_dbfs']:g} dBFS) for "
+                   f"{e['barge_in_s']:g} s; a segment under {e['min_speech_s']:g} s at {e['min_speech_dbfs']:g} dBFS "
+                   "is not a turn")
+    except Exception as ex:                              # noqa: BLE001
+        out.append(f"hearing: echo guard settings unreadable ({type(ex).__name__})")
     out.append(f"hearing: caller noticed after {ps['vad_start_s']:.2f} s of speech, turn ends after "
                f"{ps['vad_stop_s']:.2f} s of silence; whisper {ps['stt_model']} beam 1, shared by every call, "
                f"segments kept below no-speech {NO_SPEECH_MAX}")
