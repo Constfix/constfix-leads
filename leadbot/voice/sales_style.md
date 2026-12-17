@@ -749,3 +749,55 @@ https://staff.fnwi.uva.nl/r.fernandezrovira/teaching/cosp/cosp2016/docs/HeldnerE
 https://www.cs.utep.edu/nigel/bc and https://www.cs.utep.edu/nigel/abstracts/jprag00.html · [11T]
 https://elevenlabs.io/blog/what-is-turn-taking · [VAPI-SC] https://docs.vapi.ai/customization/speech-configuration ·
 [G114] https://www.itu.int/dms_pubrec/itu-t/rec/g/T-REC-G.114-200305-I!!SUM-HTM-E.htm
+
+## Research 2.16 - ElevenLabs Flash v2.5 delivery controls (for HUMAN-B) (17 Dec)
+
+**What ElevenLabs documents**
+- **Speed and normalisation.** Flash v2.5 has a median latency of about 100ms. It's built for live agents. Text
+  normalisation is off by default for speed, so numbers and symbols should be written out before they reach the voice
+  [MOD]. Flash v2.5 reads numbers badly: its own example reads "$1,000,000" as "one thousand thousand dollars" [NORM].
+- **Pauses:**
+  - Flash v2.5 supports `<break time="x.xs" />`, up to 3 seconds. Too many breaks in one generation can make the voice
+    speed up or add artefacts [PAUSE][CTRL].
+  - A dash gives a short pause. An ellipsis adds hesitation or nervousness. Both are less consistent than breaks.
+  - Voices trained with "uh" or "ah" may insert those sounds into pauses [PAUSE].
+- **Punctuation:** ellipses add weight, CAPITALS add emphasis, and normal punctuation gives natural rhythm [BP].
+- **Voice settings** [SET]:
+  - Stability: lower means more expressive but random, and can sound too fast. Higher means consistent but can sound
+    monotone.
+  - The suggested starting point is stability about 50, similarity about 75, style 0. Any style above 0 adds latency
+    and instability.
+  - Speaker boost adds slight latency.
+  - Speed runs from 0.7 to 1.2, with 1.0 the default. Extreme values hurt quality.
+- **Pronunciation:** phoneme tags work only on `eleven_flash_v2`, not v2.5. For brand and place names, use respelling,
+  capitals or dashes, or a pronunciation dictionary or alias where supported [PRON].
+
+**Rules for Sarah's text going into the voice**
+- **Write numbers out in the reply text:**
+  - "a hundred and twenty pounds plus VAT", not "£120 + VAT";
+  - "five million" for £5m;
+  - phone numbers grouped by digit ("oh two oh, eight one four four...");
+  - email addresses as "sales at constfix dot co dot uk".
+  - Or switch on `apply_text_normalization`, but measure the latency first.
+- **Pauses:**
+  - Commas are the main pause tool.
+  - At most one `<break>` per turn, 0.3-0.6 seconds, and only before something worth a beat.
+  - Use dashes only for a real change of direction mid-sentence.
+  - Ellipses: at most one per call, and only for genuine hesitation. They can sound nervous.
+- **Fillers:** write them as "um," with a comma, followed by a short restart ("um, so..."). Test each voice. If it
+  stretches or garbles "um", replace it with "so," or "right," (see 2.5 and 2.13 for how often).
+- **No all-caps and no exclamation marks.** The voice already sounds warm. Emphasis comes from word order.
+- **Settings to A/B on recordings, starting values:**
+  - stability 45-55 (go lower only if she sounds flat, and stop if she rushes);
+  - similarity about 75;
+  - style 0;
+  - speaker boost off unless the voice sounds thin;
+  - speed 1.0, then adjust between 0.95 and 1.05 until measured delivery is about 150-165 words a minute (2.7).
+- **Respell tricky words** in a pronunciation map, and test each one: ConstFix → "Const Fix", CHAS → "chass",
+  SafeContractor → "Safe Contractor", VAT → "V A T", Southwark → "Suthuk", Greenwich → "Grennitch", Holborn → "Hoeb'n",
+  Marylebone → "Marlee-bun". Keep a tested list.
+
+Sources (summarised): [MOD] https://elevenlabs.io/docs/models · [NORM] https://elevenlabs.io/docs/best-practices/prompting/normalization ·
+[PAUSE] https://elevenlabs.io/docs/help-center/product/core-capabilities/text-to-speech/how-can-i-add-pauses · [CTRL]
+https://elevenlabs.io/docs/best-practices/prompting/controls · [BP] https://elevenlabs.io/docs/overview/capabilities/text-to-speech/best-practices ·
+[SET] https://elevenlabs.io/docs/product/guides/speech-synthesis · [PRON] https://elevenlabs.io/docs/best-practices/prompting/pronunciation
