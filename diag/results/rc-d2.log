@@ -1,0 +1,292 @@
+== diag rc-d2 at 2026-12-17T13:39:08Z (server time UTC) ==
+
+$ sql: SELECT channel, CASE WHEN form_notes IS NULL OR form_notes='' THEN 'A no notes (crawl found no form)' WHEN json_extract(form_notes,'$.no_solicitation') OR json_extract(form_notes,'$.no_solicitation_site') THEN 'B no sales approaches' WHEN json_extract(form_notes,'$.browser_blocked') OR json_extract(form_notes,'$.blocked') THEN 'C blocked' WHEN json_extract(form_notes,'$.form_problem') IS NOT NULL THEN 'D form_problem' WHEN json_extract(form_notes,'$.captcha') THEN 'E captcha' WHEN json_extract(form_notes,'$.human_check') THEN 'F human_check' WHEN json_extract(form_notes,'$.mailto') OR json_extract(form_notes,'$.mailto_form') THEN 'G mailto' WHEN json_extract(form_notes,'$.booking_form') THEN 'H booking' WHEN json_extract(form_notes,'$.resident_repair_form') OR json_extract(form_notes,'$.tenant_form') THEN 'I repair/tenant' WHEN json_extract(form_notes,'$.careers') THEN 'J careers' WHEN json_extract(form_notes,'$.form_kind') IN ('valuation','booking','repair','careers') THEN 'K kind '||json_extract(form_notes,'$.form_kind') WHEN json_extract(form_notes,'$.signup_form') THEN 'L signup' WHEN json_extract(form_notes,'$.no_message_form') THEN 'M no message box' WHEN json_extract(form_notes,'$.wrong_form') IS NOT NULL THEN 'N wrong_form' WHEN json_extract(form_notes,'$.unfillable_required') IS NOT NULL AND json_extract(form_notes,'$.unfillable_required')<>'[]' AND json_extract(form_notes,'$.unfillable_required')<>'' THEN 'O unfillable' WHEN json_extract(form_notes,'$.transient') OR json_extract(form_notes,'$.inspect_transient') THEN 'P transient' WHEN json_extract(form_notes,'$.reason') LIKE 'no general enquiry form%' THEN 'Q browser saw no form' WHEN json_extract(form_notes,'$.platform_widget') THEN 'R platform widget' WHEN json_extract(form_notes,'$.usable')=1 OR json_extract(form_notes,'$.usable')='true' THEN 'S usable=true' WHEN json_extract(form_notes,'$.has_form')=0 THEN 'T has_form false other' ELSE 'U other' END b, count(*) n FROM firms WHERE status='verified' AND channel IN ('email','none') GROUP BY 1,2 ORDER BY 1, n DESC
+channel	b	n
+email	E captcha	642
+email	Q browser saw no form	139
+email	A no notes (crawl found no form)	91
+email	K kind valuation	13
+email	U other	7
+email	O unfillable	7
+email	D form_problem	7
+email	R platform widget	5
+email	J careers	5
+email	S usable=true	4
+email	P transient	4
+email	M no message box	4
+email	N wrong_form	2
+email	I repair/tenant	2
+email	G mailto	2
+email	K kind booking	1
+none	E captcha	84
+none	S usable=true	57
+none	D form_problem	47
+none	Q browser saw no form	32
+none	N wrong_form	25
+none	B no sales approaches	8
+none	I repair/tenant	6
+none	U other	5
+none	A no notes (crawl found no form)	5
+none	O unfillable	4
+none	M no message box	3
+none	P transient	1
+none	G mailto	1
+none	C blocked	1
+(30 row(s))
+
+$ sql: SELECT channel, json_extract(form_notes,'$.captcha_kind') ck, json_extract(form_notes,'$.captcha_type') ct, count(*) n FROM firms WHERE status='verified' AND channel IN ('email','none') AND json_extract(form_notes,'$.captcha') GROUP BY 1,2,3 ORDER BY n DESC LIMIT 40
+channel	ck	ct	n
+email	["browser","recaptcha"]	recaptcha_v2_checkbox	123
+email	["browser","captcha","recaptcha"]	other	82
+email	["browser","recaptcha"]	recaptcha_v3	79
+email	["browser","captcha"]	text_image	42
+email	["human check"]	none	41
+none	None	other	32
+email	["browser","captcha","recaptcha"]	recaptcha_v2_checkbox	28
+email	["browser","captcha"]	other	27
+email	["browser","recaptcha"]	recaptcha_v2_invisible	24
+email	["human check"]	None	23
+email	["browser","turnstile"]	turnstile	13
+email	["recaptcha"]	recaptcha_v3	12
+email	["browser","human check","recaptcha"]	recaptcha_v2_invisible	11
+email	["recaptcha"]	recaptcha_v2_checkbox	11
+none	["human check"]	none	11
+email	["captcha"]	None	9
+email	["browser","captcha","question"]	math_quiz	8
+email	["browser","human check","turnstile"]	turnstile	8
+email	["captcha","recaptcha"]	other	8
+email	["browser","captcha","recaptcha"]	recaptcha_v3	7
+email	["browser"]	recaptcha_v3	7
+email	None	other	6
+email	["browser","captcha","human check","recaptcha"]	other	5
+none	None	recaptcha_v3	5
+none	["browser","captcha"]	text_image	5
+email	None	none	4
+email	["browser"]	recaptcha_v2_checkbox	4
+email	["recaptcha"]	recaptcha_v2_invisible	4
+none	None	None	4
+none	["browser","recaptcha"]	recaptcha_v2_checkbox	4
+email	None	recaptcha_v3	3
+email	["browser","captcha"]	None	3
+email	["browser","recaptcha"]	None	3
+email	["browser","recaptcha"]	other	3
+email	["browser"]	other	3
+email	["captcha","recaptcha"]	None	3
+email	["recaptcha"]	None	3
+none	None	recaptcha_v2_checkbox	3
+none	None	text_image	3
+none	None	turnstile	3
+(40 row(s))
+
+$ sql: SELECT channel, substr(json_extract(form_notes,'$.captcha_evidence'),1,70) ev, count(*) n FROM firms WHERE status='verified' AND channel IN ('email','none') AND json_extract(form_notes,'$.captcha') GROUP BY 1,2 ORDER BY n DESC LIMIT 50
+channel	ev	n
+email	None	93
+email	["reCAPTCHA tick box in the form"]	57
+email	["reCAPTCHA token field in the form","Contact Form 7 reCAPTCHA v3 (cov	41
+email	["CAPTCHA field in the form","picture code in the form"]	38
+email	["reCAPTCHA tick box in the form","reCAPTCHA frame in the form"]	28
+email	["reCAPTCHA script in the form","reCAPTCHA tick box in the form","reCA	24
+email	["script runs reCAPTCHA for this form"]	24
+email	["reCAPTCHA script, no other form on the page uses it"]	22
+email	["reCAPTCHA box in the form","reCAPTCHA token field in the form","reCA	20
+email	["Cloudflare Turnstile box in the form"]	19
+none	["reCAPTCHA script, no other form on the page uses it","CAPTCHA script	19
+email	["CAPTCHA field in the form"]	18
+none	None	17
+email	["reCAPTCHA v3 in the form","invisible reCAPTCHA in the form"]	15
+email	["invisible reCAPTCHA in the form","reCAPTCHA token field in the form"	13
+email	["CAPTCHA field outside the forms on the page"]	10
+email	["reCAPTCHA box in the form","reCAPTCHA tick box in the form","reCAPTC	10
+email	["reCAPTCHA box outside the forms on the page"]	9
+email	["reCAPTCHA script in the form","reCAPTCHA tick box in the form","CAPT	9
+none	["CAPTCHA field outside the forms on the page"]	9
+email	["CAPTCHA field in the form","invisible reCAPTCHA in the form","reCAPT	8
+email	["CAPTCHA field in the form","reCAPTCHA script, no other form on the p	8
+email	["CAPTCHA field in the form","reCAPTCHA box in the form","reCAPTCHA fr	7
+email	["CAPTCHA field in the form","reCAPTCHA box in the form"]	7
+email	["reCAPTCHA v3 in the form","invisible reCAPTCHA in the form","reCAPTC	6
+email	["reCAPTCHA v3 in the form","reCAPTCHA token field in the form"]	6
+email	["CAPTCHA field in the form","reCAPTCHA tick box in the form","reCAPTC	5
+email	["picture code in the form","CAPTCHA field in the form"]	5
+email	["reCAPTCHA box in the form"]	5
+none	["CAPTCHA field in the form","picture code in the form"]	5
+email	["reCAPTCHA box in the form","reCAPTCHA tick box in the form","CAPTCHA	4
+email	["reCAPTCHA script, no other form on the page uses it","CAPTCHA script	4
+email	["reCAPTCHA tick box in the form","reCAPTCHA frame in the form","reCAP	4
+email	["reCAPTCHA token field in the form"]	4
+email	["script runs reCAPTCHA for this form","reCAPTCHA token field in the f	4
+none	["Cloudflare Turnstile box in the form"]	4
+none	["reCAPTCHA tick box in the form"]	4
+email	["CAPTCHA field in the form","Cloudflare Turnstile box in the form"]	3
+email	["reCAPTCHA answer field in the form"]	3
+email	["reCAPTCHA box in the form","reCAPTCHA badge in the form","reCAPTCHA 	3
+email	["reCAPTCHA box in the form","reCAPTCHA frame in the form","reCAPTCHA 	3
+email	["reCAPTCHA box in the form","reCAPTCHA tick box in the form"]	3
+email	["reCAPTCHA tick box in the form","reCAPTCHA badge in the form","reCAP	3
+email	["reCAPTCHA token field in the form","reCAPTCHA tick box in the form",	3
+none	["reCAPTCHA script, no other form on the page uses it"]	3
+email	["CAPTCHA field in the form","invisible reCAPTCHA in the form"]	2
+email	["CAPTCHA field in the form","picture code in the form","code to type:	2
+email	["CAPTCHA field in the form","reCAPTCHA tick box in the form"]	2
+email	["CAPTCHA field"]	2
+email	["Cloudflare Turnstile box outside the forms on the page"]	2
+(50 row(s))
+
+$ sql: SELECT channel, substr(json_extract(form_notes,'$.captcha_signals'),1,90) sg, count(*) n FROM firms WHERE status='verified' AND channel IN ('email','none') AND json_extract(form_notes,'$.captcha') GROUP BY 1,2 ORDER BY n DESC LIMIT 50
+channel	sg	n
+email	None	38
+email	["Wix form verification"]	38
+email	["form:reCAPTCHA tick box in the form","form:reCAPTCHA frame in the form"]	28
+email	["form:reCAPTCHA script in the form","form:reCAPTCHA tick box in the form","form:reCAPTCHA	24
+email	["form:CAPTCHA field in the form","form:picture code in the form","field:Captcha*"]	23
+email	["form:reCAPTCHA token field in the form","form:Contact Form 7 reCAPTCHA v3 (covers every 	20
+email	["page:reCAPTCHA script, no other form on the page uses it"]	20
+none	["page:reCAPTCHA script, no other form on the page uses it","page:CAPTCHA script, no other	19
+email	[]	16
+email	["form:Cloudflare Turnstile box in the form"]	15
+email	["form:reCAPTCHA tick box in the form"]	15
+email	["form:reCAPTCHA box in the form","form:reCAPTCHA token field in the form","form:reCAPTCHA	13
+email	["form:script runs reCAPTCHA for this form"]	13
+email	["node:DIV g-recaptcha dynamic_recaptcha_1"]	12
+email	["form:CAPTCHA field in the form"]	11
+email	["form:reCAPTCHA box in the form","form:reCAPTCHA tick box in the form","form:reCAPTCHA fr	10
+email	["node:DIV captcha_div ","node:IMG  ","node:INPUT  captcha_holder","field:Captcha*"]	9
+email	["refused after submit","Wix form verification"]	9
+none	["page:CAPTCHA field outside the forms on the page"]	9
+email	["form:CAPTCHA field in the form","form:invisible reCAPTCHA in the form","form:reCAPTCHA b	8
+email	["form:CAPTCHA field in the form","form:reCAPTCHA box in the form","form:reCAPTCHA frame i	7
+email	["form:invisible reCAPTCHA in the form","form:reCAPTCHA token field in the form","form:Gra	7
+email	["form:reCAPTCHA v3 in the form","form:invisible reCAPTCHA in the form","form:reCAPTCHA ba	6
+email	["page:reCAPTCHA box outside the forms on the page"]	6
+email	["form:CAPTCHA field in the form","form:reCAPTCHA script, no other form on the page uses i	5
+email	["form:picture code in the form","form:CAPTCHA field in the form","field:Verify Code:"]	5
+none	["Wix form verification"]	5
+email	["form:CAPTCHA field in the form","form:reCAPTCHA tick box in the form","form:reCAPTCHA fr	4
+email	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6Ld8-rwtAAAAAKpnbxeBcISaByFsz6J1-sYI	4
+email	["page:reCAPTCHA script, no other form on the page uses it","page:CAPTCHA script, no other	4
+email	["refused after submit"]	4
+none	["form:CAPTCHA field in the form","form:reCAPTCHA box in the form","form:reCAPTCHA frame i	4
+none	["form:Cloudflare Turnstile box in the form"]	4
+none	["refused after submit","Wix form verification"]	4
+email	["form:CAPTCHA field in the form","form:Cloudflare Turnstile box in the form"]	3
+email	["form:reCAPTCHA box in the form","form:reCAPTCHA badge in the form","form:reCAPTCHA frame	3
+email	["form:reCAPTCHA box in the form","form:reCAPTCHA frame in the form","form:reCAPTCHA answe	3
+email	["form:reCAPTCHA box in the form"]	3
+email	["form:reCAPTCHA tick box in the form","form:reCAPTCHA badge in the form","form:reCAPTCHA 	3
+email	["form:reCAPTCHA tick box in the form","form:reCAPTCHA frame in the form","form:reCAPTCHA 	3
+email	["form:reCAPTCHA v3 in the form","form:invisible reCAPTCHA in the form"]	3
+email	["form:reCAPTCHA v3 in the form","form:reCAPTCHA token field in the form"]	3
+email	["https://www.google.com/recaptcha/api2/anchor?ar=1&k=6LcbfSQUAAAAAPFpZq2k0-K7J5Da2bkZoCkl	3
+none	["form:CAPTCHA field in the form","form:picture code in the form","field:Captcha*"]	3
+none	["form:reCAPTCHA tick box in the form","form:reCAPTCHA frame in the form"]	3
+none	["page:reCAPTCHA script, no other form on the page uses it"]	3
+email	["field:Please enter the code \u21ba"]	2
+email	["form:hCaptcha box in the form"]	2
+email	["form:invisible reCAPTCHA in the form","form:reCAPTCHA badge in the form","form:reCAPTCHA	2
+email	["form:reCAPTCHA answer field in the form"]	2
+(50 row(s))
+
+$ sql: SELECT channel, substr(json_extract(form_notes,'$.form_problem'),1,60) fp, count(*) n FROM firms WHERE status='verified' AND channel IN ('email','none') AND json_extract(form_notes,'$.form_problem') IS NOT NULL GROUP BY 1,2 ORDER BY n DESC LIMIT 30
+channel	fp	n
+none	their website's email is broken	8
+email	this form only opens an email program; nothing goes to their	7
+none	this form only opens an email program; nothing goes to their	6
+none	the site's own email is broken – they never got it (Contact 	5
+none	their site errored twice (HTTP 500)	5
+none	their form shows a thank-you but sends nothing	4
+none	refused again on a fresh page ('An error occurred when submi	2
+none	the site's server refused it (Contact Form 7, HTTP 404)  the	2
+none	CAPTCHA form: skipped (CAPTCHA queue closed)	1
+none	error or validation message: 'Server Error 404 Page Not Foun	1
+none	error shown: generic:Message could not be sent. Error: SMTP 	1
+none	error shown: generic:Something went wrong. Please try again 	1
+none	refused again on a fresh page ('Something went wrong. Please	1
+none	refused again on a fresh page ('Sorry!Something Went Wrong.'	1
+none	refused again on a fresh page ('Sorry, something went wrong 	1
+none	refused again on a fresh page ('Sorry, that didn't send. Ple	1
+none	refused again on a fresh page (HTTP 404)	1
+none	refused again on a fresh page (HTTP 404: rest_no_route)	1
+none	the site said no: 'Email sending is not configured.'  the si	1
+none	the site said no: 'Sorry, your request could not be sent. Pl	1
+none	the site's server refused it (HTTP 404)  the site's server r	1
+none	the site's server refused it (HTTP 409)  the site's server r	1
+none	the site's server refused it (HTTP 410)  the site's server r	1
+(23 row(s))
+
+$ sql: SELECT CASE WHEN reject_reason LIKE 'not confirmed corporate%' OR reject_reason LIKE 'sole trader%' THEN '1 PECR' WHEN reject_reason LIKE 'no usable form%' THEN '2 no channel: '||substr(reject_reason,41,30) WHEN reject_reason LIKE 'site unreachable%' THEN '3 site: '||substr(reject_reason,33,30) WHEN reject_reason LIKE 'no target segment%' THEN '4 no segment fit' WHEN reject_reason LIKE 'not a firm type%' OR reject_reason LIKE 'segment %switched off%' OR reject_reason LIKE '%competes with us%' OR reject_reason LIKE '%another trade%' OR reject_reason LIKE '%competitor%' OR reject_reason LIKE '%not a lead%' OR reject_reason LIKE '%doesn''t hire%' OR reject_reason LIKE 'not a firm that orders%' OR reject_reason LIKE '%not a firm that hires%' OR reject_reason LIKE '%home-care%' OR reject_reason LIKE '%fire-protection%' THEN '5 firm type' WHEN reject_reason LIKE 'outside area%' OR reject_reason LIKE 'area unknown%' OR reject_reason LIKE '%outside our area%' THEN '6 area' WHEN reject_reason LIKE 'looks inactive%' OR reject_reason LIKE 'parked or for-sale%' THEN '7 inactive' WHEN reject_reason LIKE '%retry later%' THEN '8 retry later' ELSE '9 other' END cat, count(*) n FROM firms WHERE status='rejected' GROUP BY 1 ORDER BY 1
+cat	n
+1 PECR	934
+2 no channel: 	93
+2 no channel:  (form has a CAPTCHA: browser)	8
+2 no channel:  (form has a CAPTCHA: browser,	70
+2 no channel:  (form has a CAPTCHA: captcha,	2
+2 no channel:  (form has a CAPTCHA: human ch	5
+2 no channel:  (form has a CAPTCHA: recaptch	3
+2 no channel:  (only a booking form)	1
+2 no channel:  (only a repair form)	2
+2 no channel:  (only a valuation form)	2
+2 no channel:  (site says no sales approache	2
+3 site: (ConnectError)	99
+3 site: (ConnectTimeout)	63
+3 site: (HTTP 202)	23
+3 site: (HTTP 404)	11
+3 site: (HTTP 500)	5
+3 site: (HTTP 502)	1
+3 site: (HTTP 503)	4
+3 site: (HTTP 522)	1
+3 site: (RemoteProtocolError)	1
+3 site: (blocked HTTP 401)	1
+3 site: (blocked HTTP 403)	73
+3 site: (blocked HTTP 429)	2
+3 site: (blocked challenge page)	6
+3 site: (blocked)	237
+3 site: (robots.txt disallows)	11
+4 no segment fit	335
+5 firm type	282
+6 area	260
+7 inactive	145
+8 retry later	32
+9 other	221
+(32 row(s))
+
+$ sql: SELECT substr(reject_reason,1,90) r, count(*) n FROM firms WHERE status='rejected' AND reject_reason LIKE 'no usable form%' GROUP BY r ORDER BY n DESC
+r	n
+no usable form without CAPTCHA, no email	93
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	31
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, recaptcha)	13
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha)	10
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser)	8
+no usable form without CAPTCHA, no email (form has a CAPTCHA: human check)	5
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, turnstile)	5
+no usable form without CAPTCHA, no email (form has a CAPTCHA: recaptcha)	3
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, question)	3
+no usable form without CAPTCHA, no email (site says no sales approaches)	2
+no usable form without CAPTCHA, no email (only a valuation form)	2
+no usable form without CAPTCHA, no email (only a repair form)	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: captcha, recaptcha)	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, question)	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, human check, recapt	2
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, human chec	2
+no usable form without CAPTCHA, no email (only a booking form)	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, human check, turnst	1
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, turnstile)	1
+(19 row(s))
+
+$ sql: SELECT channel, count(*) n, sum(form_url IS NOT NULL) has_url, min(checked_at), max(checked_at) FROM firms WHERE status='rejected' AND reject_reason LIKE 'no usable form%' GROUP BY 1
+channel	n	has_url	min(checked_at)	max(checked_at)
+None	187	99	2026-12-15 14:17:04	2026-12-17 13:15:15
+ray	1	1	2026-12-15 22:04:26	2026-12-15 22:04:26
+(2 row(s))
+
+$ sql: SELECT date(checked_at) d, count(*) FROM firms WHERE status='verified' AND channel IN ('email','none') GROUP BY d ORDER BY d
+d	count(*)
+2026-12-15	749
+2026-12-16	411
+2026-12-17	54
+(3 row(s))
+
+$ sql: SELECT key, count(*) FROM (SELECT substr(key,1,instr(key,':')) key FROM kv WHERE key LIKE 'relook1:%' OR key LIKE 'refind:%' OR key LIKE 'rewatch:%' OR key LIKE 'recheck%:%') GROUP BY key
+key	count(*)
+refind:	210
+relook1:	235
+(2 row(s))

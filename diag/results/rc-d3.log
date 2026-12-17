@@ -1,0 +1,193 @@
+== diag rc-d3 at 2026-12-17T13:39:08Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.domain, substr(f.reject_reason,41,40) why, date(f.checked_at) d, substr(coalesce(f.form_url,''),1,70) furl, substr((SELECT json_extract(e.data,'$.form') FROM events e WHERE e.firm_id=f.id AND e.type='rejected' ORDER BY e.id DESC LIMIT 1),1,260) ev FROM firms f WHERE f.status='rejected' AND f.reject_reason LIKE 'no usable form%' ORDER BY f.id DESC LIMIT 60
+id	domain	why	d	furl	ev
+4956	jpecelectrical.co.uk	 (form has a CAPTCHA: browser, question)	2026-12-17	https://jpecelectrical.co.uk/contact/	{"how":"browser","found":false,"via_hint":true}
+4905	radcliffehs.org.uk	 (form has a CAPTCHA: browser)	2026-12-17	https://radcliffehs.org.uk/contact-us/suggestions/	{"how":"browser","found":false}
+4902	sevenoaksenvironmental.com	 (form has a CAPTCHA: browser, captcha)	2026-12-17	https://www.sevenoaksenvironmental.com/contact	{"how":"browser","found":false}
+4900	thestreets.co.uk		2026-12-17		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://thestreets.co.uk/policies/contact-information","https://thestreets.co.uk/"],"seen":[{"u":"/policies/contact-information","forms":3,"ta":0,"ifr":0,"emb":"","links":0,"form
+4880	lawhive.co.uk		2026-12-17		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://lawhive.co.uk/contact-us","https://lawhive.co.uk/our-lawyers/skylar-mckeith","https://lawhive.co.uk/"],"seen":[{"u":"/contact-us","forms":0,"ta":0,"ifr":0,"emb":"","links
+4868	thecornerstonegroup.co.uk	 (form has a CAPTCHA: browser, recaptcha	2026-12-17	https://www.thecornerstonegroup.co.uk/contact/	{"how":"browser","found":false}
+4863	harriselectrical.services		2026-12-17		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.harriselectrical.services/contact/","https://www.harriselectrical.services/"],"seen":[{"u":"/contact/","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":
+4855	coresurveys.co.uk	 (form has a CAPTCHA: browser, recaptcha	2026-12-17	https://www.coresurveys.co.uk/contact-us/	{"how":"browser","found":false}
+4815	greatstoneestates.com	 (form has a CAPTCHA: browser, captcha, 	2026-12-17	https://www.greatstoneestates.com/contact-us	{"how":"browser","found":false}
+4797	williamnelhams.com		2026-12-17		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.williamnelhams.com/site/go/contactUs","https://www.williamnelhams.com/"],"seen":[{"u":"/site/go/contactUs","forms":0,"ta":0,"ifr":1,"emb":"","links":0,"form":false},{
+4780	walkerselectricalsolutions.co.uk	 (form has a CAPTCHA: human check)	2026-12-17	https://www.walkerselectricalsolutions.co.uk/contact/	{"how":"static","found":true}
+4754	dreampropertyservices.co.uk	 (form has a CAPTCHA: human check)	2026-12-17	https://www.dreampropertyservices.co.uk/	{"how":"static","found":true}
+4741	jm-asbestos.co.uk	 (form has a CAPTCHA: browser, captcha, 	2026-12-17	http://jm-asbestos.co.uk/contact-us.asp	{"how":"browser","found":false}
+4737	cubeservices.co.uk	 (form has a CAPTCHA: browser, recaptcha	2026-12-17	https://www.cubeservices.co.uk/contact/	{"how":"browser","found":false}
+4727	jbexecutiveestates.com	 (form has a CAPTCHA: captcha, recaptcha	2026-12-17	https://www.jbexecutiveestates.com/contact	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.jbexecutiveestates.com/contact","https://www.jbexecutiveestates.com/"],"seen":[{"u":"/contact","forms":2,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/","for
+4711	forcomfort.co.uk		2026-12-17		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.forcomfort.co.uk/about/","https://www.forcomfort.co.uk/"],"seen":[{"u":"/about/","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/","forms":1,"ta":0,"
+4689	dana-lettings.co.uk	 (form has a CAPTCHA: browser)	2026-12-17	https://www.dana-lettings.co.uk/contact	{"how":"browser","found":false,"via_hint":true}
+4674	bannerandco.co.uk	 (form has a CAPTCHA: browser, recaptcha	2026-12-17	https://www.bannerandco.co.uk/contact	{"how":"browser","found":false}
+4595	letsleapsportsacademy.co.uk	 (form has a CAPTCHA: browser, captcha, 	2026-12-16	https://www.letsleapsportsacademy.co.uk/contact	{"how":"browser","found":false}
+4563	360stays.co.uk	 (form has a CAPTCHA: browser, recaptcha	2026-12-16	https://360stays.co.uk/contact/	{"how":"browser","found":false}
+4515	staplumbingandelectrical.co.uk	 (form has a CAPTCHA: browser, human che	2026-12-16	https://www.staplumbingandelectrical.co.uk/contact.html	{"how":"browser","found":false}
+4467	robertshunt.co.uk	 (form has a CAPTCHA: human check)	2026-12-16	https://www.robertshunt.co.uk/contact/	{"how":"static","found":true}
+4443	candcleakdetectionltd.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.candcleakdetectionltd.co.uk/"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false}]}
+4411	martincookelectrical.co.uk	 (form has a CAPTCHA: browser, captcha, 	2026-12-16	https://martincookelectrical.co.uk/contact-us/	{"how":"browser","found":false}
+4385	firstaffordable.com	 (form has a CAPTCHA: human check)	2026-12-16	https://firstaffordable.com/	{"how":"static","found":true}
+4281	optionsestates.co.uk	 (form has a CAPTCHA: browser, captcha, 	2026-12-16	http://www.optionsestates.co.uk/contact.aspx	{"how":"browser","found":false}
+4269	russellcourtbloomsbury.com		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://russellcourtbloomsbury.com/contacts/","https://russellcourtbloomsbury.com/"],"seen":[{"u":"/contacts/","forms":2,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/",
+4245	maakestate.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://maakestate.co.uk/"],"seen":[{"u":"/","forms":1,"ta":0,"ifr":0,"emb":"","links":0,"form":false}]}
+4173	howlands-property.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://howlands-property.co.uk/contact-us","http://www.howlands-property.co.uk/"],"seen":[{"u":"/contact-us","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/","
+4169	liv-group.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.liv-group.co.uk/"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":1,"emb":"","links":0,"form":false}]}
+4151	homezone.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.homezone.co.uk/","https://www.truepennys.com/mortgage-enquiry","https://www.truepennys.com/branches"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":0,"emb":"","links":2,"for
+4144	propmanassociates.com		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.propmanassociates.com/contact-us","http://www.propmanassociates.com/"],"seen":[{"u":"/contact-us","forms":0,"ta":0,"ifr":1,"emb":"","links":0,"form":false},{"u":"/","f
+4137	upms.london	 (form has a CAPTCHA: recaptcha)	2026-12-16	https://upms.london/	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://upms.london/"],"seen":[{"u":"/","forms":1,"ta":0,"ifr":0,"emb":"","links":0,"form":false}]}
+4133	apartostudent.com	 (form has a CAPTCHA: browser)	2026-12-16	https://apartostudent.com/contact	{"how":"browser","found":false,"via_hint":true}
+4131	wslm.co.uk	 (form has a CAPTCHA: browser, recaptcha	2026-12-16	https://www.wslm.co.uk/contact/	{"how":"browser","found":false}
+4098	mrandmrssimons.com	 (form has a CAPTCHA: browser, captcha)	2026-12-16	https://www.mrandmrssimons.com/contact	{"how":"browser","found":false}
+4083	hiltonandfox.com	 (form has a CAPTCHA: browser, captcha)	2026-12-16	https://www.hiltonandfox.com/contact	{"how":"browser","found":false}
+4060	halcyonhouse.co.uk	 (form has a CAPTCHA: browser, recaptcha	2026-12-16	https://www.halcyonhouse.co.uk/contact	{"how":"browser","found":false}
+4058	isabelleestates.co.uk	 (form has a CAPTCHA: browser, captcha)	2026-12-16	https://www.isabelleestates.co.uk/contact-isabelle-estates	{"how":"browser","found":false}
+4055	atkinsons-residential.com		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.atkinsons-residential.com/contact-us","http://www.atkinsons-residential.com/"],"seen":[{"u":"/contact-us","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u
+4044	delaneys.co.uk	 (form has a CAPTCHA: browser, captcha, 	2026-12-16	https://www.delaneyproperties.co.uk/contact-us/	{"how":"browser","found":false}
+4029	ashfordlettings.co.uk	 (form has a CAPTCHA: browser)	2026-12-16	https://ashfordlettings.co.uk/contact-us/	{"how":"browser","found":false,"via_hint":true}
+4011	pricetaylor.com	 (form has a CAPTCHA: browser, captcha)	2026-12-16	https://www.pricetaylor.com/contact-us/	{"how":"browser","found":false}
+3952	steinmcbridepropertyco.com	 (form has a CAPTCHA: browser, captcha, 	2026-12-16	https://www.steinmcbridepropertyco.com/contact-us/	{"how":"browser","found":false}
+3932	cure-block-management.com		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.cure-block-management.com/contact-us","http://www.cure-block-management.com/"],"seen":[{"u":"/contact-us","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u
+3923	wayhome.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://wayhome.co.uk/"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":1,"emb":"","links":0,"form":false}]}
+3921	locksonsproperty.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"skipped: their form has no box for a message (call-back / details only)","pages":["http://www.locksonsproperty.co.uk/contact-us","http://www.locksonsproperty.co.uk/"],"seen":[{"u":"/contact-us","forms":1,"ta":0,"ifr":1,
+3849	cameron.co	 (form has a CAPTCHA: captcha, recaptcha	2026-12-16	https://www.cameron.co/contact-us	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.cameron.co/contact-us","https://www.cameron.co/contact-us/uxbridge-estate-agents","https://www.cameron.co/lettings/property-management","https://www.cameron.co/contac
+3838	griffin-grays.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.griffin-grays.co.uk/","https://www.griffingroup.co.uk/estate-agents/"],"seen":[{"u":"/","forms":2,"ta":0,"ifr":4,"emb":"gravityforms","links":1,"form":false},{"u":"/e
+3826	cubixestateagents.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.cubixestateagents.co.uk/contact-us","http://www.cubixestateagents.co.uk/"],"seen":[{"u":"/contact-us","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/
+3824	bakersalesandlettings.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.bakersalesandlettings.co.uk/"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false}]}
+3816	rslets.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.rslets.co.uk/contact-us.htm","http://www.rslets.co.uk/"],"seen":[{"u":"/contact-us.htm","forms":0,"ta":0,"ifr":1,"emb":"","links":0,"form":false},{"u":"/","forms":0,"t
+3815	thomas-childs.com		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.thomas-childs.com/contact-us","http://www.thomas-childs.com/"],"seen":[{"u":"/contact-us","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/","forms":0,
+3805	jane-york.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.jane-york.co.uk/contact-us","http://www.jane-york.co.uk/"],"seen":[{"u":"/contact-us","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/","forms":0,"ta"
+3804	shepherdsofhertford.co.uk		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.shepherdsofhertford.co.uk/","https://shepherdsofhertford.com/Offices"],"seen":[{"u":"/","forms":4,"ta":0,"ifr":2,"emb":"elfsight","links":1,"form":false},{"u":"/Office
+3801	platinum-estates.com		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.platinum-estates.com/"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false}]}
+3797	londonnest.com	 (form has a CAPTCHA: browser, recaptcha	2026-12-16	https://londonnest.com/contact-us/	{"how":"browser","found":false}
+3791	statons.com		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.statons.com/contact-us","http://www.statons.com/"],"seen":[{"u":"/contact-us","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/","forms":0,"ta":0,"ifr"
+3790	h2hlettings.com		2026-12-16		{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.h2hlettings.com/contact-us","http://www.h2hlettings.com/"],"seen":[{"u":"/contact-us","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/","forms":0,"ta"
+3685	houghtonlettings.com		2026-12-16		None
+(60 row(s))
+
+$ sql: SELECT f.id, f.domain, date(f.checked_at) d, substr((SELECT json_extract(e.data,'$.form') FROM events e WHERE e.firm_id=f.id AND e.type='verified' ORDER BY e.id DESC LIMIT 1),1,260) ev FROM firms f WHERE f.status='verified' AND f.channel='email' AND (f.form_notes IS NULL OR f.form_notes='') ORDER BY f.id DESC LIMIT 40
+id	domain	d	ev
+4942	electrotecpowersolutions.co.uk	2026-12-17	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://electrotecpowersolutions.co.uk/contact-us/","https://electrotecpowersolutions.co.uk/"],"seen":[{"u":"/contact-us/","forms":0,"ta":0,"ifr":1,"emb":"","links":0,"form":fals
+4830	millhillletting.com	2026-12-17	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.millhillletting.com/"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false}]}
+4828	esn-estates.co.uk	2026-12-17	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://esn-estates.co.uk/"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false}]}
+4713	firstestatesagent.co.uk	2026-12-17	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://firstestatesagent.co.uk/"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false}]}
+4702	coomberesidential.com	2026-12-17	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.coomberesidential.com/contact","https://www.coomberesidential.com/news-articles/electrical-safety-inspections-everything-landlords-need-to-know","https://www.coombere
+4550	ivuelectrical.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://ivuelectrical.co.uk/contact","https://ivuelectrical.co.uk/landlords","https://ivuelectrical.co.uk/"],"seen":[{"u":"/contact","forms":0,"ta":0,"ifr":1,"emb":"","links":0,"
+4497	canadalife.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.canadalife.co.uk/contact-us/","https://www.canadalife.co.uk/news/festive-season-opening-times-2026/","https://www.canadalife.co.uk/"],"seen":[{"u":"/contact-us/","for
+4370	parkwoodman.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.parkwoodman.co.uk/contactus.html","http://www.parkwoodman.co.uk/"],"seen":[{"u":"/contactus.html","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/","f
+4355	house-hold.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.house-hold.co.uk/"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":1,"emb":"","links":0,"form":false}]}
+4326	flklettings.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://flklettings.co.uk/lewishamlettingagent.html","https://flklettings.co.uk/landlordsinlewisham.html","https://flklettings.co.uk/"],"seen":[{"u":"/lewishamlettingagent.html",
+4324	edwardjamesestates.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.edwardjamesestates.co.uk/contact.html","https://www.edwardjamesestates.co.uk/landlords.html","https://www.edwardjamesestates.co.uk/"],"seen":[{"u":"/contact.html","fo
+4308	maceysestates.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://maceysestates.co.uk/site/go/contactUs","http://maceysestates.co.uk/site/go/letting","http://maceysestates.co.uk/"],"seen":[{"u":"/site/go/contactUs","forms":1,"ta":0,"ifr"
+4288	oaklandsestates.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.oaklandsestates.co.uk/site/go/contactUs","https://www.oaklandsestates.co.uk/"],"seen":[{"u":"/site/go/contactUs","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":fa
+4285	hobdays.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.hobdays.co.uk/contact","https://www.hobdays.co.uk/lettings/landlord-guide","https://www.hobdays.co.uk/"],"seen":[{"u":"/contact","forms":0,"ta":0,"ifr":1,"emb":"elfsi
+4190	oakfordestates.com	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.oakfordestates.com/contact.vbhtml","https://www.oakfordestates.com/landlords.vbhtml","http://www.oakfordestates.com/"],"seen":[{"u":"/contact.vbhtml","forms":1,"ta":0
+4170	bloomingdaleresidential.london	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.bloomingdaleresidential.london/contact-us.php","https://www.bloomingdaleresidential.london/landlord.php","http://www.bloomingdaleresidential.london/"],"seen":[{"u":"/
+4146	gilbertandrose.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://gilbertandrose.co.uk/contact","https://gilbertandrose.co.uk/landlords","http://www.gilbertandrose.co.uk/"],"seen":[{"u":"/contact","forms":0,"ta":0,"ifr":2,"emb":"","link
+4103	lightenlettings.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.lightenlettings.co.uk/contact.htm","https://www.lightenlettings.co.uk/information-for-landlords.htm","http://www.lightenlettings.co.uk/"],"seen":[{"u":"/contact.htm",
+4053	citylocations.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.citylocations.co.uk/contact.htm","https://www.citylocations.co.uk/information-for-landlords.htm","https://www.citylocations.co.uk/"],"seen":[{"u":"/contact.htm","form
+4022	crownhouseestates.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.crownhouseestates.co.uk/contact-us/","https://www.crownhouseestates.co.uk/lettings/landlords-guide.html","http://www.crownhouseestates.co.uk/"],"seen":[{"u":"/contact
+4008	karwood.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.karwood.co.uk/contact.html","https://www.karwood.co.uk/landlords-guide.html","http://www.karwood.co.uk/"],"seen":[{"u":"/contact.html","forms":1,"ta":0,"ifr":1,"emb":
+4003	binksandbrown.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.binksandbrown.co.uk/site/go/contactUs","http://www.binksandbrown.co.uk/"],"seen":[{"u":"/site/go/contactUs","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},
+3945	tilsonandspencer.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://tilsonandspencer.co.uk/contact-tilson-spencer","https://tilsonandspencer.co.uk/landlord-charges","http://www.tilsonandspencer.co.uk/"],"seen":[{"u":"/contact-tilson-spenc
+3924	frederecksage.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.frederecksage.co.uk/contact-us/","https://www.frederecksage.co.uk/contact-us/?s=","https://www.frederecksage.co.uk/"],"seen":[{"u":"/contact-us/","forms":0,"ta":0,"if
+3900	eden-estates.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.eden-estates.co.uk/contact-us","http://www.eden-estates.co.uk/"],"seen":[{"u":"/contact-us","forms":2,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/","forms"
+3870	kushymove.com	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.kushymove.com/site/go/contactUs","http://www.kushymove.com/"],"seen":[{"u":"/site/go/contactUs","forms":0,"ta":0,"ifr":0,"emb":"","links":0,"form":false},{"u":"/","fo
+3837	shashees.co.uk	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://shashees.co.uk/contact-us/","https://shashees.co.uk/landlords/","http://www.shashees.co.uk/","https://shashees.co.uk/contact-us/contact-us"],"seen":[{"u":"/contact-us/","
+3819	orbitproperty.com	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://orbitproperty.com/contact/","http://www.orbitproperty.com/"],"seen":[{"u":"/contact/","forms":0,"ta":0,"ifr":2,"emb":"","links":0,"form":false},{"u":"/","forms":0,"ta":0,
+3794	wimbledonhomes.com	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.wimbledonhomes.com/","https://wimbledonhomes.com/?page_id=1985"],"seen":[{"u":"/","forms":0,"ta":0,"ifr":0,"emb":"","links":1,"form":false},{"u":"/","forms":0,"ta":0,"
+3780	ashdownhouselets.com	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["http://www.ashdownhouselets.com/contact/","http://www.ashdownhouselets.com/landlords/","http://www.ashdownhouselets.com/"],"seen":[{"u":"/contact/","forms":1,"ta":0,"ifr":0,"emb"
+3746	trendyblocks.com	2026-12-16	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.trendyblocks.com/contact-us","https://www.trendyblocks.com/how-to-rent-your-property","https://www.trendyblocks.com/"],"seen":[{"u":"/contact-us","forms":1,"ta":0,"if
+3710	townstaymanagement.co.uk	2026-12-16	None
+3637	solynproperties.com	2026-12-16	None
+3624	glencoeproperty.co.uk	2026-12-16	None
+3576	actproperty.co.uk	2026-12-16	None
+3530	glenhavenhousing.com	2026-12-16	None
+3344	camfordsutton.com	2026-12-16	None
+3323	surveysforasbestos.co.uk	2026-12-17	{"how":"browser","found":false,"reason":"no general enquiry form found","pages":["https://www.surveysforasbestos.co.uk/contact-us/","https://www.surveysforasbestos.co.uk/"],"seen":[{"u":"/contact-us/","forms":0,"ta":0,"ifr":1,"emb":"","links":0,"form":false,"c
+3236	planningconsent.com	2026-12-16	None
+3061	pinesotherbyestates.co.uk	2026-12-15	None
+(40 row(s))
+
+$ sql: SELECT count(*), sum(EXISTS(SELECT 1 FROM kv WHERE key='relook1:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='refind:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='rewatch:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='supply_recheck:'||f.id)) FROM firms f WHERE f.status='verified' AND f.channel='email'
+count(*)	sum(EXISTS(SELECT 1 FROM kv WHERE key='relook1:'||f.id))	sum(EXISTS(SELECT 1 FROM kv WHERE key='refind:'||f.id))	sum(EXISTS(SELECT 1 FROM kv WHERE key='rewatch:'||f.id))	sum(EXISTS(SELECT 1 FROM kv WHERE key='supply_recheck:'||f.id))
+935	160	146	0	48
+(1 row(s))
+
+$ sql: SELECT count(*), sum(EXISTS(SELECT 1 FROM kv WHERE key='relook1:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='refind:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='rewatch:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='supply_recheck:'||f.id)) FROM firms f WHERE f.status='verified' AND f.channel='none'
+count(*)	sum(EXISTS(SELECT 1 FROM kv WHERE key='relook1:'||f.id))	sum(EXISTS(SELECT 1 FROM kv WHERE key='refind:'||f.id))	sum(EXISTS(SELECT 1 FROM kv WHERE key='rewatch:'||f.id))	sum(EXISTS(SELECT 1 FROM kv WHERE key='supply_recheck:'||f.id))
+279	20	38	0	14
+(1 row(s))
+
+$ sql: SELECT count(*), sum(EXISTS(SELECT 1 FROM kv WHERE key='relook1:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='refind:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='rewatch:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='supply_recheck:'||f.id)) FROM firms f WHERE f.status='rejected' AND f.reject_reason LIKE 'no usable form%'
+count(*)	sum(EXISTS(SELECT 1 FROM kv WHERE key='relook1:'||f.id))	sum(EXISTS(SELECT 1 FROM kv WHERE key='refind:'||f.id))	sum(EXISTS(SELECT 1 FROM kv WHERE key='rewatch:'||f.id))	sum(EXISTS(SELECT 1 FROM kv WHERE key='supply_recheck:'||f.id))
+188	0	0	0	72
+(1 row(s))
+
+$ sql: SELECT substr(value,1,12) v, count(*) FROM kv WHERE key LIKE 'relook1:%' GROUP BY v ORDER BY 2 DESC LIMIT 20
+v	count(*)
+none 2026-12	202
+wrong_form 2	10
+details_only	8
+form 2026-12	7
+captcha 2026	5
+no_sales 202	1
+mailto 2026-	1
+down 2026-12	1
+(8 row(s))
+
+$ leadbot forms.relook --report
+Email-only firms looked at again with today's form finder (forms/relook.py v1; judged before 2026-12-16 02:55:00 UTC)
+Switch: ON · 12 a run (every 5 min while <= 20 firms wait for the checker) · 400 a day · today 3
+Email lane now: 935 verified firms. In this one-off pool (email lane + forms-lane 'no form found' set-asides, checked before the fixes, nothing sent, no contact history): 380
+  waiting to be looked at: 0
+  left out: CAPTCHA forms 200 (Ray: never; the 60-day re-watch looks again) · estate-agency platform form (checker: email is better) 3 · Fixflo / Dwellant user (Ray: email) 2
+  looked at already and still in the email lane: 175
+Looked at so far: 235 -> still no contact form 202 · only a booking / valuation / tenant / repair / careers form 10 · form with no box for a message 8 · general enquiry form, no CAPTCHA -> forms lane 7 · CAPTCHA / human check on the form 5 · site says no sales approaches 1 · form only opens an email app 1 · site didn't load (twice) 1
+Moved to the forms lane: 7 (form sent since 5, waiting in the forms queue 0)
+Moved per hour (last 24 h, UTC): none
+Last runs: 12-17 02:33 {"looked": 2, "moved": 0, "verdicts": {"none": 2}, "seconds": 3.9} | 12-17 00:01 {"looked": 1, "moved": 0, "verdicts": {"down": 1}, "seconds": 31.3} | 12-16 19:56 {"rows": 150, "skipped_no_request": 0, "looked": 150, "found": 4, "added": 3, "linked": 0, "tiers": {"T1 agents 3+ blocks": 1, "T2 ICO": 2}, "seconds": 64.9, "new": 3} | 12-16 13:10 {"looked": 5, "moved": 0, "verdicts": {"wrong_form": 2, "none": 3}, "seconds": 20.8} | 12-16 13:05 {"looked": 12, "moved": 0, "verdicts": {"none": 8, "wrong_form": 3, "captcha": 1}, "seconds": 80.7}
+Last moved (up to 10):
+  #1618 FOUR KEY ASSET AND BLOCK MANAGEMENT LTD (fourkey.co.uk) -> https://www.fourkey.co.uk/contact · now contacted/form
+  #1432 RBW ESTATES LIMITED (rbwestates.co.uk) -> https://rbwestates.co.uk/ · now rejected/email
+  #1780 MD LETTINGS LTD (mdlettings.com) -> https://mdlettings.com/contact-us/ [contact box without <form>] · now rejected/none
+  #1321 ALL SEASONS LETTINGS LIMITED (allseasonslettings.co.uk) -> https://allseasonslettings.co.uk/contact [contact box without <form>] · now contacted/form
+  #2047 WESTBROOKE SURVEYORS LIMITED (westbrooke-surveyors.co.uk) -> http://westbrooke-surveyors.co.uk/contact-us.html [contact box without <form>] · now contacted/form
+  #3019 FELAMENT LIMITED (felament.co.uk) -> https://felament.co.uk/ [contact box without <form>] · now contacted/form
+  #1829 DRAKESFIELD MANAGEMENT LIMITED (drakesfield.co.uk) -> https://www.drakesfield.co.uk/contact.html [contact box without <form>] · now contacted/form
+
+$ leadbot forms.refind --report
+One more look at firms parked for 'no contact form found' (verified, channel 'none')
+Verified on 'none' now: 279 - no_form 32 · captcha_unused 3 · captcha 86 · refused 1 · broken 98 · wrong_form 31 · mailto 8 · other 20
+Only 'no_form' (no form seen / site too slow) is looked at again; CAPTCHA, refused (firewall / bot check), broken, wrong-purpose and email-program forms stay skipped.
+Looked at so far: 210 · usable form found 16 · still to look at 0 (at most 40 a day)
+Not found: none 175 · unusable 14 · down 5
+Found ones now: verified/form 12 · contacted/form 3 · verified/email 1
+Email lane, no form found at check time (BLOCKB): still to look at 129 (before the big-manager / Fixflo filter) · looked at 160 · usable form found 4 (at most 80 a day)
+
+$ leadbot forms.captcha_audit --limit 2000
+CAPTCHA AUDIT · Thu 17 Dec 13:39 · read-only · 924 firms looked at (limit 2000)
+  no cached copy: 9 (add --fetch N to fetch politely)
+  real CAPTCHA forms: 709 (of which 51 only page-wide, no other form explains it)
+     by kind: reCAPTCHA tick box 202 · other CAPTCHA 184 · reCAPTCHA v3 (no box) 139 · picture code 65 · invisible reCAPTCHA 52 · Cloudflare check 37 · maths question 20 · hCaptcha 8 · quiz question 2
+     what Ray does: just press Send 191 · one tick (sometimes a picture puzzle) 247 · type the letters or the answer 88 · a CAPTCHA we can't name 183
+  FALSE CAPTCHA flags (the bot can send these itself): 68 (4 were rejected, 64 verified/contacted)
+     B2B Property Management (B2BPM) (b2bproperty.co.uk) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+     The Soulutionists (soulsbm.co.uk) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+     Bitiel Homes (bitiel.homes) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+     Fortis Lettings (fortisblock.co.uk) [contacted]: plugin settings mention reCAPTCHA, nothing loads it
+     Primelectrics Limited (primelectrics.co.uk) [rejected]: plugin settings mention Cloudflare Turnstile, nothing loads it
+     Foxbrush Property (foxbrushproperty.co.uk) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+     Islington Community Housing Co-ope (ichc.org.uk) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+     Howlett Residential (howlettresidential.com) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+     The-Property-Cloud.co.uk Limited (thepropertycloud.uk) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+     ARE Management Ltd (areassets.com) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+     Alfanumerics Property Management (alfanumerics.co.uk) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+     Harris and Wood Letting Services (harrisandwood.co.uk) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+     INFINITY ESTATES MANAGEMENT LTD (infinityestatesuk.com) [verified]: plugin settings mention hCaptcha, nothing loads it
+     Ashford Lettings (ashfordlettings.co.uk) [rejected]: plugin settings mention hCaptcha, nothing loads it
+     Just Management (UK) Ltd (just-management.co.uk) [verified]: plugin settings mention reCAPTCHA, nothing loads it
+  not explained by the HTML (seen by the browser: late load / question box), left as they are: 138
+  assist-ready now (verified, corporate, form otherwise fine): 537 · rejected CAPTCHA-only firms re-judged: 126
+SUPPLY: CAPTCHA forms Ray could do today: 437 first-time + 198 rotation due = 635 of 250 -> enough for today
+        by effort: just press Send 143 · one tick (sometimes a picture puzzle) 194 · type the letters or the answer 72 · a CAPTCHA we can't name 226
+        plus 88 rejected only for their CAPTCHA, waiting for a re-check

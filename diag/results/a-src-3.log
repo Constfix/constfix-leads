@@ -1,0 +1,51 @@
+== diag a-src-3 at 2026-12-17T13:39:06Z (server time UTC) ==
+
+$ sql: SELECT office, COUNT(*) n, COUNT(DISTINCT postcode) postcodes, SUM(state='done') done FROM rmc_self GROUP BY office ORDER BY n DESC
+office	n	postcodes	done
+shared	17710	1552	931
+block	12408	9443	1345
+other	9649	8813	242
+agent	7692	955	0
+virtual	684	14	11
+(5 row(s))
+
+$ sql: SELECT n_blocks, COUNT(*) postcodes FROM (SELECT postcode, CASE WHEN COUNT(*)>=50 THEN '50+' WHEN COUNT(*)>=10 THEN '10-49' WHEN COUNT(*)>=5 THEN '5-9' ELSE '3-4' END n_blocks FROM rmc_self WHERE office='shared' GROUP BY postcode) GROUP BY n_blocks
+n_blocks	postcodes
+10-49	197
+3-4	1033
+5-9	266
+50+	56
+(4 row(s))
+
+$ sql: SELECT COUNT(*) agents, SUM(firm_id IS NOT NULL) linked, SUM(blocks) blocks FROM ch_agents
+agents	linked	blocks
+1357	158	5407
+(1 row(s))
+
+$ sql: SELECT segment, COUNT(*) n, SUM(status IN ('verified','contacted','replied')) good FROM firms GROUP BY segment ORDER BY n DESC
+segment	n	good
+core	3267	1518
+finders	818	304
+None	554	0
+operators	202	98
+event_driven	81	51
+sellers	26	0
+portals	8	0
+(7 row(s))
+
+$ sql: SELECT COUNT(*) FROM kv WHERE key LIKE 'officers:%'
+COUNT(*)
+242
+(1 row(s))
+
+$ leadbot finder.cqc --measure
+CQC care directory ('This service uses CQC information (Care Quality Commission, Open Government Licence v3.0)') - independent care-home operators, companies only. Switch: finder.cqc.enabled = False
+file: https://www.cqc.org.uk/system/files/2026-12/01%20December%202026%20HSCA%20Active%20Locations.ods (the CQC page)
+  -> 24,240,240 bytes (1 s)
+header (0 columns): 
+  not matched: location_id, care_home, beds, loc_postcode, loc_web, provider_id, provider_name, provider_sector, ownership, company_no, charity_no, hq_postcode, provider_web, brand_id  <- REQUIRED, set finder.cqc.columns
+file: missing columns: location_id (['Location ID']), care_home (['Care home?', 'Care Home?', 'Care home']), provider_id (['Provider ID']), provider_name (['Provider Name']), provider_sector (['Provider Type/Sector', 'Provider Type / Sector']), ownership (['Provider Ownership Type']), company_no (['Provider Companies House Number', 'Provider Company Number'])
+
+$ leadbot finder.coops --measure
+Co-operatives UK open data (ODC-by v1.0; 'Contains data from Co-operatives UK (open data, ODC-by v1.0)') - housing co-ops, bodies corporate only. Switch: finder.coops.enabled = False
+file: - (HTTP 403)
