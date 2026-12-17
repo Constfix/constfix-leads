@@ -1,0 +1,150 @@
+"""SARAH-HEARING 18 Dec: Sarah hears people as well as a person would. Fake services and made-up lines only.
+
+Lesson 1 - Ray's call #19: 'Myself' and 'Urang.' were checked as possible mishearings. The speech-to-text's own word
+confidence (Scribe's logprob) now says whether a short line was heard; the thresholds come from 11,407 real calls
+(hearing.SURE_P / NAME_SURE_P / UNSURE_P / NAME_UNSURE_P)."""
+import asyncio
+import math
+
+import pytest
+
+from leadbot.voice import hearing, naturalness, script
+from tests.test_brain_listen import _session
+from tests.test_deepgram_stt import PCM_1S, XI, fake_pipecat
+
+
+def _p(*pairs):
+    return [(w, p) for w, p in pairs]
+
+
+# ---------------------------------------------------------------- lesson 1: the thresholds
+@pytest.mark.parametrize("text, probs, want", [
+    ("Myself.", _p(("Myself.", 0.62)), "sure"),               # a right one-word answer (median 0.87, p10 0.48)
+    ("Urang.", _p(("Urang.", 0.35)), "sure"),                 # a name alone: right names are heard low (median 0.66)
+    ("We use Urang.", _p(("We", 0.97), ("use", 0.9), ("Urang.", 0.24)), "sure"),
+    ("Yes.", _p(("Yes.", 0.12)), "unsure"),                   # under 0.20: 0.5% of right one-word answers
+    ("Urang.", _p(("Urang.", 0.06)), "unsure"),               # a name under 0.10
+    ("Yes.", _p(("Yes.", 0.35)), None),                       # in between: the text rules decide, as before
+    ("No, not really.", _p(("No,", 0.99), ("not", 0.41), ("really.", 0.97)), None),
+])
+def test_how_sure_the_hearing_is_of_a_short_line(text, probs, want):
+    assert hearing.doubt(text, probs) == want
+
+
+def test_long_lines_and_changed_words_are_left_to_the_text_rules():
+    long = "We have got our own team for all of that really"
+    assert hearing.doubt(long, [(w, 0.99) for w in long.split()]) is None       # more than CONF_MAX_WORDS
+    assert hearing.doubt("We use Urang.", _p(("We", 0.9), ("use", 0.9), ("you", 0.9), ("rang.", 0.9))) is None
+    assert hearing.doubt("Myself.", []) is None
+
+
+def test_scribe_logprobs_become_probabilities_and_spacing_is_skipped():
+    words = [{"text": "Myself", "type": "word", "logprob": math.log(0.62)}, {"text": " ", "type": "spacing"},
+             {"text": "(laughs)", "type": "audio_event", "logprob": -0.1}, {"text": "me", "logprob": 0.0},
+             {"text": "x", "type": "word"}]
+    got = hearing.word_probs(words)
+    assert [w for w, _ in got] == ["Myself", "me"] and abs(got[0][1] - 0.62) < 1e-6 and got[1][1] == 1.0
+
+
+def test_the_thresholds_are_the_measured_ones():
+    # lowered for names: one in three right names said alone are under 0.5 in the real calls
+    assert hearing.NAME_SURE_P < hearing.SURE_P and hearing.NAME_UNSURE_P < hearing.UNSURE_P
+    assert (hearing.SURE_P, hearing.NAME_SURE_P, hearing.UNSURE_P, hearing.NAME_UNSURE_P) == (0.5, 0.2, 0.2, 0.1)
+
+
+# ---------------------------------------------------------------- lesson 1: the misheard flags
+def test_a_confident_short_answer_or_name_is_not_a_mishearing():
+    her = "And are you the one who looks after the contractors there?"
+    assert script.maybe_misheard("Urang.", her)                       # the text rule alone: short, off the topic
+    assert not script.maybe_misheard("Urang.", her, "sure")
+    assert not script.surely_misheard("Urang.", True, her, "sure")
+    assert script.maybe_misheard("Mm, purple.", "Have you got two minutes?")
+    assert not script.maybe_misheard("Mm, purple.", "Have you got two minutes?", "sure")
+
+
+def test_a_confident_fragment_or_odd_question_is_still_checked():
+    assert script.maybe_misheard("and up.", None, "sure")             # her own echo can be heard 'confidently'
+    assert script.surely_misheard("So what am I talking about?", False, None, "sure")
+
+
+def test_the_call_takes_a_confident_name_at_face_value(ctx):
+    s = _session(ctx, ["Got it, thanks."])
+    s._say("ai", "Do you mostly look after blocks in London?")
+    list(s.hear_stream("Urang.", heard="sure"))
+    entry = next(t for t in s.transcript if t["who"] == "them")
+    assert entry.get("heard") == "sure" and entry.get("note") != "unsure"
+    assert not s._unclear(entry) and not s._surely_misheard(entry) and not s._odd(entry)
+
+
+def test_the_call_checks_words_the_hearing_doubts(ctx):
+    s = _session(ctx, ["Sorry, was that a yes?"])
+    s._say("ai", "Have you got two minutes?")
+    list(s.hear_stream("Yes.", heard="unsure"))
+    entry = next(t for t in s.transcript if t["who"] == "them")
+    assert entry.get("note") == "unsure" and s._unclear(entry)
+
+
+@pytest.mark.parametrize("said", ["Are you a robot?", "Take me off your list."])
+def test_doubt_never_touches_an_ai_question_or_an_opt_out(ctx, said):
+    s = _session(ctx, ["Sorry, what was that?"])
+    s._say("ai", "Have you got two minutes?")
+    list(s.hear_stream(said, heard="unsure"))
+    entry = next(t for t in s.transcript if t["who"] == "them")
+    assert entry.get("note") != "unsure"
+
+
+# ---------------------------------------------------------------- lesson 1: the live hearing
+def _turn(svc, F, D, final, words):
+    async def go():
+        await svc.process_frame(F.VADUserStartedSpeakingFrame(), D.DOWNSTREAM)
+        await svc.process_frame(F.InputAudioRawFrame(audio=PCM_1S, sample_rate=16000), D.DOWNSTREAM)
+        await svc.process_frame(F.VADUserStoppedSpeakingFrame(), D.DOWNSTREAM)
+        fr = F.TranscriptionFrame(final, "u", "t")
+        fr.result = {"text": final, "words": words}
+        await svc.push_frame(fr)
+        await asyncio.sleep(0.05)
+        await svc.cleanup()
+    asyncio.run(go())
+
+
+def test_scribe_sends_word_confidence_and_the_turn_is_judged(monkeypatch):
+    F, D = fake_pipecat(monkeypatch)
+    svc = hearing.make_stt(naturalness.settings({}), XI, lambda pcm: "", provider="scribe",
+                           second={"stt_second_pass": False})
+    assert svc.kw.get("include_timestamps") is True                  # the words come with their logprob
+    _turn(svc, F, D, "Myself.", [{"text": "Myself.", "type": "word", "logprob": math.log(0.7)}])
+    col = svc.leadbot_hearing
+    assert col.doubt_for("Myself.") == "sure" and col.doubt_for("Myself, me.") is None
+    assert col.metrics()["stt_heard_sure"] == 1
+    off = hearing.make_stt({**naturalness.settings({}), "stt_word_conf": False}, XI, lambda pcm: "",
+                           provider="scribe")
+    assert "include_timestamps" not in off.kw
+
+
+def test_a_whisper_turn_has_no_confidence_claim():
+    col = hearing.TurnCollector(provider="scribe")
+    col.started()
+    col.audio(PCM_1S)
+    col.final("Urang.", [("Urang.", 0.9)])
+    col.stopped()
+    col.take()
+    assert col.doubt_for("Urang.") == "sure"
+    col.started()
+    col.audio(PCM_1S)
+    col.stopped()
+    col.take_audio()                                                 # the next turn went through whisper
+    assert col.doubt_for("Urang.") is None
+
+
+def test_the_bridge_hands_the_hearings_judgement_to_the_call(ctx):
+    from tests.test_ackguard import Clock, _bridge
+    b = _bridge(ctx, Clock(), "tokSH1")
+    col = hearing.TurnCollector(provider="scribe")
+    col.final("Urang.", [("Urang.", 0.33)])
+    col.take()
+    b.hearing = col
+    b.heard("Urang.")
+    them = [t for t in b.session.transcript if t["who"] == "them"]
+    assert them[-1]["text"] == "Urang." and them[-1].get("heard") == "sure"
+    b.heard("Fine, go on then, what is it?")                         # not the hearing's words: no claim
+    assert "heard" not in [t for t in b.session.transcript if t["who"] == "them"][-1]

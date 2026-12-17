@@ -2881,7 +2881,7 @@ def weak_answer(said: str | None) -> bool:
     return bool(_WEAK.match(" ".join(str(said or "").split())))
 
 
-def maybe_misheard(said: str | None, last_ai: str | None = None) -> bool:
+def maybe_misheard(said: str | None, last_ai: str | None = None, heard: str | None = None) -> bool:
     """Words that may be speech-to-text's mishearing on a phone line, or don't fit: a short fragment ('and up.'), a
     question about themselves that makes no sense ('So what am I talking about?'), or four words or fewer that are
     not a known short answer and say nothing about the call or her last line ('I feel you're perfect.'). A soft
@@ -2896,16 +2896,19 @@ def maybe_misheard(said: str | None, last_ai: str | None = None) -> bool:
         return True
     if len(words) > 4 or t.rstrip().endswith("?") or _ON_TOPIC.search(t):
         return False
+    if heard == "sure":                                  # SARAH-HEARING: the hearing is confident of these words
+        return False                                     # ('Myself.', 'Urang.'): short and off the topic is no doubt
     hers = {w for w in re.findall(r"[a-z']{4,}", str(last_ai or "").lower())}
     return not hers & {w for w in words if len(w) >= 4}
 
 
-def surely_misheard(said: str | None, asked_to_repeat: bool = False, last_ai: str | None = None) -> bool:
+def surely_misheard(said: str | None, asked_to_repeat: bool = False, last_ai: str | None = None,
+                    heard: str | None = None) -> bool:
     """Stronger than maybe_misheard - the hard guards (one sentence back, no 'that's kind of you', no 'Brilliant')
     act on this: a fragment ('and up.'), a question about themselves that makes no sense, or after she asked them to
     say it again, an answer that is still not one ('I feel you're perfect.'). 'Mostly blocks in Croydon.' is not."""
     t = " ".join(str(said or "").split())
-    if not maybe_misheard(t, last_ai):
+    if not maybe_misheard(t, last_ai, heard):
         return False
     words = re.findall(r"[a-z0-9']+", t.lower())
     return bool(_ODD_SELF.search(t) or (len(words) <= 3 and _FRAGMENT.match(t)) or asked_to_repeat)
