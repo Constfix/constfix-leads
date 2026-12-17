@@ -521,13 +521,19 @@ class CallSession:
             return self._close()                         # turns / call-length cap: the close now
         return None
 
+    def engaged(self, lines=None) -> bool:
+        """TIMING2 17 Dec: the caller has said something beyond a bare greeting ('Hello?', 'Yes?', 'Speaking.') on
+        this call - only then is it a conversation for the 'still there?' rule (once before that, then the close)."""
+        return any(t["who"] == "them" and not script.just_greeting(t.get("text")) for t in
+                   (self.transcript if lines is None else lines))
+
     def _back_after_still_there(self) -> tuple[str, bool] | None:
         """TIMING 17 Dec (call 9): 'Hello? You still there?' -> 'Hello' got the model's 'Hi again, it's Sarah from
         ConstFix, calling on behalf of the management team. Have you got two minutes?' - the whole opening again,
         with a claim nobody wrote. In code instead: if they had not said a word before, who she is in Ray's own short
         line (OPENING_BRIEFED; a firm not briefed hears its opening again - it must say she's an assistant); if they
         had, her own last question again, word for word. None (no question to repeat): the model answers."""
-        if not any(t["who"] == "them" for t in self.transcript[:-1]):
+        if not self.engaged(self.transcript[:-1]):       # TIMING2: only greetings so far - who she is again
             text = script.OPENING_BRIEFED if self.briefed() else (self.opening_text or script.opening(False))
             self._say("ai", text, note="after 'still there?' they said hello: who she is, short (Ray's line)")
             return text, False
