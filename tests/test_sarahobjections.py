@@ -549,7 +549,8 @@ def test_a_good_call_passes_every_objection_check():
     _os.check(GOOD, n, fails, warns)
     assert fails == []
     assert n["objection"] == {"pushbacks": 2, "first_tries": 1, "tries_ok": 1, "second_nos": 1, "let_go": 1,
-                              "direct_qs": 1, "answered_first": 1, "apologies": 0, "weak_asks": 0, "unasked_facts": 0}
+                              "direct_qs": 1, "answered_first": 1, "apologies": 0, "weak_asks": 0, "unasked_facts": 0,
+                              "email_repeats": 0}
 
 
 def test_a_bad_call_fails_each_check():
@@ -700,3 +701,75 @@ def test_sell_me_with_only_compliance_facts_gets_the_plain_benefit_not_silence(c
     said = _say(s, "Why should I agree with you? You haven't sold me the pitch.")
     assert "Zurich" not in said and "CHAS" not in said
     assert script.RESTATE_BACKUP in said or script.RESTATE in said
+
+
+# ---------------------------------------------------------------- lesson 8 (PRIORITY): the email line once, why first
+# Ray's own calls #20-#22 (cal-6 judge 8-12/100): the email line said again word for word while 'why should I email
+# you?' went unanswered. The turn patterns below are theirs, with no names.
+ASKED = PITCHED + [("them", "Okay."), ("ai", "Our operatives are all DBS checked. " + script.CLEAR_ASK)]
+
+
+def test_why_my_email_gets_the_reason_first_never_the_same_ask_again(ctx):
+    # #21 T10-T11: her ask, then 'Why do you want to give me your email?'; the model asks again word for word
+    s = _session(ctx, "Fair question. " + script.CLEAR_ASK, history=ASKED)
+    said = _say(s, "Mm-hmm. Why do you want to give me your email?")
+    assert script.CLEAR_ASK not in said
+    assert script.EMAIL_REASON in said
+    notes = _session(ctx, "x", history=ASKED + [("them", "Why do you want to give me your email?")])._notes()
+    assert notes[-1] == script.EMAIL_WHY_NOTE and not any(script.push_note(n) for n in notes[:-1])
+
+
+def test_why_email_you_after_the_close_gets_the_why_not_our_email_again(ctx):
+    # #22 T31-T35 / #20 T31-T35: her close cut before its opt-out offer, then 'Why should I email you?' - the model
+    # says our email again
+    cut_close = {"who": "ai", "text": script.close(), "note": "interrupted close",
+                 "heard_upto": "You can email us at sales at constfix dot co dot uk, and if you'd"}
+    s = _session(ctx, "You can email us at sales at constfix dot co dot uk.", history=PITCHED)
+    s.transcript.append(cut_close)
+    said = _say(s, "Again, I don't want to email you. Why should I email you?")
+    assert "sales at constfix" not in said and script.CONTACT_REASON in said
+
+
+def test_an_interrupted_close_whose_email_was_heard_gets_only_its_untold_half(ctx):
+    cut_close = {"who": "ai", "text": script.close(), "note": "interrupted close",
+                 "heard_upto": "You can email us at sales at constfix dot co dot uk, and if you'd"}
+    s = _session(ctx, "x", history=PITCHED)
+    s.transcript.append(cut_close)
+    said = _say(s, "Sorry?")
+    assert said == script.CLOSE_REST and "sales at constfix" not in said
+    assert script.CLOSE_REST in script.CLOSE_SHORT[0].upper() + script.CLOSE_SHORT[1:].replace(", and if", ". If")
+    assert s.close_heard() or s.closed_at is not None
+    s2 = _session(ctx, "x", history=PITCHED)              # nothing of it heard: Ray's whole close again (PECR)
+    s2.transcript.append({**cut_close, "heard_upto": "You can"})
+    assert "sales at constfix" in _say(s2, "Sorry?")
+
+
+def test_the_clear_ask_is_never_said_twice_word_for_word(ctx):
+    asked_once = PITCHED + [("them", "Okay."), ("ai", script.CLEAR_ASK), ("them", "Yeah, this Saturday, we'll see")]
+    s = _session(ctx, "Right. Would you be open to adding us to your list?", history=asked_once)
+    said = _say(s, "I don't even know what the call is about.")
+    assert said.count(script.CLEAR_ASK) == 0
+    assert said.endswith(script.CLEAR_ASK_SHORT) or "?" not in said   # a 2nd ask only in other words
+
+
+def test_never_a_third_address_ask(ctx):
+    twice = PITCHED + [("them", "Okay."), ("ai", script.CLEAR_ASK), ("them", "Hmm."),
+                       ("ai", script.CLEAR_ASK_SHORT), ("them", "Why do you want my email?")]
+    s = _session(ctx, "Fair question. Could you give me an email address for the details?", history=twice[:-1])
+    said = _say(s, "Why do you want my email?")
+    assert "email address" not in said and script.EMAIL_REASON in said
+
+
+def test_the_scorer_fails_an_email_line_said_again():
+    tr = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed"},
+          {"who": "them", "text": "Yeah."}, {"who": "ai", "text": script.CLEAR_ASK},
+          {"who": "them", "text": "Why do you want to give me your email?"}, {"who": "ai", "text": script.CLEAR_ASK}]
+    n, fails, warns = {}, [], []
+    _os.check(tr, n, fails, warns)
+    assert any(f.startswith("email line said again: T5") for f in fails)
+    assert any(f.startswith("their 'why the email?' not answered first: T5") for f in fails)
+
+
+def test_the_email_line_on_a_real_call_is_unchanged_until_ray_says(ctx):
+    s = _session(ctx, "Fair question. " + script.CLEAR_ASK, history=ASKED, robot=False)
+    assert script.EMAIL_REASON not in _say(s, "Why do you want to give me your email?")

@@ -548,6 +548,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # Lesson 7 (teacher's #6, Ray's #20-#23): answer what was asked - on a line about the call itself (a complaint,
   # 'start again', 'let's chat', 'what did you say?') no fact about us; on 'sell me' benefits, not compliance facts
   # nobody asked about; a dropped fact takes its 'So you're covered ...' with it.
+  # Lesson 8 (PRIORITY, Ray's #20-#22 on the cal-6 judge): an email line (the address ask / our email) at most once a
+  # call word for word; 'why my email?' / 'why should I email you?' gets the why first (script.EMAIL_REASON /
+  # CONTACT_REASON), then at most one more ask in other words, never a third; an interrupted close whose email was
+  # heard gets only its untold half (script.CLOSE_REST, Ray's own words).
   objection_tips: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot
