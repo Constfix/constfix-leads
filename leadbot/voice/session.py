@@ -2230,8 +2230,20 @@ class CallSession:
 
     def _reopen_text(self) -> str:
         """BRAIN6 (Ray's call 15: the full opening three times): the one re-open, short - 'Hi, sorry, it's Sarah from
-        ConstFix.' then she waits; a firm not briefed hears its assistant opening (it must say what she is)."""
-        return script.REOPEN_SHORT if self.briefed() else (self.opening_text or script.opening(False))
+        ConstFix.' then she waits; a firm not briefed hears its assistant opening (it must say what she is).
+        SARAH-INTERRUPT 18 Dec, lesson 10 (robot calls #275-#306, 8 read in full: 'Hello, [pause] Oakfield.' - her
+        opening was queued in the pause after 'Hello,' and withdrawn before a word of it reached them, so the first
+        thing they heard was 'Hi, sorry, it's Sarah from ConstFix.' - sorry for nothing, and no question; the busy robot
+        then said it was busy in 6 of 8): with limits voice.fresh_opening_if_unheard on ('robot' = robot calls + Ray's
+        test phone), an opening nobody heard any of is simply said, as it would have been - her own opening, not the
+        apology. One they heard part of ('Hi, it's' - Ray's #20 / #23) still gets the short re-open."""
+        if not self.briefed():
+            return self.opening_text or script.opening(False)
+        first = next((t for t in self.transcript if t["who"] == "ai"), None)
+        if first is not None and str(first.get("note") or "").startswith("team briefed") and \
+                self._opening_unheard(first) and self._switch("fresh_opening_if_unheard", "robot"):
+            return self.opening_text or script.opening(True)
+        return script.REOPEN_SHORT
 
     def reopen_opening(self) -> str:
         """TIMING5: the opening was cut by the callee's voice (calls 13 / 14) and no turn came of it: who she is again,

@@ -421,6 +421,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   wait_out_open_words: robot       # SARAH-INTERRUPT 18 Dec (Ray #22: 'Well, I was...', 'Okay Well, as-', 'Um...'): words
                                    # that leave the thought open wait out a thinking pause up to 2.5 s (OPEN_CAP_S), not
                                    # the 1.5 s turn cap. robot = robot calls + Ray's test phone | true | false
+  fresh_opening_if_unheard: robot  # SARAH-INTERRUPT 18 Dec (robot #275-#306: 'Hello, [pause] Oakfield.' - her opening
+                                   # withdrawn before a word was heard, then 'Hi, sorry, it's Sarah...' first): an opening
+                                   # nobody heard is said as it was, not the 'sorry' re-open. robot = robots + Ray's phone
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
