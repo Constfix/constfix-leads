@@ -104,8 +104,8 @@ def test_whisper_the_held_turn_is_transcribed_early_and_a_goodbye_ends_it():
         assert g.early_words == "No thanks, we're not interested. Bye."
         c.t += 0.02
         assert g.on_audio(b"\x00" * 640) is True and ends == [True] and g.bye_ends == 1
-        assert g.take_reuse() == "No thanks, we're not interested. Bye."    # the transcription reuses them ...
-        assert g.take_reuse() is None                     # ... once
+        assert await g.reuse_words() == "No thanks, we're not interested. Bye."    # the transcription reuses them
+        assert await g.reuse_words() is None              # ... once
         return heard
     assert asyncio.run(scenario()) and heard[0] >= len(SPEECH)
 
@@ -121,7 +121,7 @@ def test_whisper_early_words_that_are_no_goodbye_change_nothing():
         assert g.on_audio(b"\x00" * 640) is False and g.holding and ends == []
         c.t += 2.0                                        # the silence cap ends it, as before
         assert g.on_audio(b"\x00" * 640) is True
-        assert g.take_reuse() is None                     # not a goodbye: transcribed as usual
+        assert await g.reuse_words() == "We do use a couple of firms,"   # ... and whisper is not run twice
     asyncio.run(scenario())
 
 
@@ -157,18 +157,42 @@ def test_no_early_transcription_when_scribe_gives_words():
     assert calls == []
 
 
-def test_reused_words_expire():
-    g, ends, c, _ = gate()
-    g.early_words = "Bye."
-    g._keep_reuse()
-    c.t += agent.REUSE_MAX_S + 0.1
-    assert g.take_reuse() is None
+def test_the_transcription_waits_for_early_words_still_on_their_way():
+    import threading
+    go = threading.Event()
+
+    def early(pcm):                                       # whisper slower than Smart Turn's hold
+        go.wait(2)
+        return "Not interested, bye."
+
+    async def scenario():
+        g, ends, c, _ = gate(words=None, early=early)
+        g.on_started(0.2)
+        g.on_audio(SPEECH)
+        assert await g.on_stopped() is False
+        c.t += 2.0
+        assert g.on_audio(b"\x00" * 640) is True        # the cap ends the turn before whisper is done
+        later = asyncio.get_running_loop().call_later(0.05, go.set)
+        assert await g.reuse_words() == "Not interested, bye."     # ... and its words are waited for, not redone
+        later.cancel()
+    asyncio.run(scenario())
+
+
+def test_no_reuse_once_they_spoke_again():
+    async def scenario():
+        g, ends, c, _ = gate(words=None, early=lambda pcm: "Bye.")
+        g.on_started(0.2)
+        g.on_audio(SPEECH)
+        assert await g.on_stopped() is False
+        g.on_started(0.2)                                 # they carried on: a longer turn, transcribed as usual
+        assert await g.reuse_words() is None
+    asyncio.run(scenario())
 
 
 def test_wired_into_the_pipeline_and_the_whisper_service():
     src = inspect.getsource(agent.build_pipeline)
     assert "gate.bye_on = bye_turn_on(cfg)" in src and "gate.early = " in src
-    assert "stt.leadbot_reuse = gate.take_reuse" in src
+    assert "stt.leadbot_reuse = gate.reuse_words" in src
     ms = inspect.getsource(agent.make_stt)
-    assert "leadbot_reuse = None" in ms and "take() if callable(take)" in ms
+    assert "leadbot_reuse = None" in ms and "await take() if callable(take)" in ms
     assert agent.bye_turn_on({}) is True and agent.bye_turn_on({"bye_turn": "off"}) is False
