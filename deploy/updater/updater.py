@@ -802,7 +802,7 @@ class Updater:
         except Exception as e:                           # noqa: BLE001 - V1: a timeout is a failed build too
             rc, out = -1, f"{type(e).__name__}: {e}".encode()
         if rc != 0:
-            vs.update({"failed_for": tag, "failed_at": stamp(),
+            vs.update({"failed_for": tag, "failed_at": self.clock().strftime("%Y-%m-%dT%H:%M:%SZ"),
                        "error": core.redact(out.decode(errors="replace"))[-400:]})
             self.publish_status({"result": "voice build failed", "tag": tag, "why": vs["error"][-300:]})
             return f"voice: build failed for {tag}"

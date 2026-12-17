@@ -760,13 +760,15 @@ class DB:
         return self.one("SELECT 1 FROM suppression WHERE kind=? AND value=? AND cleared IS NULL", (kind, v)) is not None
 
     def queue_for_ray(self, kind: str, title: str, detail: str | None = None, url: str | None = None,
-                      firm_id: int | None = None) -> int:
+                      firm_id: int | None = None, created_at: str | None = None) -> int:
+        """created_at: 'YYYY-MM-DD HH:MM:SS' UTC from the caller's clock (ctx.now), else the database's now."""
         existing = self.one(
             "SELECT id FROM ray_queue WHERE kind=? AND title=? AND status='open'", (kind, title)
         )
         if existing:
             return existing["id"]
         return self.insert(
-            "INSERT INTO ray_queue(kind, firm_id, title, detail, url) VALUES (?,?,?,?,?)",
-            (kind, firm_id, title, detail, url),
+            "INSERT INTO ray_queue(kind, firm_id, title, detail, url, created_at) "
+            "VALUES (?,?,?,?,?,COALESCE(?, datetime('now')))",
+            (kind, firm_id, title, detail, url, created_at),
         )

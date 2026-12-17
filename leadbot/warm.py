@@ -544,7 +544,8 @@ def on_reply(ctx, reply_id: int, full_text: str = "") -> dict:
             detail = ("They asked us to sign up / fill in their supplier paperwork. MEMORY: you sign up to portals "
                       "and accept terms yourself." + (f" Note: {p['note']}." if p.get("note") else "") +
                       (f" Their words: {', '.join(signals[:3])}." if signals else ""))
-            db.queue_for_ray("portal", title, detail, p.get("url"), firm_id=r["firm_id"])
+            db.queue_for_ray("portal", title, detail, p.get("url"), firm_id=r["firm_id"],
+                             created_at=now_uk(ctx).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"))
             out["tasks"] += 1
         db.log_event("warm_onboarding", r["firm_id"], "warm", {"reply_id": reply_id,
                                                                "portals": [p["name"] for p in portals],
