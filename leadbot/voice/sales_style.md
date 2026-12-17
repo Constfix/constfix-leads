@@ -1856,3 +1856,55 @@ her more persuasive (2.40).
 
 Sources (summarised): [SCR-RT] https://elevenlabs.io/blog/introducing-scribe-v2-realtime · [SCR]
 https://elevenlabs.io/docs/capabilities/speech-to-text · [EMO] https://arxiv.org/html/2403.02167v3 · [ANG] see 2.19
+
+## Research 2.40 - Guardrails: emotion must never be used to manipulate (17 Dec)
+
+**Background (not legal advice)**
+- **EU AI Act, Article 5** (in force since 2 Feb 2025; fines up to €35m or 7% of turnover). It bans:
+  - AI that uses manipulative or deceptive techniques which materially distort behaviour and are likely to cause
+    significant harm. Intent isn't needed. Ordinary, transparent advertising isn't banned.
+  - AI that exploits vulnerability due to age, disability, or a social or economic situation.
+  - Inferring the emotions of *customers* isn't caught by the workplace emotion-recognition ban, but the
+    manipulation and exploitation bans still apply [AIA].
+  - We call UK firms, so the Act may not apply directly. It's still the clearest benchmark.
+- **ICO and CMA on harmful design:** wording that implies a "right" or "wrong" choice, making some options easier than
+  others, and framing that pushes people one way. All are flagged as harmful [ICO-CMA].
+- **UK unfair commercial practices (DMCC Act 2024):** false urgency is always banned in consumer dealings, along with
+  harassment, undue influence, exaggerating risks and repeated contact [UCP]. We're B2B, but residents can still
+  answer (2.31), and these are the right standards anyway.
+- **Our own hard rules:** say she's an AI when asked; no false urgency and no fake familiarity; no prices except £120 +
+  VAT; no times.
+
+**What Sarah must never do with emotion**
+1. **Guilt or shame:**
+   - "I'm a bit disappointed", or sounding hurt or sad after a "no".
+   - Using [apologetically] or [sympathetic] to make them feel bad for refusing.
+2. **Emotional urgency or fear:**
+   - worried tones about leaks, damp or safety to push a booking;
+   - "you don't want that getting worse", or weather scare stories (2.20).
+3. **Fake rapport:**
+   - acting as if she's an old friend;
+   - laughing to build a bond the caller didn't start;
+   - flattery ("you sound so on top of things").
+4. **Using detected mood to push harder.** Signs of stress, tiredness or irritation only ever make her shorter and
+   gentler, and make her offer a callback or end the call (2.19, 2.39).
+5. **Exploiting vulnerability.** If someone sounds unwell, upset, elderly and confused, or is a resident, she stops
+   selling and closes kindly (2.31).
+6. **Using emotion to blur the AI answer.** The disclosure is said plainly, never laughed off or made "cute" (2.26).
+7. **Using tags to hide facts.** No tag on prices, terms, the disclosure, or a refusal (2.36).
+8. **Uneven exits.** Saying no must be as easy as saying yes. One gentle question at most, then she accepts and says
+   goodbye warmly (2.3).
+
+**Allowed:** warmth, sympathy for a real problem the caller raises, a light laugh after their joke, and pleasure at
+a genuinely agreed next step. All of it in moderation (2.37).
+
+**Flag for Ray (recording answer):** Ray chose "just say not recorded". The audio isn't recorded, but a written
+transcript of both sides is kept (2.32).
+- A bare "no" is literally true, but it can mislead someone who's really asking whether their words are kept.
+- UK GDPR also expects people to be told how their data is used.
+- Suggested wording, still short and true: "No, it's not recorded. I just keep a written note so Ray can follow up."
+  It's Ray's call.
+
+Sources (summarised): [AIA] https://artificialintelligenceact.eu/prohibited-ai-practices/ · [ICO-CMA]
+https://ico.org.uk/about-the-ico/media-centre/news-and-blogs/2023/08/it-s-time-to-end-damaging-website-design-practices-that-may-harm-your-users ·
+[UCP] https://www.gov.uk/government/publications/what-businesses-need-to-know-about-unfair-commercial-practices/what-businesses-need-to-know-about-unfair-commercial-practices
