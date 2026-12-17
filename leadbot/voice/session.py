@@ -39,6 +39,7 @@ import time
 from datetime import datetime, timezone
 
 from . import acks, consent, delivery, gatekeeper, naturalness, script, social, style
+from . import answer_bank                                # SARAH-OBJECTIONS 9: the answer bank
 from . import mood as moodread
 from . import words as wording
 
@@ -467,7 +468,8 @@ class CallSession:
                                     pitch_examples=self._pitch_coach(),                     # SARAH-PITCH
                                     words_tips=self._switch("words_tidy", "robot"),         # SARAH-WORDS
                                     character=self._smalltalk_on(),                         # SARAH-SMALLTALK
-                                    human_playbook=self._switch("human_playbook", "robot"))  # SARAH-TEACH
+                                    human_playbook=self._switch("human_playbook", "robot")) + (   # SARAH-TEACH
+            "\n" + answer_bank.prompt_block() if self._switch("answer_bank", "robot") else "")   # SARAH-OBJECTIONS 9
 
     # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
     def _voice_cfg(self) -> dict:
