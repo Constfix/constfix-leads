@@ -202,3 +202,8 @@ def test_robot_calls_are_marked_and_the_live_default_is_robot():
     assert lim["voice"]["brand_respell"] == "robot"
     # the transcript and Ray's approved lines are never touched: this is the voice's text only
     assert S.wording_approved() and "Const Fix" not in " ".join(S.APPROVED_TEXTS)
+
+
+def test_a_web_address_path_is_said_with_slash_not_or():
+    assert N.speak_text("visit constfix.co.uk/contact-us/ today") == \
+        "visit Const-fix dot co dot uk slash contact dash us today"

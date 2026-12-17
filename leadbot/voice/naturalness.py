@@ -242,7 +242,8 @@ def _ampm_spoken(m: re.Match) -> str:
 _ADDR_SYM = {".": " dot ", "_": " underscore ", "-": " dash ", "+": " plus "}
 _EMAIL = re.compile(r"(?<![\w.+-])([A-Za-z0-9][\w.+-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
 _TLD = r"(?:co|org|gov|ac|ltd|me|net)\.uk|com|net|org|uk|io|london"
-_WEB = re.compile(r"(?<![\w@.-])((?:www\.)?[A-Za-z0-9-]+)\.(" + _TLD + r")(?![\w-])", re.IGNORECASE)
+_WEB = re.compile(r"(?<![\w@.-])((?:www\.)?[A-Za-z0-9-]+)\.(" + _TLD + r")(?![\w-])((?:/[A-Za-z0-9-]+)*)/?",
+                  re.IGNORECASE)
 _SAID_EMAIL = re.compile(r"\b([\w]+) at ([\w-]+(?: dash [\w]+)*) dot (co dot uk|org dot uk|com|net|org)\b", re.IGNORECASE)
 _POSTCODE = re.compile(r"\b([A-Z]{1,2})(\d{1,2}|\d[A-Z]) ?(\d)([A-Z]{2})\b")
 _BRAND = re.compile(r"\bconstfix\b", re.IGNORECASE)
@@ -261,7 +262,8 @@ def _web_spoken(m: re.Match) -> str:
     name, tld = m.group(1), m.group(2)
     www = name.lower().startswith("www.")
     name = name[4:] if www else name
-    return ("w w w dot " if www else "") + _label_spoken(name) + " dot " + " dot ".join(tld.lower().split("."))
+    path = "".join(" slash " + _label_spoken(p) for p in (m.group(3) or "").split("/") if p)
+    return ("w w w dot " if www else "") + _label_spoken(name) + " dot " + " dot ".join(tld.lower().split(".")) + path
 
 
 def _postcode_spoken(m: re.Match) -> str:

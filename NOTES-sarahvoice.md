@@ -31,7 +31,7 @@ Sarah, before:
 - **Brand:** heard right 38% on Grace (13 mentions, 7 Grace robot calls #11-#16, diag 0lat-c / sarahflow-1 / sarahstyle-r1) vs 81% on Piper's two-word form (316 mentions). Script: /home/claude/scripts/sarahvoice/brand_heard.py.
 
 ## Tests
-- `tests/test_sarahvoice.py` (40 tests): 29 fail on main 9e6c49ee. The 11 that pass on main are the "nothing changes" pins.
+- `tests/test_sarahvoice.py` (41 tests): 30 fail on main 9e6c49ee. The 11 that pass on main are the "nothing changes" pins.
 - Also run, all green (391 passed): test_humanb_voice, test_pronounce, test_emotion_voice, test_credits, test_humand_erica, test_b4_voice_briefed, test_loopback, test_hearing10_live.
 
 ## OPEN DECISIONS (for Ray, via the lead)
