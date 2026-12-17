@@ -350,6 +350,11 @@ def erica_line(m: dict) -> str | None:
     if m.get("words_per_s") is not None:
         lo, hi = ERICA["wps"]
         bits.append(f"pace {m['words_per_s']} words/s (Erica {lo:g}-{hi:g})")
+    if m.get("pace_wpm") is not None:                    # SARAH-VOICE: counted the way real people's pace was
+        from .liveliness import HUMAN_PACE
+        lo, hi = HUMAN_PACE["wpm_mid"]
+        bits.append(f"{m['pace_wpm']} words a minute, {m.get('pauses_per_100w')} pauses per 100 words (real people "
+                    f"{lo}-{hi}, ~{HUMAN_PACE['pauses_per_100w']:g})")
     if m.get("ums_per_turn") is not None:
         bits.append(f"ums {m['ums_per_turn']} per turn")
     return ("vs Erica: " + " · ".join(bits)) if bits else None

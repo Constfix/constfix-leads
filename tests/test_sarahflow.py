@@ -465,3 +465,21 @@ def test_a_boiler_at_home_never_gets_the_gas_line_even_if_the_model_mentions_it_
     reply, _ = s.hear("Yeah, go on, but make it quick. Awful morning, the boiler's gone at home.")
     assert script.GAS_LINE not in reply and "boiler" not in reply, reply
     assert reply == "Who looks after contractors there?"
+
+
+# ---------------------------------------------------------------- 10. never one stock line on a loop
+def test_no_usable_reply_twice_running_lets_them_go_never_the_stock_line_again_robots_310_312_316(ctx):
+    s = _session(ctx, ["", "", ""])                                 # the model gave nothing usable (robot #316)
+    s.opening()
+    assert s.hear("I get about 10 of these calls a day. So make it quick. Right.") == (script.FALLBACK, False)
+    reply, end = s.hear("So what's this about then? Get on with it.")
+    assert reply == LET_GO_CLOSE and end and s.done                  # it was the stock line 6 times more
+    assert s.transcript[-1]["note"] == "close: no usable reply twice running"
+
+
+def test_one_stock_line_after_a_real_reply_is_still_fine(ctx):
+    s = _session(ctx, ["", "Right, so we'd like to be on your contractor list. Who looks after that?", ""])
+    s.opening()
+    assert s.hear("Do you do EICRs?") == (script.FALLBACK, False)
+    assert s.hear("Okay, go on then.")[0].endswith("Who looks after that?")
+    assert s.hear("Are you insured?") == (script.FALLBACK, False)   # not twice running: still the line

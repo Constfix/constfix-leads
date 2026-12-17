@@ -286,6 +286,9 @@ class TurnCollector:
         self.second_ms: list[int] = []
         self.second_s = 0.0                              # audio sent for a second listen (Scribe batch: spend)
         self.context_updates = 0                         # HEARING-10: per-turn context keyterms sent
+        self.probs: list = []                            # SARAH-HEARING: this turn's (word, probability) so far
+        self.last_heard: tuple | None = None             # ... the last turn let through: (its words, doubt())
+        self.heard_sure = self.heard_unsure = 0
 
     # -- what the pipeline sees
     def audio(self, pcm: bytes, sample_rate: int | None = None) -> None:
@@ -314,11 +317,12 @@ class TurnCollector:
         self.speaking = False
         self.stopped_at = self.clock()
 
-    def final(self, text: str | None) -> None:
+    def final(self, text: str | None, probs=None) -> None:
         t = " ".join(str(text or "").split())
         if t:
             self.parts.append(t)
             self.got_words = True
+            self.probs.extend(probs or ())               # SARAH-HEARING: the words' confidence, when the service gave it
         self.last_final_at = self.clock()
         if t and self.stopped_at is not None and not self.speaking and len(self.commit_ms) < 60:
             self.commit_ms.append(round((self.last_final_at - self.stopped_at) * 1000))
@@ -352,14 +356,32 @@ class TurnCollector:
 
     def take(self) -> str:
         text = " ".join(self.parts).strip()
-        self.parts, self.stopped_at, self.last_final_at = [], None, None
+        self.heard(text, self.probs)
+        self.parts, self.stopped_at, self.last_final_at, self.probs = [], None, None, []
         self.buf = bytearray()
         self.got_words, self.misses = False, 0
         self.turns_hosted += 1
         return text
 
+    def heard(self, text: str, probs=None) -> str | None:
+        """SARAH-HEARING: how sure the hearing is of the turn it lets through (doubt()); kept for doubt_for()."""
+        d = doubt(text, probs) if text else None
+        self.last_heard = (text, d) if text else None
+        self.heard_sure += d == "sure"
+        self.heard_unsure += d == "unsure"
+        return d
+
+    def doubt_for(self, text: str | None) -> str | None:
+        """'sure' / 'unsure' for the words the agent is about to answer, if they are the last turn's words as heard
+        (fixed or joined words: None - the text rules decide)."""
+        got = self.last_heard
+        if not got or not got[1] or norm_text(text or "") != norm_text(got[0]):
+            return None
+        return got[1]
+
     def take_audio(self) -> bytes:
         """This turn's audio for whisper (a turn the service gave no words for); counts the miss."""
+        self.probs, self.last_heard = [], None
         pcm = bytes(self.buf)
         self.buf, self.stopped_at = bytearray(), None
         self.turns_whisper += 1
@@ -387,6 +409,8 @@ class TurnCollector:
                         "stt_second_s": round(self.second_s, 1)})
         if self.context_updates:
             out["stt_context_updates"] = self.context_updates
+        if self.heard_sure or self.heard_unsure:         # SARAH-HEARING: short turns judged by word confidence
+            out.update({"stt_heard_sure": self.heard_sure, "stt_heard_unsure": self.heard_unsure})
         return out
 
 
@@ -398,6 +422,12 @@ def _lang(code: str):
         return Language(code)
     except Exception:                                    # noqa: BLE001 - an older Pipecat takes the plain code
         return code
+
+
+def word_conf_on(c: dict | None) -> bool:
+    """SARAH-HEARING: Scribe sends each turn's words with their confidence (include_timestamps; no extra cost) -
+    limits voice.stt_word_conf, default on."""
+    return _on((c or {}).get("stt_word_conf", True))
 
 
 def _base(provider: str, c: dict, key_: str, terms: list[str] | None = None, filter_bg: bool = False):
@@ -417,7 +447,8 @@ def _base(provider: str, c: dict, key_: str, terms: list[str] | None = None, fil
                 **({"filter_background_audio": True} if filter_bg else {})}   # HEARING-11 (bench: rt_v2_fb)
 
         def init(self):
-            kw = {"api_key": key_, "sample_rate": 16000, **({"commit_strategy": manual} if manual else {})}
+            kw = {"api_key": key_, "sample_rate": 16000, **({"commit_strategy": manual} if manual else {}),
+                  **({"include_timestamps": True} if word_conf_on(c) else {})}    # SARAH-HEARING: word confidence
             settings_cls = getattr(Svc, "Settings", None)
             if settings_cls is not None:
                 try:
@@ -630,7 +661,9 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
                 return                                   # never fatal: whisper takes over
             if isinstance(frame, tf_cls) and direction == FrameDirection.DOWNSTREAM:
                 self._leadbot_last = frame
-                col.final(getattr(frame, "text", ""))    # held until the turn is over (one transcript a turn)
+                res = getattr(frame, "result", None)     # SARAH-HEARING: Scribe's words with their logprob
+                col.final(getattr(frame, "text", ""),    # held until the turn is over (one transcript a turn)
+                          word_probs(res.get("words")) if isinstance(res, dict) else None)
                 if col.at_once and col.due() == "flush":     # LATENCY: the turn is over and these are its words
                     text = await self._second_pass(col.take())
                     if text:
@@ -776,8 +809,9 @@ class EchoGuard:
       - the old rule: barge_in_s of audio over the threshold with no dip longer than BARGE_GAP_S."""
 
     def __init__(self, s: dict | None = None, audible=None, caller_talking=None, clock=time.monotonic,
-                 confidence=None, model: EchoModel | None = None, relaxed=None):
+                 confidence=None, model: EchoModel | None = None, relaxed=None, caller_floor=None):
         self.s = {**ECHO_DEFAULTS, **(s or {})}
+        self.caller_floor = caller_floor                 # SARAH-INTERRUPT: () -> dBFS the caller's own voice reaches
         self.audible = audible or (lambda now: False)
         self.caller_talking = caller_talking or (lambda: False)
         self.clock = clock
@@ -846,15 +880,28 @@ class EchoGuard:
     def _carry_on(self, now: float, thr: float) -> bool:
         """TIMING4: in the first second of her answer the caller carrying on stops her even quietly: CARRY_BARGE_S of
         their voice within CARRY_WINDOW_S - CARRY_DB over the expected echo (her own audio) or within CARRY_DB of the
-        barge-in threshold, never under CARRY_FLOOR_DBFS - and speech in it."""
+        barge-in threshold, never under CARRY_FLOOR_DBFS - and speech in it.
+        SARAH-INTERRUPT 18 Dec (SARAH-TIMING's call bench 'background': an office voice 18 dB under the caller, starting
+        as her answer began, stopped her - she yielded and answered the same turn again): once the caller's own level
+        on this call is known (caller_floor(): their level less background_db), the voice's loud end (90th percentile,
+        as the segment screen measures) must reach it. A quieter voice is someone in the background; the caller
+        carrying on quietly - their quiet syllables included - still stops her."""
         floor = float(self.s["barge_floor_dbfs"]) - CARRY_FLOOR_DB
-        got = 0.0
+        got, lvs = 0.0, []
         for _, lv, d, at, _, exp in self.win:
             if now - at > CARRY_WINDOW_S or lv < floor:
                 continue
             if (exp is not None and lv >= exp + CARRY_DB) or (exp is None and lv >= thr - CARRY_DB):
                 got += d
+                lvs.append(lv)
         if got + 1e-9 < CARRY_BARGE_S:
+            return False
+        try:
+            cf = self.caller_floor() if callable(self.caller_floor) else None
+        except Exception:                                # noqa: BLE001 - as before
+            cf = None
+        if cf is not None and _pct(lvs, 0.9) < float(cf):
+            self.background_held = getattr(self, "background_held", 0) + 1
             return False
         if self.confidence is not None and self.confs:
             return max(c for _, c in self.confs) >= BARGE_CONF
@@ -987,6 +1034,8 @@ class EchoGuard:
         lv = list(self.levels)
         out = {"echo_guarded_s": round(self.guarded_s, 1), "echo_barge_ins": self.barge_ins,
                "echo_bursts": self.bursts}
+        if getattr(self, "background_held", 0):          # SARAH-INTERRUPT: carry-on frames from a background voice
+            out["echo_background_held"] = self.background_held
         if lv:
             out["echo_dbfs_p50"] = round(_pct(lv, 0.5), 1)
             out["echo_dbfs_p90"] = round(_pct(lv, 0.9), 1)
@@ -1682,6 +1731,79 @@ def choose_words(first: str, second: str, kind: str | None, terms: list[str] | t
         if has(a) and not has(b):
             return a, "first"
     return b, "second"
+
+
+# ---------------------------------------------------------------- SARAH-HEARING 18 Dec: how sure the hearing is
+# Ray's call #19: 'Myself' and 'Urang.' were checked as possible mishearings - only because they were short and off
+# the topic words (script.maybe_misheard). The speech-to-text's own word confidence now says whether a short line was
+# heard. Thresholds measured on 11,407 real US home-service calls (AIxBlock, per-word ASR confidence 0-1, 6.4 M words,
+# turns split at 0.7 s pauses; 'heard right' = the other person carried on without asking for it again):
+#   - one-word answers that fit a question: median 0.87, p5 0.36, p1 0.23 (2.7% under 0.30, 0.5% under 0.20);
+#     all words: median 0.98, p5 0.46 - so a threshold set on ordinary words would doubt 1 in 9 real one-word answers.
+#   - a name said on its own (a person / firm / place, 13,372 lines): median 0.66, p10 0.20, p5 0.13 - one in three
+#     right names are under 0.5: low confidence says little about a name.
+#   - the lines a person asked to have said again (<= 6 words): median 0.57, p25 0.34.
+CONF_MAX_WORDS = 6               # only short lines are judged (long ones: one odd word is normal - p1 of all words 0.22)
+SURE_P = 0.50                    # every ordinary word at least this: heard (89% of right one-word answers; ...
+NAME_SURE_P = 0.20               # ... and every name at least this: 90% of right names said alone)
+UNSURE_P = 0.20                  # an ordinary word under this: may be misheard (0.5% of right one-word answers) ...
+NAME_UNSURE_P = 0.10             # ... a name under this (4% of right names said alone)
+_CONF_EVERYDAY = re.compile(
+    r"(?i)^(?:yes|yeah|yep|yup|no|nope|nah|ok(?:ay)?|alright|right|sure|fine|great|lovely|perfect|brilliant|cheers|"
+    r"thanks|thank|you|bye|goodbye|hello|hi|hiya|hey|sorry|pardon|what|who|why|how|when|where|go|on|ahead|speaking|"
+    r"mm+|hmm+|uh-?huh|m-?hm+|er+|um+|uh|oh|ah|really|of|course|not|now|maybe|possibly|myself|me|mine|i|i'?m|we|us|"
+    r"it|it'?s|is|that|that'?s|this|do|did|does|don'?t|am|was|have|will|correct|exactly|true|good|wait|hang|hold|"
+    r"please|interested|busy|the|a|an|and|but|or|so|then|there|here|yes,|our|my|your)$")
+
+
+def word_probs(words) -> list[tuple[str, float]]:
+    """Scribe's words for a turn (realtime 'committed_transcript_with_timestamps' / batch with word timestamps) ->
+    [(word, probability)] - probability = exp(logprob); spacing and audio events skipped; [] when none came."""
+    import math
+    out = []
+    for w in words or ():
+        if not isinstance(w, dict) or w.get("type", "word") != "word":
+            continue
+        t = str(w.get("text") or "").strip()
+        lp = w.get("logprob")
+        if not t or not isinstance(lp, (int, float)):
+            continue
+        out.append((t, max(0.0, min(1.0, math.exp(min(0.0, float(lp)))))))
+    return out
+
+
+def _name_like(words: list[str], i: int) -> bool:
+    """A name (a person, firm or place) by its form: capitalised inside a sentence ('We use Urang.'), or a word that is
+    not an everyday short answer in a line of three words or fewer ('Urang.' / 'Croydon.' alone)."""
+    w = words[i].strip(",.?!;:\"'")
+    if not w or _CONF_EVERYDAY.match(w):
+        return False
+    if any(t.lower() == w.lower() for t in COMPANY_TERMS):
+        return True
+    starts = i == 0 or words[i - 1].rstrip().endswith((".", "?", "!"))
+    if w[:1].isupper() and not starts and w not in _SELF:
+        return True
+    return len(words) <= 3
+
+
+def doubt(text: str | None, probs) -> str | None:
+    """'sure' (a short line the hearing is confident of - not a mishearing just for being short or off the topic),
+    'unsure' (a word in a short line under its threshold - the model checks it) or None (no word confidence, a long
+    line, the words don't match, or in between: the text rules decide as before). Names get their own, lower
+    thresholds (real names are heard with low confidence: see the numbers above)."""
+    ps = [(w, p) for w, p in (probs or ()) if str(w).strip()]
+    said = str(text or "").split()
+    if not ps or not said or len(ps) > CONF_MAX_WORDS:
+        return None
+    if [norm_text(w) for w, _ in ps] != [norm_text(w) for w in said if norm_text(w)]:
+        return None                                      # the words changed after the hearing (fixed / joined)
+    names = [p for i, (_, p) in enumerate(ps) if _name_like([w for w, _ in ps], i)]
+    plain = [p for i, (_, p) in enumerate(ps) if not _name_like([w for w, _ in ps], i)]
+    if (plain and min(plain) < UNSURE_P) or (names and min(names) < NAME_UNSURE_P):
+        return "unsure"
+    if (not plain or min(plain) >= SURE_P) and (not names or min(names) >= NAME_SURE_P):
+        return "sure"
+    return None
 
 
 def use_kind(svc, fn) -> None:
