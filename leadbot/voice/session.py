@@ -1483,16 +1483,25 @@ class CallSession:
         self._say("ai", text, note="email: read back")
         return text, False
 
+    def _robot_or_test(self) -> bool:
+        """TESTPHONE-SWITCHES 18 Dec (Ray's call #23: the night's 'robot' lessons never reached his own test calls, so
+        he heard 'Got it', the sorry-run and the re-opening that were already fixed on robot calls): a 'robot' switch
+        means 'not on a firm's call yet' - robot calls AND Ray's own test phone (consent.own_test_phone: his number
+        from Settings, line 'test', never a firm). No firm on a call list hears it until the switch is true."""
+        from .loopback import is_robot_token
+        try:
+            if is_robot_token(self.call["token"]):
+                return True
+        except (KeyError, IndexError, TypeError):
+            pass
+        return consent.own_test_phone(getattr(self, "row", None))
+
     def _switch(self, key: str, default) -> bool:
-        """limits voice.<key>: true (every call), 'robot' (robot calls only: measured before a real caller hears it)
+        """limits voice.<key>: true (every call), 'robot' (robot calls + Ray's own test phone: never a firm yet)
         or false."""
         v = _vlimit(self.ctx, key, default)
         if str(v).strip().lower() == "robot":
-            from .loopback import is_robot_token
-            try:
-                return is_robot_token(self.call["token"])
-            except (KeyError, IndexError, TypeError):
-                return False
+            return self._robot_or_test()
         return _on(v)
 
     def _pitch_notes(self, said: str) -> list[str]:
@@ -1645,11 +1654,7 @@ class CallSession:
         """SARAH-HEARING: limits voice.sorry_on_unsure - 'robot' (default: robot calls only), true, false."""
         v = _vlimit(self.ctx, "sorry_on_unsure", "robot")
         if str(v).strip().lower() == "robot":
-            from .loopback import is_robot_token
-            try:
-                return is_robot_token(self.call["token"])
-            except (KeyError, IndexError, TypeError):
-                return False
+            return self._robot_or_test()
         return _on(v)
 
     def _sorry_check(self) -> tuple[str, bool] | None:
@@ -1673,11 +1678,7 @@ class CallSession:
         before a real caller hears it) or false. Off -> a denied read-back gets EMAIL_UNCLEAR as before."""
         v = _vlimit(self.ctx, "email_spell_after_deny", False)
         if str(v).strip().lower() == "robot":
-            from .loopback import is_robot_token
-            try:
-                return is_robot_token(self.call["token"])
-            except (KeyError, IndexError, TypeError):
-                return False
+            return self._robot_or_test()
         return _on(v)
 
     def _after_read_back(self, said: str) -> tuple[str, bool] | None:
