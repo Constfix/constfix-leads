@@ -1,0 +1,12 @@
+== diag v5-1223 at 2026-12-17T12:25:10Z (server time UTC) ==
+
+$ logs voice-agent --since 4m --tail 40 --grep leven|Grace|Alice|resolved|spoke|clips|benchmark|refused|rror
+voice-agent-1  | 2026-12-17 12:23:08,432 INFO leadbot.voice.agent: ElevenLabs voice chain (spoken check): grace on eleven_v4_turbo: websocket InvalidStatus HTTP 400; http HTTP 402 payment_required | grace on eleven_flash_v2_5: websocket TimeoutError; http HTTP 402 payment_required | alice on eleven_v4_turbo: websocket InvalidStatus HTTP 400; http ok | alice on eleven_flash_v2_5: ok -> using alice on eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 12:23:09,239 INFO leadbot.voice.agent: acknowledgements: 5 clips ready (5 made now, 0 from disk)
+voice-agent-1  | 2026-12-17 12:23:32,762 INFO leadbot.voice.agent: speech-to-text benchmark (~3 s of speech, 8 CPU threads, budget 350 ms): small.en 1387 ms, distil-small.en 1077 ms, base.en 498 ms -> calls use base.en
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'voice.eleven%'
+key	value
+voice.elevenlabs_add_tried	LZAcK8Cx5QjdQhfBsJQZ|1797506658
+voice.elevenlabs_resolved	{"want": "LZAcK8Cx5QjdQhfBsJQZ|eleven_v4_turbo", "voice": "Xb7hH8MSUJpSbSDYk0k2", "model": "eleven_flash_v2_5", "how": "spoken check (websocket)", "transport": "websocket", "at": 1797510188}
+(2 row(s))
