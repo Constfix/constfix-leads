@@ -88,7 +88,7 @@ def test_limits_carry_the_voice_settings_and_grace_is_the_default():
     assert N.elevenlabs_voice_settings(v)["stability"] == 0.4
     assert N.elevenlabs_voice_id(v["elevenlabs_voice"]) == N.ELEVENLABS_VOICES["grace"] == "LZAcK8Cx5QjdQhfBsJQZ"
     assert N.elevenlabs_voice_id(N.DEFAULTS["elevenlabs_voice"]) == N.ELEVENLABS_VOICES["grace"]
-    assert N.settings(v)["elevenlabs_model"] == "eleven_flash_v2_5"
+    assert N.settings(v)["elevenlabs_model"] == "eleven_v4_turbo" == N.DEFAULTS["elevenlabs_model"]
     assert N.settings(v)["speak_normalise"] is True
 
 
@@ -125,12 +125,15 @@ class OldEleven:                                                    # a Pipecat 
         self.voice_id, self.model, self.sample_rate = voice_id, model, sample_rate
 
 
+FLASH = {"elevenlabs_model": "eleven_flash_v2_5"}                     # the pre-17-Dec model, no model check
+
+
 @pytest.fixture(autouse=True)
 def _fresh_checks():
-    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED):
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING):
         memo.clear()
     yield
-    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED):
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING):
         memo.clear()
 
 
@@ -159,7 +162,7 @@ def inline(fn):                                                      # run the v
 
 
 def test_elevenlabs_built_with_settings_api_at_pipeline_rate():
-    tts = A.elevenlabs_tts({}, "k", N.ELEVENLABS_VOICES["lily"], cls=FakeEleven, api=NO_NETWORK)
+    tts = A.elevenlabs_tts(FLASH, "k", N.ELEVENLABS_VOICES["lily"], cls=FakeEleven, api=NO_NETWORK)
     assert tts.sample_rate == A.AUDIO_RATE == 16000                 # = Asterisk slin16: PCM 16 kHz, no 2nd resample
     assert tts.settings.kw == {"voice": "pFZP5JQG7iQjIQuC4Bku", "model": "eleven_flash_v2_5", "stability": 0.4,
                                "similarity_boost": 0.75, "style": 0.0, "use_speaker_boost": True, "speed": 1.0}
@@ -170,42 +173,71 @@ def test_elevenlabs_built_with_settings_api_at_pipeline_rate():
 
 
 def test_elevenlabs_old_pipecat_falls_back_to_the_old_arguments():
-    tts = A.elevenlabs_tts({}, "k", "lily", cls=OldEleven, api=NO_NETWORK)
+    tts = A.elevenlabs_tts(FLASH, "k", "lily", cls=OldEleven, api=NO_NETWORK)
     assert (tts.voice_id, tts.model, tts.sample_rate) == ("pFZP5JQG7iQjIQuC4Bku", "eleven_flash_v2_5", 16000)
 
 
 def test_normalising_can_be_switched_off():
-    tts = A.elevenlabs_tts({"speak_normalise": False}, "k", "lily", cls=FakeEleven, api=NO_NETWORK)
+    tts = A.elevenlabs_tts({**FLASH, "speak_normalise": False}, "k", "lily", cls=FakeEleven, api=NO_NETWORK)
     assert tts.text_transforms is None
 
 
 def test_a_picked_library_voice_is_used_when_the_key_has_it():
     api = FakeAPI(get=lambda p: (200, {"voice_id": "LZAcK8Cx5QjdQhfBsJQZ"}))
-    assert A.eleven_pick({}, "k", "grace", api=api) == ("LZAcK8Cx5QjdQhfBsJQZ", "eleven_flash_v2_5")
-    assert A.eleven_pick({}, "k", "grace", api=api)[0] == "LZAcK8Cx5QjdQhfBsJQZ"
+    assert A.eleven_pick(FLASH, "k", "grace", api=api) == ("LZAcK8Cx5QjdQhfBsJQZ", "eleven_flash_v2_5")
+    assert A.eleven_pick(FLASH, "k", "grace", api=api)[0] == "LZAcK8Cx5QjdQhfBsJQZ"
     assert api.calls == [("GET", "/v1/voices/LZAcK8Cx5QjdQhfBsJQZ")]  # checked once per process
 
 
 @pytest.mark.parametrize("status", [404, 400, 401, 403, 500, 0])
 def test_a_voice_the_key_cannot_use_falls_back_to_lily(status):
     api = FakeAPI(get=lambda p: (status, None))
-    assert A.eleven_pick({}, "k", "olivia", api=api, spawn=inline)[0] == N.ELEVENLABS_VOICES["lily"]
+    assert A.eleven_pick(FLASH, "k", "olivia", api=api, spawn=inline)[0] == N.ELEVENLABS_VOICES["lily"]
     if status in (401, 403, 500, 0):                                 # no answer / no permission: nothing is added
         assert api.calls == [("GET", "/v1/voices/hirW4m9pmnP4XSEykXGe")]
 
 
-def test_model_option_checked_and_falls_back_to_flash():
-    models = [{"model_id": "eleven_flash_v2_5", "can_do_text_to_speech": True},
-              {"model_id": "eleven_v4_turbo", "can_do_text_to_speech": True}]
-    ok = A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "k", "lily", api=FakeAPI(get=lambda p: (200, models)))
-    assert ok == (N.ELEVENLABS_VOICES["lily"], "eleven_v4_turbo")
-    A._ELEVEN_OK.clear()
-    missing = A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "k", "lily",
-                            api=FakeAPI(get=lambda p: (200, models[:1])))
-    assert missing[1] == "eleven_flash_v2_5"
-    A._ELEVEN_OK.clear()
-    assert A.eleven_pick({"elevenlabs_model": "eleven_v4_turbo"}, "k", "lily",
-                         api=FakeAPI(get=lambda p: (0, None)))[1] == "eleven_flash_v2_5"
+MODELS = [{"model_id": "eleven_flash_v2_5", "can_do_text_to_speech": True},
+          {"model_id": "eleven_v4_turbo", "can_do_text_to_speech": True}]
+V4 = {"elevenlabs_model": "eleven_v4_turbo"}
+
+
+def test_v4_turbo_used_once_checked_on_the_key_with_this_voice():
+    probes = []
+
+    def probe(key, vid, model, vs):
+        probes.append((vid, model, vs["stability"]))
+        return True, "audio"
+    api = FakeAPI(get=lambda p: (200, MODELS))
+    assert A.eleven_pick(V4, "k", "lily", api=api, spawn=inline, probe=probe) == (N.ELEVENLABS_VOICES["lily"],
+                                                                                   "eleven_v4_turbo")
+    assert probes == [(N.ELEVENLABS_VOICES["lily"], "eleven_v4_turbo", 0.4)]
+    assert A.eleven_pick(V4, "k", "lily", api=api, probe=probe)[1] == "eleven_v4_turbo" and len(probes) == 1
+
+
+@pytest.mark.parametrize("models,probe_ok,why", [
+    (MODELS[:1], True, "not on this account"),
+    ([{"model_id": "eleven_v4_turbo", "can_do_text_to_speech": False}], True, "dialogue only"),
+    (MODELS, False, "refused"),
+])
+def test_v4_refused_keeps_flash_and_says_why(caplog, models, probe_ok, why):
+    caplog.set_level("INFO")
+    got = A.eleven_pick(V4, "sk_secret_9", "grace", api=FakeAPI(get=lambda p: (200, {}) if "/voices/" in p else
+                                                                (200, models)),
+                        spawn=inline, probe=lambda *a: (probe_ok, "ConnectionClosedError: model not supported"))
+    assert got == ("LZAcK8Cx5QjdQhfBsJQZ", "eleven_flash_v2_5")             # Grace stays, on Flash
+    assert why in caplog.text and "sk_secret_9" not in caplog.text
+
+
+def test_a_call_before_the_check_uses_flash_and_never_waits():
+    started = []
+    got = A.eleven_pick(V4, "k", "lily", api=FakeAPI(get=lambda p: (200, MODELS)), spawn=started.append)
+    assert got[1] == "eleven_flash_v2_5" and len(started) == 1           # checked in the background, once
+    A.eleven_pick(V4, "k", "lily", api=FakeAPI(get=lambda p: (200, MODELS)), spawn=started.append)
+    assert len(started) == 1
+    A._MODEL_PENDING.clear()
+    assert A.eleven_pick(V4, "k", "lily", api=FakeAPI(get=lambda p: (0, None)), spawn=inline,
+                         probe=lambda *a: (True, "audio"))[1] == "eleven_flash_v2_5"   # models list unreachable
 
 
 def test_tts_service_routes_elevenlabs_through_the_new_builder(monkeypatch):
@@ -220,10 +252,10 @@ def test_tts_service_routes_elevenlabs_through_the_new_builder(monkeypatch):
 
 
 def test_grace_by_default_and_lily_if_she_is_not_in_my_voices():
-    tts = A.elevenlabs_tts({}, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven, api=FakeAPI(get=lambda p: (200, {})))
+    tts = A.elevenlabs_tts(FLASH, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven, api=FakeAPI(get=lambda p: (200, {})))
     assert tts.settings.kw["voice"] == "LZAcK8Cx5QjdQhfBsJQZ"
     A._ELEVEN_OK.clear()
-    tts = A.elevenlabs_tts({}, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven,
+    tts = A.elevenlabs_tts(FLASH, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven,
                            api=FakeAPI(get=lambda p: (404, None)), spawn=lambda fn: None)   # add runs in background
     assert tts.settings.kw["voice"] == "pFZP5JQG7iQjIQuC4Bku"                 # never silent: Lily on this call
 
@@ -285,7 +317,7 @@ def eleven_mock(add_status=200, add_body=None, shared=None, account=None, seen=N
 def pick(transport, db, now=lambda: 1_000_000.0):
     from types import SimpleNamespace
     api = A.ElevenAPI(KEY, transport=transport)
-    return A.eleven_pick({}, KEY, "grace", api=api, ctx=SimpleNamespace(db=db), spawn=inline, now=now)[0]
+    return A.eleven_pick(FLASH, KEY, "grace", api=api, ctx=SimpleNamespace(db=db), spawn=inline, now=now)[0]
 
 
 def test_grace_added_from_the_voice_library(caplog):
@@ -353,7 +385,7 @@ def test_a_failed_add_is_tried_at_most_once_a_day():
 
 def test_the_add_never_holds_up_the_call():
     started = []
-    got = A.eleven_pick({}, KEY, "grace", api=A.ElevenAPI(KEY, transport=eleven_mock()), spawn=started.append)
+    got = A.eleven_pick(FLASH, KEY, "grace", api=A.ElevenAPI(KEY, transport=eleven_mock()), spawn=started.append)
     assert got[0] == N.ELEVENLABS_VOICES["lily"] and len(started) == 1   # Lily now; the add runs in the background
 
 
