@@ -85,6 +85,8 @@ class VoiceModel:
     """LATENCY 17 Dec: the call's model, a callable (system, user) -> text pieces as before, that also pre-warms the
     API's prompt cache (prewarm) and keeps each answer's timings (stats: time to first words, cache reads)."""
 
+    first_turn_ok = True                                 # LATENCY3: replies may be written in advance
+
     def __init__(self, llm, split: bool = True, purpose: str = "voice_call", spend_provider: str = "llm"):
         self.llm, self.split, self.purpose = llm, split, purpose
         self.spend_provider = spend_provider              # LOOPBACK-SCALE: robot calls spend as 'llm_robot'
@@ -138,10 +140,11 @@ class Ahead:
     (or closing pieces early) stops the model at its next piece - the model's own generator is closed in the thread
     that reads it, so its spend is recorded as usual."""
 
-    def __init__(self, key: str, start, clock=time.monotonic):
+    def __init__(self, key: str, start, clock=time.monotonic, max_age_s: float | None = None):
         import queue
         import threading
         self.key, self.at, self.clock = key, clock(), clock
+        self.max_age_s = AHEAD_MAX_AGE_S if max_age_s is None else float(max_age_s)
         self.q = queue.Queue()
         self.stop = threading.Event()
         self.got = 0
@@ -170,7 +173,7 @@ class Ahead:
             self.q.put(("end", None))
 
     def fresh(self) -> bool:
-        return self.clock() - self.at <= AHEAD_MAX_AGE_S and not (self.error is not None and not self.got)
+        return self.clock() - self.at <= self.max_age_s and not (self.error is not None and not self.got)
 
     def cancel(self) -> None:
         self.stop.set()
@@ -199,6 +202,39 @@ class Ahead:
                     return
         finally:
             self.stop.set()
+
+
+# LATENCY3 17 Dec (live, releases 1849-1929: her first model turn after the opening - 'Yeah, go on.' -> the pitch -
+# took 1.7-2.1 s, covered by an acknowledgement clip): while the opening plays, her reply to the most likely answers is
+# written in the background (one cheap request per kind, kept for this call). It is used only when the caller's words
+# are plainly that kind of answer (first_turn_kind, strict) and nothing else was said in between; anything else and
+# it is dropped. The reply then goes through every check a model reply goes through (hear_stream), as before.
+FIRST_TURN_SAMPLES = {"yes": "Yes, go on.", "about": "Yeah, go on, what's it about?"}
+FIRST_TURN_MAX_AGE_S = 60.0
+_YES_WORDS = re.compile(r"(?i)^\W*(?:(?:yes|yeah|yep|yup|yes please|go on|go ahead|carry on|sure|of course|"
+                        r"absolutely|definitely|fine|that's fine|ok|okay|alright|all right|right|i have|i do|"
+                        r"two minutes is fine|i've got two minutes|i've got a minute|go for it|no problem)\W*){1,4}$")
+_ABOUT = re.compile(r"(?i)^\W*(?:(?:yes|yeah|yep|sure|ok|okay|go on|right|hi|hello|hiya|alright)\W+){0,3}"
+                    r"(?:what(?:'s| is| was) (?:it|this|that|the call) (?:about|regarding|concerning|in regards? to|for)|"
+                    r"what (?:do you want|can i do for you|are you after|is it you want|are you calling about)|"
+                    r"what(?:'s| is) this|what is it)\W*$")
+
+
+def first_turn_kind(said: str | None) -> str | None:
+    """'yes' (a plain yes / go on, nothing more: not a bare 'okay', no question), 'about' ('what's it about?' with at
+    most a yes / hello in front) or None. Strict on purpose: only these get the reply written in advance."""
+    t = " ".join(str(said or "").split())
+    if not t or len(t.split()) > 8:
+        return None
+    if _ABOUT.match(t):
+        return "about"
+    if "?" not in t and _YES_WORDS.match(t) and script.clear_yes(t):
+        return "yes"
+    return None
+
+
+def _snapshot(entries) -> tuple:
+    return tuple((t.get("who"), t.get("text"), t.get("note")) for t in entries)
 
 
 def make_llm(ctx, purpose: str = "voice_call", spend_provider: str = "llm"):
@@ -273,6 +309,8 @@ class CallSession:
         self._ahead: Ahead | None = None                 # LATENCY: a model answer started on partial words
         self.ahead_counts = {"started": 0, "used": 0, "missed": 0}
         self.ahead_miss: dict = {}                       # LATENCY: why an early answer was not used (counts)
+        self._first: dict = {}                           # LATENCY3: kind -> (Ahead, the history it answers)
+        self.first_turn: dict = {}                       # LATENCY3: numbers for the call's metrics
 
     # ---------------------------------------------------------------- transcript
     def _say(self, who: str, text: str, note: str | None = None) -> None:
@@ -282,6 +320,7 @@ class CallSession:
 
     def _end(self, outcome: str) -> None:
         self.cancel_ahead()
+        self.drop_first_turn()
         self.done, self.outcome = True, outcome
         metrics = {"turns": self.turns, "reply_gap_s": round(sum(self.gaps) / len(self.gaps), 2) if self.gaps else None,
                    "max_gap_s": round(max(self.gaps), 2) if self.gaps else None}
@@ -375,6 +414,10 @@ class CallSession:
         """The model's answer: the one started ahead when it asked exactly this (LATENCY), else a new request. A miss
         is counted by why (numbers only): stale, words_lag (the partial words were the start of the final ones),
         words (other words), prompt (the same words, but something else in the request differed)."""
+        first = self._take_first_turn(system, prompt)       # LATENCY3: written while the opening played
+        if first is not None:
+            self.cancel_ahead("first_turn")
+            return first
         a, self._ahead = self._ahead, None
         if a is not None:
             if a.key == prompt_key(system, prompt) and a.fresh():
@@ -402,6 +445,8 @@ class CallSession:
             out.update({f"ahead_{k}": v for k, v in self.ahead_counts.items()})
             if self.ahead_miss:
                 out["ahead_miss"] = dict(self.ahead_miss)
+        if self.first_turn:
+            out["first_turn"] = dict(self.first_turn)
         warm = PREWARMED.pop(self.call_id, None)
         if warm:
             out["llm_prewarm"] = warm
@@ -476,7 +521,83 @@ class CallSession:
         self.opening_text = text
         note = "team briefed (Ray): no assistant line" if b else "virtual assistant said"
         self._say("ai", text, note=note + ("; natural opening" if how == "natural" else ""))
+        self._first_turn_safe()                          # LATENCY3: her next reply, written while this plays
         return text
+
+    def _first_turn_safe(self) -> None:
+        try:
+            self.prepare_first_turn()
+        except Exception as e:                           # noqa: BLE001 - never in the way of the opening
+            self._first = {}
+            self.first_turn["failed"] = type(e).__name__
+
+    def _first_kinds(self) -> list:
+        from .calls import cfg
+        try:
+            v = cfg(self.ctx).get("first_turn_ahead", ["yes", "about"])
+        except Exception:                                # noqa: BLE001 - a bare test context
+            v = ["yes", "about"]
+        if v in (None, False, "", "off", "false", 0):
+            return []
+        v = [v] if isinstance(v, str) else list(v)
+        v = ["yes" if k is True else k for k in v]       # YAML reads a bare yes as true
+        return [k for k in v if k in FIRST_TURN_SAMPLES]
+
+    def prepare_first_turn(self) -> int:
+        """LATENCY3: while the opening plays, write her reply to each likely answer (limits voice.first_turn_ahead,
+        default yes + about) in the background - the same request hear_stream would make for those words. -> how
+        many were started. Never on a finished call; never blocks."""
+        self.drop_first_turn()
+        kinds = self._first_kinds()
+        if self.done or not kinds:
+            return 0
+        if self.llm is None:
+            self.llm = make_llm(self.ctx)
+        if not getattr(self.llm, "first_turn_ok", False):    # the live model (VoiceModel); a stand-in opts in
+            return 0
+        llm, system, hist = self.llm, self._system(), _snapshot(self.transcript)
+        for kind in kinds:
+            entry = {"who": "them", "text": FIRST_TURN_SAMPLES[kind]}
+            self.transcript.append(entry)
+            try:
+                prompt, notes = self._prompt(), self._notes()
+            finally:
+                if self.transcript and self.transcript[-1] is entry:
+                    self.transcript.pop()
+            self._first[kind] = (Ahead(kind, lambda p=prompt: llm(system, p), clock=self.clock,
+                                       max_age_s=FIRST_TURN_MAX_AGE_S), hist, notes)
+        self.first_turn["prepared"] = self.first_turn.get("prepared", 0) + len(kinds)
+        return len(kinds)
+
+    def drop_first_turn(self) -> None:
+        for a, *_ in self._first.values():
+            a.cancel()
+        self._first = {}
+
+    def _take_first_turn(self, system, prompt):
+        """The reply written in advance for this kind of answer, if the caller's words are plainly that kind and
+        nothing else was said since it was written (else None; every one prepared is dropped either way)."""
+        if not self._first:
+            return None
+        first, self._first = self._first, {}
+        last = self._last_said()
+        kind = first_turn_kind((last or {}).get("text"))
+        got = first.get(kind) if kind else None
+        use = None
+        why = "words" if not kind else "kind"
+        if got is not None:
+            a, hist, notes = got
+            why = ("history" if hist != _snapshot(self.transcript[:-1]) else
+                   "notes" if notes != self._notes() else "stale" if not a.fresh() else None)
+            if why is None:                              # the same history, the same instructions: its answer fits
+                use = a.pieces(again=lambda: self.llm(system, prompt))
+                self.first_turn["used"] = kind
+        if use is None:
+            self.first_turn["missed"] = why
+        for k, (a, *_) in first.items():
+            if use is None or k != kind:
+                a.cancel()
+        return use
 
     def voicemail(self) -> str:
         """An answering machine: name + reason + how to reach us (PECR reg 24), then hang up."""
@@ -803,6 +924,7 @@ class CallSession:
             # hear it - interrupted or not; said again once in code (the repeat's note stops a third time)
             text = self.opening_text or script.opening(self.briefed())
             self._say("ai", text, note="opening said again (the caller greeted over it)")
+            self._first_turn_safe()                      # LATENCY3: for the answer to the repeated opening
             return text, False
         if last is not None and str(last.get("note") or "").startswith("silence: still there") and \
                 script.just_greeting(said):
@@ -922,6 +1044,9 @@ class CallSession:
         fixed = self._fixed(said)
         if fixed is not None:
             self.cancel_ahead("fixed")                   # LATENCY: an in-code answer - no model this turn
+            if self._first and not script.didnt_hear_opening(said):
+                self.drop_first_turn()                   # LATENCY3: the first turn was answered in code
+                self.first_turn["missed"] = "fixed"
             self.gaps.append(self.clock() - t0)
             yield fixed
             return
