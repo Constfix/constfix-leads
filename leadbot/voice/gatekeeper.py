@@ -125,8 +125,9 @@ def takes_role(words: str | None) -> bool:
     return bool(ROLE.search(" ".join(str(words or "").split())))
 
 
-def desk_note(said: str, email_taken: bool = False) -> str | None:
-    """What the model is told on a front-desk turn (None: not one)."""
+def desk_note(said: str, email_taken: bool = False, email_asked: bool = False) -> str | None:
+    """What the model is told on a front-desk turn (None: not one). email_asked: she has already asked this person
+    for an email (lesson 6, the 'hold' robot: 'Okay, I'll pass that on.' after her message and email ask)."""
     if refuses(said):
         return ("This is the front desk and they won't put calls like this through. Don't push and don't ask again for "
                 "anyone. Thank them in a few words, and add [END]; the close (our email and the opt-out) follows.")
@@ -138,6 +139,10 @@ def desk_note(said: str, email_taken: bool = False) -> str | None:
     if email_taken:
         return (head + ", and you already have an email for our details. Thank them in a few words and add [END]. "
                 "No pitch, no new question.")
+    if email_asked and offers_message(said) and not away(said):
+        return (head + ", and you've already left your message and asked for an email. Don't ask again and don't "
+                "repeat the message: thank them in a few words and add [END]; the close (our email and the opt-out) "
+                "follows. Never say you'll pass anything on yourself.")
     return (head + ". Don't pitch, don't ask who looks after contractors, to speak to anyone else, when they're back "
             "or when to ring again. They pass the message on, not you: never say you'll pass it on, take a message or "
             "let them know. Give the message in ONE sentence of about 15 words, your own words: Sarah from ConstFix, "
@@ -235,6 +240,55 @@ def new_person(text: str | None, transferred: bool, base: re.Pattern | None = No
         return True                                      # 'Hello, Jane speaking.' / 'Facilities, how can I help?'
     return transferred and len(t.split()) <= 12 and base is not None and bool(base.search(t))   # 'Hello?' after
     # 'I'll put you through' is whoever picked up; after 'let me check' it is the same person back
+
+
+# ---------------------------------------------------------------- lesson 6: SARAH-QA's 'hold' receptionist
+# Robot #366: 'Hold on, please, I'll see if they're free.' came in as 'Hold on there.' (-> 'Yes, of course.', on hold)
+# and then a second segment, 'Teeth, I'll see you there, freeze.' (the rest of it, misheard), which ended the hold:
+# 'Sorry, didn't quite catch that, say again?' into the hold, 'Hello? You still there?' 13 s in, then the close and a
+# hang-up while still on hold. Robot #367: 'Hold on.' / 'Please.' / 'I'll see if they're free.' - 'Thanks.' into the
+# hold and 'Yes, of course.' twice. The rest of a hold line, a few seconds after it, keeps her quiet on hold.
+HOLD_TAIL_S = 5.0
+_ASKS = re.compile(r"(?i)\?|\b(?:who|what|which|where|why|how|are you|is (?:it|this)|can you|could you|do you)\b")
+
+
+def hold_tail(text: str | None, transferred: bool = False, base: re.Pattern | None = None) -> bool:
+    """A short caller segment just after they put her on hold is the rest of their hold line (or the hearing's noise):
+    never news (front desk), a new person, a question or a goodbye."""
+    t = " ".join(str(text or "").split())
+    if not t or len(t.split()) > 12 or _ASKS.search(t) or front_desk(t) or new_person(t, transferred, base):
+        return False
+    return not re.search(r"(?i)\b(?:bye|goodbye|cheers|thanks|thank you|not interested|don'?t call|remove)\b", t)
+
+
+# Robot #367: back from the hold, 'Sorry. The premises officer is up today.' (misheard 'out') got a 17 s pitch to the
+# receptionist ('every job gets before-and-after photos and an itemised invoice ...'). The same person back from
+# putting her on hold is the front desk whatever the hearing made of their words.
+SELLING = re.compile(
+    r"(?i)\b(?:accredit\w*|chas|safe ?contractor|dbs|before[- ]and[- ]after|photos?|itemi[sz]ed|warrant\w*|insur\w*|"
+    r"thirty thousand|30,?000|24/7|round the clock|right through christmas|worth mentioning|eight vans|"
+    r"emergenc\w*|we also (?:do|cover|offer)|quick to (?:respond|quote))\b")
+
+
+def selling(words: str | None) -> bool:
+    """A sentence that sells (proof points, extras) - never to a front desk that is taking a message."""
+    return bool(SELLING.search(" ".join(str(words or "").split())))
+
+
+def back_from_hold(transcript: list) -> bool:
+    """Their last line is the same person back from putting her on hold (her line before it was 'Yes, of course.'
+    for a hold, with only their hold-line tail in between)."""
+    them = [k for k, t in enumerate(transcript) if t.get("who") == "them"]
+    if not them:
+        return False
+    before = next((t for t in reversed(transcript[:them[-1]]) if t.get("who") == "ai"), None)
+    return before is not None and str(before.get("note") or "").startswith("asked to hold")
+
+
+BACK_NOTE = ("They've just come back to the phone after putting you on hold: it's the same person, not the one you "
+             "asked for. Answer what they said in a few words. If the person you wanted isn't free, give a message in "
+             "ONE sentence (Sarah from ConstFix, London repairs and maintenance, hoping to get on their approved "
+             "contractor list) and ask for the best email. Don't pitch to them, never a day or a time, never a name.")
 
 
 # ---------------------------------------------------------------- a new person after a transfer

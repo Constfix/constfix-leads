@@ -10,6 +10,7 @@ Branch `wip/sarahgatekeeper`. One commit per lesson, each merged with origin/mai
 | 4 | ce4e37c6 (c346ac46) | The screener hears who and why in one short line. This is new wording, robot calls only. |
 | merge | 5f55ee10 | origin/main (release 0043) merged in. session.py imports both `acks` (main) and `gatekeeper` (mine). For test_sarahflow.py and NOTES-sarahflow.md (not my files) main's side was taken. |
 | 5 | 9a9908d4 (d3dedea2) | The desk passes the message on, not her. Her message is one sentence and keeps her name (SARAH-TEACH #10). |
+| 6 | see git log | SARAH-QA's "hold" robot (#366, #367): the rest of a hold line keeps her quiet on hold; the receptionist back from a hold is the front desk; no selling to a desk; never ask for an email twice. |
 
 Goal: she gets through a front desk as smoothly as a good human caller. She gives a short, clear reason, waits on hold, restarts cleanly after a transfer, and leaves a brief message or asks for the best email. She never invents a name or reason and never pushes past a no.
 
@@ -142,9 +143,34 @@ What changed:
 - **Her name stays in the message.** When the desk has offered to take a message, SARAH-FLOW's "intro already heard" cut no longer removes "It's Sarah from ConstFix" from it. Without that, the #307-style message had no name or firm in it.
 - `SCREENS` also catches "what the call is about".
 
+### Lesson 6: SARAH-QA's "hold" receptionist (robot #366, #367, diag `sarahgatekeeper-h1`)
+
+The lessons were live since release 0122. Two "hold" robot calls and three "game" calls (one, #369, a screener) came back. They show what still went wrong.
+
+**#366, the hold heard in two pieces.** "Hold on, please, I'll see if they're free." came in as "Hold on there." She said "Yes, of course." and went on hold. Then the rest of the line arrived, misheard as "Teeth, I'll see you there, freeze.", and ended the hold. What followed:
+- "Sorry, didn't quite catch that, say again?" into the hold
+- "Hello? You still there?" 13 s in
+- then the close, and she hung up while still on hold
+
+Scorer: "talked into the hold" FAIL, "hung up while on hold" FAIL.
+
+**#367, the hold heard in three pieces:** "Hold on." / "Please." / "I'll see if they're free." What followed:
+- "Thanks." into the hold, and "Yes, of course." twice
+- Back from the hold, the receptionist said "Sorry. The premises officer is up today." ("out" was heard as "up"). That got a 17 s pitch to the receptionist about photos and itemised invoices.
+- After "Can I take a message?" her one-sentence message was good.
+- After "Okay, I'll pass that on." she said "it's worth mentioning we're CHAS and SafeContractor accredited", then the close.
+
+**#369 (screener).** "Who's this, and what's it about?" got the new screening line, which worked. The judge, the decider robot and the bug-hunt issues on that call are other lanes'.
+
+What changed:
+- **The hold tail.** A short caller segment (12 words or fewer) within 5 s of going on hold keeps her quiet on hold (`gatekeeper.hold_tail`, `HOLD_TAIL_S`). It is logged in the transcript as "on hold: the rest of their hold line". It never covers news ("she's not in"), a new person, a question, an AI question or a goodbye. A "put you through" inside the tail marks the hold as a transfer.
+- **Back from the hold is the front desk.** The same person's first line after the hold gets `BACK_NOTE` whatever the hearing made of it: answer in a few words, give a one-sentence message and ask for the best email if the person isn't free, don't pitch. A blocked day or time is dropped there, never FALLBACK.
+- **No selling to a desk.** On a desk turn or a back-from-hold turn, a sentence with proof points or extras is dropped: accredited, CHAS, SafeContractor, DBS, photos, itemised, warranty, insured, "worth mentioning", emergencies and the like (`gatekeeper.selling`). The one-sentence message and the email ask are kept.
+- **Never ask for an email twice.** "I'll pass that on" after she has already asked for an email gets a note to thank them and [END], so the close follows. She doesn't ask again.
+
 ## Tests
 
-`tests/test_sarahgatekeeper.py` has 61 tests (51 after lesson 4, 10 more in lesson 5). Each lesson's behaviour tests were run against the commit before that lesson (a detached worktree with the module copied in):
+`tests/test_sarahgatekeeper.py` has 77 tests (51 after lesson 4, 61 after lesson 5, 77 after lesson 6). Each lesson's behaviour tests were run against the commit before that lesson (a detached worktree with the module copied in):
 
 | lesson | tests that fail on the code before it |
 |---|---|
@@ -153,10 +179,11 @@ What changed:
 | 3 | 1 (transfer note + asked-questions reset) |
 | 4 | 5 (3 screening lines, the who-loop guard, the regarding note) |
 | 5 | 1 (#307 T9: no "I can pass it on"; the message keeps her name; the one-sentence note) |
+| 6 | 6 (#366 hold tail, #367 split hold, a transfer in the tail, #367 back from hold, no CHAS to a desk, the email not asked twice in the hold robot's "same" flow) |
 
 The rest are detector tests and regression guards: ordinary lines are not desk lines, a turn that wants her answer is never a hold, the switches off give the old flow, and real calls keep BRIEFED_WHO.
 
-As the task asked, I ran only `tests/test_sarahgatekeeper.py`, `tests/test_b4_voice_briefed.py` and `tests/test_loopback.py`, plus `tests/test_sarahflow.py`: its conflict was resolved to main's side, and lesson 5 touches the intro cut. After the 0043 merge and lesson 5: 320 passed. I also ran the hold tests in `tests/test_humana_turns.py` (`-k hold ...`) and `tests/test_openingfix.py -k hold`, because lesson 2 changes `hold_turn`; all pass. `script.wording_approved()` is still True. I did not run the full suite or the call bench.
+As the task asked, I ran only `tests/test_sarahgatekeeper.py`, `tests/test_b4_voice_briefed.py` and `tests/test_loopback.py`, plus `tests/test_sarahflow.py`: its conflict was resolved to main's side, and lesson 5 touches the intro cut. After the 0043 merge and lesson 5: 320 passed. After lesson 6: 350 passed. The hold tests in test_humana_turns, test_openingfix, test_sarahqa and test_timing_turns also pass (14). I also ran the hold tests in `tests/test_humana_turns.py` (`-k hold ...`) and `tests/test_openingfix.py -k hold`, because lesson 2 changes `hold_turn`; all pass. `script.wording_approved()` is still True. I did not run the full suite or the call bench.
 
 ## Numbers before and after
 
@@ -173,6 +200,9 @@ As the task asked, I ran only `tests/test_sarahgatekeeper.py`, `tests/test_b4_vo
 - **TIMING:** `still_there` (agent.py) is right to stay silent while `on_hold` is set. On a hold she doesn't recognise, the 6 s timer fires inside most real holds (median ~10 s; 29% of hold phrases are followed by 6 s or more of silence). An option for TIMING: after a caller line ending in "one moment / let me / hang on"-type words that `hold_ask` didn't take, wait ~15 s before the first still-there. HOLD_MAX_S 180 is fine: about 0% of real holds pass it.
 - **FLOW / WORDS:** "Who shall I say is calling?" isn't in `script.WHO_CONFUSED`, so it goes to the model. Lesson 4's `SCREENS` knows it, but the who path is gated on `unbriefed_answerer` first.
 - **HEARING:** in #307, "Who's calling, please?" was heard as "Please call in."
+
+- **QA (scorer):** "introduced herself again unasked" fires on her message to a desk that offered to take one (#367 T15: "Just that Sarah from ConstFix ... would love to get on your approved contractor list"). It also fires on her answer to "Sorry, what was the name again?" (#369 T5). A message is "from" someone, and a name asked for is not unasked. Please exempt both.
+- **FLOW / WORDS (#369 T5):** "What was the name again?" got the name plus a sales line and a DBS claim (judge: invented_fact; robot: "what was that about the checks?"). The real answer to "who's this?" is about 3 words (SARAH-TEACH #1).
 
 ## Open decisions (Ray / the lead)
 
