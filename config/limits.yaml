@@ -558,7 +558,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # say it again in a word or two ('Sorry?', 'Sorry, say again?', 'Pardon?'; a statement: 'Sorry, didn't catch that.'),
   # one ask a turn; a check of what they said, an email / spelling ask and Ray's own line stay; 6/ no self-blame runs
   # (Ray's #23): the first slip of a call is 'My mistake.', later ones go, the answer stays; plus script.WORDS_TIPS in
-  # the prompt (the same switch).
+  # the prompt (the same switch); 7/ one plain question: an either/or keeps its first option (the email ask, or for a
+  # busy caller the better time, wins), 'would you be open to ...' -> 'Could you add us ...?' / 'Would that be okay?'.
   # Never a fixed line, the AI truth / disclosure, the opt-out or the email.
   # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
   words_tidy: robot

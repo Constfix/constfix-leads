@@ -32,6 +32,13 @@ the set is used anywhere): see NOTES-sarahwords.md. What this does, one lesson a
      People own a slip in two or three words and move on: the first slip of a call is 'My mistake.' (a short one she
      wrote - 'Sorry, my mistake.' - stays as it is), every later one goes; the rest of the sentence (the answer)
      stays. 'My mistake.' has no 'sorry', so SARAH-MOOD's sorry-once budget is untouched.
+  7. One plain question (hers on #266-#308: an either/or 9.9 a hundred turns, 'Would you be open to ...?' 7.4; real
+     calls: almost none of either). An either/or keeps its first option ('Is there a better time to try you, or would
+     an email be easier?' -> 'Is there a better time to try you?'), except: the option that asks for the email address
+     (SARAH-PITCH's EMAIL_ASK) wins, and for a caller who can't talk the 'better time' option wins (SARAH-MOOD's busy
+     rule, which runs before this and has usually chosen already). 'Would you be open to adding us to your list?' ->
+     'Could you add us to your list?'; '... open to us sending our details over?' -> "What's the best email to send
+     our details to?" (PITCH's straight ask); 'Would you be open to that?' -> 'Would that be okay?'.
 
 Never touched (the sentence is returned as it came): Ray's fixed lines (APPROVED_TEXTS, RAY_PROMPT - they never pass
 through here anyway), anything about being an AI / automated / an assistant / a real person, the opt-out and do-not-
@@ -299,6 +306,56 @@ _OWN_SHORT = re.compile(r"(?i)^(?:(?:oh|ah|sorry),?\s+)?(?:my (?:mistake|fault|b
 MY_MISTAKE = "My mistake."
 
 
+# ---------------------------------------------------------------- 7. one plain question
+_EITHER = re.compile(r"(?i)^(.*?\w.*?)\s*(?:,|\s-|\s\u2014)\s*or (?:would|should|shall|is|are|do|does|did|can|could|"
+                     r"will|maybe|perhaps|if|i could|we could|an?|just|who|who's|what|what's|which|where|when|how|"
+                     r"something else|anything else)\b([^?]*)\?\s*$")
+_TIME_OPT = re.compile(r"(?i)\b(?:better|another|other|later|good) time\b|\b(?:try|ring|call) (?:you )?(?:back|later|again)\b|"
+                       r"\bwhen (?:would|might|is) (?:be )?(?:better|good|best)\b")
+_GERUND = {"adding": "add", "putting": "put", "having": "have", "getting": "get", "taking": "take", "keeping": "keep",
+           "giving": "give", "trying": "try", "using": "use", "looking": "look", "considering": "consider",
+           "passing": "pass", "sharing": "share", "receiving": "receive", "chatting": "chat", "speaking": "speak",
+           "talking": "talk", "seeing": "see", "checking": "check", "letting": "let", "including": "include",
+           "popping": "pop", "forwarding": "forward"}
+_OPEN = r"(?:would|are|were) you (?:be )?(?:at all )?open to"
+_OPEN_WHOLE = tuple((re.compile(r"(?i)^(" + _LEAD + r")" + rx + r"\s*\??$"), rep) for rx, rep in (
+    (_OPEN + r" (?:us |me )?(?:sending|emailing|popping|getting) (?:you )?(?:over )?our (?:details|info|information)"
+             r"(?: over| across)?(?: by email| to you)?",
+     "What's the best email to send our details to?"),                        # SARAH-PITCH: ask for the address
+    (_OPEN + r" hearing (?:a (?:bit|little) )?more(?: about (?:us|what we do|constfix))?", "Can I tell you a bit more?"),
+    (_OPEN + r" (?:that|it|this|the idea)", "Would that be okay?"),
+    (r"(?:is )?that something you'?d be open to", "Would that be okay?"),
+    (_OPEN + r" a (quick )?(chat|word)(?: about (?:it|that|this))?", r"Could we have a \2\3?"),
+))
+_OPEN_PART = tuple((re.compile(r"(?i)\b" + rx), rep) for rx, rep in (
+    (_OPEN + r" having (?:us|constfix) (on|as)\b", r"could we go \1"),
+    (_OPEN + r" (?:us )?(?:being|going|getting) (on|onto|added to)\b", r"could we go \1"),
+))
+_OPEN_GERUND = re.compile(r"(?i)\b" + _OPEN + r" (\w+ing)\b")
+
+
+def _cased_q(lead: str, rep: str) -> str:
+    return (lead + rep[:1].lower() + rep[1:]) if lead.strip() else rep
+
+
+def plain_question(text: str) -> str:
+    """Lesson 7: 'Would you be open to adding us to your contractor list?' -> 'Could you add us to your contractor
+    list?'; 'Would you be open to that?' -> 'Would that be okay?'"""
+    t = text
+    if not re.search(r"(?i)\bopen to\b", t):
+        return t
+    for rx, rep in _OPEN_WHOLE:
+        m = rx.match(t.strip())
+        if m:
+            return _cased_q(m.group(1), m.expand(rep))
+    for rx, rep in _OPEN_PART:
+        t = rx.sub(rep, t)
+    m = _OPEN_GERUND.search(t)
+    if m and m.group(1).lower() in _GERUND:
+        t = t[:m.start()] + "could you " + _GERUND[m.group(1).lower()] + t[m.end():]
+    return t
+
+
 # ---------------------------------------------------------------- the tidy step
 def _clean(t: str) -> str:
     t = " ".join(t.split())
@@ -316,7 +373,7 @@ class Tidy:
     """One model turn's wording tidy, sentence by sentence as the reply streams (built per turn from the call's
     transcript, like style.TurnStyle; it keeps no state between turns)."""
 
-    def __init__(self, transcript: list | None = None):
+    def __init__(self, transcript: list | None = None, busy: bool = False):
         self.mine = [str(t.get("text") or "") for t in (transcript or []) if t.get("who") == "ai"]
         self.call_markers = set().union(*(markers(x) for x in self.mine)) if self.mine else set()
         self.turn_markers: set = set()
@@ -325,6 +382,7 @@ class Tidy:
         self.asked_again = self.kept_sorry = False
         self.blamed = any(_BLAME.search(x) for x in self.mine)        # a slip owned already on this call
         self.blame_dropped = False
+        self.busy = busy                                 # they can't talk now (script.cant_talk)
         self.first = True
         self.changed = 0
 
@@ -372,6 +430,26 @@ class Tidy:
         if _SORRY.search(t):
             self.turn_sorry = True
         return t
+
+    def _one_question(self, t: str) -> str:
+        """Lesson 7: an either/or keeps one option (the first; the email ask or, for a busy caller, the better time
+        if that's the other one); 'would you be open to ...' becomes a plain question."""
+        m = _EITHER.match(t.strip()) if "?" in t else None
+        if m and _n(m.group(1)) >= 3:
+            from . import script
+            first = m.group(1).rstrip(" ,;-\u2014") + "?"
+            second = t.strip()[len(m.group(1)):].lstrip(" ,;-\u2014")
+            second = re.sub(r"(?i)^or\s+", "", second)
+            second = second[:1].upper() + second[1:]
+            keep = first
+            if _n(second) >= 3 and not re.match(r"(?i)(?:something|anything) else\b|an?\b|just\b|if\b|maybe\b|"
+                                                   r"perhaps\b", second):
+                if script.asks_email_address(second) and not script.asks_email_address(first):
+                    keep = second                        # SARAH-PITCH: the address ask wins
+                elif self.busy and _TIME_OPT.search(second) and not _TIME_OPT.search(first):
+                    keep = second                        # SARAH-MOOD's busy rule: the better time
+            t = keep
+        return plain_question(t)
 
     def _self_blame(self, t: str) -> str:
         """Lesson 6: 'Sorry, I think I've been muddling things up, and that's on me.' -> 'My mistake.' the first time
@@ -444,6 +522,7 @@ class Tidy:
             return ""
         t = self._british(t, first) if t else t
         t = _clean(self._sorry(t)) if t else t
+        t = _clean(self._one_question(t)) if t else t
         t = shorter(_clean(t)) if t else t
         self.call_markers |= markers(t)
         if t == words:
