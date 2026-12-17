@@ -359,8 +359,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   max_attempts: 2
   per_day: 30
   consent_max_days: 183            # house rule (research round 11): older consent needs refreshing
-  model: claude-opus-5-5           # BRAIN 18 Dec (Ray 00:04 'change to the best model'): Opus 5.5 for her words;
-                                   # was claude-haiku-5-5 (fastest). Watch her reply time (llm_ttft) on robot calls.
+  model: claude-haiku-5-5          # BRAIN-ROLLBACK 18 Dec 00:40: back on Haiku. Robot calls #309-#315 on Opus got empty
+                                   # model replies (FALLBACK 'The team will confirm that for you.' x15). Opus returns once
+                                   # the cause is found and a robot-only test passes (Ray 00:04 'change to the best model').
   record: false                    # Twilio recordings: only once the opening line tells callers they are recorded
   public_url: ""                   # https address of the Twilio relay (fallback only)
   # B4 16 Dec 23:31 (Ray: on his test calls it should sound natural - quality only; the always-rules don't change):

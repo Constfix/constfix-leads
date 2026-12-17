@@ -100,6 +100,17 @@ The call's notes came from the live DB read-only: no turn was marked `unsure`; t
 - I kept the guards: a client's name dropped in the reply or inside `_move_on` never ends the call; with nothing left she says "Got it.", never FALLBACK.
 - The firm-name-is-an-answer part (12e) stays. Style also drops "what was that name again?" as pressing for a firm's name.
 
+### 5fd2224b: a dead line (lesson 2, 18 Dec)
+
+**12g.** "Hello? You still there?" is said once; silence straight after it means the close. A second "still there?" in a call comes only after they spoke again (#179 T5, #218 T5, #270 T7, #271 T5: twice word for word, judged repeated_line / loop).
+- Updated to the new rule: test_openingfix `..._still_there_once_then_the_close` and test_timing2 `test_real_words_still_allow_the_second_still_there`.
+
+### 4c1aaa27: their own boiler (18 Dec)
+
+**12h.** On a boiler of their own mentioned in passing, a model sentence that mentions it is dropped, never replaced by Ray's gas line (#271, judged missed_emotion).
+
+Lesson 3 (busy "can't talk" twice means the close at once) has been in since 4c0cfcd2 (`_busy_again`).
+
 ### ab830047: robot hearing (robot only)
 
 **13.** The robot no longer takes a lone "Bye." heard from Sarah before her close as her close. In #196 its whisper heard her 0.3 s "Mm." as "Bye.", and it hung up.
@@ -113,9 +124,9 @@ The call's notes came from the live DB read-only: no turn was marked `unsure`; t
 - `leadbot/voice/robot_bugs.py`: the judge's close rule.
 
 ## Tests
-- `tests/test_sarahflow.py` (57) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
+- `tests/test_sarahflow.py` (59) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
 - `tests/test_loopback.py::test_a_game_caller_that_decides_to_go_says_it_then_hangs_up` was updated: the robot now waits for her close after "Not interested. Bye."
-- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 1971 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together, 159).
+- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2004 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
   - 2 tests fail the same way on main, both network-only (huggingface blocked here): test_smartturn.py::test_the_session_loader_records_why_and_never_raises and test_voiceb_loop_free.py::test_models_load_in_a_worker_thread_and_fall_back_to_the_loop.
 - `script.wording_approved()` is still True: no approved text changed, and no new fixed wording. Sarah only uses LET_GO, CLOSE_SHORT, BRIEFED_WHO, GAS_LINE, GOODBYE; the rest is the model's own words under notes.
 
@@ -145,6 +156,21 @@ After: release 2325's content went live with release 2331, deployed at 19:38 UTC
   - bug-hunt no_close / repeated_line
 - Later fixes, released after 2331 or still on this branch: e44c1fd7, f00f1b1c, 09a59091, ab830047, 9d4f18fb.
 - The naturalness judge (new from NATURAL) puts these calls at median 40/100. Its top reason is "listening (missed what they said)", which is mostly hearing and timing, not flow.
+
+## Lessons from 11,389 real calls (home_service_inbound, 18 Dec 00:20)
+- **Method.** Read-only and aggregate. The script ran with `python3 -I` from /tmp/sarahflow_ana and read the zip directly: nothing extracted, nothing copied into Sarah's prompt or lines. The transcripts have no speaker labels, so these are sentence-level measures.
+- **Confirming a detail.** 11,012 confirmation questions (median 7 words). After a yes, people moved on 99.3% of the time; the same thing was confirmed again within 3 sentences only 0.7% of the time.
+  - Target: confirm once, briefly, then the next step.
+  - Matches the #18 fix: no saying-back after a yes, "Myself, me" is an answer.
+- **"Sorry, what?"** 3,770 requests. Afterwards the line before was said again word for word only 7.5% of the time; partly / shorter 18%; something else the rest.
+  - Two requests in a row: 2.8% of runs. Three or more: 0.1%.
+  - Target: the second "what?" gets it said another way (who-again goes to the model), and a third ends the call kindly (the three-in-a-row close).
+- **Dead line.** "Are you there?" / "can you hear me?" runs: 1 in a row 82%, 2 in a row 13%, 3+ 5%.
+  - Target: one check-in, then the close (5fd2224b).
+- **Endings.** From the first closing signal to the end: median 3 sentences / 2.8 s (p90 10 / 36 s). The last sentence is "Bye" in about a third of calls.
+  - Sarah's close is longer than that, because it is required (contact + opt-out). After it, she never adds turns: their "bye" ends it, with no second goodbye.
+  - **Open, compliance:** her line stays open up to CLOSE_SILENCE_S = 15 s after "Thanks, bye." for a "don't call again", versus about 3 s for people. That window is part of the opt-out handling (a hard line), so it is unchanged and is Ray's / the lawyer's call.
+- **Busy callers.** insurance_outbound (4,004 calls) was inconclusive: only 48 "busy / can't talk" matches, mostly said mid-conversation. Not used.
 
 ## Hearing, for the timing / hearing agent (not flow)
 - "Who is this?" often doesn't reach her transcript as itself. Whisper gives "SOTY What is this?", "Who did you see where?", "sorry if he did you say you were", "Yeah. Hello. He's safe." (#14 #26-#28 #179 #199 #207). The first three are now caught in code (4); the last is hearing only.

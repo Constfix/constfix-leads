@@ -1429,7 +1429,11 @@ class TurnBridge:
         # BRAIN2 17 Dec (robot calls #12, #15: 'Okay, that's fine. Thanks.' - 'Bye.' lost - then 'still there?' twice
         # and no close at all): silence after their wrap-up and her check means they've gone - the close now
         wrapped = bool(getattr(s, "wrapped_up", None) and s.wrapped_up())
-        if not wrapped and self.still_there_count < (STILL_THERE_MAX if engaged else 1):
+        # SARAH-FLOW (robot #179 T5, #218 T5: 'Hello? You still there?' twice word for word on a dead line, judged a
+        # repeated line / loop): silence straight after her 'still there?' is the close - never the same line again
+        last = s.transcript[-1] if getattr(s, "transcript", None) else None
+        dead = bool(last and last.get("who") == "ai" and str(last.get("note") or "").startswith("silence: still there"))
+        if not wrapped and not dead and self.still_there_count < (STILL_THERE_MAX if engaged else 1):
             self.still_there_count += 1
             s._say("ai", script.STILL_THERE, note="silence: still there?")
             return script.STILL_THERE, False

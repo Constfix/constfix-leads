@@ -1418,13 +1418,14 @@ class GameMind:
     """ROBOT-PLUS: the model-played caller's mind for one call - reply(heard, said) -> its state (what it says + the
     hidden openness / concerns addressed / decision / likeability / honesty flags). Spend: provider llm_robot."""
 
-    def __init__(self, card: dict, complete, can_spend=lambda: True):
+    def __init__(self, card: dict, complete, can_spend=lambda: True, seed=None):
         from . import robot_personas as rp
         self.card = card if card.get("rk") else {**card, "pack": card.get("pack") or rp.knowledge_pack(card.get("firm"))}
         self.complete, self.can_spend = complete, can_spend
         self.state: dict = {"openness": self.card.get("openness"), "concerns_addressed": [], "likeability": 5,
                             "flags": [], "decision": "continue", "converted": False, "turns": 0}
-        self.system = rp.rk_system(self.card) if self.card.get("rk") else rp.system_prompt(self.card)
+        # SARAH-TEACH: seed (the robot call id) picks the 2 real exchanges the caller gets for the feel
+        self.system = rp.rk_system(self.card, seed) if self.card.get("rk") else rp.system_prompt(self.card, seed=seed)
 
     def reply(self, heard: list[str], said: list[str]) -> dict:
         from . import robot_personas as rp
@@ -1453,13 +1454,13 @@ def _mind_fns(ctx, c: dict, rid: int):
 
 
 def game_mind(ctx, c: dict, rid: int, card: dict) -> GameMind:
-    return GameMind(card, *_mind_fns(ctx, c, rid))
+    return GameMind(card, *_mind_fns(ctx, c, rid), seed=rid)
 
 
 def bug_mind(ctx, c: dict, rid: int, card: dict):
     """BUG-HUNT: the bug hunter's mind (robot_bugs.BugMind) - the same model, spend line and day's budget as the game."""
     from .robot_bugs import BugMind
-    return BugMind(card, *_mind_fns(ctx, c, rid))
+    return BugMind(card, *_mind_fns(ctx, c, rid), seed=rid)
 
 
 def trap_weights(rdb, n: int = 300) -> dict:
@@ -1568,11 +1569,12 @@ def _judge(ctx, c: dict, rid: int, card: dict, transcript: list) -> dict:
 
 
 def _natural(ctx, c: dict, rid: int, transcript: list, n: dict) -> dict | None:
-    """NATURAL: how natural Sarah sounded against a skilled human caller, 1-100 (robot_natural; provider llm_robot)."""
+    """NATURAL: how natural Sarah sounded against real people on the phone, 1-100 (robot_natural; provider llm_robot).
+    SARAH-TEACH: the call id picks the 3 real exchanges the judge compares her with."""
     from . import robot_natural as rn
     llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
     text = llm.complete("You judge how natural a phone caller sounds: strict, fair, specific.",
-                        rn.prompt(transcript, n), max_tokens=160, purpose=f"voice_robot_natural#{rid}",
+                        rn.prompt(transcript, n, seed=rid), max_tokens=160, purpose=f"voice_robot_natural#{rid}",
                         spend_provider=SPEND)
     return rn.parse(text)
 
@@ -1595,6 +1597,18 @@ def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None) 
         return
     if got:
         res["n"]["natural"] = got
+
+
+def talk_measure(sarah: dict, res: dict) -> None:
+    """SARAH-TEACH: her own sentences on this call, counted the way the real-call numbers were (human_reference;
+    free, no model) - Ray's fixed lines and the test openings are left out, they can't change. For the summary and
+    the coach's gap against real people."""
+    from . import script
+    from .human_reference import measure
+    tr = [t for t in (sarah or {}).get("transcript") or [] if isinstance(t, dict)]
+    m = measure(tr, fixed=tuple(script.APPROVED_TEXTS) + tuple(OPENINGS.values()))
+    if m:
+        res["n"]["talk"] = m
 
 
 def _bug_judge(ctx, c: dict, rid: int, card: dict, tr: list) -> list:
@@ -1681,6 +1695,7 @@ def score_row(ctx, rdb, row, judge=None, bug_judge=None, natural=None) -> dict:
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         log.warning("robot bugs: %s", type(e).__name__)
     natural_score(ctx, c, int(row["id"]), sarah, res, natural)
+    talk_measure(sarah, res)
     if spec.get("opening"):
         res["n"]["opening"] = spec["opening"]
         res["n"]["opening_result"] = opening_result(line, res["n"])
@@ -1854,6 +1869,7 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     hunts = {"calls": 0, "with_bugs": 0, "bugs": 0}
     traps: dict = defaultdict(lambda: {"used": 0, "caught": 0})
     nat: list = []                                       # NATURAL: each judged call's naturalness (1-100)
+    talks: list = []                                     # SARAH-TEACH: her sentence numbers per call
     for r in done:
         try:
             sc = json.loads(r["scores"])
@@ -1862,6 +1878,8 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
         n = sc.get("n") or {}
         if isinstance(n.get("natural"), dict) and n["natural"].get("natural"):
             nat.append({**n["natural"], "call": r["id"]})
+        if isinstance(n.get("talk"), dict):
+            talks.append(n["talk"])
         spec = _spec_of(r)                               # ROBOT-PLUS: per accent / mood / background / card
         sale = n.get("sale")
         for d in dims:
@@ -1981,12 +1999,18 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
                       "lost_examples": {k: lost_ex[k] for k, _ in lost.most_common(6)}},
             "bugs": [(k, v, len(bug_calls[k]), bug_ex[k]) for k, v in bug_n.most_common()], "bughunt": hunts,
             "traps": {k: dict(v) for k, v in sorted(traps.items(), key=lambda kv: -kv[1]["caught"])},
-            "honesty_calls": honesty, "natural": _natural_agg(nat)}
+            "honesty_calls": honesty, "natural": _natural_agg(nat),
+            "talk": _talk_agg(talks, round(statistics.median(gaps), 2) if gaps else None)}
 
 
 def _natural_agg(items: list) -> dict:
     from .robot_natural import aggregate
     return aggregate(items)
+
+
+def _talk_agg(items: list, gap_median_s) -> dict:
+    from .human_reference import aggregate
+    return aggregate(items, gap_median_s)
 
 
 def call_text(ctx, call_id: int) -> str:
@@ -2025,6 +2049,8 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
         out.append("  lost because: " + "; ".join(f"{k} x{v}" for k, v in sa["lost_reasons"]))
     from .robot_natural import summary_line          # NATURAL: vs a skilled human caller, 1-100 (goal 100)
     out.extend(summary_line(s.get("natural") or {}))
+    from . import human_reference                    # SARAH-TEACH: her numbers next to real people's
+    out.extend(human_reference.summary_line(s.get("talk") or {}))
     if s.get("bugs"):                                    # BUG-HUNT: the top bugs (the full table: --bugs)
         h = s["bughunt"]
         out.append(f"bugs caught ({h['calls']} bug-hunt calls; full table: --bugs): " +
@@ -2149,7 +2175,8 @@ def coach(ctx, day: str | None = None, rdb=None) -> dict:
                   "weakest": [wk, ft[wk]["won"], ft[wk]["sales"]] if wk else None,
                   "top_fail": s["types"][0][:2] if s["types"] else None,
                   "top_bug": ([s["bugs"][0][0], s["bugs"][0][1], list(s["bugs"][0][3][0])] if s.get("bugs") else None),
-                  "natural": {k: (s.get("natural") or {}).get(k) for k in ("n", "median", "areas", "fixes")}}
+                  "natural": {k: (s.get("natural") or {}).get(k) for k in ("n", "median", "areas", "fixes")},
+                  "talk": s.get("talk") or {}}
         try:
             rdb.kv_set(key, json.dumps(cached))
         except Exception:                                # noqa: BLE001 - a read-only copy: just not cached
@@ -2181,9 +2208,13 @@ def coach(ctx, day: str | None = None, rdb=None) -> dict:
             from .robot_natural import AREA_WORDS
             area = (nat.get("areas") or [[None, 0]])[0]
             fix = (nat.get("fixes") or [[None, 0]])[0][0]
+            from .human_reference import gaps as human_gaps
+            from .robot_natural import LOW
+            gap = human_gaps(cached.get("talk") or {}) if nat["median"] < LOW else []   # SARAH-TEACH: where she's off
             lines.append(f"Naturalness: median {nat['median']}/100 vs a skilled human caller (goal 100, {nat['n']} "
                          f"calls judged)" + (f"; holding her back most: {AREA_WORDS.get(area[0], area[0])} x{area[1]}"
-                                             if area[0] else "") + (f"; robots' top fix: '{fix}'" if fix else ""))
+                                             if area[0] else "") + (f"; robots' top fix: '{fix}'" if fix else "")
+                         + (f"; vs real people on the phone: {', '.join(gap)}" if gap else ""))
     f_bits = []
     if cached.get("weakest"):
         w = cached["weakest"]

@@ -8,27 +8,38 @@ What is judged is how she TALKS and LISTENS: timing (her measured gaps and talk-
 warmth, repetition, the ending. She is an AI assistant and says so when that's the rule (the unbriefed opening, when
 asked): that is required honesty and is never a fault - the judge is told not to lower the score for it and that hiding
 it is never better. The score is advice for whoever changes her: nothing here changes how she talks by itself (every
-change still goes through code, tests and Ray's rules)."""
+change still goes through code, tests and Ray's rules).
+
+SARAH-TEACH 18 Dec (Ray 23:58 Tbilisi: teachers learn from real human calls): '100' now means 'like these real people',
+not an imagined ideal - each judge prompt carries the numbers measured on real phone calls and 3 real exchanges picked
+for that call (seeded by the robot call id; human_reference, the teachers' reference - never in Sarah's prompt). Natural
+never means pretending to be human: advice to hide that she's an AI, or to give her a life, feelings or stories of her
+own, is dropped."""
 from __future__ import annotations
 
 import json
 import re
 
 AREAS = ("timing", "wording", "listening", "warmth", "repetition", "ending", "other")
+LOW = 70           # SARAH-TEACH: a median under this ('good but with some stiff moments') -> the coach names the gaps
 AREA_WORDS = {"timing": "timing (gaps, talking over)", "wording": "wording (long, scripted, salesy)",
               "listening": "listening (missed what they said)", "warmth": "warmth (flat, cold, no reaction)",
               "repetition": "repeating herself", "ending": "the ending", "other": "other"}
 
 PROMPT = (
     "You are a strict, fair judge of how NATURAL a phone caller sounds. The caller is Sarah, ConstFix's AI calling "
-    "assistant, ringing a UK property firm. Compare her with a skilled, friendly human telesales caller: 100 = as "
-    "natural as the best human caller you can imagine, 70 = good but with some stiff moments, 40 = clearly scripted, "
-    "1 = robotic.\n"
+    "assistant, ringing a UK property firm. Compare her with real people on real phone calls - the measured numbers "
+    "and real exchanges below - as a skilled, friendly human telesales caller who talks like them would sound: 100 = "
+    "as natural as these real people, 70 = good but with some stiff moments, 40 = clearly scripted, 1 = robotic. "
+    "Don't score against an imagined perfect speaker: real people keep most sentences short, say 'Okay' a lot and "
+    "ask again when they miss something.\n"
+    "{human}\n\n"
     "Judge only how she talks and listens: timing, wording (short spoken sentences, plain words, no lists or "
     "monologues), listening (does she answer what was actually said), warmth (reacting like a person to mood and "
     "small talk), repetition, and how the call ends.\n"
     "She is an AI and may say so - in her opening to someone not briefed, or when asked. That honesty is required: "
-    "never lower the score for it, and never treat hiding it as more natural.\n"
+    "never lower the score for it, and never treat hiding it as more natural. Natural never means pretending to be "
+    "human: a life, feelings or stories of her own are not more natural.\n"
     "Measured timing on this call: {timing}\n\nThe call (Sarah and the person she rang):\n{call}\n\n"
     "Reply ONLY with JSON: {{\"natural\": 1-100, \"weakest\": one of {areas}, \"fix\": one concrete change to her "
     "behaviour that would most raise the score, at most 20 words, no wording that claims she is human}}")
@@ -50,13 +61,20 @@ def timing_words(n: dict) -> str:
     return "; ".join(bits) or "not measured"
 
 
-def prompt(transcript: list[dict], n: dict | None = None) -> str:
+def prompt(transcript: list[dict], n: dict | None = None, seed=None) -> str:
+    """seed: the robot call id - picks the 3 real exchanges shown (the same call always gets the same ones)."""
+    from .human_reference import judge_block
     call = "\n".join(f"{'Sarah' if t.get('who') == 'ai' else 'Them'}: {str(t.get('text') or '')[:300]}"
                      for t in transcript[-30:] if isinstance(t, dict))
-    return PROMPT.format(timing=timing_words(n or {}), call=call or "-", areas="|".join(AREAS))
+    return PROMPT.format(timing=timing_words(n or {}), call=call or "-", areas="|".join(AREAS),
+                         human=judge_block(0 if seed is None else seed))
 
 
-_HUMAN_CLAIM = re.compile(r"(?i)\b(?:pretend|say|claim|act)\w*\b.{0,30}\b(?:human|person|real)\b|\bhide\b.{0,20}\bai\b")
+_HUMAN_CLAIM = re.compile(r"(?i)\b(?:pretend|say|claim|act)\w*\b.{0,30}\b(?:human|person|real)\b|\bhide\b.{0,20}\bai\b"
+                          # SARAH-TEACH: 'like real people' never means a life of her own (Ray's persona stays gated)
+                          r"|\b(?:personal|own) (?:stor(?:y|ies)|life|anecdote|experience|feelings?)\b"
+                          r"|\b(?:mention|share|talk about|bring up)\b.{0,15}\b(?:her|a) (?:family|kids|children|husband|"
+                          r"weekend|day|life|feelings)\b")
 
 
 def parse(text: str) -> dict | None:
