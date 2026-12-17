@@ -566,6 +566,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # CONTACT_REASON), then at most one more ask in other words, never a third; an interrupted close whose email was
   # heard gets only its untold half (script.CLOSE_REST, Ray's own words).
   objection_tips: robot
+  # SARAH-OBJECTIONS 9 (Ray: 'all the knowledge she needs instantly'): leadbot/voice/answer_bank.py - 54 kinds of what
+  # callers ask, one short true answer each (COMPANY_FACTS / RAY_FACTS / Ray's prompt only; open ones say 'the team
+  # will confirm' and are on Ray's list), as one block in her cached system prompt. true | robot | false.
+  answer_bank: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot
   # scorer's line (was 35, release 2131) - every word of the turn counted, the filler too; 35 undoes it.
@@ -595,6 +599,12 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # Never a fixed line, the AI truth / disclosure, the opt-out or the email.
   # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
   words_tidy: robot
+  # SARAH-TEACH 18 Dec (Ray: 'how to be as human as possible, instantly'): script.HUMAN_PLAYBOOK in the prompt's cached
+  # part - the real-call numbers (react first in 1-3 words, ~5-word sentences, 'Sorry?' in two words, quick goodbyes)
+  # and 27 short example exchanges written for her in a UK repairs setting (never copied from a call; no names,
+  # numbers, places or firms). The AI rules, the approved lines and the opt-out are unchanged.
+  # robot = robot calls + Ray's own test phone (an OPEN DECISION for Ray: true puts it on real calls) | true | false
+  human_playbook: robot
   # SARAH-QA 18 Dec (Teacher #3: 'The team will confirm that for you.' replaced real answers 52 times in 58 robot
   # calls - #307 'If they're out today, could you pass a message on?' tripped the time ban, Ray's #20 T20 the fire-door
   # ban): a limit (time / booking / price / terms / fire-door certification / promise / pressure / ...) drops only the

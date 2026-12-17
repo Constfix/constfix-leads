@@ -2145,7 +2145,7 @@ def scrub(text, width: int = 140) -> str:
     t = " ".join(str(text or "").split())
     t = _ARC_EMAIL.sub("[email]", t)
     t = _ARC_DIGITS.sub("[number]", t)
-    t = _ARC_CAP.sub(lambda m: m.group(1) if m.group(1) in _ARC_KEEP else "[name]", t)
+    t = _ARC_CAP.sub(lambda m: m.group(1) if re.sub(r"'s$", "", m.group(1)) in _ARC_KEEP else "[name]", t)
     return t[:width] + ("..." if len(t) > width else "")
 
 

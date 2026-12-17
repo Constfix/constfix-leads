@@ -408,7 +408,7 @@ def test_the_latency_report_times_every_case_with_numbers_only(ctx):
         made.append(keep)
         return m
     out = latency.report(ctx, n=2, make=make)
-    for kind in ("A cold", "B warm", "C cached", "D shared", "E prewarm"):
+    for kind in ("A cold", "B warm", "C cached", "D shared", "E prewarm", "F playbook"):   # SARAH-TEACH: + F
         assert kind in out
     assert "TTFT [" in out and "prewarm ms [" in out and "Latency Test Ltd" not in out
     assert made.count(5.0) == 2                                                  # a fresh connection each cold round

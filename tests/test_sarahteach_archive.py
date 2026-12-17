@@ -88,6 +88,8 @@ def test_rays_test_calls_show_the_faults_their_transcripts_show(ctx):
     ("So that's mark dot peters at oakfield dot co dot uk.", "So that's [email]."),
     ("Thanks, Sarah. I'm with Kestrel Blocks in London.", "Thanks, Sarah. I'm with [name] [name] in London."),
     ("Okay. Hello, CHAS and DBS on Monday", "Okay. Hello, CHAS and DBS on Monday"),
+    ("Yes, I am. I'm ConstFix's AI assistant.", "Yes, I am. I'm ConstFix's AI assistant."),   # #400: not a [name]
+    ("I'm with Kestrel's office.", "I'm with [name] office."),
 ])
 def test_scrub_keeps_no_numbers_emails_or_names(raw, want):
     assert lb.scrub(raw) == want

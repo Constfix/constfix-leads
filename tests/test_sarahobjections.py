@@ -776,3 +776,81 @@ def test_the_scorer_fails_an_email_line_said_again():
 def test_the_email_line_on_a_real_call_is_unchanged_until_ray_says(ctx):
     s = _session(ctx, "Fair question. " + script.CLEAR_ASK, history=ASKED, robot=False)
     assert script.EMAIL_REASON not in _say(s, "Why do you want to give me your email?")
+
+
+# ---------------------------------------------------------------- lesson 9: the answer bank (all the answers, at once)
+import re
+
+from leadbot.voice import answer_bank as _ab
+
+
+def _src(facts):
+    """The text of the facts an answer cites (COMPANY_FACTS keys, RAY_FACTS words, RAY_PROMPT words)."""
+    out = []
+    for kind, ref in facts:
+        if kind == "company":
+            assert ref in script.COMPANY_FACTS, ref
+            out.append(script.COMPANY_FACTS[ref])
+        elif kind == "ray":
+            assert ref.lower() in script.RAY_FACTS.lower(), ref
+            out.append(script.RAY_FACTS)
+        elif kind == "prompt":
+            assert ref.lower() in script.RAY_PROMPT.lower(), ref
+            out.append(script.RAY_PROMPT)
+        else:
+            raise AssertionError(kind)
+    return _norm(" ".join(out))
+
+
+def _norm(t):
+    t = " " + t.lower().replace("’", "'") + " "
+    for a, b in (("£5m", "five million"), ("£10m", "ten million"), (" 30 ", " thirty "), ("around 30", "around thirty"),
+                 ("eight vans", "eight vans"), ("30 tradespeople", "thirty tradespeople"), ("subcontractors", "subcontractor"),
+                 ("thirty thousand", "thirty thousand")):
+        t = t.replace(a, b)
+    return t
+
+
+def test_the_bank_covers_what_callers_ask_in_40_to_60_kinds():
+    kinds = [k for k, *_ in _ab.BANK]
+    assert 40 <= len(kinds) <= 60 and len(set(kinds)) == len(kinds)
+    for need in ("what_about", "what_do", "why_us", "areas", "insured", "accreditations", "ssip", "dbs", "out_of_hours",
+                 "response_time", "price", "clients", "portal", "framework", "cis", "electrics", "damp_mould",
+                 "team_size", "why_email", "just_email", "have_contractors", "not_now", "wrong_person", "sales_call",
+                 "next_step", "warranty", "photos"):
+        assert need in kinds, need
+
+
+@pytest.mark.parametrize("entry", _ab.BANK, ids=[e[0] for e in _ab.BANK])
+def test_every_answer_is_short_true_and_safe(entry):
+    kind, q, a, facts, decision = entry
+    assert len(a.split()) < 20, (kind, len(a.split()))
+    assert script.check_reply(a, facts=True) == (a, None), kind            # no price, client, invented claim, gas ...
+    assert script.clients_ok(a, None)
+    assert not re.search(r"£|\bpounds?\b|\bper (?:hour|day)\b|\bday rates?\b|\b\d+\s*(?:hours?|days?|minutes?|weeks?)\b|"
+                         r"\bwithin\b|\bsame day\b|\btomorrow\b|\bRay\b", a), kind
+    src = _src(facts)
+    words = _norm(a)
+    for w in _ab.FACT_WORDS:
+        if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", words):
+            assert re.search(r"(?<![a-z0-9])" + re.escape(w), src), (kind, w)   # every claim is in a fact it cites
+    if not facts:                                       # no fact behind it: an honest 'the team will confirm' line,
+        assert decision or kind in ("just_email", "wrong_person"), kind   # and it's on Ray's list
+        assert re.search(r"team will|email|can't agree", a), kind
+
+
+def test_the_open_decisions_name_what_ray_must_decide():
+    od = dict(_ab.open_decisions())
+    assert "ssip" in od and "SSIP" in od["ssip"] and "framework" in od and "sla" in od
+    assert all(len(d) < 140 for d in od.values())
+
+
+def test_the_bank_is_in_her_prompt_on_robot_calls_only(ctx, limit):
+    s = _session(ctx, "x", history=PITCHED)
+    block = _ab.prompt_block()
+    assert block in s._system() and "SSIP" in block and "never read this list out" in block
+    assert block not in _session(ctx, "x", history=PITCHED, robot=False)._system()
+    limit("answer_bank", False)
+    assert block not in _session(ctx, "x", history=PITCHED)._system()
+    assert script.wording_approved() and script.RAY_PROMPT in s._system()            # Ray's words untouched
+    assert len(block) < 9000                                                         # compact, cached with the prompt
