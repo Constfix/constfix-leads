@@ -2240,7 +2240,7 @@ def company_facts(limits=None) -> str:
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "", social_on: bool = True,
                   persona=None, answer_tips: bool = False, persuade_tips: bool = False,
-                  pitch_examples: bool = False, words_tips: bool = False) -> str:
+                  pitch_examples: bool = False, words_tips: bool = False, character: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
     after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). HUMAN2: social_on - the everyday-chat rules and example
     bank (social.yaml) in the shared part; persona - Ray's character for THIS call (a briefed call only, session.persona)
@@ -2292,6 +2292,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "no thanks or goodbye of your own: the closing line is added for you.\n"
         "If they say they never agreed, do not want calls, or want to be removed, apologise briefly and add [END]."
         + ("\n" + _social.about_you(persona) if social_on else "")
+        + (_social.CHARACTER if social_on and character else "")     # SARAH-SMALLTALK: her character (call tail)
     )
 
 
