@@ -52,7 +52,7 @@ def test_telegram_commands_and_help(ctx):
     assert "1 sent" in posts[-1]["text"] and "fire doors" in posts[-1]["text"]
     b.handle_update(msg(111, "/help"))
     h = posts[-1]["text"]
-    assert "/quote" in h and "/quotes" in h and len(h) < 800 and len(h.splitlines()) <= 18
+    assert "/quote" in h and "/quotes" in h and len(h) < 3000 and len(h.splitlines()) <= 50     # TG1: every command, one line each
 
 
 def test_weekly_report_line(ctx):
