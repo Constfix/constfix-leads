@@ -61,7 +61,25 @@ calls, 0/5 won; likeability 3.2/10; concerns answered 0.0; naturalness median 42
 "Vague and muddled pitch" and "Vague on trades and areas". In #274 (a game call) the buyer said "you haven't said what
 you do" and "you've been all over the place".
 
-**After:** NOT MEASURED YET. The lead was holding releases until the voice agent caught up with 0024, and the
+**After (release 0208, live from 22:23 UTC; diag 0sarahpitch-g2, game calls #399-#401):** 2 of 3 scored, both
+refused. Likeability 3 and 1. Naturalness 62 and 58/100 (median 42 before). The robots' reasons for refusing are no
+longer the pitch ('vague on areas and trades' / 'scattered'); now they are 'unsolicited cold call, unclear firm' (#399)
+and 'caller is an automated assistant that can't clearly say what...' (#400). What I read in the two calls:
+- #399 (housing association): she gave the reason on the second ask ("we're a London repairs firm and I'm ringing about
+  getting on your contractor list"), then the damp-and-mould hook. Lost on hearing and the brand: the robot heard
+  'Conce Fix' / 'repair phone'; she spelled ConstFix "C-O-N-S-F-I-X" (the T is missing); a garbled 'is ConstFix a
+  registered firm?' was not answered before the hook. The judge flagged 'repairs for property managers' (from the
+  robot-only opening draft 'who_sorts') as invented.
+- #400 (school): who line + 'two minutes?'; then she volunteered "I should've said earlier, I'm ConstFix's automated
+  calling assistant" on a briefed call. Whisper phantoms ('renewed supply of things') were checked twice, and the robot
+  fixated on the assistant line. AI honesty is a hard line and I left it alone.
+Not in my lane, for the lead: the brand spelling (VOICE / WORDS), volunteering the AI line on a briefed call
+(CONSENT / FLOW), phantom checks (HEARING). In my lane next: a direct question, even a garbled one, gets a short
+answer before the hook; 'who's calling?' could carry the reason (GATEKEEPER does this for screeners, robot-only).
+The two earlier requests (sarahpitch-g0, sarahpitch-g1, queued 21:50 / 22:00) were still waiting at 22:47; g1 will add
+3 more game calls on 0208.
+
+**Earlier note (kept):** the after-measurement had waited on the release. The lead was holding releases until the voice agent caught up with 0024, and the
 ElevenLabs robot budget was 7444/8000 for the day, so robot calls may pause until UK midnight. I could no longer
 message the lead. After the release, run this (one diag file):
 ```
