@@ -744,8 +744,10 @@ HEAD = ("\n# Prepared before this call by your coach (guidance for you only: nev
 
 
 def carry_notes(ctx, c: dict | None = None, db=None) -> list[str]:
-    """The newest coach notes, deduped, each still passing keep_line(), from the last notes_ttl_h hours (newest first,
-    at most voice.brain.carry_notes)."""
+    """The coach notes her live prompt carries: from the last notes_ttl_h hours, each still passing keep_line(), near
+    duplicates grouped (the newest wording kept), ranked by how many reviews raised them - a fault seen on several
+    calls beats a one-off from one odd call; Ray's own test calls count double - then by how recent. At most
+    voice.brain.carry_notes."""
     c = c or cfg(ctx)
     db = main_db(db or ctx.db)
     try:
@@ -757,25 +759,28 @@ def carry_notes(ctx, c: dict | None = None, db=None) -> list[str]:
         return []
     ensure(db)
     since = _utc(datetime.now(timezone.utc) - timedelta(hours=ttl))
-    out, seen = [], []
-    for r in db.all("SELECT notes FROM voice_brain_coach WHERE state='ok' AND created>=? ORDER BY id DESC LIMIT 60",
-                    (since,)):
+    groups: list[dict] = []                              # {text, keys, support, order}
+    for r in db.all("SELECT src, notes FROM voice_brain_coach WHERE state='ok' AND created>=? ORDER BY id DESC "
+                    "LIMIT 200", (since,)):
         try:
             notes = (json.loads(r["notes"] or "{}") or {}).get("carry") or []
         except ValueError:
             continue
+        weight = 2.0 if r["src"] == "live" else 1.0
+        hit: set = set()
         for note in notes:
             t = " ".join(str(note or "").split())
             if not t or not keep_line(t, "note"):
                 continue
             k = set(re.findall(r"[a-z']+", t.lower()))
-            if any(len(k & s) / max(1, len(k | s)) >= 0.6 for s in seen):
-                continue
-            seen.append(k)
-            out.append(t)
-            if len(out) >= n:
-                return out
-    return out
+            g = next((g for g in groups if len(k & g["keys"]) / max(1, len(k | g["keys"])) >= 0.6), None)
+            if g is None:
+                groups.append({"text": t, "keys": k, "support": weight, "order": len(groups)})
+            elif id(g) not in hit:
+                g["support"] += weight                   # one review counts once for a group
+            hit.add(id(g) if g is not None else id(groups[-1]))
+    groups.sort(key=lambda g: (-g["support"], g["order"]))
+    return [g["text"] for g in groups[:n]]
 
 
 def block(s) -> str:

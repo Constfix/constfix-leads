@@ -107,6 +107,12 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
   It says whether she `followed` it, `ignored` it, or it `hurt`. The report counts these ("brief use"), which is
   the learning signal for better briefs.
 
+### Step 3 (lesson brain-3): carry notes ranked by how often they come up
+- **Ranked by support.** The notes in her prompt are ranked by how many reviews raised them in the last 24 h. Near
+  duplicates are grouped, and the newest wording is kept.
+- **Why.** Before, the newest notes simply won. Now a fault seen on several calls beats a one-off from one odd call
+  (for example a garbled robot line). A review of one of Ray's own test calls counts double.
+
 ### Switches (`config/limits.yaml` voice.brain)
 - `prep: robot`, `coach: robot`. "robot" means robot calls plus Ray's own test phone (the `_robot_or_test`
   convention from 0143). `true` means every call, `false` means off.
@@ -130,7 +136,7 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
 - `loopback.py` +4 lines in `dial_round`.
 
 ## Tests
-`tests/test_sarahbrain.py`: 50 tests.
+`tests/test_sarahbrain.py`: 51 tests.
 - **Filter:** keeps behaviour notes; drops each hard-line break (22 cases); the only email allowed is sales@.
 - **Brief by key:** unknown keys and invented facts are dropped.
 - **Test phone end to end:**
@@ -163,6 +169,7 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
 - **Reuse:** the same firm again reuses its brief, with no hold and no Opus (and `brief_reuse_h` 0 turns reuse
   off).
 - **The coach and the brief:** the coach sees the brief used on the call, and its verdict reaches the report.
+- **Ranking:** a note raised by several calls beats the newest one-off.
 
 On old code (origin/main f525a046) the file doesn't import at all. With `brain.py` copied in but no hooks, 8 tests
 fail: the dial hold, the prompt injection, the late brief, the coach session hook, the robot A/B, the robot dial

@@ -497,3 +497,15 @@ def test_the_coach_sees_the_brief_used_and_says_whether_she_followed_it(ctx, mon
     assert brain.coach_after(ctx, done, llm=llm)["brief"] == "followed"
     assert "before-and-after photos" in llm.client.bodies[1]["messages"][0]["content"]
     assert brain.report(ctx)["coach"]["brief_use"] == {"followed": 1}
+
+
+def test_carry_notes_seen_on_several_calls_beat_a_one_off(ctx):
+    brain.ensure(ctx.db)
+    common, odd = "Answer what they asked before any pitch.", "Keep the first turn under twelve words."
+    for i in range(3):                                                          # older, raised by 3 reviews
+        ctx.db.execute("INSERT INTO voice_brain_coach(src, call_id, state, notes, created) VALUES "
+                       "('robot', ?, 'ok', ?, datetime('now', '-2 hours'))", (i + 1, json.dumps({"carry": [common]})))
+    ctx.db.execute("INSERT INTO voice_brain_coach(src, call_id, state, notes, created) VALUES ('robot', 9, 'ok', ?, "
+                   "datetime('now'))", (json.dumps({"carry": [odd]}),))       # newest, one odd call
+    assert brain.carry_notes(ctx, {**brain.DEFAULTS, "carry_notes": 1}) == [common]
+    assert brain.carry_notes(ctx, {**brain.DEFAULTS, "carry_notes": 2}) == [common, odd]
