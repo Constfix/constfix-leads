@@ -1,0 +1,2 @@
+== diag 0lead-ray24d at 2026-12-17T22:57:37Z (server time UTC) ==
+REJECTED (nothing ran): logs: --grep may use letters, digits, spaces and | . : _ - only
