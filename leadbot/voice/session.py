@@ -1067,7 +1067,11 @@ class CallSession:
                                           answered=any(str(n).startswith("They raised ") for n in notes)) + notes
         if self._switch("objection_tips", "robot") and self._second_no(said):   # SARAH-OBJECTIONS 2: one try after a
             notes = [script.LET_GO_NOTE] + [n for n in notes if not script.push_note(n)]   # pushback, then a second
-        return notes                                     # no is let go: no backup pitch again, no step, no pitch
+        elif self._switch("objection_tips", "robot") and script.soft_no(said) and self._time_ok() and \
+                not self._email_taken():                 # no is let go. 4: the first polite no -> agree, one true
+            notes = [n for n in notes if not script.push_note(n)] + \
+                [script.first_no_note(script.facts_on(self.ctx.limits))]   # reason, one easy ask (never the pitch)
+        return notes
 
     def _wrap_up(self, entry: dict | None) -> bool:
         """BRAIN2 (robot calls #12, #15, #16: 'Okay, that's fine. Thanks.' got more pitch): their line is only 'okay,

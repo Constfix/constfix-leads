@@ -516,6 +516,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # pushback; a second polite no ('No, we're fine, thanks.') gets no more asks or pitch - her thanks, then the close.
   # Lesson 3: their direct question first, from the facts only ('Fixflo?' -> yes, we work through Fixflo, however it
   # was heard; 'CIS?' -> no; Arthur / a framework / anything unknown -> not sure, the team will confirm by email).
+  # Lesson 4: the FIRST polite no gets one honest try - agree in a few words, one true reason, one easy ask, under
+  # 20 words, never the full pitch (the next no is let go, lesson 2).
   objection_tips: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot

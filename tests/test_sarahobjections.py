@@ -204,7 +204,7 @@ def test_the_first_no_still_gets_her_one_try(ctx):
     s = _session(ctx, "x", history=PITCHED + [("them", "We don't need anyone, honestly.")])
     notes = s._notes()
     assert script.LET_GO_NOTE not in notes
-    assert any("already having contractors" in n for n in notes)       # the true reason: a backup
+    assert any("backup" in n and "?" in n for n in notes)  # her one try: the true reason (a backup) + one ask
 
 
 def test_after_a_second_no_she_thanks_them_and_closes_never_asks_again(ctx):
@@ -285,3 +285,36 @@ def test_the_question_note_comes_first_on_a_robot_call(ctx):
     assert script.FIXFLO_ANSWER in notes[0]
     s2 = _session(ctx, "x", history=PITCHED + [("them", "Are you on thick slow or arter as well?")], robot=False)
     assert not any(script.FIXFLO_ANSWER in n for n in s2._notes())        # real calls: until Ray says
+
+
+# ---------------------------------------------------------------- lesson 4: the first polite no gets one honest try
+def test_the_first_polite_no_gets_agree_one_reason_one_easy_ask_not_the_pitch(ctx):
+    s = _session(ctx, "x", history=PITCHED + [("them", "No, we're fine, thanks.")])
+    notes = s._notes()
+    assert notes[-1] == script.first_no_note(True)
+    assert not any("pitch now" in n.lower() or n.startswith("They sound open") for n in notes)
+    assert "Under 20 words" in notes[-1] and "one easy question" in notes[-1]
+
+
+def test_the_first_no_note_uses_only_true_reasons():
+    assert "Christmas" in script.first_no_note(True)         # COMPANY_FACTS hours
+    assert "Christmas" not in script.first_no_note(False)    # facts off: Ray's own backup line only
+    for word in ("guarantee", "discount", "free", "today only", "limited"):
+        assert word not in script.first_no_note(True).lower()
+
+
+def test_no_to_two_minutes_is_a_bad_time_not_an_objection(ctx):
+    s = _session(ctx, "x")                                  # her opening asked 'have you got two minutes?'
+    s.transcript.append({"who": "them", "text": "No, sorry."})
+    assert script.first_no_note(True) not in s._notes()
+
+
+def test_after_her_one_try_the_next_no_is_let_go_not_tried_again(ctx):
+    s = _session(ctx, "x", history=ONE_TRY + [("them", "No, we're fine, thanks.")])
+    notes = s._notes()
+    assert script.LET_GO_NOTE in notes and script.first_no_note(True) not in notes
+
+
+def test_the_first_no_on_a_real_call_is_unchanged_until_ray_says(ctx):
+    s = _session(ctx, "x", history=PITCHED + [("them", "No, we're fine, thanks.")], robot=False)
+    assert script.first_no_note(True) not in s._notes()

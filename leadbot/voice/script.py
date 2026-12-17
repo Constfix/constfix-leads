@@ -1542,6 +1542,19 @@ def push_note(note: str | None) -> bool:
     return bool(_PUSH_NOTE.search(str(note or "")))
 
 
+# SARAH-OBJECTIONS 18 Dec, lesson 4: the FIRST polite no ('No, we're fine, thanks.', 'We don't need anyone right now.')
+# drew the full pitch note ('pitch now ... two or three short sentences') or no note at all. A good, honest salesperson
+# agrees in a few words, gives one true reason, makes one easy ask - and that is the one try (lesson 2 lets the next no
+# go). Real people (11,407 calls): the reply to a refusal starts with a short acknowledgement (first sentence median 3
+# words, the whole reply median 12-15 words), and any further ask is one, tied to what was said.
+def first_no_note(facts: bool = True) -> str:
+    reason = ("a backup for when their usual firm can't get out" +
+              ("; or 24/7, Christmas included" if facts else ""))
+    return ("A polite no. Agree in two or three words (like 'Fair enough.'), then ONE true reason it could still help, "
+            f"tied to what they said ({reason}), and one easy question: could the team email our details over to keep "
+            "on file? Under 20 words in all, no pitch. If it's still no after that, let it go.")
+
+
 def pushes_again(text: str | None) -> bool:
     """A sentence that would be a second try after a second no: any question, the ask, the pitch, a promise to send."""
     t = str(text or "")
