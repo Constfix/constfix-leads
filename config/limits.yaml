@@ -366,6 +366,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # follows emotion tags. Used only after a start-up check on Ray's key with
                                          # this voice (a short 'Hi there.' must come back as audio); refused or not
                                          # checked yet -> eleven_flash_v2_5 (proven live; tags then never spoken)
+  eleven_cheap_at_pct: 98                # CREDITS 17 Dec: from this % of the month's ElevenLabs credits a call
+                                         # starts on Flash (same voice); Ray told at 80% and 95% (Telegram)
+  piper_backup: true                     # CREDITS: the local Piper voice last in every call's voice chain
+                                         # (ElevenLabs refuses everything -> robotic, never silent)
   emotion: true                          # false: no emotion tags at all
   emotion_tags: [warmly, cheerfully, laughs softly, chuckles, sympathetic, apologetically, curious, relieved,
                  thoughtful]             # take one out here if it sounds wrong on a test call (no code change)

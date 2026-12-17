@@ -203,6 +203,13 @@ def render(ctx, n: dict | None = None) -> str:
             lines.append(f"🎯 Sarah's conversion: {c['funnel']}")
     else:
         lines.append("📞 AI calls: none placed")
+    try:                                                 # CREDITS: the month's ElevenLabs credits
+        from .voice.credits import line as credits_line
+        el = credits_line(ctx)
+        if el:
+            lines.append("🔊 " + el)
+    except Exception:                                    # noqa: BLE001 - the digest never fails on this
+        pass
     from .decisions import open_decisions
     still = open_decisions(ctx)                          # answered yes / no (DECIDE1): no longer listed
     if still:

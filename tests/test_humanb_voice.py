@@ -268,7 +268,7 @@ def test_tts_service_routes_elevenlabs_through_the_new_builder(monkeypatch):
     monkeypatch.setenv("ELEVENLABS_API_KEY", "k")
     for k in ("CARTESIA_API_KEY",):
         monkeypatch.delenv(k, raising=False)
-    monkeypatch.setattr(A, "elevenlabs_tts",
+    monkeypatch.setattr(A, "credit_safe_voice",             # CREDITS: elevenlabs_tts behind the credit-safe chain
                         lambda cfg, key, voice, ctx=None: seen.update(key=key, voice=voice, ctx=ctx) or "tts")
     assert A.tts_service({}, ctx="the call's ctx") == "tts"
     assert seen == {"key": "k", "voice": "LZAcK8Cx5QjdQhfBsJQZ", "ctx": "the call's ctx"}   # Grace by default
