@@ -680,8 +680,8 @@ https://livekit.com/blog/prompting-voice-agents-to-sound-more-realistic · [11T]
 - Softening: "If that's alright." / "Would it be okay if...?" / "I was just wondering..." / "Mind if I ask...?"
 - Thanks and closing: "Thanks ever so much." (sparingly) / "Cheers." (only once they've been casual) / "I'll let
   you get on." / "Have a good afternoon." / "Bye for now."
-- Words: ring or call, mobile, flat, block, lift, postcode, rubbish, tap, holiday, autumn, property, "the lads" (no:
-  say "our team" or "one of our engineers").
+- Words: ring or call, mobile, flat, block, lift, postcode, rubbish, tap, holiday, autumn, property, "our team",
+  "one of our engineers".
 
 **Don't (American-sounding or jargon)**
 - "Awesome", "you guys", "reach out", "circle back", "touch base", "no-brainer", "going the extra mile", "for sure",
@@ -690,7 +690,7 @@ https://livekit.com/blog/prompting-voice-agents-to-sound-more-realistic · [11T]
 - US words: apartment, elevator, zip code, cell phone, trash, faucet, vacation, fall, real estate, HVAC (say
   "heating" or "air con").
 - Caricature-British: "jolly good", "splendid", "cheerio", "old chap". These sound like a parody.
-- Endearments with strangers: "love", "darling", "mate", "hun".
+- Endearments with strangers: "love", "darling", "mate", "hun". Also avoid "the lads" for our team.
 - Over-polished call-centre English: "I completely understand your frustration", "Is there anything else I can help
   you with today?", or "Absolutely!" on every turn.
 
