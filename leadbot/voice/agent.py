@@ -1488,6 +1488,9 @@ class TurnBridge:
             from . import hearing
             cost = hearing.record_spend(self.session.ctx, h.sent_s, call_id=self.session.call_id, provider=h.provider,
                                         premium=getattr(h, "premium", 1.0))      # HEARING-VOCAB: keyterms +20%
+            if getattr(h, "second_s", 0):                # HEARING-10: the second listens (Scribe batch)
+                cost += hearing.record_spend(self.session.ctx, h.second_s, call_id=self.session.call_id,
+                                             provider=h.provider, usd_h=hearing.BATCH_USD_H)
             if cost:
                 out["stt_usd"] = cost
         except Exception as e:                           # noqa: BLE001 - spend never breaks the call's close
@@ -2585,7 +2588,8 @@ def make_stt(ps: dict, cfg: dict | None = None, ctx=None):
         if prov in hearing.ORDER:
             try:
                 svc = hearing.make_stt(hearing.settings(cfg), hearing.key(provider=prov),
-                                       lambda pcm: whisper_text(pcm, vocab["prompt"]), provider=prov, terms=terms)
+                                       lambda pcm: whisper_text(pcm, vocab["prompt"]), provider=prov, terms=terms,
+                                       second=hearing.second_settings(cfg))      # HEARING-10: two-pass, context
                 svc.leadbot_vocab = vocab
                 svc.leadbot_stt = ch
                 return svc
@@ -5239,6 +5243,9 @@ def _run() -> int:
             terms = getattr(bridge, "vocab", None)
             hearing.use_terms(services.get("stt"), terms, hearing.whisper_prompt(STT_PROMPT, terms or ())
                               if hearing.vocab_on(c) else STT_PROMPT)
+            hearing.use_kind(services.get("stt"), lambda: hearing.turn_kind(next(   # HEARING-10: what Sarah asked
+                (str(t.get("text") or "") for t in reversed(list(bridge.session.transcript)) if t.get("who") == "ai"),
+                "")))
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
         from .naturalness import tts_choice
 

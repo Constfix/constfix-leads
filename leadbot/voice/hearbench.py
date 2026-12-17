@@ -313,20 +313,9 @@ def score_rows(raw: list[dict], email_parser=None, fix=True) -> list[dict]:
     return out
 
 
-_SELF = {"I", "I'm", "I'll", "I've", "I'd"}
-
-
 def needs_second_pass(text: str, ctx: str | None = None) -> bool:
-    """A segment worth a second, more accurate listen: an address / number / spelled letters / an acronym / a name
-    mid-sentence is in it, or Sarah just asked for a firm or an address."""
-    if ctx in ("email", "firm"):
-        return True
-    t = str(text or "")
-    if "@" in t or re.search(r"\d", t) or re.search(r"(?i)\bat\b.*\bdot\b|\b(?:underscore|hyphen)\b", t):
-        return True
-    if re.search(r"\b[A-Z]{2,}\b", t) or re.search(r"(?i)\b[a-z](?:[ ,.-]+[a-z]\b){2,}", t):
-        return True
-    return any(w[:1].isupper() and w.strip(",.?!") not in _SELF for w in t.split()[1:])
+    from .hearing import needs_second_pass as n
+    return n(text, ctx)
 
 
 def two_pass_rows(raw: list[dict], first: str, second: str, budget_ms: int) -> list[dict]:
@@ -608,31 +597,9 @@ def hear_deepgram(audio, key: str, terms: list[str], http=None) -> tuple[str, in
     return str(alts[0].get("transcript") or "").strip(), ms
 
 
-CTX_TERMS = {
-    # what Sarah just asked -> keyterms to stress for the answer (update_keyterms; the call's vocabulary follows)
-    "email": ["at", "dot", "dot co dot uk", "dot com", "underscore", "hyphen", "all one word", "info", "contractors",
-              "maintenance", "repairs", "admin", "accounts"],
-    "firm": [],                                          # the firm names come first in the vocabulary already
-    "yesno": ["yes", "no", "go on", "not interested"],
-}
-
-
 def context_terms(base: list[str], ctx: str | None) -> list[str]:
-    """The call's vocabulary re-ordered / topped up for what Sarah just asked (within Scribe's 100 / 1,000 limits)."""
-    from . import hearing
-    extra = CTX_TERMS.get(ctx or "", [])
-    if ctx == "firm":
-        firms = [t for t in base if t not in hearing.TRADE_TERMS]
-        first = firms + [t for t in base if t not in firms]
-    else:
-        first = extra + [t for t in base if t not in extra]
-    out, used = [], 0
-    for t in first:
-        if len(out) >= hearing.SCRIBE_MAX_TERMS or used + len(t) > hearing.SCRIBE_MAX_CHARS:
-            continue
-        out.append(t)
-        used += len(t)
-    return out
+    from .hearing import context_terms as c
+    return c(base, ctx)
 
 
 def hear_realtime(model: str, clips: list, key: str, terms: list[str], ctxs: list | None = None,
