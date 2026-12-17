@@ -130,10 +130,10 @@ FLASH = {"elevenlabs_model": "eleven_flash_v2_5"}                     # the pre-
 
 @pytest.fixture(autouse=True)
 def _fresh_checks():
-    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING, A._SCOPED, A._RESOLVED, A._CHAIN_PENDING):
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING, A._SCOPED, A._RESOLVED, A._CHAIN_PENDING, A._WHY, A._RECHECK):
         memo.clear()
     yield
-    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING, A._SCOPED, A._RESOLVED, A._CHAIN_PENDING):
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING, A._SCOPED, A._RESOLVED, A._CHAIN_PENDING, A._WHY, A._RECHECK):
         memo.clear()
 
 

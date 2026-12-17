@@ -16,11 +16,11 @@ KEY = "sk_scoped_never_logged"
 @pytest.fixture(autouse=True)
 def _fresh():
     for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING, A._SCOPED, A._RESOLVED,
-                 A._CHAIN_PENDING):
+                 A._CHAIN_PENDING, A._WHY, A._RECHECK):
         memo.clear()
     yield
     for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._MODEL_PENDING, A._SCOPED, A._RESOLVED,
-                 A._CHAIN_PENDING):
+                 A._CHAIN_PENDING, A._WHY, A._RECHECK):
         memo.clear()
 
 
@@ -91,7 +91,7 @@ def test_grace_on_v4_when_the_key_can_speak_with_her(caplog):
     # the next call: at once, no API read, no probe
     api2 = ScopedAPI()
     assert A.eleven_pick(V4, KEY, "grace", api=api2, ctx=ctx, probe=probe) == (GRACE, "eleven_v4_turbo")
-    assert api2.calls == [] and len(seen) == 1
+    assert all(c == ("GET", "/v1/voices/" + GRACE) for c in api2.calls) and len(seen) == 1   # only the rights re-check
     assert KEY not in caplog.text
 
 
@@ -130,7 +130,7 @@ def test_a_call_never_waits_for_the_chain_and_uses_the_last_good_pair():
     started = []
     probe, seen = speaks({(GRACE, "eleven_v4_turbo")})
     ctx = Ctx()
-    A._SCOPED["key"] = True
+    A._mark_scoped()
     got = A.eleven_pick(V4, KEY, "grace", api=ScopedAPI(), ctx=ctx, spawn=started.append, probe=probe)
     assert got == (LILY, "eleven_flash_v2_5") and len(started) == 1 and seen == []   # in the background
     A.eleven_pick(V4, KEY, "grace", api=ScopedAPI(), ctx=ctx, spawn=started.append, probe=probe)
@@ -143,7 +143,7 @@ def test_a_restart_uses_the_saved_pair_without_speaking_again():
     ctx = Ctx()
     ctx.db.kv[A.KV_RESOLVED] = json.dumps({"want": f"{GRACE}|eleven_v4_turbo", "voice": GRACE,
                                            "model": "eleven_v4_turbo", "how": "spoken check (websocket)", "at": 1})
-    A._SCOPED["key"] = True
+    A._mark_scoped()
     boom = lambda *a: (_ for _ in ()).throw(AssertionError("no probe after a saved pair"))   # noqa: E731
     assert A.eleven_pick(V4, KEY, "grace", api=ScopedAPI(), ctx=ctx, probe=boom) == (GRACE, "eleven_v4_turbo")
 
@@ -197,3 +197,78 @@ def test_emotion_tags_follow_the_resolved_model():
     probe, _ = speaks({(GRACE, "eleven_v4_turbo")})
     tts = A.elevenlabs_tts(V4, KEY, "grace", cls=FakeEleven, api=ScopedAPI(), ctx=Ctx(), spawn=inline, probe=probe)
     assert tts.settings.kw["model"] == "eleven_v4_turbo" and tts.leadbot_voice.can_tag is True
+
+
+# ---------------------------------------------------------------- coordinator 11:22: a 401 is never final
+def test_a_speech_only_key_is_read_again_after_ten_minutes_then_grace_is_added_the_usual_way():
+    t = [1_000_000.0]
+    clock = lambda: t[0]                                              # noqa: E731
+    probe, _ = speaks({(ALICE, "eleven_flash_v2_5")})
+    ctx = Ctx()
+    got = A.eleven_pick(V4, KEY, "grace", api=ScopedAPI(), ctx=ctx, spawn=inline, probe=probe, now=clock)
+    assert got == (ALICE, "eleven_flash_v2_5") and A._SCOPED.get("key")
+    t[0] += A.SCOPED_RECHECK_S + 1                                    # Ray widened the key meanwhile
+    ctx.db.kv.pop(A.KV_RESOLVED)
+
+    class Widened:
+        calls = []
+
+        def get(self, path, params=None):
+            self.calls.append(path)
+            return (404, {"detail": {"status": "voice_not_found"}}) if path.startswith("/v1/voices/") else (200, [])
+
+        def post(self, path, body):
+            return 500, None
+    added = []
+    got = A.eleven_pick(V4, KEY, "grace", api=Widened(), ctx=ctx, spawn=added.append, probe=probe, now=clock)
+    assert not A._SCOPED and got[0] == LILY and len(added) == 2       # normal path: Grace added + v4 checked, in background
+
+
+def test_each_call_start_rechecks_the_key_in_the_background():
+    A._mark_scoped()
+    jobs = []
+
+    class Now200:
+        def get(self, path, params=None):
+            return 200, {"voice_id": GRACE}
+    A._RESOLVED[(GRACE, "eleven_v4_turbo")] = (LILY, "eleven_flash_v2_5")
+    A._recheck_scoped(Now200(), GRACE, spawn=jobs.append)
+    A._recheck_scoped(Now200(), GRACE, spawn=jobs.append)             # at most one at a time / a minute
+    assert len(jobs) == 1
+    jobs[0]()
+    assert not A._SCOPED and not A._RESOLVED                          # the next call takes the normal path
+
+
+def test_the_missing_permission_is_named_never_the_key(caplog):
+    caplog.set_level("INFO")
+
+    class Named:
+        def get(self, path, params=None):
+            return 401, {"detail": {"status": "missing_permissions",
+                                    "message": "The API key you used is missing the permission voices_read to "
+                                               "execute this operation."}}
+    assert A._usable_voice(Named(), GRACE) is A.SCOPED
+    assert "missing permission voices_read" in caplog.text and KEY not in caplog.text
+    assert A.eleven_missing({"detail": "nothing"}) == ""
+
+
+def test_metrics_say_what_really_spoke_and_why():
+    class FakeEleven:
+        class Settings:
+            def __init__(self, **kw):
+                self.kw = kw
+
+        def __init__(self, api_key, sample_rate, settings, text_transforms=None):
+            self.settings, self.text_transforms = settings, text_transforms
+    probe, _ = speaks(set())                                          # nothing but Lily speaks
+    tts = A.elevenlabs_tts(V4, KEY, "grace", cls=FakeEleven, api=ScopedAPI(), ctx=Ctx(), spawn=inline, probe=probe)
+    m = A.voice_metrics({"tts": tts})
+    assert m["tts_model"] == "eleven_flash_v2_5" and m["tts_voice"] == "lily"
+    assert "speech-only key" in m["tts_fallback"] and KEY not in m["tts_fallback"]
+    A._RESOLVED.clear()
+    A._SCOPED.clear()
+    A._WHY.clear()
+    probe, _ = speaks({(GRACE, "eleven_v4_turbo")})
+    tts = A.elevenlabs_tts(V4, KEY, "grace", cls=FakeEleven, api=ScopedAPI(), ctx=Ctx(), spawn=inline, probe=probe)
+    m = A.voice_metrics({"tts": tts})
+    assert m["tts_voice"] == "grace" and m["tts_model"] == "eleven_v4_turbo" and "tts_fallback" not in m
