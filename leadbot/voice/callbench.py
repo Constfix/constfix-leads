@@ -308,6 +308,12 @@ SCENARIOS: dict[str, Scenario] = {
               Say("stop", "Sorry, can I just stop you there?", into_text=r"approved contractors", delay=1.5)],
         line=Line(noise_dbfs=-60.0), run_s=26.0, replies=[PITCH, SHORT],
         checks=("stops_on_barge_in", "never_over_caller", "history_only_what_was_heard", "no_phantom_them")),
+    "backchannel": Scenario(
+        "backchannel", "caller says 'Yeah.' 1.5 s into her pitch (not a barge-in)",
+        says=[Say("hello", "Hello?", at=0.8), Say("go_on", "Yes, go on.", after_turn=1, delay=1.0),
+              Say("yeah", "Yeah.", into_text=r"approved contractors", delay=1.5)],
+        line=Line(noise_dbfs=-60.0), run_s=26.0, replies=[PITCH, SHORT],
+        checks=("talks_through_backchannel", "no_phantom_them")),
     # extra line conditions (not in the default set)
     "echo_strong": Scenario(
         "echo_strong", "strong echo (150 ms, -10 dB), callee silent after 'Hello?'",
@@ -319,7 +325,7 @@ SCENARIOS: dict[str, Scenario] = {
         line=Line(echo_ms=400, echo_db=-30.0, noise_dbfs=-50.0), run_s=30.0, replies=[PITCH, SHORT],
         checks=("no_echo_as_caller", "no_phantom_them")),
 }
-DEFAULT_SET = ("silent", "hello", "echo", "echo_strong", "waits", "barge")
+DEFAULT_SET = ("silent", "hello", "echo", "echo_strong", "waits", "barge", "backchannel")
 
 
 # ---------------------------------------------------------------- the bench: ground truth of what was audible
@@ -1189,10 +1195,12 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
             if entry is None:
                 check("history marks only what was heard", False, "the cut reply is not in the transcript")
                 continue
-            # the reply's sentences that played (its text holds theirs), up to the cut one
-            mine = [p for p in plays if p["start"] <= cut["start"] and not _is(p, "ack") and _norm(p["text"])
+            # the reply's pieces that played (its text holds theirs: an acknowledgement clip the history puts in
+            # front of the reply included), since the caller's previous turn, up to the cut one
+            prev = max([e["t"] for e in out["events"] if e["kind"] == "say" and e["who"] == "them"
+                        and e["t"] < cut["start"]] or [0.0])
+            mine = [p for p in plays if prev - 0.1 <= p["start"] <= cut["start"] and _norm(p["text"])
                     and _norm(p["text"]) in _norm(entry.get("text"))]
-            mine = [p for p in mine if p["start"] >= cut["start"] - 30]
             heard_n = sum(len(p["heard"].split()) if p["cut"] or p is cut else len(p["text"].split()) for p in mine)
             note = str(entry.get("note") or "")
             kept = entry.get("heard_upto") or entry.get("text", "")
@@ -1201,6 +1209,22 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
             check("history marks only what was heard", ok,
                   f"the caller heard {heard_n} words of the reply before cutting in; the history keeps {kept_n} "
                   f"({'heard_upto' if entry.get('heard_upto') else 'full text'}), note '{note}'")
+        elif name == "talks_through_backchannel":
+            bc = next((c for c in caller if c["clip"] == "yeah"), None)
+            run = _run_at(plays, bc["start"]) if bc else None
+            if not bc or not run:
+                check("talks on through a 'Yeah.' (no stop, no reply to it)", False,
+                      "the 'Yeah.' never happened" if not bc else f"she was not talking at {bc['start']:.2f} s")
+                continue
+            p = run["plays"][0]
+            flushed = [e for e in out["events"] if e["kind"] == "flush" and bc["start"] <= e["t"] <= bc["end"] + 1.5]
+            answered = [e for e in out["events"] if e["kind"] == "say" and e["who"] == "them" and
+                        _norm(e["text"]) == "yeah"]
+            check("talks on through a 'Yeah.' (no stop, no reply to it)", not flushed and not p["cut"] and not answered,
+                  f"'Yeah.' at {bc['start']:.2f} s into '{p['text'][:40]}': "
+                  f"{'cut by FLUSH_MEDIA at %.2f s' % flushed[0]['t'] if flushed else 'not cut'}"
+                  f"{'; played to the end' if not p['cut'] else ''}; "
+                  f"{'taken as a turn' if answered else 'not a turn'}")
         elif name == "one_turn_per_line":
             per: dict = {}
             for t in them:
