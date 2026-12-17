@@ -225,3 +225,63 @@ def test_a_question_in_their_no_is_answered_not_closed(ctx):
 def test_a_second_no_on_a_real_call_is_unchanged_until_ray_says(ctx):
     s = _session(ctx, "x", history=ONE_TRY + [("them", "No, we really don't need anyone.")], robot=False)
     assert script.LET_GO_NOTE not in s._notes()
+
+
+# ---------------------------------------------------------------- lesson 3: their direct question, answered first
+@pytest.mark.parametrize("said", [
+    "So you're a new supplier then? And are you on Fick's Low or Arthur?",       # robot #277, as it was heard
+    "Are you on thick slow or arter as well?",
+    "Right, okay, are you on Fickslow or Arthur at all?",
+    "Are you on Fixflo?",
+])
+def test_fixflo_however_heard_gets_the_true_yes_and_arthur_gets_not_sure(said):
+    notes = script.question_notes(said, facts=True)
+    assert any(script.FIXFLO_ANSWER in n and "don't ask which" in n for n in notes)
+    if "rthur" in said or "arter" in said:
+        assert any(n.startswith("They asked about Arthur") and "not sure" in n and "Never a yes" in n for n in notes)
+        assert not any("Arthur" in n and script.FIXFLO_ANSWER in n for n in notes)   # never a yes for Arthur
+
+
+def test_the_answers_she_is_steered_to_pass_her_checks():
+    assert script.check_reply("Yes, we already work through Fixflo.", facts=True)[1] is None
+    assert script.check_reply("No, we're not CIS registered.", facts=True)[1] is None
+    assert script.check_reply("I'm not sure, the team will confirm that by email.", facts=True)[1] is None
+
+
+def test_with_company_facts_off_fixflo_is_not_sure_too():
+    notes = script.question_notes("Are you on Fixflo?", facts=False)
+    assert not any(script.FIXFLO_ANSWER in n for n in notes)
+    assert any(n.startswith("They asked about Fixflo") and "not sure" in n for n in notes)
+
+
+@pytest.mark.parametrize("said", ["Are you CIS registered?", "which London areas, and are you CIS registered.",
+                                  "including bank holidays. which London aero's and our UCIS registered."])   # #272
+def test_cis_gets_the_plain_true_no(said):
+    assert script.CIS_NOTE in script.question_notes(said)
+
+
+def test_a_framework_or_an_unknown_scheme_gets_not_sure_never_a_yes():
+    notes = script.question_notes("Are you on any framework?")
+    assert len(notes) == 1 and "not sure" in notes[0] and "Never a yes" in notes[0]
+    assert script.question_notes("Are you registered with the guild of builders?") == [script.DIRECT_NOTE]
+
+
+def test_a_worry_with_its_own_facts_gets_no_generic_note():
+    assert script.question_notes("Are you insured?", answered=True) == []
+    assert script.question_notes("No, we're fine, thanks.") == []
+    assert script.question_notes("Take us off your list, are you on Fixflo?") == []     # an opt-out wins
+
+
+def test_asked_again_says_answer_it_now():
+    first = "And are you on Fick's Low or Arthur?"
+    notes = script.question_notes("Are you on Fickslow or Arthur at all?", earlier=[first])
+    assert notes[0].endswith(script.ASKED_BEFORE)
+    assert not script.question_notes("Are you on Fickslow?", earlier=["Who are you?"])[0].endswith(script.ASKED_BEFORE)
+
+
+def test_the_question_note_comes_first_on_a_robot_call(ctx):
+    s = _session(ctx, "x", history=PITCHED + [("them", "Are you on thick slow or arter as well?")])
+    notes = s._notes()
+    assert script.FIXFLO_ANSWER in notes[0]
+    s2 = _session(ctx, "x", history=PITCHED + [("them", "Are you on thick slow or arter as well?")], robot=False)
+    assert not any(script.FIXFLO_ANSWER in n for n in s2._notes())        # real calls: until Ray says

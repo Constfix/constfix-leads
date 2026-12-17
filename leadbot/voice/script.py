@@ -1548,6 +1548,85 @@ def pushes_again(text: str | None) -> bool:
     return "?" in t or made_the_ask(t) or pitches(t) or bool(_PUSH_LINE.search(t)) or promises_to_send(t)
 
 
+# SARAH-OBJECTIONS 18 Dec, lesson 3 (the teacher's #7): answer their direct question first. Robot #277: 'are you on
+# Fixflo or Arthur?' was asked four times, heard as 'Fick's Low or Arthur', 'thick slow or arter', 'Fickslow or Arthur'
+# and 'fixed flow or R2'. She asked 'Do you mean Fixflo, or something else?' and talked about being a backup, but never
+# answered. Robot #272: 'are you CIS registered?' (heard 'our UCIS registered') was never answered. The true answers
+# are in the facts: we already work through Fixflo (COMPANY_FACTS), and we're not CIS registered (RAY_FACTS: only if
+# asked). Anything the facts don't cover gets 'not sure, the team will confirm by email', never a guessed yes. Real
+# people confirm a detail once and then move on (99.3% in 11,389 real calls, SARAH-FLOW).
+_FIXFLO_HEARD = re.compile(r"(?i)\bfix ?flo\w*|\bfixed? ?flows?\b|\bfick'?s? ?(?:low|flow|slow)\b|\bfickslow\b|"
+                           r"\bthick ?slow\b|\bfix ?slow\b|\bfix ?low\b")
+_OTHER_PORTALS = (("Arthur", re.compile(r"(?i)\barthur(?: online)?\b|\barter\b")),
+                  ("Dwellant", re.compile(r"(?i)\bdwellant\b")), ("Reapit", re.compile(r"(?i)\breapit\b")),
+                  ("Qube", re.compile(r"(?i)\bqube\b")), ("PropertyFile", re.compile(r"(?i)\bproperty ?file\b")),
+                  ("Goodlord", re.compile(r"(?i)\bgood ?lord\b")), ("Plentific", re.compile(r"(?i)\bplentific\b")),
+                  ("BlockMan", re.compile(r"(?i)\bblock ?man\b")))
+_CIS_HEARD = re.compile(r"(?i)\b(?:u ?)?cis\b|\bc\.? ?i\.? ?s\b\.?(?= ?regist)|\bconstruction industry scheme\b")
+_FRAMEWORK = re.compile(r"(?i)\bframeworks?\b|\bdynamic purchasing\b")
+_DIRECT_Q = re.compile(r"(?i)\b(?:are|r) (?:you|u|ye) (?:guys |lot |all )?(?:on|in|with|part of|registered|accredited|"
+                       r"approved|a member|members|signed up|listed|certified)\b|\bdo (?:you|u) (?:guys |lot )?(?:use|"
+                       r"work (?:with|through|on)|have|hold|carry)\b|\bhave you (?:got|signed up)\b|"
+                       r"\bour \w*cis registered\b")
+FIXFLO_ANSWER = "yes, we already work through Fixflo"
+CIS_NOTE = ("They asked about CIS: answer that first, plainly - no, we're not CIS registered. No excuse, then carry "
+            "on.")
+DIRECT_NOTE = ("They asked you a direct question: answer it in your first sentence, from the facts only. If the facts "
+               "don't say, say so in a few words: you're not sure, the team will confirm that by email. Never guess a "
+               "yes. Then carry on.")
+ASKED_BEFORE = " They've asked this before and didn't get an answer: answer it now, first, before anything else."
+
+
+def _asked_topics(said: str, facts: bool) -> dict:
+    t = " ".join(str(said or "").split())
+    out = {}
+    if _FIXFLO_HEARD.search(t):
+        out["fixflo"] = True
+    others = [name for name, rx in _OTHER_PORTALS if rx.search(t)]
+    if others:
+        out["others"] = others
+    if _CIS_HEARD.search(t) and (asks_question(t) or re.search(r"(?i)\bregist", t)):
+        out["cis"] = True
+    if _FRAMEWORK.search(t):
+        out["framework"] = True
+    return out
+
+
+def question_notes(said: str | None, facts: bool = True, earlier: list[str] | None = None,
+                   answered: bool = False) -> list[str]:
+    """SARAH-OBJECTIONS lesson 3: their direct question about us, answered first and only from the facts.
+    facts: COMPANY_FACTS on (Fixflo is one of them; off -> Fixflo is 'not sure' too). earlier: their earlier lines on
+    this call (the same thing asked again -> 'answer it now'). answered: another note already names the facts that
+    answer it (a concern note) - then no generic note."""
+    t = " ".join(str(said or "").split())
+    if not t or wants_out(t):
+        return []
+    topics = _asked_topics(t, facts)
+    if not topics and not (asks_question(t) and _DIRECT_Q.search(t)):
+        return []
+    again = bool(earlier) and any(set(_asked_topics(e, facts)) & set(topics) for e in earlier if e)
+    notes = []
+    unsure = list(topics.get("others", []))
+    if topics.get("framework"):
+        unsure.append("a framework")
+    if topics.get("fixflo"):
+        if facts:
+            notes.append("Fixflo came up (a name like 'Fick's low', 'fixed flow' or 'thick slow' is Fixflo: take it "
+                         f"as that, don't ask which): say that first, plainly - {FIXFLO_ANSWER}.")
+        else:
+            unsure.insert(0, "Fixflo")
+    if unsure:
+        notes.append(f"They asked about {' and '.join(unsure)}: the facts don't say, so answer that first in a few "
+                     "words - you're not sure, the team will confirm by email. Never a yes you don't know.")
+    if topics.get("cis"):
+        notes.append(CIS_NOTE)
+    if not notes and not answered:
+        notes.append(DIRECT_NOTE)
+    if notes and again:
+        notes[0] += ASKED_BEFORE
+    return notes
+
+
 def concern_notes(said: str | None, facts: bool = True, most: int = 2) -> list[str]:
     """SARAH-STYLE: the turn's notes for the worries in their words (at most `most`): what answers each, from the
     approved facts only - COMPANY_FACTS' lines when they are on, else RAY_FACTS' (a worry RAY_FACTS can't answer gets

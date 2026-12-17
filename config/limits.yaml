@@ -514,6 +514,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # address (script.SEND_ADDRESS_ASK is added in code when her turn says we'll send it with nowhere to send it); a
   # portal / main office / general inbox -> ask once where to find it, then let it go. Lesson 2: one try after a
   # pushback; a second polite no ('No, we're fine, thanks.') gets no more asks or pitch - her thanks, then the close.
+  # Lesson 3: their direct question first, from the facts only ('Fixflo?' -> yes, we work through Fixflo, however it
+  # was heard; 'CIS?' -> no; Arthur / a framework / anything unknown -> not sure, the team will confirm by email).
   objection_tips: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot

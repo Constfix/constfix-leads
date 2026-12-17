@@ -1061,6 +1061,10 @@ class CallSession:
                          (f" ('{said[:40]}' is not a yes)" if script.weak_answer(said) else "") +
                          ". No 'Brilliant' and no pitch yet: answer what they said; at most say in a few words what "
                          "it's about, and check now's alright.")
+        if self._switch("objection_tips", "robot"):      # SARAH-OBJECTIONS 3 (robot #277 'are you on Fixflo or
+            earlier = [str(t.get("text") or "") for t in self.transcript[:-1] if t["who"] == "them"]   # Arthur?' x4,
+            notes = script.question_notes(said, script.facts_on(self.ctx.limits), earlier,   # #272 'CIS registered?'):
+                                          answered=any(str(n).startswith("They raised ") for n in notes)) + notes
         if self._switch("objection_tips", "robot") and self._second_no(said):   # SARAH-OBJECTIONS 2: one try after a
             notes = [script.LET_GO_NOTE] + [n for n in notes if not script.push_note(n)]   # pushback, then a second
         return notes                                     # no is let go: no backup pitch again, no step, no pitch
