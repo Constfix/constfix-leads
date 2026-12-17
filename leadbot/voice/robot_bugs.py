@@ -242,6 +242,10 @@ RULE_BUGS = (                                            # the call's own checks
     (re.compile(r"^invented / banned claim - (?:past contact|referral|already approved)"), "invented_fact"),
     (re.compile(r"^impolite"), "rude_or_cold"),
     (re.compile(r"^kept (?:pitching|talking) after"), "ignored_question"),
+    # SARAH-QA 18 Dec: what Ray caught on his test calls #18 / #19 (loopback_score.ray_checks)
+    (re.compile(r"^introduced herself again unasked"), "repeated_line"),
+    (re.compile(r"^said the same thing back|^asked again for a name they gave"), "loop"),
+    (re.compile(r"^asked (?:what ConstFix does - no answer|why ConstFix - no real reason)"), "ignored_question"),
 )
 NAME_AS_SARAH = re.compile(r"(?i)\b(?:thanks|thank you|hi|hello|great|lovely|okay|ok|right|bye|cheers|sorry),? "
                            r"sarah\b")
