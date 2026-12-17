@@ -513,7 +513,9 @@ ECHO_DEFAULTS = {
 BARGE_GAP_S = 0.12               # a dip this short inside a barge-in (between syllables) does not restart it
 BARGE_WARMUP_N = 25              # frames (~0.5 s) of her echo measured before the echo level is trusted
 PREROLL_MAX_S = 1.0              # the start of a barge-in kept and replayed (the first words), at most
+FLUSH_MAX_S = 0.3                # ... and of words begun just as her echo tail ended
 ECHO_AFTER_S = 1.5               # words starting this long after she was last audible can't be her echo
+ECHO_MIN_WORDS = 4               # shorter words match her by chance ('Yeah, go on' / '... go on your list')
 SEGMENTS_KEPT = 40               # per-segment numbers kept for the call's metrics
 # the speech-to-text's inventions on near-silence (whisper was trained on subtitled video); only from a short, quiet
 # segment, so a caller's real 'Thank you.' at speaking level still counts
@@ -574,7 +576,9 @@ class EchoGuard:
     line by barge_margin_db (never under barge_floor_dbfs), kept up for barge_in_s. Then frame() says so once (the caller
     stops her) and returns the barge-in's start (up to PREROLL_MAX_S) plus this frame, and the line stays open until her
     audio is over. If the caller was already talking when her audio started (a short 'Mm.' from her), they keep the
-    floor while they talk. Pure logic: the agent's EchoGuard stage calls frame() for every caller audio frame."""
+    floor while they talk. No barge-in before her echo on this line has been measured (BARGE_WARMUP_N quiet frames
+    under her audio): a loud echo must never cut her off. Pure logic: the agent's EchoGuard stage calls frame() for
+    every caller audio frame."""
 
     def __init__(self, s: dict | None = None, audible=None, caller_talking=None, clock=time.monotonic):
         self.s = {**ECHO_DEFAULTS, **(s or {})}
@@ -592,6 +596,7 @@ class EchoGuard:
         self.barged = False                              # a barge-in let through: open until her audio is over
         self.guarded_s = 0.0                             # caller audio replaced by silence (seconds)
         self.barge_ins = 0
+        self.barge_log: list = []                        # per barge-in: its level and the threshold it beat
         self.bursts = 0                                  # stretches of speech-level sound kept from the VAD (proof)
         self._burst_s = 0.0                              # ... the one going on (over min_speech_dbfs)
         self._burst_gap = 0.0
@@ -621,9 +626,16 @@ class EchoGuard:
         aud = bool(self.audible(now))
         if not aud:
             out = pcm
-            # her audio just ended and the caller is already talking (a loud run going on): their first syllables
-            if self.was_audible and self.pending and self.gap_s <= BARGE_GAP_S and not self.barged:
-                out = b"".join(self.pending) + pcm
+            # her audio (and its echo tail) just ended and the caller is already talking - a loud run still going on:
+            # their first syllables (the last FLUSH_MAX_S of it: anything older could be her echo) go on with this frame
+            if self.was_audible and self.pending and self.gap_s == 0.0 and not self.barged:
+                keep, got = [], 0.0
+                for chunk in reversed(self.pending):
+                    if got >= FLUSH_MAX_S:
+                        break
+                    keep.insert(0, chunk)
+                    got += len(chunk) / 2.0 / rate
+                out = b"".join(keep) + pcm
             self.was_audible, self.barged = False, False
             self._reset_run()
             return out, False
@@ -656,9 +668,14 @@ class EchoGuard:
                 self.pending_s -= len(gone) / 2.0 / rate
         else:
             self.levels.append(lv)                       # the line while she talks: her echo + noise
-        need = float(self.s["barge_in_s"]) * (1.0 if self.echo_dbfs() is not None else 2.0)   # her echo unmeasured yet
-        if self.run_s >= need:
+        # never before her echo on this line is measured (~0.5 s of her first words): a loud echo must not cut her off;
+        # the run counts only its audio over today's threshold (it may have risen since the run began)
+        thr = self.threshold()
+        if lv >= thr and self.run_s >= float(self.s["barge_in_s"]) and self.echo_dbfs() is not None and \
+                dur * sum(1 for x in self.pending_lv if x >= thr) >= float(self.s["barge_in_s"]):
             out = b"".join(self.pending)
+            if len(self.barge_log) < 10:                 # what the barge-in looked like (numbers: tuning)
+                self.barge_log.append({"dbfs": round(_pct(self.pending_lv, 0.5), 1), "threshold": round(thr, 1)})
             self.barged, self.last_barge_at = True, now
             self.barge_ins += 1
             self._reset_run()
@@ -688,6 +705,8 @@ class EchoGuard:
         if lv:
             out["echo_dbfs_p50"] = round(_pct(lv, 0.5), 1)
             out["echo_dbfs_p90"] = round(_pct(lv, 0.9), 1)
+        if self.barge_log:
+            out["echo_barges"] = self.barge_log
         return out
 
 
@@ -746,25 +765,30 @@ def norm_text(text: str) -> str:
 
 
 def echo_similarity(text: str, said: list[str] | tuple) -> float:
-    """0-1: how closely the caller's words match a stretch of what Sarah said (her echo, transcribed). Each run of her
-    words as long as theirs (+-1) is compared letter by letter; the best match counts."""
+    """0-1: how closely the caller's words match a stretch of what Sarah said (her echo, transcribed): word by word
+    against each run of her words as long as theirs (+-1), the best match. Her last few lines only - cheap enough for
+    the event loop."""
     from difflib import SequenceMatcher
-    heard = norm_text(text)
-    hw = heard.split()
+    hw = norm_text(text).split()
     if not hw:
         return 0.0
-    best = 0.0
-    for s in said or ():
+    sm = SequenceMatcher(None, autojunk=False)
+    sm.set_seq2(hw)                                      # the caller's words: compared with many stretches of hers
+    best, seen = 0.0, set()
+    for s in list(said or ())[-8:]:
         sw = norm_text(s).split()
-        if not sw:
-            continue
-        for n in {max(1, len(hw) - 1), len(hw), len(hw) + 1}:
+        for n in sorted({max(1, len(hw) - 1), len(hw), len(hw) + 1}):
             for i in range(0, max(1, len(sw) - n + 1)):
-                r = SequenceMatcher(None, heard, " ".join(sw[i:i + n])).ratio()
-                if r > best:
-                    best = r
-                    if best >= 0.999:
-                        return 1.0
+                w = tuple(sw[i:i + n])
+                if not w or w in seen:
+                    continue
+                seen.add(w)
+                sm.set_seq1(w)
+                if sm.real_quick_ratio() <= best or sm.quick_ratio() <= best:
+                    continue
+                best = max(best, sm.ratio())
+                if best >= 0.999:
+                    return 1.0
     return round(best, 3)
 
 
@@ -786,7 +810,7 @@ def screen(text: str, seg: dict | None, s: dict | None = None, over_sarah: bool 
     if recent and said:
         sim = echo_similarity(text, list(said))
         out["similarity"] = sim
-        if sim >= float(s["echo_text_ratio"]) and (len(words) >= 3 or over_sarah):
+        if sim >= float(s["echo_text_ratio"]) and (len(words) >= ECHO_MIN_WORDS or (over_sarah and not barge)):
             out.update(verdict="echo", why="her own words")
             return out
     if over_sarah and not barge:

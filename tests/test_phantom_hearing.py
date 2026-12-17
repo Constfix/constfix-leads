@@ -85,13 +85,16 @@ def test_a_real_barge_in_stops_her_and_keeps_the_first_words():
     assert all(o != b"\x00" * len(o) for o, _ in got[barges[0] + 1:])   # then the line stays open while she stops
 
 
-def test_before_her_echo_is_measured_a_barge_in_needs_longer():
+def test_a_loud_echo_from_her_first_word_never_cuts_her_off():
     clk = Clock()
     g = hearing.EchoGuard({}, audible=lambda now: True, clock=clk)
-    got = feed(g, clk, -35, 0.42)                        # loud from her first word: could be her echo
-    assert not any(b for _, b in got)
-    got = feed(g, clk, -35, 0.6)
-    assert any(b for _, b in got)                        # kept up twice as long: a person
+    got = feed(g, clk, -30, 1.5)                         # loud from her first word, continuous: her echo on a loud line
+    assert not any(b for _, b in got) and g.barge_ins == 0
+    assert g.echo_dbfs() is not None and g.threshold() >= -30 + 8 - 0.5     # measured: it is her echo's level now
+    got = feed(g, clk, -30, 1.0)
+    assert not any(b for _, b in got)                    # the same level stays echo
+    got = feed(g, clk, -12, 0.6)                         # the caller, far louder than her echo, kept up
+    assert any(b for _, b in got) and g.metrics()["echo_barges"][0]["dbfs"] > -13
 
 
 def test_the_caller_keeps_the_floor_under_her_backchannel():
@@ -169,6 +172,15 @@ def test_her_own_words_coming_back_are_echo_even_as_a_barge_in():
     assert got["verdict"] == "echo" and got["similarity"] >= 0.9
 
 
+def test_the_echo_check_is_cheap_enough_for_the_audio_loop():
+    import time
+    long = "So what am I talking about, I was asking you what it is that you lot actually do for the blocks and flats"
+    t = time.perf_counter()
+    for _ in range(5):
+        hearing.echo_similarity(long, SAID * 3)
+    assert (time.perf_counter() - t) / 5 < 0.03
+
+
 def test_whisper_inventions_from_a_quiet_short_segment_are_dropped():
     for text in ("and up.", "Thank you.", "you", "Bye."):
         assert hearing.screen(text, QUIET, since_sarah_s=5.0, said=SAID)["verdict"] == "phantom", text
@@ -181,7 +193,8 @@ def test_a_segment_under_the_speech_floor_is_not_a_turn():
 
 
 def test_real_answers_still_count():
-    for text in ("Yes, we do, send it over.", "Who is this?", "Approved list?", "No thanks.", "Okay."):
+    for text in ("Yes, we do, send it over.", "Who is this?", "Approved list?", "No thanks.", "Okay.",
+                 "Yeah, we've got an approved list already", "Repairs and maintenance? Yes, that's me."):
         got = hearing.screen(text, LOUD, since_sarah_s=0.8, said=SAID)
         assert got["verdict"] is None, (text, got)
     assert hearing.screen("Yeah go on", LOUD, over_sarah=False, barge=True, since_sarah_s=0.0,
