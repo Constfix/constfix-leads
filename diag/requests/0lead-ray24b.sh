@@ -1,0 +1,3 @@
+sql: SELECT id, type, source, substr(data,1,260) AS d, ts FROM events WHERE ts >= '2026-12-17 22:31:30' AND ts <= '2026-12-17 22:33:30' AND (source='voice' OR type LIKE 'voice%' OR type LIKE 'stt%') ORDER BY id LIMIT 60
+sql: SELECT type, count(*) AS n FROM events WHERE ts >= '2026-12-17 22:20:00' AND (type LIKE '%stt%' OR type LIKE '%error%' OR type LIKE '%scribe%') GROUP BY type ORDER BY n DESC LIMIT 20
+sql: SELECT id, test, json_extract(metrics,'$.stt_provider') AS stt, json_extract(metrics,'$.stt_errors') AS stt_err, json_extract(metrics,'$.stt_commit_ms_median') AS commit_ms, json_extract(metrics,'$.vad_segments') AS vad FROM voice_calls WHERE id >= 20 AND test=1 ORDER BY id
