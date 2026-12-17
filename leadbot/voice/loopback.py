@@ -893,6 +893,14 @@ OPENINGS = {
     "what_we_do": "Hi, it's Sarah from ConstFix, we do repairs and maintenance for blocks in London. Have you got a "
                   "minute?",
     "straight": "Hello, it's Sarah at ConstFix, the repairs and maintenance firm. Is now okay for a quick chat?",
+    # OPENINGS2 17 Dec (Ray 23:15 'get 10/10 opened'): 'straight' led on likeability (4.3 vs 2.0-3.3, n=10-13) -
+    # three more drafts in its direction (who we are + why we're calling, plainly), robot calls only until Ray picks
+    "list_reason": "Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your "
+                   "contractor list, have you got a minute?",
+    "who_sorts": "Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who "
+                 "looks after your contractors there?",
+    "hiya_chat": "Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment "
+                 "for a quick chat?",
 }
 
 
