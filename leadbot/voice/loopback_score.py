@@ -282,7 +282,11 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
 
     # -- her own numbers, side by side with the line's (call 9: sarah_talk_s 1.4 for six spoken turns)
     for k in ("first_word_ms", "reply_gaps_s", "still_there_count", "barge_ins", "stt", "stt_provider", "tts_model",
-              "tts_chars", "sarah_talk_s", "caller_talk_s", "turn_detector"):
+              "tts_chars", "sarah_talk_s", "caller_talk_s", "turn_detector",
+              # LATENCY 17 Dec: where each reply gap goes (end of turn, speech-to-text, model, voice) and what sped it up
+              "eot_ms_median", "eot_ms_max", "stt_ms_median", "stt_commit_ms_median", "llm_first_ms_median",
+              "llm_ttft_ms_median", "llm_cache_hits", "llm_requests", "tts_first_ms_median", "answer_ms_median",
+              "answer_ms_p90", "ahead_used", "ahead_missed", "short_answer_ends", "smart_timeouts"):
         if m.get(k) is not None:
             n[f"sarah_{k}" if not k.startswith("sarah_") else f"own_{k}"] = m.get(k)
     return {"n": n, "fails": fails, "warns": warns}

@@ -462,3 +462,11 @@ def test_the_short_answer_wait_is_a_setting():
     assert naturalness.turn_settings({"short_answer_s": 0})["short_answer_s"] == 0.0
     assert naturalness.turn_settings({"short_answer_s": 9})["short_answer_s"] == 1.5                # never past the cap
     assert naturalness.turn_settings({"short_answer_s": 0.1})["short_answer_s"] == 0.35             # after the pause
+
+
+def test_robot_test_calls_use_the_same_voice_model_as_a_real_call(ctx, monkeypatch):
+    from leadbot.voice import loopback
+    monkeypatch.setattr(S, "_LLMS", {})
+    vm = loopback.sarah_llm(ctx)
+    assert isinstance(vm, S.VoiceModel) and vm.purpose == "voice_robot_sarah" and vm.split
+    assert vm.llm is S.make_llm(ctx).llm                                          # the same kept-open client

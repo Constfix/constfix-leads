@@ -193,16 +193,11 @@ def call_cfg(c: dict, rctx, token: str | None) -> dict:
 
 
 def sarah_llm(ctx):
-    """Sarah's model for a robot call: the same client and model, spend on the LIVE database (AI cap)."""
-    from ..llm import LLM
-    base = getattr(ctx, "llm", None)
-    model = str(ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
-    llm = LLM(getattr(base, "provider", None) or ctx.settings.llm_provider,
-              getattr(base, "key", None) or ctx.settings.llm_key, model, db=ctx.db)
-    if base is not None and getattr(base, "cap_fn", None):
-        llm.cap_fn = base.cap_fn
-    return lambda system, user: llm.stream(system, user, max_tokens=160, purpose="voice_robot_sarah",
-                                           cache_system=True)
+    """Sarah's model for a robot call: the same client and model, spend on the LIVE database (AI cap).
+    LATENCY 17 Dec: exactly a real call's (session.make_llm: the kept-open connection, the shared prompt cache, the
+    per-answer timings in the call's metrics) - only the spend's purpose differs."""
+    from .session import make_llm
+    return make_llm(ctx, purpose="voice_robot_sarah")
 
 
 def busy(ctx) -> bool:

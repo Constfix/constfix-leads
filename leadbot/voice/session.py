@@ -178,7 +178,7 @@ class Ahead:
             self.stop.set()
 
 
-def make_llm(ctx):
+def make_llm(ctx, purpose: str = "voice_call"):
     """A separate client on the cheap model (limits voice.model, default Claude Haiku), same key / AI spend cap. It
     STREAMS (yields text pieces): the first sentence is spoken while the rest is being written (latency target).
     STT-LATENCY 17 Dec: the client is kept for the process (no new TLS connection on a call's first turn) and the
@@ -204,7 +204,7 @@ def make_llm(ctx):
         llm = _LLMS[k] = LLM(provider, key, model, db=ctx.db, client=client)
     if base is not None and getattr(base, "cap_fn", None):
         llm.cap_fn = base.cap_fn
-    return VoiceModel(llm, split=_on(_vlimit(ctx, "llm_cache_split", True)))
+    return VoiceModel(llm, split=_on(_vlimit(ctx, "llm_cache_split", True)), purpose=purpose)
 
 
 # TIMING: the words in front of a question that only made sense the first time ('So, um... who ...?')
