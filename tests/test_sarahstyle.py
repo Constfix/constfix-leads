@@ -3,6 +3,8 @@ concerns answered 0.0): Sarah's replies as a person says them on the phone - one
 never talk about the call, the whole turn within the robot scorer's line, the email asked for once they say yes - and
 the robot scorer's own wrong FAILs (true company facts flagged invented, numbered concerns never counted).
 Fake firms and a fake model only: nothing leaves the machine."""
+import re
+
 import pytest
 
 from leadbot.voice import calls, consent, loopback, loopback_score, robot_personas as rp, script, style
@@ -245,3 +247,65 @@ def test_style_strip_keeps_answers_and_drops_only_stacked_reactions():
     assert style.strip_stacked("Right, so who looks after contractors?") == "So who looks after contractors?"
     for keep in ("Yes, we do cover Essex.", "No, sorry, we don't.", "Thanks for taking my call."):
         assert style.strip_stacked(keep) == keep
+
+
+# ---------------------------------------------------------------- 3. answer first, with the approved facts (prompt)
+def test_answer_tips_sit_after_the_spoken_tips_and_rays_text_stays_word_for_word():
+    p = script.system_prompt("Oakfield Estates Ltd", None, True, answer_tips=True)
+    assert script.RAY_PROMPT in p and script.RAY_FACTS in p and script.wording_approved()
+    assert p.index(script.SPOKEN_TIPS) < p.index(script.ANSWER_TIPS) < p.index(script.TALK_EXAMPLES)
+    assert script.ANSWER_TIPS not in script.system_prompt("Oakfield Estates Ltd", None, True)
+    assert len(p.split()) <= 2900                         # PROMPT-35's cap 2860 + ~110 words of tips
+    for rule in ("in your first sentence", "One reaction at most", "Three examples at most",
+                 "Never talk about the call"):
+        assert rule in script.ANSWER_TIPS, rule
+
+
+def test_her_prompt_carries_the_tips_unless_switched_off(ctx, limit):
+    s = _session(ctx, "x")
+    assert script.ANSWER_TIPS in s._system()
+    limit("answer_tips", False)
+    assert script.ANSWER_TIPS not in s._system()
+
+
+def test_their_worry_gets_the_facts_that_answer_it(ctx, limit):
+    s = _session(ctx, "x", history=[("them", "Are you insured, and do you subcontract the electrics?")])
+    notes = " ".join(s._notes())
+    assert "insured with Zurich" in notes and "NICEIC-registered electrical subcontractor" in notes
+    s2 = _session(ctx, "x", history=[("them", "Right, so what kind of work do you do? Electrics, plumbing?")])
+    assert "two or three examples" in " ".join(s2._notes())
+    limit("answer_tips", False)
+    assert "insured with Zurich" not in " ".join(s._notes())
+
+
+def test_with_company_facts_off_only_rays_facts_are_named():
+    for said in ("Are you insured?", "Are you any good?", "Who are you?", "Do you cover Essex?", "How reliable are you?"):
+        for note in script.concern_notes(said, facts=False):
+            for company_only in ("Trustpilot", "eight vans", "SafeContractor", "2020", "warranty", "Hertfordshire"):
+                assert company_only not in note, (said, note)
+    assert script.concern_notes("Do you do EICRs?", facts=False) == []        # nothing in RAY_FACTS: no note
+
+
+def test_every_concern_note_is_an_approved_fact_with_no_price_or_time():
+    allowed = script.RAY_FACTS + " ".join(script.COMPANY_FACTS.values()) + script.RAY_PROMPT
+    for name, rx, full, ray in script._CONCERNS:
+        for fact in (full, ray):
+            if not fact:
+                continue
+            assert script._money_ok(fact, True), (name, fact)
+            assert not re.search(r"(?i)\b(?:within|hours?|minutes?|same day|next day|tomorrow|today)\b", fact), name
+            for key in re.findall(r"Zurich|CHAS|SafeContractor|Trustpilot|DBS|NICEIC|12-month|30 tradespeople|"
+                                  r"eight vans|FD30|2020|sales@constfix\.co\.uk|RAMS|capability statement", fact):
+                assert key.replace("30 tradespeople", "30 tradespeople") in allowed or key in allowed, (name, key)
+
+
+def test_never_says_we_dont_use_subcontractors(ctx):
+    # robot #193: 'it's mostly our own lads rather than a pile of subcontractors' - the fact: ~30 of our own PLUS
+    # trusted subcontractors
+    line = "Yeah, we cover a fair bit, but it's mostly our own lads rather than a pile of subcontractors."
+    assert script.check_reply(line, facts=True)[1] == "invented"
+    for ok in ("We've got around thirty tradespeople of our own, plus trusted subcontractors.",
+               "We do EICR remedials through our NICEIC-registered electrical subcontractor."):
+        assert script.check_reply(ok, facts=True) == (ok, None)
+    said = _say(_session(ctx, line + " Would it help to have us as a backup?"), "Right, okay, that's a lot of trades.")
+    assert "subcontractors" not in said and said.endswith("Would it help to have us as a backup?")

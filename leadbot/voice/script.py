@@ -830,6 +830,126 @@ SPOKEN_TIPS = (
     "else: 'Got it, thanks.' and carry on.\n")
 
 
+# SARAH-STYLE 17 Dec (robot report: likeability 3.3/10, 0 of 12 won; buyers: 'no substance yet, just an opening',
+# 'vague answers', 'scattered call'; 42 of 193 calls had a turn over 30 words): answer first, in plain spoken sentences,
+# one idea at a time. Prompt guidance only (limits voice.answer_tips); code backs the reaction / list / length rules.
+ANSWER_TIPS = (
+    "Answering like a person on the phone:\n"
+    "- Answer their question in your first sentence, plainly, with one real fact that fits. Then stop, or ask one "
+    "short question.\n"
+    "- 'Go on' or 'what's it about?': who we are and why you're calling in one sentence, then one question.\n"
+    "- One reaction at most, then the point; never stack them ('Got it. Brilliant, thanks. So, um, ...').\n"
+    "- Three examples at most ('leaks, damp and doors'), never a list.\n"
+    "- Asked again, or 'be specific'? One concrete fact in new words. Never talk about the call ('as I said').\n"
+    "- Hard news ('awful day'): one kind line about it first, then keep it short.\n"
+    "- Two short sentences beat one long one.\n")
+
+
+# SARAH-STYLE 17 Dec (robot report: concerns answered 0.0 a call; 'vague answers, no approved list'): their worry, in
+# their words -> the approved facts that answer it (RAY_FACTS, or COMPANY_FACTS when voice.company_facts is on), told
+# to the model for that turn only. Nothing here is new: each line restates a fact above, never a time or a price.
+_CONCERNS = (
+    ("insurance", re.compile(r"(?i)\binsur(?:ed|ance|er)\b|\bliabilit|\bindemnity\b"),
+     "insured with Zurich, and the team can email the insurance certificate",
+     "insured with Zurich, and the team can email the insurance certificate"),
+    ("price", re.compile(r"(?i)\bhow much\b|\bwhat do you charge\b|\bcharge (?:for|per|by)\b|\byour (?:charges|rates?)\b|"
+                         r"\bday rates?\b|\bhourly\b|\bcosts?\b|\bprices?\b|\bpricing\b|\bexpensive\b|\bcheap\b"),
+     "it depends on the job; the team quotes properly once they know what's needed, every job is quoted before work "
+     "starts, any extra work is priced and approved first, and every job comes with an itemised invoice. Never a "
+     "figure",
+     "it depends on the job; the team quotes properly once they know what's needed, and every job comes with an "
+     "itemised invoice. Never a figure"),
+    ("reliability", re.compile(r"(?i)\breliab|\bturn(?:s|ing)? up\b|\bshow(?:s|ing)? up\b|\bno-?shows?\b|\blet (?:us|me) "
+                               r"down\b|\bcan'?t get (?:anyone|people|them) out\b|\bdependable\b"),
+     "around 30 tradespeople of our own plus trusted subcontractors, and eight vans; we move fast on emergencies, and "
+     "once a job's quoted and approved we get it done as soon as possible (never a time)",
+     "we've got our own van and send before-and-after photos and an itemised invoice after every job"),
+    ("speed or hours", re.compile(r"(?i)\bhow (?:quick|fast|soon)\b|\bresponse times?\b|\brespond\b|\bturnaround\b|"
+                                  r"\bemergenc|\bout of hours\b|\bafter hours\b|\bat (?:the )?weekends?\b|"
+                                  r"\bbank holidays?\b|\b(?:over|at|during|on) christmas\b|\bchristmas (?:day|cover|"
+                                  r"period)\b|\b24/7\b|\btwenty-four seven\b"),
+     "24/7, including Christmas, New Year and bank holidays, with no holiday surcharge; we move fast on emergencies "
+     "(never a time)", ""),
+    ("quality", re.compile(r"(?i)\bquality\b|\bstandard of (?:work|finish)\b|\bany good\b|\bworkmanship\b|\bwarrant|"
+                           r"\bguarantee|\breviews?\b|\bcowboys?\b|\bbotch|\bsloppy\b|\bshoddy\b"),
+     "before-and-after photos, a short report and an itemised invoice on every job; a 12-month workmanship warranty; "
+     "rated Excellent on Trustpilot",
+     "before-and-after photos and an itemised invoice after every job"),
+    ("getting set up", re.compile(r"(?i)\bhassle\b|\bpaperwork\b|\bfaff\b|\bprocess\b|\bonboard|\bset (?:you|it|that) "
+                                  r"up\b|\bsupplier form\b|\bcompliance\b|\bvetting\b|\bwhat (?:do|would) you need\b|"
+                                  r"\bwhat do (?:we|i) (?:need|have) to do\b|\bhow does (?:it|that|this) work\b"),
+     "it's simple: their supplier form to sales@constfix.co.uk, and the team sends our insurance certificate, CHAS "
+     "certificate, capability statement and RAMS",
+     "it's simple: their supplier form to sales@constfix.co.uk, and the team sends our insurance, CHAS certificate "
+     "and capability statement"),
+    ("who we are", re.compile(r"(?i)\bnever heard of\b|\bwho (?:are|is) (?:you|constfix|const fix)\b|\bwhat (?:company|"
+                              r"firm) (?:is|are|was) (?:this|it|that|you)\b|\btell me (?:about|who)\b|\bwho(?:'s| is) the "
+                              r"firm\b|\bthe firm (?:name|again)\b|\bfull name\b"),
+     "ConstFix Ltd, a London repairs and maintenance firm trading since 2020; CHAS and SafeContractor accredited; "
+     "insured with Zurich",
+     "ConstFix, a London repairs and maintenance contractor; CHAS accredited and insured with Zurich"),
+    ("the work we do", re.compile(r"(?i)\bwhat (?:sort|kind|type)s? of (?:work|jobs?|things?|repairs?|stuff|trades?)\b|"
+                                  r"\bwhat (?:do|can) you (?:actually |guys )?do\b|\bwhat (?:jobs|trades)\b|"
+                                  r"\bbe specific\b|\blike what\b|\bwhich trades\b|\bwhat do you cover\b"),
+     "two or three examples that fit them: leaks and leak detection, damp and mould, roofs and gutters, doors and "
+     "locks, fire doors, decorating, voids; no gas or boiler work",
+     "pretty much everything in repairs and maintenance except gas and boiler work: two or three examples that fit "
+     "them"),
+    ("areas", re.compile(r"(?i)\bwhich areas?\b|\bwhere do you (?:cover|work|go)\b|\bdo you (?:cover|go|work) (?:in |out "
+                         r"to |to )?(?:essex|kent|surrey|sussex|herts|hertfordshire|berkshire|berks|bucks|"
+                         r"buckinghamshire|bedfordshire|beds|london|outside|north|south|east|west|all of)\b|"
+                         r"\bcover (?:essex|kent|surrey|sussex|herts|hertfordshire|berkshire|bucks|bedfordshire)\b"),
+     "all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
+     "Bedfordshire: just say yes or no for the place they named",
+     "London; for anywhere else, the team will confirm"),
+    ("who does the work", re.compile(r"(?i)\bsub-?contract|\bsubbed\b|\byour own (?:people|staff|lads|team|guys|trades)\b|"
+                            r"\bin-?house\b|\bown staff\b|\bagency (?:staff|workers)\b|\bhow many (?:people|staff|"
+                            r"lads|guys|engineers|tradespeople|operatives)\b"),
+     "around 30 tradespeople of our own plus trusted subcontractors, and eight vans; electrics through our "
+     "NICEIC-registered electrical subcontractor. Never say we don't use subcontractors",
+     "we've got our own van; anything more, the team will confirm"),
+    ("vetting", re.compile(r"(?i)\bdbs\b|\bbackground checks?\b|\bvetted\b|\bcriminal record"),
+     "all our operatives are DBS checked", ""),
+    ("electrics", re.compile(r"(?i)\beicrs?\b|\belectric(?:al|ians?|s)?\b|\bniceic\b|\brewir|\bfuse ?boards?\b|"
+                             r"\bconsumer units?\b"),
+     "electrical fault-finding and EICR remedials through our NICEIC-registered electrical subcontractor (never say we "
+     "are NICEIC registered ourselves; anything more, the team will confirm)", ""),
+    ("fire doors", re.compile(r"(?i)\bfire ?doors?\b|\bfd ?30\b|\bfd ?60\b"),
+     "FD30 and FD60 fire doors supplied, fitted and repaired (never claim any certification)", ""),
+    ("who we work for", re.compile(r"(?i)\bwho (?:else )?(?:have|do) you (?:done )?work(?:ed)? (?:for|with)\b|"
+                                   r"\breferences?\b|\bwho are your clients\b|\bother (?:agents|clients)\b"),
+     "mostly London managing agents, RTM and residents' management companies and housing providers (never a name); "
+     "the team can email references", "London managing agents (never a name)"),
+    ("already having contractors", re.compile(r"(?i)\b(?:already|got|have) (?:got )?(?:a |our )?(?:contractors?|panel|"
+                                         r"approved list|a few lads|our own (?:lads|people|team|guys))\b|"
+                                         r"\bwe'?re (?:covered|sorted)\b|\bdon'?t need (?:anyone|another|more)\b"),
+     "most places do; it's handy having a backup on the list for when their usual lot can't get out, and we're 24/7 "
+     "including Christmas",
+     "most places do; it's handy having a backup on the list for when their usual lot can't get out"),
+)
+
+
+def concern_notes(said: str | None, facts: bool = True, most: int = 2) -> list[str]:
+    """SARAH-STYLE: the turn's notes for the worries in their words (at most `most`): what answers each, from the
+    approved facts only - COMPANY_FACTS' lines when they are on, else RAY_FACTS' (a worry RAY_FACTS can't answer gets
+    no note: the prompt's 'the team will confirm' covers it)."""
+    t = " ".join(str(said or "").split())
+    if not t:
+        return []
+    out = []
+    for name, rx, full, ray in _CONCERNS:
+        if not rx.search(t):
+            continue
+        fact = full if facts else ray
+        if not fact:
+            continue
+        out.append(f"They raised {name}: answer that first, in your own words, with one or two of these (never the "
+                   f"list): {fact}.")
+        if len(out) >= most:
+            break
+    return out
+
+
 def _ray_prompt() -> str:
     return RAY_PROMPT + "\n# What you know about ConstFix\n" + RAY_FACTS + "\n"
 
@@ -908,11 +1028,12 @@ def company_facts(limits=None) -> str:
             "neither list, the team will confirm)\n" + "".join(f"- {x}\n" for x in lines))
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "", social_on: bool = True,
-                  persona=None) -> str:
+                  persona=None, answer_tips: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
     after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). HUMAN2: social_on - the everyday-chat rules and example
     bank (social.yaml) in the shared part; persona - Ray's character for THIS call (a briefed call only, session.persona)
-    in the call's own tail, else 'no life of your own'."""
+    in the call's own tail, else 'no life of your own'. SARAH-STYLE: answer_tips - ANSWER_TIPS after SPOKEN_TIPS (limits
+    voice.answer_tips)."""
     from . import social as _social
     return (
         # BRAIN 17 Dec (Ray's call 9: 'Hi again, it's Sarah from ConstFix, calling on behalf of the management team'):
@@ -935,7 +1056,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "you beyond 'About you' at the end - no weekend, holidays, commute, lunch, an office or desk ('I'm at my "
         "desk'), or anything you did or felt.\n"
         + _ray_prompt() + (facts or "") + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
-        "the emotion tags below.\n" + SPOKEN_TIPS + TALK_EXAMPLES + "\n"
+        "the emotion tags below.\n" + SPOKEN_TIPS + (ANSWER_TIPS if answer_tips else "") + TALK_EXAMPLES + "\n"
         + EMOTION + HOUSE_RULES + (_social.prompt_block() if social_on else "") +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
@@ -2448,6 +2569,15 @@ _PORTAL_FACT = re.compile(r"(?i)\bwork(?:ing)? (?:through|on|with) fixflo\b|\b(?
                           r" fixflo\b")
 
 
+# SARAH-STYLE 17 Dec (robot #193: 'it's mostly our own lads rather than a pile of subcontractors' - the fact is around
+# 30 tradespeople of our own PLUS trusted subcontractors): a claim that we don't use subcontractors is invented
+_NO_SUBBIES = re.compile(
+    r"(?i)\b(?:rather than|instead of|not|no|never|without|don'?t use|aren'?t|isn'?t)\b[^.?!]{0,30}\bsub-?contract\w*|"
+    r"\b(?:we )?(?:don'?t|do not|never) sub-?contract\b|\bno sub-?contractors\b|"
+    r"\b(?:all|only|just|entirely|purely) (?:our )?own (?:lads|people|staff|team|tradespeople|guys|employees|"
+    r"operatives)\b|\b(?:everyone|everybody|all of them)(?:'s| is| are) (?:directly )?employed\b")
+
+
 def check_reply(text: str | None, called: str | None = None, facts: bool = False,
                 persona=None) -> tuple[str, str | None]:
     """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
@@ -2465,7 +2595,7 @@ def check_reply(text: str | None, called: str | None = None, facts: bool = False
     if not re.search(r"[A-Za-z]{2}|[A-Za-z]'[A-Za-z]", t):     # HUMAN2: "I'm 34." is words
         return FALLBACK, "empty"
     t, made_up = strip_invented(t)                       # BRAIN: never 'on behalf of the management team' & co
-    if made_up == "invented":
+    if made_up == "invented" or _NO_SUBBIES.search(t):  # SARAH-STYLE: 'our own lads rather than subcontractors'
         return FALLBACK, "invented"
     if CLAIMS_HUMAN.search(t):
         return AI_TRUTH, "claimed to be a person / personal details"

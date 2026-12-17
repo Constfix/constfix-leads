@@ -384,7 +384,8 @@ class CallSession:
     def _system(self) -> str:
         return script.system_prompt(self.row["company"] if self.row else None, self._who(), self.briefed(),
                                     facts=script.company_facts(self.ctx.limits),     # COMPANY-FACTS 17 Dec
-                                    social_on=self._social_on(), persona=self.persona())    # HUMAN2 17 Dec
+                                    social_on=self._social_on(), persona=self.persona(),    # HUMAN2 17 Dec
+                                    answer_tips=self._switch("answer_tips", True))           # SARAH-STYLE
 
     # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
     def _voice_cfg(self) -> dict:
@@ -939,6 +940,8 @@ class CallSession:
                          "quoted and approved; a 12-month warranty; photos and a report on every job; one firm for most "
                          "repairs), then ONE light question about their situation, like 'What's hardest to get covered "
                          "for you at the moment?' Not the list ask again.")
+        if self._switch("answer_tips", True) and not script.asks_why_us(said):   # SARAH-STYLE: their worry ->
+            notes += script.concern_notes(said, script.facts_on(self.ctx.limits))  # the approved facts that answer it
         if script.confused(said):                        # BRAIN6 (call 15: 'I don't know what it is')
             notes.append("They're not sure what this is about: say simply what we do, like 'We fix things in blocks of "
                          "flats: leaks, damp, doors, electrics, that kind of thing, for managing agents.', then one "
