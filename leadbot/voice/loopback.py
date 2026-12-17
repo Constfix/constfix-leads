@@ -263,6 +263,7 @@ def call_cfg(c: dict, rctx, token: str | None) -> dict:
     except Exception:                                    # noqa: BLE001
         row = None
     out = {**c} if robot_scribe(c, rctx, token) else {**c, "stt_provider": "whisper"}
+    out["robot_call"] = True                             # SARAH-VOICE: 'robot' switches (voice.brand_respell) read this
     tts = (row["tts"] if row is not None else None) or "piper"
     if tts == "flash":
         out["flash_reason"] = "robot test call: Flash, same voice (limits voice.loopback.grace_per_day)"
@@ -1791,7 +1792,8 @@ def _fmt_call(rdb, r, width: int = 110) -> list[str]:
                f">1 question {n.get('multi_question_turns')}, claims {n.get('claims')}, AI disclosed "
                f"{n.get('ai_disclosed', 'n/a')}, closed {n.get('closed')}; on the line {n.get('sarah_talk_s')} s")
     own = {k: v for k, v in n.items() if k.startswith(("sarah_first", "sarah_reply", "sarah_still", "sarah_stt",
-                                                         "sarah_tts", "sarah_barge", "sarah_turn_det", "own_"))}
+                                                         "sarah_tts", "sarah_barge", "sarah_turn_det", "own_",
+                                                         "sarah_pace", "sarah_pause"))}
     if own:
         out.append(f"  her own metrics: {json.dumps(own)[:300]}")
     cpu = {}
