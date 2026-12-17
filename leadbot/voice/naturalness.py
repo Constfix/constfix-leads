@@ -37,7 +37,11 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             # a little less stable than the default 0.5 = more expressive; style 0 keeps latency down
             "elevenlabs_stability": 0.4, "elevenlabs_similarity": 0.75, "elevenlabs_style": 0.0,
             "elevenlabs_speaker_boost": True, "elevenlabs_speed": 1.0,
-            "speak_normalise": True}                                      # speak_text() before the voice
+            "speak_normalise": True,                                      # speak_text() before the voice
+            # SMART-TURN 17 Dec: the end of the caller's turn - 'smart' = Pipecat's Smart Turn v3 (a small local model
+            # that hears whether a sentence is finished) decides once the VAD hears a short pause (smart_vad_stop_s);
+            # a turn never waits more than turn_cap_s of silence. 'vad' = the plain 0.7 s pause (vad_stop_s).
+            "turn_detector": "smart", "smart_vad_stop_s": 0.25, "turn_cap_s": 1.5}
 # HUMAN-B 17 Dec: British female ElevenLabs voices Ray can pick by name (limits voice.elevenlabs_voice: a name below or
 # a voice id). Grace is the default since 17 Dec (Ray: 'the most humanly'): casual, calm, clear and one of the most
 # used British conversational voices in the Voice Library. Lily / Alice are ElevenLabs 'default' voices (ElevenLabs:
@@ -291,6 +295,22 @@ def pipeline_settings(cfg: dict | None) -> dict:
     return {"allow_interruptions": True, "vad_start_s": min(float(c["vad_start_s"]), 0.2),
             "vad_stop_s": min(max(float(c["vad_stop_s"]), 0.5), 1.0), "stt_model": str(c["stt_model"]), "stt_beam_size": 1,
             "tts_voice": str(c["tts_voice"]), "backchannels": bool(c["backchannels"])}
+
+
+def turn_settings(cfg: dict | None) -> dict:
+    """SMART-TURN 17 Dec: how the end of the caller's turn is decided. detector 'smart' | 'vad'; vad_stop_s: the short
+    pause after which Smart Turn is asked (0.15-0.5 s); cap_s: the most silence a turn ever waits (0.8-2.0 s)."""
+    c = settings(cfg)
+    det = str(c.get("turn_detector") or "vad").strip().lower()
+    try:
+        stop = min(max(float(c.get("smart_vad_stop_s") or 0.25), 0.15), 0.5)
+    except (TypeError, ValueError):
+        stop = 0.25
+    try:
+        cap = min(max(float(c.get("turn_cap_s") or 1.5), 0.8), 2.0)
+    except (TypeError, ValueError):
+        cap = 1.5
+    return {"detector": det if det in ("smart", "vad") else "vad", "vad_stop_s": stop, "cap_s": max(cap, stop + 0.3)}
 
 
 # HUMAN-B 17 Dec: never cut a sentence after an abbreviation ('9 a.m. tomorrow', 'e.g. a lock') or before a
