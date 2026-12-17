@@ -84,7 +84,8 @@ def test_an_ignored_how_are_you_gets_good_thanks_first(ctx):
     s.opening()
     said, _ = s.hear("Hello, how's it going?")
     assert said.startswith("Good, thanks. So, I'm") and "ConstFix on your contractor list" in said     # (WORDS may
-    assert said.endswith("?")                                                    # say 'ringing' for 'calling')
+    # say 'ringing' for 'calling'); SARAH-FLOW (Ray's test call #23): the opening asked the time - never again
+    assert "two minutes" not in said
 
 
 def test_ask_back_once_never_over_their_news_and_never_unasked(ctx):

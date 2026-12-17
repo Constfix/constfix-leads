@@ -334,13 +334,14 @@ def test_busy_a_blocked_call_back_time_is_not_replaced_by_the_fallback_robot_256
 # ---------------------------------------------------------------- 7. Ray's test call #18 (live, 19:38 UTC, his phone)
 def test_ray_18_no_third_intro_after_the_reopen_and_hi_sarah(ctx):
     seen = []
-    s = _session(ctx, ["Got it. Hi there, yeah, it's Sarah, calling from ConstFix. Is now alright for a quick chat?"],
-                 seen)
+    s = _session(ctx, ["Got it. Hi there, yeah, it's Sarah, calling from ConstFix. Is now alright for a quick chat?",
+                       "I'm calling about getting ConstFix on your approved contractor list."], seen)   # (move-on)
     s.opening()
     s.interrupted("Hi, it's")                                        # [0] the opening, cut after 'Hi, it's'
     assert s.reopen_opening() == script.REOPEN_SHORT                 # [1] 'Hi, sorry, it's Sarah from ConstFix.'
     reply, end = s.hear("Hi. Hi, Sarah.")                            # [2]
-    assert reply == "Hi there! Is now alright for a quick chat?" and not end   # [3] was her third intro
+    # [3] was her third intro; since #23 the time is never asked twice either (the opening asked it): straight to why
+    assert reply == "Hi there! I'm calling about getting ConstFix on your approved contractor list." and not end
     assert "they know who you are" in seen[-1][1] and "may be misheard" not in seen[-1][1]
 
 
@@ -626,3 +627,52 @@ def test_ray_20_a_goodbye_over_a_cut_close_still_gets_the_close(ctx):
     s._close()
     s.interrupted("You can email us at sales at")
     assert s.hear("Okay, bye.")[0] == SHORT                          # the opt-out offer wasn't heard yet: said
+
+
+# ---------------------------------------------------------------- 14. Ray's test call #23 (21:34 UTC, release 0122)
+def _ray23(ctx, replies, seen=None):
+    s = _session(ctx, replies, seen)
+    s.opening()                                                      # [0] 'Hi, it's Sarah ..., have you got two minutes?'
+    s.interrupted("Hi, it's Sarah from")
+    s.reopen_opening()                                               # [1] 'Hi, sorry, it's Sarah from ConstFix.'
+    return s
+
+
+def test_ray_23_after_hi_sarah_never_a_second_time_check(ctx):
+    s = _ray23(ctx, ["Sure. Hi. Um, is now alright for a quick two minutes?",                        # [3] as said
+                     "I'm calling to see about getting ConstFix on your approved contractor list."])  # the move-on
+    reply, _ = s.hear("Hi, Sarah")                                   # [2]
+    assert "two minutes" not in reply and "alright" not in reply
+    assert reply.endswith("I'm calling to see about getting ConstFix on your approved contractor list.")
+
+
+def test_ray_23_a_busy_caller_may_still_be_asked_for_a_better_time(ctx):
+    s = _session(ctx, ["No worries at all. Is there a better time to try you?"])
+    s.opening()
+    reply, _ = s.hear("Sorry, I'm in the middle of something.")
+    assert reply.endswith("Is there a better time to try you?")     # a call-back question, not a time check
+
+
+def test_ray_23_how_does_that_work_never_comes_before_the_reason(ctx):
+    s = _ray23(ctx, ["Got it. So we're a London repairs and maintenance firm. How does that work on your side?",   # [5]
+                     "I'm calling to see about getting us on your approved contractor list. Who looks after that there?"])
+    reply, _ = s.hear("Yeah, sure. What is this call about?")       # [4]
+    assert "How does that work" not in reply                         # [6] was Ray's 'What do you mean?'
+    assert "approved contractor list" in reply and reply.endswith("Who looks after that there?")
+
+
+def test_ray_23_what_we_are_is_said_once_and_a_second_what_about_gets_a_fuller_answer(ctx):
+    seen = []
+    s = _ray23(ctx, ["So we're a London repairs and maintenance firm, for property managers. Who looks after your "
+                     "contractors?",                                                                   # first: fine
+                     "Got it. So, um, we're a London repairs and maintenance firm. I'm calling to see about getting us "
+                     "on your approved list. Does that make sense?",                                    # [27] as said
+                     "Quick version: we're a London repairs firm, our own team plus trusted subcontractors.",  # [39]
+                     "We'd be a backup for leaks, damp and doors when your usual firm can't get out."],  # (move-on)
+                seen)
+    s.hear("Yeah, sure. What is this call about?")
+    reply, _ = s.hear("I don't even know what the call is about.")  # [26]
+    assert "London repairs" not in reply and "I'm calling to see about getting us on your approved list" in reply
+    assert "new, fuller answer" in seen[-1][1]
+    reply, _ = s.hear("So, why you taking long to reply back, like, you know?")   # [38]
+    assert "London repairs" not in reply and "trusted subcontractors" not in reply

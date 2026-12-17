@@ -133,10 +133,11 @@ def test_a_check_after_okay_thanks_is_said(ctx):
 
 def test_okay_thanks_right_after_the_opening_is_not_a_wrap_up(ctx):
     seen = []
-    s = _session(ctx, ["Thanks. It's a quick one about your contractor list, is now alright?"], seen)
-    s.opening()
+    s = _session(ctx, ["Thanks. It's a quick one about your contractor list, is now alright?",
+                       "Who looks after contractors there?"], seen)   # SARAH-FLOW (#23): no second time check -
+    s.opening()                                                        # the move-on reply
     s.hear("Okay, thanks.")
-    assert "wrapping up" not in seen[-1][1]
+    assert "wrapping up" not in seen[0][1]
 
 
 def test_silence_after_a_wrap_up_is_the_close_not_still_there(ctx):

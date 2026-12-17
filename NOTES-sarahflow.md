@@ -146,6 +146,23 @@ A question of hers that asks for any of these again, in any words and including 
 - **Already heard.** Once the close's opt-out offer has been heard, any later ending (their bye, silence, the 300 s cap) is a plain "Goodbye."
 - **Unchanged (hard line).** An opt-out is answered exactly as before. A goodbye over a close cut before its opt-out offer still gets the whole close.
 
+### Ray's test call #23 (21:34 UTC, release 0122): said once, asked once, the reason before the ask (18 Dec)
+
+**12m.**
+- **(a) What we are, once.** "We're a London repairs and maintenance firm" (T5, T27, T33, T39, T41) is said once a call.
+  - A later sentence loses that clause and keeps the rest, or goes if that was all it said.
+  - When they ask "what's this about?" again, the model is told to give a new, fuller answer: what we'd do for them, plus why she rang.
+- **(b) One time check a call.** After the opening asked (even when cut), "is now alright for a quick two minutes?" (T3) is never asked again.
+  - A busy caller's "is there a better time to try you?" is a call-back question, not a time check.
+  - After a yes to the time, any time question goes, as before (SARAH-MOOD relies on that).
+- **(c) The reason before the ask.** "How does that work on your side?" before she has said what "that" is (T5, Ray's "What do you mean?") is dropped. The model is asked once more for why she rang + one question.
+  - Applies to "does that make sense?" / "would that work?" too.
+- **Tests updated to these rules (lead's lessons):**
+  - test_sarahflow `test_ray_18_no_third_intro...`: straight to why after "Hi, Sarah".
+  - test_b4_voice_briefed (the model's second "Have you got two minutes?").
+  - test_sarahsmalltalk `test_an_ignored_how_are_you...`: no time re-ask.
+  - test_brain2 `test_okay_thanks_right_after_the_opening...`: a move-on reply added.
+
 ### ab830047: robot hearing (robot only)
 
 **13.** The robot no longer takes a lone "Bye." heard from Sarah before her close as her close. In #196 its whisper heard her 0.3 s "Mm." as "Bye.", and it hung up.
@@ -159,9 +176,9 @@ A question of hers that asks for any of these again, in any words and including 
 - `leadbot/voice/robot_bugs.py`: the judge's close rule.
 
 ## Tests
-- `tests/test_sarahflow.py` (74) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
+- `tests/test_sarahflow.py` (78) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
 - `tests/test_loopback.py::test_a_game_caller_that_decides_to_go_says_it_then_hangs_up` was updated: the robot now waits for her close after "Not interested. Bye."
-- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2278 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
+- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2862 passed, 1 skipped (test_latency's robot-model test fails on main too) (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
   - 2 tests fail the same way on main, both network-only (huggingface blocked here): test_smartturn.py::test_the_session_loader_records_why_and_never_raises and test_voiceb_loop_free.py::test_models_load_in_a_worker_thread_and_fall_back_to_the_loop.
 - `script.wording_approved()` is still True: no approved text changed, and no new fixed wording. Sarah only uses LET_GO, CLOSE_SHORT, BRIEFED_WHO, GAS_LINE, GOODBYE; the rest is the model's own words under notes.
 
