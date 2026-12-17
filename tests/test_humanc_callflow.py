@@ -45,11 +45,11 @@ def test_the_prompt_carries_the_call_flow_and_keeps_every_rule():
 
 
 def test_every_example_line_obeys_the_limits_and_ends_where_a_turn_would():
-    you = re.findall(r"You: (.+)", script.CALL_FLOW)
+    you = re.findall(r"You: (.+)", script.CALL_FLOW + script.EMOTION)
     assert len(you) >= 5
     for line in you:
         said, why = script.check_reply(line)
-        assert why is None and said == line, line
+        assert why is None and said == script.spoken(line), line                    # (an emotion tag is the voice's)
         assert len(line.split()) <= script.TURN_MAX_WORDS, line
         assert line.endswith("?") and line.count("?") - line.count(", right?") == 1, line   # one real question
 
