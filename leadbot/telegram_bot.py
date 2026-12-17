@@ -25,24 +25,51 @@ from .report import forms_text, queue_text, status_text
 
 log = logging.getLogger("leadbot.telegram")
 
+# TG1 17 Dec (Ray: 'enhance the Telegram bot'): every command, one plain-English line each. A test keeps this list
+# and the commands handle_command() understands the same.
 HELP = """Daily
-/today - today so far · /forms - today's forms · /week - last 7 days
-/live - last 10 actions · /pulse on|off · /bounces
-/queue - things only you can do · /status - mode, caps, supply
+/today - today's numbers so far
+/forms - today's contact forms
+/week - the last 7 days
+/replies - replies today and yesterday, by type
+/calls - the AI-call list and the last calls
+/live - the last 10 things the bot did
+/bounces - emails that bounced, and why
+/warm - warm leads waiting for you
+/queue - things only you can do
+/status - mode, caps and supply
+/pulse on|off - one line an hour while sending
 
 Controls (I ask you to confirm the big ones)
-/pause, /resume - everything · /pause_forms, /resume_forms
-/forms_cap 250 · /source osm off (or on) · /budget 100
+/pause - stop everything · /resume - start again
+/pause_forms - stop contact forms · /resume_forms - start them again
+/forms_cap 250 - contact forms per day
+/source osm off - switch a lead source off (or on)
+/budget 100 - the monthly paid-data budget in $
 /golive - really send · /dryrun - back to dry run
-/spamcheck · /mailcheck · /hunter_on|off · /assist on|off (CAPTCHAs)
+/spamcheck - test emails: do they land in the inbox?
+/mailcheck - the mailboxes' health check now
+/hunter_on, /hunter_off - the Hunter email look-up trial
+/assist on|off - CAPTCHA forms for you to do yourself
 
 Lookups
-/firm site.co.uk · /warm · /top_keywords, /worst_keywords · /dups · /caps · /quotes
-/portal_done key - you registered on a supplier portal · /quote /won /lost
-/sheet key - portal answers · /profile · /registrations - supplier forms
+/firm site.co.uk - everything about one firm
+/caps - today's email and form caps
+/top_keywords, /worst_keywords - best and weakest searches
+/dups - possible duplicate firms (last 7 days)
+/quote site.co.uk £1250 leak - log your own quote
+/won site.co.uk, /lost site.co.uk - its result · /quotes - your win rate
+/portal_done key - you registered on a supplier portal
+/sheet key - answers for a supplier portal's form
+/profile - company details for supplier forms
+/registrations - supplier forms waiting for you
+/regdoc 12 - the filled copy · /reg_done 12 - mark it done
 
 Crossing off
-/approved site.co.uk · /unapproved site.co.uk · /stop site.co.uk"""
+/stop site.co.uk other.com - never contact again (sites or company names, several at once)
+/approved site.co.uk - they approved us: no more cold outreach
+/unapproved site.co.uk - undo /approved
+/help - this list"""
 
 
 MAX_MSG = 4000            # under Telegram's 4096, with room to spare
@@ -587,15 +614,20 @@ class TelegramBot:
                 reply += f"\nForms today: {forms_cap_today(ctx)}"
             except Exception:
                 pass
-        elif cmd == "/stop":
-            from .db import norm_domain
-            dom = norm_domain(arg)
-            if not dom:
-                reply = "Send it like: /stop example.co.uk"
-            else:
-                db.suppress("domain", dom, "Ray: /stop", "telegram")
-                db.execute("UPDATE firms SET status='dnc', updated_at=datetime('now') WHERE domain=?", (dom,))
-                reply = f"🚫 {dom} is on the do-not-contact list for good."
+        elif cmd == "/stop":                  # TG1: several sites / company names at once, one line back each
+            from .tg_lookups import stop as stop_items
+            reply = stop_items(ctx, arg)
+        elif cmd == "/replies":               # TG1: read-only
+            from .tg_lookups import replies_text
+            reply = replies_text(ctx)
+        elif cmd == "/calls":                 # TG1: read-only; never a number or a person's name
+            from .tg_lookups import calls_text
+            try:
+                reply = calls_text(ctx)
+            except Exception as e:            # noqa: BLE001
+                reply = f"AI-call summary not available ({type(e).__name__})."
+        elif cmd == "/help":
+            reply = HELP
         elif cmd == "/approved":
             from .db import norm_domain
             from .outreach_mail.replies import cross_off_approved

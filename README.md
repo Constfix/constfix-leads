@@ -4,7 +4,7 @@ A bot that finds new firms in London and the towns within about an hour of it, c
 
 ## Pause it
 - In Telegram: **/pause** stops everything within a minute. **/resume** starts it again.
-- **/stop example.co.uk** adds a firm to the do-not-contact list for good.
+- **/stop example.co.uk** adds a firm to the do-not-contact list for good (several at once: `/stop a.co.uk b.com`, or a company name).
 - Emergency stop on the server: `cd /opt/constfix-leads && docker compose stop`
 
 ## Where things are (on the VPS)
@@ -21,7 +21,9 @@ A bot that finds new firms in London and the towns within about an hour of it, c
 `DRY_RUN=1` (the default) does everything except actually sending emails or submitting forms. Set `DRY_RUN=0` in `.env`, then run `docker compose up -d`.
 
 ## Telegram commands
-/status /today /queue /caps /pause /resume /resume_forms /stop <domain> /budget <usd> /hunter_on /hunter_off
+Send **/help** in the chat: it lists every command with one line on what it does (`HELP` in `leadbot/telegram_bot.py`).
+Read-only lookups include /today, /replies (today's and yesterday's replies by type) and /calls (the AI-call list and
+the last calls, numbers masked).
 
 ## Code map
 - Core: `leadbot/` (db, config, limits, facts + phrase checker, http, llm, budget, importer, telegram_bot, main, brain, report)
