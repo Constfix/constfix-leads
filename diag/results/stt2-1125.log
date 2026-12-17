@@ -1,0 +1,36 @@
+== diag stt2-1125 at 2026-12-17T11:26:36Z (server time UTC) ==
+
+$ sql: SELECT id, substr(metrics,1,3500) m FROM voice_calls WHERE id=7
+id	m
+7	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 6, "turns": 14, "reply_gap_s": 0.72, "max_gap_s": 1.29, "speech_segments": 14, "tr
+(1 row(s))
+
+$ sql: SELECT id, substr(transcript,1,3800) t FROM voice_calls WHERE id=7
+id	t
+7	[{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed (Ray): no assistant line; natural opening"}, {"who": "them", "text": "Hello"}, {"who": "ai", "text": "Hi there, it's Sarah, ConstFix's automated calling assistant, calling on behalf of the managem
+(1 row(s))
+
+$ logs voice-agent --since 60m --tail 120 --grep WARNING|replaced|retry|timeout|reconnect|closed|websocket
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 11:06:13,736 INFO leadbot.voice.agent: voice transport: using pipecat_asterisk:AsteriskWebsocketTransport
+voice-agent-1  | 2026-12-17 11:06:13,946 WARNING leadbot.voice.agent: ElevenLabs voice check failed (HTTP 401 missing_permissions): using Lily
+voice-agent-1  | 2026-12-17 11:06:14,085 WARNING leadbot.voice.agent: ElevenLabs models list: HTTP 401 missing_permissions - using eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:06:23,975 WARNING leadbot.voice.agent: ElevenLabs voice check failed (HTTP 401 missing_permissions): using Lily
+voice-agent-1  | 2026-12-17 11:06:24,101 WARNING leadbot.voice.agent: ElevenLabs models list: HTTP 401 missing_permissions - using eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:13:11,879 WARNING leadbot.voice.agent: ElevenLabs voice check failed (HTTP 401 missing_permissions): using Lily
+voice-agent-1  | 2026-12-17 11:13:11.914 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x716aa0006c50', 'channel_id': '1797505991.1', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 11:13:11.914 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#0: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 11:13:12,003 WARNING leadbot.voice.agent: ElevenLabs models list: HTTP 401 missing_permissions - using eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:14:29,340 WARNING leadbot.voice.agent: ElevenLabs voice check failed (HTTP 401 missing_permissions): using Lily
+voice-agent-1  | 2026-12-17 11:14:29.369 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x716a000082b0', 'channel_id': '1797506069.3', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 11:14:29.369 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#1: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 11:14:29,486 WARNING leadbot.voice.agent: ElevenLabs models list: HTTP 401 missing_permissions - using eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:19:13.584 | WARNING  | pipecat.pipeline.worker:_idle_timeout_detected:1819 - Idle timeout detected.
+voice-agent-1  | 2026-12-17 11:19:13.584 | WARNING  | pipecat.pipeline.worker:_idle_timeout_detected:1824 - Idle pipeline detected, cancelling pipeline worker...
+voice-agent-1  | 2026-12-17 11:19:13.584 | WARNING  | pipecat.pipeline.worker:_idle_timeout_detected:1827 - ...and cancelling the runner.
+voice-agent-1  | 2026-12-17 11:24:18,597 WARNING leadbot.voice.agent: ElevenLabs voice LZAcK8Cx5QjdQhfBsJQZ is not in the account yet: Lily for now, adding it
+voice-agent-1  | 2026-12-17 11:24:18.633 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x716a30006ea0', 'channel_id': '1797506658.5', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 11:24:18.634 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#2: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 11:24:18,861 WARNING leadbot.voice.agent: ElevenLabs model eleven_v4_turbo with voice pFZP5JQG7iQjIQuC4Bku: refused - using eleven_flash_v2_5: InvalidStatus HTTP 400
+voice-agent-1  | 2026-12-17 11:24:22,046 WARNING leadbot.voice.agent: ElevenLabs: adding Grace failed (HTTP 0 ): using Lily
