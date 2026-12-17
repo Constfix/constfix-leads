@@ -1676,6 +1676,7 @@ class CallSession:
         # SARAH-ACKS 18 Dec: her first words react to what they said, like real people ('Okay.' to information,
         # 'Lovely.' to a yes, 'Oh no.' to a problem of theirs, nothing in front of an answer); limits voice.react_fit
         fit_on = acks.on(self)
+        sorry_on = acks.on(self, "react_sorry")
         heard = acks.heard_kind(said, unclear) if (fit_on or vary_on) else None
         # HUMAN2 17 Dec: their mood (tags, no 'um' when annoyed / rushed / sad), one small-talk line a turn, Ray's
         # persona only on a briefed call and only when asked / in small talk, no life of her own otherwise
@@ -1828,6 +1829,10 @@ class CallSession:
                                     continue
                             if vary_on and not filler:   # SARAH-ACKS 2/: not the word her last line opened with
                                 words = acks.not_again(words, last_ai, heard, sty.used)
+                                if not words:
+                                    continue
+                            if sorry_on:                 # SARAH-ACKS 4/: 'Sorry,' only to ask again / to apologise
+                                words = acks.sorry_less(words)
                                 if not words:
                                     continue
                             words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice

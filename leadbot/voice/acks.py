@@ -281,3 +281,42 @@ def clip_for(options, said: str | None, last: str | None = None) -> list:
     if kind in MISFIT:
         keep = [o for o in keep if not misfit(style.reaction(o), kind)]
     return keep or opts
+
+
+# ---------------------------------------------------------------- lesson 4: 'Sorry,' only where a person says it
+# The biggest gap between her openers and real people's. Real calls: 0.94% of turns open with 'Sorry' / "I'm sorry",
+# and the same person says it two turns running 46 times in 335,306 pairs; when they do, it is mostly to hear
+# something again ('Sorry?' alone 19%, 'Sorry, what was ...', 'Sorry, can you ...') or 'sorry about that' / 'sorry to
+# hear that'. Sarah, robot calls #190-#308: 'Sorry' opened 21% of her model turns (#266-#308: 28%), and about a third
+# of those were not asking anything: 'Sorry, I'll keep it quick.' (to 'What are we talking for?'), 'Sorry, I can't
+# say ...', 'Sorry, that wasn't clear: ...'. Asking to hear it again keeps its 'Sorry,' (HEARING's garbled lines make
+# those real); 'Sorry about ...' / 'Sorry to hear ...' (the apology is the point) stay; a bare leading 'Sorry,' on
+# anything else goes, the sentence after it word for word.
+_SORRY_LEAD = re.compile(r"(?i)^\W*(?:(?:ah|oh|um+|er+)\W+)?sorry(?:\s*[,.!\u2013\u2014-]\s*|\s+(?=i\b|i'|we\b|we'|"
+                         r"that\b|that'|it'?s\b|it\b|so\b|just\b|yes\b|yeah\b|no\b))")
+_ASK_AGAIN = re.compile(
+    r"(?i)\?\s*$(?<=\bsorry\?)|\bwhat (?:was|is) (?:that|it)\b|\bwhat did you say\b|\b(?:didn'?t|did not|not sure i|"
+    r"couldn'?t) (?:quite |really )?(?:catch|hear|get|follow|make out)\b|\bmissed (?:that|it|the|what|a bit)\b|"
+    r"\bsay (?:that|it) again\b|\bcome again\b|\bpardon\b|\brepeat\b|\blost you\b|\bbroke up\b|\bcut out\b|"
+    r"\bdid you (?:say|mean)\b|\bdo you mean\b|\bwas (?:that|it) (?:about|a|an|the)\b|\bsay again\b|"
+    r"\b(?:garbled|crackly|breaking up|jumble|bad line|the line)\b")
+
+
+def asks_again(text: str | None) -> bool:
+    """Her sentence asks them to say it again ('Sorry, what was that?', 'Sorry, I didn't quite catch that.')."""
+    t = " ".join(str(text or "").split())
+    return t.lower().rstrip(" ?!.") in ("sorry", "pardon", "sorry what", "sorry, what") or bool(_ASK_AGAIN.search(t))
+
+
+def sorry_less(text: str) -> str:
+    """'Sorry, I'll keep it quick.' -> "I'll keep it quick."; 'Sorry, what was that?' / 'Sorry about the line.' /
+    'Sorry to catch you at a busy moment.' stay. Nothing is added; '' when the sentence was only 'Sorry.'."""
+    if not text or text in _FIXED or asks_again(text):
+        return text
+    m = _SORRY_LEAD.match(text)
+    if not m:
+        return text
+    rest = text[m.end():].lstrip(" ,.!-\u2013\u2014")
+    if rest and len(rest.split()) < 3:
+        return text                                      # too little left to stand alone
+    return rest[:1].upper() + rest[1:] if rest else ""

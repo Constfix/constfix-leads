@@ -293,3 +293,45 @@ def test_the_agent_picks_a_fitting_clip_on_a_switched_on_call():
     t = {"said": "It's the property manager who does that."}
     assert B(True)._fitting_clips(list(CLIPS), t) == ["Mm, okay."]
     assert B(False)._fitting_clips(list(CLIPS), t) == list(CLIPS)
+
+
+# ---------------------------------------------------------------- lesson 4: 'Sorry,' only where a person says it
+@pytest.mark.parametrize("text,want", [
+    ("Sorry, I'll keep it quick. We do leaks.", "I'll keep it quick. We do leaks."),      # #285 #308
+    ("Ah, sorry, I'll keep it tight.", "I'll keep it tight."),                             # #204
+    ("Sorry, I can't say where we got your number.", "I can't say where we got your number."),   # #258
+    ("Sorry, that wasn't clear: we're a London repairs firm.", "That wasn't clear: we're a London repairs firm."),
+    # asking to hear it again, or the apology itself, keeps it
+    ("Sorry, what was that?", "Sorry, what was that?"),
+    ("Sorry?", "Sorry?"),
+    ("Sorry, I didn't quite catch that last bit, could you say it again?",
+     "Sorry, I didn't quite catch that last bit, could you say it again?"),
+    ("Sorry, I'm getting a lot of garbled bits on this line.", "Sorry, I'm getting a lot of garbled bits on this line."),
+    ("Sorry about the line, it's Sarah from ConstFix.", "Sorry about the line, it's Sarah from ConstFix."),
+    ("Sorry to catch you at a busy moment.", "Sorry to catch you at a busy moment."),
+    ("Sorry, yes.", "Sorry, yes."),                      # too little left
+    ("Hi, sorry, it's Sarah from ConstFix.", "Hi, sorry, it's Sarah from ConstFix.")])     # Ray's re-open line
+def test_sorry_only_to_ask_again_or_to_apologise(text, want):
+    assert acks.sorry_less(text) == want
+
+
+def test_ray_s_fixed_lines_keep_their_sorry():
+    for line in script.APPROVED_TEXTS:
+        assert acks.sorry_less(line) == line
+
+
+def test_in_the_call_no_sorry_tic_before_the_answer(ctx):
+    s = _session(ctx, "Sorry, I'll keep it quick. We do repairs and maintenance across London.")
+    out = _say(s, "Look, I've only got a minute, so go on.")
+    assert not out.lower().startswith("sorry") and "keep it quick" in out
+
+
+def test_in_the_call_asking_again_keeps_its_sorry(ctx):
+    s = _session(ctx, "Sorry, I didn't quite catch that, could you say it again?")
+    out = _say(s, "the lead shoulder callback.")
+    assert out.startswith("Sorry")
+
+
+def test_real_calls_keep_the_sorry_until_ray_decides(ctx):
+    s = _session(ctx, "Sorry, I'll keep it quick. We do repairs and maintenance across London.", robot=False)
+    assert _say(s, "Look, I've only got a minute, so go on.").lower().startswith("sorry")
