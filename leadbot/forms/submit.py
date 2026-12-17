@@ -2604,15 +2604,23 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
         fired = bool((wd and wd.fired) or (wd2 and wd2.fired) or (wd3 and wd3.fired))
         reason = "time limit hit (site hung)" if fired else f"{type(e).__name__}: {str(e)[:120]}"
         log.warning("form for firm %s failed: %s", fid, reason)
-        ctx.db.log_event("form_error", fid, "forms", {"error": reason, "after_click": state["clicked"]})
+        # FORMS-SPEED 17 Dec (live 15-17 Dec: 43 'time limit hit', 29 before Send on ~14 sites that hang every day,
+        # 14 after Send logged 'result unknown' with no proof at all): which step hung, after how long, and - after
+        # Send - what their servers had already answered (read from what the log holds; the killed browser is never
+        # asked again). Evidence only: the outcome below is unchanged.
+        hang = _hang_evidence(state, wd, wd2, wd3, t0)
+        ctx.db.log_event("form_error", fid, "forms", {"error": reason, "after_click": state["clicked"], **hang})
         if state["clicked"]:          # it may have gone: count it as probably sent, never retry (no double sends)
             if mid:
                 ctx.db.execute("UPDATE messages SET status='sent', sent_at=COALESCE(sent_at, ?), blocked_reason=?, "
-                               "proof_level='unconfirmed' WHERE id=? AND status IN ('drafted','sending')",
-                               (_utc(ctx), f"{UNCONFIRMED}: result unknown ({reason})"[:300], mid))
+                               "proof_level='unconfirmed', proof_net=COALESCE(proof_net, ?) "
+                               "WHERE id=? AND status IN ('drafted','sending')",
+                               (_utc(ctx), f"{UNCONFIRMED}: result unknown ({reason})"[:300],
+                                hang.get("net") or None, mid))
             ctx.db.kv_set(pace_key(worker), str(time.time()))
             ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
-            ctx.db.log_event("form_sent_unconfirmed", fid, "forms", {"message_id": mid, "detail": f"result unknown: {reason}"})
+            ctx.db.log_event("form_sent_unconfirmed", fid, "forms", {"message_id": mid, "detail": f"result unknown: {reason}",
+                                                                     **hang})
             return UNCONFIRMED
         if mid:     # never clicked: whatever was written down before the click is undone
             ctx.db.execute("UPDATE messages SET status='blocked', sent_at=NULL, clicked_at=NULL, blocked_reason=? "
@@ -2621,6 +2629,29 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
     finally:
         if page is not None:
             B.close_page(page)
+
+
+def _hang_evidence(state: dict, wd, wd2, wd3, t0: float) -> dict:
+    """FORMS-SPEED: {'phase': load_fill | token_wait | send | other, 'secs': since the page opened, 'net': what their
+    servers had answered by then (after Send only), 'net_after_send': hosts / kinds / statuses}. Never raises."""
+    out: dict = {}
+    try:
+        out["phase"] = ("load_fill" if (wd and wd.fired) else "token_wait" if (wd3 and wd3.fired)
+                        else "send" if (wd2 and wd2.fired) else "other")
+        out["secs"] = round(time.monotonic() - t0, 1)
+        nl = (state.get("before") or {}).get("net") if state.get("clicked") else None
+        if nl is not None and hasattr(nl, "evaluate"):
+            # what carried our details and the status it got are kept as they arrive (no browser needed); answers
+            # not read yet stay unread (the browser is gone)
+            c = nl.carrier() if hasattr(nl, "carrier") else None
+            net = nl.evaluate()
+            out["net"] = "; ".join(x for x in (P.carrier_note(c) if c else "", net.get("summary") or "") if x)[:200]
+            out["server_said_yes"] = bool(net.get("accepted")) and not net.get("rejected")
+            if hasattr(nl, "tail"):
+                out["net_after_send"] = net_words(nl.tail())
+    except Exception:
+        pass
+    return out
 
 
 def recover_unfinished(ctx, older_than_min: int = 10) -> int:

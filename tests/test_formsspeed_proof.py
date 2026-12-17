@@ -162,3 +162,48 @@ def test_a_new_page_without_a_confirmation_stays_not_sure(live, site, browser, p
     fid, c, m = _go(live, site, browser, p)
     assert c["sent_unconfirmed"] == 1, (c, m["blocked_reason"])
     assert m["proof_level"] == "unconfirmed"
+
+
+# ---------------------------------------------------------------- a page that hangs after Send
+# our message leaves for their server (which takes it, HTTP 200, and says nothing), then the attempt dies before a
+# verdict - live: 'time limit hit (site hung)' x14 and 'Locator.dispatch_event: Timeout 15000ms' after Send, every
+# one stored as 'result unknown' with no proof at all
+HANG_PAGE = ("<html><body>" + FORM_PAGE + "<script>document.querySelector('form').addEventListener('submit', e => {"
+             " e.preventDefault(); fetch('/api/silent', {method: 'POST', body: new URLSearchParams(new FormData(e.target))});"
+             " });</script></body></html>")
+
+
+class HangHandler(FspdHandler):
+    def do_GET(self):
+        if urlparse(self.path).path == "/fspd/hang":
+            return self._send(200, HANG_PAGE)
+        return super().do_GET()
+
+
+@pytest.fixture(scope="module")
+def hang_site():
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), HangHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+def test_a_hang_after_send_keeps_what_their_server_had_answered(live, hang_site, browser, monkeypatch):
+    import json
+
+    def hung(page, before):
+        raise TimeoutError("Locator.dispatch_event: Timeout 15000ms exceeded.")     # their page locked up
+    monkeypatch.setattr(S, "_grey_zone", hung)
+    fid = add_firm(live, hang_site, "fspd/hang", key="fspd_hang")
+    c = submit_due_forms(live, 5, browser=browser, sleep=lambda s: None)
+    assert c["sent_unconfirmed"] == 1, c
+    m = live.db.one("SELECT * FROM messages WHERE firm_id=? ORDER BY id DESC LIMIT 1", (fid,))
+    assert m["status"] == "sent" and m["blocked_reason"].startswith("sent_unconfirmed: result unknown"), \
+        m["blocked_reason"]                                                        # the outcome is unchanged
+    assert m["proof_level"] == "unconfirmed"
+    assert (m["proof_net"] or "").startswith("carrier: their site (HTTP 200)"), m["proof_net"]     # was empty
+    ev = json.loads(live.db.one("SELECT data FROM events WHERE type='form_error' AND firm_id=?", (fid,))["data"])
+    assert ev["after_click"] and ev["phase"] == "other" and ev["secs"] > 0
+    assert "127.0.0.1: " in ev["net_after_send"] and "POST" in ev["net_after_send"]
+    ev2 = json.loads(live.db.one("SELECT data FROM events WHERE type='form_sent_unconfirmed' AND firm_id=?", (fid,))["data"])
+    assert ev2["net"].startswith("carrier: their site (HTTP 200)")
