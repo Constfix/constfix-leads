@@ -1617,7 +1617,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             await super().process_frame(frame, direction)
             if started and isinstance(frame, started):
                 bridge.partial = None                    # LATENCY: a new turn (Smart Turn passes only a fresh start)
-                (bridge.defer or (lambda fn: fn()))(bridge.session.cancel_ahead)
+                (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.cancel_ahead("new_turn"))
                 if bridge.vad_started(wait=speaking is not None):
                     await interrupt(self, bridge)                # HUMAN-A: a barge-in really stops her audio now
             elif speaking is not None and isinstance(frame, speaking):

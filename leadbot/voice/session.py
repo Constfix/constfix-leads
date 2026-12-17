@@ -107,6 +107,22 @@ PREWARMED: dict = {}                                     # call id -> the pre-wa
 AHEAD_MAX_AGE_S = 8.0                                    # a model answer started ahead is used within this long
 
 
+_QWORDS = frozenset("what who whom whose where when why how which is are am was were do does did can could would will "
+                    "shall should have has had may might isn't aren't don't doesn't didn't won't can't couldn't "
+                    "wouldn't shouldn't haven't hasn't sorry pardon".split())
+
+
+def guess_final(text: str) -> str:
+    """LATENCY live (release 1849: 1 of 7 early answers used): partial words come without their final punctuation,
+    and a '?' changes what the model is told (a question means they're happy to talk now). The likely ending is
+    added: '?' after a question word first ('what sort of work do you do'), else '.'. Punctuated words are kept."""
+    t = " ".join(str(text or "").split())
+    if not t or t[-1] in ".?!\u2026":
+        return t
+    first = t.split()[0].lower().strip(",.")
+    return t + ("?" if first in _QWORDS else ".")
+
+
 def prompt_key(system, prompt: str) -> str:
     """What the model is asked, with case and punctuation ignored: an answer started on the speech-to-text's partial
     words is used only when the final words ask the model the very same thing ('okay' vs 'Okay.' is the same; a
@@ -241,6 +257,7 @@ class CallSession:
         self.opening_text: str | None = None             # what she actually said first (natural or classic)
         self._ahead: Ahead | None = None                 # LATENCY: a model answer started on partial words
         self.ahead_counts = {"started": 0, "used": 0, "missed": 0}
+        self.ahead_miss: dict = {}                       # LATENCY: why an early answer was not used (counts)
 
     # ---------------------------------------------------------------- transcript
     def _say(self, who: str, text: str, note: str | None = None) -> None:
@@ -310,8 +327,8 @@ class CallSession:
         hear_stream would ask it if these were the final words (nothing written: the transcript is untouched). The
         answer is used by hear_stream only if the final words ask the model the same thing (prompt_key); else it is
         dropped. One at a time: a new one cancels the last."""
-        said = " ".join((text or "").split())[:600]
-        self.cancel_ahead()
+        said = guess_final(" ".join((text or "").split())[:600])
+        self.cancel_ahead("replaced")
         if self.done or not said:
             return False
         entry = {"who": "them", "text": said, **({"note": "unsure"} if unsure else {})}
@@ -325,24 +342,34 @@ class CallSession:
             self.llm = make_llm(self.ctx)
         llm = self.llm
         self._ahead = Ahead(prompt_key(system, prompt), lambda: llm(system, prompt), clock=self.clock)
+        self._ahead.words = prompt_key("", said)
         self.ahead_counts["started"] += 1
         return True
 
-    def cancel_ahead(self) -> None:
+    def cancel_ahead(self, why: str = "dropped") -> None:
         a, self._ahead = self._ahead, None
         if a is not None:
             a.cancel()
-            self.ahead_counts["missed"] += 1
+            self._missed(why)
+
+    def _missed(self, why: str) -> None:
+        self.ahead_counts["missed"] += 1
+        self.ahead_miss[why] = self.ahead_miss.get(why, 0) + 1
 
     def _model(self, system, prompt):
-        """The model's answer: the one started ahead when it asked exactly this (LATENCY), else a new request."""
+        """The model's answer: the one started ahead when it asked exactly this (LATENCY), else a new request. A miss
+        is counted by why (numbers only): stale, words_lag (the partial words were the start of the final ones),
+        words (other words), prompt (the same words, but something else in the request differed)."""
         a, self._ahead = self._ahead, None
         if a is not None:
             if a.key == prompt_key(system, prompt) and a.fresh():
                 self.ahead_counts["used"] += 1
                 return a.pieces(again=lambda: self.llm(system, prompt))
             a.cancel()
-            self.ahead_counts["missed"] += 1
+            final = prompt_key("", str((self._last_said() or {}).get("text") or ""))
+            early = getattr(a, "words", "")
+            self._missed("stale" if not a.fresh() else "prompt" if early == final else
+                         "words_lag" if early and final.startswith(early) else "words")
         return self.llm(system, prompt)
 
     def model_metrics(self) -> dict:
@@ -358,6 +385,8 @@ class CallSession:
                "llm_idle_s": [x.get("idle_s") for x in st][:20] or None}
         if self.ahead_counts["started"]:
             out.update({f"ahead_{k}": v for k, v in self.ahead_counts.items()})
+            if self.ahead_miss:
+                out["ahead_miss"] = dict(self.ahead_miss)
         warm = PREWARMED.pop(self.call_id, None)
         if warm:
             out["llm_prewarm"] = warm
@@ -806,7 +835,7 @@ class CallSession:
         self._say("them", said, note="unsure" if unsure else None)
         fixed = self._fixed(said)
         if fixed is not None:
-            self.cancel_ahead()                          # LATENCY: an in-code answer - no model this turn
+            self.cancel_ahead("fixed")                   # LATENCY: an in-code answer - no model this turn
             self.gaps.append(self.clock() - t0)
             yield fixed
             return

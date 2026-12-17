@@ -1008,7 +1008,7 @@ VOICE_WORDS = {"piper": "local Piper test voice", "flash": "Grace on Flash", "v4
 # answer (median, p90), answers the model started on partial words (used / missed), prompt-cache hits
 STAGE_KEYS = ("eot_ms_median", "eot_ms_max", "stt_ms_median", "stt_commit_ms_median", "llm_first_ms_median",
               "llm_ttft_ms_median", "tts_first_ms_median", "answer_ms_median", "answer_ms_p90", "ahead_used",
-              "ahead_missed", "llm_cache_hits", "llm_requests", "short_answer_ends", "smart_timeouts")
+              "ahead_missed", "ahead_miss", "llm_cache_hits", "llm_requests", "short_answer_ends", "smart_timeouts")
 
 
 def _fmt_call(rdb, r) -> list[str]:

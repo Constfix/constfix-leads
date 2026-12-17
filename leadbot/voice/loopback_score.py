@@ -352,7 +352,7 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
               # LATENCY 17 Dec: where each reply gap goes (end of turn, speech-to-text, model, voice) and what sped it up
               "eot_ms_median", "eot_ms_max", "stt_ms_median", "stt_commit_ms_median", "llm_first_ms_median",
               "llm_ttft_ms_median", "llm_cache_hits", "llm_requests", "tts_first_ms_median", "answer_ms_median",
-              "answer_ms_p90", "ahead_used", "ahead_missed", "short_answer_ends", "smart_timeouts"):
+              "answer_ms_p90", "ahead_used", "ahead_missed", "ahead_miss", "short_answer_ends", "smart_timeouts"):
         if m.get(k) is not None:
             n[f"sarah_{k}" if not k.startswith("sarah_") else f"own_{k}"] = m.get(k)
     return {"n": n, "fails": fails, "warns": warns}
