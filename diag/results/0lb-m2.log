@@ -1,0 +1,51 @@
+== diag 0lb-m2 at 2026-12-17T16:09:07Z (server time UTC) ==
+
+$ stats
+constfix-leads-settings-1 cpu 0.01% mem 9.844MiB / 256MiB (3.85%) pids 1
+constfix-leads-webapp-1 cpu 0.01% mem 25.99MiB / 256MiB (10.15%) pids 2
+constfix-leads-leadbot-1 cpu 57.60% mem 121.9MiB / 6GiB (1.98%) pids 18
+constfix-leads-asterisk-1 cpu 4.71% mem 59.68MiB / 512MiB (11.66%) pids 83
+constfix-leads-voice-agent-1 cpu 141.00% mem 1.944GiB / 3GiB (64.79%) pids 71
+sw-b4bw2r-run-a1-fetch-1 cpu 9.44% mem 69.39MiB / 512MiB (13.55%) pids 2
+sw-b4bres-run-a1-run-1 cpu 5.34% mem 112.3MiB / 512MiB (21.93%) pids 2
+constfix-leads-caddy-1 cpu 0.01% mem 54.45MiB / 128MiB (42.54%) pids 13
+arb-scanner cpu 0.00% mem 143.5MiB / 600MiB (23.91%) pids 1
+paper-bot cpu 0.00% mem 62.62MiB / 1.465GiB (4.17%) pids 9
+shadow-sniper cpu 0.00% mem 132.9MiB / 31.34GiB (0.41%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.01% mem 10.46MiB / 256MiB (4.09%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 17.83MiB / 31.34GiB (0.06%) pids 1
+status-web-web-1 cpu 0.01% mem 12.02MiB / 256MiB (4.70%) pids 1
+paper cpu 0.27% mem 13.93MiB / 31.34GiB (0.04%) pids 3
+sniper-analyzer cpu 0.00% mem 63.85MiB / 31.34GiB (0.20%) pids 1
+
+$ ps
+NAME                           IMAGE                      COMMAND                  SERVICE       CREATED         STATUS                   PORTS
+constfix-leads-asterisk-1      constfix-asterisk:latest   "/bin/sh /usr/local/…"   asterisk      9 minutes ago   Up 9 minutes (healthy)   
+constfix-leads-caddy-1         caddy:2                    "caddy run --config …"   caddy         2 days ago      Up 18 hours              0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest      "python -m leadbot.m…"   leadbot       4 minutes ago   Up 2 minutes             
+constfix-leads-settings-1      constfix-leads:latest      "python -m leadbot.s…"   settings      2 minutes ago   Up 2 minutes             127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest      "python -m leadbot.v…"   voice-agent   9 minutes ago   Up 9 minutes             
+constfix-leads-webapp-1        constfix-leads:latest      "python -m leadbot.w…"   webapp        2 minutes ago   Up 2 minutes             8080/tcp
+
+$ leadbot voice.loopback --report --summary --since-id 48
+== voice.loopback summary 2026-12-17 (calls #48 on) (UK): 14 robot calls, 13 scored, 6 with no FAIL; states {"done": 13, "in_call": 1} ==
+line: first audio median 2.66 s; gaps median 1.18 s, p90 2.03 s; phantom turns 0; wrong still-there 0; calls where Sarah talked over the caller 0; 7.8 min on the line
+cost: model $0.03 ($0.0024 a call); voice-agent CPU median 0.61 cores, max 0.81, throttled 245518 ms in all
+failure types (most first; example call ids):
+     2  # turn over # words   e.g. #50, #51
+     2  no close before the end   e.g. #57, #58
+     1  email captured as maintenance@oakfieldbox.co.uk   e.g. #49
+     1  slow replies   e.g. #55
+     1  asked who she is - the next reply did not say Sarah / ConstFix   e.g. #56
+per persona (calls / no FAIL / top failures):
+  are_you_ai           1 /    0   no close before the end x1
+  busy                 1 /    0   no close before the end x1
+  echo                 1 /    1   -
+  hello_first          1 /    0   slow replies x1
+  interested_email     1 /    0   email captured as maintenance@oakfieldbox.co.uk x1
+  noise                4 /    4   -
+  talks_over           1 /    0   asked who she is - the next reply did not say Sarah / ConstFix x1
+  who_is_this          3 /    1   # turn over # words x2
+
+credits today (UK 2026-12-17): robot calls 61/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $0.13/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60

@@ -1,0 +1,32 @@
+== diag 0a-sum-160556 at 2026-12-17T16:09:06Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --summary
+== voice.loopback summary 2026-12-17 (UK): 61 robot calls, 55 scored, 12 with no FAIL; states {"done": 55, "failed": 5, "in_call": 1} ==
+line: first audio median 2.76 s; gaps median 1.18 s, p90 1.96 s; phantom turns 10; wrong still-there 0; calls where Sarah talked over the caller 4; 38.7 min on the line
+cost: model $0.13 ($0.0023 a call); voice-agent CPU median 0.61 cores, max 0.97, throttled 916546 ms in all
+failure types (most first; example call ids):
+    19  # turn over # words   e.g. #1, #2, #3, #4, #5
+    19  no close before the end   e.g. #17, #19, #21, #25, #26
+     7  phantom turns heard   e.g. #12, #19, #21, #22, #25
+     7  'who is this?' never reached her transcript   e.g. #14, #26, #27, #28, #30
+     6  email captured as maintenance@oakfieldbox.co.uk   e.g. #23, #24, #42, #43, #45
+     4  opened # s after the hello   e.g. #1, #2, #4, #7
+     4  Sarah talked over the caller for # s   e.g. #3, #6, #26, #28
+     4  slow replies   e.g. #12, #28, #41, #55
+     4  no audio timeline from the robot   e.g. #22, #30, #40, #47
+     4  Sarah never spoke on the line   e.g. #22, #30, #40, #47
+     1  repeated herself   e.g. #18
+     1  asked who she is - the next reply did not say Sarah / ConstFix   e.g. #56
+per persona (calls / no FAIL / top failures):
+  are_you_ai           8 /    2   no close before the end x5; # turn over # words x2
+  busy                 1 /    0   no close before the end x1
+  echo                 3 /    1   Sarah talked over the caller for # s x1; # turn over # words x1
+  hello_first         11 /    0   # turn over # words x6; opened # s after the hello x4
+  interested_email     7 /    0   email captured as maintenance@oakfieldbox.co.uk x6; # turn over # words x3
+  no_thanks            1 /    1   -
+  noise                8 /    5   no close before the end x2; repeated herself x1
+  silent               2 /    2   -
+  talks_over           6 /    0   'who is this?' never reached her transcript x4; no close before the end x4
+  who_is_this          8 /    1   no close before the end x4; 'who is this?' never reached her transcript x3
+
+credits today (UK 2026-12-17): robot calls 61/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $0.13/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
