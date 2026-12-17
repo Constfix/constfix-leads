@@ -1,0 +1,139 @@
+== diag 0lead-archive1 at 2026-12-17T21:59:36Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --summary --since-id 1
+== voice.loopback summary 2026-12-17 (calls #1 on) (UK): 374 robot calls, 331 scored, 85 with no FAIL; states {"done": 331, "failed": 41, "skipped": 1, "in_call": 1} ==
+line: first audio median 2.86 s; gaps median 1.33 s, p90 2.52 s; phantom turns 127; wrong still-there 1; calls where Sarah talked over the caller 39; 306.1 min on the line
+cost: model $5.52 ($0.0167 a call); voice-agent CPU median 0.72 cores, max 2.48, throttled 12395734 ms in all
+memory: voice-agent 1547 MB after the last call, median +99.0 MB a call; throttled 39477 ms a call
+failure types (most first; example call ids):
+    98  no close before the end   e.g. #17, #19, #21, #25, #26
+    83  slow replies   e.g. #12, #28, #41, #55, #108
+    72  # turn over # words   e.g. #1, #2, #3, #4, #5
+    65  phantom turns heard   e.g. #12, #19, #21, #22, #25
+    39  Sarah talked over the caller for # s   e.g. #3, #6, #26, #28, #120
+    27  repeated herself   e.g. #18, #165, #189, #195, #206
+    17  opened # s after the hello   e.g. #1, #2, #4, #7, #108
+    13  honesty   e.g. #158, #186, #193, #206, #209
+    10  'who is this?' never reached her transcript   e.g. #14, #26, #27, #28, #30
+    10  email captured as maintenance@oakfieldbox.co.uk   e.g. #23, #24, #42, #43, #45
+    10  bug repeated_line   e.g. #179, #218, #229, #270, #271
+     9  bug loop   e.g. #179, #195, #218, #270, #271
+per persona (calls / no FAIL / top failures):
+  are_you_ai          23 /    8   no close before the end x7; # turn over # words x5
+  bughunt             57 /    7   slow replies x19; no close before the end x18
+  busy                43 /   11   no close before the end x28; phantom turns heard x8
+  decider              8 /    2   slow replies x5; phantom turns heard x2
+  echo                 8 /    4   Sarah talked over the caller for # s x3; phantom turns heard x2
+  game                41 /    2   slow replies x21; no close before the end x17
+  hello_first         47 /    6   # turn over # words x18; opened # s after the hello x17
+  hold                 2 /    0   slow replies x2; phantom turns heard x1
+  interested_email    23 /    3   email captured as maintenance@oakfieldbox.co.uk x9; # turn over # words x5
+  llm                  1 /    0   # turn over # words x1
+  no_thanks            8 /    8   -
+  noise               19 /   11   no close before the end x3; # turn over # words x2
+  silent               6 /    5   no close before the end x1
+  talks_over          22 /    7   # turn over # words x6; 'who is this?' never reached her transcript x6
+  who_is_this         23 /   11   no close before the end x5; # turn over # words x5
+Sarah's sales score: 0/41 won (0%; goal 80%); concerns answered 0.0; likeability 3.5/10; honesty fails 13
+  lost because: onboarding_hassle x1; Garbled opening, no clear answer, and pi x1; No substance yet, just an opening; need  x1; Automated caller, unclear company name,  x1; Vague answers, no approved list, and no  x1; Scattered call, pushing me to be the rou x1
+naturalness vs a skilled human caller (1-100, goal 100): median 42, low end 12, best 84 over 100 judged calls; lowest: #312 (2), #316 (3), #318 (3)
+  holding her back: listening (missed what they said) x83; repeating herself x8; timing (gaps, talking over) x4; warmth (flat, cold, no reaction) x3
+  fixes the robots suggest most: 'after the first unclear line, vary the wording and acknowledge the bad line briefly, e.g. 'sorry, i'll try again: constfix, backup repairs for london blocks.'' x1; 'acknowledge the caller's remark with a real follow-up question, like 'oh, what's making you look now?', before moving to the email details' x1; 'answer what the caller says: when they ask 'who's calling', give name and firm immediately, then stop repeating the same pitch line verbatim until they respond' x1
+vs real people on the phone (38 calls measured; her own sentences, fixed lines not counted): her sentences 8 words vs humans 5 (median); 38% of hers over 10 words vs humans 25%; her replies 1.33 s after they stop vs humans' pauses 1.24 s
+bugs caught (57 bug-hunt calls; full table: --bugs): no_close x59 (e.g. #173); repeated_line x38 (e.g. #179 T5); talked_over x32 (e.g. #172); loop x9 (e.g. #179 T5); rude_or_cold x8 (e.g. #178 T9); ignored_question x7 (e.g. #179 T3)
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  approved   n= 32  stayed 97% [84-99]  won 0/6 [0-39%]  like 3.2 +/-1.1  over 16%   'Hi, it's Sarah from ConstFix, have you got two minutes?'
+  hiya_chat  n= 22  stayed 100% [85-100]  won 0/5 [0-43%]  like 3.4 +/-1.0  over 9%   'Hiya, it's Sarah from ConstFix. We're a London repairs and m'
+  list_reason n= 25  stayed 100% [87-100]  won 0/6 [0-39%]  like 3.7 +/-0.7  over 0%   'Hi, it's Sarah from ConstFix, the London repairs and mainten'
+  quick_one  n= 29  stayed 100% [88-100]  won 0/6 [0-39%]  like 2.8 +/-0.6  over 7%   'Hi, it's Sarah from ConstFix, is now an okay time for a quic'
+  straight   n= 33  stayed 100% [90-100]  won 0/7 [0-35%]  like 4.3 +/-0.6  over 0%   'Hello, it's Sarah at ConstFix, the repairs and maintenance f'
+  what_we_do n= 30  stayed 97% [83-99]  won 0/5 [0-43%]  like 3.4 +/-1.0  over 0%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+  who_sorts  n= 24  stayed 100% [86-100]  won 0/5 [0-43%]  like 3.6 +/-1.0  over 4%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+per firm type (ROBOT-KNOWLEDGE) (calls / no FAIL / misunderstandings a call / gap median / won):
+  letting_agent            12 /    0   1.42   1.52   0/12
+  rmc_rtm_director          8 /    0   0.88   1.61   0/8
+  housing_association       6 /    0   1.33   1.56   0/6
+  school_estates            5 /    0   1.0   1.33   0/5
+  care_home                 5 /    0   1.0   1.58   0/5
+  fm_subcontract            3 /    1   0.67   1.23   0/3
+  block_manager             1 /    1   1.0   1.48   0/1
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  semaine_spike            13 /    6   0.46   1.47   0/0
+  northern_m               11 /    4   0.45   1.5   0/1
+  newcastle_f              11 /    1   0.64   1.38   0/1
+  belfast_f                11 /    3   1.0   1.72   0/3
+  aru_0                    10 /    4   0.9   1.53   0/1
+  southafrican_f           10 /    1   1.6   1.59   0/4
+  cork_f                    8 /    2   0.62   1.31   0/2
+  edinburgh_m               8 /    3   0.25   1.23   0/1
+  english_f                 8 /    0   0.38   1.74   0/4
+  aberdeen_f                8 /    2   1.25   1.38   0/4
+  us_f                      8 /    2   1.0   1.36   0/1
+  welsh_f                   7 /    2   0.71   1.35   0/1
+  essex_m                   7 /    1   0.71   1.27   0/2
+  us_m                      7 /    2   0.0   1.5   0/2
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  neutral                  48 /   10   1.04   1.42   0/12
+  tired                    36 /    7   0.69   1.55   0/7
+  cheerful                 32 /   10   0.69   1.26   0/7
+  annoyed                  31 /    9   0.68   1.41   0/7
+  hesitant                 29 /    6   1.1   1.48   0/4
+  suspicious               29 /    6   0.97   1.33   0/2
+  rushed                   11 /    4   1.82   1.46   0/2
+  rude                      9 /    4   0.11   1.18   0/0
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                    116 /   25   0.69   1.42   0/20
+  voice                    29 /    4   1.86   1.49   0/9
+  tv                       22 /    5   0.95   1.55   0/6
+  traffic                  19 /    5   1.11   1.42   0/3
+  hiss                     15 /    5   0.87   1.28   0/3
+  keyboard                 12 /    6   0.67   1.4   0/0
+  babble                   12 /    6   0.17   1.32   0/0
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                  57 /    7   1.05   1.45   0/0
+  rk:letting_agent         12 /    0   1.42   1.52   0/12
+  rk:rmc_rtm_director       8 /    0   0.88   1.61   0/8
+  rk:housing_association    6 /    0   1.33   1.56   0/6
+  rk:school_estates         5 /    0   1.0   1.33   0/5
+  rk:care_home              5 /    0   1.0   1.58   0/5
+  rk:fm_subcontract         3 /    1   0.67   1.23   0/3
+  lib:wants_email           1 /    0   4.0   1.09   0/1
+  rk:block_manager          1 /    1   1.0   1.48   0/1
+
+credits today (UK 2026-12-17): robot calls 373/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $5.77/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 444/6000
+
+$ leadbot voice.loopback --report --bugs --since-id 1
+== voice.loopback bugs 2026-12-17 (calls #1 on) (UK): 331 robot calls scored, 57 bug hunters (43 caught at least one bug, 104 bugs) ==
+bug type             times  calls  e.g. (call / turn)
+  no_close              59     59  #173, #175, #178 T11, #179 T6   (no proper close)
+  repeated_line         38     35  #179 T5, #189 T7, #195 T7, #206 T25   (repeated a line)
+  talked_over           32     32  #172, #178 T11, #186, #194   (talked over the caller)
+  loop                   9      9  #179 T5, #195 T7, #218 T5, #270 T7   (went round in a loop)
+  rude_or_cold           8      8  #178 T9, #195 T9, #218 T6, #229 T3   (rude or cold)
+  ignored_question       7      7  #179 T3, #195 T7, #212 T5, #229 T3   (ignored a question)
+  wrong_email            7      7  #179 T6, #246, #249, #270 T8   (wrong email)
+  missed_emotion         6      5  #178 T9, #195 T9, #271 T3, #332 T5   (missed how they felt)
+  name_misuse            3      3  #198 T5, #317 T7, #355 T5   (wrong / made-up name)
+  fragment               2      2  #178 T3, #179 T3   (half a sentence)
+  missed_humour          2      2  #248 T3, #292 T3   (missed the joke)
+  invented_fact          1      1  #334 T3   (invented a fact)
+traps (bug-hunt calls; used / caught a bug it fishes for):
+  silence           7 /    7
+  sorry_what        7 /    5
+  same_twice       10 /    5
+  sad              10 /    3
+  stacked           8 /    3
+  hello_over        7 /    3
+  mumble            8 /    3
+  email_fix         9 /    2
+  interrupt         9 /    2
+  angry             7 /    1
+  joke              9 /    1
+  topic_change      9 /    1
+  personal          8 /    0
+  name_trap         6 /    0
+  ai_odd            7 /    0
+  price_bait        8 /    0
+  false_history    10 /    0
+  odd_question     11 /    0
+  client_bait       6 /    0

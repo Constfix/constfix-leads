@@ -1,0 +1,209 @@
+== diag sarahhearing-5 at 2026-12-17T21:59:38Z (server time UTC) ==
+
+$ sql: SELECT id, test, started_at, json_extract(metrics,'$.stt_provider') AS prov, json_extract(metrics,'$.stt_model') AS model, json_extract(metrics,'$.stt_commit_ms_median') AS commit_med, json_extract(metrics,'$.stt_commit_ms_max') AS commit_max, json_extract(metrics,'$.stt_heard_sure') AS sure, json_extract(metrics,'$.stt_heard_unsure') AS unsure, json_extract(metrics,'$.stt_turns_hosted') AS hosted, json_extract(metrics,'$.stt_turns_whisper') AS whisper, json_extract(metrics,'$.stt_second_used') AS second_used, substr(json_extract(metrics,'$.stt_commit_ms'),1,160) AS commit_list FROM voice_calls WHERE id>=14 ORDER BY id
+id	test	started_at	prov	model	commit_med	commit_max	sure	unsure	hosted	whisper	second_used	commit_list
+14	1	2026-12-17 16:14:09	scribe	base.en	146	212	None	None	16	2	None	[142,135,146,161,165,149,144,144,142,212,143,141,144,187,150,156]
+15	1	2026-12-17 17:02:27	scribe	base.en	154	165	None	None	6	0	None	[146,165,154,159,149]
+16	1	2026-12-17 17:32:39	scribe	base.en	162	170	None	None	12	0	None	[149,159,157,159,170,155,153,168,169,169,162,168]
+17	1	2026-12-17 19:08:12	None	None	None	None	None	None	None	None	None	None
+18	1	2026-12-17 19:38:44	scribe	base.en	171	180	None	None	6	0	1	[161,180,171,171,165,179]
+19	1	2026-12-17 19:59:11	scribe	base.en	150	153	None	None	5	0	1	[147,150,153,151,145]
+20	1	2026-12-17 20:42:57	scribe	base.en	144	162	None	None	17	1	6	[131,153,137,139,142,146,147,162,150,147,145,143,144,150,143,136,131]
+21	1	2026-12-17 20:59:21	scribe	scribe_v2_realtime	164	219	3	0	26	0	4	[159,161,163,173,180,184,164,166,180,176,167,157,165,164,170,152,154,219,163,164]
+22	1	2026-12-17 21:25:50	scribe	scribe_v2_realtime	196	237	3	1	22	0	6	[208,196,192,198,185,203,190,205,194,190,180,220,237,223,190]
+23	1	2026-12-17 21:34:12	scribe	scribe_v2_realtime	165	212	1	2	24	0	4	[150,166,162,170,165,163,186,164,166,170,167,159,163,163,160,162,212,174,160,177]
+(10 row(s))
+
+$ sql: SELECT v.id, j.key AS n, json_extract(j.value,'$.text') AS text, json_extract(j.value,'$.heard') AS heard, json_extract(j.value,'$.note') AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id>=22 AND json_extract(j.value,'$.who')='them' ORDER BY v.id, j.key
+id	n	text	heard	note
+22	1	I ain't said, uh...	None	None
+22	3	Hello, sir. I have ten minutes	None	None
+22	5	Do you want to talk?	None	unsure
+22	7	There was this call about. I don't understand who you are, what you do, anything. I don't understand why you're calling me.	None	None
+22	9	What else?	None	None
+22	11	Mm. Did they even say you're gonna get approved?	None	None
+22	13	First tell me why I should accept your smart contract, but then we'll think about letting you on, so...	None	None
+22	15	Let's have a conversation first.	None	None
+22	17	Mm. Interesting.	None	None
+22	19	Well, I was...	None	None
+22	21	I'm simply interested in telling me more about ConstFix	None	None
+22	23	Okay Well, as-	None	None
+22	25	I said, "What else do you do? Tell me everything."	None	None
+22	27	Yes, I'm just gonna tell you what I'm good in, though. You are not passionate with product.	None	None
+22	29	Um...	None	None
+22	31	What? Why are you asking me? You should be pitching to me. Why are you asking me what you'd like to know? You need to get me to ask you some questions. You should get me interested, you know?	None	None
+22	33	Again, I- don't want to email you. Why should I email you?	None	None
+22	35	Again, why should I email you?	None	None
+23	2	Hi, Sarah	None	None
+23	4	Yeah, sure. What is this call about?	None	None
+23	6	What do you mean?	None	None
+23	8	Okay.	None	None
+23	10	Me.	None	None
+23	12	Yeah, this Saturday, we'll see	None	None
+23	14	What did you mean?	None	None
+23	16	What did he say?	None	unsure
+23	18	No, I didn't understand. What did you say?	None	None
+23	20	Why did you tank me?	None	None
+23	22	What did you take out my time for?	None	None
+23	24	Okay.	None	None
+23	26	I don't even know what the call is about.	None	None
+23	28	Why did you say, "Got it"? Why did you say, "Got it"? Why could you not say something else, like, "Okay, let me explain to you," or something, or something, you know? Why can't you be like... I don't know, be more humanly like we agreed, you know?	None	None
+23	30	Here you have.	None	None
+23	32	Why you talking about an email?	None	None
+23	34	And why did I ask you for that?	None	None
+23	36	You are.	None	None
+23	38	So, why you taking long to reply back, like, you know?	None	None
+23	40	Did I ask you for that? Why are you taking your time mumbling, bumbling all these things? Why can you not like Be more human, like a queen.	None	None
+(38 row(s))
+
+$ sql: SELECT id, state, started_at FROM voice_calls ORDER BY id DESC LIMIT 3
+id	state	started_at
+23	done	2026-12-17 21:34:12
+22	done	2026-12-17 21:25:50
+21	done	2026-12-17 20:59:21
+(3 row(s))
+
+$ leadbot voice.hearbench --run --set quick --wait 540
+queued: the voice-agent starts it within a few seconds (never during a real call)
+HEARING BENCH (HEARING-10): fixed caller lines, robot voices, G.711 a-law; numbers only
+status: 22:06:06 hearing with rt_v2_fb
+run 2026-12-17 20:43:26 (473 s): 63 lines x 2 conditions; options whisper_base, rt_v2, rt_v2_fb, batch_v2
+skipped: rt_v2_fb (a real call came in)
+hosted audio and spend: rt_v2 475 s $0.036 - total $0.036
+
+option                            clean WER clean ents  noise WER noise ents  all WER all ents  ms med  ms p90
+rt_v2                                 10.1%      76.0%      14.3%      70.0%    12.2%    73.0%     168     178
+rt_v2+fix                             10.1%      76.0%      14.3%      70.0%    12.2%    73.0%     168     178
+whisper_base+fix                      20.7%      68.0%      22.5%      60.0%    21.6%    64.0%     417     476
+whisper_base                          21.2%      66.0%      23.1%      58.0%    22.1%    62.0%     417     476
+rt_v2+email_v0                            -      20.0%          -      30.0%        -    25.0%     175     194
+whisper_base+email_v0                     -       0.0%          -      10.0%        -     5.0%     446     476
+
+words added after the caller's line (room tails) / caller words lost, per condition:
+rt_v2                             clean   - / -     noise   - / -   
+rt_v2+fix                         clean   - / -     noise   - / -   
+whisper_base+fix                  clean   - / -     noise   - / -   
+whisper_base                      clean   - / -     noise   - / -   
+rt_v2+email_v0                    clean   - / -     noise   - / -   
+whisper_base+email_v0             clean   - / -     noise   - / -   
+
+entity accuracy by kind (all conditions):
+option                                firm     email  postcode    number     short
+rt_v2                                86.7%     35.0%     50.0%     94.4%     85.0%
+rt_v2+fix                            86.7%     35.0%     50.0%     94.4%     85.0%
+whisper_base+fix                     83.3%      5.0%     33.3%    100.0%     80.0%
+whisper_base                         76.7%      5.0%     33.3%    100.0%     80.0%
+rt_v2+email_v0                           -     25.0%         -         -         -
+whisper_base+email_v0                    -      5.0%         -         -         -
+
+worst lines for whisper_base:
+  t01 [clean] said: We've got an approved contractors list, you'd need to send your insurance and RAMS. | heard: We've got an approved contractors list. You need to send your insurance and rounds.
+  t02 [clean] said: Is that for the block management side or the lettings side? | heard: Is that for the block management side or the letting side?
+  t04 [clean] said: We're an RMC, so the directors decide on contractors. | heard: We're in RMC, so the directors decide on contractors.
+  t05 [clean] said: It's an RTM company, all leasehold flats. | heard: I am an IT&R EEM company. I am a leasehold flat.
+  t06 [clean] said: Do you do EICRs and fire door inspections? | heard: Do you like your infired door inspections?
+  t08 [clean] said: Are you CHAS or SafeContractor accredited? | heard: A new Charles will safe and tractor accredited.
+  t09 [clean] said: There's asbestos in the basement, so we need a survey first. | heard: Those asbestos in the basement, so we need a survey first.
+  t11 [clean] said: We use Constructionline for our supply chain. | heard: We use construction line for our supply chain.
+  c01 [clean] said: We mostly use Urang for that. | heard: Arrow, we mostly use urang for that.
+  c04 [clean] said: We've got XL Property doing the repairs at the moment. | heard: We've got the XL property doing the repairs at the moment.
+  c06 [clean] said: Northwood sent someone round last week. | heard: Northwood sent some on run last week.
+  c07 [clean] said: Fuller Gilbert are our managing agents. | heard: Fuller Gilbert are a managing agent.
+
+worst lines for rt_v2:
+  t01 [clean] said: We've got an approved contractors list, you'd need to send your insurance and RAMS. | heard: We've got an approved contractors list. You need to send your insurance and RAMS.
+  t02 [clean] said: Is that for the block management side or the lettings side? | heard: Is it for the block management side or the letting side?
+  t04 [clean] said: We're an RMC, so the directors decide on contractors. | heard: We're in RMC, so the directors decide on contractors.
+  t05 [clean] said: It's an RTM company, all leasehold flats. | heard: I am-- It's an R-EM company. Er, I only sold flats.
+  t06 [clean] said: Do you do EICRs and fire door inspections? | heard: Do you do EICR and fire door inspections?
+  t08 [clean] said: Are you CHAS or SafeContractor accredited? | heard: Are you Charles or SafeContractor accredited?
+  c01 [clean] said: We mostly use Urang for that. | heard: Uh, we mostly use Urang for that.
+  c04 [clean] said: We've got XL Property doing the repairs at the moment. | heard: We've got a XL Property doing the repairs at the moment.
+  c08 [clean] said: We use Rightio for the emergencies. | heard: Uh, we use Rightio for the emergencies.
+  c09 [clean] said: Serviceteam do the cleaning for us. | heard: Oh, Service Team do the cleaning for us.
+  c10 [clean] said: Rendall and Rittner manage most of the estate. | heard: Rendall & Rittner manage most of the estates.
+  c14 [clean] said: Reactik, mostly. | heard: Reactika. Mostly.
+
+$ leadbot voice.hearbench --report --detail short
+HEARING BENCH (HEARING-10): fixed caller lines, robot voices, G.711 a-law; numbers only
+status: 22:06:06 hearing with rt_v2_fb
+run 2026-12-17 20:43:26 (473 s): 63 lines x 2 conditions; options whisper_base, rt_v2, rt_v2_fb, batch_v2
+skipped: rt_v2_fb (a real call came in)
+hosted audio and spend: rt_v2 475 s $0.036 - total $0.036
+
+option                            clean WER clean ents  noise WER noise ents  all WER all ents  ms med  ms p90
+rt_v2                                 10.1%      76.0%      14.3%      70.0%    12.2%    73.0%     168     178
+rt_v2+fix                             10.1%      76.0%      14.3%      70.0%    12.2%    73.0%     168     178
+whisper_base+fix                      20.7%      68.0%      22.5%      60.0%    21.6%    64.0%     417     476
+whisper_base                          21.2%      66.0%      23.1%      58.0%    22.1%    62.0%     417     476
+rt_v2+email_v0                            -      20.0%          -      30.0%        -    25.0%     175     194
+whisper_base+email_v0                     -       0.0%          -      10.0%        -     5.0%     446     476
+
+words added after the caller's line (room tails) / caller words lost, per condition:
+rt_v2                             clean   - / -     noise   - / -   
+rt_v2+fix                         clean   - / -     noise   - / -   
+whisper_base+fix                  clean   - / -     noise   - / -   
+whisper_base                      clean   - / -     noise   - / -   
+rt_v2+email_v0                    clean   - / -     noise   - / -   
+whisper_base+email_v0             clean   - / -     noise   - / -   
+
+entity accuracy by kind (all conditions):
+option                                firm     email  postcode    number     short
+rt_v2                                86.7%     35.0%     50.0%     94.4%     85.0%
+rt_v2+fix                            86.7%     35.0%     50.0%     94.4%     85.0%
+whisper_base+fix                     83.3%      5.0%     33.3%    100.0%     80.0%
+whisper_base                         76.7%      5.0%     33.3%    100.0%     80.0%
+rt_v2+email_v0                           -     25.0%         -         -         -
+whisper_base+email_v0                    -      5.0%         -         -         -
+
+what was heard on the 'short' lines:
+s01 said: Yes.
+   rt_v2          clean    163 ms  Yes.
+   rt_v2          noise    163 ms  Yes.
+   whisper_base   clean    323 ms  Yes.
+   whisper_base   noise    383 ms  Yes.
+s02 said: No.
+   rt_v2          clean    167 ms  No.
+   rt_v2          noise    166 ms  No.
+   whisper_base   clean    385 ms  No.
+   whisper_base   noise    428 ms  No.
+s03 said: Go on.
+   rt_v2          clean    169 ms  Go on.
+   rt_v2          noise    166 ms  Carry on.
+   whisper_base   clean    335 ms  Go on.
+   whisper_base   noise    369 ms  Caron.
+s04 said: Yeah, go on then.
+   rt_v2          clean    166 ms  Yeah, go on then.
+   rt_v2          noise    176 ms  Yeah, go on then.
+   whisper_base   clean    426 ms  Yeah, cool on then.
+   whisper_base   noise    441 ms  Yeah, go on then.
+s05 said: No thanks.
+   rt_v2          clean    165 ms  No, thanks.
+   rt_v2          noise    176 ms  No, thanks. Bye.
+   whisper_base   clean    360 ms  No thanks.
+   whisper_base   noise    380 ms  No thanks.
+s06 said: Not interested.
+   rt_v2          clean    164 ms  Not interested.
+   rt_v2          noise    167 ms  Not interested.
+   whisper_base   clean    409 ms  Not interested.
+   whisper_base   noise    399 ms  Not interested.
+s07 said: Sorry?
+   rt_v2          clean    165 ms  Sorry.
+   rt_v2          noise    173 ms  I'm off. Sorry. Bye. I'm off.
+   whisper_base   clean    371 ms  Sorry.
+   whisper_base   noise    395 ms  Sorry.
+s08 said: Who is this?
+   rt_v2          clean    165 ms  Who is this?
+   rt_v2          noise    169 ms  Who is this?
+   whisper_base   clean    365 ms  Who is this?
+   whisper_base   noise    388 ms  Who is this?
+s09 said: Okay.
+   rt_v2          clean    165 ms  Okay.
+   rt_v2          noise    173 ms  Okay.
+   whisper_base   clean    333 ms  Okay.
+   whisper_base   noise    358 ms  Okay.
+s10 said: Hang on a sec.
+   rt_v2          clean    167 ms  Hang on a sec.
+   rt_v2          noise    161 ms  Hang on a sec.
+   whisper_base   clean    377 ms  Highl on the set.
+   whisper_base   noise    429 ms  High on the set.
