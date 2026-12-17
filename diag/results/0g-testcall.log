@@ -1,0 +1,2 @@
+== diag 0g-testcall at 2026-12-17T19:47:36Z (server time UTC) ==
+REJECTED (nothing ran): logs: --grep may use letters, digits, spaces and | . : _ - only
