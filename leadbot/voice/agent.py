@@ -1655,6 +1655,11 @@ def dialler_round(ctx) -> None:
         loopback.dial_round(ctx)
     except Exception as e:                               # noqa: BLE001 - never stops the real dialler
         log.warning("robot test calls: %s", type(e).__name__)
+    try:                                                 # HEARING-10: the hearing bench, when asked (background)
+        from . import hearbench
+        hearbench.poll(ctx)
+    except Exception as e:                               # noqa: BLE001 - never stops the real dialler
+        log.warning("hearing bench: %s", type(e).__name__)
 
 
 # TC1 17 Dec: Ray's first test call never rang and the app said 'another call is in progress' for 15 minutes.
