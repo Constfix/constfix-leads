@@ -1105,6 +1105,8 @@ class CallSession:
         if (self._time_ask(words) and self._said_yes_to_time()) or \
                 (self._now_check(words) and self._time_asked()):   # SARAH-FLOW (#23): one time check a call
             return "asked for time again"                # BRAIN6 (call 15): they said 'yeah, sure' already
+        if self._time_ask(words) and script.asks_reason(said) and self._switch("reason_answer", "robot"):
+            return "asked for time again"                # teach-2: they asked what it's about - the reason is the answer
         detail = script.unasked_detail(words, said)      # COMPANY-FACTS: company no. / insurance amounts / review
         if detail:                                       # numbers only when they asked
             return detail
@@ -1253,6 +1255,9 @@ class CallSession:
                          "repairs), then ONE light question about their situation, like 'What's hardest to get covered "
                          "for you at the moment?' Not the list ask again.")
         coach = self._pitch_coach()                      # SARAH-PITCH: sell like a top salesperson (voice.pitch_coach)
+        if script.asks_reason(said) and self._switch("reason_answer", "robot") and self.briefed():   # teach-2: the
+            hooks = sum(1 for q in self._asked_questions() if script.is_hook_question(q))   # reason first, never her
+            notes.append(script.reason_note(said, script.pain_hook(self.firm_type(), hooks)[1] if coach else None))
         concerns = []
         if self._switch("answer_tips", True) and not script.asks_why_us(said):   # SARAH-STYLE: their worry ->
             concerns = script.concern_notes(said, script.facts_on(self.ctx.limits))  # the approved facts that answer it
@@ -1271,8 +1276,12 @@ class CallSession:
                 notes += self._pitch_notes(said)         # Ray's call #19: the pitch first, then one question
                 if step:
                     notes.append(step)
-        if coach and any(n.startswith(script.ROOMY_NOTES) for n in notes):   # SARAH-PITCH 9/: no scattered extra
-            notes = [n for n in notes if not n.startswith("If it fits here, you may say this once")]   # facts
+        if coach and any(n.startswith(script.FOCUS_NOTES) for n in notes):   # SARAH-PITCH 9/: the pitch / hook /
+            notes = [n for n in notes if not n.startswith("If it fits here, you may say this once")]   # why-us turn
+        elif coach and any(n.startswith(script.ROOMY_NOTES) for n in notes) and \
+                any(n.startswith("If it fits here, you may say this once") for n in notes):   # keeps one focus; the
+            notes.append(script.SEASONAL_AS_PROOF)       # seasonal line is offered on the next turn it fits, as the
+                                                         # proof (the lead: Ray's line still said once)
         if script.confused(said) and not (coach and any(n.startswith(script.ROOMY_NOTES) for n in notes)):   # BRAIN6
             notes.append("They're not sure what this is about: say simply what we do, like 'We fix things in blocks of "
                          "flats: leaks, damp, doors, electrics, that kind of thing, for managing agents.', then one "
@@ -1791,6 +1800,8 @@ class CallSession:
         tries = sum(1 for x in self.transcript[yes_at + 1:] if x["who"] == "ai" and str(x.get("text") or "") in own
                     and "a good time" not in script.question_intents(x.get("text"))     # Ray's #22: a time check or a
                     and not script.asks_to_clarify(x.get("text")))                      # 'sorry?' is not a pitch try
+        if script.asks_reason(t) and self._switch("reason_answer", "robot") and self.briefed():
+            return []                                    # teach-2: the reason note (with its hook) carries this turn
         if (script.confused(t) or script.who_confused(t)) and not hooks and tries < 2:   # Ray's #22 T7: 'I don't
             return [script.pitch_coach_note(ftype, facts, reason_said=reason)]   # understand who you are ... why you're
                                                                                  # calling' - the pitch, which leads
@@ -2192,7 +2203,10 @@ class CallSession:
                 line = script.unbriefed_line()
                 self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
                 return line, False
-            if script.who_confused(said) and not self._who_again():   # SIM 17 Dec: a briefed firm - who + what,
+            reason_q = script.asks_reason(said) and not script.asks_who(said) and \
+                self._switch("reason_answer", "robot")   # SARAH-PITCH teach-2 ('who ... and what's it about?' keeps
+                                                         # the who path: GATEKEEPER's screen line says who + why)
+            if script.who_confused(said) and not self._who_again() and not reason_q:   # SIM 17 Dec: briefed - who + what,
                 if gatekeeper.screens(said) and self._switch("gatekeeper_who", "robot"):   # SARAH-GATEKEEPER: the
                     line = gatekeeper.SCREEN_WHO         # front desk screening - who, ConstFix and why (robot only)
                     self._say("ai", line, note="asked who is calling (briefed, screening): name + ConstFix + why")
@@ -2420,7 +2434,9 @@ class CallSession:
         client_dropped = False
         # SARAH-FLOW (Ray's test call #18): never her intro again once it was heard (unless they ask who / her name);
         # never a saying-back of what they just confirmed
-        intro_known = self._intro_heard() and not (script.who_confused(said) or re.search(r"(?i)\bname\b", said)
+        intro_known = self._intro_heard() and not ((script.who_confused(said) and not (       # teach-2: 'what's
+            script.asks_reason(said) and not script.asks_who(said) and self._switch("reason_answer", "robot")))   # this
+                                                   or re.search(r"(?i)\bname\b", said)
                                                    or (desk and gatekeeper.offers_message(said)))   # GATEKEEPER 5: a
         # message to pass on says who it's from ('It's Sarah from ConstFix, ...'), even though the desk heard her name
         confirmed = self._confirmed_her(said)
