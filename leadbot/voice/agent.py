@@ -983,11 +983,13 @@ class TurnBridge:
         """ACK-GUARD 17 Dec (CALL-TEST bench 'goodbye': 'Yeah.' / 'Mm-hm.' / 'Right.' ~1.5 s after 'No thanks, we're
         not interested. Bye.'): the caller's voice is on right now - the VAD hears them (TurnGate.speaking), not the
         silence after their last word that Smart Turn holds as a possible mid-sentence pause (the bridge still counts
-        that as 'talking' until the turn ends). Without Smart Turn: the VAD's own state."""
+        that as 'talking' until the turn ends). Without Smart Turn there is no hold: the VAD's own state (its 'stopped'
+        ends the backchannel timer too)."""
         g = getattr(self, "turn_gate", None)
         if g is not None:
             return bool(getattr(g, "speaking", False)) and not bool(getattr(g, "holding", False))
-        return bool(getattr(self, "caller_talking", False))
+        bc = getattr(self, "backchannel", None)
+        return bool(getattr(self, "caller_talking", False)) or getattr(bc, "started", None) is not None
 
     def ending_heard(self) -> bool:
         """BRAIN3 (HUMAN-A: no acknowledgement before an opt-out): the caller's words this turn - Scribe's partial ones
