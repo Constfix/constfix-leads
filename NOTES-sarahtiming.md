@@ -1,0 +1,79 @@
+# SARAH-TIMING: when Sarah speaks and what she listens to (17-18 Dec 2026)
+
+Branch `wip/sarahtiming`. Goal: her timing and listening feel like a person's. She speaks soon after the callee's
+"Hello?", replies without long gaps, never talks over the caller, and doesn't take noise for words. Nothing here
+changes her voice (Grace is locked), the providers, the spend or any wording Ray approved.
+
+## What changed (one commit each)
+
+| commit | what | released |
+|---|---|---|
+| afd45743 | **Opening after "Hello?"** Before the opening, a greeting of at most 2 s of voice now ends after `voice.greet_pause_s` (0.5 s, 0 = off) of silence, whatever Smart Turn says. Before, Smart Turn's "unfinished" held it to the 1.5 s turn cap. That happened on whisper (no partial words) and on Scribe for "Hello there!" (not a "short answer"). Words that leave the greeting open still wait. Metric: `greet_ends`. | 2335 |
+| aa904b91 | **The opening is never lost.** "Hello, Oakfield." (#188, #212): the opening was queued after "Hello,", the callee carried on before any of it was heard, and TIMING4 dropped it silently. Her first words were then the model's "Sorry, what was that?". Now the unheard opening is withdrawn (history: interrupted, `heard_upto` '') and said again once they finish. Whatever they said, who she is comes first. A firm that was not briefed hears its whole assistant opening, so the AI line still comes first. | 2335 |
+| bd9d3138 | **Background voices aren't turns.** Once the caller's own level is known (median p90 of their last turns, at least 2), a separate segment 12 dB or more quieter (`voice.background_db`, 0 = off) is dropped as someone in the background. An opt-out or "are you a robot?" always counts, however quiet. Metric: `background_dropped`. | 2353 |
+| ddda4b22 | **The slow-reply tail.** A reply's first reaction ("Brilliant, thanks.") no longer waits another 0.3 s for its sentence when the turn is already late. It waits only while her first sound still lands within `ack_at_s` (1.2 s) of the caller's last sound, or after a clip has already filled the gap. Early turns are unchanged and still said in one breath. | pending |
+| 3d9302c9 | **The `stt_model` metric was wrong.** It always showed the whisper model ('base.en'), so Ray's call #18 looked like the whisper backup had heard it. In fact Scribe heard all 6 turns. Now `stt_model` names the model that really heard the call (`scribe_v2_realtime`), and `stt_whisper_model` holds the backup's name. | pending |
+
+Tests (each new file fails on the old code): tests/test_sarahtiming_open.py, tests/test_sarahtiming_kept.py,
+tests/test_sarahtiming_background.py, tests/test_sarahtiming_tail.py. tests/test_smartturn.py's settings dict now
+includes the two greet keys. Voice files run (timing, turns, opening, brain, human*, b4_voice*, latency, phantom,
+loopback, sarahflow, sarahstyle, natural): 1391 passed. The one failure,
+test_smartturn::test_the_session_loader_records_why_and_never_raises, also fails on main here because pipecat is
+installed in this sandbox.
+
+## Call bench (CALL-TEST, offline, real agent._run), Scribe / whisper path
+
+All 12 default scenarios pass before and after on both paths. Gaps are from the caller's last sound to her first
+audible sound.
+
+| scenario | before (main 4d13692) | after |
+|---|---|---|
+| hello ("Hello?", Smart Turn sure) | 0.52 / 0.48 s | 0.52 / 0.52 s (unchanged) |
+| hello_held* ("Hello there!", Smart Turn p=0.05) | **1.74 / 1.74 s** | **0.72 / 0.74 s** |
+| background* (office voice 18 dB under the caller) | **taken as a turn and answered** (Scribe); merged into the caller's turn (whisper) | not a turn on both paths |
+| bare_yes ("Yes." -> "Brilliant, thanks. ...") | 2.42 / 2.28 s | 2.12 / 2.24 s |
+| barge, barge_echo15 / 10 (reply after "can I just stop you there?") | 2.58-2.64 s | 2.42-2.52 s |
+| hello_two* ("Hello," + 0.7 s + "Oakfield Lettings, Jane speaking.") | pass | pass (her first words say who she is) |
+
+\* These are local scenarios for this task and are **not committed**: callbench.py is CALL-TEST's file and this
+branch must not carry it. To add them to CALL-TEST: a `db` field on `Say` (the line's level relative to the caller),
+the three scenarios above, the checks `first_words_who` and `background_not_a_turn`, and the flite 'kal' / 'awb'
+clips hello_there, hello_comma, oakfield and print.
+
+## Robot calls (loopback), before and after
+
+- Before (release 2204; calls #190 on, 40 calls): first audio median 2.93 s; reply gaps median 1.44 s, p90 2.67 s;
+  phantom turns 15; talk-over in 6 calls; slow replies (> 2.5 s) 15; opened late after the hello 4 (hello_first 4 of
+  6). The lead's count for #190-#245: slow 19, p90 2.58 s, phantom 20 in 12 calls, talk-over 8, opened late 4.
+- After afd45743 + aa904b91 (release 2335, voice up 19:41 UTC; calls #266 on, 20 scored, other agents' changes
+  mixed in): first audio median 2.78 s; gaps median **1.21 s, p90 2.22 s**; talk-over in **2** calls; slow replies
+  **2**; **no 'opened late' failures**. Phantom turns 19, but 7 of the 8 phantom fails come from one whisper call
+  (#282: misheard real lines).
+- Human reference (lead, 1,998 real home-service calls; word timestamps, no speaker labels): pauses of 0.7-4 s have
+  median 1.24 s (p25 0.90, p75 1.86); speaking rate median 182 wpm. Her median is already in the human range. The
+  work is the tail (p90) and the slow-reply failures.
+- "listening" (the naturalness judge's weakest point in 14 of 15 calls since #266): about half is hearing (garbled
+  words on whisper; robot calls hear on whisper about 80% of the time, limits voice.loopback.scribe_share 0.2). The
+  other half is conversation: not answering "who did you say you were?", or repeating the pitch. That also happens on
+  Scribe (#279, 22/100).
+
+## Open decisions / next
+
+1. More Scribe on robot calls (scribe_share): this is spend, so it is Ray's call (the lead has it). Without it, robot
+   "listening" and phantom numbers mostly measure whisper on a throttled CPU, not live calls.
+2. greet_pause_s 0.5 / greet_voice_s 2.0 and background_db 12 are code defaults. They can be tuned in limits
+   `voice.*`, and no wording changed. Risk to watch: a caller who moves away from the phone (12 dB quieter) is
+   ignored, except for opt-outs and AI questions.
+3. Not fixed yet:
+   - Words said over one of her short clips are lost. Example: #194, where "Bye." came under her "Got it.". The
+     EchoGuard has no echo measurement during a clip under ~0.5 s, so it mutes the caller.
+   - Ack clips that start in the 0.2 s before the VAD confirms the caller has resumed. A fix would check the line's
+     own onset (Ear) in gap_filler.
+   - A background voice that starts in the first second of her answer can still stop her. TIMING4's quieter
+     carry-on barge-in takes it for the caller carrying on; seen on the whisper-path bench run of 'background'. Its
+     words are dropped now, but she yields and answers the turn again.
+   - The robot report prints background-voice lines as "SARAH" in "on the line (robot's view)" (loopback._fmt_call).
+     Scoring is not affected.
+4. The slow-reply tail beyond the reaction wait. On Scribe, partial words that arrive before the VAD's start are
+   wiped (`bridge.partial = None` on the started frame), so a bare "Yes." waits for the 0.9 s no-words path instead
+   of the 0.6 s short-answer path. Seen on the bench only, so measure it live before changing it.

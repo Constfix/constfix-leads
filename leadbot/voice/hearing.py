@@ -261,6 +261,7 @@ class TurnCollector:
                  finalize_wait_s: float = FINALIZE_WAIT_S, miss_limit: int = MISS_LIMIT, provider: str = "deepgram",
                  at_once: bool = False):
         self.clock, self.rate, self.provider = clock, int(sample_rate or 16000), provider
+        self.model = provider                            # SARAH-TIMING: the hosted model that hears (make_stt sets it)
         self.settle_s, self.finalize_wait_s, self.miss_limit = settle_s, finalize_wait_s, miss_limit
         # LATENCY 17 Dec: Scribe (commit 'manual') answers each commit - our VAD's stop - with ONE final: let it
         # through the moment it arrives (no settle wait, no 50 ms poll); commit_ms: stop -> its words, per turn
@@ -480,6 +481,8 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
             self.leadbot_hearing = TurnCollector(settle_s=SETTLE_S[provider], provider=provider,
                                                  at_once=provider == "scribe" and _on(c.get("stt_flush_at_once", True)))
             self.leadbot_hearing.keyterms = n_terms      # HEARING-VOCAB: the call's vocabulary (metrics, spend)
+            self.leadbot_hearing.model = str(c.get("scribe_model") or "scribe_v2_realtime") if provider == "scribe" \
+                else str(c.get("deepgram_model") or "nova-3")    # SARAH-TIMING: metrics stt_model
             if provider == "scribe" and n_terms:
                 self.leadbot_hearing.premium = KEYTERM_PREMIUM
             self._leadbot_tick = None
