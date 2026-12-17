@@ -70,3 +70,4 @@
 2026-12-17T08:30:01Z {"result": "voice voice up", "tag": "release-20261217-1223"}
 2026-12-17T08:49:43Z {"tag": "release-20261217-1246", "result": "deployed", "title": "Release: AI calls - the phone provider's refusal code is recorded as the reason (Asterisk hang-up events)"}
 2026-12-17T08:52:11Z {"result": "voice voice up", "tag": "release-20261217-1246"}
+2026-12-17T09:36:40Z {"tag": "release-20261217-1334", "result": "deployed", "title": "Release: AI calls - Sarah's WebSocket accepts Asterisk (was 403), the agent never blocks a call, a silent person is not a voicemail, Sulkhan's phone may be\u2026"}
