@@ -1,0 +1,7 @@
+== diag h10-run1-1702 at 2026-12-17T17:03:36Z (server time UTC) ==
+
+$ leadbot voice.hearbench --run --set full --wait 540
+queued: the voice-agent starts it within a few seconds (never during a real call)
+HEARING BENCH (HEARING-10): fixed caller lines, robot voices, G.711 a-law; numbers only
+status: 17:10:34 hearing with rt_v2
+no result yet - run it with --run
