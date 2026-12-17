@@ -241,3 +241,33 @@ def test_an_unsure_caller_hears_no_pressure(ctx):
     s = _started(ctx, ["No worries. Who looks after your repairs?"], seen=seen)
     s.hear("Um, I'm not sure, maybe, er, I'd have to check.")
     assert "be patient and simple" in seen[-1][1] and "No pressure" in seen[-1][1]
+
+
+# ---------------------------------------------------------------- lesson 4: rushed - their questions first, no detour
+@pytest.mark.parametrize("said, rushed, asked", [
+    ("Right. I've got about two minutes. What trades do you cover, and which London areas?", True, 2),   # robot #272
+    ("Make it quick, I've got a meeting.", True, 0), ("Keep it short, what is it?", True, 1),
+    ("Which areas do you cover, and are you 24/7?", False, 2), ("Yes, go on.", False, 0),
+])
+def test_rushed_callers_and_their_questions_are_read(said, rushed, asked):
+    assert mood.rushed(said) == rushed and mood.questions(said) == asked
+
+
+def test_short_of_time_stays_true_for_the_call():
+    r = mood.read(["I've only got a minute.", "Right, okay.", "Which areas do you cover?"])
+    assert r.mood == "rushed" and r.budget == 14 and "short of time" in r.note
+
+
+def test_a_rushed_caller_with_two_questions_gets_both_answers_and_no_detour(ctx):
+    seen = []
+    s = _started(ctx, ["Quick one then. We do leaks, damp, doors and roofs, across all of London plus Herts and Essex. "
+                       "Which area is your block in?"], seen=seen)                     # robot #272: her own question
+    said, _ = s.hear("Right. I've got about two minutes. What trades do you cover, and which London areas?")
+    assert "answer each one" in seen[-1][1] and "No question back" in seen[-1][1]
+    assert "Herts and Essex" in said and not said.rstrip().endswith("?"), said
+
+
+def test_a_rushed_caller_still_hears_a_question_when_she_had_nothing_else(ctx):
+    s = _started(ctx, ["Who's the best person to send our details to?"])
+    said, _ = s.hear("I've got about two minutes. What do you need from me, and how long will it take?")
+    assert said.rstrip().endswith("?")

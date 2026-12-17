@@ -3,11 +3,12 @@ fits them the way a person's does. Pure code: no extra model call, no new spend.
 
   read(callers, her) -> Reading(mood, budget, note)
     callers: the caller's lines so far (oldest first); her: her own lines so far.
-    mood:   'annoyed' | 'confused' | 'hesitant' | 'curt' | 'chatty' | None (see NOTES-sarahmood.md)
+    mood:   'annoyed' | 'confused' | 'hesitant' | 'rushed' | 'curt' | 'chatty' | None (see NOTES-sarahmood.md)
     budget: the most words her turn should run this time (session lowers limits voice.turn_max_words to it), or None
     note:   one short line for the model (session._notes), or None
     again:  annoyed for the second time (or more) on this call: no pitch, offer to leave it (session treats the turn
             like a wrap-up: one sentence, no pitch, the close if nothing else is left)
+    asked:  how many things they asked this turn (rushed callers: each answered in a few words, no question back)
   simpler(mood): for 'confused' / 'hesitant' her sentences are split shorter and a list keeps two items
     (session: script.split_long / short_list with these numbers) - one thing at a time.
   apology(sentence) / drop_apology(sentence): sorry once a call - a second apology of hers is cut out of the sentence
@@ -50,6 +51,7 @@ class Reading:
     budget: int | None = None
     note: str | None = None
     again: bool = False
+    asked: int = 0
 
 
 # ---------------------------------------------------------------- lesson 2: annoyed (on top of social.mood's words)
@@ -172,6 +174,32 @@ def cut(sentence: str, max_words: int) -> str:
     return out
 
 
+# ---------------------------------------------------------------- lesson 4: rushed - their questions first, no detour
+# robot #272 (rushed, 10 misunderstandings): 'I've got about two minutes. What trades do you cover, and which London
+# areas?' got the trades and HER question ('Which area is your block in?'); they asked 'which areas' three times.
+# social.py's rushed note says 'one short point or question' - so she answered one of their two questions.
+_RUSHED = re.compile(
+    r"(?i)\b(?:i'?ve |i |we'?ve )?(?:only )?got (?:about |maybe |like )?(?:two|a couple of|five|a few|one|a) "
+    r"(?:minutes?|mins?|secs?|seconds?)\b|\bquickly\W*$|\bkeep it (?:short|brief|quick)\b|\bshort version\b|"
+    r"\bcut to the chase\b|\bbottom line\b|\bmake it snappy\b|\bbetween meetings\b|\bon my way (?:out|in)\b|"
+    r"\b(?:got|have) to (?:run|dash|go) (?:soon|in a (?:sec|minute|moment))\b|\bin a (?:rush|hurry)\b")
+_QSPLIT = re.compile(r"(?i)\b(?:and|or|also|plus)\s+(?:which|what|where|who|how|when|do you|are you|have you|can you|"
+                     r"is it|is there|does it|will you)\b")
+
+
+def rushed(said: str | None) -> bool:
+    """Short of time: social.mood's 'rushed' words or the ones robot callers used that it missed."""
+    t = " ".join(str(said or "").split())
+    return bool(t) and (social.mood(t) == "rushed" or bool(_RUSHED.search(t)))
+
+
+def questions(said: str | None) -> int:
+    """How many things they asked: each '?' and each 'and which / and do you ...' inside a question."""
+    t = " ".join(str(said or "").split())
+    qs = re.findall(r"[^.?!]*\?", t)
+    return len(qs) + sum(len(_QSPLIT.findall(q)) for q in qs)
+
+
 NOTE = {
     "curt": "They're answering in a word or two: keep yours short too - one short line and one question, about a "
             "dozen words in all.",
@@ -185,6 +213,10 @@ NOTE["confused_brain"] = ("Slow down: one thing at a time, short plain sentences
                           "If they asked something, answer just that first.")     # BRAIN6's note says the rest
 NOTE["hesitant"] = ("They sound unsure: be patient and simple - one short point, then one easy question they can "
                     "answer without checking anything. No pressure.")
+NOTE["rushed"] = ("They're short of time: keep it brief - about a dozen words - or offer to send our details by "
+                  "email.")
+ANSWER_ALL = ("They're in a hurry and asked {n} things: answer each one, in a few plain words, in the order they asked "
+              "- then stop. No question back this time; they'll tell you what they want next.")
 NOTE["annoyed"] = ("They sound annoyed: stay calm and brief, about a dozen words - no cheer, no 'um', no hard sell "
                    "- and offer to leave it (our details by email, or leave it there).")
 NOTE["annoyed_social"] = "Keep it to about a dozen words, calm."       # social.py's annoyed note says the rest
@@ -192,7 +224,8 @@ SORRY_DONE = " You've already said sorry once on this call: not again."
 SORRY_ONCE = " Say sorry at most once on the whole call."
 AGAIN = ("They're still annoyed: don't pitch. One short, calm sentence offering to leave it there or send our details "
          "by email - or add [END]. Never argue.")
-BUDGET = {"curt": CURT_BUDGET, "annoyed": CURT_BUDGET, "confused": CURT_BUDGET, "hesitant": CURT_BUDGET}
+BUDGET = {"curt": CURT_BUDGET, "annoyed": CURT_BUDGET, "confused": CURT_BUDGET, "hesitant": CURT_BUDGET,
+          "rushed": CURT_BUDGET}
 
 
 def _curt(last: str, before: str | None) -> bool:
@@ -223,6 +256,12 @@ def read(callers: list[str] | None, her: list[str] | None = None) -> Reading:
         return Reading("confused", CURT_BUDGET, NOTE["confused_brain"] if script.confused(last) else NOTE["confused"])
     if hesitant(last):
         return Reading("hesitant", CURT_BUDGET, NOTE["hesitant"])
+    if any(rushed(x) for x in lines):                    # short of time stays true for the call
+        n = questions(last)
+        if n >= 2:
+            return Reading("rushed", CURT_BUDGET, ANSWER_ALL.format(n="two" if n == 2 else "a few"), asked=n)
+        # social.py already notes a rush said this turn; a rush said earlier gets this one
+        return Reading("rushed", CURT_BUDGET, None if social.mood(last) == "rushed" else NOTE["rushed"], asked=n)
     m = "curt" if _curt(last, before) else "chatty" if _chatty(last) else None
     if m is None:
         return Reading()

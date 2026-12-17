@@ -1871,6 +1871,12 @@ class CallSession:
                             words = script.shorten(words, max(mw - n_words, 12))
                         elif script.turn_done(words, 0, 0) and n_words + n > mw + 8:
                             words = script.shorten(words, max(mw - n_words, TRIM_Q_MAX_WORDS))
+                    if md.asked >= 2 and md.mood == "rushed" and not why and words and n_said and \
+                            script.turn_done(words, 0, 0):   # SARAH-MOOD (#272): in a hurry, two questions - she
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # answers them and stops;
+                                              {"call": self.call_id, "why": "rushed: no question back"})   # no
+                        trimmed = True                   # question of her own this turn
+                        break
                     if answering and not why and words and script.turn_done(words, 0, 0) and n_words and \
                             n_words + len(words.split()) > mw:
                         trimmed = True                   # BRAIN6: the answer is said - her question goes, not it
