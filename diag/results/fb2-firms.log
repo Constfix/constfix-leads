@@ -1,0 +1,77 @@
+== diag fb2-firms at 2026-12-17T17:01:09Z (server time UTC) ==
+
+$ sql: SELECT f.id, substr(f.name,1,50), f.domain, f.segment, substr(f.firm_type,1,40), substr(f.area,1,30), substr(f.postcode,1,4), f.status, a.blocks, a.new_blocks, a.gained, a.fresh_blocks, a.areas, (SELECT group_concat(portal) FROM firm_portals p WHERE p.firm_id=f.id) portals FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('contacted','replied') ORDER BY (SELECT COUNT(*) FROM firm_portals p WHERE p.firm_id=f.id) DESC, (SELECT COUNT(*) FROM replies r WHERE r.firm_id=f.id) DESC, a.blocks DESC LIMIT 8
+id	substr(f.name,1,50)	domain	segment	substr(f.firm_type,1,40)	substr(f.area,1,30)	substr(f.postcode,1,4)	status	blocks	new_blocks	gained	fresh_blocks	areas	portals
+4672	CHANEYS LIMITED	chaneys-cs.com	finders	building surveyor	Reading	HP2 	replied	144	0	0	0	["RG"]	dwellant
+3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	core	RMC/RTM managing agent	London	W1W 	contacted	6	0	0	0	["WD"]	dwellant
+3397	ENGEL JACOBS LIMITED	engeljacobs.co.uk	core	RMC/RTM managing agent	London	W1W 	contacted	6	0	0	0	["WD"]	dwellant
+998	Heritage Management	heritage-management.co.uk	core	property management firm	KT20	KT20	contacted	2	0	0	0	["KT"]	dwellant
+949	Aspect Property Management	aspectpropertymanagement.co.uk	core	property management firm	None	None	contacted	2	0	0	0	["SW"]	dwellant
+3934	Hillgate Management Ltd	hillgatemanagement.com	core	block manager	Notting Hill	W8 7	contacted	8	0	0	0	["W"]	None
+337	Neil Douglas Block & Estate Management	neildouglas.co.uk	core	property management firm	Sutton	LU7 	contacted	131	0	0	0	["LU"]	None
+1302	CRAIG SHEEHAN LIMITED	craigsheehan.co.uk	core	property management firm	LONDON	W4 5	contacted	32	0	0	0	["W"]	None
+(8 row(s))
+
+$ sql: SELECT m.firm_id, m.channel, m.kind, substr(m.sent_at,1,10) FROM messages m WHERE m.status='sent' AND m.firm_id IN (SELECT f.id FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('contacted','replied') ORDER BY (SELECT COUNT(*) FROM firm_portals p WHERE p.firm_id=f.id) DESC, (SELECT COUNT(*) FROM replies r WHERE r.firm_id=f.id) DESC, a.blocks DESC LIMIT 8) ORDER BY m.firm_id, m.sent_at
+firm_id	channel	kind	substr(m.sent_at,1,10)
+337	form	rotation	2026-12-16
+949	email	first	2026-12-16
+998	email	first	2026-12-16
+1302	email	first	2026-12-16
+3397	email	first	2026-12-16
+3934	email	first	2026-12-17
+4672	email	first	2026-12-17
+(7 row(s))
+
+$ sql: SELECT r.firm_id, r.category, substr(r.received_at,1,10) FROM replies r WHERE r.firm_id IN (SELECT f.id FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('contacted','replied') ORDER BY (SELECT COUNT(*) FROM firm_portals p WHERE p.firm_id=f.id) DESC, (SELECT COUNT(*) FROM replies r2 WHERE r2.firm_id=f.id) DESC, a.blocks DESC LIMIT 8)
+firm_id	category	substr(r.received_at,1,10)
+3934	autoack	2026-12-17
+4672	autoack	2026-12-17
+4672	keep_on_file	2026-12-17
+(3 row(s))
+
+$ sql: SELECT o.firm_id, o.domain, o.kind, o.source FROM lead_outcomes o WHERE o.firm_id IN (SELECT f.id FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('contacted','replied') ORDER BY (SELECT COUNT(*) FROM firm_portals p WHERE p.firm_id=f.id) DESC, (SELECT COUNT(*) FROM replies r2 WHERE r2.firm_id=f.id) DESC, a.blocks DESC LIMIT 8)
+firm_id	domain	kind	source
+4672	chaneys-cs.com	neutral	bot_reply
+(1 row(s))
+
+$ sql: SELECT g.firm_id, g.kind, g.status, substr(g.link_text,1,40) FROM registrations g WHERE g.firm_id IN (SELECT f.id FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('contacted','replied') ORDER BY (SELECT COUNT(*) FROM firm_portals p WHERE p.firm_id=f.id) DESC, (SELECT COUNT(*) FROM replies r2 WHERE r2.firm_id=f.id) DESC, a.blocks DESC LIMIT 8)
+firm_id	kind	status	substr(g.link_text,1,40)
+(0 row(s))
+
+$ sql: SELECT f.id, substr(f.fact_text,1,200) FROM firms f WHERE f.id IN (SELECT f.id FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('contacted','replied') ORDER BY (SELECT COUNT(*) FROM firm_portals p WHERE p.firm_id=f.id) DESC, (SELECT COUNT(*) FROM replies r2 WHERE r2.firm_id=f.id) DESC, a.blocks DESC LIMIT 8)
+id	substr(f.fact_text,1,200)
+337	None
+949	None
+998	Heritage Management Limited was established in 2004 to provide a transparent specialist service for Management Companies, Freeholders and Developers
+1302	None
+3397	None
+3934	None
+4672	None
+(7 row(s))
+
+$ sql: SELECT f.id, substr(f.fact_quote,1,240) FROM firms f WHERE f.id IN (SELECT f.id FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('contacted','replied') ORDER BY (SELECT COUNT(*) FROM firm_portals p WHERE p.firm_id=f.id) DESC, (SELECT COUNT(*) FROM replies r2 WHERE r2.firm_id=f.id) DESC, a.blocks DESC LIMIT 8)
+id	substr(f.fact_quote,1,240)
+337	None
+949	None
+998	Heritage Management Limited was established in 2004 to provide a transparent specialist service for Management Companies, Freeholders and Developers.
+1302	None
+3397	None
+3934	None
+4672	None
+(7 row(s))
+
+$ sql: SELECT c.domain, c.channel, substr(c.contacted_on,1,10), c.replied, c.source FROM contact_history c WHERE c.domain IN (SELECT f.domain FROM ch_agents a JOIN firms f ON f.id=a.firm_id WHERE f.status IN ('contacted','replied') ORDER BY (SELECT COUNT(*) FROM firm_portals p WHERE p.firm_id=f.id) DESC, (SELECT COUNT(*) FROM replies r2 WHERE r2.firm_id=f.id) DESC, a.blocks DESC LIMIT 8)
+domain	channel	substr(c.contacted_on,1,10)	replied	source
+aspectpropertymanagement.co.uk	form	2026-12-08	0	forms_used:worked_not_sent
+aspectpropertymanagement.co.uk	email_ray	2026-10-16	0	ray_sent
+heritage-management.co.uk	form	2026-12-08	0	forms_used:worked_not_sent
+heritage-management.co.uk	email_ray	2026-10-16	0	ray_sent
+neildouglas.co.uk	form	2026-12-08	0	forms_used:sent
+neildouglas.co.uk	email_ray	2026-10-17	0	ray_sent
+(6 row(s))
+
+$ sql: SELECT COUNT(*), SUM(fact_text IS NOT NULL AND fact_text!=''), SUM(segment IS NOT NULL) FROM firms WHERE status IN ('contacted','replied')
+COUNT(*)	SUM(fact_text IS NOT NULL AND fact_text!='')	SUM(segment IS NOT NULL)
+740	251	740
+(1 row(s))

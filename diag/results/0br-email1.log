@@ -1,0 +1,179 @@
+== diag 0br-email1 at 2026-12-17T17:01:04Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --call 109
+#109 local interested_email (Sarah's voice: local Piper test voice) 2026-12-17 16:40:29 UTC - done
+  line: 47.21 s, ended by sarah, outcome talked; first Sarah audio 3.35 s after pick-up, 1.05 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.05, 1.25, 1.6, 1.14] median 1.19 max 1.6; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 4 turns, words avg 14.3 max 21, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 24.4 s
+  her own metrics: {"sarah_first_word_ms": 3082, "sarah_reply_gaps_s": [1.84, 1.34, 2.18], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 436, "own_sarah_talk_s": 25.6, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 997, "sarah_tts_first_ms_media
+  cost: model $0.0032, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.69 cores avg of 2.5, throttled 21570 ms; memory 1947 MB (+37 this call), 51 threads
+  reply stages: {"eot_ms_median": 320, "eot_ms_max": 361, "stt_ms_median": 997, "llm_first_ms_median": 12, "llm_ttft_ms_median": 643, "tts_first_ms_median": 273, "answer_ms_median": 1538, "answer_ms_p90": 1611, "first_turn": {"prepared": 2, "used": "about"}, "reaction_waits": [[302, 0]], "reaction_wait_ms_total": 302, "llm_cache_hits": 3, "llm_requests": 3}
+  FAIL email captured as maintenance@oakfieldbox.co.uk (said maintenance@oakfieldblocks.co.uk)
+  warn replies over 1.5 s: 1.6 s
+  on the line (robot's view):
+      0.50-  2.30 CALLER Hello, block management.
+      3.35-  6.06 SARAH  Hi, it's Sarah from Const Fix. Have you got two minutes?
+      6.96-  8.80 CALLER Yeah, go on, what's it about?
+     10.05- 16.78 SARAH  Right. So basically we do repairs and general maintenance across London. How do you usually sort out contracto
+     17.68- 23.74 CALLER We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks dot co dot uk
+     25.34- 29.36 SARAH  So that's maintenance at ocfieldbox.co.uk. Is that right?
+     30.26- 31.74 CALLER Yes, that's right.
+     32.88- 43.86 SARAH  Got it! Thank you. We'll email the details to that address. You can email us at sales at const fix.co.uk and i
+     44.76- 45.92 CALLER Thanks, bye.
+     45.92- 46.78 CALLER Bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on, what's it about?
+    ai  : Right. So basically we do repairs and general maintenance across London. How do you usually sort out contracto  [trimmed (stopped at the question / turn length)]
+    them: we could do with another fail to be honest. Send your details to maintenance at Oakfieldbox.co.uk.
+    ai  : So that's maintenance, at, oakfieldbox, dot co dot uk. Is that right?  [email: read back]
+    them: Yes, that's right.
+    ai  : Got it. Thank you, we'll email the details to that address. You can email us at sales at constfix dot co dot u  [close: contact details + opt-out offer]
+    them: Thanks Bye
+
+$ leadbot voice.loopback --report --call 114
+#114 local interested_email (Sarah's voice: local Piper test voice) 2026-12-17 16:44:36 UTC - done
+  line: 65.74 s, ended by sarah, outcome talked; first Sarah audio 3.4 s after pick-up, 1.1 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.1, 1.08, 1.62, 1.1, 2.42, 1.9] median 1.36 max 2.42; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 6 turns, words avg 15.4 max 27, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 34.4 s
+  her own metrics: {"sarah_first_word_ms": 3269, "sarah_reply_gaps_s": [2.7, 1.37, 1.74, 2.36, 1.58], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 437, "own_sarah_talk_s": 36.1, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 943, "sarah_tts_fir
+  cost: model $0.0044, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.64 cores avg of 2.5, throttled 26687 ms; memory 2195 MB (+52 this call), 57 threads
+  reply stages: {"eot_ms_median": 294, "eot_ms_max": 491, "stt_ms_median": 943, "llm_first_ms_median": 8, "llm_ttft_ms_median": 755, "tts_first_ms_median": 194, "answer_ms_median": 1504, "answer_ms_p90": 2482, "first_turn": {"prepared": 2, "used": "about"}, "reaction_waits": [[0, 1]], "reaction_wait_ms_total": 0, "llm_cache_hits": 4, "llm_requests": 4}
+  FAIL email captured as maintenance@oakfieldbox.co.uk (said maintenance@oakfieldblocks.co.uk)
+  warn replies over 1.5 s: 1.6, 2.4, 1.9 s
+  on the line (robot's view):
+      0.50-  2.30 CALLER Hello, block management.
+      3.40-  6.46 SARAH  Hi there, it's Sarah from Constfix. Have you got two minutes?
+      7.36-  9.20 CALLER Yeah, go on, what's it about?
+     10.28- 21.10 SARAH  Okay. Great, thanks. So we do repairs and maintenance across London. Pretty much everything except gas and boi
+     22.00- 28.06 CALLER We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks dot co dot uk
+     29.68- 33.80 SARAH  So that's maintenance at ocfieldbox.co.uk. Is that right?
+     34.70- 38.98 CALLER No, blocks - B, L, O, C, K, S. Oakfield blocks.
+     40.08- 43.88 SARAH  Sure. Sorry I didn't catch that dress. Could you say it again slowly?
+     44.78- 46.26 CALLER Yes, that's right.
+     48.68- 53.62 SARAH  So that's maintenance at ocfieldblocks.co.uk. If that spells right.
+     54.52- 55.68 CALLER Thanks, bye.
+     57.58- 65.20 SARAH  you can email us at sales at constfix.co.uk and if you'd rather we didn't call again, just say and we'll take 
+  Sarah's transcript (what she heard / said):
+    ai  : Hi there, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on, what's it about?
+    ai  : Mm, okay. Great, thanks. So, we do repairs and maintenance across London, pretty much everything except gas an  [trimmed (stopped at the question / turn length)]
+    them: we could do with another fail to be honest. Send your details to maintenance at Oakfieldbox.co.uk.
+    ai  : So that's maintenance, at, oakfieldbox, dot co dot uk. Is that right?  [email: read back]
+    them: No Box B L O C K S. Hopefield blocks.
+    ai  : Sure. Sorry, I didn't catch that address. Could you say it again, slowly?  [email: not caught (read-back wrong)]
+    them: Yes, that's right.
+    ai  : Thanks, so that's maintenance at oakfieldblocks dot co dot uk. Is that spelled right?  [trimmed (stopped at the question / turn length)]
+    them: Thanks Bye
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+$ leadbot voice.loopback --report --call 90
+#90 local interested_email (Sarah's voice: local Piper test voice) 2026-12-17 16:27:35 UTC - done
+  line: 61.46 s, ended by sarah, outcome talked; first Sarah audio 2.98 s after pick-up, 0.68 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.68, 1.01, 1.56, 0.82, 1.03, 1.27] median 1.02 max 1.56; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 1 (answered 1); caller lines unheard 0
+  Sarah: 6 turns, words avg 16.4 max 26, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 32.6 s
+  her own metrics: {"sarah_first_word_ms": 2770, "sarah_reply_gaps_s": [2.17, 1.36, 0.75, 2.64, 0.97], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 494, "own_sarah_talk_s": 34.5, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 516, "sarah_tts_fi
+  cost: model $0.0052, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.59 cores avg of 2.5, throttled 33546 ms; memory 1487 MB (+78 this call), 41 threads
+  reply stages: {"eot_ms_median": 339, "eot_ms_max": 374, "stt_ms_median": 516, "llm_first_ms_median": 25, "llm_ttft_ms_median": 770, "tts_first_ms_median": 172, "answer_ms_median": 1581, "answer_ms_p90": 1964, "first_turn": {"prepared": 2, "missed": "words"}, "reaction_waits": [[239, 1], [211, 1]], "reaction_wait_ms_total": 0, "llm_cache_hits": 5, "llm_requests": 5}
+  FAIL phantom turns heard: 1 (answered 1): 'No blocks below, oh, CKS. Oakfield Box.' (never said)
+  FAIL email captured as maintenance@alkfieldbox.co.uk (said maintenance@oakfieldblocks.co.uk)
+  warn replies over 1.5 s: 1.6 s
+  on the line (robot's view):
+      0.50-  2.30 CALLER Hello, block management.
+      2.98-  5.49 SARAH  Hi, it's Sarah from Const Fix. Have you got two minutes?
+      6.40-  8.30 CALLER Yeah, go on, what's it about?
+      9.31- 16.75 SARAH  Got it. Thanks, I'll be quick. So we do day-to-day repairs and maintenance across London. Who would look after
+     17.66- 23.82 CALLER We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks dot co dot uk
+     25.39- 29.55 SARAH  So that's maintenance at alkfieldbox.co.uk. Is that right?
+     30.46- 34.86 CALLER No, blocks - B, L, O, C, K, S. Oakfield blocks.
+     35.69- 38.75 SARAH  Sorry, I didn't catch that dress. Could you say it again slowly?
+     39.66- 41.14 CALLER Yes, that's right.
+     42.17- 49.97 SARAH  Okay, thanks, that's really helpful. So I've got maintenance at Oakfieldblockandthen.co.uk is that it?
+     50.88- 52.02 CALLER Thanks, bye.
+     53.29- 60.91 SARAH  You can email us at sales at const fix.co.uk and if you'd rather we didn't call again, just say and we'll take
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, I'll go on what it's about.
+    ai  : Got it. Thanks, I'll be quick. So, um, we do day-to-day repairs and maintenance across London. Who would look   [trimmed (stopped at the question / turn length)]
+    them: we could do with another firm to be honest. Send your details to maintenance at alkfieldbox.co.uk
+    ai  : So that's maintenance, at, alkfieldbox, dot co dot uk. Is that right?  [email: read back]
+    them: No blocks below, oh, CKS. Oakfield Box.
+    ai  : Sorry, I didn't catch that address. Could you say it again, slowly?  [email: not caught (read-back wrong)]
+    them: Yes, that's right.
+    ai  : Mm, okay. Thanks, that's really helpful. So I've got maintenance at Oakfield Block... and then dot co dot uk,   [trimmed (stopped at the question / turn length)]
+    them: Thanks, bye.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+$ leadbot voice.loopback --report --call 97
+#97 local interested_email (Sarah's voice: local Piper test voice) 2026-12-17 16:33:00 UTC - done
+  line: 60.24 s, ended by sarah, outcome talked; first Sarah audio 3.23 s after pick-up, 0.93 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.93, 0.99, 1.25, 0.79, 0.87, 1.35] median 0.96 max 1.35; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 1 (answered 1); caller lines unheard 0
+  Sarah: 6 turns, words avg 15.0 max 21, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 31.3 s
+  her own metrics: {"sarah_first_word_ms": 3056, "sarah_reply_gaps_s": [2.1, 1.01, 0.67, 0.9, 1.07], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 421, "own_sarah_talk_s": 33.1, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 448, "sarah_tts_firs
+  cost: model $0.0050, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.6 cores avg of 2.5, throttled 31681 ms; memory 1975 MB (+51 this call), 55 threads
+  reply stages: {"eot_ms_median": 346, "eot_ms_max": 610, "stt_ms_median": 448, "llm_first_ms_median": 42, "llm_ttft_ms_median": 737, "tts_first_ms_median": 149, "answer_ms_median": 1152, "answer_ms_p90": 2260, "first_turn": {"prepared": 2, "missed": "words"}, "reaction_waits": [[177, 1], [302, 0]], "reaction_wait_ms_total": 302, "llm_cache_hits": 5, "llm_requests": 5}
+  FAIL phantom turns heard: 1 (answered 1): 'No blocks below, oh, CKS. Oakfield Box.' (never said)
+  FAIL email captured as maintenance@alkfieldbox.co.uk (said maintenance@oakfieldblocks.co.uk)
+  on the line (robot's view):
+      0.50-  2.30 CALLER Hello, block management.
+      3.23-  5.83 SARAH  Hi, it's Sarah from ComeFix. Have you got two minutes?
+      6.74-  8.64 CALLER Yeah, go on, what's it about?
+      9.63- 16.99 SARAH  Got it! Thanks, I'll be quick. Um, we're a London repairs and maintenance contractor. Who looks off to contrac
+     17.90- 24.06 CALLER We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks dot co dot uk
+     25.31- 29.53 SARAH  So that's maintenance at OxfieldBox.co.uk. Is that right?
+     30.44- 34.84 CALLER No, blocks - B, L, O, C, K, S. Oakfield blocks.
+     35.63- 38.77 SARAH  Sorry, I didn't catch that address. Could you say it again slowly?
+     39.68- 41.16 CALLER Yes, that's right.
+     42.03- 48.39 SARAH  The K thanks that's really helpful. Just to be sure, could you spell the email address for me? Little by lette
+     49.30- 50.44 CALLER Thanks, bye.
+     51.79- 59.43 SARAH  You can email us at sales at constfix.co.uk and if you'd rather we didn't call again, just say and we'll take 
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, I'll go on what it's about.
+    ai  : Got it. Thanks, I'll be quick. Um, we're a London repairs and maintenance contractor. Who looks after contract  [trimmed (stopped at the question / turn length)]
+    them: we could do with another firm to be honest. Send your details to maintenance at alkfieldbox.co.uk
+    ai  : So that's maintenance, at, alkfieldbox, dot co dot uk. Is that right?  [email: read back]
+    them: No blocks below, oh, CKS. Oakfield Box.
+    ai  : Sorry, I didn't catch that address. Could you say it again, slowly?  [email: not caught (read-back wrong)]
+    them: Yes, that's right.
+    ai  : Okay. Thanks, that's really helpful. Just to be sure, could you spell that email address for me, letter by let  [trimmed (stopped at the question / turn length)]
+    them: Thanks, bye.
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: the caller said goodbye]
+
+$ leadbot voice.loopback --report --call 103
+#103 local interested_email (Sarah's voice: local Piper test voice) 2026-12-17 16:37:15 UTC - done
+  line: 46.25 s, ended by sarah, outcome talked; first Sarah audio 2.94 s after pick-up, 0.64 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.64, 1.04, 0.97, 0.89, 1.02] median 0.97 max 1.04; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 1 (answered 1); caller lines unheard 0
+  Sarah: 5 turns, words avg 15.4 max 23, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 21.5 s
+  her own metrics: {"sarah_first_word_ms": 2803, "sarah_reply_gaps_s": [2.61, 0.85, 0.67, 0.75, 1.69], "sarah_barge_ins": 1, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 415, "own_sarah_talk_s": 26.3, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 405, "sarah_tts_fi
+  cost: model $0.0049, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.61 cores avg of 2.5, throttled 26304 ms; memory 2198 MB (-12 this call), 61 threads
+  reply stages: {"eot_ms_median": 350, "eot_ms_max": 365, "stt_ms_median": 405, "llm_first_ms_median": 42, "llm_ttft_ms_median": 583, "tts_first_ms_median": 213, "answer_ms_median": 975, "answer_ms_p90": 1858, "first_turn": {"prepared": 2, "missed": "words"}, "reaction_waits": [[134, 1]], "reaction_wait_ms_total": 0, "llm_cache_hits": 5, "llm_requests": 5}
+  FAIL phantom turns heard: 1 (answered 1): 'No blocks below, oh, CKS. Oakfield Box.' (never said)
+  FAIL no close (contact details + opt-out) before the end
+  FAIL email captured as maintenance@alkfieldbox.co.uk (said maintenance@oakfieldblocks.co.uk)
+  on the line (robot's view):
+      0.50-  2.30 CALLER Hello, block management.
+      2.94-  5.40 SARAH  Hi, it's Sarah from Consticks. Have you got two minutes?
+      6.30-  8.20 CALLER Yeah, go on, what's it about?
+      9.24- 17.20 SARAH  Okay, thanks. I'll be quick. Um, we do repairs and maintenance across London. Who would look after that side o
+     18.10- 24.26 CALLER We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks dot co dot uk
+     25.23- 29.44 SARAH  So that's maintenance at alkfieldbox.co.uk. Is that right?
+     30.34- 34.74 CALLER No, blocks - B, L, O, C, K, S. Oakfield blocks.
+     35.63- 38.66 SARAH  Gloria didn't catch that dress. Could you say it again slowly?
+     39.56- 41.04 CALLER Yes, that's right.
+     42.06- 45.88 SARAH  Right. Sorry I'm not quite sure I've got it. Could you spell out the address?
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, I'll go on what it's about.
+    ai  : Mm, okay. Thanks, I'll be quick. Um, we do repairs and maintenance across London. Who would look after that si  [trimmed (stopped at the question / turn length)]
+    them: we could do with another firm to be honest. Send your details to maintenance at alkfieldbox.co.uk
+    ai  : So that's maintenance, at, alkfieldbox, dot co dot uk. Is that right?  [email: read back]
+    them: No blocks below, oh, CKS. Oakfield Box.
+    ai  : Sorry, I didn't catch that address. Could you say it again, slowly?  [email: not caught (read-back wrong)]
+    them: Yes, that's right.
+    ai  : Right. Sorry, I'm not quite sure I've got it. Could you spell out that address for me, letter by letter?  [trimmed (stopped at the question / turn length)]
