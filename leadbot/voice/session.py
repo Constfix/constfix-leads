@@ -668,6 +668,39 @@ class CallSession:
         style = str(c.get(key) or "classic").lower()
         return style if style in script.OPENING_STYLES else "classic"
 
+    def _count_metric(self, key: str, n: int = 1) -> None:
+        """A per-call count in voice_calls.metrics (numbers only), e.g. SARAH-WORDS' repeat_dropped."""
+        m = self._metrics()
+        m[key] = int(m.get(key) or 0) + n
+        self.ctx.db.execute("UPDATE voice_calls SET metrics=? WHERE id=?", (json.dumps(m), self.call_id))
+
+    def _no_repeat_retry(self, repeated: str, guard, company) -> list[str]:
+        """SARAH-WORDS (no_repeat): every sentence she wrote this turn was said before - the model once more with
+        'you already said: ...', its first new sentence through the same checks; else the first stand-by line
+        (words.NO_REPEAT_FALLBACKS) not said yet; [] when those are all said too."""
+        note = (f"You already said: '{' '.join(str(repeated).split())[:160]}'. Never say it again. Answer what they "
+                "just asked in new words, one line.")
+        try:
+            out = self.llm(self._system(), self._prompt() + "\nNote: " + note)
+            text = out if isinstance(out, str) else "".join(p for p in out if p)
+        except Exception:                                # noqa: BLE001 - the stand-by line then
+            text = ""
+        sentences, rest = naturalness.split_sentences(naturalness.strip_tags(text) + " ")
+        for snt in sentences + ([rest.strip()] if rest.strip() else []):
+            if script.ends(snt):
+                break
+            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits), persona=self.persona())
+            if why or not words:
+                continue
+            kept = guard.keep(words)
+            if kept and len(kept.split()) > 3:          # an answer, not a bare 'Okay.'
+                return [kept]
+        fb = guard.fallback()
+        if fb:
+            self._count_metric("repeat_fallback", 1)
+            return [fb]
+        return []
+
     def _metrics(self) -> dict:
         r = self.ctx.db.one("SELECT metrics FROM voice_calls WHERE id=?", (self.call_id,))
         try:
@@ -2593,6 +2626,12 @@ class CallSession:
         clause_drop = self._switch("clause_drop", "robot")
         team_q = clause_drop and script.asks_for_team(said)
         cut_dropped = False
+        # SARAH-WORDS / the lead 18 Dec (Ray's calls #16, #20-#23: a line said again word for word): a model sentence
+        # of 5+ words she already said on this call is not said again (limits voice.no_repeat, 'robot': robot calls +
+        # Ray's test phone); nothing left -> the model once more with a note, then a short stand-by line
+        rguard = wording.RepeatGuard([str(t.get("text") or "") for t in self.transcript[:-1] if t["who"] == "ai"]) \
+            if self._switch("no_repeat", "robot") else None
+        repeat_skipped: list[str] = []
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
@@ -2987,6 +3026,16 @@ class CallSession:
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-FLOW: never the same
                                               {"call": self.call_id, "why": "said twice in one turn"})   # sentence
                         continue                                                          # twice in a turn
+                    if rguard is not None and words and not why:    # SARAH-WORDS: never a line she said already
+                        kept = rguard.keep(words)
+                        if kept != words:
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": "said already on this call"})
+                            self._count_metric("repeat_dropped", 1)
+                            if not kept:
+                                repeat_skipped.append(words)
+                                continue
+                            words = kept
                     if words and held is not None:       # BRAIN2: more follows - the held thanks is said first
                         h_tag, h_words = held
                         held = None
@@ -3055,6 +3104,13 @@ class CallSession:
         sold_nothing = bool(fact_dropped) and script.asked_kind(said) == "sell"   # 7: 'sell me' and only compliance
         if fact_dropped and not sold_nothing and not end and not any(x != filler for x in spoken):
             moved_on = True                              # SARAH-OBJECTIONS 7: the fact was all she had - move on
+        if repeat_skipped and not end and not moved_on and rguard is not None and \
+                all(x == filler or len(x.split()) <= 3 for x in spoken):
+            # SARAH-WORDS (no_repeat): all she wrote was said before - once more with a note, then a stand-by line
+            for words in self._no_repeat_retry(repeat_skipped[0], rguard, company):
+                spoken.append(words)
+                tail.append(words)
+                rguard.add(words)
         if (gave_up or sold_nothing) and not end and not busy and \
                 all(x == filler or len(x.split()) <= 3 for x in spoken):
             # SARAH-OBJECTIONS 5 (Ray's #23 T21 / T25 / T35): her apology or exit offer was all she had - never the
@@ -3065,6 +3121,11 @@ class CallSession:
             ask = self._clear_ask_fits(spoken + fill, held, ceiling, email_before) \
                 if clear_ok or self._address_unanswered() else None
             fill += [ask] if ask else []
+            if rguard is not None:                       # SARAH-WORDS (no_repeat): never the same ask word for word
+                kept_fill = [k for k in (rguard.keep(x) for x in fill) if k]
+                if kept_fill != fill:
+                    self._count_metric("repeat_dropped", 1)
+                fill = kept_fill
             for words in fill:
                 spoken.append(words)
                 tail.append(words)
@@ -3083,6 +3144,15 @@ class CallSession:
             more = [x for i, x in enumerate(more) if not script.said_in(x, spoken) and
                     not (i == 0 and len(more) > 1 and script.reaction_of(x) and len(x.split()) <= 3 and
                          any(script.reaction_of(y) for y in spoken))]
+            if rguard is not None and more:              # SARAH-WORDS (no_repeat): the move-on never says a line again
+                kept_more = [k for k in (rguard.keep(x) for x in more) if k]
+                if len(kept_more) < len(more):
+                    self._count_metric("repeat_dropped", len(more) - len(kept_more))
+                if not any(len(x.split()) > 3 for x in kept_more):
+                    kept_more += self._no_repeat_retry(next(x for x in more if x not in kept_more) if
+                                                       len(kept_more) < len(more) else more[-1], rguard, company) \
+                        if len(kept_more) < len(more) else []
+                more = kept_more
             for words in more:                           # Got it, thanks.
                 spoken.append(words)
                 tail.append(words)
@@ -3101,6 +3171,11 @@ class CallSession:
                                  extra="Say why you're calling in one short sentence: to get ConstFix on their approved "
                                        "contractor list. Then one simple question.")
             more = [x for x in more if not script.said_in(x, spoken) and not self._dangling(x, spoken)]
+            if rguard is not None:                       # SARAH-WORDS (no_repeat)
+                kept_more = [k for k in (rguard.keep(x) for x in more) if k]
+                if kept_more != more:
+                    self._count_metric("repeat_dropped", 1)
+                more = kept_more
             for words in more:
                 spoken.append(words)
                 tail.append(words)

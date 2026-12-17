@@ -5,7 +5,7 @@ only until Ray OKs them (limits voice.objection_tips: robot).
 Fake firms and a fake model only: nothing leaves the machine."""
 import pytest
 
-from leadbot.voice import calls, consent, loopback, script
+from leadbot.voice import calls, consent, loopback, script, words
 from leadbot.voice import session as session_mod
 from leadbot.voice.session import CallSession
 
@@ -465,7 +465,9 @@ def test_an_apology_that_was_all_she_had_becomes_the_plain_why_us_never_the_clos
     s2 = _session(ctx, "Mm, okay. Sorry, I think I've been muddling things up, and that's on me.", history=again)
     said2 = _say(s2, "Okay.")
     assert script.RESTATE not in said2                       # the why-us once a call
-    assert said2.endswith(script.CLEAR_ASK) or said2.endswith(script.CLEAR_ASK_SHORT)   # unanswered: asked once more
+    assert said2.endswith(script.CLEAR_ASK) or said2.endswith(script.CLEAR_ASK_SHORT) or \
+        said2.endswith(words.EMAIL_ASK_AGAIN)                # unanswered: asked once more (SARAH-WORDS no_repeat:
+    #                                                           never word for word - the same ask in new words)
 
 
 def test_the_clear_ask_is_never_cut_to_a_fragment(ctx):

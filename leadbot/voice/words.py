@@ -271,7 +271,10 @@ _UNIT = (r"(?:i\s+)?(?:didn'?t|did not|couldn'?t)\s+(?:quite\s+|really\s+|proper
          r"(?:bit|part))|i (?:think i(?:'ve)? |might have |may have )?missed (?:that|it|(?:that|the) last (?:bit|part))|"
          r"what was (?:that|it)(?: (?:last bit|again|you said))?|what did you say|(?:could|can|would) you (?:just )?"
          r"(?:say|repeat) (?:that|it)(?: (?:again|once more))?(?: for me)?(?:,? please)?|say (?:that |it )?again(?: for "
-         r"me)?(?:,? please)?|come again|you (?:cut|broke) (?:out|up)(?: (?:there|a bit))?|pardon(?: me)?")
+         r"me)?(?:,? please)?|come again|you (?:cut|broke) (?:out|up)(?: (?:there|a bit|for a (?:second|sec|moment)))*|"
+         r"pardon(?: me)?|i(?:'ve| have)? not (?:quite |properly )?(?:caught|heard|got) (?:that|it|you|all of that)"
+         r"(?: properly| there)?|i (?:think i(?:'ve)? )?missed what you (?:said|were saying)(?: there)?|"
+         r"i lost you(?: there)?(?: for a (?:second|sec|moment))?")
 _LEAD = r"(?:(?:oh|ah|right|okay|ok|sorry|um|er|so|yeah|mm|hmm)[,.!]?\s+)*"
 _PURE_ASK = re.compile(r"(?i)^" + _LEAD + r"(?:" + _UNIT + r")(?:\s*(?:,|\band\b|[.?]\s)\s*(?:" + _UNIT +
                        r"))*\s*[.?!]*$")
@@ -601,3 +604,109 @@ class Tidy:
 def tidy(words: str, transcript: list | None = None) -> str:
     """One sentence, outside a turn (tests, replays)."""
     return Tidy(transcript).sentence(words)
+
+
+# ---------------------------------------------------------------- the no-repeat guard (limits voice.no_repeat)
+# The lead, 18 Dec (Ray's test calls score 51; his worst, #20-#22 at 8-12, and #16 fail on ONE thing: she says a line
+# again word for word - the email line, the opener, "we're a London repairs firm" five times on #23). A safety net
+# under every lane's own once-only rule: a sentence of hers of 5+ words (case, punctuation and fillers aside) that she
+# already said on this call is not said again - nor one made only of clauses she has said. Only her MODEL sentences
+# come here: what the code says on purpose (Ray's fixed lines, the AI answers, the opt-out, the close, her last
+# question said again when they ask) never does, and the AI truth, the opt-out / do-not-call words and a goodbye are
+# exempt even when the model writes them.
+REPEAT_MIN_WORDS = 5
+_FILLER_WORDS = {"um", "umm", "uh", "er", "erm", "so", "yeah", "yes", "oh", "ah", "well", "okay", "ok", "right", "just",
+                 "basically", "actually", "really", "quickly", "again", "look", "mm"}
+_NO_REPEAT_EXEMPT = re.compile(
+    r"(?i)\b(?:a\.?i\.?|artificial|automated|assistant|virtual|robot|bot|recording|human|(?:real|actual|a|not a) "
+    r"person)\b|\btake (?:you|your (?:number|details)) off\b|\boff (?:our|the|your) (?:list|system|database)\b|"
+    r"\b(?:didn'?t|won'?t|not|never|don'?t|stop) (?:to )?(?:call|ring|contact) (?:you )?again\b|\bdo[- ]not[- ]call\b|"
+    r"\bopt(?:-| )?out\b|\b(?:good)?bye\b|\btake care\b|\bhave a (?:good|nice|lovely|great) (?:day|one|afternoon|"
+    r"evening|weekend|christmas)\b")
+_CLAUSE_SPLIT = re.compile(r"\s*(?:[,;:]|\s-\s|\u2014)\s*|\s+(?:and|so|but|plus)\s+")
+# when every sentence she wrote was said before and nothing else is left: ONE of these (the first not said yet) -
+# short, true (RAY_FACTS / Ray's own pushback line) and an answer, never the same line again. New lead-facing words:
+# robot calls + Ray's test phone only (voice.no_repeat 'robot'), an OPEN DECISION.
+_LEAD_IN = re.compile(r"(?i)^(?:(?:so|okay|right|yeah|well),?\s+)*(?:you asked (?:what|who|why|how)\b[^.?!]*|quick version|"
+                      r"in short|(?:so,? )?quickly|basically|to put it simply|the short version|long story short|"
+                      r"(?:let me|i'?ll) (?:explain|be quick|keep it (?:short|quick)))[,.:!]*$")
+EMAIL_ASK_AGAIN = "Which email address should we use for that?"   # the address ask once more, in new words
+NO_REPEAT_FALLBACKS = (
+    "In short, we'd like to be a backup on your contractor list.",
+    "Every job comes with before-and-after photos and an itemised invoice.",
+    "What would be most useful to know?",
+)
+
+
+def _norm_words(text: str | None) -> list[str]:
+    t = re.sub(r"^\s*\[[^\]]{1,40}\]\s*", "", str(text or "")).lower().replace("\u2019", "'")
+    return [w for w in re.findall(r"[a-z0-9']+", t) if w not in _FILLER_WORDS]
+
+
+def _sentences(text: str | None) -> list[str]:
+    return [x for x in re.split(r"(?<=[.?!])\s+", " ".join(str(text or "").split())) if x.strip()]
+
+
+def _clauses(sentence: str) -> list[str]:
+    out = []
+    for c in _CLAUSE_SPLIT.split(sentence):
+        n = _norm_words(c)
+        while n and n[0] in ("and", "but", "plus", "or", "then"):
+            n = n[1:]
+        if len(n) >= 3:
+            out.append(" ".join(n))
+    return out
+
+
+class RepeatGuard:
+    """What she has said on this call (her transcript lines, fixed ones too), and the check for a model sentence."""
+
+    def __init__(self, her_lines: list[str] | None = None):
+        self.said: set[str] = set()
+        self.clauses: set[str] = set()
+        self.dropped = 0
+        for line in her_lines or ():
+            self.add(line)
+
+    def add(self, text: str | None) -> None:
+        for s in _sentences(text):
+            n = _norm_words(s)
+            if len(n) >= REPEAT_MIN_WORDS:
+                self.said.add(" ".join(n))
+            self.clauses.update(_clauses(s))
+
+    def repeats(self, sentence: str) -> bool:
+        """A sentence of 5+ words she said already (word for word, fillers aside), or one made only of her clauses."""
+        if _NO_REPEAT_EXEMPT.search(sentence):
+            return False
+        n = _norm_words(sentence)
+        if len(n) < REPEAT_MIN_WORDS:
+            return False
+        if " ".join(n) in self.said:
+            return True
+        cl = _clauses(sentence)
+        return bool(cl) and sum(len(c.split()) for c in cl) >= REPEAT_MIN_WORDS and all(c in self.clauses for c in cl)
+
+    def keep(self, words: str) -> str:
+        """The piece without the sentences she has said already ('' = all of it was a repeat)."""
+        from . import script
+        kept, gone = [], 0
+        for s in _sentences(words):
+            if self.repeats(s):
+                gone += 1
+                if script.asks_email_address(s) and not self.repeats(EMAIL_ASK_AGAIN):
+                    kept.append(EMAIL_ASK_AGAIN)         # an ask made again on purpose (SARAH-OBJECTIONS: the first
+                    self.add(EMAIL_ASK_AGAIN)            # went unanswered) - in new words, never word for word
+            else:
+                kept.append(s)
+        if not gone:
+            return words
+        self.dropped += gone
+        if all(_LEAD_IN.match(k.strip()) for k in kept):
+            kept = []                                    # 'You asked what this is about, so, quickly.' + a repeat
+        return " ".join(kept)
+
+    def fallback(self) -> str | None:
+        """The first stand-by line not said on this call yet (None: all said)."""
+        return next((x for x in NO_REPEAT_FALLBACKS if not self.repeats(x) and " ".join(_norm_words(x)) not in
+                     self.said), None)
