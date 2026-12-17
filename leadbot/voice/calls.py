@@ -285,6 +285,32 @@ def test_calls(ctx, n: int, transport=None, wait_s: float = 240.0, sleep=None) -
     return out
 
 
+def machine_report(db) -> list[str]:
+    """HUMAN-A 17 Dec (Ofcom): answering machines (by AMD / by their greeting's words), how many of those may have been
+    a person (words like a person's after the decision), calls where Sarah never spoke, first word after answering."""
+    ms = []
+    for r in db.all("SELECT metrics FROM voice_calls WHERE metrics IS NOT NULL"):
+        try:
+            ms.append(json.loads(r["metrics"]) or {})
+        except (TypeError, ValueError):
+            continue
+    machines = [m for m in ms if m.get("machine_by") or m.get("voicemail_left")]
+    seen = [m for m in ms if "sarah_spoke" in m]
+    out = []
+    if machines or seen:
+        maybe = sum(1 for m in machines if m.get("human_after_machine"))
+        rate = f"{100 * maybe / len(machines):.0f}%" if machines else "n/a"
+        by = {k: sum(1 for m in machines if m.get("machine_by") == k) for k in ("amd", "transcript")}
+        out.append(f"  answering machines: {len(machines)} (AMD {by['amd']}, by their words {by['transcript']}); "
+                   f"possibly a person: {maybe} (false hang-up rate {rate}); "
+                   f"Sarah never spoke: {sum(1 for m in seen if not m.get('sarah_spoke'))} of {len(seen)}")
+    firsts = sorted(m["first_word_ms"] for m in ms if isinstance(m.get("first_word_ms"), (int, float)))
+    if firsts:
+        out.append(f"  first word after answering: median {firsts[len(firsts) // 2]} ms, worst {firsts[-1]} ms "
+                   f"(Ofcom: within ~2 s); over 2 s: {sum(1 for x in firsts if x > 2000)}")
+    return out
+
+
 def report(db) -> str:
     try:
         rows = db.all("SELECT state, COUNT(*) n FROM call_consent GROUP BY state")
@@ -296,6 +322,7 @@ def report(db) -> str:
         for r in db.all("SELECT COALESCE(outcome, state) o, test, COUNT(*) n FROM voice_calls GROUP BY o, test "
                         "ORDER BY n DESC"):
             lines.append(f"  calls{' (test)' if r['test'] else ''}: {r['o']} {r['n']}")
+        lines += machine_report(db)
         gaps = [(lambda m: m.get("turn_gap_s") or m.get("reply_gap_s"))(json.loads(r["metrics"])) for r in db.all(
             "SELECT metrics FROM voice_calls WHERE metrics IS NOT NULL ORDER BY id DESC LIMIT 20")]
         gaps = [g for g in gaps if g is not None]

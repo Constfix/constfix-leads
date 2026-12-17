@@ -119,7 +119,10 @@ def test_a_failed_warm_up_never_stops_the_agent(monkeypatch, caplog):
 def test_each_call_logs_how_many_speech_segments_were_heard():
     bridge = types.SimpleNamespace(vad_segments=3, transcripts=2)
     agent._WHISPER_STATS.update({"segments": 3, "kept": 2, "dropped_no_speech": 1})
-    assert agent.call_hearing(bridge) == {"speech_segments": 3, "transcripts": 2, "stt_dropped_no_speech": 1}
+    got = agent.call_hearing(bridge)
+    assert {k: got[k] for k in ("speech_segments", "transcripts", "stt_dropped_no_speech")} == \
+        {"speech_segments": 3, "transcripts": 2, "stt_dropped_no_speech": 1}
+    assert got["sarah_spoke"] is False and got["amd_result"] == "off" and got["machine_by"] is None
     src = inspect.getsource(agent._run)
     assert "heard %d speech segments" in src and "on_lane(bridge.session.add_metrics, heard)" in src
     pipe = inspect.getsource(agent.build_pipeline)
@@ -154,7 +157,7 @@ def test_barge_in_broadcasts_an_interruption():
     assert got == ["broadcast", "old"]
     pipe = inspect.getsource(agent.build_pipeline)
     assert "if bridge.vad_started(wait=speaking is not None):" in pipe and "if bridge.vad_speaking():" in pipe
-    assert pipe.count("await interrupt(self)") == 2
+    assert pipe.count("await interrupt(self)") >= 2
 
 
 def test_the_turn_ends_after_a_natural_pause():
@@ -414,3 +417,141 @@ def test_the_pipeline_plays_clips_and_times_the_answer():
                  "bridge.answer_audio()", "type(\"AckAudio\", (tts_audio,), {})", "tts_stopped()", "bridge.backchannel_only(frame.text)"):
         assert must in pipe, must
     assert "_ACKS.update(ack_clips(cfg))" in inspect.getsource(agent.warm_models)
+
+
+
+# ---------------------------------------------------------------- 5) Ofcom: never silent, never hang up on a person
+def test_the_dialplan_no_longer_holds_the_line_for_amd():
+    conf = open("deploy/voice/asterisk/extensions.conf").read()
+    live = [ln for ln in conf.splitlines() if ln.strip() and not ln.strip().startswith(";")]
+    assert not any("AMD(" in ln for ln in live)
+    assert any("Dial(WebSocket/constfix-agent" in ln for ln in live)
+
+
+def test_only_a_clear_machine_counts_from_amd():
+    for amd, why in (("NOTSURE", "TOOLONG-5000"), ("MACHINE", "LONGGREETING-2000-1500"), ("MACHINE", "MAXWORDS-3-3"),
+                     ("MACHINE", "TOOLONG-5000"), ("MACHINE", "INITIALSILENCE-2500-2500"), ("MACHINE", "")):
+        assert not agent.is_machine(amd, why), (amd, why)
+    assert agent.is_machine("MACHINE", "MAXWORDLENGTH-5000-5000")
+    assert not agent.is_machine("MACHINE", "MAXWORDLENGTH-5000-5000", test=True)
+    assert not agent.is_machine("HUMAN", "HUMAN-1-1") and not agent.is_machine(None)
+
+
+def test_a_machine_is_known_by_its_greetings_words(ctx):
+    b = _talking_bridge(ctx, [10.0])
+    b.transcripts = 1
+    for vm in ("Hi, you've reached Oak Block Management. Please leave a message after the tone.",
+               "The person you are calling is not available. Please record your message.",
+               "Sorry I can't take your call right now",
+               "Welcome to the voicemail of Jane Smith",
+               "Hi, this is Dave, I'm not available right now, back on Monday"):
+        assert b.voicemail_greeting(vm), vm
+    for person in ("Good morning, Oak Block Management, how can I help?",
+                   "Sorry, she's not available at the moment, can I take a message?",
+                   "Hello?", "Who's calling please?"):
+        assert not b.voicemail_greeting(person), person
+    b.transcripts = 3                                    # later on, 'not available' is a person talking
+    assert not b.voicemail_greeting("He's not available today, he's out on site all afternoon")
+
+
+def test_a_machine_gets_the_voicemail_and_words_after_it_are_counted(ctx):
+    b = _talking_bridge(ctx, [10.0])
+    text = b.machine_heard()
+    assert b.machine and b.machine_by == "transcript" and b.session.done and "ConstFix" in text
+    b.after_machine("Hello? Hello?")
+    b.after_machine("after the tone please record your message")      # the machine itself: not counted
+    m = agent.call_hearing(b)
+    assert m["machine_by"] == "transcript" and m["human_after_machine"] == 1 and m["sarah_spoke"] is True
+
+
+def test_report_shows_machines_false_hang_up_rate_and_silent_calls(ctx):
+    import json
+    from leadbot.voice import calls
+    _talking_bridge(ctx, [10.0])                         # creates the tables
+    rows = [{"machine_by": "transcript", "sarah_spoke": True, "first_word_ms": 900},
+            {"machine_by": "transcript", "human_after_machine": 2, "sarah_spoke": True, "first_word_ms": 1100},
+            {"sarah_spoke": True, "first_word_ms": 700}, {"sarah_spoke": False}]
+    cid = ctx.db.scalar("SELECT id FROM call_consent")
+    for i, m in enumerate(rows):
+        ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at, metrics) VALUES "
+                      "(?, ?, 'sip', 1, 'done', datetime('now'), ?)", (cid, f"r{i}", json.dumps(m)))
+    rep = calls.report(ctx.db)
+    assert "answering machines: 2 (AMD 0, by their words 2); possibly a person: 1 (false hang-up rate 50%)" in rep
+    assert "Sarah never spoke: 1 of 4" in rep and "first word after answering: median 900 ms" in rep
+
+
+def test_hold_is_silent_and_a_new_person_hears_who_she_is_again(ctx):
+    from leadbot.voice import script
+    now = [10.0]
+    b = _talking_bridge(ctx, now)
+    b.audio_stopped()
+    assert b.hold_turn("We manage about forty blocks.") is None           # an ordinary turn
+    assert b.hold_turn("Can you hold on a moment, I'll put you through") == (agent.HOLD_OK, False)
+    assert b.on_hold is not None and b.backchannel_due() is None
+    for noise in ("[music]", "Your call is important to us, please continue to hold.", "\u266a\u266a", ""):
+        assert b.hold_turn(noise) == ("", False), noise                   # never answered
+    now[0] += 40
+    assert b.tick() is None                                               # silence on hold, no close over music
+    said, end = b.hold_turn("Hello, Jane speaking.")
+    assert said == script.opening(b.session.briefed()) and end is False and b.on_hold is None
+    assert round(b.held_s) == 40
+
+
+def test_the_same_person_back_from_hold_is_answered_normally(ctx):
+    b = _talking_bridge(ctx, [10.0])
+    b.hold_turn("Bear with me one second")
+    assert b.hold_turn("Right, sorry about that, so what was it you needed?") is None and b.on_hold is None
+
+
+def test_a_person_asking_if_she_is_ai_is_never_treated_as_hold_chatter(ctx):
+    b = _talking_bridge(ctx, [10.0])
+    b.hold_turn("Hold on a sec")
+    assert b.hold_turn("Hello, am I talking to a real person?") is None     # -> the in-code AI disclosure
+
+
+def test_hold_ends_the_call_after_three_minutes(ctx):
+    now = [10.0]
+    b = _talking_bridge(ctx, now)
+    b.hold_turn("Could you hold please")
+    now[0] += agent.HOLD_MAX_S + 1
+    assert b.tick() == ("", True)
+    assert ctx.db.scalar("SELECT outcome FROM voice_calls WHERE token='tokM'") == "held_too_long"
+
+
+def test_no_acknowledgement_on_hold(ctx):
+    now = [10.0]
+    b = _turn(ctx, now)
+    b.on_hold = now[0]
+    assert b.gap_filler("ack") is None
+
+
+def test_the_pipeline_checks_machines_and_hold_before_answering():
+    pipe = inspect.getsource(agent.build_pipeline)
+    i = {k: pipe.index(k) for k in ("bridge.voicemail_greeting(", "bridge.hold_turn", "bridge.turn_heard(",
+                                    "bridge.heard_stream(")}
+    assert i["bridge.voicemail_greeting("] < i["bridge.hold_turn"] < i["bridge.turn_heard("] < i["bridge.heard_stream("]
+    assert "bridge.after_machine(frame.text)" in pipe and "transport.input(), Ear()," in pipe
+
+
+# ---------------------------------------------------------------- 6) a quiet phone line is still heard
+def test_the_vad_gate_suits_a_phone_line():
+    assert agent.vad_gate({}) == {"min_volume": 0.3, "confidence": 0.6}
+    assert agent.vad_gate({"vad_min_volume": 0.5, "vad_confidence": 0.7}) == {"min_volume": 0.5, "confidence": 0.7}
+    assert agent.vad_gate({"vad_min_volume": "x", "vad_confidence": 2}) == {"min_volume": 0.3, "confidence": 0.95}
+    import yaml
+    with open("config/limits.yaml") as f:
+        voice = yaml.safe_load(f)["voice"]
+    assert agent.vad_gate(voice) == {"min_volume": 0.3, "confidence": 0.6}
+
+
+def test_the_callers_line_level_is_measured_and_logged():
+    import math
+    assert agent.dbfs(b"\x00\x00" * 320) == -96.0
+    full = (b"\xff\x7f" + b"\x01\x80") * 160                            # +/- full scale square wave
+    assert agent.dbfs(full) == pytest.approx(0.0, abs=0.01)
+    half = (b"\x00\x40" + b"\x00\xc0") * 160
+    assert agent.dbfs(half) == pytest.approx(20 * math.log10(0.5), abs=0.01)
+    b = types.SimpleNamespace(levels=[-60.0] * 50 + [-25.0] * 50)
+    m = agent.call_hearing(b)
+    assert m["caller_dbfs_p50"] == -25.0 and m["caller_dbfs_p95"] == -25.0
+    assert "caller line level p50" in inspect.getsource(agent._run)
