@@ -116,6 +116,9 @@ EMAIL_ROLE_ASK = ("Thank you. Is there a general company address for contractors
 EMAIL_FREEMAIL = ("Sorry, we can only send it to a company email address, such as contractors@ or maintenance@ your "
                   "company. Is there one?")
 EMAIL_UNCLEAR = "Sorry, I didn't catch that address. Could you say it again, slowly?"
+# DOMAINSPELL 17 Dec: said in code once a call when they say the read-back is wrong (limits
+# voice.email_spell_after_deny). The words are the prompt's own second ask for an email (SPOKEN_TIPS, PROMPT-35).
+EMAIL_SPELL = "Sorry, could you spell that for me?"
 # Ray 17 Dec ~10:27 UK ('yes take it'): an address is read back once before we keep it (SALES 2.23); a personal WORK
 # address is taken when they won't give a team one (kept as email_kind 'person': the director check still applies)
 READ_BACK = "So that's {address}. Is that right?"
@@ -435,6 +438,28 @@ def email_in(text: str | None) -> str | None:
         return None
     dom = m.group(2).replace(" ", "").strip(".-")
     return f"{m.group(1).strip('.')}@{dom}"
+
+
+# DOMAINSPELL 17 Dec (HEARING-11 next step 2): after 'Sorry, could you spell that for me?' many callers spell only the
+# part after the 'at' ('O, A, K, block, dot co dot uk') - the domains are what the hearing gets wrong (bench: 'oakblock'
+# -> 'allblock'). Lead-in words before the spelling are dropped; a whole address said again goes through email_in.
+_DOMAIN_LEAD = re.compile(r"^(?:\W*(?:no|nope|sorry|yeah|yes|yep|ok(?:ay)?|right|so|um+|uh+|er+|erm|well|sure|it'?s|it is|"
+                          r"that'?s|that is|the domain(?: name)?(?: is)?|the (?:last|second) (?:part|bit)(?: is)?|"
+                          r"after the (?:at|@)(?: sign)?(?: it'?s| is)?|it'?s just|just)\b)+[\s,.:;-]*")
+
+
+def domain_in(text: str | None, previous: str | None) -> str | None:
+    """The address with the domain the caller just spelled, keeping the part before the 'at' from `previous` (the
+    address read back and denied); None when the words don't hold a domain (no dot / nothing said)."""
+    prev = str(previous or "")
+    if "@" not in prev:
+        return None
+    t = _DOMAIN_LEAD.sub("", " ".join(str(text or "").lower().replace("’", "'").split())).strip(" ,.;:-")
+    if not t or " at " in f" {t} " or "@" in t:          # nothing, or a whole address (email_in's job)
+        return None
+    t = re.sub(r"\s*[,;]\s*", " ", t)                    # 'oscar, alpha, kilo, block': commas never sit in a domain
+    got = email_in(f"{prev.split('@')[0]} at {t}")
+    return got if got and "." in got.split("@")[1] else None
 
 
 def email_kind(email: str) -> str:

@@ -1047,6 +1047,11 @@ class CallSession:
         email = script.email_in(said)
         if not email:
             return None
+        return self._take_email(email)
+
+    def _take_email(self, email: str) -> tuple[str, bool]:
+        """An address heard (or put together from a spelled domain): the free-mail / named-address rules, then read
+        back."""
         kind = script.email_kind(email)
         if kind == "freemail":
             self._say("ai", script.EMAIL_FREEMAIL, note="email: free-mail refused")
@@ -1067,15 +1072,35 @@ class CallSession:
         self._say("ai", text, note="email: read back")
         return text, False
 
+    def _spell_on(self) -> bool:
+        """DOMAINSPELL: limits voice.email_spell_after_deny - true (every call), 'robot' (robot calls only: measured
+        before a real caller hears it) or false. Off -> a denied read-back gets EMAIL_UNCLEAR as before."""
+        v = _vlimit(self.ctx, "email_spell_after_deny", False)
+        if str(v).strip().lower() == "robot":
+            from .loopback import is_robot_token
+            try:
+                return is_robot_token(self.call["token"])
+            except (KeyError, IndexError, TypeError):
+                return False
+        return _on(v)
+
     def _after_read_back(self, said: str) -> tuple[str, bool] | None:
         last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
         note = str((last or {}).get("note") or "")
         if note.startswith("email: read back") and not script.email_in(said):
             if script.denies(said):
+                if self._spell_on() and not self._noted("email: spell asked"):
+                    self._say("ai", script.EMAIL_SPELL, note="email: spell asked (read-back wrong)")
+                    return script.EMAIL_SPELL, False
                 self._say("ai", script.EMAIL_UNCLEAR, note="email: not caught (read-back wrong)")
                 return script.EMAIL_UNCLEAR, False
             if script.confirms(said):
                 return self._close(script.EMAIL_THANKS)
+        if note.startswith("email: spell asked") and not script.email_in(said):
+            r = self.ctx.db.one("SELECT email_given FROM voice_calls WHERE id=?", (self.call_id,))
+            email = script.domain_in(said, r["email_given"] if r else None)
+            if email:                                     # only the domain spelled: the part before the 'at' is kept
+                return self._take_email(email)
         if note.startswith("email: named address") and not script.email_in(said) and script.keeps_personal(said):
             r = self.ctx.db.one("SELECT email_given FROM voice_calls WHERE id=?", (self.call_id,))
             if r and r["email_given"]:
