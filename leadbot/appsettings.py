@@ -767,4 +767,4 @@ def snapshot(ctx, log_n: int = 30) -> dict:
     return {"groups": [{"name": g, "items": groups[g]} for g in order if g in groups],
             "locked": locked, "log": log,
             "secrets": "Passwords, API keys and mailbox logins stay on the separate settings page (the AI-calls line "
-                       "and voice keys can also be saved above, in 'AI calls: phone line and voice keys')."}
+                       "and voice keys can also be saved on the Calls tab, in 'AI calls: phone line and voice keys')."}

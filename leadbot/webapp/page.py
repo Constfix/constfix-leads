@@ -1,85 +1,168 @@
 """The dashboard page (one HTML file + one JS file, served by server.py). No data is in the page: it asks
 /api/dashboard with Telegram's signed initData, and the server answers only for the bot's owner."""
 
+# DESIGNER 17 Dec (Ray 13:07: "very ugly and very hard for things to get accessed ... put our website theme on it with
+# our logo ... make it seem like an app"): ConstFix's own colours (logo red #FE0000 / UI red #D90000, charcoal, concrete
+# off-white - the same tokens as the office app), the real logo (static/logo-white.png, served by server.py at
+# /logo.png), a bottom tab bar (Home / Live / Leads / Calls / More) instead of 18 sideways pills, Telegram's own
+# Back button, haptics. Dark by default whatever Telegram's theme (Ray 17 Dec: "the dark version is good"); Settings ->
+# Look switches Dark / Light / Auto (Auto follows Telegram), kept on this device only. System fonts only (nothing loaded
+# from outside but Telegram's own script).
+LIGHT = ("--ink:#232427;--ink2:#303135;--red:#D90000;--red-ink:#B00000;--red-soft:#FCEBEA;--bg:#F3F2EF;--surface:#FFFFFF;"
+         "--surface2:#F7F6F4;--line:#E3E1DD;--text:#1C1D20;--muted:#5E6168;--slate:#9FA0A0;--ok:#1E7A4C;--ok-soft:#E6F3EC;"
+         "--warn:#B86E00;--warn-soft:#FFF3DF;--seg-on:#FFFFFF;--shade:rgba(28,29,32,.08)")
+DARK = ("--ink:#17181A;--ink2:#222326;--red:#F0342C;--red-ink:#FF8A82;--red-soft:#3A1715;--bg:#0F1012;--surface:#1A1B1E;"
+        "--surface2:#222327;--line:#2D2F34;--text:#ECECEE;--muted:#A3A6AD;--slate:#7E8082;--ok:#4CC584;--ok-soft:#12291D;"
+        "--warn:#E8A23A;--warn-soft:#33260F;--seg-on:#34363B;--shade:rgba(0,0,0,.35)")
+
 HTML = """<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#17181A">
 <title>ConstFix Leads</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--fb-bg:#fff;--fb-fg:#1b1b1b;--fb-hint:#7a7a7a;--fb-card:#f2f2f4;--fb-link:#2481cc;--fb-btn:#2481cc}
-@media (prefers-color-scheme: dark){:root{--fb-bg:#17212b;--fb-fg:#f5f5f5;--fb-hint:#8b9aab;--fb-card:#232e3c;
---fb-link:#6ab3f3;--fb-btn:#5288c1}}
-:root{--bg:var(--tg-theme-bg-color,var(--fb-bg));--fg:var(--tg-theme-text-color,var(--fb-fg));--hint:var(--tg-theme-hint-color,var(--fb-hint));
---card:var(--tg-theme-secondary-bg-color,var(--fb-card));--link:var(--tg-theme-link-color,var(--fb-link));--btn:var(--tg-theme-button-color,var(--fb-btn));
---btnt:var(--tg-theme-button-text-color,#fff);--good:#2e9e5b;--bad:#d64545;--warn:#d68a1e;--rot:#8c6bd6}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.35 -apple-system,system-ui,Segoe UI,Roboto,Arial,sans-serif;
-padding:0 0 calc(24px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;background:var(--bg);z-index:2;padding:10px 12px 0}
-h1{font-size:17px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center}
-h1 small{font-weight:400;color:var(--hint);font-size:12px}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none;scroll-snap-type:x proximity;
--webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
--webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
-.tabs::-webkit-scrollbar{display:none}
-.tabs button{border:0;border-radius:18px;padding:0 14px;min-height:38px;background:var(--card);color:var(--fg);font-size:14px;
-white-space:nowrap;scroll-snap-align:start;flex:0 0 auto}
-.tabs button.on{background:var(--btn);color:var(--btnt)}
-main{padding:0 12px}.card{background:var(--card);border-radius:12px;padding:12px;margin:10px 0}
-.card h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--hint);margin:0 0 8px;font-weight:600}
-.big{font-size:34px;font-weight:750;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
-.num{font-variant-numeric:tabular-nums}button,.pbtn,summary{min-height:40px;touch-action:manipulation}
-a{display:inline-block;padding:2px 0}.row span:last-child{font-variant-numeric:tabular-nums}.sub{color:var(--hint);font-size:13px}
-.row{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px solid rgba(127,127,127,.15)}
-.row:last-child{border-bottom:0}.row span:last-child{font-weight:600;text-align:right}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid .card{margin:0}
-.bar{height:10px;border-radius:5px;background:rgba(127,127,127,.2);overflow:hidden;display:flex}
-.bar i{display:block;height:100%}.new{background:var(--btn)}.rot{background:var(--rot)}
+:root{color-scheme:dark;""" + DARK + """}
+:root[data-theme=light]{color-scheme:light;""" + LIGHT + """}
+:root{--fg:var(--text);--hint:var(--muted);--card:var(--surface);--link:var(--red-ink);--btn:var(--red);--btnt:#fff;
+--good:var(--ok);--bad:var(--red);--rot:#8D8F92;--tab-h:64px;
+--safe-b:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px));
+--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 var(--font);-webkit-font-smoothing:antialiased;
+overflow-x:hidden;padding:0 0 calc(var(--tab-h) + var(--safe-b) + 16px);-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+/* header: charcoal band with the logo (white), back and settings */
+#top{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:6px 10px 6px 14px}
+.hdr{display:flex;align-items:center;gap:8px;min-height:48px}
+.hdr .logo{height:38px;width:auto;display:block;flex:0 0 auto}.hdr .logo[hidden]{display:none}
+.hdr .ttl{flex:1;min-width:0;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdr small{flex:0 1 auto;min-width:0;color:rgba(255,255,255,.6);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbtn{flex:0 0 44px;width:44px;height:44px;border:0;border-radius:12px;background:rgba(255,255,255,.08);color:#fff;
+display:grid;place-items:center;padding:0}.hbtn svg{width:22px;height:22px}.hbtn[hidden]{display:none}
+.hbtn.on{background:var(--red)}
+/* bottom tab bar */
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(5,1fr);
+background:var(--surface);border-top:1px solid var(--line);padding:4px 4px calc(4px + var(--safe-b))}
+#tabs button{position:relative;border:0;background:none;color:var(--muted);display:flex;flex-direction:column;
+align-items:center;justify-content:center;gap:2px;min-height:56px;font-size:11px;font-weight:600;letter-spacing:.01em;padding:6px 0 4px}
+#tabs button svg{width:24px;height:24px}
+#tabs button.on{color:var(--red)}
+#tabs button.on::before{content:"";position:absolute;top:-5px;left:calc(50% - 14px);width:28px;height:9px;background:var(--red);
+clip-path:polygon(50% 0,100% 100%,80% 100%,50% 36%,20% 100%,0 100%)}
+#tabs .badge{position:absolute;top:4px;left:calc(50% + 7px);min-width:18px;height:18px;border-radius:9px;background:var(--red);
+color:#fff;font-size:11px;line-height:18px;padding:0 5px;font-weight:700;font-variant-numeric:tabular-nums}
+main{padding:0 14px;max-width:680px;margin:0 auto}
+h1.pt{font-size:28px;line-height:1.1;font-weight:800;letter-spacing:-.02em;margin:16px 2px 4px}
+.lede{color:var(--muted);font-size:14px;margin:0 2px 10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.card h2{font-size:15px;font-weight:700;color:var(--text);margin:0 0 8px;line-height:1.3}
+.big{font-size:32px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.big .sub{font-size:14px;font-weight:500;letter-spacing:0}.num{font-variant-numeric:tabular-nums}button,.pbtn,summary{min-height:40px}
+a{display:inline-block;padding:2px 0;color:var(--link);text-decoration:none}.sub{color:var(--muted);font-size:13px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}.row span:last-child{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.grid .card{margin:0}
+.grid+.card,.card+.grid{margin-top:12px}
+.bar{height:10px;border-radius:5px;background:var(--surface2);border:1px solid var(--line);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}.new{background:var(--red)}.rot{background:var(--rot)}
 .pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600;color:#fff}
-.inbox{background:var(--good)}.spam{background:var(--bad)}.missing,.error{background:var(--warn)}.pending{background:#999}
-.banner{border-radius:10px;padding:9px 12px;margin:8px 0;font-weight:600;font-size:14px}
-.dry{background:rgba(255,193,7,.22);color:var(--fg);border:1px solid rgba(255,193,7,.6)}
-.stopb{background:rgba(214,69,69,.18);color:var(--fg);border:1px solid rgba(214,69,69,.55)}
-.stage{display:inline-flex;flex-direction:column;align-items:center;min-width:64px;padding:6px 4px;border-radius:10px;
-background:rgba(127,127,127,.12)}.stage b{font-size:22px;font-variant-numeric:tabular-nums}.stage span{font-size:11px;color:var(--hint)}
-.stages{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}.urgent{color:var(--bad);font-weight:600}
-.lead{padding:8px 0;border-bottom:1px solid rgba(127,127,127,.15)}.lead:last-child{border:0}
-.lead b{display:block}.lead p{margin:3px 0 0;font-size:13px;color:var(--fg);opacity:.85}
-a{color:var(--link);text-decoration:none}.err{color:var(--bad)}
-table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
-th{color:var(--hint);font-weight:600}td{vertical-align:top}tr+tr td{border-top:1px solid rgba(127,127,127,.15)}
-.seg{display:flex;gap:6px;margin:0 0 8px}.seg button{flex:1;border:0;border-radius:8px;padding:6px;background:rgba(127,127,127,.15);color:var(--fg)}
-.seg button.on{background:var(--btn);color:var(--btnt)}
-svg text{fill:var(--hint);font-size:9px}
-#msg{padding:30px 16px;text-align:center;color:var(--hint)}
-.strip{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--hint);margin:6px 0 2px}
-.strip b{color:var(--fg);font-weight:600}.dot{display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:4px}
-.fl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(127,127,127,.15)}
-.fl:last-child{border:0}.fl .t{color:var(--hint);font-size:12px;min-width:74px}.fl .n{flex:1;min-width:0}
+.inbox{background:var(--ok)}.spam{background:var(--red)}.missing,.error{background:var(--warn)}.pending{background:#8D8F92}
+.banner{border-radius:12px;padding:10px 12px;margin:12px 0 0;font-weight:600;font-size:14px}
+.dry{background:var(--warn-soft);color:var(--text);border:1px solid var(--warn)}
+.stopb{background:var(--red-soft);color:var(--text);border:1px solid var(--red)}
+.stage{display:inline-flex;flex-direction:column;align-items:center;min-width:72px;padding:8px 6px;border-radius:12px;
+background:var(--surface2);border:1px solid var(--line)}.stage b{font-size:22px;font-variant-numeric:tabular-nums}
+.stage span{font-size:11px;color:var(--muted);text-align:center}
+.stages{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.urgent{color:var(--red-ink);font-weight:600}
+.lead{padding:10px 0;border-bottom:1px solid var(--line)}.lead:last-child{border:0}
+.lead b{display:block}.lead p{margin:4px 0 0;font-size:14px;color:var(--text);opacity:.88}
+.err{color:var(--red-ink)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px 4px;text-align:right}td:first-child,th:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}td{vertical-align:top}tr+tr td{border-top:1px solid var(--line)}
+.seg{display:flex;gap:2px;margin:4px 0 6px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg button{flex:1;min-width:0;border:0;border-radius:9px;padding:0 6px;min-height:38px;background:none;color:var(--muted);
+font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg button.on{background:var(--seg-on);color:var(--text);box-shadow:0 1px 2px var(--shade)}
+.seg .sd{display:inline-block;width:7px;height:7px;border-radius:4px;background:var(--red);margin:0 0 2px 5px;vertical-align:middle}
+.search svg{width:20px;height:20px;flex:0 0 20px}
+svg text{fill:var(--muted);font-size:9px}
+#msg{padding:40px 16px;text-align:center;color:var(--muted)}
+.strip{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted);margin:8px 2px 2px}
+.strip b{color:var(--text);font-weight:600}.dot{display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:4px}
+.fl{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--line)}
+.fl:last-child{border:0}.fl .t{color:var(--muted);font-size:12px;min-width:74px}.fl .n{flex:1;min-width:0}
 .fl .n b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pbtn{border:0;border-radius:10px;padding:8px 14px;font-weight:600;background:var(--btn);color:var(--btnt);font-size:12px}
-.sent{background:var(--good)}.unconfirmed{background:var(--warn)}.failed{background:var(--bad)}.dryp{background:#999}
+.pbtn{border:0;border-radius:10px;padding:8px 14px;font-weight:600;background:var(--red);color:#fff;font-size:14px}
+.pbtn:active{filter:brightness(.92)}.pbtn[disabled]{opacity:.55}
+.sent{background:var(--ok)}.unconfirmed{background:var(--warn)}.failed{background:var(--red)}.dryp{background:#8D8F92}
 .tw{overflow-x:auto;margin:0 -4px}.tw table{font-size:12px;min-width:340px}.tw td,.tw th{padding:4px 3px}
-.search{width:100%;padding:10px 12px;font-size:16px;border-radius:10px;border:1px solid rgba(127,127,127,.35);
-background:var(--bg);color:var(--fg);margin:10px 0 2px}
-details{margin:4px 0}summary{cursor:pointer;font-size:13px}pre{white-space:pre-wrap;font-size:13px;line-height:1.4;font-family:inherit;margin:6px 0;
-background:var(--bg);padding:8px;border-radius:8px}.grey{opacity:.45}
-.feed{list-style:none;margin:0;padding:0}.feed li{display:flex;gap:8px;align-items:flex-start;padding:8px 0;
-border-bottom:1px solid rgba(127,127,127,.15);min-height:44px}.feed li:last-child{border:0}
-.feed .tm{font-size:12px;color:var(--hint);min-width:44px;padding-top:2px;font-variant-numeric:tabular-nums}
-.feed .ic{font-size:18px;width:24px;text-align:center}.feed .tx{flex:1;min-width:0}.feed .tx b{display:block;font-weight:600}
-.feed .tx a{font-weight:600}.counter{display:flex;align-items:baseline;gap:6px}.counter .big{font-size:44px}
-.live-dot{display:inline-block;width:9px;height:9px;border-radius:5px;background:var(--good);margin-right:6px;
+.search{width:100%;padding:0 14px;min-height:46px;font-size:16px;border-radius:12px;border:1px solid var(--line);
+background:var(--surface);color:var(--text);margin:10px 0 2px}
+details{margin:4px 0}summary{cursor:pointer;font-size:14px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+pre{white-space:pre-wrap;font-size:13px;line-height:1.45;font-family:inherit;margin:6px 0;background:var(--surface2);
+border:1px solid var(--line);padding:10px;border-radius:10px;overflow-wrap:anywhere}.grey{opacity:.45}
+.feed{list-style:none;margin:0;padding:0}.feed li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;
+border-bottom:1px solid var(--line);min-height:44px}.feed li:last-child{border:0}
+.feed .tm{font-size:12px;color:var(--muted);min-width:40px;padding-top:2px;font-variant-numeric:tabular-nums}
+.feed .ic{font-size:17px;width:22px;text-align:center}.feed .tx{flex:1;min-width:0;overflow-wrap:anywhere}.feed .tx b{display:block;font-weight:600}
+.feed .tx a{font-weight:600}.counter{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}.counter .big{font-size:40px}
+.live-dot{display:inline-block;width:9px;height:9px;border-radius:5px;background:var(--ok);margin-right:6px;
 animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.25}}
-#ov{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9;display:none;overflow:auto;padding:12px}
+@media (prefers-reduced-motion: reduce){.live-dot{animation:none}}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9;display:none;overflow:auto;padding:12px}
 #ov img{width:100%;border-radius:8px;background:#fff}#ov button{position:sticky;top:0;float:right;margin-bottom:8px}
+/* Home: the day's number on the charcoal band, then what needs Ray, then one-tap actions */
+.hero{background:var(--ink);color:#fff;margin:0 -14px;padding:6px 18px 20px;border-radius:0 0 22px 22px;display:block;
+width:calc(100% + 28px);border:0;text-align:left}
+.hero .when{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:rgba(255,255,255,.66);flex-wrap:wrap}
+.hero .n{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:10px 0 2px}
+.hero .n b{font-size:64px;line-height:.95;font-weight:800;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.hero .n span{font-size:16px;color:rgba(255,255,255,.78)}
+.rail{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.14);margin:14px 0 8px}
+.rail i{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--red)}
+.rail em{position:absolute;top:-5px;bottom:-5px;width:3px;margin-left:-1px;border-radius:2px;background:#fff}
+.hero .pace{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;color:rgba(255,255,255,.78)}
+.hero .pace b{color:#fff}.hero .pace .behind{color:#FF8A82}.hero .pace .ahead{color:#7BE0A6}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--surface);border:1px solid var(--line);
+border-radius:14px;margin:14px 0 0;overflow:hidden}
+.stats button{border:0;background:none;text-align:left;padding:12px 12px 10px;min-height:76px;display:flex;flex-direction:column;justify-content:flex-start;gap:2px}
+.stats button+button{border-left:1px solid var(--line)}
+.stats b{display:block;font-size:24px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stats span{display:block;font-size:12px;color:var(--muted);line-height:1.3}
+.gh{font-size:13px;font-weight:700;color:var(--muted);margin:20px 4px 6px}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;text-align:left;padding:10px 12px;min-height:56px}
+.li+.li{border-top:1px solid var(--line)}
+.li .ico{flex:0 0 34px;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--surface2);color:var(--text)}
+.li .ico svg{width:20px;height:20px}.li .ico.hot{background:var(--red-soft);color:var(--red-ink)}
+.li .lt{flex:1;min-width:0}.li .lt b{display:block;font-weight:600;font-size:15px}
+.li .lt span{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.li .cnt{font-weight:700;font-variant-numeric:tabular-nums;color:var(--text)}.li .cnt.hot{color:var(--red-ink)}
+.li .chev{flex:0 0 16px;color:var(--slate)}.li .chev svg{width:16px;height:16px}
+.qa{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.qa button{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:12px;min-height:84px;
+display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:8px;text-align:left;font-weight:700;font-size:15px}
+.qa button svg{width:24px;height:24px;color:var(--red)}
+.qa button.primary{background:var(--red);border-color:var(--red);color:#fff}.qa button.primary svg{color:#fff}
+.qa button:active,.li:active,.stats button:active{background:var(--surface2)}.qa button.primary:active{filter:brightness(.92)}
+.more{display:block;margin:8px 2px 0;font-weight:600}
+.callhero{text-align:left}.callhero .pbtn{width:100%;min-height:54px;font-size:17px;border-radius:14px;margin:10px 0 6px;
+display:flex;align-items:center;justify-content:center;gap:10px}.callhero .pbtn svg{width:22px;height:22px}
+.dec{padding:12px 0;border-bottom:1px solid var(--line)}.dec:last-child{border:0}.dec p{margin:0 0 8px;font-size:15px;line-height:1.4}
+.dec .ans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dec .ans button{border:1px solid var(--line);background:var(--surface2);border-radius:10px;min-height:44px;font-weight:600}
+.dec .ans button.on{border-color:var(--red);color:var(--red-ink)}
 </style></head>
 <body>
-<header><h1>ConstFix Leads <small id="upd"></small></h1>
-<nav class="tabs" id="tabs"></nav></header>
+<header id="top"><div class="hdr"><button class="hbtn" id="back" hidden aria-label="Back"></button>
+<img class="logo" id="logo" src="/logo.png" alt="ConstFix" width="88" height="38"><span class="ttl" id="ttl"></span>
+<small id="upd"></small><button class="hbtn" id="gear" data-go="settings" aria-label="Settings"></button></div></header>
 <main id="main"><div id="msg">Loading…</div></main>
+<nav id="tabs" aria-label="Sections"></nav>
 <div id="ov"><button class="pbtn" id="ovx">Close</button><div id="ovb"></div></div>
 <script src="/app.js"></script>
 </body></html>
@@ -87,14 +170,84 @@ animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.25}}
 
 JS = r"""
 const tg = window.Telegram && window.Telegram.WebApp;
-const TABS_REST = [["forms","Forms"],["inbox","Messages"],["reports","Reports"],["today","Today"],["quality","Lead quality"],["leads","Leads"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],["pipeline","Pipeline"],
-              ["rotation","Rotation"],["quotes","Quotes"],["kit","Reply kit"],["costs","Costs"],["settings","Settings"],["changes","What's new"]];
-let LV = null, liveBusy = false, picked = false;
-function tabsList() {
-  const live = ["live", "Live"], open = LV && LV.counters && LV.counters.window_open;
-  return open ? [live, ...TABS_REST] : [TABS_REST[0], live, ...TABS_REST.slice(1)];
+// DESIGNER 17 Dec: every page the app had is still a screen (same keys, so the chat's Open buttons ?p=<key> still land
+// on it); five of them are tabs in the bottom bar, the rest sit one level down (Home's shortcuts, More, the gear).
+const SCREENS = [["home","Home"],["live","Live"],["leads","Leads"],["calls","AI calls"],["more","More"],
+                 ["forms","Forms"],["today","Today"],["decisions","Decisions"],["inbox","Messages"],["reports","Reports"],
+                 ["quality","Lead quality"],["find","Find a firm"],["spam","Deliverability"],["results","Success"],
+                 ["pipeline","Pipeline"],["rotation","Rotation"],["quotes","Quotes"],["kit","Reply kit"],["costs","Costs"],
+                 ["settings","Settings"],["changes","What's new"]];
+const TITLE = Object.fromEntries(SCREENS);
+const LOOK_KEY = "cf_look";
+const ROOTS = [["home","Home"],["live","Live"],["leads","Leads"],["calls","Calls"],["more","More"]];
+const ROOT = new Set(ROOTS.map(r => r[0]));
+const PARENT = {forms: "home", today: "home", decisions: "home", inbox: "home", find: "leads"};   // the rest: More
+let LV = null, liveBusy = false, picked = false, stack = [], lsub = "warm";
+let D = null, tab = "home", win = "7d", fq = "", fres = null, ftimer = null;
+function tabsList() { return SCREENS; }
+const ICON = {
+  home: '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5.5h4V20"/>',
+  live: '<path d="M2.5 12h4l2.5-7 5 14 2.5-7h5"/>',
+  leads: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14.3c2.1.7 3.5 2.8 3.5 5.7"/>',
+  calls: '<path d="M5 3.5h3.5l2 5-2.6 1.6a11.5 11.5 0 0 0 6 6l1.6-2.6 5 2V19a2 2 0 0 1-2 2A17 17 0 0 1 3 5.5a2 2 0 0 1 2-2z"/>',
+  more: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
+  settings: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+  back: '<path d="M15 5 8 12l7 7"/>', chev: '<path d="m9 5 7 7-7 7"/>',
+  forms: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3.5h6v3H9zM9 11.5h6M9 15.5h4"/>',
+  today: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  inbox: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/>',
+  decisions: '<path d="M12 3v18M5 5.5h11l3 3-3 3H5z"/>',
+  reports: '<path d="M5 20V11M12 20V4M19 20v-7"/>',
+  quality: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+  find: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  spam: '<path d="M12 3 19.5 6v6c0 4.4-3.2 7.9-7.5 9-4.3-1.1-7.5-4.6-7.5-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  results: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/>',
+  pipeline: '<path d="M3.5 5h17l-6.5 7.5v6l-4 2v-8z"/>',
+  rotation: '<path d="M19.5 10.5A7.8 7.8 0 0 0 5.6 7.2M4.5 4v4h4M4.5 13.5a7.8 7.8 0 0 0 13.9 3.3M19.5 20v-4h-4"/>',
+  quotes: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  kit: '<path d="m20 11.5-8 8a5 5 0 0 1-7-7l8.4-8.4a3.3 3.3 0 0 1 4.7 4.7l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4L15 7"/>',
+  costs: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 14.5h2"/>',
+  changes: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.more}</svg>`;
+function hap(kind) {            // Telegram's haptics: a tick on navigation, a tap on actions, success / error on results
+  try {
+    const h = tg && tg.HapticFeedback; if (!h) return;
+    if (kind === "sel") h.selectionChanged(); else if (["success", "error", "warning"].includes(kind)) h.notificationOccurred(kind);
+    else h.impactOccurred(kind || "light");
+  } catch (e) {}
 }
-let D = null, tab = "forms", win = "7d", fq = "", fres = null, ftimer = null;
+function rootNow() { return ROOT.has(tab) ? tab : (stack.find(s => ROOT.has(s)) || PARENT[tab] || "more"); }
+function badgeFor(k) {
+  const n = k === "home" ? decisionsOpen() : 0;
+  return n ? `<span class="badge">${+n}</span>` : "";
+}
+function tabsBar() {
+  const cur = rootNow();
+  $("#tabs").innerHTML = ROOTS.map(([k, l]) => `<button data-go="${k}" class="${k === cur ? "on" : ""}"${k === cur ? ' aria-current="page"' : ""}>${svg(k)}<span>${l}</span>${badgeFor(k)}</button>`).join("");
+  const sub = !ROOT.has(tab), native = !!(tg && tg.BackButton);
+  $("#back").hidden = !sub || native; $("#logo").hidden = sub; $("#ttl").textContent = sub ? (TITLE[tab] || "") : "";
+  $("#gear").classList.toggle("on", tab === "settings");
+  if (native) { try { if (sub) tg.BackButton.show(); else tg.BackButton.hide(); } catch (e) {} }
+}
+function go(screen, seg) {       // one tap to any screen; tabs reset the way back, other screens remember it
+  if (!TITLE[screen]) return;
+  if (seg && screen === "leads") lsub = seg;
+  if (seg && screen === "reports" && ["failures", "ai", "supply"].includes(seg)) rsub = seg;
+  if (ROOT.has(screen)) stack = []; else if (screen !== tab) { stack.push(tab); if (stack.length > 8) stack.shift(); }
+  picked = true; tab = screen; hap("sel"); render(); window.scrollTo(0, 0); loadFor(screen);
+}
+function goBack() {
+  const prev = stack.pop() || PARENT[tab] || (ROOT.has(tab) ? "home" : "more");
+  tab = prev; hap("sel"); render(); window.scrollTo(0, 0); loadFor(prev);
+}
+function loadFor(s) {
+  if (s === "live" || s === "home") loadLive();
+  if (s === "home") loadHome(); else if (APP_TABS.has(s)) loadTab(s);
+}
+document.addEventListener("click", e => {
+  const g = e.target.closest("[data-go]"); if (!g) return;
+  e.preventDefault(); go(g.getAttribute("data-go"), g.getAttribute("data-seg"));
+});
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const row = (k, v) => `<div class="row"><span>${esc(k)}</span><span>${esc(v)}</span></div>`;
@@ -109,13 +262,6 @@ document.addEventListener("click", e => {
   const a = e.target.closest("a[data-url]"); if (!a) return; e.preventDefault();
   const u = a.getAttribute("data-url"); if (tg && tg.openLink) tg.openLink(u); else window.open(u, "_blank", "noopener");
 });
-
-function tabsBar() {
-  $("#tabs").innerHTML = tabsList().map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("");
-  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { picked = true; tab = b.dataset.t; render(); window.scrollTo(0, 0);
-    if (tab === "live") loadLive(); else if (APP_TABS.has(tab)) loadTab(tab); });
-  const on = $("#tabs button.on"); if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest", inline: "center"});
-}
 
 function banners() {
   const m = D.meta || {}; let h = "";
@@ -290,6 +436,7 @@ document.addEventListener("click", e => {       // inline handlers are blocked b
 });
 
 function bhSay(m) {        // APP1: Telegram refuses a 2nd popup while one is open (or on old apps): never lose the message
+  hap("error");
   try { if (tg && tg.showAlert) return tg.showAlert(String(m)); } catch (e) {}
   try { alert(m); } catch (e) {}
 }
@@ -318,8 +465,17 @@ function blockersCard() {
   return card("What's stopping forms", r + fw + fx + sk + `<div class="sub" style="margin-top:6px">Forms tried: ${+B.attempted_day} today, ${+B.attempted_week} this week.</div>` + F);
 }
 
-function vLeads() {
-  const L = D.leads; if (!L || L.error) return warmCard() + tendersCard() + card("Leads", `<span class="err">${esc(L && L.error)}</span>`);
+function vLeads() {             // DESIGNER: one tap to each part instead of one long scroll
+  const L = D.leads, R = D.registrations || {}, c = R.counts || {}, T = D.tenders || {}, W = D.warm || {};
+  const n = {warm: W.urgent || 0, replies: ((L && L.replies) || []).filter(x => !x.handled).length,
+             regs: (c.waiting_ray || 0) + (c.prepared || 0), tenders: (T.closing_this_week || []).length};
+  const seg = `<div class="seg" role="tablist">${[["warm", "Warm"], ["replies", "Replies"], ["regs", "Suppliers"], ["tenders", "Tenders"]].map(([k, l]) =>
+    `<button data-lseg="${k}" role="tab" aria-selected="${k === lsub}" class="${k === lsub ? "on" : ""}"${n[k] ? ` aria-label="${l}: ${+n[k]} waiting"` : ""}>${l}${n[k] ? `<span class="sd"></span>` : ""}</button>`).join("")}</div>`;
+  const head = `<h1 class="pt">Leads</h1><button class="search" data-go="find" style="text-align:left;color:var(--muted);display:flex;align-items:center;gap:8px">${svg("find")}<span>Find a firm: name or web address</span></button>` + seg;
+  if (lsub === "regs") return head + (registrationsCard() || card("Supplier registrations", `<div class="sub">Nothing yet.</div>`));
+  if (lsub === "tenders") return head + (tendersCard() || card("Tenders & portals", `<div class="sub">Nothing open.</div>`));
+  if (lsub === "warm") return head + (warmCard() || card("Warm leads", `<div class="sub">Nothing yet.</div>`));
+  if (!L || L.error) return head + card("Leads", `<span class="err">${esc(L && L.error)}</span>`);
   const rep = (L.replies || []).map(x => `<div class="lead"><b>${esc(x.type)}: ${esc(x.firm)}</b>
       <span class="sub">${esc(x.when)}${x.handled ? " · handled" : ""}</span><p>${esc(x.text)}</p></div>`).join("")
       || `<div class="sub">No replies yet.</div>`;
@@ -330,8 +486,12 @@ function vLeads() {
   const q = (L.queue || []).map(x => `<div class="lead"><b>${esc(kinds[x.kind] || x.kind)}</b>
       <span class="sub">${esc(x.when)}</span><p>${link(x.url, x.title)}</p></div>`).join("") || `<div class="sub">Nothing waiting for you.</div>`;
   const cnt = Object.entries(L.queue_counts || {}).map(([k, v]) => `${esc(kinds[k] || k)}: ${v}`).join(" · ");
-  return warmCard() + tendersCard() + registrationsCard() + card("Latest replies", rep) + card(`Waiting for you${cnt ? " (" + cnt + ")" : ""}`, q);
+  return head + card("Latest replies", rep) + card(`Waiting for you${cnt ? " (" + cnt + ")" : ""}`, q);
 }
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-lseg]"); if (!b) return;
+  lsub = b.getAttribute("data-lseg"); hap("sel"); render();
+});
 
 function placementChart(days) {
   if (!days || !days.length) return "";
@@ -601,27 +761,102 @@ async function loadLive() {
     LV = r.ok ? j : {error: j.error || "Live feed not available"};
   } catch (e) { if (!LV) LV = {error: "Can't reach the bot right now."}; }
   liveBusy = false;
-  if (!picked && LV && LV.counters && LV.counters.window_open && tab !== "live") { tab = "live"; }
-  if (tab === "live" && $("#ov").style.display !== "block") { tabsBar(); $("#main").innerHTML = (D ? banners() : "") + vLive(); }
-  else tabsBar();
+  if ((tab === "live" || tab === "home") && $("#ov").style.display !== "block") render(); else tabsBar();
 }
 
-const VIEWS = {live: vLive, changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts,
+// ---------------- Home (DESIGNER 17 Dec): today's accepted forms against the target first, then what needs Ray,
+// then one-tap shortcuts and the latest activity. Every number comes from the same answers the other screens use.
+const fmt = n => (+n || 0).toLocaleString("en-GB");
+function vHome() {
+  const c = LV && !LV.error ? LV.counters : null, F = D && D.forms && !D.forms.error ? D.forms : null;
+  const TL = D && D.timeline && !D.timeline.error ? D.timeline : null, T = D && D.today && !D.today.error ? D.today : null;
+  const dry = c ? c.dry_run : !!(D && D.meta && D.meta.dry_run);
+  const target = c ? +c.forms_target : F ? +F.target : 0;
+  const done = c ? (dry ? +c.forms : +c.forms_confirmed) : F ? +F.done : null;
+  const exp = TL && TL.expected_now != null ? +TL.expected_now : null;
+  const fo = c ? (c.forms_window ? c.forms_open : c.window_open) : null;
+  const paused = D && D.meta && (D.meta.paused || D.meta.forms_paused);
+  const state = paused ? "Forms are paused" : fo == null ? "" : fo ? `<span><span class="live-dot"></span>Forms sending now</span>` : "Forms window closed now";
+  let pace = "";
+  if (done != null && exp != null && !dry) {
+    const d = done - exp;
+    pace = d >= 0 ? `<span class="ahead">${fmt(d)} ahead of pace</span>` : `<span class="behind">${fmt(-d)} behind pace</span>`;
+  }
+  const rate = F && F.per_hour ? `<b>${esc(F.per_hour)}</b> an hour` : "";
+  const tried = c && !dry ? `<b>${fmt(c.forms_tried)}</b> tried` : "";
+  const w = v => Math.max(0, Math.min(100, 100 * v / Math.max(1, target)));
+  let h = `<div class="hero" role="link" tabindex="0" data-go="forms" aria-label="Forms today: open the details">
+    <div class="when">${state || "<span></span>"}<span>Details ›</span></div>
+    <div class="n"><b>${done == null ? "–" : fmt(done)}</b><span>of ${fmt(target)} ${dry ? "filled today (dry run)" : "accepted today"}</span></div>
+    <div class="rail"><i style="width:${w(done || 0)}%"></i>${exp != null ? `<em style="left:${w(exp)}%" title="needed by now"></em>` : ""}</div>
+    <div class="pace"><span>${pace || "&nbsp;"}</span><span>${[rate, tried].filter(Boolean).join(" · ")}</span></div>
+    ${(c && c.forms_halved) || (F && F.halved) ? `<div class="pace"><span class="behind">Target halved today after a complaint</span></div>` : ""}</div>`;
+  h += D ? banners() : "";
+  const V = A.voice && !A.voice.error ? A.voice : null, VC = (V && V.calls) || {};
+  h += `<div class="stats"><button data-go="calls"><b>${VC.today == null ? "–" : +VC.today}</b><span>AI calls today</span></button>
+    <button data-go="leads" data-seg="replies"><b>${T ? fmt(T.replies.total) : "–"}</b><span>replies today</span></button>
+    <button data-go="today"><b>${T ? fmt(T.emails.sent) : c ? fmt(c.emails) : "–"}</b><span>emails of ${T ? fmt(T.emails.cap) : c ? fmt(c.emails_cap) : "–"}</span></button></div>`;
+  // what needs Ray: only rows with something in them
+  const W = (D && D.warm) || {}, R = (D && D.registrations) || {}, rc = R.counts || {}, TN = (D && D.tenders) || {}, BH = (D && D.byhand) || {};
+  const X = A.decisions && !A.decisions.error ? A.decisions : null, firstOpen = X ? (X.items || []).find(x => !x.answer || x.answer === "later") : null;
+  const tapMsgs = A.inbox && !A.inbox.error ? (A.inbox.items || []).filter(x => (x.buttons || []).length && !x.done) : [];
+  const rows = [
+    [decisionsOpen(), "decisions", "", "Decisions to answer", firstOpen ? firstOpen.text : "", true, "decisions"],
+    [W.urgent || 0, "leads", "warm", "Replies waiting on you", W.oldest_on_us ? `${W.oldest_on_us.firm} · ${W.oldest_on_us.wait}` : "", true, "leads"],
+    [(BH.items || []).length, "forms", "", "Forms only you can send", "Their firewall or their own email", false, "inbox"],
+    [(rc.waiting_ray || 0) + (rc.prepared || 0), "leads", "regs", "Supplier forms waiting for you", ((R.waiting || [])[0] || {}).firm || "", false, "forms"],
+    [(TN.closing_this_week || []).length, "leads", "tenders", "Tenders closing this week", ((TN.closing_this_week || [])[0] || {}).title || "", false, "quotes"],
+    [tapMsgs.length, "inbox", "", "Messages with a button to tap", (tapMsgs[0] || {}).title || "", false, "inbox"]].filter(r => r[0]);
+  h += `<div class="gh">Waiting for you</div><div class="list">` + (rows.length ? rows.map(([n, to, seg, label, hint, hot, icon]) =>
+    `<button class="li" data-go="${to}"${seg ? ` data-seg="${seg}"` : ""}><span class="ico${hot ? " hot" : ""}">${svg(icon)}</span>
+      <span class="lt"><b>${esc(label)}</b>${hint ? `<span>${esc(hint)}</span>` : ""}</span><span class="cnt${hot ? " hot" : ""}">${+n}</span><span class="chev">${svg("chev")}</span></button>`).join("")
+    : `<div class="li"><span class="ico">${svg("spam")}</span><span class="lt"><b>Nothing needs you right now</b><span>Decisions, replies and supplier forms show up here.</span></span></div>`) + `</div>`;
+  h += `<div class="gh">Shortcuts</div><div class="qa">
+    <button class="primary" data-app="vtest" data-ask="1">${svg("calls")}<span>Call my test number</span></button>
+    <button data-go="inbox">${svg("inbox")}<span>Messages</span></button>
+    <button data-go="find">${svg("find")}<span>Find a firm</span></button>
+    <button data-go="kit">${svg("kit")}<span>Reply kit</span></button></div>`;
+  const items = (LV && LV.items) || [];
+  if (items.length) h += card("Latest", `<ul class="feed">${items.slice(0, 4).map(i => `<li class="${i.grey ? "grey" : ""}"><span class="tm">${esc(i.time)}</span><span class="ic">${esc(i.icon)}</span>
+      <span class="tx"><b>${esc(i.text)}</b>${i.sub ? `<div class="sub">${esc(i.sub)}</div>` : ""}</span></li>`).join("")}</ul><a href="#" class="more" data-go="live">Open the live feed</a>`);
+  return h + (D ? healthStrip() : "");
+}
+
+function loadHome() { appLoad("decisions"); appLoad("voice"); appLoad("inbox", openMsg ? "m=" + openMsg : ""); }
+
+// ---------------- More: everything else, one level down, grouped by what it's for
+const MORE = [["Forms and sending", ["forms", "today", "rotation", "spam"]], ["Results", ["reports", "results", "quality", "pipeline", "costs"]],
+              ["Your tools", ["inbox", "decisions", "find", "quotes", "kit"]], ["App", ["settings", "changes"]]];
+const HINT = {forms: "Today's forms, proof, what's stopping them", today: "Hour by hour and the last 14 days", rotation: "2-week repeat forms",
+  spam: "Spam checks and email set-up", reports: "Failures, AI spend, supply", results: "Replies and approvals by channel",
+  quality: "Which sources turn into leads", pipeline: "Firms found, checked and contacted", costs: "Web searches and AI this month",
+  inbox: "Everything the bot sent you, in full", decisions: "Answer Yes, No or Later", find: "Everything the bot did with one firm",
+  quotes: "Log a quote, mark it won or lost", kit: "Documents to forward", settings: "Targets, pauses, notifications", changes: "Updates to the bot"};
+function vMore() {
+  return `<h1 class="pt">More</h1>` + MORE.map(([g, keys]) => `<div class="gh">${esc(g)}</div><div class="list">${keys.map(k => {
+    const n = k === "decisions" ? decisionsOpen() : 0;
+    return `<button class="li" data-go="${k}"><span class="ico">${svg(k)}</span><span class="lt"><b>${esc(TITLE[k])}</b><span>${esc(HINT[k] || "")}</span></span>${n ? `<span class="cnt hot">${+n}</span>` : ""}<span class="chev">${svg("chev")}</span></button>`;
+  }).join("")}</div>`).join("") + `<div style="height:8px"></div>`;
+}
+
+const VIEWS = {home: vHome, more: vMore, calls: vCalls, decisions: vDecisions, live: vLive, changes: vChanges, find: vFind, forms: vForms, quality: vQuality, today: vToday, leads: vLeads, spam: vSpam, results: vResults, pipeline: vPipeline, rotation: vRotation, costs: vCosts,
                inbox: vInbox, reports: vReports, quotes: vQuotes, kit: vKit, settings: vSettings};
 
 function render() {
   tabsBar();
-  if (tab === "live") { $("#main").innerHTML = (D ? banners() : "") + vLive(); $("#upd").textContent = D && D.meta ? "updated " + (D.meta.generated || "") : ""; return; }
+  $("#upd").textContent = D && D.meta && D.meta.generated ? "updated " + D.meta.generated : "";
+  if (tab === "home") { $("#main").innerHTML = vHome(); return; }
+  if (tab === "more") { $("#main").innerHTML = (D ? banners() : "") + vMore(); return; }
+  if (tab === "live") { $("#main").innerHTML = (D ? banners() : "") + `<h1 class="pt">Live</h1>` + vLive(); return; }
   if (APP_TABS.has(tab)) {            // IMP5 pages: their own data (/api/app/*), no need to wait for the dashboard's
     const keep = document.activeElement && document.activeElement.id ? document.activeElement.id : "";
     $("#main").innerHTML = (D ? banners() : "") + VIEWS[tab]();
     if (keep && document.getElementById(keep) && document.getElementById(keep).tagName === "INPUT") document.getElementById(keep).focus();
     afterRender(); return;
   }
-  if (!D) return;
+  if (!D) { $("#main").innerHTML = `<div id="msg">Loading…</div>`; return; }
   $("#main").innerHTML = banners() + VIEWS[tab]();
-  document.querySelectorAll(".seg button").forEach(b => b.onclick = () => { win = b.dataset.w; render(); });
-  $("#upd").textContent = "updated " + ((D.meta && D.meta.generated) || "");
+  document.querySelectorAll(".seg button[data-w]").forEach(b => b.onclick = () => { win = b.dataset.w; hap("sel"); render(); });
 }
 
 async function load() {
@@ -637,11 +872,42 @@ async function load() {
 """
 
 JS_INIT = r"""
-if (tg) { tg.ready(); tg.expand(); try { document.documentElement.dataset.theme = tg.colorScheme || ""; } catch (e) {} }
-deepLink(); tabsBar(); loadLive(); load();
+function lookPref() {          // Ray 17 Dec: dark unless he picks Light or Auto (Settings -> Look); this device only
+  let v = "";
+  try { v = window.localStorage.getItem(LOOK_KEY) || ""; } catch (e) {}
+  return ["dark", "light", "auto"].includes(v) ? v : "dark";
+}
+function applyTheme() {       // ConstFix's colours; Auto follows Telegram's light / dark; Telegram's own bars match the page
+  let s = lookPref();
+  if (s === "auto") {
+    try { s = (tg && tg.colorScheme) || (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) { s = "dark"; }
+  }
+  document.documentElement.dataset.theme = s === "light" ? "light" : "dark";
+  const dark = s === "dark", v = x => !!(tg && tg.isVersionAtLeast && tg.isVersionAtLeast(x));
+  try { if (v("6.9")) tg.setHeaderColor(dark ? "#17181A" : "#232427"); } catch (e) {}
+  try { if (v("6.1")) tg.setBackgroundColor(dark ? "#0F1012" : "#F3F2EF"); } catch (e) {}
+  try { if (v("7.10")) tg.setBottomBarColor(dark ? "#1A1B1E" : "#FFFFFF"); } catch (e) {}
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-look]"); if (!b) return;
+  try { window.localStorage.setItem(LOOK_KEY, b.getAttribute("data-look")); } catch (err) {}
+  hap("sel"); applyTheme(); render();
+});
+if (tg) {
+  tg.ready(); tg.expand();
+  try { if (tg.isVersionAtLeast && tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes(); } catch (e) {}   // scrolling never closes the app
+  try { if (tg.BackButton) tg.BackButton.onClick(goBack); } catch (e) {}
+  try { if (tg.onEvent) tg.onEvent("themeChanged", applyTheme); } catch (e) {}
+}
+applyTheme();
+$("#back").innerHTML = svg("back"); $("#gear").innerHTML = svg("settings"); $("#back").addEventListener("click", goBack);
+deepLink(); render(); loadLive(); load(); if (tab === "home") loadHome();
 setInterval(() => { if (!document.hidden && ($("#ov").style.display !== "block")) load(); }, 30000);
-setInterval(() => { if (!document.hidden && tab === "live") loadLive(); }, 15000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(); if (tab === "live") loadLive(); } });
+setInterval(() => { if (!document.hidden && (tab === "live" || tab === "home")) loadLive(); }, 15000);
+setInterval(() => { if (!document.hidden && tab === "home") loadHome(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { load(); if (tab === "live" || tab === "home") loadLive(); if (tab === "home") loadHome(); } });
+document.addEventListener("keydown", e => { const g = e.target && e.target.closest && e.target.closest('[role="link"][data-go]');
+  if (g && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); go(g.getAttribute("data-go")); } });
 """
 
 
