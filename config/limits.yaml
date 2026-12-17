@@ -332,7 +332,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   twilio_voice: Amy-Generative     # generative engine) - check on the first Twilio test call
   stt_model: base.en               # SIP speech-to-text (faster-whisper, CPU int8, beam 1): fast; small.en if words
                                    # are misheard on test calls
-  vad_start_s: 0.2                 # barge-in: the caller is noticed within 0.2 s, Sarah stops within ~300 ms
+  vad_start_s: 0.2                 # the caller is noticed within 0.2 s; Sarah stops once they keep talking over her
+                                   # ~0.55 s in all (HUMAN-A: a 'mm' / 'yeah' no longer cuts her off)
   vad_stop_s: 0.7                  # the pause that ends the caller's turn: 0.35 cut callers off mid-sentence (HUMAN-A
                                    # 17 Dec); 0.6-0.9 sounds natural, kept to 0.5-1.0 in code
   fillers: 0.25                    # share of model turns with a short 'Right.' / 'Okay.' first (never twice running)

@@ -52,6 +52,11 @@ def is_machine(amd: str | None, why: str | None = None, test: bool = False) -> b
     return not cause or cause in MACHINE_CAUSES
 
 
+# HUMAN-A 17 Dec: how long the caller must keep talking over Sarah (after the VAD's own start delay) before she stops:
+# ~0.55 s of speech in all, so a 'mm' / 'yeah' / cough no longer cuts her off, a real 'sorry, can I stop you' does.
+BARGE_IN_S = 0.35
+
+
 class TurnBridge:
     """Text in (what speech-to-text heard), text out (what to speak) with the call's rules - and what makes the call
     sound natural (naturalness.py): replies streamed sentence by sentence, barge-in (the caller talks over Sarah:
@@ -77,6 +82,7 @@ class TurnBridge:
         self.speaking = False                            # Sarah's audio is playing
         self.vad_segments = 0                            # HUMAN-A: the caller's speech segments the VAD heard
         self.transcripts = 0                             # ... and how many came back as words (log + metrics)
+        self.barge_at: float | None = None               # HUMAN-A: the caller began talking over Sarah at
         self.media_at: float | None = None               # HUMAN-A: MEDIA_START -> Sarah's first audio (target < 1 s)
         self.first_word_ms: int | None = None
         self.cut = False                                 # barge-in during the current reply
@@ -117,6 +123,37 @@ class TurnBridge:
         return self.session.opening(), False
 
     # ---- events from the speech pipeline
+    def vad_started(self, wait: bool = True) -> bool:
+        """HUMAN-A 17 Dec: the VAD hears the caller. While Sarah speaks it is only a possible barge-in: a 'mm' or
+        'yeah' must not stop her dead mid-sentence (people don't), so she stops once the caller has kept talking
+        BARGE_IN_S (vad_speaking). wait=False (no 'still speaking' frames in this Pipecat): stop at once.
+        True = interrupt her audio now."""
+        self.vad_segments += 1
+        self.backchannel.caller_started()
+        if self.speaking and wait:
+            self.barge_at = self.clock()
+            return False
+        was = self.speaking
+        self.caller_started()
+        return was
+
+    def vad_speaking(self) -> bool:
+        """The caller is still talking (Pipecat's UserSpeakingFrame, ~every 0.2 s). True = a real barge-in: stop."""
+        if self.barge_at is None:
+            return False
+        if not self.speaking:                            # she finished on her own: an ordinary turn
+            self.barge_at = None
+            return False
+        if self.clock() - self.barge_at < BARGE_IN_S:
+            return False
+        self.barge_at = None
+        self.caller_started()
+        return True
+
+    def vad_stopped(self) -> None:
+        self.barge_at = None                             # a short 'mm' over her: she carries on (its words still count)
+        self.caller_stopped()
+
     def caller_started(self) -> None:
         """The VAD hears the caller. While Sarah speaks this is a barge-in: Pipecat cuts her audio (interruptions on,
         VAD start <= 0.2 s -> within ~300 ms) and the rest of the reply is dropped here."""
@@ -399,18 +436,19 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                                 getattr(F, "VADUserStartedSpeakingFrame", None)) if c)
     stopped = tuple(c for c in (getattr(F, "UserStoppedSpeakingFrame", None),
                                 getattr(F, "VADUserStoppedSpeakingFrame", None)) if c)
+    speaking = getattr(F, "UserSpeakingFrame", None)     # VADProcessor: 'still talking', ~every 0.2 s
 
     class Bridge(FrameProcessor):
         async def process_frame(self, frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if started and isinstance(frame, started):
-                was_speaking = bridge.speaking
-                bridge.vad_segments += 1
-                bridge.caller_started()
-                if was_speaking:                         # HUMAN-A: a barge-in really stops her audio now
+                if bridge.vad_started(wait=speaking is not None):
+                    await interrupt(self)                # HUMAN-A: a barge-in really stops her audio now
+            elif speaking is not None and isinstance(frame, speaking):
+                if bridge.vad_speaking():                # the caller kept talking over her: stop
                     await interrupt(self)
             elif stopped and isinstance(frame, stopped):
-                bridge.caller_stopped()
+                bridge.vad_stopped()
             elif isinstance(frame, BotStartedSpeakingFrame):
                 bridge.audio_started()
             elif isinstance(frame, BotStoppedSpeakingFrame):

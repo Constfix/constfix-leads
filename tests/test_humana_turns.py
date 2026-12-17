@@ -123,7 +123,7 @@ def test_each_call_logs_how_many_speech_segments_were_heard():
     src = inspect.getsource(agent._run)
     assert "heard %d speech segments" in src and "on_lane(bridge.session.add_metrics, heard)" in src
     pipe = inspect.getsource(agent.build_pipeline)
-    assert "bridge.vad_segments += 1" in pipe and "bridge.transcripts += 1" in pipe
+    assert "bridge.vad_started(" in pipe and "bridge.transcripts += 1" in pipe
 
 
 def test_selftest_explains_hearing(monkeypatch):
@@ -153,7 +153,8 @@ def test_barge_in_broadcasts_an_interruption():
         asyncio.run(agent.interrupt(p))                  # never raises
     assert got == ["broadcast", "old"]
     pipe = inspect.getsource(agent.build_pipeline)
-    assert "was_speaking = bridge.speaking" in pipe and "if was_speaking:" in pipe and "await interrupt(self)" in pipe
+    assert "if bridge.vad_started(wait=speaking is not None):" in pipe and "if bridge.vad_speaking():" in pipe
+    assert pipe.count("await interrupt(self)") == 2
 
 
 def test_the_turn_ends_after_a_natural_pause():
@@ -187,3 +188,57 @@ def test_the_first_word_is_timed_from_media_start(ctx):
     b.audio_started()                                    # later replies never overwrite the first word's time
     assert b.first_word_ms == 620
     assert agent.call_hearing(b)["first_word_ms"] == 620
+
+
+def _talking_bridge(ctx, now):
+    from leadbot.voice import calls, consent
+    consent.import_rows(ctx, consent.rows_from_upload(
+        "l.csv", b"Number,Company,consent,Internal agreement\n020 7946 0000,Oak Block Management Ltd,yes,\n"))
+    calls.ensure(ctx.db)
+    cid = ctx.db.scalar("SELECT id FROM call_consent")
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                  "(?, 'tokM', 'sip', 1, 'dialing', datetime('now'))", (cid,))
+    b = agent.TurnBridge(ctx, "tokM", amd="HUMAN", llm=lambda s, u: "Lovely.", cfg={"fillers": 0},
+                         clock=lambda: now[0])
+    b.defer = lambda fn: None
+    b.audio_started()                                    # Sarah is talking
+    return b
+
+
+def test_a_short_mm_over_sarah_does_not_cut_her_off(ctx):
+    now = [10.0]
+    b = _talking_bridge(ctx, now)
+    assert b.vad_started() is False and b.vad_segments == 1
+    now[0] += 0.2
+    assert b.vad_speaking() is False                     # 'mm' - still under BARGE_IN_S
+    b.vad_stopped()
+    assert b.speaking is True and b.cut is False and b.barge_at is None   # she carries on
+    now[0] += 1
+    assert b.vad_speaking() is False                     # a stray 'still speaking' frame later does nothing
+
+
+def test_talking_on_over_sarah_stops_her(ctx):
+    now = [10.0]
+    b = _talking_bridge(ctx, now)
+    b.vad_started()
+    now[0] += agent.BARGE_IN_S + 0.01
+    assert b.vad_speaking() is True                      # -> the Bridge broadcasts the interruption
+    assert b.cut is True and b.speaking is False
+    assert b.vad_speaking() is False                     # once only
+
+
+def test_no_barge_in_when_she_is_quiet_or_already_finished(ctx):
+    now = [10.0]
+    b = _talking_bridge(ctx, now)
+    b.vad_started()
+    b.audio_stopped()                                    # she finished her sentence on her own
+    now[0] += 1
+    assert b.vad_speaking() is False and b.cut is False
+    b.vad_stopped()
+    assert b.vad_started() is False                      # an ordinary turn: nothing to interrupt
+
+
+def test_without_still_speaking_frames_a_barge_in_stops_her_at_once(ctx):
+    now = [10.0]
+    b = _talking_bridge(ctx, now)
+    assert b.vad_started(wait=False) is True and b.cut is True
