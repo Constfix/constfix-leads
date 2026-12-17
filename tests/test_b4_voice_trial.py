@@ -161,3 +161,44 @@ def test_settings_page_has_the_trial_fields():
     assert f["SIP_TRANSPORT"][3] == "choice:|udp|tcp" and "sip.telnyx.com" in f["SIP_SERVER"][2]
     assert "VOICE_TEST_NUMBER" in f and "+" in f["VOICE_TEST_NUMBER"][2]
     assert json.dumps(settings_page.FIELDS).count("2081448113") == 0
+
+
+# TC1 17 Dec: Ray's first test call (Telnyx) never rang. From's user was the SIP username, which Telnyx shows as the
+# caller ID (403 D35); the caller ID could also carry spaces from the Settings page.
+def test_telnyx_from_user_is_the_caller_id_in_e164(tmp_path):
+    conf = render(tmp_path, TELNYX.replace("SIP_CALLER_ID=+12025550123", "SIP_CALLER_ID=+44 20 3290 8568"))
+    assert "from_user=+442032908568" in conf and "callerid=<+442032908568>" in conf
+    assert "from_user=constfixtrial" not in conf
+    assert "client_uri=sip:constfixtrial@sip.telnyx.com" in conf            # the login still registers the line
+
+
+def test_a_switchboard_can_keep_its_login_in_from(tmp_path):
+    conf = render(tmp_path, TELNYX + "SIP_FROM_USER=username\n")
+    assert "from_user=constfixtrial" in conf
+
+
+@pytest.mark.parametrize("raw,want", [("+44 20 3290 8568", "+442032908568"), ("0044 20 3290 8568", "+442032908568"),
+                                      ("020 3290 8568", "+442032908568"), ("+1 (202) 555-0123", "+12025550123")])
+def test_caller_id_is_sent_as_e164(tmp_path, raw, want):
+    assert transports.e164_caller(raw) == want
+    conf = render(tmp_path, TELNYX.replace("SIP_CALLER_ID=+12025550123", f"SIP_CALLER_ID={raw}"))
+    assert f"callerid=<{want}>" in conf and f"from_user={want}" in conf
+
+
+def test_ari_originate_sends_the_e164_caller_id(monkeypatch):
+    monkeypatch.setenv("SIP_CALLER_ID", "+44 20 3290 8568")
+    monkeypatch.setenv("ASTERISK_ARI_PASSWORD", "x")
+    seen = {}
+
+    class R:
+        status_code = 200
+
+        def json(self):
+            return {"id": "c1"}
+
+    class H:
+        def post(self, url, params=None, **k):
+            seen.update(params)
+            return R()
+    assert transports.ari_originate("+447700900123", "tok", http=H()) == "c1"
+    assert seen["callerId"] == "+442032908568"

@@ -9,6 +9,16 @@ for k in SIP_SERVER SIP_USER SIP_PASSWORD SIP_CALLER_ID ASTERISK_ARI_PASSWORD; d
   export "$k=$v"
 done
 case "$SIP_CALLER_ID" in *2081448113*) echo "AI calls: 020 8144 8113 is never used" >&2; sleep 3600; exit 1;; esac
+# TC1 17 Dec: the caller ID goes out as +E.164 with no spaces (Settings allows '+44 20 ...'; Telnyx rejects anything
+# else: '403 Caller Origination Number is Invalid D35'). 00... and a UK 0... become +...
+CID=$(printf '%s' "$SIP_CALLER_ID" | tr -cd '0-9+')
+case "$CID" in +*) ;; 00*) CID="+${CID#00}";; 0*) CID="+44${CID#0}";; *) CID="+$CID";; esac
+SIP_CALLER_ID="$CID"; export SIP_CALLER_ID
+# The From header's user: Telnyx (and most trunks) shows it as the caller ID, so it is the caller ID itself - the SIP
+# username there made Telnyx refuse the call (D35). SIP_FROM_USER=username in secrets.env keeps the old way for a
+# switchboard that wants its login in From.
+SIP_FROM_USER=$(grep -E "^SIP_FROM_USER=" "$SECRETS" 2>/dev/null | head -1 | cut -d= -f2- | tr 'A-Z' 'a-z' || true)
+case "$SIP_FROM_USER" in username) SIP_FROM_USER="$SIP_USER";; *) SIP_FROM_USER="$SIP_CALLER_ID";; esac
 # UDP (default) or TCP to the provider (Settings 'AI calls: SIP transport'); TCP adds ;transport=tcp to the URIs
 SIP_TRANSPORT=$(grep -E "^SIP_TRANSPORT=" "$SECRETS" 2>/dev/null | head -1 | cut -d= -f2- | tr 'A-Z' 'a-z' || true)
 case "$SIP_TRANSPORT" in tcp) SIP_URI_SUFFIX=";transport=tcp";; *) SIP_TRANSPORT=udp; SIP_URI_SUFFIX="";; esac
@@ -22,7 +32,7 @@ for f in /etc/asterisk-templates/*.conf.tmpl; do
   sed -e "s|@SIP_SERVER@|$(esc "$SIP_SERVER")|g" -e "s|@SIP_USER@|$(esc "$SIP_USER")|g" \
       -e "s|@SIP_PASSWORD@|$(esc "$SIP_PASSWORD")|g" -e "s|@SIP_CALLER_ID@|$(esc "$SIP_CALLER_ID")|g" \
       -e "s|@ASTERISK_ARI_PASSWORD@|$(esc "$ASTERISK_ARI_PASSWORD")|g" \
-      -e "s|@SIP_TRANSPORT@|$SIP_TRANSPORT|g" -e "s|@SIP_URI_SUFFIX@|$SIP_URI_SUFFIX|g" "$f" > "$out"
+      -e "s|@SIP_FROM_USER@|$(esc "$SIP_FROM_USER")|g" -e "s|@SIP_TRANSPORT@|$SIP_TRANSPORT|g" -e "s|@SIP_URI_SUFFIX@|$SIP_URI_SUFFIX|g" "$f" > "$out"
   if [ "$SIP_REGISTER" = "no" ]; then sed -i '/^;REG-BEGIN/,/^;REG-END/d' "$out"; fi
   chmod 600 "$out"
 done

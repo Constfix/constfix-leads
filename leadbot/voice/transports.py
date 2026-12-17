@@ -93,6 +93,19 @@ def dial_string(e164: str, fmt: str | None = None) -> str:
     return "+" + digits
 
 
+def e164_caller(v: str) -> str:
+    """TC1 17 Dec: the caller ID as +E.164 with no spaces ('+44 20 3290 8568' -> '+442032908568'; 00.. -> +..;
+    a UK 0... -> +44...). Telnyx refuses anything else (403 D35)."""
+    s = "".join(ch for ch in v or "" if ch.isdigit() or ch == "+")
+    if s.startswith("+"):
+        return "+" + s[1:].replace("+", "")
+    if s.startswith("00"):
+        return "+" + s[2:]
+    if s.startswith("0"):
+        return "+44" + s[1:]
+    return "+" + s if s else ""
+
+
 def ari_originate(number: str, token: str, http: httpx.Client | None = None, ari: str = ARI_URL) -> str:
     """Asterisk places the call on Ray's line into the dialplan context 'constfix-ai' (answering-machine detection,
     then the audio to the agent with CALL_TOKEN). Runs in the voice-agent container. -> Asterisk's channel id."""
@@ -101,7 +114,7 @@ def ari_originate(number: str, token: str, http: httpx.Client | None = None, ari
         raise TransportError("no caller ID (or 020 8144 8113, never used)")
     http = http or httpx.Client(timeout=20)
     params = {"endpoint": f"PJSIP/{dial_string(number)}@switchboard", "context": "constfix-ai", "extension": "s",
-              "priority": "1", "callerId": caller, "timeout": "35"}
+              "priority": "1", "callerId": e164_caller(caller), "timeout": "35"}
     try:
         r = http.post(f"{ari.rstrip('/')}/channels", params=params, json={"variables": {"CALL_TOKEN": token}},
                       auth=("constfix", _env("ASTERISK_ARI_PASSWORD")))
