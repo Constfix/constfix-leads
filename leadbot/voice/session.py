@@ -1709,6 +1709,7 @@ class CallSession:
         busy = script.cant_talk(said)
         who_again = script.who_confused(said) and self._who_again()
         gas_seen = self._gas_said()
+        gas_aside = script.gas_aside(said)
         gas_dropped = False
         client_dropped = False
         # SARAH-FLOW (Ray's test call #18): never her intro again once it was heard (unless they ask who / her name);
@@ -1834,6 +1835,11 @@ class CallSession:
                                                   {"call": self.call_id, "why": drop})
                             moved_on = True
                             continue
+                    if why == "gas" and gas_aside and not gas_seen:   # SARAH-FLOW (robot #271: 'Awful morning, the
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # boiler's gone at home.' got
+                                              {"call": self.call_id, "why": "boiler in passing"})   # the gas line):
+                        why, moved_on = None, True       # their own boiler, not a question - the sentence goes, the
+                        continue                         # rest is said (or she moves on), never the gas line
                     if why == "gas" and gas_seen:        # SARAH-FLOW: the gas line was said already - this sentence
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # just goes (never twice)
                                               {"call": self.call_id, "why": "gas line again"})
