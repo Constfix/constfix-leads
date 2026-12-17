@@ -27,6 +27,16 @@ client_uri=sip:@SIP_USER@@@SIP_SERVER@@SIP_URI_SUFFIX@
 retry_interval=60
 ;REG-END
 
+;INBOUND-BEGIN LOOPBACK 17 Dec: only with Settings 'AI calls: robot test calls ring back in' = yes (left out
+; otherwise): calls from the provider are matched to this line and reach context constfix-in, where ONLY Sarah's own
+; robot test call (from our own number, while expected) is answered - by the robot tester; every other call is refused
+; as busy (486). Without it an incoming INVITE matches no endpoint and is refused at the SIP level, as before.
+[switchboard-identify]
+type=identify
+endpoint=switchboard
+match=@SIP_SERVER_HOST@
+;INBOUND-END
+
 [switchboard]
 type=aor
 contact=sip:@SIP_SERVER@@SIP_URI_SUFFIX@

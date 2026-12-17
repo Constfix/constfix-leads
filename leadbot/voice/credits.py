@@ -190,6 +190,9 @@ def refresh_in_background(ctx, key: str, spawn=None, now=time.time) -> bool:
 # ------------------------------------------------------------------------------------------ what calls do
 def cheap_reason(ctx, cfg: dict | None = None, now=time.time) -> str | None:
     """Why a call should start on the cheapest voice (None: the normal voice)."""
+    forced = (cfg or {}).get("flash_reason")
+    if forced:                                           # LOOPBACK: robot test calls on Flash, in the SAME voice
+        return str(forced)[:80]
     d = cached(ctx) or {}
     at = float((cfg or {}).get("eleven_cheap_at_pct") or CHEAP_AT)
     if d.get("pct") is not None and float(d["pct"]) >= at and not _reset_passed(d, now):

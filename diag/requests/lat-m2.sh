@@ -1,0 +1,2 @@
+sql: SELECT id, test, outcome, started_at, json_array_length(transcript) AS n FROM voice_calls WHERE id > 9 ORDER BY id DESC LIMIT 5
+sql: SELECT c.id, j.key, substr(CAST(j.value AS TEXT),1,200) AS v FROM voice_calls c, json_each(c.metrics) j WHERE c.id > 9 AND (j.key LIKE 'stt%' OR j.key LIKE 'gap_%' OR j.key LIKE 'eot%' OR j.key LIKE 'llm%' OR j.key LIKE 'tts_first%' OR j.key LIKE 'reply_gap%' OR j.key LIKE 'smart%' OR j.key IN ('acks','holds','scribe_s','turn_detector')) ORDER BY c.id, j.key

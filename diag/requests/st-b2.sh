@@ -1,0 +1,2 @@
+sql: SELECT id, json_extract(metrics,'$.tts_model') AS model, json_extract(metrics,'$.tts_voice') AS voice, substr(json_extract(metrics,'$.tts_fallback'),1,120) AS fallback, json_extract(metrics,'$.tags_spoken') AS tspk, json_extract(metrics,'$.tags_dropped') AS tdrop, json_extract(metrics,'$.tts_chars') AS chars FROM voice_calls WHERE id IN (6,7,8,9)
+sql: SELECT key, substr(value,1,160) AS v FROM voice_calls c, json_each(c.metrics) WHERE c.id=7 AND (key LIKE 'tts%' OR key LIKE 'tag%' OR key LIKE 'v4%' OR key LIKE 'voice%')

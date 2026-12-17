@@ -726,6 +726,18 @@ def just_greeting(text: str | None) -> bool:
     return bool(GREETING_ONLY.match(text or ""))
 
 
+# lead 17 Dec (LATENCY's callbench find): after the opening ('... have you got two minutes?') a bare 'Yes.' / 'Yeah.'
+# is the ANSWER, not 'I didn't hear you' - only a greeting word (hello / hi / sorry / pardon ...) repeats the opening
+_ANSWER_ONLY = re.compile(r"(?i)^\W*(?:(?:yes|yeah|yep|yup|ya|oh|um+|er+|uh+|go on|sure|ok|okay)\W*){1,4}$")
+
+
+def didnt_hear_opening(text: str | None) -> bool:
+    """A greeting with no answer in it: 'Hello?', 'Sorry?', 'Hi, yes?' -> the opening again; 'Yes.' / 'Yeah, go on.'
+    -> no (that answers her question)."""
+    t = text or ""
+    return just_greeting(t) and not _ANSWER_ONLY.match(t)
+
+
 _ASKS_RECORDED = re.compile(
     r"(?i)\b(?:is|are|was) (?:this|the|our|my) (?:call |conversation |line )?(?:being )?record(?:ed|ing)\b|"
     r"\bare you recording\b|\b(?:is|are) (?:this|it|you) being recorded\b|\brecording (?:this|the|our|me)\b|"

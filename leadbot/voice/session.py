@@ -484,7 +484,8 @@ class CallSession:
             self._end("talked")
             return script.GOODBYE, True
         if last is not None and str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
-                script.just_greeting(said):              # VOICE-A: 'Hello?' over the opening -> the opening again
+                script.didnt_hear_opening(said):         # VOICE-A: 'Hello?' over the opening -> the opening again
+            # (lead 17 Dec: a bare 'Yes.' / 'Yeah.' answers 'have you got two minutes?' - never the opening again)
             # TALK-FIX + OPENING-FIX 17 Dec (Ray's test #7): a bare 'Hello?' right after the opening means they didn't
             # hear it - interrupted or not; said again once in code (the repeat's note stops a third time)
             text = self.opening_text or script.opening(self.briefed())

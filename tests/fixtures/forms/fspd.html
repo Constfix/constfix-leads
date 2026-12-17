@@ -1,0 +1,20 @@
+<!doctype html><html><head><title>Contact - Acme Lettings</title></head><body>
+<h1>Contact us</h1>
+<!-- FORMS-SPEED (tests/test_formsspeed_proof.py): a classic form that posts to its own address; the test server's
+     answer for ?p=... acts out what a live site sent back. ?busy=1 puts the kind of words many contact pages already
+     carry ('Thank you for your interest', "we'll get back to you", 'Please enter your details') on the page. -->
+<div id="intro"></div>
+<form id="f" method="post">
+  <p><label for="n">Your name *</label><input id="n" name="your-name" required></p>
+  <p><label for="e">Email *</label><input id="e" type="email" name="your-email" required></p>
+  <p><label for="m">Message *</label><textarea id="m" name="message" required></textarea></p>
+  <button type="submit">Send</button>
+</form>
+<p>Acme Lettings Ltd, 1 High Street, London N1 1AA</p>
+<script>
+const q = new URLSearchParams(location.search);
+document.getElementById('f').action = location.pathname + location.search;
+if (q.get('busy') === '1') document.getElementById('intro').innerHTML =
+  '<p>Thank you for your interest in Acme Lettings. Please enter your details below.</p>' +
+  "<p>We'll get back to you within one working day. We have received over 500 five-star reviews.</p>";
+</script></body></html>

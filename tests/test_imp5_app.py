@@ -87,6 +87,10 @@ def tg_bot(ctx, ok=True):
     n = TelegramNotifier("TESTTOKEN", ctx.db, client=httpx.Client(transport=httpx.MockTransport(handler)))
     ctx.notifier = n
     ctx.db.kv_set("telegram_owner_id", str(OWNER))
+    # TG-TIDY 17 Dec: these tests check IMP5's routing itself (every kind reaches the chat as one line + Open), which
+    # is Settings -> Chat 'Everything'; the default 'Calm' (routine kinds app-only, merging) is tested in
+    # tests/test_tgtidy_chat.py
+    appsettings.set_value(ctx, "chat_mode", "everything", "test")
     return TelegramBot(ctx, n, claim_code="x"), posts
 
 
