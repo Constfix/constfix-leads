@@ -1068,19 +1068,28 @@ def ack_clips(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> 
     model = str(nat.settings(cfg).get("elevenlabs_model") or "eleven_flash_v2_5")
     vs_fn = getattr(nat, "elevenlabs_voice_settings", None)
     vs = vs_fn(cfg) if callable(vs_fn) else None
+    key = str(env.get(ch["key_env"] or "", ""))
+    resolved = globals().get("eleven_resolved")          # EMOTION (wip/emotion): the voice + model calls really use
+    if fetch is None and callable(resolved):             # (Grace's added copy; v4 Turbo only once verified, else Flash)
+        try:
+            voice, model = resolved(cfg, key, ch["voice"])
+        except Exception as e:                           # noqa: BLE001 - the configured pair, as before
+            log.warning("acknowledgements: voice check %s", type(e).__name__)
     if fetch is None:
-        fetch = _eleven_fetch(voice, model, vs, str(env.get(ch["key_env"] or "", "")))
+        fetch = _eleven_fetch(voice, model, vs, key)
+    tagged = getattr(nat, "ack_tts_text", None)          # EMOTION: 'Mm, okay.' / 'Got it.' [warmly] on v4
     base = Path(cache_dir or env.get("XDG_CACHE_HOME") or os.path.join(env.get("LEADBOT_DATA_DIR", "/data"),
                                                                         "voice-cache")) / "acks" / voice
     clips, made = {}, 0
     for text in (*ACK_PHRASES, HOLD_PHRASE):
-        h = hashlib.sha1(json.dumps([voice, model, vs, text], sort_keys=True).encode()).hexdigest()[:16]
+        said = tagged(text, model, cfg) if callable(tagged) else text
+        h = hashlib.sha1(json.dumps([voice, model, vs, said], sort_keys=True).encode()).hexdigest()[:16]
         f = base / f"{h}.pcm"
         try:
             if f.is_file() and f.stat().st_size > 0:
                 clips[text] = f.read_bytes()
                 continue
-            pcm = trim_silence(fetch(text))
+            pcm = trim_silence(fetch(said))
             if not pcm:
                 continue
             base.mkdir(parents=True, exist_ok=True)
