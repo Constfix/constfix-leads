@@ -83,3 +83,38 @@ def test_the_bridge_gives_the_floor_once_the_callers_level_is_known_and_only_wit
 def test_the_pipeline_hands_the_guard_the_callers_floor_and_the_live_setting_is_robot_only():
     assert "caller_floor=bridge.caller_floor)" in inspect.getsource(agent.build_pipeline)
     assert yaml.safe_load(open("config/limits.yaml"))["voice"]["barge_ignores_background"] == "robot"
+
+
+# ---------------------------------------------------------------- lesson 5: every barge-in rule, and her opening
+def _barge(level, floor, secs=0.8):
+    """Her echo measured (~-52 dBFS), then a voice at `level` for `secs` while she talks (not her answer's first
+    second: the ordinary barge-in rules). Did it stop her?"""
+    clk = Clock(0.0)
+    g = hearing.EchoGuard({}, audible=lambda now: True, clock=clk, relaxed=lambda now: False,
+                          caller_floor=lambda: floor)
+    for _ in range(50):
+        g.frame(tone(-52), RATE)
+        clk.t += FRAME
+    got = []
+    for _ in range(int(secs / FRAME)):
+        got.append(g.frame(tone(level), RATE)[1])
+        clk.t += FRAME
+    return any(got), g
+
+
+def test_robot_call_297_a_background_voice_no_longer_cuts_her_off_by_the_ordinary_rules():
+    stopped, g = _barge(-38, floor=-22.0 - 12.0)         # 16 dB under the caller: over the barge-in threshold (-42)
+    assert stopped is False and g.metrics()["echo_background_held"] >= 1 and g.barge_ins == 0
+    assert _barge(-38, floor=None)[0] is True            # the caller's level not known (or off): as before
+
+
+def test_the_caller_still_stops_her_and_a_quieter_caller_too():
+    assert _barge(-22, floor=-34.0)[0] is True           # their own level
+    assert _barge(-31, floor=-34.0)[0] is True           # 9 dB quieter than usual: still them
+
+
+def test_during_her_opening_the_callers_greeting_gives_their_level():
+    b = NS(echo=hearing.echo_settings({}), caller_levels=[-21.0], _bg_barge_on=True, _opening_live=True)
+    assert agent.TurnBridge.caller_floor(b) == -33.0     # 'Hello, Oakfield.' heard before the opening
+    b._opening_live = False
+    assert agent.TurnBridge.caller_floor(b) is None      # after the opening: two turns, as before

@@ -554,8 +554,9 @@ class TurnBridge:
 
     def caller_floor(self) -> float | None:
         """SARAH-INTERRUPT (SARAH-TIMING's background fix): the quietest a voice can be and still be the caller's - their
-        own level on this call (median p90 of their turns, hearing.caller_level) less background_db. None until known,
-        with background_db 0, or with limits voice.barge_ignores_background off ('robot' = robot calls only)."""
+        own level on this call (median p90 of their turns, hearing.caller_level; while her opening plays, their one
+        greeting) less background_db. None until known, with background_db 0, or with limits
+        voice.barge_ignores_background off ('robot' = robot calls only)."""
         from . import hearing
         on = getattr(self, "_bg_barge_on", None)
         if on is None:
@@ -565,7 +566,10 @@ class TurnBridge:
                 on = False
             self._bg_barge_on = on
         bg = float((getattr(self, "echo", None) or {}).get("background_db") or 0.0)
-        lvl = hearing.caller_level(getattr(self, "caller_levels", None) or [])
+        levels = getattr(self, "caller_levels", None) or []
+        lvl = hearing.caller_level(levels)
+        if lvl is None and len(levels) == 1 and getattr(self, "_opening_live", False):
+            lvl = float(levels[0])                       # lesson 5: during her opening, their greeting's level
         return None if not on or bg <= 0 or lvl is None else lvl - bg
 
     def caller_onset(self, now: float | None = None) -> bool:
@@ -847,6 +851,38 @@ class TurnBridge:
         self.barge_in()
         log.info("turn: she began over the caller and they kept talking - she gives way (%.2f s in)", now - heard)
         return True
+
+    def resume_after_false_stop(self, text: str | None, dropped: bool) -> str | None:
+        """SARAH-INTERRUPT (lesson 4): a barge-in stopped her, and what stopped her was no turn - its words were dropped
+        (dropped: line noise, a background voice, her echo; offline bench: a real-length 'okay' / 'yeah' (0.5-0.9 s,
+        real calls' median backchannel 0.68 s) stops her 0.4 s in) or are a lone 'yeah' / 'mm' / 'okay'. Before, she
+        then said nothing until 'still there?' (dropped) or the model wrote a new reply to 'Okay.'. Now she picks up
+        her cut line from the start of the sentence it was cut in (session.resume_cut). The words to say, or None.
+        limits voice.resume_after_false_stop: 'robot' | true | false."""
+        if getattr(self, "_resume_on", None) is None:
+            try:
+                self._resume_on = bool(self.session._switch("resume_after_false_stop", "robot"))
+            except Exception:                            # noqa: BLE001 - as before
+                self._resume_on = False
+        if not self._resume_on or self.carry is not None or self.machine or self.on_hold is not None:
+            return None
+        t = self.turn or {}
+        if not (t.get("seg") or {}).get("barge") or getattr(self, "caller_talking", False):
+            return None
+        said = " ".join(str(text or "").split())
+        if not dropped and not _BACKCHANNEL_ONLY.match(said):
+            return None
+        try:
+            rest = self.session.resume_cut(None if dropped else said)
+        except Exception as e:                           # noqa: BLE001 - as before: silence / an ordinary turn
+            log.warning("resume: %s", type(e).__name__)
+            return None
+        if rest:
+            self.resumes = getattr(self, "resumes", 0) + 1
+            self.note_said(rest)                         # PHANTOM: her echo of it is not the caller
+            log.info("turn: what stopped her was not a turn (%s) - she picks up her line (%d words)",
+                     "dropped" if dropped else "a backchannel", len(rest.split()))
+        return rest or None
 
     def _carry_live(self) -> dict | None:
         c = self.carry
@@ -1622,6 +1658,7 @@ class TurnBridge:
                                         ("carry_ons", getattr(self, "carry_ons", 0) or None),          # TIMING4
                                         ("carry_yields", getattr(self, "carry_yields", 0) or None),
                                         ("over_yields", getattr(self, "over_yields", 0) or None),  # SARAH-INTERRUPT
+                                        ("resumes", getattr(self, "resumes", 0) or None),          # SARAH-INTERRUPT
                                         ("split_dropped", getattr(self, "split_dropped", 0) or None),   # TIMING3
                                         ("held_for_caller_ms", getattr(self, "held_for_caller_ms", None) or None))
                       if v is not None})
@@ -2089,6 +2126,11 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     # PHANTOM: her own voice coming back / line noise; TIMING3: a split sentence's end, already heard
                     if bridge.carry_settled() == "again":    # TIMING4: she yielded for nothing: answer it again
                         answer_soon(self, "", rejoin=True)
+                    else:                                # SARAH-INTERRUPT: stopped by a sound that was no turn -
+                        rest = await loop.run_in_executor(bridge.lane, bridge.resume_after_false_stop, frame.text,
+                                                          True)
+                        if rest:                         # she picks up her line
+                            await self.push_frame(TTSSpeakFrame(rest))
                     return
                 if script.says_goodbye(frame.text) and (bridge.speaking or bridge.sarah_audible()):
                     bridge.barge_in()                    # BRAIN2 (robot calls: 'Okay, that's fine, thanks.' / 'Bye.'
@@ -2112,6 +2154,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     return                               # opening answers it
                 if bridge.backchannel_only(frame.text):  # HUMAN-A: 'mm-hm' over her while she talks on: no reply
                     bridge.backchannels_heard += 1
+                    return
+                rest = await loop.run_in_executor(bridge.lane, bridge.resume_after_false_stop, frame.text, False)
+                if rest:                                 # SARAH-INTERRUPT: a lone 'okay' stopped her: she picks up
+                    await self.push_frame(TTSSpeakFrame(rest))
                     return
                 held = await loop.run_in_executor(bridge.lane, bridge.hold_turn, frame.text)
                 if held is not None:                     # hold / put through: 'Yes, of course.', silence, or the
@@ -2261,6 +2307,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                                model=bridge.echo_model,
                                relaxed=lambda now: bridge.carry is None and bridge.carry_window(now) == "playing",
                                caller_floor=bridge.caller_floor)   # SARAH-INTERRUPT: not a background voice
+    try:                                                 # SARAH-INTERRUPT: their short words never learned as her echo
+        guard.clean_echo = bool(bridge.session._switch("echo_ignores_caller_words", "robot"))
+    except Exception:                                    # noqa: BLE001 - as before
+        guard.clean_echo = False
     bridge.guard = guard
     meter = _hearing.SegmentMeter(getattr(bridge, "echo", None), clock=getattr(bridge, "clock", time.monotonic))
 

@@ -79,6 +79,8 @@ def repeated(lines: list[dict]) -> list[str]:
         if t.get("who") == "them":
             asked = cut or bool(SAY_AGAIN_RX.search(str(t.get("text") or "")))   # (her last turn was talked over:
             continue                                     # saying it again once is what a person does - robot #165)
+        asked = asked or cut                             # SARAH-INTERRUPT: cut by a sound that was no turn, she picks
+                                                         # the line up - no caller line in between: once is fine too
         if STILL_THERE_RX.search(str(t.get("text") or "")):
             prev = []
             continue

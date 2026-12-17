@@ -1660,6 +1660,39 @@ class CallSession:
         self.ctx.db.execute("UPDATE voice_calls SET transcript=? WHERE id=?", (json.dumps(self.transcript),
                                                                               self.call_id))
 
+    def resume_cut(self, said: str | None = None) -> str | None:
+        """SARAH-INTERRUPT 18 Dec: her last line was cut by a sound that turned out not to be a turn for her - line
+        noise, someone in the background, her own echo (said=None), or a lone 'yeah' / 'okay' (said: their words) -
+        so she picks up where she left off, as people do: the rest of the line from the start of the sentence the cut
+        fell in (her own words, already checked; whole sentences, so a fixed line stays word for word). Recorded (their
+        'okay' too). None: nothing left worth saying, their words came in between, the opening (TIMING5 says it again
+        short), a line already picked up once, or - for a 'yeah' - the cut fell in her last sentence (it may answer it:
+        an ordinary turn)."""
+        if self.done or not self.transcript:
+            return None
+        last = self.transcript[-1]
+        note = str(last.get("note") or "")
+        if last["who"] != "ai" or "interrupted" not in note or "said again" in note or \
+                note.startswith(("team briefed", "virtual assistant", "opening")) or last.get("heard_upto") is None:
+            return None
+        sentences = [x for x in re.split(r"(?<=[.?!])\s+", str(last.get("text") or "").strip()) if x]
+        heard, n, at = len(str(last["heard_upto"]).split()), 0, None
+        for i, x in enumerate(sentences):
+            if n + len(x.split()) > heard:
+                at = i
+                break
+            n += len(x.split())
+        if at is None:
+            return None                                  # all of it went out before the cut
+        if said is not None and at == len(sentences) - 1:
+            return None                                  # their 'yeah' may answer her last sentence: a turn
+        rest = " ".join(sentences[at:])
+        if said is not None:
+            self._say("them", " ".join(str(said).split()), note="a backchannel - not a turn")
+        close = note.startswith("interrupted close")
+        self._say("ai", rest, note=("close: " if close else "") + "said again: what cut her off was not a turn")
+        return rest
+
     def clip_said(self, phrase: str, strip=None) -> None:
         """BRAIN 17 Dec: an acknowledgement / holding clip ('Mm, okay.', 'Bear with me one sec.') played before this
         turn's reply (agent.fill_gap). The caller heard it, so the transcript - and the model's history - has it, in
