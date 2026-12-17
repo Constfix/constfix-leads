@@ -710,7 +710,7 @@ def test_the_decider_says_you_already_said_this_once():
 def test_the_decider_spec_picks_call_19_or_call_20(ctx):
     rdb = lb.robot_db(ctx)
     flows = {lb.make_spec(ctx, "decider", rng=random.Random(s), rdb=rdb)["flow"] for s in range(30)}
-    assert flows == {"19", "20"}
+    assert flows == {"19", "20", "22"}
     spec = {**lb.make_spec(ctx, "decider", rng=random.Random(1), rdb=rdb), "flow": "20"}
     assert lb.persona_for({"persona": "decider"}, spec)["flow"] == "20"
 
@@ -787,3 +787,88 @@ def test_call_21_close_on_im_waiting_and_email_complaints_count_but_never_one_ab
     assert [k for k, _ in ls.complaints(tr)] == [8, 10]                       # not T4: it is about the AI line
     assert ls.early_closes(tr)[0] == (7, "So, okay, I'm waiting for you to start.")
     assert "said the close 3x" in _fails(tr)["fails"]
+
+
+# ================================================================ lesson 4: Ray's calls #22 / #23 (release 0143)
+CALL_22 = [
+    ai("Hi there, it's Sarah from ConstFix, have you got two minutes?"), them("Hello, sir. I have ten minutes"),
+    ai("Sure. Brilliant, thanks, that's plenty of time. It's just about getting ConstFix on your contractor list, a "
+       "London repairs firm. Is now alright to chat?"),
+    them("I don't understand who you are, what you do, anything. I don't understand why you're calling me."),
+    ai("Okay. I'm sorry, that's a lot of calls to get. We're a London repairs firm. We fix things in blocks of flats "
+       "like leaks, damp, doors and electrics."),
+    them("Let's have a conversation first."),
+    ai("Happy to chat. Um, is there anything in particular you'd like to know about how we work?"),
+    them("I'm simply interested in telling me more about ConstFix"),
+    ai("Right. Of course. Um, we're a London repairs and maintenance firm, around thirty tradespeople of our own plus "
+       "trusted subcontractors, with eight vans."),
+    them("Yes. You are not passionate with product."),
+    ai("Sure. That makes sense, um, I'll stop the sales patter. We're open 24/7. What would you like to know?"),
+    them("What? Why are you asking me? You should be pitching to me."),
+]
+CALL_23 = [
+    ai("Hi, it's Sarah from ConstFix, have you got two minutes?"), them("Yeah, sure. What is this call about?"),
+    ai("Got it. So we're a London repairs and maintenance firm. How does that work on your side?"),
+    them("What did you mean?"),
+    ai("Sorry, I was rambling there. We're a backup for when your usual lot can't get out."),
+    them("Why did you tank me?"), ai("Sorry, that came out wrong, I didn't mean to take up your time."),
+    them("Okay."),
+    ai("Mm, okay. Sorry, I think I've been muddling things up, and that's on me. Shall I just send our details over?"),
+    them("I don't even know what the call is about."),
+    ai("Got it. So, um, we're a London repairs and maintenance firm. I'm calling to see about getting us on your "
+       "approved list."),
+    them("Why can you not like Be more human, like a queen."),
+    ai("You asked what this is about, so, quickly: we're a London repairs and maintenance firm."),
+]
+
+
+def test_call_22_hands_the_call_back_and_says_the_intro_line_again():
+    f = _fails(CALL_22)["fails"]
+    assert any(x.startswith("handed the call back to them 2x: T7 'Happy to chat.") for x in f)
+    assert "said her intro line 3x ('we're a London repairs firm'): T3, T5, T9" in f
+
+
+def test_call_23_self_blame_got_it_intro_line_and_be_more_human_is_not_an_ai_question():
+    r = _fails(CALL_23)
+    f = r["fails"]
+    assert any(x.startswith("blamed herself 3x: T5 'I was rambling'; T7 'that came out wrong'") for x in f)
+    assert "said 'Got it' to a question: T3 after 'Yeah, sure. What is this call about?'" in f
+    assert r["n"]["got_it_to_question"] == 2                                    # T11 after 'I don't even know ...'
+    assert any(x.startswith("said her intro line 3x") for x in f)
+    assert not any(x.startswith("asked if she is an AI") for x in f)          # 'Be more human' asks for a manner
+    assert not any("past contact" in x for x in f)                             # 'You asked what this is about'
+    assert ls.score({}, {"transcript": [them("Are you human?"), ai("Yes, sorry.")]}, {})["n"]["ai_disclosed"] is False
+
+
+def test_lesson_4_checks_leave_a_good_call_alone():
+    r = _fails(GOOD, {"answers_why": True})
+    assert r["n"]["hand_backs"] == 0 and r["n"]["self_blame"] == 0 and r["n"]["intro_line"] == 1
+    assert not r["n"].get("got_it_to_question")
+    one = [ai("Sorry, that's on me."), them("Okay."), ai("We do repairs.")]
+    assert not any(x.startswith("blamed herself") for x in _fails(one)["fails"])       # once is fine
+    told = [ai("Who do you use?"), them("Urang."), ai("Got it. And who looks after contractors?")]
+    assert not _fails(told)["n"].get("got_it_to_question")                              # 'Got it' to an answer
+
+
+def test_the_decider_plays_ray_s_calls_22_and_23():
+    p = rs.decider("Urang", "plain", gap=1.0, flow="22")
+    assert [x["say"] for x in p["steps"]][1:7] == rs.FLOW_22
+    e = rs.PersonaEngine(p, max_call_s=120)
+    said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?",
+                            "Got it. So we're a London repairs firm.",
+                            "Happy to chat. Is there anything in particular you'd like to know?",
+                            "Sorry, I was rambling there. We fix leaks and damp.",
+                            "Oh no. Sorry, that's on me, I've been muddling things.",
+                            "We do leaks, damp, doors and roofs for block managers."]), until=60)
+    texts = [x[1] for x in said]
+    assert texts[:6] == ["Hello?", "Yeah, sure. What is this call about?", 'Why did you say "got it"?',
+                         "Why are you asking me? You should be pitching to me.", "Let's have a normal conversation first.",
+                         "Be more human."]                                     # the 2nd self-blame
+    assert texts[6] == "Mad day here, honestly. The lift's broken again."
+
+
+def test_got_it_to_an_answer_gets_no_complaint_from_the_robot():
+    e = rs.PersonaEngine(rs.decider("Urang", "plain", gap=1.0, flow="19"), max_call_s=60)
+    said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?", "Got it. We're a London repairs "
+                            "firm. Who looks after contractors there?"]), until=15)
+    assert [x[1] for x in said] == ["Hello?", "Yeah, sure.", "Myself, me."]   # 'Yeah, sure.' is no question
