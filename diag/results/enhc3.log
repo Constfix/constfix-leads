@@ -1,0 +1,54 @@
+== diag enhc3 at 2026-12-17T01:26:46Z (server time UTC) ==
+
+$ sql: SELECT c.firm_id, substr(c.email, instr(c.email,'@')+1) dom, c.verify_status, c.dead, (SELECT COUNT(*) FROM suppression s WHERE s.kind='email' AND s.value=lower(c.email) AND s.cleared IS NULL) supp, f.status, f.channel FROM contacts c JOIN firms f ON f.id=c.firm_id WHERE f.domain IN ('sajiproperty.com','hobartsproperty.co.uk','tenantcaresolutions.co.uk','brinpat.com')
+firm_id	dom	verify_status	dead	supp	status	channel
+1431	hobartsproperty.co.uk	None	0	0	contacted	email
+1431	hobartsproperty.co.uk	None	0	0	contacted	email
+1431	hobartsproperty.co.uk	bad	1	1	contacted	email
+1431	hobartsproperty.co.uk	None	0	0	contacted	email
+1356	sajiproperty.com	bad	1	1	contacted	email
+(5 row(s))
+
+$ sql: SELECT domain, channel, contacted_on, source, replied FROM contact_history WHERE domain LIKE '%brinpat%' OR domain LIKE '%tenantcare%' OR domain LIKE '%royalparks%' ORDER BY contacted_on DESC LIMIT 20
+domain	channel	contacted_on	source	replied
+brinpat.co.uk	email_ray	2026-12-16	ray_inbox	1
+tenantcaresolutions.co.uk	email_ray	2026-12-14	ray_sent	0
+(2 row(s))
+
+$ sql: SELECT ts, type, firm_id, substr(data,1,200) FROM events WHERE (type LIKE '%bounce%' OR type LIKE 'ray_inbox%' OR type='reply_matched') AND ts >= '2026-12-15' ORDER BY id DESC LIMIT 30
+ts	type	firm_id	substr(data,1,200)
+2026-12-17 00:21:44	ray_inbox	None	{"messages": 2, "own": 0, "bot_thread": 2, "bounce": 0, "human": 0, "rows": 0, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12655, "outcomes_backfill": {"messages": 0, "rows": 0, "done": tr
+2026-12-16 22:53:03	reply_matched	3053	{"how": "firm name in the text", "from": "mail@info.gpeersproperty.com"}
+2026-12-16 22:21:40	ray_inbox	None	{"messages": 2, "own": 0, "bot_thread": 0, "bounce": 0, "human": 2, "rows": 2, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12653, "outcomes_backfill": {"messages": 0, "rows": 0, "done": tr
+2026-12-16 20:21:25	ray_inbox	None	{"messages": 2, "own": 0, "bot_thread": 0, "bounce": 0, "human": 1, "rows": 2, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12651, "autoack": 1, "outcomes_backfill": {"messages": 0, "rows":
+2026-12-16 18:22:12	ray_inbox	None	{"messages": 3, "own": 0, "bot_thread": 1, "bounce": 0, "human": 2, "rows": 1, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12645, "outcomes_backfill": {"messages": 887, "rows": 146}, "exam
+2026-12-16 16:20:59	ray_inbox	None	{"messages": 16, "own": 1, "bot_thread": 1, "bounce": 0, "human": 13, "rows": 1, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12640, "autoack": 1, "examples": []}
+2026-12-16 14:20:55	ray_inbox	None	{"messages": 12, "own": 0, "bot_thread": 5, "bounce": 0, "human": 7, "rows": 4, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12606, "examples": []}
+2026-12-16 12:20:43	ray_inbox	None	{"messages": 10, "own": 0, "bot_thread": 6, "bounce": 0, "human": 3, "rows": 2, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12575, "fixflo_client": 1, "examples": []}
+2026-12-16 10:56:17	reply_matched	3704	{"how": "domain rivermarkproperty.com", "from": "hello@send.rivermarkproperty.com"}
+2026-12-16 10:36:12	bounce_hard	3451	{"to": "stonesresidential@jetportalreg.co.uk", "status": "5.7.367", "cause": "mailbox doesn't exist", "mailbox": "sales@constfix.co.uk"}
+2026-12-16 10:20:31	ray_inbox	None	{"messages": 6, "own": 0, "bot_thread": 5, "bounce": 0, "human": 1, "rows": 1, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12547, "examples": []}
+2026-12-16 08:45:12	reply_matched	1789	{"how": "domain payinlesspm.co.uk", "from": "info@payinless.co.uk"}
+2026-12-16 08:20:35	ray_inbox	None	{"messages": 3, "own": 1, "bot_thread": 1, "bounce": 0, "human": 1, "rows": 1, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12517, "examples": []}
+2026-12-16 06:20:14	ray_inbox	None	{"messages": 4, "own": 0, "bot_thread": 4, "bounce": 0, "human": 0, "rows": 0, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12513, "examples": []}
+2026-12-16 04:20:06	ray_inbox	None	{"messages": 0, "own": 0, "bot_thread": 0, "bounce": 0, "human": 0, "rows": 0, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12509, "examples": []}
+2026-12-16 02:19:37	ray_inbox	None	{"messages": 11, "own": 0, "bot_thread": 7, "bounce": 0, "human": 0, "rows": 0, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12509, "autoack": 4, "examples": []}
+2026-12-16 01:51:35	reply_matched	2792	{"how": "display name", "from": "noreply@jotform.com"}
+2026-12-16 00:19:32	ray_inbox	None	{"messages": 8, "own": 1, "bot_thread": 6, "bounce": 0, "human": 0, "rows": 0, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12498, "autoack": 1, "examples": []}
+2026-12-16 00:10:59	reply_matched	1588	{"how": "domain vellumestates.co.uk", "from": "noreply@notify.vellumestates.co.uk"}
+2026-12-15 23:00:16	reply_matched	3053	{"how": "firm name in the text", "from": "mail@info.gpeersproperty.com"}
+2026-12-15 22:30:10	reply_matched	2823	{"how": "domain limasurveys.co.uk", "from": "limasurveysltd@site.eastwaymedia.com"}
+2026-12-15 22:19:18	ray_inbox	None	{"messages": 5, "own": 0, "bot_thread": 5, "bounce": 0, "human": 0, "rows": 0, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12488, "examples": []}
+2026-12-15 21:59:45	reply_matched	2508	{"how": "domain vincentsyard.co.uk", "from": "hello@plan9.co.uk"}
+2026-12-15 20:28:42	reply_matched	2740	{"how": "domain royalparks.org.uk", "from": "noreply+4f0349e146d3c68a@formstack.com"}
+2026-12-15 20:19:10	ray_inbox	None	{"messages": 3, "own": 0, "bot_thread": 1, "bounce": 0, "human": 0, "rows": 0, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12483, "autoack": 2, "examples": []}
+2026-12-15 18:19:05	ray_inbox	None	{"messages": 6, "own": 0, "bot_thread": 4, "bounce": 0, "human": 2, "rows": 0, "stop": 0, "complaint": 0, "suppressed": 0, "last_uid": 12480, "examples": []}
+2026-12-15 17:07:59	reply_matched	2096	{"how": "domain oliverjamessurveyors.com", "from": "noreply@notify.oliverjamessurveyors.com"}
+2026-12-15 16:57:56	reply_matched	1756	{"how": "firm name in the text", "from": "newmessage@my-webform.com"}
+2026-12-15 16:54:46	bounces_rescan	None	{"mailboxes": 1, "messages": 381, "notices": 0, "bot": 0, "ray": 0, "already": 5, "errors": []}
+2026-12-15 16:45:10	bounces_rescan	None	{"mailboxes": 1, "messages": 380, "notices": 3, "bot": 3, "ray": 0, "already": 2, "errors": []}
+(30 row(s))
+
+$ sql: SELECT kind, value, substr(reason,1,50) reason, source FROM suppression WHERE kind='domain' AND (value LIKE '%saji%' OR value LIKE '%hobart%' OR value LIKE '%tenantcare%' OR value LIKE '%brinpat%')
+kind	value	reason	source
+(0 row(s))
