@@ -1,0 +1,6 @@
+== diag h10-rep1-1720 at 2026-12-17T17:21:36Z (server time UTC) ==
+
+$ leadbot voice.hearbench --report
+HEARING BENCH (HEARING-10): fixed caller lines, robot voices, G.711 a-law; numbers only
+status: 17:20:41 hearing with rt_v2_ctx
+no result yet - run it with --run
