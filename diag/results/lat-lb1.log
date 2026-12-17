@@ -1,0 +1,23 @@
+== diag lat-lb1 at 2026-12-17T14:26:16Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --persona hello_first --max-calls 2 --wait 300
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 2 robot call(s): hello_first, hello_first
+
+#1 local hello_first (Sarah on Flash, same voice) 2026-12-17 14:26:17 UTC - queued
+
+#2 local hello_first (Sarah on Flash, same voice) 2026-12-17 14:26:17 UTC - queued
+
+still running / waiting: [1, 2] - run --max-calls 0 for their scores
+
+credits today (UK 2026-12-17): robot calls local 2/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 0/8000 (~0 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
+
+$ leadbot voice.loopback --report --persona interested_email --max-calls 1 --wait 200
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 1 robot call(s): interested_email
+
+#3 local interested_email (Sarah on Flash, same voice) 2026-12-17 14:31:18 UTC - queued
+
+still running / waiting: [3] - run --max-calls 0 for their scores
+
+credits today (UK 2026-12-17): robot calls local 3/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 0/8000 (~0 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
