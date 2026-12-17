@@ -794,14 +794,14 @@ class CallSession:
 
     def _checks_used(self) -> int:
         """BRAIN5 (Ray's call 14: five checks in five phrasings): her turns so far that checked what they said."""
-        return sum(1 for t in self.transcript if t["who"] == "ai" and script.is_check(t.get("text"))
-                   and not str(t.get("note") or "").startswith(self._NOT_MODEL))
+        return sum(1 for t in gatekeeper.since_put_through(self.transcript) if t["who"] == "ai" and   # GATEKEEPER:
+                   script.is_check(t.get("text")) and not str(t.get("note") or "").startswith(self._NOT_MODEL))
 
     def _asked_questions(self) -> list[str]:
         """BRAIN5: every question she has asked on this call (her own words; 'still there?' aside)."""
         out = []
-        for t in self.transcript:
-            if t["who"] != "ai" or str(t.get("note") or "").startswith("silence"):
+        for t in gatekeeper.since_put_through(self.transcript):   # SARAH-GATEKEEPER: a new person after a transfer
+            if t["who"] != "ai" or str(t.get("note") or "").startswith("silence"):   # hasn't been asked anything
                 continue
             sentences, rest = naturalness.split_sentences(naturalness.strip_tags(str(t.get("text") or "")) + " ")
             out += [x.strip() for x in sentences + [rest] if x.strip().endswith("?")]
@@ -1022,6 +1022,9 @@ class CallSession:
             desk = gatekeeper.desk_note(said, self._email_taken())
             if desk:
                 notes.append(desk)
+            moved = gatekeeper.transfer_note(self.transcript)   # put through to someone new: a fresh short intro
+            if moved:
+                notes.append(moved)
         if script.greeted_her(said) and self._intro_heard():   # SARAH-FLOW (Ray's test call #18)
             notes.append("They've just greeted you by name, so they know who you are: don't say your name or ConstFix "
                          "again, and no 'Got it'. A quick 'Hi!', then why you're calling in one line.")

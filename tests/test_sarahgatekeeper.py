@@ -194,3 +194,52 @@ def test_the_hold_switch_off_is_the_old_hold(ctx, monkeypatch):
     b = _bridge(ctx, [10.0])
     assert b.hold_turn("Let me check if she's in.") is None          # the old patterns only
     assert b.hold_turn("Hold on, I'll put you through.") is not None
+
+
+# ---------------------------------------------------------------- lesson 3: a fresh short intro after a transfer
+# Real calls: after a transfer the new person opens with 'this is / speaking / how can I help', and the caller's
+# re-intro to them is short (median 15 words), not the whole story again. Before, the questions she had asked the
+# front desk counted as 'already asked' of the new person ('never ask again: adding us'), and nothing told the model
+# the new person had heard only her name.
+def _bridge_llm(ctx, now, replies, seen):
+    from leadbot.voice import agent
+    consent.import_rows(ctx, consent.rows_from_upload(
+        "l.csv", b"Number,Company,consent,Internal agreement\n020 7946 0002,Oak Block Management Ltd,yes,\n"))
+    calls.ensure(ctx.db)
+    cid = ctx.db.scalar("SELECT id FROM call_consent")
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                  "(?, 'tokGT', 'sip', 1, 'dialing', datetime('now'))", (cid,))
+    replies = list(replies)
+
+    def llm(system, user):
+        seen.append(user)
+        return replies.pop(0) if replies else pytest.fail("the model was not expected here")
+    b = agent.TurnBridge(ctx, "tokGT", amd="HUMAN", llm=llm, cfg={"fillers": 0}, clock=lambda: now[0])
+    b.defer = lambda fn: None
+    return b
+
+
+def test_after_a_transfer_the_new_person_gets_a_fresh_short_intro_and_her_questions(ctx):
+    seen = []
+    b = _bridge_llm(ctx, [10.0], ["It's about getting ConstFix on your contractor list. Would you be open to adding "
+                                  "us to your contractor list?",
+                                  "I'm calling about getting ConstFix on your approved contractor list. Would you be "
+                                  "open to adding us to your contractor list?"], seen)
+    b.session.opening()
+    b.heard("Yeah, go on, what's it about?")              # the front desk
+    assert b.hold_turn("Okay, I'll put you through to facilities.")[0] == "Yes, of course."
+    said, _ = b.hold_turn("Facilities, Jo speaking.")
+    assert said == script.opening(b.session.briefed())    # the short approved opening: who she is, again
+    reply, end = b.heard("Yeah, hi, go on.")
+    assert "put through to someone new" in seen[-1] and "never give the whole pitch" in seen[-1]
+    assert "Already asked on this call" not in seen[-1]  # before: 'adding us' asked of the front desk counted
+    assert "adding us to your contractor list?" in reply and not end
+
+
+def test_since_put_through_is_the_whole_call_without_a_transfer():
+    t = [{"who": "ai", "text": "Hi.", "note": "team briefed"}, {"who": "them", "text": "Hello."}]
+    assert gatekeeper.since_put_through(t) == t
+    t2 = t + [{"who": "ai", "text": "Hi, it's Sarah from ConstFix.", "note": gatekeeper.PUT_THROUGH_NOTE},
+              {"who": "them", "text": "Go on."}]
+    assert gatekeeper.since_put_through(t2) == t2[2:]
+    assert gatekeeper.transfer_note(t2) and gatekeeper.transfer_note(t) is None
