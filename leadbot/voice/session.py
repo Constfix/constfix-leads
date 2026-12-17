@@ -76,6 +76,7 @@ class CallSession:
         self.t_start = clock()                           # the line is answered when a session starts
         self.unsent = False
         self.closed_at: float | None = None
+        self.opening_text: str | None = None             # what she actually said first (natural or classic)
 
     # ---------------------------------------------------------------- transcript
     def _say(self, who: str, text: str, note: str | None = None) -> None:
@@ -102,10 +103,71 @@ class CallSession:
         """The role to ask for (consent.who_role): never a person's name (Ray 17 Dec: names under NDA)."""
         return (consent.who_role(self.row["who"]) or None) if self.row is not None else None
 
+    def opening_style(self) -> str:
+        """'natural' (the model's own words, guarded) or 'classic' (Ray's fixed line): voice.opening_style_test for a
+        test call, voice.opening_style for a real one (HUMAN-C 17 Dec)."""
+        from .calls import cfg
+        c = cfg(self.ctx)
+        key = "opening_style_test" if self.call["test"] else "opening_style"
+        style = str(c.get(key) or "classic").lower()
+        return style if style in script.OPENING_STYLES else "classic"
+
+    def _metrics(self) -> dict:
+        r = self.ctx.db.one("SELECT metrics FROM voice_calls WHERE id=?", (self.call_id,))
+        try:
+            return json.loads((r["metrics"] if r else None) or "{}") or {}
+        except ValueError:
+            return {}
+
+    def _note_opening(self, extra: dict) -> None:
+        """Opening notes into voice_calls.metrics only (no event log: words never go to events)."""
+        m = self._metrics()
+        m.update(extra)
+        self.ctx.db.execute("UPDATE voice_calls SET metrics=? WHERE id=?", (json.dumps(m), self.call_id))
+
+    def natural_opening(self) -> str | None:
+        """The model's opening for this call, checked by script.opening_ok (None: not usable -> the classic line)."""
+        b = self.briefed()
+        try:
+            if self.llm is None:
+                self.llm = make_llm(self.ctx)
+            out = self.llm(script.system_prompt(self.row["company"] if self.row else None, self._who(), b),
+                           script.opening_task(b))
+            text = out if isinstance(out, str) else "".join(p for p in out if p)
+        except Exception as e:                           # noqa: BLE001 - the classic line instead
+            self._note_opening({"opening_natural": f"failed: {type(e).__name__}"})
+            return None
+        ok, why = script.opening_ok(text, b)
+        if not ok:
+            self._note_opening({"opening_natural": f"rejected: {why}"})
+            return None
+        return script.spoken(text)
+
+    def prepare_opening(self) -> str | None:
+        """While the line rings (the dialler thread): write the natural opening now, so it is spoken the moment the
+        call is answered (no model wait). Kept in voice_calls.metrics['opening_ready']."""
+        if self.opening_style() != "natural" or self._metrics().get("opening_ready"):
+            return None
+        text = self.natural_opening()
+        state = self.ctx.db.scalar("SELECT state FROM voice_calls WHERE id=?", (self.call_id,))
+        if text and state == "dialing":                  # answered already -> the classic line was said; keep out
+            self._note_opening({"opening_ready": text, "opening_natural": "ready"})
+            return text
+        return None
+
     def opening(self) -> str:
         b = self.briefed()
-        text = script.opening(b)
-        self._say("ai", text, note="team briefed (Ray): no assistant line" if b else "virtual assistant said")
+        text, how = None, "classic"
+        if self.opening_style() == "natural":
+            ready = self._metrics().get("opening_ready")
+            if ready and script.opening_ok(ready, b)[0]:
+                text, how = ready, "natural"
+        if text and script.OPT_OUT_IN_OPENING:
+            text = f"{text} {script.OPT_OUT_OFFER}"
+        text = text or script.opening(b)
+        self.opening_text = text
+        note = "team briefed (Ray): no assistant line" if b else "virtual assistant said"
+        self._say("ai", text, note=note + ("; natural opening" if how == "natural" else ""))
         return text
 
     def voicemail(self) -> str:
@@ -238,7 +300,7 @@ class CallSession:
         if last is not None and "interrupted" in str(last.get("note") or "") and \
                 str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
                 script.just_greeting(said):              # VOICE-A: 'Hello?' over the opening -> the opening again
-            text = script.opening(self.briefed())
+            text = self.opening_text or script.opening(self.briefed())
             self._say("ai", text, note="opening said again (the caller greeted over it)")
             return text, False
         if script.asks_if_human(said):                   # the truth, in code, never left to the model

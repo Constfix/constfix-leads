@@ -107,6 +107,66 @@ def opening(briefed: bool) -> str:
     return f"{head} {OPT_OUT_OFFER}" if OPT_OUT_IN_OPENING else head
 
 
+# ---------------------------------------------------------------- natural opening (HUMAN-C, Ray 17 Dec 09:46)
+# Ray: "sarah should not read text she should know all and sound humanly". With voice.opening_style 'natural' the
+# model says the opening in its own words from what it knows (system_prompt: FACTS, why we call), prepared while the
+# line rings. Guards IN CODE (opening_ok): her name + ConstFix always; an unbriefed firm also hears that she is
+# ConstFix's AI / virtual assistant; check_reply's limits; short; one question. Anything else -> the classic line.
+OPENING_STYLES = ("classic", "natural")
+
+
+def opening_task(briefed: bool) -> str:
+    """The model's instruction for the opening turn (the call has just been answered). SALES-STYLE 17 Dec: who + why
+    in the first sentence; never 'is this a bad time?'; no fake familiarity; then one question and listen."""
+    who = ("who you are (Sarah from ConstFix)" if briefed else
+           "who you are (Sarah, ConstFix's virtual assistant - you MUST say you're ConstFix's virtual assistant or "
+           "AI assistant)")
+    return ("The phone has just been answered. Say your opening now, the way a friendly person would. First sentence: "
+            f"a quick hello, {who} and why you're calling (our repairs and maintenance, and getting on their "
+            "contractors list). Then ONE short question and stop - for example whether they're the right person for "
+            "contractors, or whether you could take thirty seconds to say why. Never ask if it's a bad time, never "
+            "'how have you been' or 'you may have heard of us'. 12 to 30 words, two short sentences. Use your own "
+            "natural words each time; don't sound scripted, no prices, no dates, no lists.")
+
+
+# SALES-STYLE 17 Dec (Gong): these openers cost meetings or fake a relationship with a stranger
+_BAD_OPENER = re.compile(r"(?i)\bbad time\b|\bcatch(?:ing)? you at\b|\bhow (?:have|'ve) you been\b|"
+                         r"\bhow(?:'s| is| are) (?:you|things|your day)\b|\bheard (?:of|about) us\b|"
+                         r"\bheard our name\b|\bremember (?:us|me)\b")
+
+
+_AI_SAID = re.compile(r"(?i)\b(?:virtual|automated|digital|ai|a\.i\.)\s+(?:calling\s+)?assistant\b|\ban ai\b|"
+                      r"\bartificial intelligence\b|\bai\b")
+_HELLO_NAME = re.compile(r"(?i)\bsarah\b")
+_CONSTFIX = re.compile(r"(?i)\bconst\s?fix\b")
+
+
+def opening_ok(text: str | None, briefed: bool) -> tuple[bool, str | None]:
+    """(spoken opening may be used, why not). Code guards for a model-written opening."""
+    t = spoken(text)
+    if not t:
+        return False, "empty"
+    said, why = check_reply(t)
+    if why is not None or said != t:
+        return False, f"limits: {why or 'changed'}"
+    if not _HELLO_NAME.search(t) or not _CONSTFIX.search(t):
+        return False, "name / ConstFix missing"
+    if not briefed:                                      # SALES-STYLE rule 16: in the sentence that names her
+        named = next((x for x in re.split(r"(?<=[.!?])\s+", t) if _HELLO_NAME.search(x)), "")
+        if not _AI_SAID.search(named):
+            return False, "unbriefed: AI / virtual assistant not said with her name"
+    if _BAD_OPENER.search(t):
+        return False, "bad opener (bad time / fake familiarity)"
+    words = len(t.split())
+    if words < 6 or words > 45:
+        return False, f"length {words} words"
+    if t.count("?") != 1 or not t.rstrip().endswith("?"):
+        return False, "must end on exactly one question"
+    if ends(text):
+        return False, "ended the call"
+    return True, None
+
+
 def close(limits=None) -> str:
     return _fill(CLOSE, limits)
 
@@ -377,6 +437,12 @@ BANNED = (
                          r"\b(?:is|are|it's|it is) free\b(?! to)|\bfree of charge\b|\bno charge\b|\bat no cost\b|"
                          r"\bcosts? nothing\b")),
     ("other number", re.compile(r"(?i)\b0\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b|\b(?:info|admin)@")),
+    # SALES-STYLE 17 Dec: no pressure or false urgency
+    ("pressure", re.compile(r"(?i)\b(?:limited (?:slots?|spaces?|places?|time|offer)|filling up|(?:spaces?|slots?) "
+                            r"(?:are )?going fast|act now|don'?t miss out|last chance|only (?:a few|two|three) "
+                            r"(?:slots?|spaces?|places?) left)\b")),
+    # Ray's rule (facts.py): the area is never 'M25' or 'Home Counties' (HUMAN-C: the voice filter missed it)
+    ("area wording", re.compile(r"(?i)\bm\s?-?25\b|\bhome\s+count(?:y|ies)\b")),
 )
 
 

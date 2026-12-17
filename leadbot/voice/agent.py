@@ -204,7 +204,17 @@ def dial_queued(ctx, originate=None) -> int:
             continue
         ctx.db.execute("UPDATE voice_calls SET provider_ref=? WHERE id=?", (ref[:80] or "asterisk", c["id"]))
         n += 1
+        prepare_opening(ctx, c["id"])                    # HUMAN-C: the natural opening, written while it rings
     return n
+
+
+def prepare_opening(ctx, call_id: int, llm=None) -> str | None:
+    """Best effort: the model's opening for this call, ready before it is answered (never stops the dialler)."""
+    try:
+        return CallSession(ctx, call_id, llm=llm).prepare_opening()
+    except Exception as e:                               # noqa: BLE001
+        log.warning("opening not prepared: %s", type(e).__name__)
+        return None
 
 
 def dialler_round(ctx) -> None:
