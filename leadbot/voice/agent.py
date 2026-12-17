@@ -552,6 +552,22 @@ class TurnBridge:
             if self.first_loud_at is None:
                 self.first_loud_at = now
 
+    def caller_floor(self) -> float | None:
+        """SARAH-INTERRUPT (SARAH-TIMING's background fix): the quietest a voice can be and still be the caller's - their
+        own level on this call (median p90 of their turns, hearing.caller_level) less background_db. None until known,
+        with background_db 0, or with limits voice.barge_ignores_background off ('robot' = robot calls only)."""
+        from . import hearing
+        on = getattr(self, "_bg_barge_on", None)
+        if on is None:
+            try:
+                on = bool(self.session._switch("barge_ignores_background", "robot"))
+            except Exception:                            # noqa: BLE001 - as before
+                on = False
+            self._bg_barge_on = on
+        bg = float((getattr(self, "echo", None) or {}).get("background_db") or 0.0)
+        lvl = hearing.caller_level(getattr(self, "caller_levels", None) or [])
+        return None if not on or bg <= 0 or lvl is None else lvl - bg
+
     def voice_starting(self, now: float | None = None) -> bool:
         """A voice may be starting on the callee's line right now (loud within ONSET_HOLD_S)."""
         la = getattr(self, "loud_at", None)
@@ -2216,7 +2232,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                                clock=getattr(bridge, "clock", time.monotonic),
                                confidence=_hearing.speech_scorer(AUDIO_RATE),   # TIMING2: speech, not a bang
                                model=bridge.echo_model,
-                               relaxed=lambda now: bridge.carry is None and bridge.carry_window(now) == "playing")
+                               relaxed=lambda now: bridge.carry is None and bridge.carry_window(now) == "playing",
+                               caller_floor=bridge.caller_floor)   # SARAH-INTERRUPT: not a background voice
     bridge.guard = guard
     meter = _hearing.SegmentMeter(getattr(bridge, "echo", None), clock=getattr(bridge, "clock", time.monotonic))
 

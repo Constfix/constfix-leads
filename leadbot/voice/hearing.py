@@ -776,8 +776,9 @@ class EchoGuard:
       - the old rule: barge_in_s of audio over the threshold with no dip longer than BARGE_GAP_S."""
 
     def __init__(self, s: dict | None = None, audible=None, caller_talking=None, clock=time.monotonic,
-                 confidence=None, model: EchoModel | None = None, relaxed=None):
+                 confidence=None, model: EchoModel | None = None, relaxed=None, caller_floor=None):
         self.s = {**ECHO_DEFAULTS, **(s or {})}
+        self.caller_floor = caller_floor                 # SARAH-INTERRUPT: () -> dBFS the caller's own voice reaches
         self.audible = audible or (lambda now: False)
         self.caller_talking = caller_talking or (lambda: False)
         self.clock = clock
@@ -846,15 +847,28 @@ class EchoGuard:
     def _carry_on(self, now: float, thr: float) -> bool:
         """TIMING4: in the first second of her answer the caller carrying on stops her even quietly: CARRY_BARGE_S of
         their voice within CARRY_WINDOW_S - CARRY_DB over the expected echo (her own audio) or within CARRY_DB of the
-        barge-in threshold, never under CARRY_FLOOR_DBFS - and speech in it."""
+        barge-in threshold, never under CARRY_FLOOR_DBFS - and speech in it.
+        SARAH-INTERRUPT 18 Dec (SARAH-TIMING's call bench 'background': an office voice 18 dB under the caller, starting
+        as her answer began, stopped her - she yielded and answered the same turn again): once the caller's own level
+        on this call is known (caller_floor(): their level less background_db), the voice's loud end (90th percentile,
+        as the segment screen measures) must reach it. A quieter voice is someone in the background; the caller
+        carrying on quietly - their quiet syllables included - still stops her."""
         floor = float(self.s["barge_floor_dbfs"]) - CARRY_FLOOR_DB
-        got = 0.0
+        got, lvs = 0.0, []
         for _, lv, d, at, _, exp in self.win:
             if now - at > CARRY_WINDOW_S or lv < floor:
                 continue
             if (exp is not None and lv >= exp + CARRY_DB) or (exp is None and lv >= thr - CARRY_DB):
                 got += d
+                lvs.append(lv)
         if got + 1e-9 < CARRY_BARGE_S:
+            return False
+        try:
+            cf = self.caller_floor() if callable(self.caller_floor) else None
+        except Exception:                                # noqa: BLE001 - as before
+            cf = None
+        if cf is not None and _pct(lvs, 0.9) < float(cf):
+            self.background_held = getattr(self, "background_held", 0) + 1
             return False
         if self.confidence is not None and self.confs:
             return max(c for _, c in self.confs) >= BARGE_CONF
@@ -987,6 +1001,8 @@ class EchoGuard:
         lv = list(self.levels)
         out = {"echo_guarded_s": round(self.guarded_s, 1), "echo_barge_ins": self.barge_ins,
                "echo_bursts": self.bursts}
+        if getattr(self, "background_held", 0):          # SARAH-INTERRUPT: carry-on frames from a background voice
+            out["echo_background_held"] = self.background_held
         if lv:
             out["echo_dbfs_p50"] = round(_pct(lv, 0.5), 1)
             out["echo_dbfs_p90"] = round(_pct(lv, 0.9), 1)
