@@ -1392,6 +1392,9 @@ def stt_autoselect(cfg: dict, audio=None, candidates=STT_CANDIDATES, budget_ms: 
     from .naturalness import pipeline_settings
     budget = float(budget_ms or (cfg or {}).get("stt_budget_ms") or STT_BUDGET_MS)
     audio = _bench_audio() if audio is None else audio
+    if audio is None:                                    # VOICE-V4 12:06: no ack clips -> no sample; one phrase made
+        pcm = bench_clip(cfg)                            # for the benchmark (kept on disk), else base.en stays
+        audio = _bench_audio({"bench": pcm}) if pcm else None
     if audio is None:
         log.info("speech-to-text benchmark: skipped (no speech sample) - keeping %s", resolve_stt("auto"))
         return resolve_stt("auto")
@@ -1440,15 +1443,74 @@ def trim_silence(pcm: bytes, rate: int = 16000, floor: int = 300) -> bytes:
     return a[start:end].tobytes()
 
 
+class ElevenRefused(Exception):
+    """VOICE-V4: ElevenLabs refused a speech request - its HTTP status and error code (never the key or the text)."""
+
+    def __init__(self, status: int, code: str):
+        super().__init__(f"HTTP {status} {code}".strip())
+        self.status, self.code = status, code
+
+
 def _eleven_fetch(voice: str, model: str, voice_settings: dict | None, key: str):
     def fetch(text: str) -> bytes:
         import httpx
         body = {"text": text, "model_id": model, **({"voice_settings": voice_settings} if voice_settings else {})}
         r = httpx.post(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}", params={"output_format": "pcm_16000"},
                        headers={"xi-api-key": key}, json=body, timeout=20)
-        r.raise_for_status()
+        if r.status_code != 200:                         # 12:06: 'clip failed (HTTPStatusError)' said nothing useful
+            try:
+                code = eleven_error(r.json())
+            except ValueError:
+                code = ""
+            raise ElevenRefused(r.status_code, code)
         return r.content
     return fetch
+
+
+def _clip_why(e: Exception) -> str:
+    return str(e) if isinstance(e, ElevenRefused) else type(e).__name__
+
+
+BENCH_PHRASE = ("Hi, it's Sarah from ConstFix. We look after repairs and maintenance for blocks of flats across "
+                "London, if that's any help.")              # ~3 s of plain British speech for the STT benchmark
+
+
+def bench_clip(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> bytes | None:
+    """VOICE-V4: about 3 s of Sarah saying BENCH_PHRASE (16 kHz PCM) for stt_autoselect when there are no ack clips -
+    made once in the resolved voice and kept on disk. None for another provider, no key or any failure (logged)."""
+    import hashlib
+    import os
+    from pathlib import Path
+
+    from . import naturalness as nat
+    env = os.environ if env is None else env
+    ch = nat.tts_choice(cfg, env)
+    if ch["provider"] != "elevenlabs" and fetch is None:
+        return None
+    voice = getattr(nat, "elevenlabs_voice_id", lambda v: v)(ch["voice"])
+    model = ELEVEN_DEFAULT_MODEL
+    key = str(env.get(ch["key_env"] or "", ""))
+    if fetch is None:
+        try:
+            voice, model = eleven_resolved(cfg, key, ch["voice"])
+        except Exception as e:                           # noqa: BLE001
+            log.warning("speech-to-text benchmark: voice check %s", type(e).__name__)
+        fetch = _eleven_fetch(voice, model, None, key)
+    base = Path(cache_dir or env.get("XDG_CACHE_HOME") or os.path.join(env.get("LEADBOT_DATA_DIR", "/data"),
+                                                                        "voice-cache")) / "bench"
+    f = base / (hashlib.sha1(f"{voice}|{model}|{BENCH_PHRASE}".encode()).hexdigest()[:16] + ".pcm")
+    try:
+        if f.is_file() and f.stat().st_size > 0:
+            return f.read_bytes()
+        pcm = fetch(BENCH_PHRASE)
+        if not pcm:
+            return None
+        base.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(pcm)
+        return pcm
+    except Exception as e:                               # noqa: BLE001 - the benchmark is skipped, never a call
+        log.warning("speech-to-text benchmark: sample phrase failed (%s)", _clip_why(e))
+        return None
 
 
 def ack_clips(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> dict:
@@ -1487,11 +1549,18 @@ def ack_clips(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> 
         said = tagged(text, model, cfg) if callable(tagged) else text
         h = hashlib.sha1(json.dumps([voice, model, vs, said], sort_keys=True).encode()).hexdigest()[:16]
         f = base / f"{h}.pcm"
+        n = ACK_PHRASES.index(text) + 1 if text in ACK_PHRASES else 0
         try:
             if f.is_file() and f.stat().st_size > 0:
                 clips[text] = f.read_bytes()
                 continue
-            pcm = trim_silence(fetch(said))
+            try:
+                pcm = trim_silence(fetch(said))
+            except Exception as e:                       # noqa: BLE001 - VOICE-V4: a tagged clip refused -> untagged
+                if said == text:
+                    raise
+                log.warning("acknowledgements: clip %d with its tag refused (%s): trying it plain", n, _clip_why(e))
+                pcm = trim_silence(fetch(text))
             if not pcm:
                 continue
             base.mkdir(parents=True, exist_ok=True)
@@ -1501,8 +1570,7 @@ def ack_clips(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> 
             clips[text] = pcm
             made += 1
         except Exception as e:                           # noqa: BLE001 - that clip is skipped, never the call
-            log.warning("acknowledgements: clip %d failed (%s)", ACK_PHRASES.index(text) + 1
-                        if text in ACK_PHRASES else 0, type(e).__name__)
+            log.warning("acknowledgements: clip %d failed (%s; voice %s, model %s)", n, _clip_why(e), voice, model)
     log.info("acknowledgements: %d clips ready (%d made now, %d from disk)", len(clips), made, len(clips) - made)
     return clips
 
@@ -1612,11 +1680,12 @@ class ElevenAPI:
         except ValueError:
             return r.status_code, None
 
-    def get(self, path: str, params: dict | None = None):
-        return self._call("GET", path, params=params) if params else self._call("GET", path)
+    def get(self, path: str, params: dict | None = None, timeout: float | None = None):
+        kw = {"timeout": timeout} if timeout else {}
+        return self._call("GET", path, params=params, **kw) if params else self._call("GET", path, **kw)
 
-    def post(self, path: str, body: dict):
-        return self._call("POST", path, json=body)
+    def post(self, path: str, body: dict, timeout: float | None = None):
+        return self._call("POST", path, json=body, **({"timeout": timeout} if timeout else {}))
 
 
 def eleven_error(body) -> str:
@@ -1696,8 +1765,11 @@ def add_library_voice(api, vid: str, ctx=None, now=time.time) -> str | None:
     def failed(status, body=None, why=""):
         log.warning("ElevenLabs: adding %s failed (HTTP %s %s%s): using Lily", title, status, eleven_error(body), why)
         _voice_event(ctx, name, False, status)
+        if not status:                                   # VOICE-V4: no answer (timeout / network) - try again in
+            _ELEVEN_ADD_TRIED[vid] = t - ADD_EVERY_S + ADD_RETRY_NET_S        # 10 min, not tomorrow
+            _kv_set(ctx, KV_ADD_TRIED, f"{vid}|{int(t - ADD_EVERY_S + ADD_RETRY_NET_S)}")
 
-    st, body = api.get("/v1/shared-voices", {"search": title, "page_size": 100})
+    st, body = _add_get(api, "/v1/shared-voices", {"search": title, "page_size": 100})
     if st != 200:
         return failed(st, body)
     owner = next((v.get("public_owner_id") for v in (body or {}).get("voices") or []
@@ -1705,7 +1777,7 @@ def add_library_voice(api, vid: str, ctx=None, now=time.time) -> str | None:
     if not owner:
         return failed("not_shared", why=" - not in the Voice Library search")
     new_name = f"{title} - Sarah"
-    st, body = api.post(f"/v1/voices/add/{owner}/{vid}", {"new_name": new_name})
+    st, body = _add_post(api, f"/v1/voices/add/{owner}/{vid}", {"new_name": new_name})
     if st == 200 and isinstance(body, dict) and body.get("voice_id"):
         got = str(body["voice_id"])
     elif st and _already(body):                          # added before (by hand or an earlier run): find the copy
@@ -1722,6 +1794,26 @@ def add_library_voice(api, vid: str, ctx=None, now=time.time) -> str | None:
     _voice_event(ctx, name, True, st)
     log.info("ElevenLabs: %s is in the account (HTTP %s)", title, st)
     return got
+
+
+# VOICE-V4 17 Dec: 11:24 'adding Grace failed (HTTP 0)' - the Voice Library search / add took longer than the 3 s
+# check timeout. These two get 15 s; a no-answer failure is retried after ADD_RETRY_NET_S.
+ADD_TIMEOUT_S = 15.0
+ADD_RETRY_NET_S = 600
+
+
+def _add_get(api, path: str, params: dict):
+    try:
+        return api.get(path, params, timeout=ADD_TIMEOUT_S)
+    except TypeError:                                    # a stand-in api without timeout=
+        return api.get(path, params)
+
+
+def _add_post(api, path: str, body: dict):
+    try:
+        return api.post(path, body, timeout=ADD_TIMEOUT_S)
+    except TypeError:
+        return api.post(path, body)
 
 
 def _find_added(api, vid: str, new_name: str, title: str) -> str | None:
@@ -1831,17 +1923,13 @@ def eleven_pick(cfg: dict, key: str, voice: str, api=None, ctx=None, spawn=None,
         got = _usable_voice(api, vid, ctx, spawn, now)
         if got is SCOPED:
             return scoped_pick(cfg, key, vid, model, ctx=ctx, spawn=spawn, probe=probe, now=now)
-        vid = got or lily
-    if model != ELEVEN_DEFAULT_MODEL:
-        ok = _ELEVEN_OK.get(("model", model, vid))
-        if ok is None and ("model", model, vid) not in _MODEL_PENDING:
-            _MODEL_PENDING.add(("model", model, vid))
-            from .naturalness import elevenlabs_voice_settings
-            vs = elevenlabs_voice_settings(cfg)
-            ok = (spawn or _in_background)(lambda: verify_model(api, key, vid, model, vs, probe=probe))
-        if not ok:                                       # refused, or not checked yet (this call): Flash
-            model = ELEVEN_DEFAULT_MODEL
-    return vid, model
+        vid = got or vid                                 # not in the account yet (being added): the spoken check
+    # VOICE-V4 17 Dec (12:06 start-up: Grace was LISTED by the API, yet every clip in her voice came back an HTTP error,
+    # and v4 Turbo was refused on the websocket): a listed voice / model can still refuse to speak. Every pair other
+    # than Lily on Flash is used only once it has SPOKEN on the websocket the calls stream on (resolve_chain: Grace v4
+    # -> Grace Flash -> Alice v4 -> Alice Flash -> Lily Flash); until then (a call before the start-up check is done)
+    # Lily on Flash, so a refusal can never leave a call silent.
+    return scoped_pick(cfg, key, vid, model, ctx=ctx, spawn=spawn, probe=probe, now=now)
 
 
 _MODEL_PENDING: set = set()
@@ -1987,14 +2075,15 @@ def resolve_chain(cfg: dict, key: str, want: str, model: str, ctx=None, probe=No
         _ELEVEN_OK[("voice", vid)] = True
         _ELEVEN_OK[("model", m, vid)] = True
         _kv_set(ctx, KV_RESOLVED, json.dumps({"want": f"{want}|{model}", "voice": vid, "model": m, "how": how,
-                                              "at": int(now())}))
+                                              "transport": "websocket" if "websocket" in how.split("(")[-1][:9]
+                                              else "http", "at": int(now())}))
         break
     _RESOLVED[(want, model)] = pick
     _CHAIN_PENDING.discard((want, model))
-    _WHY[(want, model)] = ("speech-only key: " + " | ".join(tried))[:300] if pick != (want, model) else None
-    log.info("ElevenLabs voice chain (speech-only key): %s -> using %s on %s", " | ".join(tried),
-             names.get(pick[0], pick[0]), pick[1])
-    if pick[0] != want:
+    _WHY[(want, model)] = ("spoken check: " + " | ".join(tried))[:300] if pick != (want, model) else None
+    log.info("ElevenLabs voice chain (spoken check%s): %s -> using %s on %s",
+             ", speech-only key" if _SCOPED.get("key") else "", " | ".join(tried), names.get(pick[0], pick[0]), pick[1])
+    if pick[0] != want and _SCOPED.get("key"):           # the key's rights are the reason: Ray can fix it
         _ask_ray_for_permissions(ctx, now)
     return pick
 
@@ -2036,11 +2125,11 @@ def scoped_pick(cfg: dict, key: str, want: str, model: str, ctx=None, spawn=None
     if hit:
         _RESOLVED[(want, model)] = hit
         if hit != (want, model):
-            _WHY.setdefault((want, model), "speech-only key: checked by speaking, " + _name(hit))
+            _WHY.setdefault((want, model), "checked by speaking, " + _name(hit))
         return hit
     from .naturalness import ELEVENLABS_VOICES
     fallback = (ELEVENLABS_VOICES["lily"], ELEVEN_DEFAULT_MODEL)
-    _WHY[(want, model)] = "speech-only key: spoken check still running (first call after start)"
+    _WHY[(want, model)] = "spoken check still running (first call after start)"
     if (want, model) in _CHAIN_PENDING:
         return fallback
     _CHAIN_PENDING.add((want, model))

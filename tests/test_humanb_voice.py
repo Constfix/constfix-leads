@@ -184,9 +184,27 @@ def test_normalising_can_be_switched_off():
 
 def test_a_picked_library_voice_is_used_when_the_key_has_it():
     api = FakeAPI(get=lambda p: (200, {"voice_id": "LZAcK8Cx5QjdQhfBsJQZ"}))
-    assert A.eleven_pick(FLASH, "k", "grace", api=api) == ("LZAcK8Cx5QjdQhfBsJQZ", "eleven_flash_v2_5")
-    assert A.eleven_pick(FLASH, "k", "grace", api=api)[0] == "LZAcK8Cx5QjdQhfBsJQZ"
+    yes = lambda *a: (True, "audio")                                  # noqa: E731 - it SPEAKS (VOICE-V4: required)
+    assert A.eleven_pick(FLASH, "k", "grace", api=api, spawn=inline, probe=yes) == ("LZAcK8Cx5QjdQhfBsJQZ",
+                                                                                     "eleven_flash_v2_5")
+    assert A.eleven_pick(FLASH, "k", "grace", api=api, probe=yes)[0] == "LZAcK8Cx5QjdQhfBsJQZ"
     assert api.calls == [("GET", "/v1/voices/LZAcK8Cx5QjdQhfBsJQZ")]  # checked once per process
+
+
+def test_a_listed_voice_that_will_not_speak_is_never_used():
+    """VOICE-V4 12:06: Grace was listed by the API but every clip in her voice was refused - the call must not try her."""
+    api = FakeAPI(get=lambda p: (200, {"voice_id": "LZAcK8Cx5QjdQhfBsJQZ"}))
+    alice = N.ELEVENLABS_VOICES["alice"]
+    probe = lambda key, vid, model, vs: (vid == alice, "HTTP 402 paid_plan_required")   # noqa: E731
+    got = A.eleven_pick(FLASH, "k", "grace", api=api, spawn=inline, probe=probe)
+    assert got == (alice, "eleven_flash_v2_5")
+    assert "paid_plan_required" in A.pick_reason("LZAcK8Cx5QjdQhfBsJQZ", "eleven_flash_v2_5", got)
+
+
+def test_a_call_before_the_spoken_check_is_lily_never_silent():
+    started = []
+    got = A.eleven_pick(FLASH, "k", "grace", api=FakeAPI(get=lambda p: (200, {})), spawn=started.append)
+    assert got == (N.ELEVENLABS_VOICES["lily"], "eleven_flash_v2_5") and len(started) == 1
 
 
 @pytest.mark.parametrize("status", [404, 400, 401, 403, 500, 0])
@@ -223,12 +241,15 @@ def test_v4_turbo_used_once_checked_on_the_key_with_this_voice():
     (MODELS, False, "refused"),
 ])
 def test_v4_refused_keeps_flash_and_says_why(caplog, models, probe_ok, why):
+    # VOICE-V4: the models list no longer decides - the spoken check does (12:06 live: the websocket refused v4 with
+    # HTTP 400 although the account lists it)
     caplog.set_level("INFO")
+    probe = lambda key, vid, model, vs: (model != "eleven_v4_turbo", "InvalidStatus HTTP 400")   # noqa: E731
     got = A.eleven_pick(V4, "sk_secret_9", "grace", api=FakeAPI(get=lambda p: (200, {}) if "/voices/" in p else
                                                                 (200, models)),
-                        spawn=inline, probe=lambda *a: (probe_ok, "ConnectionClosedError: model not supported"))
+                        spawn=inline, probe=probe)
     assert got == ("LZAcK8Cx5QjdQhfBsJQZ", "eleven_flash_v2_5")             # Grace stays, on Flash
-    assert why in caplog.text and "sk_secret_9" not in caplog.text
+    assert "HTTP 400" in caplog.text and "sk_secret_9" not in caplog.text
 
 
 def test_a_call_before_the_check_uses_flash_and_never_waits():
@@ -254,11 +275,13 @@ def test_tts_service_routes_elevenlabs_through_the_new_builder(monkeypatch):
 
 
 def test_grace_by_default_and_lily_if_she_is_not_in_my_voices():
-    tts = A.elevenlabs_tts(FLASH, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven, api=FakeAPI(get=lambda p: (200, {})))
-    assert tts.settings.kw["voice"] == "LZAcK8Cx5QjdQhfBsJQZ"
-    A._ELEVEN_OK.clear()
     tts = A.elevenlabs_tts(FLASH, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven,
-                           api=FakeAPI(get=lambda p: (404, None)), spawn=lambda fn: None)   # add runs in background
+                           api=FakeAPI(get=lambda p: (200, {})), spawn=inline, probe=lambda *a: (True, "audio"))
+    assert tts.settings.kw["voice"] == "LZAcK8Cx5QjdQhfBsJQZ"
+    for memo in (A._ELEVEN_OK, A._RESOLVED, A._CHAIN_PENDING):
+        memo.clear()
+    tts = A.elevenlabs_tts(FLASH, "k", N.DEFAULTS["elevenlabs_voice"], cls=FakeEleven,
+                           api=FakeAPI(get=lambda p: (404, None)), spawn=lambda fn: None)   # add + check: background
     assert tts.settings.kw["voice"] == "pFZP5JQG7iQjIQuC4Bku"                 # never silent: Lily on this call
 
 
@@ -317,10 +340,17 @@ def eleven_mock(add_status=200, add_body=None, shared=None, account=None, seen=N
     return httpx.MockTransport(handler)
 
 
+def _speaks_unless_library_grace(key, vid, model, vs):
+    """VOICE-V4: the spoken check - the added copy (any id but the library one) speaks; the library id itself doesn't
+    (a free-tier key can't use Voice Library voices through the API without adding them)."""
+    return vid != GRACE, "voice_not_found"
+
+
 def pick(transport, db, now=lambda: 1_000_000.0):
     from types import SimpleNamespace
     api = A.ElevenAPI(KEY, transport=transport)
-    return A.eleven_pick(FLASH, KEY, "grace", api=api, ctx=SimpleNamespace(db=db), spawn=inline, now=now)[0]
+    return A.eleven_pick(FLASH, KEY, "grace", api=api, ctx=SimpleNamespace(db=db), spawn=inline, now=now,
+                         probe=_speaks_unless_library_grace)[0]
 
 
 def test_grace_added_from_the_voice_library(caplog):
@@ -337,7 +367,7 @@ def test_grace_added_from_the_voice_library(caplog):
     assert KEY not in caplog.text
     # the next call in this process: no more requests; a new process: the stored copy, checked once, no add
     assert pick(eleven_mock(seen=(again := [])), db) == "grace-copy-1" and again == []
-    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED):
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._RESOLVED):
         memo.clear()
     assert pick(eleven_mock(seen=(fresh := [])), db) == "grace-copy-1"
     assert [(m, p) for m, p, *_ in fresh] == [("GET", "/v1/voices/grace-copy-1")]
@@ -355,7 +385,7 @@ def test_grace_already_added_counts_as_done():
 def test_grace_not_in_the_voice_library_search_means_lily():
     db, seen = FakeDB(), []
     got = pick(eleven_mock(shared=[{"voice_id": "someone-else", "public_owner_id": "o0"}], seen=seen), db)
-    assert got == N.ELEVENLABS_VOICES["lily"]
+    assert got == N.ELEVENLABS_VOICES["alice"]                         # VOICE-V4: the next voice that speaks
     assert not any(m == "POST" for m, *_ in seen)                     # nothing added
     assert db.events == [("voice_added", "voice", {"voice": "grace", "ok": False, "status": "not_shared"})]
 
@@ -365,7 +395,7 @@ def test_voice_slot_limit_means_lily_and_says_why(caplog):
     db = FakeDB()
     got = pick(eleven_mock(add_status=400, add_body={"detail": {"status": "voice_limit_reached",
                                                                "message": "You have reached your voice limit"}}), db)
-    assert got == N.ELEVENLABS_VOICES["lily"]
+    assert got == N.ELEVENLABS_VOICES["alice"]                         # VOICE-V4: the next voice that speaks
     assert db.events == [("voice_added", "voice", {"voice": "grace", "ok": False, "status": 400})]
     assert "voice_limit_reached" in caplog.text and "400" in caplog.text and KEY not in caplog.text
     assert "voice.elevenlabs_added_id" not in db.kv
@@ -373,12 +403,13 @@ def test_voice_slot_limit_means_lily_and_says_why(caplog):
 
 def test_a_failed_add_is_tried_at_most_once_a_day():
     db, slot_full = FakeDB(), {"detail": {"status": "voice_limit_reached"}}
-    assert pick(eleven_mock(add_status=400, add_body=slot_full), db) == N.ELEVENLABS_VOICES["lily"]
+    assert pick(eleven_mock(add_status=400, add_body=slot_full), db) == N.ELEVENLABS_VOICES["alice"]
     seen = []
-    assert pick(eleven_mock(add_status=400, add_body=slot_full, seen=seen), db) == N.ELEVENLABS_VOICES["lily"]
+    assert pick(eleven_mock(add_status=400, add_body=slot_full, seen=seen), db) == N.ELEVENLABS_VOICES["alice"]
     assert seen == []                                                 # same process: not again
-    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED):
+    for memo in (A._ELEVEN_OK, A._ELEVEN_ADDED, A._ELEVEN_ADD_TRIED, A._RESOLVED):
         memo.clear()
+    db.kv.pop("voice.elevenlabs_resolved", None)
     pick(eleven_mock(seen=(restart := [])), db, now=lambda: 1_000_000.0 + 3600)
     assert not any(p == "/v1/shared-voices" for _m, p, *_ in restart)  # a restart within the day: not again
     pick(eleven_mock(seen=(tomorrow := [])), db, now=lambda: 1_000_000.0 + 86_401)
@@ -389,7 +420,8 @@ def test_a_failed_add_is_tried_at_most_once_a_day():
 def test_the_add_never_holds_up_the_call():
     started = []
     got = A.eleven_pick(FLASH, KEY, "grace", api=A.ElevenAPI(KEY, transport=eleven_mock()), spawn=started.append)
-    assert got[0] == N.ELEVENLABS_VOICES["lily"] and len(started) == 1   # Lily now; the add runs in the background
+    assert got[0] == N.ELEVENLABS_VOICES["lily"] and len(started) == 2   # Lily now; the add + the spoken check run in
+    #                                                                       the background
 
 
 # ---------------------------------------------------------------- the other voices say it the same way

@@ -106,6 +106,7 @@ def test_alice_when_grace_is_not_usable_and_ray_is_told_what_to_change(caplog):
     caplog.set_level("INFO")
     probe, seen = speaks({(ALICE, "eleven_v4_turbo")})
     ctx = Ctx()
+    A._mark_scoped()                                                  # the key is speech-only (its reads were 401)
     got = A.scoped_pick(V4, KEY, GRACE, "eleven_v4_turbo", ctx=ctx, spawn=inline, probe=probe, hprobe=NO_HTTP)
     assert got == (ALICE, "eleven_v4_turbo")
     assert seen[:3] == [(GRACE, "eleven_v4_turbo"), (GRACE, "eleven_flash_v2_5"), (ALICE, "eleven_v4_turbo")]
@@ -264,7 +265,7 @@ def test_metrics_say_what_really_spoke_and_why():
     tts = A.elevenlabs_tts(V4, KEY, "grace", cls=FakeEleven, api=ScopedAPI(), ctx=Ctx(), spawn=inline, probe=probe)
     m = A.voice_metrics({"tts": tts})
     assert m["tts_model"] == "eleven_flash_v2_5" and m["tts_voice"] == "lily"
-    assert "speech-only key" in m["tts_fallback"] and KEY not in m["tts_fallback"]
+    assert "spoken check" in m["tts_fallback"] and KEY not in m["tts_fallback"]
     A._RESOLVED.clear()
     A._SCOPED.clear()
     A._WHY.clear()
