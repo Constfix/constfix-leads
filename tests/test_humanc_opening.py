@@ -202,7 +202,15 @@ def test_real_calls_by_default_never_ask_the_model_for_an_opening(ctx, monkeypat
     load(ctx)
     cid = call(ctx, "Elm Estates Ltd", test=False)
     asked = []
-    monkeypatch.setattr("leadbot.voice.session.make_llm", lambda c: asked.append(1))
+
+    class Model:                                         # LATENCY: a cache pre-warm is allowed - it writes no words
+        def __call__(self, system, user):
+            asked.append(1)
+            return ""
+
+        def prewarm(self, system):
+            return None
+    monkeypatch.setattr("leadbot.voice.session.make_llm", lambda c: Model())
     agent.dial_queued(ctx, originate=lambda n, t: "chan-1")
     assert not asked and CallSession(ctx, cid).opening() == script.opening(False)
 

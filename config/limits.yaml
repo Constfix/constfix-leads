@@ -390,6 +390,21 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # back to the plain vad_stop_s pause if the model can't load. 'vad' = the plain pause
   smart_vad_stop_s: 0.25
   turn_cap_s: 1.5
+  # LATENCY 17 Dec (caller stops -> Sarah heard: ~1.7 s median on call 9; target <= 1.2 s, p90 <= 1.6 s):
+  model_ahead: true                # at the end of the caller's turn the model starts on Scribe's partial words at once;
+                                   # its answer is used only if the final words ask it the same thing (else dropped:
+                                   # one extra cheap model request)
+  stt_flush_at_once: true          # Scribe's words for the turn go on the moment they arrive (was: 50 ms settle + poll)
+  llm_prewarm: true                # while the phone rings: the call's prompt into the model's cache, connection opened
+  llm_cache_split: true            # the prompt as 2 cached blocks: the ~2,200 shared words are cached across calls
+  llm_keepalive_s: 60              # the model's HTTPS connection stays open this long between turns (was 5 s)
+  reaction_join_s: 0.3             # a bare 'Right.' first waits at most this for the next sentence (one breath)
+  short_answer_s: 0.6              # a whole short answer ('Yes.', 'Not really.', 'Yeah, go on.') ends the turn after
+                                   # this much silence even when Smart Turn says 'not finished' (it waited the full
+                                   # turn_cap_s for them on the bench); 0 = off
+  short_nowords_s: 0.9             # no words to go by (whisper fallback: no partials): a segment with at most
+  short_voice_s: 0.8               # short_voice_s of voice right after her question ends the turn after this silence
+  stt_trim: true                   # whisper gets the turn's voice only (+0.2 s before / 0.3 s after), not the held silence
   leave_voicemail: false           # Ray 17 Dec ~10:40: OFF - an answering machine (known by its greeting's words) gets
                                    # no message: Sarah hangs up at once (outcome 'voicemail'). true = his approved
                                    # voicemail (name, reason, how to reach us) before hanging up

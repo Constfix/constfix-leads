@@ -473,6 +473,9 @@ MODULES: dict[str, dict] = {
         "all", "tests", "managers", "test1", "test2", "test3", "test4", "test5", "test6", "test7", "receptionist",
         "friendly", "fixflo", "procurement", "notinterested", "listen", "call9", "garbled", "confused", "busy",
         "silent")}},
+    # LATENCY 17 Dec: how fast the model / voice answer (made-up firm and call; ~$0.01 a round on the AI cap, at most
+    # 5 rounds, one run per 10 min; a few hundred ElevenLabs characters); prints numbers only, never a key or number
+    "voice.latency": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 5)}},
     # LOOPBACK 17 Dec: Sarah rings the robot test caller (never a real number: Local/<id>@constfix-robot or, when Ray
     # turns it on, our own number back in), on its own database (never leads / attempts), capped per day in limits
     # voice.loopback (calls, ElevenLabs characters, Telnyx £); waits up to --wait s and prints the scores + credits.

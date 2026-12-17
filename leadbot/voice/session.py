@@ -52,25 +52,159 @@ CLOSE_SILENCE_S = 15
 
 
 _LLMS: dict = {}                                         # STT-LATENCY: one client per process (its connection stays warm)
+# LATENCY 17 Dec: the system prompt is ~2,200 words, all the same for every call up to here; only what follows (the
+# firm's name, the person to ask for) is the call's own. Sent as two cached blocks, a new call reads the shared part
+# from the API's cache and writes only its tail (limits voice.llm_cache_split).
+CACHE_SPLIT_AT = "Why you called:"
+LLM_KEEPALIVE_S = 60.0                                   # the model's HTTPS connection is kept this long between turns
 
 
-def make_llm(ctx):
+def _vlimit(ctx, key: str, default):
+    try:
+        v = ctx.limits.get("voice", key, default=default)
+    except Exception:                                    # noqa: BLE001 - a bare test context
+        return default
+    return default if v is None or v == "" else v
+
+
+def _on(v) -> bool:
+    return v is True or str(v).strip().lower() in ("1", "true", "on", "yes")
+
+
+def split_system(system: str, on: bool = True):
+    """The system prompt as [shared part, the call's own tail] (one string when off or no split point)."""
+    i = system.find(CACHE_SPLIT_AT) if on and isinstance(system, str) else -1
+    return [system[:i], system[i:]] if i > 0 else system
+
+
+class VoiceModel:
+    """LATENCY 17 Dec: the call's model, a callable (system, user) -> text pieces as before, that also pre-warms the
+    API's prompt cache (prewarm) and keeps each answer's timings (stats: time to first words, cache reads)."""
+
+    def __init__(self, llm, split: bool = True, purpose: str = "voice_call"):
+        self.llm, self.split, self.purpose = llm, split, purpose
+        self.stats: list[dict] = []
+
+    def __call__(self, system, user, stats: dict | None = None):
+        st = {} if stats is None else stats
+        if len(self.stats) < 60:
+            self.stats.append(st)
+        return self.llm.stream(split_system(system, self.split), user, max_tokens=160, purpose=self.purpose,
+                               cache_system=True, stats=st)
+
+    def prewarm(self, system) -> dict | None:
+        fn = getattr(self.llm, "prewarm", None)
+        return fn(split_system(system, self.split), purpose="voice_prewarm") if fn else None
+
+
+PREWARMED: dict = {}                                     # call id -> the pre-warm's usage (LATENCY), for its metrics
+AHEAD_MAX_AGE_S = 8.0                                    # a model answer started ahead is used within this long
+
+
+def prompt_key(system, prompt: str) -> str:
+    """What the model is asked, with case and punctuation ignored: an answer started on the speech-to-text's partial
+    words is used only when the final words ask the model the very same thing ('okay' vs 'Okay.' is the same; a
+    question mark that changes a note, or a word more, is not)."""
+    text = ("".join(system) if isinstance(system, (list, tuple)) else str(system or "")) + "\n" + str(prompt or "")
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
+class Ahead:
+    """LATENCY 17 Dec: a model answer started before the caller's words were final (the speech-to-text's partial
+    words at the end of their turn), written into a queue by its own thread. pieces() hands it over once; cancel()
+    (or closing pieces early) stops the model at its next piece - the model's own generator is closed in the thread
+    that reads it, so its spend is recorded as usual."""
+
+    def __init__(self, key: str, start, clock=time.monotonic):
+        import queue
+        import threading
+        self.key, self.at, self.clock = key, clock(), clock
+        self.q = queue.Queue()
+        self.stop = threading.Event()
+        self.got = 0
+        self.error: BaseException | None = None
+        self.thread = threading.Thread(target=self._run, args=(start,), name="model-ahead", daemon=True)
+        self.thread.start()
+
+    def _run(self, start) -> None:
+        out = None
+        try:
+            out = start()
+            for piece in (iter([out]) if isinstance(out, str) else out):
+                if self.stop.is_set():
+                    break
+                self.got += 1
+                self.q.put(("piece", piece))
+        except BaseException as e:                       # noqa: BLE001 - handed to whoever reads the answer
+            self.error = e
+            self.q.put(("error", e))
+        finally:
+            if hasattr(out, "close"):
+                try:
+                    out.close()
+                except Exception:                        # noqa: BLE001
+                    pass
+            self.q.put(("end", None))
+
+    def fresh(self) -> bool:
+        return self.clock() - self.at <= AHEAD_MAX_AGE_S and not (self.error is not None and not self.got)
+
+    def cancel(self) -> None:
+        self.stop.set()
+
+    def pieces(self, again=None):
+        """The answer's pieces as the model writes them. A model error before its first piece: again() (a fresh
+        request) instead, when given."""
+        given = 0
+        try:
+            while True:
+                kind, v = self.q.get()
+                if kind == "piece":
+                    given += 1
+                    yield v
+                elif kind == "error":
+                    if given or again is None:
+                        raise v
+                    out = again()
+                    try:
+                        yield from (iter([out]) if isinstance(out, str) else out)
+                    finally:
+                        if hasattr(out, "close"):
+                            out.close()
+                    return
+                else:
+                    return
+        finally:
+            self.stop.set()
+
+
+def make_llm(ctx, purpose: str = "voice_call"):
     """A separate client on the cheap model (limits voice.model, default Claude Haiku), same key / AI spend cap. It
     STREAMS (yields text pieces): the first sentence is spoken while the rest is being written (latency target).
     STT-LATENCY 17 Dec: the client is kept for the process (no new TLS connection on a call's first turn) and the
-    call's system prompt is cached by the API after the first turn (the opening, written while it rings)."""
+    call's system prompt is cached by the API after the first turn (the opening, written while it rings).
+    LATENCY 17 Dec: its connection is kept open voice.llm_keepalive_s between requests (httpx's default closes it
+    after 5 s idle - nearly every turn of a call paid a new TLS handshake); the prompt is sent as a shared + a per-call
+    cached block (voice.llm_cache_split)."""
+    import httpx
+
     from ..llm import LLM
     base = getattr(ctx, "llm", None)
     model = str(ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
     provider = getattr(base, "provider", None) or ctx.settings.llm_provider
     key = getattr(base, "key", None) or ctx.settings.llm_key
-    k = (provider, model, id(ctx.db), hash(key or ""))
+    try:
+        keep = min(max(float(_vlimit(ctx, "llm_keepalive_s", LLM_KEEPALIVE_S)), 5.0), 300.0)
+    except (TypeError, ValueError):
+        keep = LLM_KEEPALIVE_S
+    k = (provider, model, id(ctx.db), hash(key or ""), keep)
     llm = _LLMS.get(k)
     if llm is None:
-        llm = _LLMS[k] = LLM(provider, key, model, db=ctx.db)
+        client = httpx.Client(timeout=60.0, limits=httpx.Limits(max_keepalive_connections=4, keepalive_expiry=keep))
+        llm = _LLMS[k] = LLM(provider, key, model, db=ctx.db, client=client)
     if base is not None and getattr(base, "cap_fn", None):
         llm.cap_fn = base.cap_fn
-    return lambda system, user: llm.stream(system, user, max_tokens=160, purpose="voice_call", cache_system=True)
+    return VoiceModel(llm, split=_on(_vlimit(ctx, "llm_cache_split", True)), purpose=purpose)
 
 
 # TIMING: the words in front of a question that only made sense the first time ('So, um... who ...?')
@@ -98,6 +232,8 @@ class CallSession:
         self.unsent = False
         self.closed_at: float | None = None
         self.opening_text: str | None = None             # what she actually said first (natural or classic)
+        self._ahead: Ahead | None = None                 # LATENCY: a model answer started on partial words
+        self.ahead_counts = {"started": 0, "used": 0, "missed": 0}
 
     # ---------------------------------------------------------------- transcript
     def _say(self, who: str, text: str, note: str | None = None) -> None:
@@ -106,6 +242,7 @@ class CallSession:
                             "ELSE state END WHERE id=?", (json.dumps(self.transcript), self.call_id))
 
     def _end(self, outcome: str) -> None:
+        self.cancel_ahead()
         self.done, self.outcome = True, outcome
         metrics = {"turns": self.turns, "reply_gap_s": round(sum(self.gaps) / len(self.gaps), 2) if self.gaps else None,
                    "max_gap_s": round(max(self.gaps), 2) if self.gaps else None}
@@ -142,6 +279,82 @@ class CallSession:
         from .calls import _settings_phone
         num = _settings_phone()
         return bool(num and "number" in r.keys() and r["number"] == num)
+
+    def _system(self) -> str:
+        return script.system_prompt(self.row["company"] if self.row else None, self._who(), self.briefed())
+
+    # ---------------------------------------------------------------- LATENCY 17 Dec: the model, sooner
+    def prewarm(self) -> dict | None:
+        """While the phone rings: this call's system prompt into the API's prompt cache and the model's connection
+        open (VoiceModel.prewarm, max_tokens 0 - no answer written). Noted in voice_calls.metrics (llm_prewarm)."""
+        if self.llm is None:
+            self.llm = make_llm(self.ctx)
+        fn = getattr(self.llm, "prewarm", None)
+        if fn is None:
+            return None
+        out = fn(self._system())
+        if len(PREWARMED) > 50:                          # kept in memory (the dialler's thread; the call reads it)
+            PREWARMED.pop(next(iter(PREWARMED)))
+        PREWARMED[self.call_id] = out or {"failed": 1}
+        return out
+
+    def ahead(self, text: str, unsure: bool = False) -> bool:
+        """The caller's turn is over and the speech-to-text's partial words are `text`: start the model now, as
+        hear_stream would ask it if these were the final words (nothing written: the transcript is untouched). The
+        answer is used by hear_stream only if the final words ask the model the same thing (prompt_key); else it is
+        dropped. One at a time: a new one cancels the last."""
+        said = " ".join((text or "").split())[:600]
+        self.cancel_ahead()
+        if self.done or not said:
+            return False
+        entry = {"who": "them", "text": said, **({"note": "unsure"} if unsure else {})}
+        self.transcript.append(entry)
+        try:
+            system, prompt = self._system(), self._prompt()
+        finally:
+            if self.transcript and self.transcript[-1] is entry:
+                self.transcript.pop()
+        if self.llm is None:
+            self.llm = make_llm(self.ctx)
+        llm = self.llm
+        self._ahead = Ahead(prompt_key(system, prompt), lambda: llm(system, prompt), clock=self.clock)
+        self.ahead_counts["started"] += 1
+        return True
+
+    def cancel_ahead(self) -> None:
+        a, self._ahead = self._ahead, None
+        if a is not None:
+            a.cancel()
+            self.ahead_counts["missed"] += 1
+
+    def _model(self, system, prompt):
+        """The model's answer: the one started ahead when it asked exactly this (LATENCY), else a new request."""
+        a, self._ahead = self._ahead, None
+        if a is not None:
+            if a.key == prompt_key(system, prompt) and a.fresh():
+                self.ahead_counts["used"] += 1
+                return a.pieces(again=lambda: self.llm(system, prompt))
+            a.cancel()
+            self.ahead_counts["missed"] += 1
+        return self.llm(system, prompt)
+
+    def model_metrics(self) -> dict:
+        """Numbers only: the model's time to first words (median / worst), turns that read the prompt from the
+        API's cache, the connection's idle time before each request, and answers started ahead (used / missed)."""
+        st = [x for x in (getattr(self.llm, "stats", None) or []) if isinstance(x, dict)]
+        ttft = sorted(x["ttft_ms"] for x in st if x.get("ttft_ms") is not None)
+        out = {"llm_requests": len(st) or None,
+               "llm_ttft_ms_median": ttft[len(ttft) // 2] if ttft else None, "llm_ttft_ms_max": ttft[-1] if ttft else None,
+               "llm_ttft_ms": ttft[:20] or None,
+               "llm_cache_hits": sum(1 for x in st if (x.get("cache_read") or 0) > 0) if st else None,
+               "llm_cache_writes": sum(1 for x in st if (x.get("cache_write") or 0) > 0) if st else None,
+               "llm_idle_s": [x.get("idle_s") for x in st][:20] or None}
+        if self.ahead_counts["started"]:
+            out.update({f"ahead_{k}": v for k, v in self.ahead_counts.items()})
+        warm = PREWARMED.pop(self.call_id, None)
+        if warm:
+            out["llm_prewarm"] = warm
+        return {k: v for k, v in out.items() if v is not None}
 
     def _who(self) -> str | None:
         """The role to ask for (consent.who_role): never a person's name (Ray 17 Dec: names under NDA)."""
@@ -578,6 +791,7 @@ class CallSession:
         self._say("them", said, note="unsure" if unsure else None)
         fixed = self._fixed(said)
         if fixed is not None:
+            self.cancel_ahead()                          # LATENCY: an in-code answer - no model this turn
             self.gaps.append(self.clock() - t0)
             yield fixed
             return
@@ -603,8 +817,7 @@ class CallSession:
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
-            out = self.llm(script.system_prompt(self.row["company"] if self.row else None, self._who(),
-                                                self.briefed()), self._prompt())
+            out = self._model(self._system(), self._prompt())       # LATENCY: maybe started ahead
             pieces = iter([out]) if isinstance(out, str) else out
             buf = ""
             for piece in itertools.chain(pieces, [None]):
@@ -713,5 +926,6 @@ class CallSession:
 
     def hung_up(self) -> None:
         """The line closed (either side) before the conversation ended."""
+        self.cancel_ahead()
         if not self.done:
             self._end("talked" if self.turns else "no_conversation")
