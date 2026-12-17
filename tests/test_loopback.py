@@ -976,3 +976,16 @@ def test_the_robots_own_ears_use_two_threads(monkeypatch):
                                                                                                threads=threads) or M())
     assert rb.whisper_hear(np.zeros(800, np.int16), "tiny.en") == ""
     assert seen == {"name": "tiny.en", "threads": 2}
+
+
+def test_summary_of_one_releases_calls_by_id(ctx):
+    import core
+    rdb = lb.robot_db(ctx)
+    for i in range(4):
+        rdb.execute("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, scores, fails) VALUES "
+                    "(datetime('now'), '2026-12-16', 'local', 'silent', 'piper', 'done', ?, ?)",
+                    (json.dumps({"n": {}, "fails": ["slow replies: 3 s"] if i else []}), 1 if i else 0))
+    s = lb.summary(ctx, since_id=3)
+    assert s["scored"] == 2 and "calls #3 on" in s["day"]
+    assert "calls #3 on" in lb.summary_text(ctx, since_id=3)
+    assert core.parse_request("leadbot voice.loopback --report --summary --since-id 28\n")

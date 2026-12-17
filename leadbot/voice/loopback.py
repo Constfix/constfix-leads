@@ -1138,14 +1138,18 @@ def fail_type(f: str) -> str:
     return " ".join(t.split())[:80]
 
 
-def summary(ctx, day: str | None = None, rdb=None) -> dict:
+def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) -> dict:
     """SCALE: one day of robot calls - totals, per persona, failure types ranked (with example call ids), the line's
     medians, cost per call and the CPU the voice-agent used."""
     import statistics
     from collections import Counter, defaultdict
     rdb = rdb or robot_db(ctx)
     day = day or _today(ctx)
-    rows = rdb.all("SELECT * FROM voice_robot_calls WHERE day=? ORDER BY id", (day,))
+    if since_id:                                         # LOOPBACK3: one release's calls (ids from since_id on)
+        rows = rdb.all("SELECT * FROM voice_robot_calls WHERE id>=? ORDER BY id", (int(since_id),))
+        day = f"{day} (calls #{int(since_id)} on)" if day else f"calls #{int(since_id)} on"
+    else:
+        rows = rdb.all("SELECT * FROM voice_robot_calls WHERE day=? ORDER BY id", (day,))
     states = Counter(r["state"] for r in rows)
     done = [r for r in rows if r["state"] == "done" and r["scores"]]
     types: Counter = Counter()
@@ -1200,8 +1204,8 @@ def summary(ctx, day: str | None = None, rdb=None) -> dict:
             "minutes": round(sum(float((json.loads(r["line"] or "{}") or {}).get("ended_s") or 0) for r in done) / 60, 1)}
 
 
-def summary_text(ctx, day: str | None = None) -> str:
-    s = summary(ctx, day)
+def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> str:
+    s = summary(ctx, None if since_id and not day else day, since_id=since_id)
     out = [f"== voice.loopback summary {s['day']} (UK): {s['calls']} robot calls, {s['scored']} scored, "
            f"{s['clean']} with no FAIL; states {json.dumps(s['states'])} =="]
     out.append(f"line: first audio median {s['first_audio_median_s']} s; gaps median {s['gap_median_s']} s, p90 "
@@ -1292,6 +1296,7 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--summary", action="store_true", help="the day's robot calls: failure types ranked, cost, CPU")
     ap.add_argument("--day", default=None, help="UK day for --summary (YYYY-MM-DD; default today)")
+    ap.add_argument("--since-id", type=int, default=None, help="--summary of the robot calls from this id on")
     ap.add_argument("--persona", default=None)
     ap.add_argument("--max-calls", type=int, default=3)
     ap.add_argument("--mode", default="local", choices=("local", "telnyx"))
@@ -1302,7 +1307,7 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     from ..context import build_context
     ctx = build_context()
     if a.summary:
-        print(summary_text(ctx, a.day))
+        print(summary_text(ctx, a.day, a.since_id))
         return 0
     voice = "v4" if a.v4 else "flash" if a.grace else "piper"
     print(report(ctx, a.persona, max(0, min(10, a.max_calls)), a.mode, voice, float(max(0, a.wait))))
