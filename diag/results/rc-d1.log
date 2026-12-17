@@ -1,0 +1,276 @@
+== diag rc-d1 at 2026-12-17T13:31:54Z (server time UTC) ==
+
+$ sql: SELECT status, channel, count(*) FROM firms GROUP BY status, channel ORDER BY 3 DESC
+status	channel	count(*)
+rejected	None	2773
+verified	email	935
+contacted	form	575
+verified	none	279
+rejected	email	104
+contacted	email	82
+verified	form	75
+rejected	none	40
+rejected	form	17
+contacted	none	15
+dup	email	13
+excluded	email	12
+dnc	form	7
+dup	none	7
+dup	form	6
+replied	form	5
+replied	email	4
+excluded	form	2
+dnc	email	1
+dup	ray	1
+excluded	none	1
+rejected	ray	1
+replied	none	1
+(23 row(s))
+
+$ sql: SELECT substr(reject_reason,1,60) r, count(*) n FROM firms WHERE status='rejected' GROUP BY r ORDER BY n DESC LIMIT 60
+r	n
+not confirmed corporate (PECR)	895
+no target segment fit (site doesn't show a target type)	335
+site unreachable or blocks bots (blocked)	237
+outside area (London and the towns within about an hour of i	148
+site unreachable or blocks bots (ConnectError)	99
+area unknown	99
+no usable form without CAPTCHA, no email	93
+no usable form without CAPTCHA, no email (form has a CAPTCHA	88
+site unreachable or blocks bots (blocked HTTP 403)	73
+site unreachable or blocks bots (ConnectTimeout)	63
+repair contractor that competes with us	57
+looks inactive: files dormant accounts at Companies House (n	48
+segment 'sellers' is switched off	41
+not a firm type that hires contractors (property sourcing / 	36
+segment check failed (AI error), retry later	32
+sole trader / ordinary partnership (PECR)	29
+looks inactive: confirmation statement overdue at Companies 	28
+council / large housing association: supplier portal only, l	27
+not a firm type that hires contractors (inventory clerk / re	26
+not a firm type that hires contractors (finance / investment	24
+site unreachable or blocks bots (HTTP 202)	23
+looks inactive: the website is an unfinished template ('lore	23
+fire-protection installer: does the same work as us (competi	19
+not a firm type that hires contractors (sales-only estate ag	18
+parked or for-sale website	14
+looks inactive: accounts overdue at Companies House	13
+site isn't in English (its pages are in another language)	12
+site unreachable or blocks bots (robots.txt disallows)	11
+site unreachable or blocks bots (HTTP 404)	11
+looks inactive: Companies House shows a proposal to strike t	11
+fire-alarm / sprinkler / security installer: another trade, 	11
+first-aid / safety training provider (doesn't hire repair co	9
+phone number on do-not-contact / already-messaged list	8
+contractor network: registrations only (never a sales lead)	8
+site unreachable or blocks bots (blocked challenge page)	6
+not a firm that orders repairs (membership / umbrella body, 	6
+trade contractor (competitor): not a lead	5
+site unreachable or blocks bots (HTTP 500)	5
+site isn't in English (mostly Asian script)	5
+not a firm type that hires contractors (mortgage broker / co	5
+not a firm type that hires contractors (company secretary / 	5
+site unreachable or blocks bots (HTTP 503)	4
+not confirmed corporate (PECR): company number on site is no	4
+not a firm type that hires contractors (developer / housebui	4
+looks inactive: the website is an unfinished template or swi	4
+big chain ('19 offices')	4
+works abroad ('in dubai'): outside our area	3
+removals firm: another trade, not a lead	3
+name looks like a page title, no registered or site name to 	3
+group-owned ('part of the VCO Group')	3
+Hampshire (RG21): outside our area	3
+suppressed name 'synergy' (exclude/DNC/client list)	2
+software / web / marketing company: not a firm that hires re	2
+site unreachable or blocks bots (blocked HTTP 429)	2
+not a firm type that hires contractors (park / garden / muse	2
+no usable form without CAPTCHA, no email (site says no sales	2
+no usable form without CAPTCHA, no email (only a valuation f	2
+no usable form without CAPTCHA, no email (only a repair form	2
+home-care agency (visits people at home, runs no buildings)	2
+group-owned ('part of the Frankham Group')	2
+(60 row(s))
+
+$ sql: SELECT channel, substr(coalesce(form_notes,''),1,90) n2, count(*) n FROM firms WHERE status='verified' AND channel IN ('email','none') GROUP BY channel, n2 ORDER BY n DESC LIMIT 60
+channel	n2	n
+email		91
+email	{"has_form": true, "form_kind": "general", "captcha": true, "captcha_kind": ["human check"	23
+email	{"has_form": false, "form_kind": "general", "captcha": true, "captcha_kind": ["recaptcha"]	9
+email	{"has_form": false, "form_kind": "unknown", "captcha": false, "captcha_kind": [], "unknown	9
+email	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "signals"	9
+none		5
+none	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "unknown_	5
+email	{"has_form": false, "form_kind": "general", "captcha": true, "captcha_kind": ["captcha", "	3
+email	{"has_form": false, "form_kind": "general", "captcha": true, "captcha_kind": ["captcha"], 	3
+email	{"has_form": false, "form_kind": "valuation", "captcha": false, "captcha_kind": [], "signa	3
+email	{"has_form": false, "transient": true, "reason": "site not loading (TimeoutError)", "pages	3
+email	{"has_form": false, "form_kind": "careers", "captcha": true, "captcha_kind": ["recaptcha"]	2
+email	{"has_form": false, "form_kind": "valuation", "captcha": false, "captcha_kind": [], "unkno	2
+email	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "captcha_	2
+email	{"has_form": true, "form_kind": "general", "captcha": false, "captcha_kind": [], "unknown_	2
+email	{"has_form": false, "form_kind": "careers", "captcha": false, "captcha_kind": [], "signals	1
+email	{"has_form": false, "form_kind": "careers", "captcha": false, "captcha_kind": [], "unknown	1
+email	{"has_form": false, "form_kind": "careers", "captcha": true, "captcha_kind": ["captcha"], 	1
+email	{"has_form": false, "form_kind": "general", "captcha": true, "captcha_kind": ["human check	1
+email	{"has_form": false, "form_kind": "general", "captcha": true, "captcha_kind": ["question"],	1
+email	{"has_form": false, "form_kind": "valuation", "captcha": true, "captcha_kind": ["recaptcha	1
+email	{"has_form": false, "no_message_form": true, "pages": ["https://bbailey.co.uk/", "https://	1
+email	{"has_form": false, "no_message_form": true, "pages": ["https://heartoflondon.homes/get-in	1
+email	{"has_form": false, "no_message_form": true, "pages": ["https://www.astonpearl.co.uk/landl	1
+email	{"has_form": false, "no_message_form": true, "pages": ["https://www.japanservices.co.uk/Ab	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://brentview	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://madlee.co	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://nestcarer	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://penham.co	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://quay430.c	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://www.clift	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://www.ellio	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://www.fairv	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://www.harbo	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://www.jamie	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://www.letti	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://www.north	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://www.roche	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["http://www.sheld	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://adinteri	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://angelfie	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://aniseedp	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://applaudp	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://ardentre	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://ashleyki	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://assetrov	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://astarest	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://avendici	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://avpmanag	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://belparke	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://bhtruest	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://bi-pm.co	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://blacksta	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://brianpau	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://brompton	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://buildco-	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://chastain	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://choiceds	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://city-let	1
+email	{"has_form": false, "reason": "no general enquiry form found", "pages": ["https://crowston	1
+(60 row(s))
+
+$ sql: SELECT channel, (SELECT group_concat(key) FROM json_each(CASE WHEN json_valid(form_notes) THEN form_notes ELSE '{}' END)) k, count(*) n FROM firms WHERE status='verified' AND channel IN ('email','none') GROUP BY channel, k ORDER BY n DESC LIMIT 60
+channel	k	n
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,fields,choice_last_resort,usable,inspected,form_kind,captcha_kind,unknown_js,captcha_type,captcha_effort,captcha_evidence,signals	102
+email	None	91
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,auto_answers,captcha_type,captcha_effort,captcha_evidence,usable,inspected,form_kind,captcha_kind,unknown_js	79
+email	has_form,reason,pages,seen,hints,inspected_at	75
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answers,captcha_	59
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,mailto_to,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answer	50
+email	has_form,reason,pages,seen,inspected_at	48
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,usable,inspected,form_kind,captcha_kind,unknown_js,captcha_type,captcha_effort,captcha_evidence,signals	33
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,auto_answers,captcha_type,usable,inspected_at,signals	25
+none	has_form,reason,pages,seen,inspected_at,signals	25
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,auto_answers,captcha_type,captcha_effort,captcha_evidence,	22
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,mailto_to,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answer	22
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,captcha_type,captcha_effort,captcha_evidence,usable,inspected,form_kind,captcha_kind,unknown_js,signals	17
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,captcha_type,captcha_effort,captcha_evidence,usable,inspected,form_kind,captcha_kind,unknown_js,signals	17
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,fields,usable,inspected,form_kind,captcha_kind,unknown_js,captcha_type,captcha_effort,captcha_evidence,signals	15
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,fields,choice_last_resort,usable,inspected,form_kind,captcha_kind,unknown_js,signals	14
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,auto_answers,captcha_type,captcha_effort,captcha_evidence,captcha_ambiguous,usable,inspected,form_kind,captc	13
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,fields,usable,inspected,captcha_type,captcha_effort,captcha_evidence,captcha_kind,signals	13
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,auto_answers,captcha_type,captcha_effort,captcha_evidence,captcha_ambiguous,usable,inspected_at,signals	12
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answers,captcha_	12
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,auto_answers,captcha_type,usable,form_problem,inspected_at	12
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,auto_answers,captcha_type,captcha_effort,captcha_evidence,	11
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,mailto_to,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answer	10
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answers,captcha_	10
+email	has_form,form_kind,captcha,captcha_kind,captcha_elsewhere,signals,unknown_js,resident_repair_form,careers,no_solicitation,platform,platform_widget,inspected,inspect_skipped,human_check	9
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,fields,choice_last_resort,usable,inspected,form_kind,captcha_kind,unknown_js,captcha_type,captcha_rechecked,signals,human_check	9
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,mailto_to,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answer	9
+email	has_form,form_kind,captcha,captcha_kind,signals,unknown_js,resident_repair_form,careers,no_solicitation,platform,platform_widget,inspected,inspect_skipped	8
+email	has_form,form_kind,captcha,captcha_kind,signals,unknown_js,resident_repair_form,careers,no_solicitation,platform,platform_widget,inspected,inspect_skipped,human_check	8
+email	has_form,form_kind,captcha,captcha_kind,unknown_js,js_vendors,resident_repair_form,careers,no_solicitation,inspected,reason,pages,usable,signals	8
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,auto_answers,captcha_type,usable,inspected_at,signals,form_problem	8
+email	has_form,reason,pages,seen,inspected_at,signals	7
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,mailto_to,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answer	7
+email	has_form,form_kind,captcha,captcha_kind,captcha_type,captcha_effort,captcha_evidence,unknown_js,resident_repair_form,careers,no_solicitation,platform,platform_widget,inspected,reason,pages,usable,signals	6
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,fields,usable,inspected,captcha_type,captcha_effort,captcha_evidence,captcha_kind	6
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,auto_answers,captcha_type,captcha_effort,captcha_evidence,usable,inspected_at,signals	6
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,mailto_to,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answer	6
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,mailto_to,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answer	6
+email	has_form,form_kind,captcha,captcha_kind,captcha_type,captcha_effort,captcha_evidence,signals,unknown_js,resident_repair_form,careers,no_solicitation,platform,platform_widget,inspected,reason,pages,usable	5
+none	None	5
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,usable,inspected_at,signals	5
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,mailto_to,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answer	5
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answers,captcha_	5
+email	has_form,form_kind,captcha,captcha_kind,captcha_elsewhere,signals,unknown_js,resident_repair_form,careers,no_solicitation,platform,platform_widget,inspected,inspect_skipped,usable,human_check,captcha_signals	4
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,auto_answers,captcha_type,captcha_effort,captcha_evidence,captcha_elsewhere,usable,inspected,form_kind,captc	4
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,auto_answers,captcha_type,usable,inspected_at,signals,captcha_kind,human_check	4
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,captcha_type,captcha_effort,captcha_evidence,captcha_ambiguous,usable,inspected,form_kind,captcha_kind,unkno	4
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,fields,choice_last_resort,usable,inspected,form_kind,captcha_kind,unknown_js,captcha_type,captcha_effort,captcha_evidence,captcha_elsewhere,captcha_ambigu	4
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,fields,choice_last_resort,usable,inspected,form_kind,captcha_kind,unknown_js,captcha_type,captcha_rechecked,signals	4
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,mailto_to,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answer	4
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,mailto_to,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answer	4
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answers,captcha_	4
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answers,captcha_	4
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answers,captcha_	4
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,booking_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,marketing_ticked,widget,auto_answers,captcha_	4
+none	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,mailto_form,tenant_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,signup_form,consent_ticks,auto_answers,captcha_type,captcha_effort,captcha_evidence,	4
+email	has_form,form_kind,captcha,captcha_kind,signals,unknown_js,resident_repair_form,careers,no_solicitation,platform,platform_widget,inspected,no_message_form,pages,reason,seen,hints,usable	3
+email	has_form,form_kind,captcha,captcha_kind,unknown_js,resident_repair_form,careers,no_solicitation,platform,platform_widget,inspected,reason,pages,usable,captcha_type,captcha_effort,captcha_evidence,signals	3
+email	has_form,form_kind,captcha,captcha_kind,unknown_js,resident_repair_form,careers,no_solicitation,platform,platform_widget,inspected,reason,pages,usable,signals	3
+email	has_form,form_url,captcha,captcha_signals,tickbox,tickbox_label,marketing_optins,no_solicitation,resident_repair_form,careers,unfillable_required,blockers,fields,choice_last_resort,multi_step,auto_answers,captcha_type,captcha_effort,captcha_evidence,usable,inspected,form_kind,captcha_kind,unknown_js	3
+(60 row(s))
+
+$ sql: SELECT channel, form_url IS NOT NULL AND form_url<>'' has_url, count(*) FROM firms WHERE status='verified' AND channel IN ('email','none') GROUP BY 1,2
+channel	has_url	count(*)
+email	0	214
+email	1	721
+none	0	6
+none	1	273
+(4 row(s))
+
+$ sql: SELECT name FROM sqlite_master WHERE type='table' ORDER BY name
+name
+app_inbox
+app_settings
+app_settings_log
+award_winners
+call_consent
+ch_agents
+ch_bulk
+claude_ws_runs
+contact_history
+contacts
+ctlog_domains
+events
+events_daily
+firm_portals
+firms
+guess_cache
+health_daily
+ico_orgs
+keywords
+kv
+lead_outcomes
+mailboxes
+messages
+ndr_seen
+new_blocks
+outcomes
+placement_tests
+portal_subs
+quotes
+rates_companies
+ray_dead_addresses
+ray_queue
+registrations
+replies
+rmc_self
+rsh_providers
+safeagent_members
+safeagent_points
+slug_tries
+spend
+sqlite_stat1
+suppression
+tunables
+voice_calls
+(44 row(s))

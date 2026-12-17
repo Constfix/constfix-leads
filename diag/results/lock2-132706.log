@@ -1,0 +1,369 @@
+== diag lock2-132706 at 2026-12-17T13:31:54Z (server time UTC) ==
+
+$ status
+{
+ "failed": [
+  "release-20261217-0151",
+  "release-20261217-0210"
+ ],
+ "history": [
+  {
+   "at": "2026-12-16T02:28:04Z",
+   "tag": "release-20261216-0625",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T02:57:11Z",
+   "tag": "release-20261216-0654",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T03:22:15Z",
+   "tag": "release-20261216-0719",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T03:38:13Z",
+   "tag": "release-20261216-0732",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T03:52:41Z",
+   "tag": "release-20261216-0748",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T04:19:59Z",
+   "tag": "release-20261216-0815",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T06:13:06Z",
+   "tag": "release-20261216-1010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T07:15:44Z",
+   "tag": "release-20261216-1107",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T07:29:57Z",
+   "tag": "release-20261216-1126",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T08:02:33Z",
+   "tag": "release-20261216-1158",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T08:28:52Z",
+   "tag": "release-20261216-1225",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T09:38:24Z",
+   "tag": "release-20261216-1335",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T10:16:16Z",
+   "tag": "release-20261216-1410",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T11:24:41Z",
+   "tag": "release-20261216-1521",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T12:45:57Z",
+   "tag": "release-20261216-1642",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T13:52:55Z",
+   "tag": "release-20261216-1750",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T14:40:29Z",
+   "tag": "release-20261216-1836",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T15:23:27Z",
+   "tag": "release-20261216-1919",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T16:38:11Z",
+   "tag": "release-20261216-2035",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T17:21:51Z",
+   "tag": "release-20261216-2117",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T18:24:17Z",
+   "tag": "release-20261216-2220",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T18:54:48Z",
+   "tag": "release-20261216-2250",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:12:00Z",
+   "tag": "release-20261216-2301",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:16:28Z",
+   "tag": "release-20261216-2308",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:42:38Z",
+   "tag": "release-20261216-2339",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T20:08:28Z",
+   "tag": "release-20261217-0003",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T20:44:25Z",
+   "tag": "release-20261217-0040",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T21:28:58Z",
+   "tag": "release-20261217-0124",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T21:53:01Z",
+   "tag": "release-20261217-0151",
+   "result": "rolled back",
+   "why": "the bot container restarted 3x",
+   "rollback": "PROBLEM: the bot container restarted 3x"
+  },
+  {
+   "at": "2026-12-16T22:24:53Z",
+   "tag": "release-20261217-0210",
+   "result": "rolled back",
+   "why": "no 'started' event after 247 s",
+   "rollback": "PROBLEM: no 'started' event after 247 s"
+  },
+  {
+   "at": "2026-12-17T01:39:56Z",
+   "tag": "release-20261217-0535",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T01:53:25Z",
+   "tag": "release-20261217-0550",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T02:27:43Z",
+   "tag": "release-20261217-0623",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T03:06:25Z",
+   "tag": "release-20261217-0701",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T03:35:03Z",
+   "tag": "release-20261217-0726",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T03:49:06Z",
+   "tag": "release-20261217-0746",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T04:12:28Z",
+   "tag": "release-20261217-0807",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T04:34:47Z",
+   "tag": "release-20261217-0830",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T04:50:16Z",
+   "tag": "release-20261217-0846",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T08:15:25Z",
+   "tag": "release-20261217-1211",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T08:27:27Z",
+   "tag": "release-20261217-1223",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T08:49:40Z",
+   "tag": "release-20261217-1246",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T09:36:37Z",
+   "tag": "release-20261217-1334",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T11:03:32Z",
+   "tag": "release-20261217-1500",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:04:01Z",
+   "tag": "release-20261217-1601",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:20:28Z",
+   "tag": "release-20261217-1618",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:40:36Z",
+   "tag": "release-20261217-1637",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:54:36Z",
+   "tag": "release-20261217-1650",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:06:07Z",
+   "tag": "release-20261217-1702",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:21:06Z",
+   "tag": "release-20261217-1715",
+   "result": "deployed",
+   "why": "healthy"
+  }
+ ],
+ "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
+ "last_tick": "2026-12-17T13:29:47Z",
+ "pending": null,
+ "waiting_since": "2026-12-17T13:18:58Z",
+ "alerted_wait": false,
+ "previous": "release-20261217-1702",
+ "deployed": "release-20261217-1715",
+ "waiting_for": null,
+ "voice": {
+  "built_for": "release-20261217-1715",
+  "heavy_key": "06d34d897ebbc0ea",
+  "failed_for": null,
+  "error": null,
+  "up": "voice",
+  "started_for": "release-20261217-1715",
+  "since": "2026-12-17T13:27:14Z",
+  "keys_at": 1797500460
+ },
+ "self_update": {
+  "ok": true,
+  "at": "2026-12-17T12:54:36Z",
+  "files": [
+   "core.py"
+  ]
+ }
+}
+
+$ sql: SELECT key, substr(value,1,300) FROM kv WHERE key LIKE 'voice.%'
+key	substr(value,1,300)
+voice.elevenlabs_add_tried	LZAcK8Cx5QjdQhfBsJQZ|1797506658
+voice.elevenlabs_resolved	{"want": "LZAcK8Cx5QjdQhfBsJQZ|eleven_v4_turbo", "voice": "LZAcK8Cx5QjdQhfBsJQZ", "model": "eleven_v4_turbo", "how": "spoken check (text-to-dialogue websocket)", "transport": "dialogue", "at": 1797512413}
+voice.pron_dict	{"id": "01YBd4sJXawMCKSjkBgQ", "version_id": "1bxP0fJnof2WBfMPbkLp", "rules": "05636d4737117405"}
+voice.reresolve	
+voice.simulate_last	1797513497.5012317
+voice.eleven_subscription	{"at": 1797514037, "count": 224, "limit": 129538, "pct": 0.2, "reset": 1800189121, "tier": "creator", "status": "active", "period": "monthly_period", "overage": false, "overage_cap": 0}
+(6 row(s))
+
+$ logs voice-agent --since 8m --tail 30 --grep lock|chain|unavailable|credits|subscription|rror|selftest | hearing
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | pipecat.pipeline.worker:PipelineWorker: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | pipecat.workers.runner:WorkerRunner: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | pipecat.pipeline.task:PipelineTask: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | pipecat.pipeline.runner:PipelineRunner: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | fastapi:FastAPI: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | uvicorn:Server: ok
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | offload pipecat.services.piper.tts:PiperTTSService: ok (worker thread)
+voice-agent-1  | 2026-12-17 13:27:15,453 INFO leadbot.voice.agent: selftest | hearing: VAD silero (pipecat built-in model) ok; the 'silero-vad' pip package is not needed
+voice-agent-1  | 2026-12-17 13:27:15,454 INFO leadbot.voice.agent: selftest | hearing: VAD speech confidence >= 0.6, loudness >= 0.3 (Pipecat's 0.6 could miss a quiet phone line)
+voice-agent-1  | 2026-12-17 13:27:15,454 INFO leadbot.voice.agent: selftest | hearing: caller noticed after 0.20 s of speech, turn ends after 0.70 s of silence; whisper base.en beam 1, shared by every call, segments kept below no-speech 0.8
+voice-agent-1  | 2026-12-17 13:27:15,454 INFO leadbot.voice.agent: selftest | hearing: whisper base.en cached on disk (loaded offline at start)
+voice-agent-1  | 2026-12-17 13:27:17,276 INFO leadbot.voice.credits: ElevenLabs usage: 0.2% of 129538 credits (creator), resets 1800189121
