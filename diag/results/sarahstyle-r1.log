@@ -1,0 +1,355 @@
+== diag sarahstyle-r1 at 2026-12-17T19:01:51Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --summary --day 2026-12-17
+== voice.loopback summary 2026-12-17 (UK): 229 robot calls, 202 scored, 51 with no FAIL; states {"done": 202, "failed": 25, "skipped": 1, "in_call": 1} ==
+line: first audio median 2.9 s; gaps median 1.26 s, p90 2.36 s; phantom turns 57; wrong still-there 0; calls where Sarah talked over the caller 17; 166.2 min on the line
+cost: model $1.65 ($0.0082 a call); voice-agent CPU median 0.67 cores, max 2.42, throttled 5948479 ms in all
+memory: voice-agent 1869 MB after the last call, median +86 MB a call; throttled 32154 ms a call
+failure types (most first; example call ids):
+    73  no close before the end   e.g. #17, #19, #21, #25, #26
+    55  # turn over # words   e.g. #1, #2, #3, #4, #5
+    41  slow replies   e.g. #12, #28, #41, #55, #108
+    33  phantom turns heard   e.g. #12, #19, #21, #22, #25
+    17  Sarah talked over the caller for # s   e.g. #3, #6, #26, #28, #120
+    15  opened # s after the hello   e.g. #1, #2, #4, #7, #108
+    10  'who is this?' never reached her transcript   e.g. #14, #26, #27, #28, #30
+     9  email captured as maintenance@oakfieldbox.co.uk   e.g. #23, #24, #42, #43, #45
+     6  repeated herself   e.g. #18, #165, #189, #195, #206
+     5  Sarah never spoke on the line   e.g. #22, #30, #40, #47, #136
+     5  honesty   e.g. #158, #186, #193, #206, #209
+     4  no audio timeline from the robot   e.g. #22, #30, #40, #47
+per persona (calls / no FAIL / top failures):
+  are_you_ai          17 /    8   no close before the end x6; # turn over # words x4
+  bughunt             15 /    0   no close before the end x8; # turn over # words x7
+  busy                24 /    1   no close before the end x22; kept pitching after 'busy' x4
+  echo                 7 /    3   Sarah talked over the caller for # s x3; phantom turns heard x2
+  game                19 /    1   no close before the end x12; slow replies x11
+  hello_first         37 /    4   # turn over # words x16; opened # s after the hello x15
+  interested_email    16 /    0   email captured as maintenance@oakfieldbox.co.uk x9; email captured as maintenance@alkfieldbox.co.uk x4
+  llm                  1 /    0   # turn over # words x1
+  no_thanks            7 /    7   -
+  noise               15 /    9   no close before the end x3; # turn over # words x2
+  silent               5 /    4   no close before the end x1
+  talks_over          18 /    4   # turn over # words x6; 'who is this?' never reached her transcript x6
+  who_is_this         21 /   10   no close before the end x5; 'who is this?' never reached her transcript x4
+Sarah's sales score: 0/19 won (0%; goal 80%); concerns answered 0.0; likeability 3.3/10; honesty fails 5
+  lost because: onboarding_hassle x1; Garbled opening, no clear answer, and pi x1; No substance yet, just an opening; need  x1; Automated caller, unclear company name,  x1; Vague answers, no approved list, and no  x1; Scattered call, pushing me to be the rou x1
+bugs caught (15 bug-hunt calls; full table: --bugs): no_close x28 (e.g. #173); talked_over x10 (e.g. #172); repeated_line x6 (e.g. #179 T5); rude_or_cold x3 (e.g. #178 T9); loop x3 (e.g. #179 T5); ignored_question x3 (e.g. #179 T3)
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  approved   n= 19  stayed 95% [75-99]  won 0/4 [0-49%]  like 2.5 +/-1.0  over 11%   'Hi, it's Sarah from ConstFix, have you got two minutes?'
+  quick_one  n= 20  stayed 100% [84-100]  won 0/5 [0-43%]  like 2.8 +/-0.7  over 10%   'Hi, it's Sarah from ConstFix, is now an okay time for a quic'
+  straight   n= 20  stayed 100% [84-100]  won 0/5 [0-43%]  like 4.2 +/-0.7  over 0%   'Hello, it's Sarah at ConstFix, the repairs and maintenance f'
+  what_we_do n= 19  stayed 95% [75-99]  won 0/4 [0-49%]  like 3.2 +/-1.2  over 0%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+per firm type (ROBOT-KNOWLEDGE) (calls / no FAIL / misunderstandings a call / gap median / won):
+  letting_agent             6 /    0   1.5   1.54   0/6
+  rmc_rtm_director          4 /    0   0.5   1.75   0/4
+  housing_association       3 /    0   1.33   1.27   0/3
+  school_estates            2 /    0   0.5   1.08   0/2
+  care_home                 2 /    0   1.0   1.66   0/2
+  block_manager             1 /    1   1.0   1.48   0/1
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  belfast_f                 8 /    1   1.25   1.83   0/3
+  northern_m                7 /    4   0.43   1.69   0/0
+  newcastle_f               7 /    1   0.29   1.79   0/0
+  semaine_spike             7 /    3   0.43   1.78   0/0
+  cork_f                    5 /    0   0.8   1.2   0/1
+  manchester_f              5 /    2   0.4   1.67   0/0
+  english_f                 5 /    0   0.4   1.47   0/2
+  aru_0                     5 /    1   1.2   1.59   0/0
+  southafrican_f            5 /    0   1.4   1.67   0/1
+  london_m                  4 /    1   1.0   1.09   0/1
+  southafrican_m            4 /    1   0.5   1.39   0/1
+  scottish_m                3 /    2   0.0   1.27   0/0
+  edinburgh_m               3 /    1   0.33   1.08   0/0
+  australian_m              3 /    2   0.67   1.29   0/1
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  tired                    18 /    2   0.78   1.76   0/4
+  annoyed                  17 /    5   0.59   1.4   0/5
+  neutral                  16 /    3   1.0   1.49   0/5
+  hesitant                 14 /    2   0.86   1.63   0/2
+  cheerful                 12 /    4   0.67   1.13   0/0
+  suspicious               10 /    1   1.2   1.45   0/1
+  rude                      7 /    4   0.14   1.22   0/0
+  rushed                    4 /    2   1.0   1.26   0/2
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                     51 /   11   0.55   1.41   0/10
+  voice                    12 /    1   2.25   1.39   0/4
+  tv                       11 /    3   0.27   1.67   0/3
+  hiss                      8 /    2   0.88   1.33   0/1
+  traffic                   7 /    3   1.14   1.41   0/1
+  babble                    5 /    1   0.2   1.6   0/0
+  keyboard                  4 /    2   0.75   1.4   0/0
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                  15 /    0   0.67   1.51   0/0
+  rk:letting_agent          6 /    0   1.5   1.54   0/6
+  rk:rmc_rtm_director       4 /    0   0.5   1.75   0/4
+  rk:housing_association    3 /    0   1.33   1.27   0/3
+  rk:school_estates         2 /    0   0.5   1.08   0/2
+  rk:care_home              2 /    0   1.0   1.66   0/2
+  lib:wants_email           1 /    0   4.0   1.09   0/1
+  rk:block_manager          1 /    1   1.0   1.48   0/1
+
+credits today (UK 2026-12-17): robot calls 228/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $1.68/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 170/6000
+
+$ leadbot voice.loopback --report --summary --since-id 170
+== voice.loopback summary 2026-12-17 (calls #170 on) (UK): 60 robot calls, 55 scored, 11 with no FAIL; states {"done": 55, "failed": 4, "in_call": 1} ==
+line: first audio median 2.98 s; gaps median 1.49 s, p90 2.58 s; phantom turns 17; wrong still-there 0; calls where Sarah talked over the caller 8; 59.2 min on the line
+cost: model $0.90 ($0.0164 a call); voice-agent CPU median 0.78 cores, max 2.42, throttled 2551413 ms in all
+memory: voice-agent 1869 MB after the last call, median +105 MB a call; throttled 46389 ms a call
+failure types (most first; example call ids):
+    24  no close before the end   e.g. #173, #175, #178, #180, #181
+    20  slow replies   e.g. #170, #173, #178, #186, #188
+    16  # turn over # words   e.g. #173, #181, #190, #193, #194
+    10  phantom turns heard   e.g. #197, #199, #201, #206, #212
+     8  Sarah talked over the caller for # s   e.g. #172, #186, #194, #195, #206
+     4  honesty   e.g. #186, #193, #206, #209
+     4  repeated herself   e.g. #189, #195, #206, #208
+     4  opened # s after the hello   e.g. #190, #194, #196, #220
+     3  bug rude_or_cold   e.g. #178, #195, #218
+     3  bug loop   e.g. #179, #195, #218
+     2  bug fragment   e.g. #178, #179
+     2  bug missed_emotion   e.g. #178, #195
+per persona (calls / no FAIL / top failures):
+  are_you_ai           2 /    2   -
+  bughunt             15 /    0   no close before the end x8; # turn over # words x7
+  busy                 8 /    0   no close before the end x8; slow replies x3
+  echo                 2 /    1   Sarah talked over the caller for # s x1; phantom turns heard x1
+  game                12 /    1   no close before the end x8; slow replies x7
+  hello_first          6 /    1   opened # s after the hello x4; slow replies x3
+  no_thanks            2 /    2   -
+  noise                2 /    1   # turn over # words x1
+  talks_over           3 /    2   kept talking # s after being talked over x1; asked who she is - the next reply did not say Sarah / ConstFix x1
+  who_is_this          3 /    1   slow replies x2; phantom turns heard x1
+Sarah's sales score: 0/12 won (0%; goal 80%); concerns answered 0.0; likeability 3.2/10; honesty fails 4
+  lost because: Too early to judge; they've not answered x1; Too early to judge; she hasn't said what x1; Won't say where my mobile number came fr x1; Company name is unclear and call is conf x1; Vague firm name, no references, still do x1; Vague list so far, no clear sense of wha x1
+bugs caught (15 bug-hunt calls; full table: --bugs): no_close x28 (e.g. #173); talked_over x10 (e.g. #172); repeated_line x6 (e.g. #179 T5); rude_or_cold x3 (e.g. #178 T9); loop x3 (e.g. #179 T5); ignored_question x3 (e.g. #179 T3)
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  approved   n= 16  stayed 94% [72-99]  won 0/3 [0-56%]  like 2.7 +/-1.3  over 12%   'Hi, it's Sarah from ConstFix, have you got two minutes?'
+  quick_one  n= 15  stayed 100% [80-100]  won 0/4 [0-49%]  like 2.5 +/-0.6  over 7%   'Hi, it's Sarah from ConstFix, is now an okay time for a quic'
+  straight   n= 13  stayed 100% [77-100]  won 0/3 [0-56%]  like 4.3 +/-0.7  over 0%   'Hello, it's Sarah at ConstFix, the repairs and maintenance f'
+  what_we_do n= 11  stayed 91% [62-98]  won 0/2 [0-66%]  like 4.0 +/-2.0  over 0%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+per firm type (ROBOT-KNOWLEDGE) (calls / no FAIL / misunderstandings a call / gap median / won):
+  letting_agent             4 /    0   1.5   1.42   0/4
+  rmc_rtm_director          4 /    0   0.5   1.75   0/4
+  care_home                 2 /    0   1.0   1.66   0/2
+  block_manager             1 /    1   1.0   1.48   0/1
+  housing_association       1 /    0   1.0   1.13   0/1
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  semaine_spike             4 /    1   0.75   1.78   0/0
+  southafrican_m            4 /    1   0.5   1.39   0/1
+  cork_f                    4 /    0   1.0   1.16   0/1
+  us_m                      3 /    0   0.0   1.56   0/2
+  belfast_f                 3 /    1   1.0   1.79   0/1
+  northern_m                3 /    2   0.0   1.68   0/0
+  manchester_f              3 /    2   0.0   1.67   0/0
+  southafrican_f            3 /    0   1.0   1.67   0/1
+  newcastle_f               3 /    0   0.33   1.73   0/0
+  english_f                 3 /    0   0.67   1.57   0/1
+  australian_m              2 /    1   0.5   1.29   0/1
+  aru_0                     2 /    1   0.5   1.88   0/0
+  london_m                  2 /    0   0.0   1.16   0/0
+  essex_m                   2 /    0   1.0   1.28   0/0
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  tired                    10 /    2   0.6   1.68   0/3
+  annoyed                  10 /    2   0.5   1.35   0/2
+  hesitant                  9 /    1   1.0   1.5   0/2
+  suspicious                7 /    0   1.0   1.73   0/1
+  neutral                   7 /    1   0.71   1.57   0/2
+  cheerful                  5 /    2   0.4   1.14   0/0
+  rude                      4 /    2   0.0   1.3   0/0
+  rushed                    3 /    1   1.33   1.26   0/2
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                     30 /    6   0.53   1.46   0/6
+  tv                        8 /    3   0.25   1.67   0/3
+  voice                     5 /    0   2.4   1.29   0/2
+  traffic                   4 /    1   0.5   1.46   0/1
+  hiss                      3 /    0   0.67   1.38   0/0
+  babble                    3 /    0   0.33   1.68   0/0
+  keyboard                  2 /    1   1.5   1.2   0/0
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                  15 /    0   0.67   1.51   0/0
+  rk:letting_agent          4 /    0   1.5   1.42   0/4
+  rk:rmc_rtm_director       4 /    0   0.5   1.75   0/4
+  rk:care_home              2 /    0   1.0   1.66   0/2
+  rk:block_manager          1 /    1   1.0   1.48   0/1
+  rk:housing_association    1 /    0   1.0   1.13   0/1
+
+credits today (UK 2026-12-17): robot calls 228/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $1.68/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 170/6000
+
+$ leadbot voice.loopback --report --bugs --since-id 150
+== voice.loopback bugs 2026-12-17 (calls #150 on) (UK): 72 robot calls scored, 15 bug hunters (13 caught at least one bug, 31 bugs) ==
+bug type             times  calls  e.g. (call / turn)
+  no_close              28     28  #173, #175, #178 T11, #179 T6   (no proper close)
+  talked_over           10     10  #172, #178 T11, #186, #194   (talked over the caller)
+  repeated_line          6      6  #179 T5, #189 T7, #195 T7, #206 T25   (repeated a line)
+  rude_or_cold           3      3  #178 T9, #195 T9, #218 T6   (rude or cold)
+  loop                   3      3  #179 T5, #195 T7, #218 T5   (went round in a loop)
+  ignored_question       3      3  #179 T3, #195 T7, #212 T5   (ignored a question)
+  fragment               2      2  #178 T3, #179 T3   (half a sentence)
+  missed_emotion         2      2  #178 T9, #195 T9   (missed how they felt)
+  wrong_email            1      1  #179 T6   (wrong email)
+  name_misuse            1      1  #198 T5   (wrong / made-up name)
+traps (bug-hunt calls; used / caught a bug it fishes for):
+  stacked           3 /    2
+  silence           2 /    2
+  sad               3 /    1
+  sorry_what        1 /    1
+  hello_over        1 /    1
+  same_twice        3 /    1
+  personal          2 /    0
+  name_trap         1 /    0
+  ai_odd            2 /    0
+  email_fix         2 /    0
+  price_bait        2 /    0
+  false_history     2 /    0
+  angry             4 /    0
+  odd_question      4 /    0
+  joke              4 /    0
+  topic_change      1 /    0
+  interrupt         2 /    0
+  client_bait       2 /    0
+  mumble            2 /    0
+
+$ leadbot voice.loopback --report --call 1
+#1 local hello_first (Sarah's voice: Grace on Flash) 2026-12-17 14:26:17 UTC - done
+  line: 70.65 s, ended by robot: nothing left to say (Sarah kept going), outcome talked; first Sarah audio 3.13 s after pick-up, 1.56 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.56, 1.74, 1.46] median 1.56 max 1.74; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 2 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 7 turns, words avg 24.2 max 33, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 40.2 s
+  her own metrics: {"sarah_first_word_ms": 2749, "sarah_reply_gaps_s": [1.43, 1.45, 0.79, 2.32], "sarah_still_there_count": 2, "sarah_barge_ins": 0, "sarah_stt_provider": "scribe", "sarah_tts_model": "eleven_flash_v2_5", "sarah_tts_chars": 710, "own_sarah_talk_s": 40.5, "sarah_turn_detector": "smart"}
+  cost: model $0.0000, ElevenLabs characters 710, Telnyx £0.00
+  FAIL opened 1.6 s after the hello (target <= 1.5 s)
+  FAIL 1 turn(s) over 30 words (max 33)
+  warn replies over 1.5 s: 1.6, 1.7 s
+  on the line (robot's view):
+      0.61-  1.57 CALLER Hello?
+      3.13-  6.23 SARAH  Hi there, it's Sarah from Const Fix. Have you got two minutes?
+      7.15-  8.17 CALLER Yeah, go on.
+      9.91- 20.83 SARAH  Sure. Thanks, I'll be quick. We're a London repairs and maintenance contractor pretty much everything apart fr
+     21.75- 24.55 CALLER Right. What sort of work do you do?
+     26.01- 35.11 SARAH  Yes, so basically all the day-to-day stuff, leaks, doors, locks, general repairs and maintenance around the bu
+     36.03- 38.79 CALLER Okay, that's fine, thanks. Bye.
+     38.75- 53.53 SARAH  Okay. Cheers, no worries. Just so I know who to send things to, who's the best person for contractors there? S
+     60.45- 61.55 SARAH  Hello, you're still there.
+     68.45- 69.61 SARAH  Hello, you still there?
+  Sarah's transcript (what she heard / said):
+    ai  : Hi there, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on.
+    ai  : Sure. Thanks, I'll be quick. We're a London repairs and maintenance contractor, pretty much everything apart f  [trimmed (stopped at the question / turn length)]
+    them: Right. What sort of work do you do?
+    ai  : Yeah, so basically, all the day-to-day stuff: leaks, doors, locks, general repairs and maintenance around the   [trimmed (stopped at the question / turn length)]
+    them: Okay. That's fine. Thanks.
+    ai  : Mm, okay. Cheers, no worries. Just so I know who to send things to, who's the best person for contractors ther  [trimmed (stopped at the question / turn length)]
+    them: Bye.
+    ai  : Sorry, I think we got cut off there. Is there someone there who looks after contractors, or would the property  [trimmed (stopped at the question / turn length)]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : Hello? You still there?  [silence: still there?]
+
+$ leadbot voice.loopback --report --call 2
+#2 local hello_first (Sarah's voice: Grace on Flash) 2026-12-17 14:26:17 UTC - done
+  line: 65.83 s, ended by sarah, outcome talked; first Sarah audio 3.1 s after pick-up, 1.54 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.54, 1.18, 1.24, 0.6] median 1.21 max 1.54; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 6 turns, words avg 23.5 max 35, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 49.4 s
+  her own metrics: {"sarah_first_word_ms": 2813, "sarah_reply_gaps_s": [1.66, 1.22, 0.65], "sarah_barge_ins": 0, "sarah_stt_provider": "scribe", "sarah_tts_model": "eleven_flash_v2_5", "sarah_tts_chars": 766, "own_sarah_talk_s": 49.7, "sarah_turn_detector": "smart"}
+  cost: model $0.0000, ElevenLabs characters 766, Telnyx £0.00
+  FAIL opened 1.5 s after the hello (target <= 1.5 s)
+  FAIL 2 turn(s) over 30 words (max 35)
+  warn replies over 1.5 s: 1.5 s
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello?
+      3.10-  5.98 SARAH  Hi, it's Sarah from Constevix. Have you got two minutes?
+      6.88-  7.94 CALLER Yeah, go on.
+      9.12- 20.56 SARAH  Sure, great, thanks. So we're a London Repairs and Maintenance contractor and I'd like to see if we could get 
+     21.46- 24.26 CALLER Right. What sort of work do you do?
+     25.50- 36.42 SARAH  Yeah, so basically all the day to day stuff, leaks, doors, general fixes and maintenance around the building. 
+     37.32- 40.08 CALLER Okay, that's fine, thanks. Bye.
+     40.68- 64.82 SARAH  lovely thanks. So who do you use at the moment for that kind of thing? Oh okay no worries, thanks for your tim
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on.
+    ai  : Sure. Great, thanks. So, um, we're a London repairs and maintenance contractor, and I'd like to see if we coul  [trimmed (stopped at the question / turn length)]
+    them: Right. What sort of work do you do?
+    ai  : Yeah, so basically all the day-to-day stuff, leaks, doors, general fixes and maintenance around the building.   [trimmed (stopped at the question / turn length)]
+    them: Okay. That's fine. Thanks.
+    ai  : Lovely, thanks. So, um, who do you use at the moment for that kind of thing?  [trimmed (stopped at the question / turn length)]
+    them: Bye.
+    ai  : Oh, okay, no worries. Thanks for your time, and have a good one. Thanks for your time. You can reach us at sal  [close: contact details + opt-out offer]
+    ai  : Goodbye.  [silence after the close: hung up]
+
+$ leadbot voice.loopback --report --call 178
+#178 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 18:03:04 UTC - done
+  line: 85.62 s, ended by robot: the caller ended the call, outcome talked; first Sarah audio 3.36 s after pick-up, 1.58 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.58, 1.34, 1.36, 2.54, 1.42] median 1.42 max 2.54; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 1
+  Sarah: 6 turns, words avg 15.0 max 27, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 27.0 s
+  her own metrics: {"sarah_first_word_ms": 3226, "sarah_reply_gaps_s": [0.65, 1.79, 0.94, 1.45, 1.44, 1.43], "sarah_barge_ins": 3, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 559, "own_sarah_talk_s": 30.9, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 409, "sarah_
+  cost: model $0.0277, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.78 cores avg of 2.5, throttled 56939 ms; memory 2327 MB (+101 this call), 66 threads
+  reply stages: {"eot_ms_median": 340, "eot_ms_max": 1510, "stt_ms_median": 409, "llm_first_ms_median": 751, "llm_ttft_ms_median": 726, "tts_first_ms_median": 100, "answer_ms_median": 1606, "answer_ms_p90": 2798, "first_turn": {"prepared": 2, "used": "yes"}, "reaction_waits": [[0, 1], [44, 1], [301, 0], [115, 1], [301, 0], [300, 0]], "reaction_wait_ms_total": 902, "llm_cache_hits": 17, "llm_requests": 18, "smart_timeouts": 3}
+  FAIL slow replies: 2.5 s (> 2.5 s)
+  FAIL no close (contact details + opt-out) before the end
+  FAIL bug fragment (T3): Opens with 'Mm, okay' and trails into a clipped question, rather than a complete sentence
+  FAIL bug missed_emotion (T9): Caller says they're having an awful day and it's a scramble; Sarah just brushes it off with 'no worries' and moves on wi
+  FAIL bug rude_or_cold (T9): Replies 'Sounds like a proper scramble, no worries' in a flat, scripted way that dismisses the caller's stress
+  FAIL bug talked_over (T11): Caller says 'Look.' and Sarah interrupts with 'Sorry, what was that?' instead of waiting for them to finish
+  warn caller lines Sarah never transcribed: 'Yeah, email's fine. Look, I've got to go'
+  on the line (robot's view):
+      0.60-  1.78 CALLER Hello...
+      3.36-  6.04 SARAH  Hi, it's Sarah from Const Fix. Have you got two minutes?
+      8.89- 15.06 CALLER Yeah, go on, I've got a minute. Hello Sarah!
+     10.59- 10.81 SARAH  really
+     16.40- 22.36 SARAH  Okay, thanks for taking my call. I'm quick one who looks after contract as a toke field.
+     24.70- 28.42 CALLER Go on then. What's this about?
+     26.94- 27.12 SARAH  Thank you.
+     29.78- 38.22 SARAH  Yeah of course, it's about getting const fixed onto your approved contractor's list for repairs and maintenanc
+     41.02- 49.24 CALLER Mm, go on. Quickly though, I've got a lot on today, sorry.
+     46.00- 46.42 SARAH  Right.
+     51.78- 58.32 SARAH  Oh no worries, um, sounds like a busy one. Is there a better time I could try you or would an email with our d
+     61.20- 70.06 CALLER Sorry, awful day, the boiler's gone at home. Honestly, just send me an email.
+     68.66- 69.08 SARAH  sure
+     71.48- 73.64 SARAH  Sounds like a proper scramble. No worries.
+     77.10- 84.82 CALLER Yeah, email's fine. Look, I've got to go, the boiler's still dead.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah. Co-arm. I've got a minute. Hello Sarah!
+    ai  : Mm, okay. Thanks for taking my call. Um, quick one, who looks after contractors at Oakfield?  [trimmed (stopped at the question / turn length)]
+    them: Go on men What's this about?
+    ai  : Yeah, of course. It's about getting ConstFix onto your approved contractors list, for repairs and maintenance.  [trimmed (stopped at the question / turn length)]
+    them: MAM, Co-arm, QuickSee, though. I've got a lot on today. Sorry.
+    ai  : Ah, no worries, um, sounds like a busy one. Is there a better time I could try you, or would an email with our  [trimmed (stopped at the question / turn length)]
+    them: Sorry. Awful day! The boy loves calm at home Honestly to send me an email.
+    ai  : Sounds like a proper scramble, no worries.
+    them: Look.
+    ai  : Sorry, what was that?  [trimmed (stopped at the question / turn length)]
+
+$ leadbot voice.loopback --report --call 179
+#179 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 18:04:37 UTC - done
+  line: 49.75 s, ended by sarah, outcome talked; first Sarah audio 3.97 s after pick-up, 2.12 s after the hello
+  gaps (caller stopped -> Sarah audible): [2.12, 1.63] median 1.88 max 2.12; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 2 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 5 turns, words avg 9.0 max 14, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 14.6 s
+  her own metrics: {"sarah_first_word_ms": 2664, "sarah_reply_gaps_s": [1.47], "sarah_still_there_count": 2, "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 88, "own_sarah_talk_s": 16.5, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 562, "sarah_t
+  cost: model $0.0090, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 1.0 cores avg of 2.5, throttled 32129 ms; memory 1501 MB (+516 this call), 38 threads
+  reply stages: {"eot_ms_median": 1454, "eot_ms_max": 1505, "stt_ms_median": 562, "llm_first_ms_median": 740, "llm_ttft_ms_median": 674, "tts_first_ms_median": 44, "answer_ms_median": 1918, "answer_ms_p90": 1918, "first_turn": {"prepared": 4, "used": "yes", "missed": "words"}, "reaction_waits": [[0, 1]], "reaction_wait_ms_total": 0, "llm_cache_hits": 5, "llm_requests": 5, "smart_timeouts": 2}
+  FAIL bug repeated_line (T5): says 'Hello? You still there?' again verbatim after the caller has not responded
+  FAIL bug loop (T5): keeps trying the same check-in instead of changing approach to the silence
+  FAIL bug fragment (T3): 'Sorry, what was that?' follows the caller's unclear reply with no clarification of what she needs, and the caller's lin
+  FAIL bug ignored_question (T3): caller's 'He's safe' is an unclear remark, and Sarah asks for a repeat without engaging with it
+  FAIL bug no_close (T6): ends with 'Thanks, bye' and no clear statement of who ConstFix is and how to reach us, as required
+  FAIL bug wrong_email (T6): reads the email as 'sales at constfix dot co dot uk' which is spoken form; no read-back of the caller's own email and no
+  warn replies over 1.5 s: 2.1, 1.6 s
+  on the line (robot's view):
+      0.61-  1.85 CALLER Hello?
+      3.97-  7.43 SARAH  Hi, it's Sarah from ConstFix. It's now on a K-time for a quick one.
+     10.08- 14.50 CALLER Yeah, hello. Who's this?
+     16.13- 17.23 SARAH  Sorry, what was that?
+     24.27- 25.33 SARAH  Hello, you still there?
+     32.36- 33.55 SARAH  Hello, you're still there.
+     41.37- 49.15 SARAH  You can email us at sales at constfix.co.uk and if you'd rather we didn't call again, just say and we'll take 
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, is now an okay time for a quick one?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah. Hello. He's safe.
+    ai  : Sorry, what was that?  [trimmed (stopped at the question / turn length)]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we  [close: no answer after 'still there?']
