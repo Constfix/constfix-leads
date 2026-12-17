@@ -1,0 +1,40 @@
+== diag trades1a at 2026-12-17T04:32:36Z (server time UTC) ==
+
+$ sql: SELECT status, source, COUNT(*) n FROM firms WHERE status IN ('verified','contacted','replied') AND segment NOT IN ('finders','sellers','subcontract_partner') AND (lower(name) LIKE '%electric%' OR lower(name) LIKE '%plumb%' OR lower(name) LIKE '%roofing%' OR lower(name) LIKE '%roofer%' OR lower(name) LIKE '%builders%' OR lower(name) LIKE '%decorat%' OR lower(name) LIKE '%locksmith%' OR lower(name) LIKE '%handyman%' OR lower(name) LIKE '%heating%' OR lower(name) LIKE '%carpent%' OR lower(name) LIKE '%joinery%' OR lower(name) LIKE '%glazing%' OR lower(name) LIKE '%construction%' OR lower(name) LIKE '%maintenance%' OR lower(name) LIKE '%repairs%' OR lower(name) LIKE '%plastering%' OR lower(name) LIKE '%scaffold%' OR lower(name) LIKE '%drainage%' OR lower(name) LIKE '%cleaning%' OR lower(name) LIKE '%interiors%' OR lower(name) LIKE '%refurb%' OR lower(name) LIKE '%renovat%' OR lower(name) LIKE '%flooring%' OR lower(name) LIKE '%kitchens%' OR lower(name) LIKE '%bathrooms%' OR lower(name) LIKE '%gas %' OR lower(name) LIKE '%sparks%') GROUP BY status, source ORDER BY n DESC
+status	source	n
+contacted	claude_ws	1
+verified	claude_ws	1
+verified	companies_house	1
+verified	forms_used	1
+(4 row(s))
+
+$ sql: SELECT id, name, status, source, segment, firm_type, postcode, channel FROM firms WHERE status IN ('verified','contacted','replied') AND segment NOT IN ('finders','sellers','subcontract_partner') AND (lower(name) LIKE '%electric%' OR lower(name) LIKE '%plumb%' OR lower(name) LIKE '%roofing%' OR lower(name) LIKE '%roofer%' OR lower(name) LIKE '%builders%' OR lower(name) LIKE '%decorat%' OR lower(name) LIKE '%locksmith%' OR lower(name) LIKE '%handyman%' OR lower(name) LIKE '%heating%' OR lower(name) LIKE '%carpent%' OR lower(name) LIKE '%joinery%' OR lower(name) LIKE '%glazing%' OR lower(name) LIKE '%construction%' OR lower(name) LIKE '%maintenance%' OR lower(name) LIKE '%repairs%' OR lower(name) LIKE '%plastering%' OR lower(name) LIKE '%scaffold%' OR lower(name) LIKE '%drainage%' OR lower(name) LIKE '%cleaning%' OR lower(name) LIKE '%interiors%' OR lower(name) LIKE '%refurb%' OR lower(name) LIKE '%renovat%' OR lower(name) LIKE '%flooring%' OR lower(name) LIKE '%kitchens%' OR lower(name) LIKE '%bathrooms%' OR lower(name) LIKE '%gas %' OR lower(name) LIKE '%sparks%') ORDER BY id DESC LIMIT 120
+id	name	status	source	segment	firm_type	postcode	channel
+4518	The Specialist Electrical Group Limited	contacted	claude_ws	core	letting agent that manages property	HP2 7TE	form
+4469	Primelectrics Limited	verified	claude_ws	core	managing agent	EN6 3DQ	email
+1196	BTU (INSTALLATION & MAINTENANCE) LIMITED	verified	companies_house	core	supported / social housing provider	GU1 1JB	email
+799	ICE Cleaning	verified	forms_used	core	property management firm	DA2 6QD	email
+(4 row(s))
+
+$ sql: SELECT segment, firm_type, COUNT(*) n FROM firms WHERE source='claude_ws' AND status IN ('verified','contacted','replied') GROUP BY segment, firm_type ORDER BY n DESC LIMIT 30
+segment	firm_type	n
+core	letting agent that manages property	12
+finders	EICR testing firm	12
+finders	asbestos surveyor	9
+core	property management firm	4
+finders	fire risk assessor	4
+operators	serviced accommodation operator	3
+finders	damp and leak detection firm	2
+core	managing agent	1
+finders	asbestos surveyors / asbestos consultancy	1
+finders	fire safety consultant	1
+(10 row(s))
+
+$ sql: SELECT ts, firm_id, substr(data,1,900) FROM events WHERE type='checked' AND firm_id IN (SELECT id FROM firms WHERE lower(name) LIKE '%primelectric%') ORDER BY id DESC LIMIT 3
+ts	firm_id	substr(data,1,900)
+(0 row(s))
+
+$ sql: SELECT id, name, status, source, segment, firm_type, postcode, website FROM firms WHERE lower(name) LIKE '%primelectric%'
+id	name	status	source	segment	firm_type	postcode	website
+4469	Primelectrics Limited	verified	claude_ws	core	managing agent	EN6 3DQ	https://primelectrics.co.uk/
+(1 row(s))
