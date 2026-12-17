@@ -1,0 +1,60 @@
+== diag 0call14-161757 at 2026-12-17T16:18:36Z (server time UTC) ==
+
+$ sql: SELECT id, test, state, started_at, ended_at, outcome FROM voice_calls ORDER BY id DESC LIMIT 2
+id	test	state	started_at	ended_at	outcome
+14	1	done	2026-12-17 16:14:09	2026-12-17 16:16:52	talked
+13	1	done	2026-12-17 15:42:38	2026-12-17 15:44:42	talked
+(2 row(s))
+
+$ sql: SELECT j.key, json_extract(j.value,'$.who'), substr(json_extract(j.value,'$.text'),1,240), substr(json_extract(j.value,'$.note'),1,70) FROM voice_calls, json_each(voice_calls.transcript) j WHERE voice_calls.id=(SELECT max(id) FROM voice_calls)
+key	json_extract(j.value,'$.who')	substr(json_extract(j.value,'$.text'),1,240)	substr(json_extract(j.value,'$.note'),1,70)
+0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening; interrupted
+1	ai	Hello? You still there?	silence: still there?; interrupted
+2	them	Hello?	None
+3	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	after 'still there?' they said hello: who she is, short (Ray's line)
+4	them	Yeah, sure.	None
+5	ai	Brilliant, thanks. Um, we're a London repairs and maintenance firm. Who usually looks after repairs on your side at the moment?	trimmed (stopped at the question / turn length)
+6	them	You run, you know, on many different companies, you know? Blah, blah.	None
+7	ai	Mm, okay. Sorry, I didn't quite catch that, what was it you said about the companies?	trimmed (stopped at the question / turn length)
+8	them	YooRang, YooRang.	None
+9	ai	Got it, thanks. So, um, would you be open to adding us to your contractor list?	trimmed (stopped at the question / turn length)
+10	them	Last should I add?	None
+11	ai	Sorry, I'm not quite sure I've got that right. Are you asking whether you should add us to your list?	trimmed (stopped at the question / turn length)
+12	them	Why should I add you to the list, you know?	None
+13	ai	Sure. Fair question. It's handy to have a backup contractor on the list for when your usual lot can't get out. Who do you usually go to for that at the moment?	trimmed (stopped at the question / turn length)
+14	them	You're wrong.	None
+15	ai	Sorry, what was that?	trimmed (stopped at the question / turn length)
+16	them	We got it all wrong.	None
+17	ai	I see. Right, thanks. Um, is that about how things work on your side with contractors?	trimmed (stopped at the question / turn length)
+18	them	Say that again.	None
+19	ai	Mm, okay. Is it about how contractors are set up on your side, or something else?	trimmed (stopped at the question / turn length)
+20	them	Blah, blah, blah, blah.	None
+21	ai	Are you saying you've got a set contractor already, or that you're not sure how the list works?	trimmed (stopped at the question / turn length)
+22	them	Damn. No phone, piano, piano, piano, I'ma, I'ma end DM. I'm outta here. All the water, all the water, all the water.	None
+23	ai	Sounds like this isn't a great moment, and I don't want to hold you up.	trimmed (stopped at the question / turn length)
+24	them	I'm paid for.	None
+25	ai	Sorry, I think I've lost the thread a bit there. Did you say you're already paid up with someone, or something else?	trimmed (stopped at the question / turn length); interrupted
+(26 row(s))
+
+$ sql: SELECT j.key, substr(j.value,1,200) FROM voice_calls, json_each(voice_calls.metrics) j WHERE voice_calls.id=(SELECT max(id) FROM voice_calls) AND j.key IN ('tts_model','tts_voice','stt_model','stt_keyterms','stt_fixed','turns','reply_gaps_s','barge_ins','still_there_count','echo_barges','smart_probs','first_turn','answer_ms_median','answer_ms_p90','eot_ms_max','problems','acks','backchannels','hearing_segments','callee_over_opening','open_reason','caller_dbfs_p95')
+key	substr(j.value,1,200)
+tts_model	eleven_v4_turbo
+tts_voice	grace
+caller_dbfs_p95	-19.8
+acks	4
+answer_ms_median	1447
+answer_ms_p90	2449
+stt_model	base.en
+first_turn	{"prepared":2,"missed":"history"}
+echo_barges	[{"dbfs":-8.6,"threshold":-42.0,"rule":"run","after_s":0.4},{"dbfs":-8.7,"threshold":-42.0,"rule":"run","after_s":0.44},{"dbfs":-19.3,"threshold":-42.0,"rule":"carry_on","after_s":0.2},{"dbfs":-23.9,"
+hearing_segments	[{"t_s":13.6,"dur_s":0.81,"voiced_s":0.38,"p90_dbfs":-13.5,"over_sarah":false,"barge":true,"since_sarah_s":1.1,"similarity":1.0,"verdict":"turn"},{"t_s":19.3,"dur_s":0.87,"voiced_s":0.48,"p90_dbfs":-1
+turns	12
+backchannels	2
+still_there_count	1
+eot_ms_max	1509
+smart_probs	[0.88,0.77,0.98,0.94,0.96,0.96,0.51,0.96,0.39,0.53,0.98,0.97,0.96,0.54,0.62,0.83,0.94,0.91,0.73,0.15,0.39,0.97]
+barge_ins	7
+reply_gaps_s	[0.36,0.93,1.08,2.67,1.04,1.34,1.09,1.18,0.73,2.66,1.3,1.36,1.43,1.26,1.14,0.89]
+problems	["1.8 s of silence before Sarah's first word","the caller talked over Sarah 7 times"]
+open_reason	silence
+(19 row(s))

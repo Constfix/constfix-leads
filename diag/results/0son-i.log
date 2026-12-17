@@ -1,0 +1,48 @@
+== diag 0son-i at 2026-12-17T16:18:36Z (server time UTC) ==
+
+$ sql: SELECT website, substr(reject_reason,1,70) why FROM firms WHERE source='cqc' AND status='rejected' AND (reject_reason LIKE '%ConnectError%' OR reject_reason LIKE 'outside area%' OR reject_reason LIKE 'area unknown%') ORDER BY id LIMIT 30
+website	why
+https://www.huntingtonhouse.co.uk/	site unreachable or blocks bots (ConnectError)
+https://www.hastingscourt.org/	area unknown
+https://www.silverlinecare.com/	area unknown
+https://www.hallmarkhealthcare.co.uk/	area unknown
+https://www.weshillcarehome.com/	site unreachable or blocks bots (ConnectError)
+https://www.rodwellfarm.co.uk/	site unreachable or blocks bots (ConnectError)
+https://www.dmphealthcare.co.uk/	site unreachable or blocks bots (ConnectError)
+https://www.queenelizabethcarecentre.com/	site unreachable or blocks bots (ConnectError)
+https://www.regencymanorcare.co.uk/	outside area (London and the towns within about an hour of it)
+https://www.goldwellmanor.co.uk/	outside area (London and the towns within about an hour of it)
+https://www.harrisonscourt.co.uk/	outside area (London and the towns within about an hour of it)
+https://www.ashmoregrange.co.uk/	outside area (London and the towns within about an hour of it)
+https://www.nelsonmanor.co.uk/	outside area (London and the towns within about an hour of it)
+https://dormycare.co.uk/	outside area (London and the towns within about an hour of it)
+https://www.rosewoodmanor.co.uk/	outside area (London and the towns within about an hour of it)
+https://www.rusthalllodge.co.uk/	site unreachable or blocks bots (ConnectError)
+https://www.numadahealthcare.co.uk/	outside area (London and the towns within about an hour of it)
+https://www.georgepottercare.org/	site unreachable or blocks bots (ConnectError)
+https://www.apexcare.co.uk/	site unreachable or blocks bots (ConnectError)
+https://www.granvillegardens.co.uk/	outside area (London and the towns within about an hour of it)
+https://www.rosedenenursinghome.co.uk/	site unreachable or blocks bots (ConnectError)
+https://www.swanvale.com/	site unreachable or blocks bots (ConnectError)
+https://www.coxwellcare.org/	site unreachable or blocks bots (ConnectError)
+https://www.larchwoodcare.co.uk/	area unknown
+https://www.bramblelodge.com/	site unreachable or blocks bots (ConnectError)
+https://www.kingslodgecomplexneeds.com/	site unreachable or blocks bots (ConnectError)
+https://www.org.com/	area unknown
+https://www.sentinel-healthcare.co.uk/	site unreachable or blocks bots (ConnectError)
+https://www.suttoncourtcarecentre.co.uk/	site unreachable or blocks bots (ConnectError)
+https://www.ams-care.co.uk/	site unreachable or blocks bots (ConnectError)
+(30 row(s))
+
+$ sql: SELECT web, homes, area FROM cqc_providers WHERE firm_id IN (SELECT id FROM firms WHERE source='cqc' AND reject_reason LIKE 'outside area%') LIMIT 12
+web	homes	area
+https://www.numadahealthcare.co.uk	2	WD
+https://www.goldwellmanor.co.uk	1	HA
+https://www.nelsonmanor.co.uk	1	NW
+https://www.granvillegardens.co.uk	1	HA
+https://www.regencymanorcare.co.uk/	1	HA
+https://www.ashmoregrange.co.uk	1	HA
+https://www.harrisonscourt.co.uk	1	HA
+https://dormycare.co.uk	1	EC
+https://www.rosewoodmanor.co.uk	1	HA
+(9 row(s))
