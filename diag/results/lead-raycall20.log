@@ -1,0 +1,385 @@
+== diag lead-raycall20 at 2026-12-17T20:52:10Z (server time UTC) ==
+
+$ sql: SELECT id, started_at, ended_at, state, outcome, test FROM voice_calls ORDER BY id DESC LIMIT 4
+id	started_at	ended_at	state	outcome	test
+20	2026-12-17 20:42:57	2026-12-17 20:46:25	done	talked	1
+19	2026-12-17 19:59:11	2026-12-17 20:00:04	done	talked	1
+18	2026-12-17 19:38:44	2026-12-17 19:39:55	done	talked	1
+17	2026-12-17 19:08:12	2026-12-17 19:08:15	failed	failed	1
+(4 row(s))
+
+$ sql: SELECT id, transcript FROM voice_calls WHERE test=1 ORDER BY id DESC LIMIT 1
+id	transcript
+20	[{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed (Ray): no assistant line; natural opening; interrupted", "heard_upto": "Hi, it's"}, {"who": "them", "text": "Hello?"}, {"who": "ai", "text": "Hi, sorry, it's Sarah from ConstFix.", "note": "openin
+(1 row(s))
+
+$ sql: SELECT id, metrics FROM voice_calls WHERE test=1 ORDER BY id DESC LIMIT 1
+id	metrics
+20	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Down", "Ringing", "Up"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 5, "tags_dropped": 0, "tts_voice": "grace", "tts_chars": 1954, "tts_credits_est": 977.0
+(1 row(s))
+
+$ leadbot voice.quality --report --n 1
+Conversion funnel (real calls, by UTC day, last 14 days; target 80% next step agreed among decision-makers reached; 'on their list' and 'first job' are Ray's taps)
+  no real calls yet
+Test calls (Ray's phone, not counted above): next step agreed with 0% of decision-makers reached (0 of 3; target 80%) · dialled 20 → reached 17 → decision-maker 3 → next step agreed 0 → on their list (Ray) 0 → first job (Ray) 0
+
+AI call quality (last 1 calls; numbers only)
+#20 test 2026-12-17 20:42:57 -> 2026-12-17 20:46:25 done/talked
+   result: talked, no next step, decision-maker reached
+   vs Erica: reply gap median 1.08 s, fastest 0.36 s, max 2.98 s, over 3 s: 0 (Erica ~2 / 0.9 / <=3 s / 0) · pitch 8.6 st in a sentence over 52 sentences (Erica 5-8; flat under 4) · pace 3.0 words/s (Erica 3-4) · ums 0.16 per turn
+   line open -> audio start (ms): 263
+   audio start -> Sarah's first word (ms): 1803
+   reply gap median (ms): 947
+   reply gap worst (ms): 2388
+   reply gaps (s): [0.36, 1.03, 1.2, 1.38, 1.36, 1.19, 1.27, 2.98, 1.06, 1.03, 1.1, 0.99, 1.67, 2.54, 0.38, 0.42, 0.37, 0.37]
+   caller speech segments: 18
+   turns: 18
+   barge-ins: 7
+   speech-to-text empty: 0
+   caller talked (s): 50.4
+   Sarah talked (s): 115.6
+   backchannels: 3
+   voice: elevenlabs
+   voice model: eleven_v4_turbo
+   segments dropped as Sarah's echo: 0
+   segments dropped as line noise: 0
+   caller line silenced under Sarah (s): 114.4
+   echo bursts kept from the VAD: 8
+   line under Sarah p90 (dBFS): -70.3
+   PROBLEM: 1.8 s of silence before Sarah's first word
+   PROBLEM: the caller talked over Sarah 7 times
+
+$ status
+{
+ "failed": [
+  "release-20261217-0151",
+  "release-20261217-0210"
+ ],
+ "history": [
+  {
+   "at": "2026-12-17T08:27:27Z",
+   "tag": "release-20261217-1223",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T08:49:40Z",
+   "tag": "release-20261217-1246",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T09:36:37Z",
+   "tag": "release-20261217-1334",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T11:03:32Z",
+   "tag": "release-20261217-1500",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:04:01Z",
+   "tag": "release-20261217-1601",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:20:28Z",
+   "tag": "release-20261217-1618",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:40:36Z",
+   "tag": "release-20261217-1637",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:54:36Z",
+   "tag": "release-20261217-1650",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:06:07Z",
+   "tag": "release-20261217-1702",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:21:06Z",
+   "tag": "release-20261217-1715",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:34:08Z",
+   "tag": "release-20261217-1731",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:42:00Z",
+   "tag": "release-20261217-1737",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:00:03Z",
+   "tag": "release-20261217-1756",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:16:36Z",
+   "tag": "release-20261217-1814",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:23:54Z",
+   "tag": "release-20261217-1818",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:41:18Z",
+   "tag": "release-20261217-1827",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:53:52Z",
+   "tag": "release-20261217-1849",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:14:03Z",
+   "tag": "release-20261217-1909",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:21:19Z",
+   "tag": "release-20261217-1917",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:35:32Z",
+   "tag": "release-20261217-1929",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:57:43Z",
+   "tag": "release-20261217-1945",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:06:52Z",
+   "tag": "release-20261217-2003",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:13:54Z",
+   "tag": "release-20261217-2010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:24:20Z",
+   "tag": "release-20261217-2020",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:35:31Z",
+   "tag": "release-20261217-2031",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:44:54Z",
+   "tag": "release-20261217-2041",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:58:48Z",
+   "tag": "release-20261217-2055",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:14:51Z",
+   "tag": "release-20261217-2101",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:23:46Z",
+   "tag": "release-20261217-2120",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:28:11Z",
+   "tag": "release-20261217-2125",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:35:14Z",
+   "tag": "release-20261217-2131",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:48:54Z",
+   "tag": "release-20261217-2145",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:53:30Z",
+   "tag": "release-20261217-2149",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T18:07:29Z",
+   "tag": "release-20261217-2204",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T18:59:18Z",
+   "tag": "release-20261217-2256",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:11:51Z",
+   "tag": "release-20261217-2307",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:23:17Z",
+   "tag": "release-20261217-2317",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:29:06Z",
+   "tag": "release-20261217-2321",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:33:36Z",
+   "tag": "release-20261217-2331",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:38:10Z",
+   "tag": "release-20261217-2335",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:45:24Z",
+   "tag": "release-20261217-2341",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:52:31Z",
+   "tag": "release-20261217-2348",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:57:14Z",
+   "tag": "release-20261217-2353",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:06:55Z",
+   "tag": "release-20261218-0002",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:13:52Z",
+   "tag": "release-20261218-0010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:18:35Z",
+   "tag": "release-20261218-0014",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:23:29Z",
+   "tag": "release-20261218-0017",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:28:29Z",
+   "tag": "release-20261218-0024",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:33:06Z",
+   "tag": "release-20261218-0030",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:49:07Z",
+   "tag": "release-20261218-0043",
+   "result": "deployed",
+   "why": "healthy"
+  }
+ ],
+ "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
+ "last_tick": "2026-12-17T20:49:13Z",
+ "pending": null,
+ "waiting_since": "2026-12-17T20:46:22Z",
+ "alerted_wait": false,
+ "previous": "release-20261218-0030",
+ "deployed": "release-20261218-0043",
+ "waiting_for": null,
+ "voice": {
+  "built_for": "release-20261218-0002",
+  "heavy_key": "06d34d897ebbc0ea",
+  "failed_for": null,
+  "error": null,
+  "up": "voice",
+  "started_for": "release-20261218-0002",
+  "since": "2026-12-17T20:09:18Z",
+  "keys_at": 1797532849
+ },
+ "self_update": {
+  "ok": true,
+  "at": "2026-12-17T20:49:07Z",
+  "files": [
+   "core.py"
+  ]
+ }
+}

@@ -1,0 +1,18 @@
+== diag 0sarahcalibrate-cal1 at 2026-12-17T20:51:26Z (server time UTC) ==
+
+$ leadbot voice.robot_natural --report --calibrate 20
+== naturalness judge calibration 2026-12-17T20:51:27+00:00 (judge claude-haiku-5-5, prompt cal-4; 20 real exchanges + 10 robot re-scores) ==
+real people (short real exchanges from human_reference.json, speaker A in Sarah's place; target 90-100): median 58, p10 38, p25 42, p75 62, p90 62, range 22-72 (18 scored)
+  by kind: acknowledging 62/-/55; busy 38; detail 62/62/62; confused -/62/22; ending 42; correcting 38/72/62; warmth 62/45/58/58; greeting 38/42
+  low: con-6 22 (weakest listening): After the 'Excuse me?', she should restate briefly and lead back to the business, e.g. 'Sorry, I'm with ConstFix. Is this the right person for window repairs?'
+  low: bus-1 38 (weakest listening): Answer the person's situation first, e.g. 'No problem, I'll wait. Let me know when you're parked.' Then ask about emailing numbers later.
+  low: cor-5 38 (weakest listening): Acknowledge what they said before moving on, e.g. 'Oh, just one cycle? Okay, got it.' Then ask one short follow-up question.
+  low: gre-2 38 (weakest wording): Keep lines short and react to the reply: after 'I'm good', she should say 'Good, glad to hear it' and then state her purpose in one plain sentence, not a script
+  low: end-2 42 (weakest warmth): Add short human reactions like 'Okay' or 'Great, thanks' after their question, and answer their confirmation with a warmer, shorter line instead of a flat 'Yes,
+  low: gre-1 42 (weakest listening): After the caller says the quote is for a shower door, Sarah should acknowledge it briefly and ask one short follow-up, like 'Okay, what kind of shower door?'
+robot calls re-scored by the same judge (stored -> now): stored median 26, p10 6, p25 8, p75 38, p90 38, range 3-55 (8 scored); now median 22, p10 12, p25 12, p75 38, p90 38, range 6-58 (8 scored)
+  drift (the same call and prompt scored twice): |difference| median 0, p90 0, max 16; 1 of 7 moved 10+ points; signed mean -2.3 (steady = median 5 or less)
+  8 of 10 were first scored by an older prompt (each scored twice now): this prompt scores them +1 on average against the stored score
+  per call (stored -> now[/again]): #326 55->58/58, #325 22->38/38, #324 52->-/52, #323 38->22/22, #322 30->22/38, #321 38->38/38, #320 12->-/12, #319 6->12/12, #318 3->6/6, #317 8->12
+verdict: humans score LOW: the scale's top is out of reach; re-scores are steady
+cost: $0.0744 for 40 judge calls (provider llm_robot, inside the robot day budget)

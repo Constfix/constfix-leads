@@ -1,0 +1,33 @@
+== diag 0sarahinterrupt-3 at 2026-12-17T20:52:09Z (server time UTC) ==
+
+$ logs voice-agent --since 600m --tail 400 --grep barge-in True
+voice-agent-1  | 2026-12-17 20:47:12,503 INFO leadbot.voice.agent: hearing: a caller segment dropped as phantom (under the speech floor; 0.51 s long, 0.14 s voiced, -24.8 dBFS, over Sarah False, barge-in True, similarity 0.0)
+
+$ logs voice-agent --since 90m --tail 100 --grep gives way|status: deployed|voice up
+
+
+$ leadbot voice.loopback --report --summary --since-id 326
+== voice.loopback summary 2026-12-17 (calls #326 on) (UK): 2 robot calls, 1 scored, 1 with no FAIL; states {"done": 1, "in_call": 1} ==
+line: first audio median 2.46 s; gaps median 1.45 s, p90 1.87 s; phantom turns 0; wrong still-there 0; calls where Sarah talked over the caller 0; 2.0 min on the line
+cost: model $0.03 ($0.0325 a call); voice-agent CPU median 0.69 cores, max 0.69, throttled 79439 ms in all
+memory: voice-agent 1927 MB after the last call, median +113 MB a call; throttled 79439 ms a call
+failure types (most first; example call ids):
+  none
+per persona (calls / no FAIL / top failures):
+  bughunt              1 /    1   -
+naturalness vs a skilled human caller (1-100, goal 100): median 55, low end 55, best 55 over 1 judged calls; lowest: #326 (55)
+  holding her back: listening (missed what they said) x1
+  fixes the robots suggest most: 'answer the caller's direct question about cost with a short plain reply, then ask one question, instead of pivoting to invoicing and a long contact read-out' x1
+vs real people on the phone (0 calls measured; her own sentences, fixed lines not counted): her replies 1.45 s after they stop vs humans' pauses 1.24 s
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  hiya_chat  n=  1  stayed 100% [21-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hiya, it's Sarah from ConstFix. We're a London repairs and m'
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  essex_m                   1 /    1   0.0   1.45   0/0
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  neutral                   1 /    1   0.0   1.45   0/0
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                      1 /    1   0.0   1.45   0/0
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                   1 /    1   0.0   1.45   0/0
+
+credits today (UK 2026-12-17): robot calls 326/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $3.38/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 352/6000
