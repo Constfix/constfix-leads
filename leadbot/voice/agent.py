@@ -77,6 +77,8 @@ class TurnBridge:
         self.speaking = False                            # Sarah's audio is playing
         self.vad_segments = 0                            # HUMAN-A: the caller's speech segments the VAD heard
         self.transcripts = 0                             # ... and how many came back as words (log + metrics)
+        self.media_at: float | None = None               # HUMAN-A: MEDIA_START -> Sarah's first audio (target < 1 s)
+        self.first_word_ms: int | None = None
         self.cut = False                                 # barge-in during the current reply
         self.media_on = False                            # Asterisk's MEDIA_START seen (audio can flow both ways)
         self.on_media = None                             # callback (the call's asyncio.Event.set)
@@ -104,6 +106,7 @@ class TurnBridge:
         on it, and audio written before is dropped, so the opening waits for this."""
         if not self.media_on:
             self.media_on = True
+            self.media_at = getattr(self, "clock", time.monotonic)()
             if self.on_media:
                 self.on_media()
 
@@ -131,6 +134,8 @@ class TurnBridge:
 
     def audio_started(self) -> None:
         self.speaking = True
+        if self.first_word_ms is None and self.media_at is not None:
+            self.first_word_ms = round((self.clock() - self.media_at) * 1000)
         self.latency.first_audio()
 
     def audio_stopped(self) -> None:
@@ -567,9 +572,12 @@ def warm_models(cfg: dict) -> None:
 
 def call_hearing(bridge) -> dict:
     """What the call heard (log + metrics): the caller's speech segments, words back, segments dropped as no speech."""
-    return {"speech_segments": int(getattr(bridge, "vad_segments", 0)),
-            "transcripts": int(getattr(bridge, "transcripts", 0)),
-            "stt_dropped_no_speech": int(_WHISPER_STATS.get("dropped_no_speech", 0))}
+    out = {"speech_segments": int(getattr(bridge, "vad_segments", 0)),
+           "transcripts": int(getattr(bridge, "transcripts", 0)),
+           "stt_dropped_no_speech": int(_WHISPER_STATS.get("dropped_no_speech", 0))}
+    if getattr(bridge, "first_word_ms", None) is not None:
+        out["first_word_ms"] = int(bridge.first_word_ms)
+    return out
 
 
 async def build_services(cfg: dict) -> dict:
@@ -1034,8 +1042,9 @@ def _run() -> int:
             tick_task.cancel()
             open_task.cancel()
             heard = call_hearing(bridge)                 # HUMAN-A: was the caller heard at all?
-            log.info("call ended: heard %d speech segments, %d transcribed, %d dropped as no speech",
-                     heard["speech_segments"], heard["transcripts"], heard["stt_dropped_no_speech"])
+            log.info("call ended: heard %d speech segments, %d transcribed, %d dropped as no speech; first word %s ms "
+                     "after MEDIA_START", heard["speech_segments"], heard["transcripts"],
+                     heard["stt_dropped_no_speech"], heard.get("first_word_ms", "n/a"))
             on_lane(bridge.session.add_metrics, heard)
             try:                                         # outcome + metrics: off the loop, after every queued write
                 await on_lane(bridge.closed)

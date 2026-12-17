@@ -166,3 +166,24 @@ def test_the_turn_ends_after_a_natural_pause():
         voice = yaml.safe_load(f)["voice"]
     assert 0.6 <= float(voice["vad_stop_s"]) <= 0.9
 
+
+
+def test_the_first_word_is_timed_from_media_start(ctx):
+    from leadbot.voice import calls, consent
+    consent.import_rows(ctx, consent.rows_from_upload(
+        "l.csv", b"Number,Company,consent,Internal agreement\n020 7946 0000,Oak Block Management Ltd,yes,\n"))
+    calls.ensure(ctx.db)
+    cid = ctx.db.scalar("SELECT id FROM call_consent")
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                  "(?, 'tokH', 'sip', 1, 'dialing', datetime('now'))", (cid,))
+    now = [100.0]
+    b = agent.TurnBridge(ctx, "tokH", amd="HUMAN", llm=lambda s, u: "Lovely.", cfg={"fillers": 0},
+                         clock=lambda: now[0])
+    b.media_started()
+    now[0] += 0.62
+    b.audio_started()
+    now[0] += 5
+    b.audio_stopped()
+    b.audio_started()                                    # later replies never overwrite the first word's time
+    assert b.first_word_ms == 620
+    assert agent.call_hearing(b)["first_word_ms"] == 620
