@@ -1219,7 +1219,9 @@ DECIDER_NOTE = ("They decide on contractors themselves: no questions about them.
                 "question asking for the address with what it's for: " + EMAIL_ASK)
 COACH_ASK_NOW_NOTE = ("You've asked about them once already: no more questions about who they use. The ask now, one "
                       "short question asking for the address with what it's for: " + EMAIL_ASK)
-_DECIDER = re.compile(r"(?i)\b(?:i'?m|i am) the (?:one|person) (?:who|that) (?:decides|deals|handles|looks after|sorts|"
+_DECIDER = re.compile(r"(?i)^\W*(?:(?:oh|um+|er+|well|yeah|yes|right|erm)\W+)?(?:my ?self|i look after|i handle|"
+                      r"i deal with|i sort)\b|"     # Ray's call #20: 'My self Mino', 'I look after...' (cut off)
+                      r"\b(?:i'?m|i am) the (?:one|person) (?:who|that) (?:decides|deals|handles|looks after|sorts|"
                       r"chooses|picks|signs)|\b(?:i|me) (?:decide|make (?:the|those|that) (?:decisions?|call))\b|"
                       r"\b(?:it'?s|that'?s|that'?d be|that would be) (?:my|me) (?:call|decision|department|job)\b|"
                       r"\bthat(?:'?d| would) be me\b|\b(?:i|me) (?:choose|pick|appoint|approve) (?:the |our )?"
@@ -1263,8 +1265,38 @@ PITCH_EXAMPLES = (
     "Them: Yeah, send them over. / You: Lovely. What's the best email address?\n")
 
 
+# Ray's test call #20 (20:42 UTC): 'why should I agree with you? You haven't sold me the pitch' got a list ('insured with
+# Zurich, CHAS accredited' - 'I never asked you about that'), and 'what's the benefits of ConstFix? Why should we choose
+# them?' got stats ('over thirty thousand jobs ... 24/7'). Asked to sell or why us: ONE reason tied to them, ONE proof,
+# then the ask - never a list of facts or numbers.
+_SELL_ME = re.compile(r"(?i)\bsold me\b|\bsell (?:it|me|yourself|yourselves|this|that|constfix|your (?:firm|company))\b|"
+                      r"\b(?:what'?s|give me|where'?s) (?:the|your) pitch\b|\bmake (?:the|your) case\b|\bconvince me\b|"
+                      r"\bwhy should (?:i|we) (?:agree|listen|bother|care|believe|trust|go with|work with|use|choose|pick|"
+                      r"add)\b|\bwhy (?:would|do) (?:i|we) (?:need|want) (?:you|constfix|another)\b|\bwhy choose\b|"
+                      r"\bbenefits? of (?:constfix|const fix|you|using you|your (?:firm|company))\b|\bwhat'?s in it for\b|"
+                      r"\bwhat makes you (?:different|better|special|stand out)\b")
+LIST_ASK = "would they be happy to add us to their approved list?"
+
+
+def wants_the_pitch(said: str | None) -> bool:
+    """'Why should I agree with you? You haven't sold me the pitch.' / 'Why should we choose them?' / 'What's the
+    benefit?' - they want the reason to use ConstFix."""
+    t = " ".join(str(said or "").split())
+    return bool(t) and (bool(_SELL_ME.search(t)) or asks_why_us(t))
+
+
+def why_us_note(ftype: str | None, facts: bool, proofs: list[str], ask: str | None) -> str:
+    """The turn note for 'sell me' / 'why choose you': one reason tied to their kind of firm, ONE proof, then the ask."""
+    kind, angle = pitch_angle(ftype, facts)
+    proof = (" ONE proof that backs it, one you haven't said: " + "; or ".join(proofs[:2]) + ".") if proofs else ""
+    return ("They want the pitch - why ConstFix: no apology and no list of facts or numbers. One short reason tied to "
+            f"them (they're {kind}: {angle} - the one point that fits), in their terms.{proof} Then "
+            + (f"the ask, one short question: {ask}" if ask else "stop and let them talk.") + " Under 30 words.")
+
+
 # the coach notes whose line ends on the ask (session: that turn gets the whole 30 words, the ask is never cut)
-ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors")
+ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors",
+               "They want the pitch")
 
 
 # SARAH-PITCH 4/ (the lead: every proof or angle she can say must trace to a line in COMPANY_FACTS or Ray's approved
@@ -2680,7 +2712,11 @@ def question_intents(text: str | None) -> set[str]:
     t = str(text or "")
     if "?" not in t:
         return set()
-    return {name for name, rx in _Q_INTENTS if rx.search(t)}
+    got = {name for name, rx in _Q_INTENTS if rx.search(t)}
+    # SARAH-PITCH (Ray's test call #20, T6: 'Is now an okay time for a quick word about getting ConstFix on your
+    # contractors list?'): a time check that names the list asks about the time - it is not the list ask, so the list
+    # ask later is not 'asked before' and the pitch is not 'made'
+    return {"a good time"} if "a good time" in got else got
 
 
 _STOP = set("a an the to of and or for on in at is are be do does you your we us our i it that this there so um "
