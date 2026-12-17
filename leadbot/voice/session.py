@@ -469,7 +469,8 @@ class CallSession:
                                     words_tips=self._switch("words_tidy", "robot"),         # SARAH-WORDS
                                     character=self._smalltalk_on(),                         # SARAH-SMALLTALK
                                     human_playbook=self._switch("human_playbook", "robot")) + (   # SARAH-TEACH
-            "\n" + answer_bank.prompt_block() if self._switch("answer_bank", "robot") else "")   # SARAH-OBJECTIONS 9
+            "\n" + answer_bank.prompt_block() if self._switch("answer_bank", "robot") else "") + (   # SARAH-OBJECTIONS 9
+            "\n" + answer_bank.sales_method_block() if self._switch("sales_method", "robot") else "")   # LEAD 0310
 
     # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
     def _voice_cfg(self) -> dict:

@@ -1,0 +1,31 @@
+"""LEAD 18 Dec: the pushback method from the Sales plugin + Gong, behind voice.sales_method (robot)."""
+import re
+
+from leadbot.voice import answer_bank, script
+
+
+def test_the_method_keeps_rays_rules():
+    m = answer_bank.SALES_METHOD
+    assert not re.search(r"\d|£|pound|Ray\b|@", m)                       # no prices, times, numbers, names, emails
+    assert not re.search(r"(?i)\b(?:tuesday|thursday|tomorrow|this week|book|appointment|meeting)\b", m)
+    assert not re.search(r"(?i)never call (?:you )?again|won't call again", m)   # the opt-out covers that
+    assert "never knock them" in m and "never push after a second no" in m
+
+
+def test_the_method_claims_no_human_life_and_leaves_the_ai_rules_alone():
+    m = answer_bank.SALES_METHOD
+    assert not script.LIFE_CLAIM.search(m)
+    assert script.wording_approved()
+
+
+def test_in_her_prompt_on_robot_calls_and_rays_phone_only(ctx, monkeypatch):
+    from tests.test_sarahobjections import PITCHED, _session
+    from leadbot.voice import session as session_mod
+    block = answer_bank.SALES_METHOD
+    s = _session(ctx, "x", history=PITCHED)
+    assert block in s._system() and script.RAY_PROMPT in s._system()
+    assert block not in _session(ctx, "x", history=PITCHED, robot=False)._system()   # a firm: not yet (Ray's call)
+    real = session_mod._vlimit
+    monkeypatch.setattr(session_mod, "_vlimit",
+                        lambda c, k, default: False if k == "sales_method" else real(c, k, default))
+    assert block not in _session(ctx, "x", history=PITCHED)._system()

@@ -207,3 +207,26 @@ def prompt_block() -> str:
     return ("# Straight answers (what callers ask, and a short true answer: say it first, in your own words, then stop "
             "or ask one thing; never read this list out; anything not here, the team will confirm)\n"
             + "\n".join(lines) + "\n")
+
+
+# LEAD 18 Dec 03:10 (Ray: use the Sales plugin - Anthropic knowledge-work-plugins 'sales', Apache-2.0, skill
+# handle-objection - plus Gong's study of objections across 300M cold calls). The method only, kept honest and inside
+# Ray's rules: no times or booking, no prices, no client names, no pressure, no promise not to call (the opt-out
+# already covers that), no knocking their contractor. limits voice.sales_method: robot | true | false.
+SALES_METHOD = (
+    "# Handling pushback like the best callers (the method, not lines to read)\n"
+    "- First work out what it really is: not interested / not now / where did you get my number (a brush-off, about "
+    "half of all pushback); a real reason (no need, no budget, too busy, we're covered); already have someone; not the "
+    "right person; or they don't trust it yet.\n"
+    "- Agree first, plainly and calmly, a touch of humour is fine; never apologise for calling and never argue.\n"
+    "- Brush-off: agree, then one honest line on why you rang and one easy question to find the real reason.\n"
+    "- Real reason: take the pressure off. Nothing to decide today; the small step is just being on file as a backup.\n"
+    "- Already have someone: never knock them. Ask one question about the gap, like who covers it when they can't "
+    "get out, then one true proof point.\n"
+    "- Not the right person: ask who is, and whether you can send our details there.\n"
+    "- Answer with what they told you they care about plus ONE true proof point, then one short question that moves "
+    "it on. Never list features, never talk money, never push after a second no.\n")
+
+
+def sales_method_block() -> str:
+    return SALES_METHOD
