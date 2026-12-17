@@ -224,12 +224,14 @@ def test_chain_tries_v4_on_dialogue_then_flash_on_the_tts_socket():
 
 
 def test_full_chain_order():
+    """VOICE-LOCK: one voice only - Grace on v4 (Text to Dialogue), then Grace on Flash; Alice / Lily never tried."""
     tprobe, tseen = recorder(set())
     probe, seen = recorder({(LILY, "eleven_flash_v2_5")})
-    A.resolve_chain(V4, KEY, GRACE, "eleven_v4_turbo", Ctx(), probe=probe, hprobe=lambda *a: (False, "no"),
-                    tprobe=tprobe)
-    assert tseen == [(GRACE, "eleven_v4_turbo"), (ALICE, "eleven_v4_turbo")]
-    assert seen == [(GRACE, "eleven_flash_v2_5"), (ALICE, "eleven_flash_v2_5"), (LILY, "eleven_flash_v2_5")]
+    got = A.resolve_chain(V4, KEY, GRACE, "eleven_v4_turbo", Ctx(), probe=probe, hprobe=lambda *a: (False, "no"),
+                          tprobe=tprobe)
+    assert tseen == [(GRACE, "eleven_v4_turbo")]
+    assert seen == [(GRACE, "eleven_flash_v2_5")]
+    assert got == (GRACE, "eleven_flash_v2_5")
 
 
 def test_grace_v4_on_dialogue_once_it_speaks():

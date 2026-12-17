@@ -179,6 +179,10 @@ def gate(ctx, test: bool = False, transport=None, now: datetime | None = None) -
         return "the bot is paused"
     if not c.get("enabled"):                             # test calls too (lead 16 Dec 23:31): switch + line needed
         return "voice calls are OFF (limits voice.enabled)"
+    from .voicelock import gate_why                      # VOICE-LOCK: her one voice can't speak -> no call, test ones too
+    why = gate_why(ctx)
+    if why:
+        return why
     if not test:                                         # test numbers: any time, beyond per_day (Ray's own phone)
         if c.get("test_only", True):                     # lead 16 Dec: only Ray's test numbers until the lead flips it
             return "test-only mode (limits voice.test_only): only the numbers marked 'test' are called"
@@ -359,6 +363,10 @@ def machine_report(db) -> list[str]:
     if firsts:
         out.append(f"  first word after answering: median {firsts[len(firsts) // 2]} ms, worst {firsts[-1]} ms "
                    f"(Ofcom: within ~2 s); over 2 s: {sum(1 for x in firsts if x > 2000)}")
+    dead = sum(1 for m in ms if m.get("voice_failed_midcall"))   # VOICE-LOCK: v4 + Flash failed in her one voice
+    if dead:
+        out.append(f"  voice_failed_midcall: {dead} (Sarah's voice failed on v4 and Flash, call ended - never "
+                   "another voice)")
     return out
 
 

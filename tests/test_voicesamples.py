@@ -73,7 +73,11 @@ def test_custom_designed_voices_join_the_samples_and_the_pick_up_to_8(ctx):
     assert [x[0] for x in v][6:] == ["Design-A · Flash · phone", "Design-B · Flash · phone"]
     assert v[0][1] != "Shadow123456"                                  # a custom name never shadows a built-in
     out = S.voice_command(ctx, "design-c")
-    assert out.startswith("✅ Sarah's voice set to Design-C")
+    assert "this changes Sarah's voice for good" in out and "/voice design-c confirm" in out   # VOICE-LOCK
+    assert ctx.db.kv_get("voice.locked") is None
+    out = S.voice_command(ctx, "design-c confirm")
+    assert out.startswith("✅ Sarah's voice is now Design-C")
+    assert json.loads(ctx.db.kv_get("voice.locked"))["voice_id"] == "DesignCccc333"
     assert voice_cfg(ctx)["elevenlabs_voice"] == "DesignCccc333"       # the id reaches the call's settings
 
 
@@ -115,7 +119,8 @@ def test_samples_are_sent_with_captions_refusals_listed_files_gone_and_spend_log
     ev = ctx.db.one("SELECT data FROM events WHERE type='voice_samples' ORDER BY id DESC LIMIT 1")
     assert ev and KEY not in ev["data"]
     msg = S.summary(res)
-    assert "5 sent" in msg and "Amelia · Flash · phone" in msg and "payment_required" in msg and "/voice lucy" in msg
+    assert "5 sent" in msg and "Amelia · Flash · phone" in msg and "payment_required" in msg and "lucy" in msg
+    assert "/voice <name> confirm" in msg and "only to listen to" in msg           # VOICE-LOCK: samples change nothing
 
 
 def test_voices_command_needs_a_key_runs_once_per_10_min_and_never_shows_the_key(ctx, monkeypatch):
@@ -162,20 +167,25 @@ def test_a_failure_tells_ray_and_changes_nothing(ctx, monkeypatch):
 
 
 # ---------------------------------------------------------------- /voice
-def test_voice_pick_sets_the_override_calls_cfg_reads_and_asks_for_a_recheck(ctx):
-    assert "Send it like: /voice grace" in S.voice_command(ctx, "")
-    assert "Send it like" in S.voice_command(ctx, "bob")
-    assert S.voice_command(ctx, "Georgia-K").startswith("✅ Sarah's voice set to Georgia K")
-    assert "flash or v4" in S.voice_command(ctx, "alice fast")
+def test_voice_pick_needs_confirm_then_locks_and_asks_for_a_recheck(ctx):
+    import json
+    assert "/voice grace confirm" in S.voice_command(ctx, "")
+    assert "/voice grace confirm" in S.voice_command(ctx, "bob")
+    out = S.voice_command(ctx, "Georgia-K")                         # VOICE-LOCK: a warning, nothing changes
+    assert "this changes Sarah's voice for good" in out and "/voice georgia confirm" in out
+    assert ctx.db.kv_get("voice.locked") is None and ctx.db.kv_get(S.KV_VOICE) is None
+    assert S.voice_command(ctx, "Georgia-K confirm").startswith("✅ Sarah's voice is now Georgia K")
+    assert "flash or v4" in S.voice_command(ctx, "alice fast confirm")
     out = S.voice_command(ctx, "alice v4")
-    assert out.startswith("✅ Sarah's voice set to Alice on v4") and "never silence" in out
+    assert "/voice alice v4 confirm" in out and json.loads(ctx.db.kv_get("voice.locked"))["name"] == "Georgia K"
+    out = S.voice_command(ctx, "alice v4 confirm")
+    assert out.startswith("✅ Sarah's voice is now Alice on v4, for good") and "no other voice" in out
+    lock = json.loads(ctx.db.kv_get("voice.locked"))
+    assert lock["voice_id"] == "Xb7hH8MSUJpSbSDYk0k2" and lock["by"] == "Ray (/voice alice v4 confirm)"
     c = voice_cfg(ctx)
     assert c["elevenlabs_voice"] == "alice" and c["elevenlabs_model"] == "eleven_v4_turbo"
-    assert ctx.db.kv_get(S.KV_RERESOLVE) == "1"
-    S.voice_command(ctx, "grace")                                   # no model: the configured one again
-    c = voice_cfg(ctx)
-    assert c["elevenlabs_voice"] == "grace" and c["elevenlabs_model"] == voice_cfg.__globals__["DEFAULTS"].get(
-        "elevenlabs_model", c["elevenlabs_model"])
+    assert int(ctx.db.kv_get(S.KV_RERESOLVE)) > 1                   # the agent checks it again (no restart)
+    assert "Alice (locked since" in S.voice_command(ctx, "")
 
 
 def test_calls_cfg_without_a_pick_is_the_limits_value(ctx):
@@ -189,7 +199,7 @@ def test_calls_cfg_without_a_pick_is_the_limits_value(ctx):
 def test_telegram_voices_and_voice_are_ray_only_and_in_help(ctx, monkeypatch):
     from tests.test_tg1_commands import make, msg
     from leadbot.telegram_bot import HELP
-    assert "/voices - " in HELP and "/voice grace" in HELP
+    assert "/voices - " in HELP and "/voice grace confirm" in HELP
     b, n = make(ctx)
     monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
     b.handle_update(msg(999, "/voices"))                       # a stranger: ignored
@@ -198,4 +208,6 @@ def test_telegram_voices_and_voice_are_ray_only_and_in_help(ctx, monkeypatch):
     b.handle_update(msg(111, "/voices"))
     assert "no ElevenLabs key" in n.sent[-1]
     b.handle_update(msg(111, "/voice lily"))
-    assert n.sent[-1].startswith("✅ Sarah's voice set to Lily") and ctx.db.kv_get(S.KV_VOICE) == "lily"
+    assert "this changes Sarah's voice for good" in n.sent[-1] and ctx.db.kv_get(S.KV_VOICE) is None
+    b.handle_update(msg(111, "/voice lily confirm"))
+    assert n.sent[-1].startswith("✅ Sarah's voice is now Lily") and ctx.db.kv_get(S.KV_VOICE) == "lily"

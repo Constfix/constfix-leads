@@ -149,7 +149,10 @@ def test_no_key_no_request(ctx, monkeypatch):
 def test_save_only_the_chosen_design_and_flag_a_recheck(dctx):
     el = FakeEleven()
     D.design_previews(dctx, FakeN(), client=el, now=lambda: 4_000_000)
-    out = D.save_design(dctx, "b", client=el, now=lambda: 4_000_100)
+    out = D.save_design(dctx, "b", client=el, now=lambda: 4_000_100)   # VOICE-LOCK: no confirm -> nothing saved
+    assert "this changes Sarah's voice for good" in out and "/voice design-B confirm" in out
+    assert not [c for c in el.calls if c[0].endswith("/v1/text-to-voice")] and dctx.db.kv_get("voice.locked") is None
+    out = D.save_design(dctx, "b confirm", client=el, now=lambda: 4_000_100)
     create = [c for c in el.calls if c[0].endswith("/v1/text-to-voice")]
     assert len(create) == 1
     body = create[0][2]
@@ -157,7 +160,10 @@ def test_save_only_the_chosen_design_and_flag_a_recheck(dctx):
     assert body["voice_description"] == D.PROMPTS["B"] and sorted(body["played_not_selected_voice_ids"]) == ["gen1",
                                                                                                           "gen3"]
     assert dctx.db.kv_get(D.KV_DESIGNED) == "designed-voice-1" and dctx.db.kv_get(D.KV_RERESOLVE) == "4000100"
-    assert "Design B saved" in out and KEY not in out
+    assert "Design B saved" in out and "for good" in out and KEY not in out
+    import json
+    lock = json.loads(dctx.db.kv_get("voice.locked"))
+    assert lock["voice_id"] == "designed-voice-1" and lock["by"] == "Ray (/voice design-B confirm)"
 
 
 def test_save_needs_a_recent_preview_and_a_real_letter(dctx):
@@ -170,12 +176,15 @@ def test_save_needs_a_recent_preview_and_a_real_letter(dctx):
 
 
 # ---------------------------------------------------------------- the voice agent tries the design first
-def test_the_spoken_check_tries_the_saved_design_first(ctx):
+def test_only_a_confirmed_design_is_checked_never_one_merely_saved(ctx):
+    """VOICE-LOCK: a design saved before the lock (kv voice.designed_id) is never tried by itself; once Ray confirmed
+    it (kv voice.locked) it is the ONLY voice the spoken check tries."""
+    import json
+
     from leadbot.voice import agent as A
     from leadbot.voice.naturalness import ELEVENLABS_VOICES
     grace = ELEVENLABS_VOICES.get("grace") or "LZAcK8Cx5QjdQhfBsJQZ"
-    assert A._chain({}, grace, "eleven_flash_v2_5", first="designed-voice-1")[0] == ("designed-voice-1",
-                                                                                     "eleven_flash_v2_5")
+    assert A._chain({}, grace, "eleven_flash_v2_5") == [(grace, "eleven_flash_v2_5")]
     ctx.db.kv_set(A.KV_DESIGNED, "designed-voice-1")
     tried = []
 
@@ -185,6 +194,13 @@ def test_the_spoken_check_tries_the_saved_design_first(ctx):
     A._RESOLVED.clear()
     A._CHAIN_PENDING.clear()
     got = A.resolve_chain({}, KEY, grace, "eleven_flash_v2_5", ctx=ctx, probe=probe, hprobe=probe, now=lambda: 10)
+    assert got == (grace, "eleven_flash_v2_5") and tried == [grace]   # Grace, then locked as Sarah's voice
+    assert json.loads(ctx.db.kv_get("voice.locked"))["voice_id"] == grace
+    ctx.db.kv_set("voice.locked", json.dumps({"voice_id": "designed-voice-1", "name": "Sarah (Design A)", "since": 1,
+                                              "by": "Ray (/voice design-A confirm)"}))
+    tried.clear()
+    got = A.resolve_chain({}, KEY, "designed-voice-1", "eleven_flash_v2_5", ctx=ctx, probe=probe, hprobe=probe,
+                          now=lambda: 20)
     assert got == ("designed-voice-1", "eleven_flash_v2_5") and tried == ["designed-voice-1"]
 
 
@@ -194,17 +210,20 @@ def test_a_newer_reresolve_flag_reruns_the_check_without_a_restart(ctx):
     A._RESOLVED.clear()
     A._CHAIN_PENDING.clear()
     A._RESOLVED_AT.clear()
-    A._RESOLVED[(want, model)] = ("alice-id", model)
+    A._RESOLVED[(want, model)] = (want, "eleven_v4_turbo")
     A._RESOLVED_AT[(want, model)] = 100
     runs = []
 
     def spawn(fn):
         runs.append(1)
-        return ("designed-voice-1", model)
-    assert A.scoped_pick({}, KEY, want, model, ctx=ctx, spawn=spawn) == ("alice-id", model)   # no flag: cached
+        return (want, model)
+    assert A.scoped_pick({}, KEY, want, model, ctx=ctx, spawn=spawn) == (want, "eleven_v4_turbo")   # no flag: cached
     ctx.db.kv_set(A.KV_RERESOLVE, "200")
-    assert A.scoped_pick({}, KEY, want, model, ctx=ctx, spawn=spawn) == ("designed-voice-1", model)
+    assert A.scoped_pick({}, KEY, want, model, ctx=ctx, spawn=spawn) == (want, model)
     assert runs == [1]
+    A._RESOLVED[(want, model)] = ("alice-id", model)                # VOICE-LOCK: a remembered OTHER voice is ignored
+    A._CHAIN_PENDING.clear()
+    assert A.scoped_pick({}, KEY, want, model, ctx=ctx, spawn=spawn) == (want, model) and runs == [1, 1]
 
 
 # ---------------------------------------------------------------- Ray's commands
@@ -213,7 +232,7 @@ def test_ray_commands_route_to_design_and_save(ctx, monkeypatch):
     assert "/designvoices" in HELP and "/voice design-A" in HELP
     seen = []
     monkeypatch.setattr(D, "design_previews", lambda c, n: seen.append("design") or "made")
-    monkeypatch.setattr(D, "save_design", lambda c, letter: seen.append(letter) or "saved")
+    monkeypatch.setattr(D, "save_design", lambda c, letter: seen.append(letter) or "saved")   # 'C confirm' parsed there
 
     class N:
         db = ctx.db

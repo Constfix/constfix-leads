@@ -1,6 +1,7 @@
 """VOICE-KEY 17 Dec (Ray's 11:13 test sounded robotic): his ElevenLabs key can make speech but can't read voices or
 models (HTTP 401 missing_permissions), so the old check fell back to Lily on Flash. Now each voice + model is checked
-by speaking: Grace on v4 Turbo -> Grace on Flash -> Alice on v4 -> Alice on Flash -> Lily on Flash."""
+by speaking: Grace on v4 Turbo -> Grace on Flash. VOICE-LOCK (Ray 12:52): never Alice or Lily instead - her voice can't
+speak -> no calls, Ray told."""
 import json
 
 import pytest
@@ -113,29 +114,36 @@ def test_grace_on_flash_when_v4_is_refused():
     assert seen == [(GRACE, "eleven_v4_turbo"), (GRACE, "eleven_flash_v2_5")]
 
 
-def test_alice_when_grace_is_not_usable_and_ray_is_told_what_to_change(caplog):
+def test_never_alice_when_grace_is_not_usable_and_ray_is_told_what_to_change(caplog):
     caplog.set_level("INFO")
-    probe, seen = speaks({(ALICE, "eleven_v4_turbo")})
+    probe, seen = speaks({(ALICE, "eleven_v4_turbo")})                # Alice WOULD speak: she is never tried
     ctx = Ctx()
     A._mark_scoped()                                                  # the key is speech-only (its reads were 401)
     got = A.scoped_pick(V4, KEY, GRACE, "eleven_v4_turbo", ctx=ctx, spawn=inline, probe=probe, hprobe=NO_HTTP)
-    assert got == (ALICE, "eleven_v4_turbo")
-    assert seen[:3] == [(GRACE, "eleven_v4_turbo"), (GRACE, "eleven_flash_v2_5"), (ALICE, "eleven_v4_turbo")]
-    assert len(ctx.db.queued) == 1 and "Voices" in ctx.db.queued[0][2] and "Models" in ctx.db.queued[0][2]
+    assert got == (GRACE, "eleven_flash_v2_5")                        # VOICE-LOCK: her voice (nominal), no calls
+    assert seen == [(GRACE, "eleven_v4_turbo"), (GRACE, "eleven_flash_v2_5")]
+    assert "voice.unavailable" in ctx.db.kv and "voice.locked" not in ctx.db.kv
+    kinds = [q[0] for q in ctx.db.queued]
+    assert kinds == ["voice_unavailable", "voice_key"]
+    perm = ctx.db.queued[1][2]
+    assert "Voices" in perm and "Models" in perm
     assert "Read + Write" in caplog.text and KEY not in caplog.text
     A._RESOLVED.clear()                                               # a restart the same day: not asked twice
     A.scoped_pick(V4, KEY, GRACE, "eleven_v4_turbo", ctx=Ctx(), spawn=inline, probe=probe, hprobe=NO_HTTP)
     ctx2 = ctx
     A._RESOLVED.clear()
-    ctx2.db.kv.pop(A.KV_RESOLVED)
+    ctx2.db.kv.pop(A.KV_RESOLVED, None)
     A.scoped_pick(V4, KEY, GRACE, "eleven_v4_turbo", ctx=ctx2, spawn=inline, probe=probe, hprobe=NO_HTTP)
-    assert len(ctx2.db.queued) == 1
+    assert len(ctx2.db.queued) == 2                                   # not asked twice; the alert once an hour
 
 
-def test_lily_on_flash_when_nothing_else_speaks():
+def test_nothing_speaks_means_no_calls_never_lily():
+    from leadbot.voice.voicelock import gate_why
     probe, _ = speaks(set())
-    got = A.scoped_pick(V4, KEY, GRACE, "eleven_v4_turbo", ctx=Ctx(), spawn=inline, probe=probe, hprobe=NO_HTTP)
-    assert got == (LILY, "eleven_flash_v2_5")
+    ctx = Ctx()
+    got = A.scoped_pick(V4, KEY, GRACE, "eleven_v4_turbo", ctx=ctx, spawn=inline, probe=probe, hprobe=NO_HTTP)
+    assert got == (GRACE, "eleven_flash_v2_5") and got[0] != LILY
+    assert gate_why(ctx).startswith("Sarah's voice unavailable")
 
 
 def test_a_call_never_waits_for_the_chain_and_uses_the_last_good_pair():
@@ -144,7 +152,7 @@ def test_a_call_never_waits_for_the_chain_and_uses_the_last_good_pair():
     ctx = Ctx()
     A._mark_scoped()
     got = A.eleven_pick(V4, KEY, "grace", api=ScopedAPI(), ctx=ctx, spawn=started.append, probe=probe)
-    assert got == (LILY, "eleven_flash_v2_5") and len(started) == 1 and seen == []   # in the background
+    assert got == (GRACE, "eleven_flash_v2_5") and len(started) == 1 and seen == []   # her voice; check in background
     A.eleven_pick(V4, KEY, "grace", api=ScopedAPI(), ctx=ctx, spawn=started.append, probe=probe)
     assert len(started) == 1                                          # one chain at a time
     started[0]()                                                      # the background run finishes
@@ -190,7 +198,7 @@ def test_http_check_only_stands_in_when_the_websocket_library_is_missing():
     got = A.scoped_pick(flash, KEY, GRACE, "eleven_flash_v2_5", ctx=ctx2, spawn=inline,
                         probe=lambda *a: (False, "ConnectionClosedError: voice_not_found"),
                         hprobe=lambda *a: (True, "audio"))
-    assert got == (LILY, "eleven_flash_v2_5")                         # the call streams on the websocket
+    assert got == (GRACE, "eleven_flash_v2_5") and "voice.unavailable" in ctx2.db.kv   # websocket: no voice, no calls
     A._RESOLVED.clear()                                                   # V4-TTD: v4 never stands in over http
     got = A.scoped_pick(V4, KEY, GRACE, "eleven_v4_turbo", ctx=Ctx(), spawn=inline,
                         probe=lambda *a: (False, "ImportError: websockets"), hprobe=lambda *a: (True, "audio"))
@@ -226,9 +234,9 @@ def test_a_speech_only_key_is_read_again_after_ten_minutes_then_grace_is_added_t
     probe, _ = speaks({(ALICE, "eleven_flash_v2_5")})
     ctx = Ctx()
     got = A.eleven_pick(V4, KEY, "grace", api=ScopedAPI(), ctx=ctx, spawn=inline, probe=probe, now=clock)
-    assert got == (ALICE, "eleven_flash_v2_5") and A._SCOPED.get("key")
+    assert got == (GRACE, "eleven_flash_v2_5") and A._SCOPED.get("key")   # VOICE-LOCK: never Alice
     t[0] += A.SCOPED_RECHECK_S + 1                                    # Ray widened the key meanwhile
-    ctx.db.kv.pop(A.KV_RESOLVED)
+    ctx.db.kv.pop(A.KV_RESOLVED, None)
 
     class Widened:
         calls = []
@@ -241,7 +249,7 @@ def test_a_speech_only_key_is_read_again_after_ten_minutes_then_grace_is_added_t
             return 500, None
     added = []
     got = A.eleven_pick(V4, KEY, "grace", api=Widened(), ctx=ctx, spawn=added.append, probe=probe, now=clock)
-    assert not A._SCOPED and got[0] == LILY and len(added) == 2       # normal path: Grace added + v4 checked, in background
+    assert not A._SCOPED and got[0] == GRACE and len(added) == 2      # normal path: Grace added + v4 checked, in background
 
 
 def test_each_call_start_rechecks_the_key_in_the_background():
@@ -280,10 +288,10 @@ def test_metrics_say_what_really_spoke_and_why():
 
         def __init__(self, api_key, sample_rate, settings, text_transforms=None):
             self.settings, self.text_transforms = settings, text_transforms
-    probe, _ = speaks(set())                                          # nothing but Lily speaks
+    probe, _ = speaks(set())                                          # nothing speaks: still her voice (no calls start)
     tts = A.elevenlabs_tts(V4, KEY, "grace", cls=FakeEleven, api=ScopedAPI(), ctx=Ctx(), spawn=inline, probe=probe)
     m = A.voice_metrics({"tts": tts})
-    assert m["tts_model"] == "eleven_flash_v2_5" and m["tts_voice"] == "lily"
+    assert m["tts_model"] == "eleven_flash_v2_5" and m["tts_voice"] == "grace"
     assert "spoken check" in m["tts_fallback"] and KEY not in m["tts_fallback"]
     A._RESOLVED.clear()
     A._SCOPED.clear()

@@ -12,6 +12,10 @@
 # RAY'S RULES: docs/HANDOVER.md section 5 (no CAPTCHA solving, no evasion, PECR corporate only, never directors' or
 #   private emails, never delete, no prices but £120 + VAT, never info@ / 020 8144 8113, no tenant portals, no secrets,
 #   no legal declarations ticked, never book anything, nothing routed to Ray by hand).
+# - Voice lock: Sarah has one voice (Ray 17 Dec 12:52); never substitute another voice. kv voice.locked holds it
+#   (leadbot/voice/voicelock.py); only Ray changes it (/voice <name> confirm, /voice design-X confirm). Fallbacks are
+#   v4 -> Flash in the SAME voice only; the credits guard's cheaper voice = Flash in the same voice (kv
+#   voice.credits_saver = '1'), never Alice / Lily / Piper. Voice can't speak -> no calls ("Sarah's voice unavailable").
 
 ## LIVE
 release-20261217-0846, healthy. Tunables v21. 17 Dec releases 0535 -> 0846: see docs/HANDOVER.md section 6.
