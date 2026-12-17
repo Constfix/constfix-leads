@@ -1211,6 +1211,34 @@ _HAS_CONTRACTORS = re.compile(r"(?i)\b(?:already|got|have|use|using) (?:got )?(?
                               r"contractor|people)\b")
 
 
+# SARAH-PITCH 2/ (the lead's coaching + the patterns of 11,400 real home-service calls, AIxBlock, read 18 Dec: staff say
+# what the firm does in about eight words (median 8, 75% at or under 16), then go straight to a concrete next step in a
+# short sentence (asking for details: median 7 words); they name what happens next, not why). No line was copied: the
+# examples are ours, true facts only, each 'You' line under 30 words with the ask at the end. In the prompt after Ray's
+# text and the other tips (limits voice.pitch_coach). The answers after pushback are SARAH-OBJECTIONS' (not here).
+PITCH_EXAMPLES = (
+    "Selling ConstFix (honest, short, confident; true facts only - never a price, a time or a client):\n"
+    "- After a yes: what we do in about eight words, why it matters to them, then the ask. Under 30 words in all.\n"
+    "- The ask is short and concrete: what happens next - our details to whoever adds contractors, or their "
+    "supplier form.\n"
+    "- Once they engage: one proof a turn that fits what they just said, never one you've already said, never a "
+    "list.\n"
+    "- Plain and sure: 'we're', 'we do', 'every job gets'. No hype and no urgency; a no is a no.\n"
+    "Examples of the feel (your own words every time, never these lines):\n"
+    "Them: Yeah, go on. / You: We're a London repairs and maintenance firm, 24/7, even Christmas Day. I'm calling to "
+    "get us on your approved list. How does that work your side?\n"
+    "Them: Go on then. / You: So, we're a London repairs firm. Every job gets photos and an itemised invoice, handy "
+    "for leaseholders. How do we get on your approved list?\n"
+    "Them: Sure, what's it about? / You: We're a London repairs firm, handy as a backup for busy spells and out of "
+    "hours. Could we get on your contractor list?\n"
+    "Them: We look after six care homes. / You: Oh, nice. All our operatives are DBS checked, so that's covered. "
+    "Could we send our details over?\n"
+    "Them: New firms go through our compliance team. / You: Makes sense. We're CHAS and SafeContractor accredited, "
+    "so that bit's easy. What's the best email for them?\n"
+    "Them: That'd be me, I decide. / You: Oh, perfect. Could we send our details over to get on your list?\n"
+    "Them: Yeah, send them over. / You: Lovely. What's the best email address?\n")
+
+
 # the coach notes whose line ends on the ask (session: that turn gets the whole 30 words, the ask is never cut)
 ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors")
 
@@ -1341,12 +1369,14 @@ def company_facts(limits=None) -> str:
             "neither list, the team will confirm)\n" + "".join(f"- {x}\n" for x in lines))
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "", social_on: bool = True,
-                  persona=None, answer_tips: bool = False, persuade_tips: bool = False) -> str:
+                  persona=None, answer_tips: bool = False, persuade_tips: bool = False,
+                  pitch_examples: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
     after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). HUMAN2: social_on - the everyday-chat rules and example
     bank (social.yaml) in the shared part; persona - Ray's character for THIS call (a briefed call only, session.persona)
     in the call's own tail, else 'no life of your own'. SARAH-STYLE: answer_tips - ANSWER_TIPS after SPOKEN_TIPS (limits
-    voice.answer_tips); persuade_tips - PERSUADE_TIPS after it (voice.persuade_tips)."""
+    voice.answer_tips); persuade_tips - PERSUADE_TIPS after it (voice.persuade_tips). SARAH-PITCH: pitch_examples -
+    PITCH_EXAMPLES after those (voice.pitch_coach)."""
     from . import social as _social
     return (
         # BRAIN 17 Dec (Ray's call 9: 'Hi again, it's Sarah from ConstFix, calling on behalf of the management team'):
@@ -1370,7 +1400,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "desk'), or anything you did or felt.\n"
         + _ray_prompt() + (facts or "") + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
         "the emotion tags below.\n" + SPOKEN_TIPS + (ANSWER_TIPS if answer_tips else "")
-        + (PERSUADE_TIPS if persuade_tips else "") + TALK_EXAMPLES + "\n"
+        + (PERSUADE_TIPS if persuade_tips else "") + (PITCH_EXAMPLES if pitch_examples else "") + TALK_EXAMPLES + "\n"
         + EMOTION + HOUSE_RULES + (_social.prompt_block() if social_on else "") +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")

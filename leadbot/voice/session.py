@@ -388,7 +388,8 @@ class CallSession:
                                     facts=script.company_facts(self.ctx.limits),     # COMPANY-FACTS 17 Dec
                                     social_on=self._social_on(), persona=self.persona(),    # HUMAN2 17 Dec
                                     answer_tips=self._switch("answer_tips", True),           # SARAH-STYLE
-                                    persuade_tips=self._switch("persuade_tips", True))
+                                    persuade_tips=self._switch("persuade_tips", True),
+                                    pitch_examples=self._pitch_coach())                     # SARAH-PITCH
 
     # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
     def _voice_cfg(self) -> dict:

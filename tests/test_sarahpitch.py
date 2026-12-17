@@ -219,3 +219,44 @@ def test_a_game_robot_call_row_says_what_the_persona_firm_does(ctx):
     from leadbot.voice.robot_script import FIRM
     assert rdb.one("SELECT company FROM call_consent WHERE id=?", (lb._consent_row(rdb),))["company"] == \
         FIRM["company"]
+
+
+# ---------------------------------------------------------------- 6. 2/: the feel of the pitch and the ask, in the prompt
+def _you_lines():
+    return [ln.split(" / You: ", 1)[1] for ln in script.PITCH_EXAMPLES.splitlines() if " / You: " in ln]
+
+
+def test_the_pitch_examples_sit_after_rays_text_and_the_tips_on_robot_calls_only(ctx, limit):
+    robot = _session(ctx)._system()
+    assert script.PITCH_EXAMPLES in robot
+    assert robot.index(script.RAY_PROMPT) < robot.index(script.PERSUADE_TIPS) < robot.index(script.PITCH_EXAMPLES) \
+        < robot.index(script.TALK_EXAMPLES)
+    assert script.PITCH_EXAMPLES not in _session(ctx, robot=False)._system()   # real calls: not until it's flipped
+    limit("pitch_coach", True)
+    assert script.PITCH_EXAMPLES in _session(ctx, robot=False)._system()
+    assert script.wording_approved()
+
+
+def test_every_example_is_short_true_and_ends_on_the_ask():
+    lines = _you_lines()
+    assert len(lines) >= 6
+    for you in lines:
+        assert script.spoken_count(you) <= script.TURN_HARD_MAX_WORDS, you
+        assert you.rstrip().endswith("?"), you            # the ask (or the next step) closes every turn
+        body = you.rsplit(".", 1)[0] if you.count(".") else ""
+        assert len(body.split()) <= script.TURN_HARD_MAX_WORDS - session_mod.PITCH_ASK_ROOM, you
+        assert script.check_reply(you, None, facts=True)[1] is None, you
+        assert "£" not in you and not script.NEVER_NAME.search(you)
+    text = script.PITCH_EXAMPLES
+    assert "never these lines" in text and "a no is a no" in text
+    for proof in ("24/7", "itemised invoice", "DBS checked", "CHAS and SafeContractor"):
+        assert proof in text, proof
+
+
+@pytest.mark.parametrize("i", [0, 1, 2])
+def test_an_example_pitch_said_on_the_line_keeps_all_its_parts(ctx, i):
+    you = _you_lines()[i]
+    s = _session(ctx, reply=you, history=[("them", "Yeah, go on.")])
+    said = _say(s, "Yeah, go on.")
+    assert said.rstrip().endswith(you.rsplit(". ", 1)[-1]), said    # the ask is said
+    assert script.spoken_count(said) >= script.spoken_count(you) - 2, said   # nothing of it was skipped
