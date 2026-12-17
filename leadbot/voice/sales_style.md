@@ -413,7 +413,9 @@ Sources (summarised): [GCC] https://www.gong.io/blog/cold-call-stats · [GTL] ht
 - The £120 + VAT call-out, with every job quoted before work starts.
 - Areas: all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and
   Bedfordshire.
-- Clients we may name: Urang, Crabtree, IPM, Rendall & Rittner.
+- No client names on calls at all (Ray, 17 Dec). check_reply bans them.
+- Before and after photos plus an itemised invoice after every job (confirmed by Ray 17 Dec).
+- RAMS on request for a specific job (confirmed by Ray 17 Dec).
 - What we can send (Ray sends it; the bot never emails): the insurance certificate, the CHAS certificate and the
   capability statement. SafeContractor follows once reissued.
 
@@ -422,10 +424,10 @@ Sources (summarised): [GCC] https://www.gong.io/blog/cold-call-stats · [GTL] ht
 - DBS-checked staff.
 - Gas Safe or any gas or boiler work.
 - Fire-door certification.
-- A ready-made RAMS template.
+- A ready-made generic RAMS template. RAMS are provided on request, per job.
 
-If a manager asks for any of these, Sarah says she'll check with Ray. For RAMS: "Ray can come back to you on RAMS
-for a specific job." For no gas or boilers, she says plainly that it's not something we do.
+If a manager asks for any of these, Sarah says she'll check with Ray. For RAMS: "Yes, Ray can send RAMS for the
+job." For gas or boilers, she says plainly that it's not something we do (Ray, 17 Dec).
 
 Sources (summarised): [FLAT] https://www.flat-living.co.uk/preventative-maintenance-avoiding-long-term-costs-in-shared-spaces/ ·
 [SSIP] https://ssip.org.uk/deem-to-satisfy · [DB] https://www.designingbuildings.co.uk/wiki/Rams · ConstFix facts:
@@ -493,12 +495,9 @@ https://antropy.co.uk/blog/why-email-new-requests-to-our-info-email · ICO B2B r
   - what we need from them: address, access arrangements, a photo of the problem if they have one;
   - every job is quoted before work starts, from the £120 + VAT call-out.
 - **What they get after each job:**
-  - a quote before any work starts;
-  - our 12-month warranty;
-  - photo reports where the capability statement confirms them (planned visits, leak and insurance work,
-    fire stopping).
-  - Before and after photos plus an itemised invoice on every job is a recommended practice for Ray to adopt. Sarah
-    doesn't claim it until Ray confirms it's standard.
+  - before and after photos (confirmed by Ray 17 Dec);
+  - an itemised invoice (confirmed by Ray 17 Dec);
+  - our 12-month warranty.
 - Our documents attached: insurance, CHAS and the capability statement.
 - One light ask: which blocks or areas, and which kinds of repair, they most often struggle to get covered.
 - No response-time promises and no prices other than the call-out. Name ConstFix clearly and include an opt-out
@@ -1019,8 +1018,8 @@ docs/company/capability_statement.pdf (listed in config/company_profile.yaml)
 | Complaint | What Sarah may say | Source |
 |---|---|---|
 | Surprise costs, quotes they can't compare | "Every job's quoted before any work starts, from a hundred and twenty pounds plus VAT call-out." | profile / capability |
-| Being kept in the dark | "Urang have used us for years. Their insurance team says we keep them informed throughout each job." Say the firm and team only, never the person's name. | capability (client quote) |
-| Paperwork and evidence | "We do photo reports on planned visits, leak and insurance work, and fire stopping." | capability |
+| Being kept in the dark | "One of the London managing agents we work with says we keep them informed throughout each job." Never name the client: no client names on calls. | capability (testimonial text) |
+| Paperwork and evidence | "You get before and after photos and an itemised invoice after every job." | Ray, 17 Dec |
 | Workmanship | "Everything carries a 12-month warranty." | profile |
 | Too many separate trades | "We're one multi-trade team of around 30, plus trusted subcontractors." | capability |
 | Out-of-hours leaks and break-ins | "We cover emergencies 24/7, including over Christmas." This is availability only, never an arrival time. | profile / capability |
