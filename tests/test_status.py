@@ -97,12 +97,14 @@ def test_ch_bulk_progress_line(ctx):
 
 
 def test_help_is_short_and_grouped(ctx):
+    """TG1 17 Dec (Ray): every command with a one-line description now (tests/test_tg1_commands.py checks that all
+    are there) - still one message, grouped."""
     ctx.now = lambda: NOW
     b, posts = bot(ctx)
     b.handle_update(msg(111, "/help"))
     h = posts[-1]["text"]
     assert h.startswith("Daily") and "\nControls" in h and "\nLookups" in h and "\nCrossing off" in h
-    assert len(h) < 800 and len(h.splitlines()) <= 18
+    assert len(h) < 3000 and len(h.splitlines()) <= 50
     for c in ("/today", "/forms", "/week", "/queue", "/status", "/pause_forms", "/forms_cap", "/source", "/golive",
               "/mailcheck", "/firm", "/top_keywords", "/dups", "/approved", "/unapproved", "/stop"):
         assert c in h, c
