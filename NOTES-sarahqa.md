@@ -60,7 +60,9 @@ T<n> is the n-th line of her transcript, counting both sides from 1, as in the b
 - Regression run: test_loopback, test_sarahflow_score, test_natural, test_sarahteach, test_brain2_goodbye, test_sarahstyle, test_sarahflow, test_latency, test_brain_model, test_hearbench, test_updater, test_updater_voice, test_config_yaml_keys, plus test_sarahqa: **596 passed**.
 
 ## OPEN DECISIONS
-- None. Nothing changes what Sarah says. Robot calls only. No new spend: the decider uses no robot model, and its share is part of per_day. No fixed or approved wording was touched.
+- (Lesson 3) One Sarah-side change: "insurance certificate" no longer trips the fire-door certification ban. It is a true fact the code itself puts in her mouth (script._CONCERNS, COMPANY_FACTS), and fire-door / fitter certification claims stay blocked. The lead can drop commit 679b61fd's script.py hunk if the flow agent prefers to own it.
+- (Ray #21) Whether she should volunteer "I'm an automated calling assistant" on a briefed call when the caller only says "you sound very human" is Ray's call. It is a hard-line area: the code answers AI questions truthfully, and the robots never count it against her.
+- (Lesson 1) Nothing changes what Sarah says. Robot calls only. No new spend: the decider uses no robot model, and its share is part of per_day. No fixed or approved wording was touched.
 - `decider_share` 0.15. Ray or the lead can change it in limits.
 
 ## Lesson 2 (lead, after release 0043)
@@ -157,6 +159,19 @@ Past robot calls (160, #309-#316 left out):
   - 5 guards (fire-door claims still blocked) pass on both.
 - 1,019 passed: the regression files plus every test file that touches check_reply / the certificate wording.
   - The only failure was test_b4_voice::test_resolve_transport..., one of the 4 deselects in AGENT_RULES.
+
+### Ray's call #21 (20:59 UTC, on release 0043; diag 0lead-raycall21)
+The close loop came back. After "So, okay, I'm waiting for you to start." she gave her close, then gave it again to "Why you talking about an email?" and "Why on earth ...": 4 closes in all. Also "I never said that." (T19, after unasked photos/invoice).
+
+The scorer now:
+- FAILs `closed while they were still asking` after "I'm waiting / go on / let's start / tell me more" too.
+- Counts "why are you talking about ...", "you keep ...", "not doing what I'm asking" as complaints.
+- **Never counts a complaint about her saying she's an AI.** In #21 T23 Ray said "Why you telling me automated call assistant? ... you never need to mention this." Answering truthfully that she is an AI is a hard line, so the robots never mark her down for it.
+  - Ray wants her not to say it unless asked. When she volunteers it on a briefed call (here after "you sound very human") is **Ray's decision** (CONSENT_AND_PERSONA). Untouched; listed as an open decision for the lead.
+
+Score on #21 now: complained 4x, closed while they were still asking, close 4x, repeated herself.
+
+**For the flow agent:** the interrupted-close re-say (sarahflow #10) loops. Each time the caller talks over the close, the whole close is said again, even when they are asking something else. This happened on #20 and #21, both on 0043.
 
 ## After each release (part 2)
 After each `Release:` on main, 2 `decider` robot calls via diag: `leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300` (robot calls only). I read them and send the lead a 5-line verdict: what went well; each mistake with call id / T<n>; whose area it is (flow / style-pitch / timing). See the log below.

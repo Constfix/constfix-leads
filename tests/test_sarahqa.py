@@ -769,3 +769,21 @@ def test_what_do_you_do_heard_garbled_still_counts_on_a_robot_call():
     f2 = []
     ls.ray_checks(tr, {}, f2, [], {})
     assert not any(x.startswith("asked what ConstFix does") for x in f2)
+
+
+# Ray's call #21 (17 Dec 20:59 UTC, release 0043, diag 0lead-raycall21): the close 4x again after 'I'm waiting for you to
+# start.', 'Why you talking about an email?' - and a complaint about her saying she's an AI, which is never held
+# against her (that answer is a hard line)
+def test_call_21_close_on_im_waiting_and_email_complaints_count_but_never_one_about_saying_shes_an_ai():
+    close = CALL_20[-1]["text"]
+    tr = [ai("Hi, it's Sarah from ConstFix, have you got two minutes?"), them("Hi, Sarah. Yeah, how's it going?"),
+          ai("Okay, fair enough, let's restart properly. Hi, it's Sarah from ConstFix, I'm an automated calling "
+             "assistant."),
+          them("Why you telling me automated call assistant? I told you, you never need to mention this."),
+          ai("Fair point. I'm an AI, so the honest answer is no, you didn't ask."),
+          them("So, okay, I'm waiting for you to start."), ai(close, "interrupted close"),
+          them("Why you talking about an email?"), ai(close, "interrupted close"),
+          them("Why on earth are you talking about an email?"), ai(close, "close: contact details + opt-out offer")]
+    assert [k for k, _ in ls.complaints(tr)] == [8, 10]                       # not T4: it is about the AI line
+    assert ls.early_closes(tr)[0] == (7, "So, okay, I'm waiting for you to start.")
+    assert "said the close 3x" in _fails(tr)["fails"]

@@ -605,11 +605,17 @@ HOLD_QUIET_S = 4.0                                      # after 'Yes, of course.
 COMPLAINT = re.compile(r"\byou(?:'ve)? already (?:said|told me) (?:this|that|it)\b|\byou said (?:that|this|it) "
                        r"already\b|\brepeating yourself\b|\bi never (?:said|asked)\b|\bi didn'?t (?:say|ask) (?:that|"
                        r"for|about|you)\b|\bnever even asked\b|\b(?:that'?s|that is) not what i (?:said|asked)\b|"
-                       r"\byou(?:'re| are) not listening\b|\bare you (?:even )?listening\b|\bwhy (?:are )?you telling "
-                       r"me\b|\bwhy (?:do|did) you keep\b|\bi (?:already|just) told you\b", re.IGNORECASE)
+                       r"\byou(?:'re| are) not listening\b|\bare you (?:even )?listening\b|\bwhy (?:on earth )?(?:are )?you "
+                       r"(?:telling me|talking about|going on about)\b|\bwhy (?:do|did) you keep\b|\byou keep (?:talking|"
+                       r"going on|saying|asking|bringing)\b|\bnot doing what (?:i|we)(?:'m| am| are|'re)? ask|"
+                       r"\bi (?:already|just) told you\b", re.IGNORECASE)
 # her close right after a question or a line cut off mid-word ('Okay. What has...' -> the close, #20 T30): too soon.
 # Not after a goodbye / a no / can't talk, nor after a question about how to reach us.
-OPEN_LINE = re.compile(r"\?\s*$|(?:\.\.\.|…|-|,)\s*$|^\W*(?:okay|ok|right|so|and)?\W*what else\b", re.IGNORECASE)
+OPEN_LINE = re.compile(r"\?\s*$|(?:\.\.\.|…|-|,)\s*$|^\W*(?:okay|ok|right|so|and)?\W*what else\b|"
+                       r"\b(?:i'?m|we'?re) waiting\b|\b(?:go on|carry on|keep going|start (?:again|over)|tell me more|"
+                       r"let'?s (?:talk|start|go|get back))\b", re.IGNORECASE)   # #21 T30: 'I'm waiting for you to start.'
+# a complaint about her saying she's an AI is never held against her: that answer is a hard line (#21 T23)
+AI_WORDS = re.compile(r"\b(?:AI|A\.I\.?|robot|automated|assistant|human|real person|a person|bot)\b", re.IGNORECASE)
 CONTACT_Q = re.compile(r"\b(?:email|e-mail|contact|number|address|website|reach you|get hold)\b", re.IGNORECASE)
 CLOSES_FAIL = 3                                         # an interrupted close said again once is right (PECR)
 QUESTION_START = re.compile(r"^\W*(?:(?:and|so|but|okay|ok|right|well|oh|um|er|yeah|sorry)\W+)*(?:what|how|do|does|"
@@ -916,7 +922,8 @@ def hold_checks(line: dict, tr: list[dict], R: list[dict], Sg: list[dict], n: di
 
 def complaints(tr: list[dict]) -> list[tuple[int, str]]:
     return [(i + 1, str(t.get("text") or "")) for i, t in enumerate(tr)
-            if t.get("who") == "them" and COMPLAINT.search(str(t.get("text") or ""))]
+            if t.get("who") == "them" and COMPLAINT.search(str(t.get("text") or ""))
+            and not AI_WORDS.search(str(t.get("text") or ""))]
 
 
 def early_closes(tr: list[dict]) -> list[tuple[int, str]]:
