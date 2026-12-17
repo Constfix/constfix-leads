@@ -38,6 +38,7 @@ import time
 from datetime import datetime, timezone
 
 from . import consent, naturalness, script, social, style
+from . import mood as moodread
 
 MAX_TURNS = 14
 # TIMING 17 Dec: a turn over length without a question says only the question that follows (at most this many
@@ -1041,6 +1042,10 @@ class CallSession:
         if self._social_on():                            # HUMAN2: their mood, small talk, a personal question
             st = self._social_state()
             notes += social.notes(said, st["small_talk"], st["laughed"], st["cheered"])
+        if self._switch("mood", "robot"):                # SARAH-MOOD: their mood from their words and turn lengths
+            md = self._mood()
+            if md.note:
+                notes.append(md.note)
         if not self._time_ok():
             notes.append("They haven't clearly said now's a good time" +
                          (f" ('{said[:40]}' is not a yes)" if script.weak_answer(said) else "") +
@@ -1133,6 +1138,12 @@ class CallSession:
 
     def _caller_lines(self) -> list[str]:
         return [str(t.get("text") or "") for t in self.transcript if t["who"] == "them"]
+
+    def _mood(self) -> moodread.Reading:
+        """SARAH-MOOD: the caller's mood (their words and how long their turns are) - her length, pace and warmth
+        follow it (mood.py; limits voice.mood, robot calls only by default)."""
+        return moodread.read(self._caller_lines(), [str(t.get("text") or "") for t in self.transcript
+                                                    if t["who"] == "ai"])
 
     def _prompt(self) -> str:
         lines = [x for x in (self._line(t) for t in self.transcript[-20:]) if x]
@@ -1649,6 +1660,12 @@ class CallSession:
         answering = script.asks_question(said) and not unclear and not self._unclear(self.transcript[-1])
         if answering:
             mw = max(mw, script.answer_max_words(self.ctx.limits))
+        # SARAH-MOOD: a curt caller gets a short turn back (real calls: <= 14 words after a one- or two-word answer,
+        # 3 times in 4) - a statement before her question is cut at a comma to leave room for the question
+        md = self._mood() if self._switch("mood", "robot") else moodread.Reading()
+        room = md.budget - moodread.QUESTION_ROOM if md.budget and not answering else 0
+        if room:
+            mw = min(mw, md.budget)
         callers = self._caller_lines()
         given = script.names_given(callers)
         held = None                                      # BRAIN2: her 'Thanks so much.' - said only if no close follows
@@ -1823,6 +1840,9 @@ class CallSession:
                     if why == "empty":
                         why = None
                         continue
+                    if room and not want_q and not why and words and not script.turn_done(words, 0, 0) and \
+                            n_words + len(words.split()) > room:    # SARAH-MOOD: short back to a curt caller
+                        words = script.shorten(words, max(room - n_words, moodread.STATEMENT_MIN))
                     if not want_q and not why and words:     # BRAIN2: one sentence that alone runs past the turn's
                         n = len(words.split())               # words is cut at a comma (a question keeps its last
                         if n > mw and not script.turn_done(words, 0, 0):            # clause)
