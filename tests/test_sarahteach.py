@@ -123,3 +123,69 @@ def test_the_gap_is_named_against_the_human_numbers_only_where_she_is_off():
     agg = hr.aggregate([{"sentences": 5, "sent_median": 12, "over10_pct": 60, "sent_p90": 20},
                         {"sentences": 4, "sent_median": 8, "over10_pct": 20, "sent_p90": 14}, None, {}], 1.9)
     assert agg == {"calls": 2, "sent_median": 10.0, "over10_pct": 40.0, "sent_p90": 17.0, "gap_median_s": 1.9}
+
+
+# ---------------------------------------------------------------- 2. the naturalness judge: 100 = like these people
+TALK = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?"},
+        {"who": "them", "text": "Go on, quickly."},
+        {"who": "ai", "text": "We do repairs for block managers. Who looks after your contractors?"},
+        {"who": "them", "text": "That's me, but we're sorted, thanks."},
+        {"who": "ai", "text": "No problem. You can email us at sales@constfix.co.uk. Thanks, bye."}]
+
+
+def _shown(p: str) -> list[str]:
+    return [e["id"] for e in hr.exchanges() if hr.fmt(e) in p]
+
+
+def test_the_judge_compares_her_with_the_real_numbers_and_three_real_exchanges():
+    from leadbot.voice import robot_natural as rn
+    p = rn.prompt(TALK, {"gap_median_s": 1.3}, seed=212)
+    assert hr.numbers_text() in p and "100 = as natural as these real people" in p
+    assert "Don't score against an imagined perfect speaker" in p
+    assert len(_shown(p)) == 3 and _shown(p) == [e["id"] for e in sorted(hr.sample(212, 3), key=lambda e: hr.exchanges().index(e))]
+    assert "not the accent, the words or the business" in p
+    # the AI honesty clause is kept, and 'natural' never means a human life
+    assert "never lower the score for it" in p and "never treat hiding it as more natural" in p
+    assert "Natural never means pretending to be human" in p
+    assert p.index("HOW REAL PEOPLE TALK") < p.index("The call (Sarah and the person she rang)")
+
+
+def test_the_examples_are_seeded_by_the_call_id():
+    from leadbot.voice import robot_natural as rn
+    assert rn.prompt(TALK, {}, seed=7) == rn.prompt(TALK, {}, seed=7)
+    assert len({tuple(_shown(rn.prompt(TALK, {}, seed=i))) for i in range(20)}) >= 12
+
+
+def test_the_robot_judge_gets_this_calls_examples(ctx):
+    from leadbot.voice import loopback as lb
+    seen = []
+
+    class Fake:
+        def complete(self, system, user, **k):
+            seen.append((user, k.get("purpose")))
+            return '{"natural": 61, "weakest": "wording", "fix": "Shorter sentences."}'
+    import leadbot.voice.loopback as mod
+    orig = mod._llm
+    mod._llm = lambda ctx, model=None: Fake()
+    try:
+        got = lb._natural(ctx, {}, 305, TALK, {"gap_median_s": 1.4})
+    finally:
+        mod._llm = orig
+    assert got == {"natural": 61, "weakest": "wording", "fix": "Shorter sentences."}
+    user, purpose = seen[0]
+    assert purpose == "voice_robot_natural#305" and set(_shown(user)) == {e["id"] for e in hr.sample(305, 3)}
+
+
+@pytest.mark.parametrize("fix", ["Share a personal story about her weekend.", "Mention her family to build rapport.",
+                                 "Talk about her kids when they ask how she is.", "Use her own life experience more."])
+def test_advice_to_give_her_a_human_life_is_dropped(fix):
+    from leadbot.voice import robot_natural as rn
+    got = rn.parse(json.dumps({"natural": 50, "weakest": "warmth", "fix": fix}))
+    assert got == {"natural": 50, "weakest": "warmth", "fix": ""}
+
+
+def test_ordinary_fixes_still_pass():
+    from leadbot.voice import robot_natural as rn
+    for fix in ("Say 'Okay' and answer in under ten words.", "Ask again when she mishears instead of guessing.",
+                "Mention the backup offer once, then stop."):
+        assert rn.parse(json.dumps({"natural": 50, "weakest": "wording", "fix": fix}))["fix"] == fix

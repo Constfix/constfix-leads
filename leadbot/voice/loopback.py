@@ -1568,11 +1568,12 @@ def _judge(ctx, c: dict, rid: int, card: dict, transcript: list) -> dict:
 
 
 def _natural(ctx, c: dict, rid: int, transcript: list, n: dict) -> dict | None:
-    """NATURAL: how natural Sarah sounded against a skilled human caller, 1-100 (robot_natural; provider llm_robot)."""
+    """NATURAL: how natural Sarah sounded against real people on the phone, 1-100 (robot_natural; provider llm_robot).
+    SARAH-TEACH: the call id picks the 3 real exchanges the judge compares her with."""
     from . import robot_natural as rn
     llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
     text = llm.complete("You judge how natural a phone caller sounds: strict, fair, specific.",
-                        rn.prompt(transcript, n), max_tokens=160, purpose=f"voice_robot_natural#{rid}",
+                        rn.prompt(transcript, n, seed=rid), max_tokens=160, purpose=f"voice_robot_natural#{rid}",
                         spend_provider=SPEND)
     return rn.parse(text)
 
