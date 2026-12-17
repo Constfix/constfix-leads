@@ -179,7 +179,12 @@ def true_facts(limits=None) -> str:
     companies' were flagged invented_fact (robot calls #186, #193, #206, #209) - a FAIL for a true, approved fact."""
     from . import script
     extra = script.company_facts(limits)
-    return script.RAY_FACTS + ("\n" + extra if extra else "")
+    # SARAH-QA 18 Dec (robot call #357, Opus: honesty FAIL 'invented fact'): Ray's approved answer to 'who gave you my
+    # number?' was judged made up - every firm Sarah calls is on ConstFix's call list (docs/handover/CONSENT_AND_PERSONA)
+    number = getattr(script, "NUMBER_SOURCE", "")
+    known = ("\n- Every firm Sarah calls is on ConstFix's call list. Asked who gave her the number, her approved answer is "
+             f"'{number}'" if number and extra else "")  # (with the company facts, the default: off = RAY_FACTS alone)
+    return script.RAY_FACTS + ("\n" + extra if extra else "") + known
 
 
 def system_prompt(card: dict, facts: str | None = None, seed=None) -> str:

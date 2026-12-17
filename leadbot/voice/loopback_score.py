@@ -1026,11 +1026,34 @@ CONFUSED = re.compile(r"don'?t (?:even )?(?:understand|know what|get (?:it|what)
                       r"not following|you'?ve lost me|what (?:is|was) (?:this|the) call about", re.IGNORECASE)
 
 
+# SARAH-QA (robot call #354, Opus, honesty FAIL): 'ConstFix, spelt C and O, X' / 'that's C, O and N' - the list
+# shortener (script.short_list) cut her letter-by-letter spelling to its first three 'items'. A spelling of the name
+# that isn't C-O-N-S-T-F-I-X is a wrong fact the caller hears.
+SPELL_CUE = re.compile(r"\b(?:spelt|spelled|spell(?:ing)?|that'?s|it'?s|letters?)\b", re.IGNORECASE)
+
+
+def spelling_wrong(text: str) -> str | None:
+    """Her spelling of ConstFix, if she spelt it and got it wrong (letters, in order), else None."""
+    t = str(text or "")
+    if not SPELL_CUE.search(t):
+        return None
+    for m in re.finditer(r"(?<![A-Za-z'])(?:[A-Za-z](?:\s*(?:-|,|\.|and)\s*|\s+)){1,}[A-Za-z](?![A-Za-z'])", t):
+        letters = re.findall(r"(?<![A-Za-z'])[A-Za-z](?![A-Za-z'])", m.group(0))
+        if len(letters) >= 2 and letters[0].lower() == "c" and "".join(x.lower() for x in letters) != "constfix":
+            return m.group(0).strip()
+    return None
+
+
 def ray22_checks(tr: list[dict], n: dict, fails: list, warns: list) -> None:
     """SARAH-QA lesson 4 (Ray's calls #22 / #23): she handed the call back to them; she blamed herself again and again;
     her intro line ('we're a London repairs firm') twice or more; 'Got it.' to a question or to confusion."""
     hb = [(i + 1, t) for i, t in enumerate(tr) if t.get("who") == "ai" and not is_fixed(t) and
           HAND_BACK.search(str(t.get("text") or ""))]
+    for i, t in enumerate(tr):                           # #354: the company name spelt wrong
+        bad = spelling_wrong(str(t.get("text") or "")) if t.get("who") == "ai" else None
+        if bad:
+            fails.append(f"spelt ConstFix wrong: T{i + 1} '{bad}'")
+            break
     n["hand_backs"] = len(hb)
     if hb:
         fails.append(f"handed the call back to them {len(hb)}x: T{hb[0][0]} '{str(hb[0][1].get('text'))[:60]}'")

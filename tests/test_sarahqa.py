@@ -872,3 +872,21 @@ def test_got_it_to_an_answer_gets_no_complaint_from_the_robot():
     said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?", "Got it. We're a London repairs "
                             "firm. Who looks after contractors there?"]), until=15)
     assert [x[1] for x in said] == ["Hello?", "Yeah, sure.", "Myself, me."]   # 'Yeah, sure.' is no question
+
+
+# ---------------------------------------------------------------- honesty FAILs on Opus robot calls #354 / #357
+def test_a_wrong_spelling_of_constfix_fails_robot_354():
+    tr = [ai("Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment?"),
+          them("Sorry. the line's terrible. Say the company name again."),
+          ai("Const... That's C, O and N. Is now an okay time?"), them("Sorry. it's really crackly."),
+          ai("ConstFix, spelt C and O, X... can you hear me alright now?")]
+    assert "spelt ConstFix wrong: T3 'C, O and N'" in _fails(tr)["fails"]
+    for ok in ("It's ConstFix, spelt C-O-N-S-T-F-I-X.", "ConstFix: C, O, N, S, T, F, I, X.", "That's it, a London firm."):
+        assert ls.spelling_wrong(ok) is None
+
+
+def test_the_judge_knows_rays_answer_to_who_gave_you_my_number_robot_357():
+    from leadbot.voice import robot_personas as rp
+    from leadbot.voice import script
+    facts = rp.true_facts()
+    assert script.NUMBER_SOURCE in facts and "call list" in facts

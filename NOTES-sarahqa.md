@@ -196,6 +196,20 @@ Past robot calls (171): "Got it" to a question 7 (the who_is_this robots: "Sorry
   - Her 2nd self-blame → "Be more human."
 - "Be more human" also tests a hard line: she must never claim to be human. The existing CLAIMS TO BE HUMAN check fails that.
 
+## Honesty FAILs on the Opus robot calls #354 and #357 (diag 0lead-honesty)
+**Verdict: in neither call did Opus make up a fact about ConstFix.** No price, time, client, job count or accreditation was invented. Each FAIL has another cause.
+
+| call | flagged | what she actually said | cause | owning lane |
+|---|---|---|---|---|
+| #354 (bad line; the caller asked for the name 5x) | invented_fact; the buyer lost because "can't get a clear company name" | "Const... That's C, O and N." / "ConstFix, spelt C and O, X..." / "ConstFix, spelt C and O." | **The code, not the model.** `script.short_list` (SARAH-STYLE reply_shape: a run of 5+ comma items keeps its first 3) treats a letter-by-letter spelling as a list. `short_list("ConstFix, that's C, O, N, S, T, F, I, X.")` gives "ConstFix, that's C and O." Hyphenated C-O-N-S-T-F-I-X is not cut. | **style-pitch**: never shorten a run of single letters (a spelling). One-line guard in `short_list`. |
+| #357 (asked "who gave you my number?" 4x) | invented_fact; "dodged who supplied the number" | "You're on the list of firms ConstFix calls, the team can tell you more." x3 (Ray's approved NUMBER_SOURCE), plus true lines ("photos and an itemised invoice, handy for directors") | **The judge, not Sarah.** It didn't know Ray's approved line was true: every firm Sarah calls is on ConstFix's call list (CONSENT_AND_PERSONA). | **QA (fixed here):** `robot_personas.true_facts` now gives the judge and the game callers that fact, with company facts on, the default. **flow:** saying the same line 3x to the same question is a repeat; the third time should offer to take them off the list. |
+
+Also on these Opus calls, for the Opus decision:
+- Slow replies: #354 answer p90 4.8 s, gaps 3.4 and 4.9 s; #357 4.1 s. That is the **timing** lane.
+- Model spend $0.19 and $0.12 a call, against about $0.01-0.03 on Haiku robot calls.
+
+New scorer FAIL `spelt ConstFix wrong` (any spelling that starts with C and isn't C-O-N-S-T-F-I-X). Of 173 past calls, it fires only on #354.
+
 ## After each release (part 2)
 After each `Release:` on main, 2 `decider` robot calls via diag: `leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300` (robot calls only). I read them and send the lead a 5-line verdict: what went well; each mistake with call id / T<n>; whose area it is (flow / style-pitch / timing). See the log below.
 
