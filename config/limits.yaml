@@ -503,6 +503,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # thanks.'), asked back once, then stop; never counted as a yes to 'two
                                          # minutes?'; never ignored (code puts 'Good, thanks.' first). 'robot' (robot
                                          # calls only, until Ray OKs the words) | true (every call) | false: as before
+  mood: robot                            # SARAH-MOOD 18 Dec: her length, pace and warmth follow the caller's mood,
+                                         # read from their words and turn lengths (leadbot/voice/mood.py; no extra
+                                         # model call). true | robot (robot calls only, until Ray says) | false
   persona:                            # Ray 17 Dec (everyone on the call list signed and knows Sarah is an AI;
     enabled: true                        # lawyers agreed): Sarah as a known character. BRIEFED calls only, off for the
     text: "Sarah is 34, married with two kids, originally from Chechnya and raised in London."   # rest of a call
