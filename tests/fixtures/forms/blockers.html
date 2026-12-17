@@ -122,6 +122,12 @@ if (p === 'region') {          // Ray 04:33: Region styled list over an opacity-
 else if (p === 'dob') { show('dobrow'); req('dobrow'); }
 else if (p === 'address') { show('addrrow'); req('addrrow'); }
 else if (p === 'marketing_req') { show('mktrow'); show('mktopt'); req('mktrow'); }
+else if (p === 'tick_stuck') {     // ENH-B2 live 748 easthomesestates: an optional privacy box nothing can tick
+  show('pvrow'); Object.defineProperty($('pv'), 'checked', {get() { return false; }, set(v) {}});
+} else if (p === 'tick_blocked') {   // a privacy box whose clicks are cancelled by its own script; their check wants it
+  show('pvrow'); $('pv').addEventListener('click', e => e.preventDefault());
+  check = () => { if (!$('pv').checked) { $('err').textContent = 'Please accept the privacy policy'; return false; } return true; };
+}
 else if (p === 'marketing_err') {   // not marked required, but their script refuses without it
   show('mkterr');
   check = () => { if (!$('mk3').checked) { $('err').textContent = 'You must agree to receive marketing updates to continue'; return false; } return true; };

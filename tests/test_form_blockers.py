@@ -321,3 +321,37 @@ def test_plain_resend_waits_hours_never_straight_back(fctx):
     assert n == 1
     assert fctx.db.kv_get(f"form_try:{fid}") == fctx.now().date().isoformat()      # not free yet
     assert fctx.db.kv_get(f"form_retry_at:{fid}")                                    # freed hours later
+
+
+# ---------------------------------------------------------------- ENH-B2 17 Dec: tick boxes the clicks can't reach
+def test_optional_privacy_box_that_cannot_be_ticked_does_not_block_the_form(live, site, browser):
+    # live firm 748 (easthomesestates.co.uk), twice: 'tick box could not be ticked' on an OPTIONAL privacy box -> blocked
+    fid = add_firm(live, site, "blockers.html?p=tick_stuck", key="bl_tick_stuck")
+    Handler.posts.clear()
+    assert _run(live, browser)["sent"] == 1, _msg(live, fid)["blocked_reason"]
+    assert len(_posted()) == 1                                           # sent once: the optional box never blocks it
+
+
+def test_privacy_box_whose_clicks_are_cancelled_is_set_the_way_their_script_reads_it(live, site, browser):
+    fid = add_firm(live, site, "blockers.html?p=tick_blocked", key="bl_tick_blocked")
+    Handler.posts.clear()
+    assert _run(live, browser)["sent"] == 1, _msg(live, fid)["blocked_reason"]
+    assert _posted()[0]["privacy"] == "on"
+
+
+def test_a_required_box_that_cannot_be_ticked_still_stops_the_form():
+    class Loc:
+        def count(self):
+            return 1
+
+        def scroll_into_view_if_needed(self, **k):
+            pass
+
+        def check(self, **k):
+            raise RuntimeError("Locator.check: Clicking the checkbox did not change its state")
+
+        def evaluate(self, js, *a, **k):
+            return False
+    with pytest.raises(RuntimeError, match="tick box could not be ticked"):
+        S._check(Loc())
+    assert S.OPTIONAL_TICK == ("privacy_optional", "consent_optional")
