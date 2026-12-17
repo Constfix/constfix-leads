@@ -49,6 +49,7 @@ FLAG = "name_domain_postcode"
 # another entity or a sole trader / partnership (test 3 above). False = the strict ENH1 rule (postcode required).
 REGISTER_NAME_PROOF = False
 PROOF_REGISTER = "register firm: exact registered name on its own site"
+REGISTER_SOURCES = ("companies_house", "ch_bulk")      # the Companies House register (API search / bulk snapshot)
 REG_FORMS = re.compile(r"(?i)^(?P<base>.*?)[\s,.]*\b(?P<form>ltd|limited|llp|plc)\.?\s*$")
 MORE_FLAG = "ndp_more_page"     # ENH1 2nd step: one more page of the firm's own site when only the postcode is missing
 FORM_WORDS = {"ltd", "limited", "llp", "plc", "cic"}
@@ -463,7 +464,7 @@ def register_name_verdict(firm, site, pages, named: dict, calls: int, more) -> V
     a name two active companies share, or a site that names another entity or a sole trader / partnership."""
     if not REGISTER_NAME_PROOF:
         return None
-    if str(_get(firm, "source") or "") != "companies_house":
+    if str(_get(firm, "source") or "") not in REGISTER_SOURCES:
         return None
     def _n(x) -> str:
         return re.sub(r"\s+", "", str(x or "")).upper().lstrip("0")

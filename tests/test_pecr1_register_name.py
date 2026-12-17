@@ -73,10 +73,14 @@ def test_name_without_its_legal_form_or_not_exact_never_counts(on, text):
     assert verdict(s=make_site(text)) is None
 
 
-@pytest.mark.parametrize("kw", [{"source": "places"}, {"source": "brave"}, {"source": "directory:tpi"},
+@pytest.mark.parametrize("kw", [{"source": "places"}, {"source": "brave"}, {"source": "directory:tpi"}, {"source": "ico"},
                                 {"company_no": None}, {"company_no": ""}, {"company_no": "11111111"}])
 def test_only_companies_house_register_firms_with_that_number(on, kw):
     assert verdict(f=firm(**kw)) is None
+
+
+def test_the_bulk_register_snapshot_counts_as_the_register(on):
+    assert verdict(f=firm(source="ch_bulk")).ok
 
 
 def test_a_name_two_active_companies_share_never_passes(on):
