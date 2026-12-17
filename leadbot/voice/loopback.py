@@ -862,7 +862,8 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
                               k=1)[0]
         return {"accent": accent, "mood": rng.choice(("neutral", "neutral", "cheerful")), "background": "none",
                 "seed": rng.randint(1, 10 ** 6), "client": rng.choice(rs.DECIDER_CLIENTS), "variant": variant,
-                "gap": rs.decider_gap(rng)}
+                "gap": rs.decider_gap(rng),
+                "flow": rng.choices([f for f, _ in rs.DECIDER_FLOWS], weights=[w for _, w in rs.DECIDER_FLOWS], k=1)[0]}
     if persona == "hold":                                # SARAH-QA: a receptionist, 5-50 s on hold, then back or
         from . import robot_script as rs                 # through to a second (different) English voice
         eng = [a[0] for a in rv.ACCENTS if not a[6]]
@@ -1132,7 +1133,7 @@ def persona_for(row, spec: dict) -> dict:
     if row["persona"] == "decider" and spec:             # SARAH-QA: this call's client, variant and pace
         from .robot_script import decider
         return decider(str(spec.get("client") or "Urang"), str(spec.get("variant") or "plain"),
-                       spec.get("gap") or mood["gap"])
+                       spec.get("gap") or mood["gap"], str(spec.get("flow") or "19"))
     if row["persona"] == "bughunt" and spec.get("card"):  # BUG-HUNT: its hello, its card, the line's timing trap
         from . import robot_bugs as rbug
         card = spec["card"]

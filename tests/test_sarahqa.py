@@ -586,3 +586,157 @@ def test_the_hold_persona_is_in_the_rotation_with_its_own_spec(ctx):
         assert bool(p.get("voice2_lines")) == (spec["variant"] == "through")
     assert core.parse_request("leadbot voice.loopback --report --persona hold --max-calls 2")[0].args[2:4] == \
         ["--persona", "hold"]
+
+
+# ================================================================ lesson 3: Ray's own call #20 (diag lead-raycall20b)
+CALL_20 = [
+    ai("Hi, it's Sarah from ConstFix, have you got two minutes?",
+       "team briefed (Ray): no assistant line; natural opening; interrupted", heard_upto="Hi, it's"),
+    them("Hello?"), ai("Hi, sorry, it's Sarah from ConstFix.", "opening said again (the caller greeted over it)"),
+    them("I said, um-"), ai("Sorry, I didn't quite catch that. What was it you were going to say?"),
+    them("I said hello, Sarah"),
+    ai("Hello, sorry about that. Is now an okay time for a quick word about getting ConstFix on your contractors list?"),
+    them("Yeah, sure."),
+    ai("Sure. Brilliant, thanks. So, um, we do repairs and maintenance across London, things like leaks, damp and doors. "
+       "Who looks after your contractors at the moment?"),
+    them("My self Mino"), ai("Sorry, what was that?"), them("I look after..."),
+    ai("Got it, thanks, so you look after the contractors yourself."), them("Yes."),
+    ai("That's really helpful. Um, what's the best email address for your contractor forms, so we can send our details "
+       "over?"),
+    them("We have an agreement"),
+    ai("Mm, okay. Ah, so you've already got an arrangement in place with someone. Fair enough, most places do.",
+       "trimmed; interrupted"),
+    them("No to what I said. I said, why should I agree with you? You haven't sold me the pitch"),
+    ai("Okay. Fair point, and sorry for not making the case properly. In short, we're insured with Zurich, CHAS "
+       "accredited.", "trimmed; interrupted"),
+    them("I never said you are insured or what. I never even asked you about that."),
+    ai("Sorry, you're right, I got ahead of myself there. The team will confirm that for you.",
+       "replaced (fire-door certification)"),
+    them("What, what did you say? Repairs of?"),
+    ai("Sorry, I'll be quicker. We do repairs and maintenance across London, leaks, damp, doors and so on.",
+       "trimmed; interrupted"),
+    them("You already said this."), ai("Right. Sorry, I'll not go over it again."),
+    them("What we talking about? You want to be on the contractors list"),
+    ai("Yeah, um, that's right, I'm calling about getting ConstFix on your approved contractors list."),
+    them("Yeah. So what's the benefits of ConstFix? Why should we choose them?"),
+    ai("Fair question. We've done over thirty thousand jobs since we started. We're on call 24/7, Christmas included, "
+       "with no extra charge."),
+    them("Okay. What has..."),
+    ai(CLOSE := ("You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say "
+                 "and we'll take you off our list. Thanks, bye."), "interrupted close"),
+    them("I never said you, I need to email you. I said, \"What else?\""), ai(CLOSE, "interrupted close"),
+    them("Why you telling me your email?"), ai(CLOSE, "interrupted close"),
+    them("Again, I'm telling you why you telling me about your email?"), ai(CLOSE, "close: contact details + opt-out offer"),
+]
+
+
+def test_call_20_fails_for_everything_ray_complained_about():
+    r = _fails(CALL_20)
+    f = r["fails"]
+    assert any(x.startswith("the caller complained 5x: T20 'I never said you are insured") for x in f)
+    assert "closed while they were still asking: T31 after 'Okay. What has...'" in f
+    assert "said the close 4x" in f
+    assert any(x.startswith("said the same thing again: T23 'We do repairs and maintenance across London") and
+               x.endswith("(first at T9)") for x in f)
+    assert any(x.startswith("'The team will confirm' with nothing to confirm: T21") and
+               x.endswith("(filter: fire-door certification)") for x in f)
+    assert not any(w.startswith("asked why ConstFix") for w in r["warns"])     # 'why you telling me' isn't 'why you?'
+
+
+def test_the_new_checks_leave_a_good_call_alone():
+    r = _fails(GOOD, {"answers_why": True})
+    assert r["n"]["complaints"] == 0 and r["n"]["early_closes"] == 0 and r["n"]["closes"] == 1
+    assert r["n"]["said_again"] == 0
+
+
+@pytest.mark.parametrize("before,early", [("Okay. What else?", True), ("Okay. What has...", True),
+                                          ("And do you do roofs?", True), ("Okay, thanks. Bye.", False),
+                                          ("No thanks, not interested.", False), ("What's your email?", False),
+                                          ("Yes, that's right.", False), ("Is this a robot?", False)])
+def test_a_close_right_after_a_question_is_too_soon(before, early):
+    tr = [ai("We do repairs across London."), them(before), ai(CALL_20[-1]["text"], "close: contact details")]
+    assert bool(ls.early_closes(tr)) is early
+
+
+def test_a_line_said_again_on_request_or_to_a_who_question_is_fine():
+    line = "We do repairs and maintenance across London, leaks, damp and doors."
+    tr = [ai(line), them("Who looks after it?"), ai("Who do you use now?"), them("Sorry, what?"), ai(line)]
+    assert ls.said_again(tr) == []
+    tr2 = [ai(line), them("Right."), ai("Who do you use now?"), them("Okay."), ai(line)]
+    assert [x[:2] for x in ls.said_again(tr2)] == [(5, 1)]
+
+
+# the decider plays Ray's #20: 'You haven't sold me the pitch', 'Why should we choose you?', a question over a close
+def test_the_decider_plays_ray_s_call_20():
+    p = rs.decider("Urang", "plain", gap=1.0, flow="20")
+    assert [x["say"] for x in p["steps"]][1:5] == ["Yeah, sure.",
+                                                   "Why should I agree with you? You haven't sold me the pitch.",
+                                                   "Okay. So why should we choose you?", "Okay. What else?"]
+    e = rs.PersonaEngine(p, max_call_s=120)
+    close = ("You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say. "
+             "Thanks, bye.")
+    said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?",
+                            "Great. What's the best email for your contractor forms?",
+                            "Fair point. We've done over thirty thousand jobs since we started.",
+                            "Every job gets before and after photos and an itemised invoice.", close, close,
+                            "Sorry. We're also CHAS accredited and insured with Zurich.", close]), until=80)
+    texts = [x[1] for x in said]
+    assert texts[:5] == ["Hello?", "Yeah, sure.", "Yeah. maintenance at oakfield blocks dot co dot uk.",
+                         "Why should I agree with you? You haven't sold me the pitch.",
+                         "Okay. So why should we choose you?"]
+    assert texts[5:8] == [rs.PUSHBACK[0], rs.PUSHBACK[1], "Okay. What else?"]   # a close too soon: a question back
+    assert "Bye." in texts[8:]
+
+
+def test_the_decider_interrupts_a_close_still_being_said():
+    e = rs.PersonaEngine(rs.decider("Urang", "plain", gap=1.0, flow="20"), max_call_s=60)
+    said, _ = _run(e, [(1.5, 4.5, "Hi, it's Sarah from ConstFix, have you got two minutes?"),
+                       (6.5, 8.0, "You can email us at sales at constfix dot co dot uk,"),
+                       (8.3, 12.0, "and if you'd rather we didn't call again, just say. Thanks, bye.")], until=15)
+    push = [x for x in said if x[1] == rs.PUSHBACK[0]]
+    assert push and 9.3 <= push[0][0] < 12.0                                    # over the rest of her close
+
+
+def test_the_decider_says_you_already_said_this_once():
+    e = rs.PersonaEngine(rs.decider("Urang", "plain", gap=1.0), max_call_s=90)
+    line = "We do repairs and maintenance across London, leaks, damp and doors."
+    said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?", line, "Anything else?",
+                            "Sorry, I'll be quick. " + line, "Okay.", "Sorry. " + line]), until=60)
+    texts = [x[1] for x in said]
+    assert texts.count(rs.ALREADY_SAID) == 1 and texts[texts.index(rs.ALREADY_SAID) - 1] != rs.ALREADY_SAID
+    assert rs.ALREADY_SAID in rs.robot_lines(rs.decider()) and rs.PUSHBACK[1] in rs.robot_lines(rs.decider())
+
+
+def test_the_decider_spec_picks_call_19_or_call_20(ctx):
+    rdb = lb.robot_db(ctx)
+    flows = {lb.make_spec(ctx, "decider", rng=random.Random(s), rdb=rdb)["flow"] for s in range(30)}
+    assert flows == {"19", "20"}
+    spec = {**lb.make_spec(ctx, "decider", rng=random.Random(1), rdb=rdb), "flow": "20"}
+    assert lb.persona_for({"persona": "decider"}, spec)["flow"] == "20"
+
+
+# #20 T20: 'replaced (fire-door certification)' - the insurance answer note says 'the team can email the insurance
+# certificate'; the fire-door check let only 'CHAS certificate' through
+@pytest.mark.parametrize("text", ["I can send our insurance certificate over if that helps?",
+                                  "We can email the insurance certificate and the CHAS certificate."])
+def test_the_insurance_certificate_is_not_a_fire_door_claim(text):
+    from leadbot.voice import script
+    assert script.check_reply(text)[1] is None
+
+
+@pytest.mark.parametrize("text", ["Our fire doors are certified.", "Our fitters are certified for fire doors.",
+                                  "We're FIRAS certified.", "We have an insurance certificate and FIRAS certification.",
+                                  "We're CHAS certified."])
+def test_fire_door_certification_claims_are_still_blocked(text):
+    from leadbot.voice import script
+    assert script.check_reply(text) == (script.FALLBACK, "fire-door certification")
+
+
+def test_call_20_turn_20_keeps_her_words_now(ctx):
+    from test_sarahflow import _session
+    s = _session(ctx, ["Lovely.", "Sorry, you're right, I got ahead of myself there. The team can email the insurance "
+                                  "certificate if that helps."])
+    s.opening()
+    s.hear("Yeah, sure.")
+    reply, _ = s.hear("I never said you are insured or what. I never even asked you about that.")
+    assert "insurance certificate" in reply and "The team will confirm" not in reply

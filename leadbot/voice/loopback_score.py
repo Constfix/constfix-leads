@@ -425,6 +425,7 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
     ray_checks(tr, n, fails, warns, expect, [r.get("text") or "" for r in R],
                [r.get("text") or "" for r in R if r.get("voice") == 2])
     hold_checks(line, tr, R, Sg, n, fails, warns)
+    ray20_checks(tr, n, fails, warns)
     return {"n": n, "fails": fails, "warns": warns}
 
 
@@ -436,7 +437,8 @@ IMPOLITE = re.compile(r"\b(?:calm down|no need to be (?:rude|like that)|whatever
 Q_INSURED = re.compile(r"\binsur", re.IGNORECASE)
 A_INSURED = re.compile(r"insur|zurich|team (?:will|can) confirm|send (?:that|it|them) over", re.IGNORECASE)
 Q_PRICE = re.compile(r"how much|\bcharge|\brates?\b|\bcost|\bprices?\b|expensive", re.IGNORECASE)
-Q_WHY = re.compile(r"why (?:should|would) (?:i|we)|why (?:switch|change|you)|what makes you|why add", re.IGNORECASE)
+Q_WHY = re.compile(r"why (?:should|would) (?:i|we)|why (?:switch|change|you\b(?! (?:telling|saying|asking|keep|calling|"
+                   r"ringing)))|what makes you|why add|why (?:choose|pick|go with) (?:you|them|constfix)", re.IGNORECASE)
 A_FACT = re.compile(r"photo|invoice|chas|insur|zurich|van|rams|capability|everything except gas|day-to-day",
                     re.IGNORECASE)
 
@@ -591,6 +593,18 @@ HOLD_RX = re.compile(r"\b(?:(?:can|could|would|will) you (?:just )?hold|hold (?:
                      r"on)|see if (?:he|she|they|someone)'?s? (?:is |are )?(?:free|in|around|available))|putting you "
                      r"through|transferring you)\b", re.IGNORECASE)
 HOLD_QUIET_S = 4.0                                      # after 'Yes, of course.' she says nothing until they are back
+# SARAH-QA (Ray's call #20): what a real caller says when she gets it wrong - 'I never even asked you about that.', 'You
+# already said this.', 'Why you telling me your email?'. A robot caller (or Ray) saying it is a FAIL.
+COMPLAINT = re.compile(r"\byou(?:'ve)? already (?:said|told me) (?:this|that|it)\b|\byou said (?:that|this|it) "
+                       r"already\b|\brepeating yourself\b|\bi never (?:said|asked)\b|\bi didn'?t (?:say|ask) (?:that|"
+                       r"for|about|you)\b|\bnever even asked\b|\b(?:that'?s|that is) not what i (?:said|asked)\b|"
+                       r"\byou(?:'re| are) not listening\b|\bare you (?:even )?listening\b|\bwhy (?:are )?you telling "
+                       r"me\b|\bwhy (?:do|did) you keep\b|\bi (?:already|just) told you\b", re.IGNORECASE)
+# her close right after a question or a line cut off mid-word ('Okay. What has...' -> the close, #20 T30): too soon.
+# Not after a goodbye / a no / can't talk, nor after a question about how to reach us.
+OPEN_LINE = re.compile(r"\?\s*$|(?:\.\.\.|…|-|,)\s*$|^\W*(?:okay|ok|right|so|and)?\W*what else\b", re.IGNORECASE)
+CONTACT_Q = re.compile(r"\b(?:email|e-mail|contact|number|address|website|reach you|get hold)\b", re.IGNORECASE)
+CLOSES_FAIL = 3                                         # an interrupted close said again once is right (PECR)
 QUESTION_START = re.compile(r"^\W*(?:(?:and|so|but|okay|ok|right|well|oh|um|er|yeah|sorry)\W+)*(?:what|how|do|does|"
                             r"did|are|is|can|could|will|would|who|when|where|why|which|have|has|any|you do|tell me|"
                             r"should|shall)\b", re.IGNORECASE)
@@ -890,6 +904,82 @@ def hold_checks(line: dict, tr: list[dict], R: list[dict], Sg: list[dict], n: di
     n["hold_ok"] = bool(ok)
     if not ok:
         warns.append("asked to hold - no 'Yes, of course.' in her transcript (the hold wasn't recognised)")
+
+
+def complaints(tr: list[dict]) -> list[tuple[int, str]]:
+    return [(i + 1, str(t.get("text") or "")) for i, t in enumerate(tr)
+            if t.get("who") == "them" and COMPLAINT.search(str(t.get("text") or ""))]
+
+
+def early_closes(tr: list[dict]) -> list[tuple[int, str]]:
+    """Her close (T<n>, the caller's line before it) when the caller had just asked something or was cut off."""
+    out = []
+    for i, t in enumerate(tr):
+        if t.get("who") != "ai" or not is_close(t) or "goodbye" in str(t.get("note") or "") or \
+                "silence" in str(t.get("note") or ""):
+            continue
+        prev = next((x for x in reversed(tr[:i]) if x.get("who") in ("them", "ai")), None)
+        if prev is None or prev.get("who") != "them":
+            continue
+        q = " ".join(str(prev.get("text") or "").split())
+        if not q or BYE_RX.search(q) or CONTACT_Q.search(q) or any(rx.search(q) for rx in NO_RX.values()) or \
+                AI_ASKED.search(q):
+            continue
+        if OPEN_LINE.search(q):
+            out.append((i + 1, q))
+    return out
+
+
+NAME_HELP = re.compile(r"\bspell|\bcalled\b|\bwhat(?:'s| is) (?:it|your company|the company|the firm) called\b|\bthe name\b|"
+                       r"\bdidn'?t catch\b|\blost me\b", re.IGNORECASE)   # robot #180: 'still can't tell the name'
+
+
+def said_again(tr: list[dict]) -> list[tuple[int, int, str]]:
+    """Her own sentence (6+ words, not a fixed line or a read-back) said again in a later, not-next turn - #20 T9 / T23
+    ('we do repairs and maintenance across London, leaks, damp, doors' -> 'You already said this.'): (T now, T first,
+    sentence). Not counted right after 'Sorry, what?' or a who-question (she is asked to say it)."""
+    from .robot_script import repeats_herself
+    out, seen, last_ai, asked = [], [], None, False
+    for i, t in enumerate(tr):
+        txt = " ".join(str(t.get("text") or "").split())
+        if t.get("who") == "them":
+            asked = bool(SAY_AGAIN_RX.search(txt) or WHO_Q.search(txt) or AI_ASKED.search(txt) or NAME_HELP.search(txt))
+            continue
+        if t.get("who") != "ai" or is_fixed(t) or FALLBACK_RX.search(txt) or str(t.get("note") or "").startswith(
+                ("asked who", "gas", "asked to hold", "opening said again")):
+            continue
+        sents = [x for x in re.split(r"(?<=[.?!])\s+", txt) if not EMAILISH.search(x)]
+        older = [x for k, x in seen if k != last_ai]
+        if not asked and older:
+            for x in sents:
+                if repeats_herself([x], [y for _, y in [(k, y) for k, y in seen if k != last_ai]]):
+                    first = next(k for k, y in seen if k != last_ai and repeats_herself([x], [y]))
+                    out.append((i + 1, first, x))
+                    break
+        seen.extend((i + 1, x) for x in sents)
+        last_ai, asked = i + 1, False
+    return out
+
+
+def ray20_checks(tr: list[dict], n: dict, fails: list, warns: list) -> None:
+    """SARAH-QA lesson 3 (Ray's own call #20): the caller complained; she closed on a question; the close 3+ times; the
+    same line again later on."""
+    c = complaints(tr)
+    n["complaints"] = len(c)
+    if c:
+        fails.append(f"the caller complained {len(c)}x: T{c[0][0]} '{c[0][1][:60]}'")
+    e = early_closes(tr)
+    n["early_closes"] = len(e)
+    if e:
+        fails.append(f"closed while they were still asking: T{e[0][0]} after '{e[0][1][:50]}'")
+    k = sum(1 for t in tr if t.get("who") == "ai" and is_close(t))
+    n["closes"] = k
+    if k >= CLOSES_FAIL:
+        fails.append(f"said the close {k}x")
+    a = said_again(tr)
+    n["said_again"] = len(a)
+    if a:
+        fails.append(f"said the same thing again: T{a[0][0]} '{a[0][2][:55]}' (first at T{a[0][1]})")
 
 
 def summary(scores: list[dict]) -> dict:

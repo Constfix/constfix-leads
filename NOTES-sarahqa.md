@@ -115,6 +115,49 @@ The robot DB never stores a dropped sentence: events keep only `why`, never word
 - `tests/test_sarahqa.py` is now 51 tests. The 10 new lesson-2 tests, plus the updated #19 test (the fallback message names the filter), fail on release 0043 (6f5c3412). The 40 lesson-1 tests pass there.
 - Regression run: test_loopback, test_sarahflow_score, test_natural, test_sarahteach, test_brain2_goodbye, test_sarahstyle, test_sarahflow, test_latency, test_brain_model, test_hearbench, test_updater, test_updater_voice, test_config_yaml_keys, test_robot_knowledge, test_failure_report, test_sarahpitch, test_simulate: 624 + 223 passed.
 
+## Lesson 3: Ray's own call #20 (17 Dec 20:42 UTC, diag lead-raycall20b)
+Before this lesson the scorer caught 2 of his complaints on #20: the close said again, and the empty FALLBACK. Now it gives 7 FAILs.
+
+### What #20 had
+- T19-T21: Ray said "I never said you are insured ... I never even asked you about that". Her next sentence became "The team will confirm that for you." [replaced (fire-door certification)].
+- T9 and T23: the same line twice ("we do repairs and maintenance across London, leaks, damp, doors"), and Ray said "You already said this."
+- T30: her close came after "Okay. What has..." (he was still asking). He said "I said what else?" and "Why you telling me your email?". She said the close **4 times**.
+
+### T20: which words tripped the fire-door ban (found and fixed)
+- Offline replay through the real session: "I can send our insurance certificate over" and "the team can email the insurance certificate" both became the FALLBACK, because the fire-door ban `certif\w*` matches "certificate".
+- Only "CHAS certificate" was exempt.
+- The code itself suggests the words: the insurance answer note in `script._CONCERNS` and the facts say "the team can email the insurance certificate".
+- That note fired on Ray's complaint "I never said you are insured".
+- **Fix (script.py, one regex):** "insurance certificate" joins "CHAS certificate" as exempt. Every fire-door / fitter / FIRAS "certified" claim is still blocked, and tests pin that.
+- **Not fixed, for the style agent:** the insurance answer note fires on a negated mention ("I never said you are insured"). It shouldn't push more insurance talk there.
+
+### New scorer FAILs (every robot call)
+| FAIL | when |
+|---|---|
+| `the caller complained Nx` | "you already said this", "I never said / asked", "never even asked", "why are you telling me", "not what I said", "are you listening" |
+| `closed while they were still asking` | her close right after a question or a line cut off ("What has...", "What else?"). Not counted after a goodbye, a no, an AI question, or a question about how to reach us. |
+| `said the close Nx` | 3 or more times. Saying an interrupted close again once is still fine. |
+| `said the same thing again` | a 6+ word sentence of hers repeated in a later, non-adjacent turn. Not counted when they asked "what?", "who?", for the name / spelling, or an AI question. Fixed lines and read-backs are not counted. |
+| (fix) | "Why you telling me ...?" is no longer taken as "why you?" (it gave a false 'no real reason' warn) |
+
+Past robot calls (160, #309-#316 left out):
+- complaint: 0, early close: 0, close 3x: 0. No robot ever pushed back like Ray did, which is the gap.
+- said again: 4. Examples: #181 "most places have a few lads they rely on" said twice; #208 the gas line again (old release); #227 and #241 the "we do repairs ..." line again.
+
+### The decider robot now plays #20 too
+- Flow chosen per call (`spec.flow`):
+  - **'19'** (half): what do you do / why would I use you.
+  - **'20'** (half): "Why should I agree with you? You haven't sold me the pitch.", "Okay. So why should we choose you?", "Okay. What else?".
+- **Interrupts a close that comes too soon, in any flow.** If her close comes while it still has things to ask, it says "Hang on, I never asked for your email. I said, what else?". If she is still talking (her close's first part is transcribed), it says this over the rest of her close. A second early close gets "Why are you telling me your email?". After that it says "Bye.".
+- **"You already said this."** (once) when her turn says again a 6+ word sentence she has already said.
+
+### Tests
+- `tests/test_sarahqa.py`: 74 tests.
+  - The 24 new ones fail on release 0043 (6f5c3412).
+  - 5 guards (fire-door claims still blocked) pass on both.
+- 1,019 passed: the regression files plus every test file that touches check_reply / the certificate wording.
+  - The only failure was test_b4_voice::test_resolve_transport..., one of the 4 deselects in AGENT_RULES.
+
 ## After each release (part 2)
 After each `Release:` on main, 2 `decider` robot calls via diag: `leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300` (robot calls only). I read them and send the lead a 5-line verdict: what went well; each mistake with call id / T<n>; whose area it is (flow / style-pitch / timing). See the log below.
 
