@@ -1,0 +1,5 @@
+sql: SELECT id, test, started_at, json_extract(metrics,'$.stt_provider') AS prov, json_extract(metrics,'$.stt_model') AS model, json_extract(metrics,'$.stt_commit_ms_median') AS commit_med, json_extract(metrics,'$.stt_commit_ms_max') AS commit_max, json_extract(metrics,'$.stt_heard_sure') AS sure, json_extract(metrics,'$.stt_heard_unsure') AS unsure, json_extract(metrics,'$.stt_turns_hosted') AS hosted, json_extract(metrics,'$.stt_turns_whisper') AS whisper, json_extract(metrics,'$.stt_second_used') AS second_used, substr(json_extract(metrics,'$.stt_commit_ms'),1,160) AS commit_list FROM voice_calls WHERE id>=14 ORDER BY id
+sql: SELECT v.id, j.key AS n, json_extract(j.value,'$.text') AS text, json_extract(j.value,'$.heard') AS heard, json_extract(j.value,'$.note') AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id>=22 AND json_extract(j.value,'$.who')='them' ORDER BY v.id, j.key
+sql: SELECT id, state, started_at FROM voice_calls ORDER BY id DESC LIMIT 3
+leadbot voice.hearbench --run --set quick --wait 540
+leadbot voice.hearbench --report --detail short
