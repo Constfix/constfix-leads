@@ -164,7 +164,9 @@ class PersonaEngine:
         if not text:
             return
         self.heard.append(text)
-        if self.close_at is None and CLOSE_HEARD.search(text):
+        # SARAH-FLOW (robot #196: its own ears heard her 0.3 s 'Mm.' as 'Bye.', it said 'Bye.' and hung up before any
+        # close): her close is a sentence; a lone 'Bye.' before it is a mishearing
+        if self.close_at is None and CLOSE_HEARD.search(text) and len(re.findall(r"[a-z']+", text.lower())) > 2:
             self.close_at = t
 
     def robot_spoke(self, t: float, dur: float, text: str) -> None:

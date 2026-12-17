@@ -146,3 +146,21 @@ def test_her_close_said_again_after_being_talked_over_is_not_a_repeat_robot_165(
     assert ls.repeated(tr) == []
     tr += [{"who": "them", "text": "Okay."}, {"who": "ai", "text": close}]
     assert ls.repeated(tr)                                           # a third time is
+
+
+def test_a_lone_bye_heard_from_her_before_any_close_is_not_her_close_robot_196():
+    e = rs.PersonaEngine(rs.PERSONAS["hello_first"], max_call_s=60)
+    e.answer(0.0)
+    assert e.next_action(0.6) == ("say", "Hello?")
+    e.robot_spoke(0.6, 1.0, "Hello?")
+    e.sarah_started(3.6)
+    e.sarah_stopped(9.6)
+    e.sarah_text("Hi, it's Sarah from ConstFix. Have you got a minute?", 9.7)
+    assert e.next_action(10.6) == ("say", "Yeah, go on.")
+    e.robot_spoke(10.8, 2.5, "Yeah, go on.")
+    e.sarah_started(12.6)
+    e.sarah_stopped(12.9)
+    e.sarah_text("Bye.", 13.0)                                       # her 'Mm.' as its whisper heard it
+    assert e.close_at is None and e.next_action(14.0) != ("say", "Bye.")
+    e.sarah_text("You can email us at sales at constfix dot co dot uk ... Thanks, bye.", 20.0)
+    assert e.close_at == 20.0                                        # her real close still counts

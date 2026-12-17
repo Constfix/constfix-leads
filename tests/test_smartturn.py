@@ -62,7 +62,8 @@ def run(coro):
 def test_turn_settings_default_to_smart_with_a_short_pause_and_a_cap():
     ts = turn_settings({})
     assert ts == {"detector": "smart", "vad_stop_s": 0.25, "cap_s": 1.5, "short_answer_s": 0.6,   # LATENCY: + short
-                  "short_nowords_s": 0.9, "short_voice_s": 0.8}
+                  "short_nowords_s": 0.9, "short_voice_s": 0.8,
+                  "greet_pause_s": 0.5, "greet_voice_s": 2.0}             # SARAH-TIMING: their 'Hello?'
     assert turn_settings({"turn_detector": "vad"})["detector"] == "vad"
     assert turn_settings({"turn_detector": "nonsense"})["detector"] == "vad"
     clamped = turn_settings({"smart_vad_stop_s": 0.01, "turn_cap_s": 9})
