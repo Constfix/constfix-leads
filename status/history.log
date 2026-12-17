@@ -162,3 +162,4 @@
 2026-12-17T21:57:21Z {"result": "voice voice up", "tag": "release-20261218-0143"}
 2026-12-17T22:20:28Z {"tag": "release-20261218-0208", "result": "deployed", "title": "Release: about 40 more lessons - she leads with a hook and never hands the call back, real restarts, one time check, no 'Got it' anywhere, one opener a turn\u2026"}
 2026-12-17T22:23:14Z {"result": "voice voice up", "tag": "release-20261218-0208"}
+2026-12-17T22:52:20Z {"tag": "release-20261218-0246", "result": "deployed", "title": "Merge remote-tracking branch 'origin/wip/sarahwords' into rel16"}
