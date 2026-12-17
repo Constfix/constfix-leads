@@ -35,6 +35,7 @@ Report (read-only): python -m leadbot.voice.brain --report [--since-id N]
 """
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import re
@@ -326,6 +327,13 @@ def _quotes_approved(t: str) -> bool:
 
 
 def why_dropped(line: str, kind: str = "note", firm: str | None = None) -> str | None:
+    """Why this line Opus wrote may NOT reach Sarah's live prompt, or None (it may). Cached: the same notes are read
+    on every call (carry_notes)."""
+    return _why_dropped(str(line or ""), kind, firm)
+
+
+@functools.lru_cache(maxsize=4096)
+def _why_dropped(line: str, kind: str = "note", firm: str | None = None) -> str | None:
     """Why this line Opus wrote may NOT reach Sarah's live prompt, or None (it may). kind 'note' (a coach carry note:
     behaviour only, no facts) or 'brief' (the brief's own words). firm: the called firm's name (may be named)."""
     from . import script
@@ -759,6 +767,11 @@ def carry_notes(ctx, c: dict | None = None, db=None) -> list[str]:
         return []
     ensure(db)
     since = _utc(datetime.now(timezone.utc) - timedelta(hours=ttl))
+    top = db.scalar("SELECT MAX(id) FROM voice_brain_coach", (), 0)
+    key = (str(getattr(db, "path", id(db))), n, ttl, top, since[:15])     # a new review or a new 10 minutes
+    got = _NOTES.get(key)
+    if got is not None:
+        return list(got)
     groups: list[dict] = []                              # {text, keys, support, order}
     for r in db.all("SELECT src, notes FROM voice_brain_coach WHERE state='ok' AND created>=? ORDER BY id DESC "
                     "LIMIT 200", (since,)):
@@ -780,7 +793,14 @@ def carry_notes(ctx, c: dict | None = None, db=None) -> list[str]:
                 g["support"] += weight                   # one review counts once for a group
             hit.add(id(g) if g is not None else id(groups[-1]))
     groups.sort(key=lambda g: (-g["support"], g["order"]))
-    return [g["text"] for g in groups[:n]]
+    out = [g["text"] for g in groups[:n]]
+    if len(_NOTES) > 32:
+        _NOTES.clear()
+    _NOTES[key] = tuple(out)
+    return out
+
+
+_NOTES: dict = {}                                        # carry_notes, per (db, cap, window, newest review, 10 min)
 
 
 def block(s) -> str:

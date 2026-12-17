@@ -112,6 +112,9 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
   duplicates are grouped, and the newest wording is kept.
 - **Why.** Before, the newest notes simply won. Now a fault seen on several calls beats a one-off from one odd call
   (for example a garbled robot line). A review of one of Ray's own test calls counts double.
+- **Faster.** The filter's verdicts are cached (`lru_cache`), and so is the note list: it is rebuilt only when a new
+  review arrives, or every 10 minutes. With 200 reviews, building the notes took 165 ms before and takes about
+  3 ms warm. It runs once per answered call, while the opening plays.
 
 ### Switches (`config/limits.yaml` voice.brain)
 - `prep: robot`, `coach: robot`. "robot" means robot calls plus Ray's own test phone (the `_robot_or_test`
