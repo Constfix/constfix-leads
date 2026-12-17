@@ -1,0 +1,38 @@
+== diag 0call15-170520 at 2026-12-17T17:17:06Z (server time UTC) ==
+
+$ sql: SELECT id, state, outcome, started_at, ended_at, duration_s, email_given, auto_tag FROM voice_calls ORDER BY id DESC LIMIT 3
+id	state	outcome	started_at	ended_at	duration_s	email_given	auto_tag
+15	done	talked	2026-12-17 17:02:27	2026-12-17 17:03:44	None	None	not_interested
+14	done	talked	2026-12-17 16:14:09	2026-12-17 16:16:52	None	None	interested
+13	done	talked	2026-12-17 15:42:38	2026-12-17 15:44:42	None	None	call_back
+(3 row(s))
+
+$ sql: SELECT j.key, json_extract(j.value,'$.who') AS who, substr(json_extract(j.value,'$.text'),1,300) AS text FROM voice_calls v, json_each(v.transcript) j WHERE v.id=(SELECT max(id) FROM voice_calls) ORDER BY j.key
+key	who	text
+0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?
+1	ai	Hi, it's Sarah from ConstFix, have you got two minutes?
+2	ai	Hi, it's Sarah from ConstFix, have you got two minutes?
+3	them	Hello, Sarah. Uh, yeah, sure.
+4	ai	Right. Thanks, Sarah... I'll keep it quick. It's just about ConstFix, our repairs and maintenance work, and whether you'd want us on your contractors list. Is now alright?
+5	them	It's all right, but why should I want you on my contractors list?
+6	ai	Fair question. We're insured with Zurich and CHAS accredited, and every job comes with before-and-after photos and an itemised invoice. So would you be open to adding us to your list?
+7	them	But why? What's the benefit? What, what does ConstFix do that others don't?
+8	ai	Mm, okay. Fair question, and to be honest. Is that the kind of work you're mostly after?
+9	them	Um, you know, you don't know. I don't know what it is. I don't know. What? Tell you I don't know what.
+10	ai	Sorry, I think I'm going round in circles. Let me be clearer: we're a London repairs and maintenance firm. Does that sound like something you deal with?
+(11 row(s))
+
+$ sql: SELECT substr(metrics,1,1500) FROM voice_calls WHERE id=(SELECT max(id) FROM voice_calls)
+substr(metrics,1,1500)
+{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 2, "tags_dropped": 0, "tts_voice": "grace", "tts_chars": 759, "tts_credits_est": 379.5, "speech_segme
+(1 row(s))
+
+$ sql: SELECT substr(summary,1,800) FROM voice_calls WHERE id=(SELECT max(id) FROM voice_calls)
+substr(summary,1,800)
+{"who_looks_after_contractors": "", "notes": "Caller was polite but confused and skeptical; asked what the benefit of ConstFix was and said they didn't know what the work was. No agreement to add ConstFix. No job offered and no callback requested", "interested": "no", "decision_maker": "unclear", "a
+(1 row(s))
+
+$ logs voice-agent --since 15m --grep TIMING|barge|phantom|drop|held|check_reply|blocked|seasonal|facts
+voice-agent-1  | 2026-12-17 17:02:34,041 INFO leadbot.voice.agent: barge-in: Asterisk FLUSH_MEDIA via AsteriskCommandFrame
+voice-agent-1  | 2026-12-17 17:03:44,307 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 3 barge-ins; caller audio silenced 39.5 s while she was audible (3 loud bursts of her echo kept from the VAD); the line under her p50 -72.2 / p90 -72.2 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 17:03:44,307 INFO leadbot.voice.agent: call ended: heard 7 speech segments, 6 transcribed, 0 dropped as no speech; first word 1807 ms after MEDIA_START; caller stopped -> first audio median 1669 ms (2 acknowledgements, 0 holding lines), -> answer audio median 1518 ms (speech-to-text 156 ms, model 786 ms, voice 84 ms; base.en)
