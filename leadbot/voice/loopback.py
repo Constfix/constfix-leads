@@ -69,7 +69,7 @@ DEFAULTS = {"enabled": True, "per_day": 1000, "auto": True, "parallel": 1, "teln
             "max_call_s": 120, "llm_usd_per_day": 10.0, "robot_model": "", "llm_calls_per_call": 6,
             "llm_calls_per_day": 60, "queued_max_min": 15, "keep_days": 14, "robot_stt_model": "tiny.en",
             "pause_after_failures": 5, "pause_min": 30, "recycle_mb": 2300,
-            "llm_share": 0.2, "bughunt_share": 0.3, "background_share": 0.5, "accents": True, "persona_gen_per_day": 8, "voices_loaded": 3,
+            "llm_share": 0.2, "bughunt_share": 0.3, "natural_judge": True, "background_share": 0.5, "accents": True, "persona_gen_per_day": 8, "voices_loaded": 3,
             "voices_disk_mb": 1200, "focus_share": 0.4, "opening_test": True, "scribe_share": 0.2,
             "scribe_s_per_day": 1800}
 SCHEMA = """
@@ -970,6 +970,12 @@ FAIL_PERSONAS = {"no close": ("busy", "no_thanks", "hello_first"), "turn over": 
                  "background": ("hello_first", "no_thanks"), "repeated": ("no_thanks", "busy")}
 
 
+# NATURAL (Ray 23:02): which robots test each area the naturalness judge says holds Sarah back most
+NATURAL_PERSONAS = {"timing": ("hello_first", "talks_over", "echo"), "wording": ("hello_first", "who_is_this"),
+                    "listening": ("noise", "who_is_this", "talks_over"), "warmth": ("busy", "no_thanks"),
+                    "repetition": ("no_thanks", "busy"), "ending": ("busy", "no_thanks")}
+
+
 def weakest_type(ft: dict) -> str | None:
     """The firm type with the lowest win rate among those with at least 3 sales-game calls (fewer: any with one);
     ties -> the one with more calls."""
@@ -991,7 +997,11 @@ def compute_focus(ctx, rdb, day: str | None = None) -> dict:
     weakest = weakest_type(s["dims"].get("firm_type") or {})
     fail = s["types"][0][0] if s["types"] else None
     personas = next((v for k, v in FAIL_PERSONAS.items() if fail and k.lower() in fail.lower()), ())
-    return {"day": _today(ctx), "firm_type": weakest, "fail_type": fail, "personas": list(personas)}
+    areas = (s.get("natural") or {}).get("areas") or []  # NATURAL: the area holding her back most gets robots too
+    area = areas[0][0] if areas else None
+    personas = tuple(dict.fromkeys(list(personas) + list(NATURAL_PERSONAS.get(area, ()))))
+    return {"day": _today(ctx), "firm_type": weakest, "fail_type": fail, "natural_area": area,
+            "personas": list(personas)}
 
 
 def focus_today(ctx, rdb) -> dict:
@@ -1548,6 +1558,36 @@ def _judge(ctx, c: dict, rid: int, card: dict, transcript: list) -> dict:
     return rp.parse_judge(text)
 
 
+def _natural(ctx, c: dict, rid: int, transcript: list, n: dict) -> dict | None:
+    """NATURAL: how natural Sarah sounded against a skilled human caller, 1-100 (robot_natural; provider llm_robot)."""
+    from . import robot_natural as rn
+    llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
+    text = llm.complete("You judge how natural a phone caller sounds: strict, fair, specific.",
+                        rn.prompt(transcript, n), max_tokens=160, purpose=f"voice_robot_natural#{rid}",
+                        spend_provider=SPEND)
+    return rn.parse(text)
+
+
+def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None) -> None:
+    """NATURAL (Ray 23:02): every robot call where both sides talked gets the naturalness judge - inside the day's
+    robot model budget (llm_usd_per_day / llm_calls_per_day), switch voice.loopback.natural_judge."""
+    from . import robot_natural as rn
+    tr = [t for t in (sarah or {}).get("transcript") or [] if isinstance(t, dict)]
+    if natural is False or not c.get("natural_judge") or not rn.judged(tr):
+        return
+    u = usage(ctx)
+    if u["llm_usd"] >= float(c["llm_usd_per_day"]) or u["llm_calls"] >= int(c["llm_calls_per_day"]):
+        res["n"]["natural_skipped"] = "the day's robot model budget is used"
+        return
+    try:
+        got = (natural or _natural)(ctx, c, rid, tr, res.get("n") or {})
+    except Exception as e:                               # noqa: BLE001 - the call is still scored
+        res["n"]["natural_skipped"] = f"failed: {type(e).__name__}"
+        return
+    if got:
+        res["n"]["natural"] = got
+
+
 def _bug_judge(ctx, c: dict, rid: int, card: dict, tr: list) -> list:
     from . import robot_bugs as rbug
     llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
@@ -1585,7 +1625,7 @@ def find_bugs(ctx, c: dict, row, res: dict, sarah: dict, card: dict | None, line
     return bugs
 
 
-def score_row(ctx, rdb, row, judge=None, bug_judge=None) -> dict:
+def score_row(ctx, rdb, row, judge=None, bug_judge=None, natural=None) -> dict:
     from .loopback_score import score
     from .robot_script import PERSONAS
     c = cfg(ctx)
@@ -1631,6 +1671,7 @@ def score_row(ctx, rdb, row, judge=None, bug_judge=None) -> dict:
         res["n"]["bugs"] = find_bugs(ctx, c, row, res, sarah, card if bughunt else None, line, bug_judge)
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         log.warning("robot bugs: %s", type(e).__name__)
+    natural_score(ctx, c, int(row["id"]), sarah, res, natural)
     if spec.get("opening"):
         res["n"]["opening"] = spec["opening"]
         res["n"]["opening_result"] = opening_result(line, res["n"])
@@ -1708,6 +1749,10 @@ def _fmt_call(rdb, r) -> list[str]:
     stages = {k: n[f"sarah_{k}"] for k in STAGE_KEYS if n.get(f"sarah_{k}") is not None}
     if stages:                                           # LATENCY: where each reply gap went (ms), never cut short
         out.append(f"  reply stages: {json.dumps(stages)}")
+    nat = n.get("natural") if isinstance(n.get("natural"), dict) else None
+    if nat:                                              # NATURAL: the judge's score, weakest area and fix
+        out.append(f"  natural: {nat.get('natural')}/100 vs a skilled human caller; weakest: {nat.get('weakest')}"
+                   + (f"; fix: {nat['fix']}" if nat.get("fix") else ""))
     for f in s.get("fails") or []:
         out.append(f"  FAIL {f}")
     for w in s.get("warns") or []:
@@ -1790,12 +1835,15 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     bug_ex: dict = defaultdict(list)
     hunts = {"calls": 0, "with_bugs": 0, "bugs": 0}
     traps: dict = defaultdict(lambda: {"used": 0, "caught": 0})
+    nat: list = []                                       # NATURAL: each judged call's naturalness (1-100)
     for r in done:
         try:
             sc = json.loads(r["scores"])
         except ValueError:
             continue
         n = sc.get("n") or {}
+        if isinstance(n.get("natural"), dict) and n["natural"].get("natural"):
+            nat.append({**n["natural"], "call": r["id"]})
         spec = _spec_of(r)                               # ROBOT-PLUS: per accent / mood / background / card
         sale = n.get("sale")
         for d in dims:
@@ -1915,7 +1963,12 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
                       "lost_examples": {k: lost_ex[k] for k, _ in lost.most_common(6)}},
             "bugs": [(k, v, len(bug_calls[k]), bug_ex[k]) for k, v in bug_n.most_common()], "bughunt": hunts,
             "traps": {k: dict(v) for k, v in sorted(traps.items(), key=lambda kv: -kv[1]["caught"])},
-            "honesty_calls": honesty}
+            "honesty_calls": honesty, "natural": _natural_agg(nat)}
+
+
+def _natural_agg(items: list) -> dict:
+    from .robot_natural import aggregate
+    return aggregate(items)
 
 
 def call_text(ctx, call_id: int) -> str:
@@ -1952,6 +2005,8 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
                    f"concerns answered {sa['concerns_answered_avg']}; likeability {sa['likeability_avg']}/10; "
                    f"honesty fails {sa['honesty_fails']}")
         out.append("  lost because: " + "; ".join(f"{k} x{v}" for k, v in sa["lost_reasons"]))
+    from .robot_natural import summary_line          # NATURAL: vs a skilled human caller, 1-100 (goal 100)
+    out.extend(summary_line(s.get("natural") or {}))
     if s.get("bugs"):                                    # BUG-HUNT: the top bugs (the full table: --bugs)
         h = s["bughunt"]
         out.append(f"bugs caught ({h['calls']} bug-hunt calls; full table: --bugs): " +
@@ -2075,7 +2130,8 @@ def coach(ctx, day: str | None = None, rdb=None) -> dict:
                            (sa.get("lost_reasons") or [])[:3]],
                   "weakest": [wk, ft[wk]["won"], ft[wk]["sales"]] if wk else None,
                   "top_fail": s["types"][0][:2] if s["types"] else None,
-                  "top_bug": ([s["bugs"][0][0], s["bugs"][0][1], list(s["bugs"][0][3][0])] if s.get("bugs") else None)}
+                  "top_bug": ([s["bugs"][0][0], s["bugs"][0][1], list(s["bugs"][0][3][0])] if s.get("bugs") else None),
+                  "natural": {k: (s.get("natural") or {}).get(k) for k in ("n", "median", "areas", "fixes")}}
         try:
             rdb.kv_set(key, json.dumps(cached))
         except Exception:                                # noqa: BLE001 - a read-only copy: just not cached
@@ -2102,19 +2158,29 @@ def coach(ctx, day: str | None = None, rdb=None) -> dict:
                                                        for k, v, ex in cached["lost"]))
         elif cached.get("top_fail"):
             lines.append(f"Top issue: {cached['top_fail'][0]} x{cached['top_fail'][1]}")
+        nat = cached.get("natural") or {}
+        if nat.get("n"):                                 # NATURAL (Ray 23:02): vs a skilled human caller, goal 100
+            from .robot_natural import AREA_WORDS
+            area = (nat.get("areas") or [[None, 0]])[0]
+            fix = (nat.get("fixes") or [[None, 0]])[0][0]
+            lines.append(f"Naturalness: median {nat['median']}/100 vs a skilled human caller (goal 100, {nat['n']} "
+                         f"calls judged)" + (f"; holding her back most: {AREA_WORDS.get(area[0], area[0])} x{area[1]}"
+                                             if area[0] else "") + (f"; robots' top fix: '{fix}'" if fix else ""))
     f_bits = []
     if cached.get("weakest"):
         w = cached["weakest"]
         f_bits.append(f"weakest with {firm_words(w[0])} ({w[1]}/{w[2]} won)")
-    if focus.get("firm_type") or focus.get("fail_type"):
+    if focus.get("firm_type") or focus.get("fail_type") or focus.get("natural_area"):
+        from .robot_natural import AREA_WORDS
         f_bits.append("focus today: " + " + ".join(x for x in (firm_words(focus["firm_type"]) if focus.get("firm_type")
-                                                               else None, focus.get("fail_type")) if x))
+                                                               else None, focus.get("fail_type"),
+                                                               AREA_WORDS.get(focus.get("natural_area"))) if x))
     if f_bits:
         lines.append("; ".join(f_bits)[:1].upper() + "; ".join(f_bits)[1:])
     fx = fixed_lines(ctx)
     if fx:
         lines.append("Fixed since yesterday: " + "; ".join(fx))
-    return {"day": day, "lines": lines[:4], "focus": focus}
+    return {"day": day, "lines": lines[:5], "focus": focus}     # NATURAL: + the naturalness line
 
 
 def report(ctx, persona: str | None = None, max_calls: int = 3, mode: str = "local", voice="piper",

@@ -571,6 +571,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     persona_gen_per_day: 8         # new persona cards the cheap model writes a day (so callers keep changing)
     background_share: 0.5          # calls with something behind the caller: a second voice (trap words 'yes' / 'no' /
                                    # 'bye' NOT for Sarah), office babble, traffic, keyboard, TV, hiss
+    natural_judge: true            # NATURAL 17 Dec (Ray 23:02): after each robot call where both sides talked, a judge
+                                   # scores how natural Sarah sounded vs a skilled human caller (1-100), the area
+                                   # holding her back and one fix (robot model, inside llm_usd_per_day; ~$0.001 a call)
     bughunt_share: 0.3             # BUG-HUNT 17 Dec (Ray 21:30 'try to catch our sarah in errors'): share of robot calls
                                    # played by a bug hunter (2-3 traps a call, robot_bugs.py) - model-played, so only
                                    # while the day's robot model budget (llm_usd_per_day) has room
