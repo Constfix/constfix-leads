@@ -1810,6 +1810,8 @@ class TurnBridge:
         g = self.turn_gate
         if g is not None:
             out["smart_holds"] = g.holds or None
+            if getattr(g, "open_waits", 0):              # SARAH-INTERRUPT lesson 8: open words waited out
+                out["open_waits"] = g.open_waits
             out["smart_timeouts"] = g.timeouts or None
             for k, v in (("smart_soft_holds", getattr(g, "soft_holds", 0)),      # TIMING4: unsure 'finished' waits
                          ("smart_soft_saves", getattr(g, "soft_saves", 0)),      # ... after which they carried on
@@ -2580,6 +2582,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             gate.greeting = lambda: getattr(bridge, "opened_at", None) is None   # SARAH-TIMING: their 'Hello?'
             gate.greet_s = ts.get("greet_pause_s", 0.0)
             gate.greet_voice_s = ts.get("greet_voice_s", GREET_VOICE_S)
+            try:                                         # SARAH-INTERRUPT lesson 8: wait out 'um' / half sentences
+                gate.open_cap_s = OPEN_CAP_S if bridge.session._switch("wait_out_open_words", "robot") else 0.0
+            except Exception:                            # noqa: BLE001 - as before
+                gate.open_cap_s = 0.0
             gate.bye_on = bye_turn_on(cfg)               # BYE-TURN: a goodbye / opt-out ends the turn at once
             if gate.bye_on and hasattr(stt, "leadbot_reuse"):  # whisper hears this call: its words early, used once
                 prompt = getattr(getattr(stt, "_model", None), "_prompt", None)
@@ -5152,6 +5158,11 @@ SMART_TURN_TIMEOUT_S = 0.4                               # a prediction slower t
 # the turn cap like an unfinished sentence.
 SURE_P = 0.8
 SOFT_WAIT_S = 0.35
+# SARAH-INTERRUPT lesson 8: a thinking pause after open words ('Well, I was...', 'Um...', 'as-') is waited out this
+# long (from their last sound) before she answers; other turns keep turn_cap_s (1.5 s). Real calls: pauses between
+# turns are p75 1.3-1.9 s, p90 1.7-2.3 s (11,285 home-service and 4,004 outbound calls) - at 2.5 s, a pause after an
+# open word that long is longer than ~90% of ordinary gaps: they have stopped, not paused.
+OPEN_CAP_S = 2.5
 GREET_VOICE_S = 2.0                                      # SARAH-TIMING: a greeting this short ends on greet_pause_s
 _DANGLING = re.compile(r"(?i)(?:[,\-\u2026]|\.\.\.)\s*$|\b(?:and|but|or|so|because|cos|if|the|a|an|my|our|your|their|"
                        r"um+|uh+|er+|erm|like|with|also|just|basically|honestly|to be honest|you know|i mean)\W*$")
@@ -5264,6 +5275,12 @@ class TurnGate:
         # greet_s of silence, whatever Smart Turn says (words that leave it open - 'Hello, Oakfield and' - still wait)
         self.greeting, self.greet_s, self.greet_voice_s = None, 0.0, GREET_VOICE_S
         self.greet_ends = 0
+        # SARAH-INTERRUPT 18 Dec, lesson 8 (Teacher's #13; Ray #22 T20 'Well, I was...', T24 'Okay Well, as-' - he
+        # then had to say it again: 'I said, "What else do you do?"' - and T30 'Um...', which fired the close; #20
+        # 'I said, um-', 'Okay. What has...'): words that leave the thought open wait out a thinking pause up to
+        # open_cap_s instead of turn_cap_s (0 = off; the pipeline sets OPEN_CAP_S from limits voice.wait_out_open_words)
+        self.open_cap_s = 0.0
+        self.open_waits = 0                              # turns whose open words waited past turn_cap_s
         self.clock = clock
         self.on_end = on_end                             # (speech_end_at, held: bool) -> None, when a turn ends
         self.speaking = False                            # the VAD hears the caller now
@@ -5343,12 +5360,17 @@ class TurnGate:
             self._clear_analyzer()
             self.greet_ends += 1
             return self._release(held=True)
-        if self.hold_at is not None and self.clock() - self.hold_at >= self.cap_s - self.vad_stop_s:
+        cap = self.cap_s
+        if self.open_cap_s > cap and self._open_words():  # SARAH-INTERRUPT lesson 8: 'Well, I was...' / 'Um...'
+            cap = self.open_cap_s
+        if self.hold_at is not None and self.clock() - self.hold_at >= cap - self.vad_stop_s:
             try:
                 self.analyzer.clear()
             except Exception:                            # noqa: BLE001
                 pass
             self.timeouts += 1
+            if cap > self.cap_s:
+                self.open_waits += 1
             return self._release(held=True)
         if self.quick is not None and self.quick_s > 0 and self.hold_at is not None and \
                 self.clock() - self.hold_at >= self.quick_s - self.vad_stop_s:

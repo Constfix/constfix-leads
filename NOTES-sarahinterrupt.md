@@ -21,6 +21,8 @@ decide.
 
 | 30eda9c4 | **7. On a line with no echo of her, she stops 0.2 s into the caller's words** (lead: Ray talked over her 7 / 9 / 5 / 9 times in #20-#23 - where and why; analysis below). His line carries almost none of her echo ("line under Sarah p90" -70 / -69 dBFS), yet she needed 0.4 s of loud audio (or 0.4 s within 0.8 s) to stop: his short-word interruptions ran on under her. Once her echo on a line is measured at or under -60 dBFS, 0.2 s of clear speech (BARGE_SURE_DB over the threshold; speech by the speech model where it scores the line) stops her. Bench, her echo -54 dB (line ~-70 like Ray's): "Sorry, can I just stop you there?" 0.68 -> 0.18 s; "Sorry, sorry - ..." 0.74 -> 0.18 s; "Hello? Hello?" 0.38 -> 0.22 s; Ray-rhythm "No, no, no, no." 0.56 -> 0.20 s, "Stop, stop, stop." 0.60 -> 0.20 s. No change where her echo is measurable (-40 / -30 / -15 dB lines). No false stop with no caller or a cough-like burst. Cost: a 0.26 s "mm" now stops her (real "okay"s, 0.68 s median, already did at 0.4 s; lesson 4 picks her line up after it). Metric: rule "quick" in echo_barges. | `quick_yield_clear_line: robot` |
 
+| (lesson 8 commit) | **8. She waits out "um" and half-finished sentences** (Teacher's #13). Ray #22: T20 "Well, I was..." got "Did you want to ask about something in particular?"; T24 "Okay Well, as-" got "Did you want to say something about it?" and he had to say it again ("I said, 'What else do you do?'"); T30 "Um..." fired the close. #20: "I said, um-", "Okay. What has...". Each turn ended on the 1.5 s turn cap during a thinking pause. Now words that leave the thought open (TIMING4's `leaves_open`) wait up to `OPEN_CAP_S` 2.5 s from their last sound; finished words keep 1.5 s, and the short-answer / goodbye fast paths are unchanged. Real calls: pauses between turns p75 1.3-1.9 s, p90 1.7-2.3 s (11,285 home-service + 4,004 outbound): 2.5 s is longer than ~90% of ordinary gaps. Cost: a caller who really stops on "so..." waits 1 s more. Metric `open_waits`. | `wait_out_open_words: robot` |
+
 Merges of origin/main: 1009811c, e1aadbab, bad3c9d3, 6c7c9e11, f64ff9e8, 9692f042, 3c916d24.
 
 ## Ray's test calls #20-#23: where and why he talked over her (lesson 7's analysis)
@@ -105,6 +107,7 @@ Run green with them: `tests/test_b4_voice_briefed.py`, `tests/test_loopback.py`,
    turns from the phone and goes on 12+ dB quieter can't stop her (opt-outs / "are you a robot?" are still heard
    once she finishes: the segment screen keeps them).
 3. `echo_ignores_caller_words` (robot): their short words are never learned as her echo. For real calls: true.
+7. `wait_out_open_words` (robot): for real calls once robot / Ray numbers hold (watch reply gaps: TIMING's).
 6. `quick_yield_clear_line` (robot): she stops after 0.2 s of clear speech on lines with no echo of her. For real
    calls: true once robot / Ray numbers hold. Risk: the shortest "mm"s stop her too (lesson 4 resumes after them).
 5. `open_early` / `open_early_s` 1.1 (robot): proof still to come - after a release, run
