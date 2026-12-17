@@ -131,3 +131,4 @@
 2026-12-17T17:53:33Z {"tag": "release-20261217-2149", "result": "deployed", "title": "Release: Sarah's people skills (mood matching, one-line small talk, honest AI answers, no human-life claims) + Ray's persona on briefed calls only (gated)"}
 2026-12-17T17:56:07Z {"result": "voice voice up", "tag": "release-20261217-2149"}
 2026-12-17T18:07:32Z {"tag": "release-20261217-2204", "result": "deployed", "title": "Release: email hearing (Scribe formats, spelled letters, 1.2 s budget on address turns) + short answers no longer pick up background words"}
+2026-12-17T18:10:02Z {"result": "voice voice up", "tag": "release-20261217-2204"}
