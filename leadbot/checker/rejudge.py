@@ -28,7 +28,8 @@ import json
 import sys
 from collections import Counter
 
-VERSION = "3"     # ENH-A 17 Dec: + security / guarding firms (oddities) and postcode districts outside our counties
+VERSION = "4"     # TRADES1 17 Dec: + trade-contractor names (oddities 'trade': Primelectrics, electricians, builders,
+#                   maintenance / installation firms ...); v3 ENH-A 17 Dec: + security / guarding firms (oddities) and postcode districts outside our counties
 #                   (rules.OUT_DISTRICTS: Hampshire / Oxfordshire / Suffolk inside GU / RG / CO); v2: ENH2 newspaper /
 #                   bank / software rules; v1 never ran live
 KV = f"rejudge:{VERSION}:"

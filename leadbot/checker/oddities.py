@@ -51,6 +51,23 @@ PROPERTY_WORDS = re.compile(r"(?i)\b(?:propert(?:y|ies)|estates?|lettings?|letti
                             r"managing|landlords?|tenants?|homes?|housing|residential|residents?|leasehold|freehold|"
                             r"rentals?|rent\b|apartments?|flats?|real estate|realty|developments?)\b")
 
+# TRADES1 17 Dec: a trade contractor's name. 'electric' may sit inside a word (Primelectrics, Sparkelectric).
+TRADE_NAME = re.compile(r"(?i)electric|\b(?:plumb(?:ing|ers?)|roof(?:ing|ers?)|builders?|building (?:contractors?|"
+                        r"services|works)|construction|decorat(?:ing|ors?)|locksmiths?|handyman|handymen|heating|"
+                        r"gas (?:services|engineers?|safe)|carpent(?:ry|ers?)|joinery|joiners?|glazing|glaziers?|"
+                        r"plastering|plasterers?|scaffold\w*|drainage|drain (?:services|clearance)|maintenance|"
+                        r"installations?|refurbishments?|renovations?|kitchens|bathrooms|flooring|tiling|"
+                        r"cleaning|cleaners|air ?con(?:ditioning)?|hvac|ventilation|fencing|landscaping|gardening|"
+                        r"groundworks?|brickwork|paving|damp ?proofing)\b")
+# a name or headline that also says the firm lets / manages property keeps it (Electric Avenue Lettings, Estate
+# Maintenance & Management Ltd, 'block management and maintenance')
+TRADE_KEEP = re.compile(r"(?i)\b(?:lettings?|letting agents?|estate agents?|estates?|property management|"
+                        r"block (?:management|managers?)|managing agents?|management|managers?|leasehold|freehold|"
+                        r"rentals?|realty|real estate|housing|residential lettings|lets\b)")
+# finders / sellers keep trade-like names (EICR testing, damp surveys ...): the trade rule never judges them
+TRADE_SKIP_SEGMENTS = {"finders", "sellers", "subcontract_partner"}
+
+
 RULES: list[tuple[str, str, re.Pattern, re.Pattern | None, str, object]] = [
     ("trainer", "both", re.compile(r"(?i)\b(?:first aid|cpr\b|defibrillat\w*|aed\b|cardiac|resuscitation|"
                                    r"(?:safety|fire marshal|fire warden|first aid|health (?:and|&) safety) training|"
@@ -139,6 +156,14 @@ RULES: list[tuple[str, str, re.Pattern, re.Pattern | None, str, object]] = [
                                     r"surveyors\s*(?:ltd|limited|llp)?\s*$)"),
      re.compile(r"(?i)\b(?:damp|asbestos|drain\w*|fire|leak|mould|condition survey for (?:block|freehold))"),
      "reject", "building / home-buyer surveyor (Ray's decision: not a lead)"),
+    # TRADES1 17 Dec (live: Primelectrics Limited, claude_ws, verified as a 'managing agent' and 16th-ish in the 17 Dec
+    # cold-email order; The Specialist Electrical Group, BTU (Installation & Maintenance), ICE Cleaning): a trade
+    # contractor's NAME (electrician, plumber, builder, roofer, decorator, locksmith, heating / gas, joinery, glazing,
+    # maintenance / installation firm ...) means a competitor, not a lead - whatever its site says it does FOR letting
+    # agents. Judged by name only; never for finders / sellers (EICR testers, damp / asbestos surveyors are finders), and
+    # the firm is kept when its name or headline also says it lets / manages property (judge(): TRADE_KEEP). Switch
+    # fixflags 'trade_names' (ON). The contractor lane (subcontract) is a separate decision, OFF.
+    ("trade", "name", TRADE_NAME, None, "reject", "trade contractor (competitor): not a lead"),
     ("water_hygiene", "name", re.compile(r"(?i)\b(?:water hygiene|legionella|water treatment|water risk)"),
      None, "relabel", ("finders", "water hygiene / Legionella assessor")),
     ("hs_consultant", "name", re.compile(r"(?i)\b(?:safety consult\w*|health (?:and|&) safety)"),
@@ -149,8 +174,20 @@ RULES: list[tuple[str, str, re.Pattern, re.Pattern | None, str, object]] = [
 
 
 # rules with a switch of their own (fixflags.ON): 'security' ON, 'surveyor' OFF until Ray decides
-SWITCHED = {"security": "security_firms", "security_name": "security_firms", "surveyor": "drop_surveyors"}
-SWITCH_DEFAULTS = {"security_firms": True, "drop_surveyors": False}
+SWITCHED = {"security": "security_firms", "security_name": "security_firms", "surveyor": "drop_surveyors",
+            "trade": "trade_names"}
+SWITCH_DEFAULTS = {"security_firms": True, "drop_surveyors": False, "trade_names": True}
+
+
+def trade_name(name: str | None, segment: str | None = None) -> str | None:
+    """TRADES1: the firm's NAME alone says trade contractor (no lets / manages word in it; not a finder / seller) ->
+    the trade word, else None. Used at send time (checker.gate) before the re-judge has read the firm's headline."""
+    if not enabled() or not fixflags.ON.get("trade_names", True) or (segment or "") in TRADE_SKIP_SEGMENTS:
+        return None
+    m = TRADE_NAME.search(name or "")
+    if not m or TRADE_KEEP.search(_SERVES.sub(" ", name or "")) or _manages(name):
+        return None
+    return m.group(0).lower()
 
 
 def enabled() -> bool:
@@ -195,6 +232,9 @@ def judge(name: str | None, strong: str | None, segment: str | None, firm_type: 
     for key, where, pat, unless, action, what in RULES:
         if key in SWITCHED and not fixflags.ON.get(SWITCHED[key], SWITCH_DEFAULTS.get(SWITCHED[key], True)):
             continue                                            # a rule with its own switch, turned off
+        if key == "trade" and ((segment or "") in TRADE_SKIP_SEGMENTS or TRADE_KEEP.search(_SERVES.sub(" ", both))
+                               or _manages(strong)):
+            continue                                            # TRADES1: a finder / seller, or it lets / manages
         # The firm's NAME decides on its own (DATUM FIRE SYSTEMS is an installer even if its headline says it works
         # for block managers); a match in the headline only counts when the headline doesn't also say the firm
         # lets / manages property itself.
