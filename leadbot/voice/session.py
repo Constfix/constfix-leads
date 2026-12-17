@@ -385,7 +385,8 @@ class CallSession:
         return script.system_prompt(self.row["company"] if self.row else None, self._who(), self.briefed(),
                                     facts=script.company_facts(self.ctx.limits),     # COMPANY-FACTS 17 Dec
                                     social_on=self._social_on(), persona=self.persona(),    # HUMAN2 17 Dec
-                                    answer_tips=self._switch("answer_tips", True))           # SARAH-STYLE
+                                    answer_tips=self._switch("answer_tips", True),           # SARAH-STYLE
+                                    persuade_tips=self._switch("persuade_tips", True))
 
     # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
     def _voice_cfg(self) -> dict:
@@ -942,6 +943,10 @@ class CallSession:
                          "for you at the moment?' Not the list ask again.")
         if self._switch("answer_tips", True) and not script.asks_why_us(said):   # SARAH-STYLE: their worry ->
             notes += script.concern_notes(said, script.facts_on(self.ctx.limits))  # the approved facts that answer it
+        if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last):
+            step = script.next_step_note(said, self._email_taken())   # SARAH-STYLE: the small step, never a push
+            if step:
+                notes.append(step)
         if script.confused(said):                        # BRAIN6 (call 15: 'I don't know what it is')
             notes.append("They're not sure what this is about: say simply what we do, like 'We fix things in blocks of "
                          "flats: leaks, damp, doors, electrics, that kind of thing, for managing agents.', then one "
@@ -1173,6 +1178,13 @@ class CallSession:
             except (KeyError, IndexError, TypeError):
                 return False
         return _on(v)
+
+    def _email_taken(self) -> bool:
+        """An address was given on this call (read back / kept) - no more asks for one."""
+        return any(t["who"] == "ai" and str(t.get("note") or "").startswith(("email: read back", "email: confirmed",
+                                                                              "email: kept"))
+                   for t in self.transcript) or bool(self.call["email_given"] if "email_given" in self.call.keys()
+                                                     else None)
 
     def _email_follow_through(self, said: str | None, asked=None) -> bool:
         """SARAH-STYLE (robot call #178 T9): she offered an email ('would an email with our details be easier?'), they
@@ -1671,7 +1683,8 @@ class CallSession:
                                 continue
                             words = rest
                     if shape and not why and words:
-                        words = script.short_list(words)                     # SARAH-STYLE: never a list read out
+                        words = script.split_long(script.short_list(words))  # SARAH-STYLE: never a list read
+                                                                             # out; short sentences, like people
                     if not why and words and script.pleasantry(words):   # BRAIN2: 'Thanks for your time, bye for
                         if end:                          # now.' + the close = thanks twice (robot #4/#5/#14): with
                             continue                     # [END] it is dropped; else held until we know
