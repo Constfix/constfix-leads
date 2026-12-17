@@ -1167,8 +1167,8 @@ BANNED = (
     ("area wording", re.compile(r"(?i)\bm\s?-?25\b|\bhome\s+count(?:y|ies)\b")),
     # FIRM-BRIEF 17 Dec: what she knows about the firm is never explained, counted or turned into familiarity
     ("how we know", re.compile(
-        r"(?i)\blooked (?:you|your (?:firm|company|business|website|site)|them) up\b|\blook(?:ed|ing) into (?:you|your)\b|"
-        r"\b(?:did|done|doing) (?:some|a bit of|my|our) (?:research|homework|digging)\b|\bresearch(?:ed|ing)? "
+        r"(?i)\blooked (?:you|your (?:firm|company|business|website|site)|them) up\b|"
+        r"\blook(?:ed|ing) into (?:you|your)\b|\b(?:did|done|doing) (?:some|a bit of|my|our) (?:research|homework|digging)\b|\bresearch(?:ed|ing)? "
         r"(?:on )?(?:you|your)\b|\bcompanies house\b|\b(?:our|my) (?:records|notes|data|database|system|files?|"
         r"research|crm) (?:say|says|show|shows|suggest|suggests|tell|tells|mention|mentions)\b|\baccording to "
         r"(?:our|my|your)\b|\b(?:i|we)(?:'ve| have)? (?:saw|seen|read|noticed|spotted|found|came across)\b[^.?!]{0,30}"

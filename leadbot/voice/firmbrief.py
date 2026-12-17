@@ -806,7 +806,10 @@ def facts_line(facts: dict) -> str:
                                                     "by email") + " in " + x["when"] for x in h["sent"]])
         if h.get("reply"):
             r = " " + h["reply"] + " "
-            r = r.replace(" they ", " you ").replace(" they'd ", " you'd ").replace(" our ", " ConstFix's ").replace(" us ", " ConstFix ").strip()
+            for a, b in ((" they ", " you "), (" they'd ", " you'd "), (" our ", " ConstFix's "),
+                         (" us ", " ConstFix ")):
+                r = r.replace(a, b)
+            r = r.strip()
             s += "; " + r
         else:
             s += "; nobody replied"

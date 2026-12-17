@@ -173,7 +173,7 @@ class _Page:
 
 
 def test_topup_reads_only_the_firms_own_home_and_about_page(ctx, monkeypatch):
-    fid = _firm(ctx, name="Rowan Property Management Ltd", domain="rowanpm.co.uk", phones=('442070000020',))
+    _firm(ctx, name="Rowan Property Management Ltd", domain="rowanpm.co.uk", phones=('442070000020',))
     _consent(ctx, number="+442070000020", company="Rowan Property Management", what="Property management")
     got = []
 
