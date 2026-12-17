@@ -372,6 +372,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # distil-small.en / base.en that transcribes ~3 s of speech within stt_budget_ms
                                    # (Ray's call 7: base.en misheard 'constricts'); or name one model to pin it
   stt_budget_ms: 350
+  stt_threads: 3                   # lead 17 Dec (LOOPBACK: the 2.5-CPU voice-agent was throttled 12-38 s per robot call; whisper on
+                                   # 8 threads + Piper inside the limit): 3 threads, same latency on short turns
   stt_provider: auto               # DEEPGRAM-STT 17 Dec (Ray upgraded ElevenLabs to Creator 12:33): auto = ElevenLabs
                                    # Scribe v2 Realtime on the same ElevenLabs key when its start-up check connects ->
                                    # Deepgram only if DEEPGRAM_API_KEY is saved -> the whisper above; mid-call failure ->
