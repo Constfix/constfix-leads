@@ -58,6 +58,11 @@ PITCH_ASK_ROOM = 8
 # after it fit inside; after the close, CLOSE_SILENCE_S of silence -> 'Goodbye.' and hang up (tick(), every second)
 MAX_CALL_S = 300
 CLOSE_AT_S = 255
+# LEAD 18 Dec (Ray's #25): an interested caller at the turn cap gets their-email-first, not the goodbye (voice.engaged_wrap)
+ENGAGED = re.compile(r"(?i)\b(?:interest(?:ed|ing)|tell me more|talk more|go on|everything|sounds? (?:good|great)|"
+                     r"amazing|brilliant|great|love (?:that|it)|really\?|how (?:does|do|would) (?:that|it|we))\b")
+ENGAGED_WRAP = ("Happy to, there's a fair bit. Easiest is for the team to send it all over. Which email address "
+                "should we use for that?")
 CLOSE_SILENCE_S = 15
 
 
@@ -2323,6 +2328,14 @@ class CallSession:
             if script.asks_question(said) or "?" in said or self._unfinished(said):
                 self._end_after = not self._unfinished(said)
                 return None
+            if self._switch("engaged_wrap", "robot") and not getattr(self, "_wrap_asked", False) and \
+                    ENGAGED.search(said) and not self._email_taken():
+                # LEAD 18 Dec (Ray's test call #25: 'Wow, amazing, talk more about it' ... 'Everything.' got the close
+                # at the 14-turn cap - she hung up on her most interested caller): an interested caller at the cap
+                # gets one wrap-up ask for THEIR email instead of the goodbye; the close follows on the next turn
+                self._wrap_asked = True
+                self._say("ai", ENGAGED_WRAP, note="cap reached while interested: their email first")
+                return ENGAGED_WRAP, False
             return self._close()                         # turns / call-length cap: the close now
         return None
 
