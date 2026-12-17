@@ -136,3 +136,4 @@
 2026-12-17T18:59:22Z {"tag": "release-20261217-2256", "result": "deployed", "title": "Release: your own test phone can't be blocked by a test-call opt-out (old block lifted, marked); emails with commas in the domain are read; 'Sorry, could you\u2026"}
 2026-12-17T19:02:23Z {"result": "voice voice up", "tag": "release-20261217-2256"}
 2026-12-17T19:11:54Z {"tag": "release-20261217-2307", "result": "deployed", "title": "Release: robots now score how natural Sarah sounds vs a skilled human caller (1-100), what holds her back and one fix; daily coach line + robot focus follow it"}
+2026-12-17T19:14:22Z {"result": "voice voice up", "tag": "release-20261217-2307"}
