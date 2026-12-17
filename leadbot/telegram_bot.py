@@ -33,6 +33,7 @@ HELP = """Daily
 /week - the last 7 days
 /replies - replies today and yesterday, by type
 /calls - the AI-call list and the last calls
+/decisions - decisions waiting for you: tap Yes / No / Later
 /live - the last 10 things the bot did
 /bounces - emails that bounced, and why
 /warm - warm leads waiting for you
@@ -198,6 +199,20 @@ class TelegramNotifier(Notifier):
         except httpx.HTTPError as e:
             log.error("telegram send failed: %s", type(e).__name__)
 
+
+    def edit(self, chat_id, message_id, text: str) -> bool:
+        """DECIDE1: replace a message's text (and drop its buttons) - Ray's answer shown where he tapped. False if
+        Telegram refused it (the caller then sends the text as a new message)."""
+        if not chat_id or not message_id:
+            return False
+        try:
+            r = self.client.post(f"{self.base}/editMessageText", json={
+                "chat_id": chat_id, "message_id": message_id, "text": text[:MAX_MSG],
+                "disable_web_page_preview": True, "reply_markup": {"inline_keyboard": []}})
+            return _ok(r)
+        except httpx.HTTPError as e:
+            log.warning("telegram edit failed: %s", type(e).__name__)
+            return False
 
     def send_file(self, path: str, caption: str = "") -> bool:
         """A document to Ray's own chat only (the owner); IMP2c reply kit. False if there's no owner or it failed."""
@@ -430,7 +445,10 @@ class TelegramBot:
             cq = upd["callback_query"]
             if cq["from"]["id"] != self.n.owner:
                 return
-            self.handle_callback(cq.get("data", ""))
+            if str(cq.get("data", "")).startswith("dec:"):          # DECIDE1: Ray's answer, shown where he tapped
+                self.handle_decision(cq)
+            else:
+                self.handle_callback(cq.get("data", ""))
             if str(cq.get("data", "")).startswith("warm_done:"):     # "I've answered" tapped in the chat: the
                 try:                                                  # app's copy of the alert is done too
                     notify.done_by_button(self.ctx.db, cq["data"], f"{ANSWERED_NOTE} (in the chat)")
@@ -626,6 +644,8 @@ class TelegramBot:
                 reply = calls_text(ctx)
             except Exception as e:            # noqa: BLE001
                 reply = f"AI-call summary not available ({type(e).__name__})."
+        elif cmd == "/decisions":             # DECIDE1: one message per open decision, Yes / No / Later buttons
+            reply = self.send_decisions()
         elif cmd == "/help":
             reply = HELP
         elif cmd == "/approved":
@@ -760,10 +780,33 @@ class TelegramBot:
                     + (" It's a paid source and the budget is $0, so it won't spend anything." if paid else ""))
         return "Unknown action."
 
+    def send_decisions(self) -> str:
+        """/decisions and the digest's 'Answer decisions' button: each open decision as its own message with
+        Yes / No / Later; returns the header line. A tap only records the answer (leadbot/decisions.py)."""
+        from . import decisions
+        for text, buttons in decisions.items(self.ctx):
+            self.n.send(text, buttons=buttons)
+        return decisions.header(self.ctx)
+
+    def handle_decision(self, cq: dict) -> None:
+        """A Yes / No / Later tap: recorded (kv + event) and the decision's message is edited to show the answer.
+        Never changes a setting, a switch or a tunable."""
+        from . import decisions
+        text = decisions.handle(self.ctx, cq.get("data", ""))
+        if not text:
+            return
+        msg = cq.get("message") or {}
+        edit = getattr(self.n, "edit", None)
+        if not (edit and edit((msg.get("chat") or {}).get("id"), msg.get("message_id"), text)):
+            self.n.send(text)
+
     def handle_callback(self, data: str) -> None:
         ctx, db = self.ctx, self.ctx.db
         from .assist.telegram import handle_callback as assist_cb
         if assist_cb(ctx, self.n, data):
+            return
+        if data == "dec_list":                             # DECIDE1: the digest's 'Answer decisions' button
+            self.n.send(self.send_decisions())
             return
         if data.startswith("warm_"):                       # warm-lead buttons (leadbot/warm.py)
             from .warm import handle_callback as warm_cb

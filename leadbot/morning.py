@@ -26,18 +26,22 @@ LEAD_CATS = ("approved", "interested", "job", "price", "certs", "call", "keep_on
 AUTO_CATS = ("autoack", "newsletter", "ooo")
 STOP_CATS = ("stop", "complaint")
 
-# The decisions waiting for Ray - kept HERE only. When Ray decides one, remove its line (and say what he decided in
-# the commit message). Short: they are read on a phone.
+# The decisions waiting for Ray - kept HERE only (stable id + one line). Ray answers them with /decisions or the
+# digest's 'Answer decisions' button (leadbot/decisions.py: the answer is only recorded). When a release applies
+# Ray's answer, remove its line (and say what he decided in the commit message). Short: they are read on a phone.
 OPEN_DECISIONS: tuple[tuple[str, str], ...] = (
     ("surveyors", "Surveyors: keep contacting building / home-buyer surveyors, or drop them? (rule built, OFF)"),
     ("register_proof", "Company proof: for Companies House register firms, is the exact company name on its own "
-                       "website enough without a postcode? (not built; stricter rule stays until you say)"),
+                       "website enough without a postcode? (built, OFF; the stricter rule stays until you say)"),
     ("email_pace", "Email pace: raise sales@ to the 80-a-weekday plan once the mailbox looks healthy?"),
     ("quote_forms", "Quote-only forms: when a firm's only form is a quote request asking for job details - skip it "
                     "(now) or use it?"),
     ("prs_members", "PRS member list: read it as a lead source (company name, postcode, website only)? (built, OFF)"),
     ("rotation_pause", "Rotation watch: when it spots trouble, also pause repeat forms by itself? (now it only "
                        "messages you)"),
+    # DECIDE1 17 Dec (VALUE1: the 8,000 Companies House searches a day ran out on 16 Dec; ICO used 1,352)
+    ("ico_searches", "ICO searches: cut ICO to 400 Companies House searches per backlog run so more of the 8,000 "
+                     "daily allowance goes to sources that turn into forms? (ready, not released)"),
 )
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -194,9 +198,11 @@ def render(ctx, n: dict | None = None) -> str:
                      + (f": {outs}" if outs else ""))
     else:
         lines.append("📞 AI calls: none placed")
-    if OPEN_DECISIONS:
-        lines.append("🧭 Waiting for your decision:")
-        lines += [f"{i}. {text}" for i, (_k, text) in enumerate(OPEN_DECISIONS, 1)]
+    from .decisions import open_decisions
+    still = open_decisions(ctx)                          # answered yes / no (DECIDE1): no longer listed
+    if still:
+        lines.append("🧭 Waiting for your decision (tap 'Answer decisions' or send /decisions):")
+        lines += [f"{i}. {text}" for i, (_k, text) in enumerate(still, 1)]
     lines.append("More: /today · /replies · /calls")
     return "\n".join(lines)
 
@@ -207,6 +213,8 @@ def run(ctx) -> bool:
         return False
     text = render(ctx)
     ctx.db.kv_set(KV_SENT, local_now(ctx).date().isoformat())       # first: a send error never repeats it all day
-    ctx.notifier.send(text, kind="morning")
+    from .decisions import LIST_BUTTON, open_decisions
+    btn = [LIST_BUTTON] if open_decisions(ctx) else []
+    ctx.notifier.send(text, kind="morning", buttons=[btn] if btn else None, quick=btn or None)
     ctx.db.log_event("morning_digest", source="report", data={"chars": len(text)})
     return True
