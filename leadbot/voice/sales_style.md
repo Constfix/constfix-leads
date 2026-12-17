@@ -1771,3 +1771,44 @@ Sources (summarised): [APS] https://www.psychologicalscience.org/news/minds-busi
 [QU] https://smith.queensu.ca/insight/content/is-your-friendly-customer-service-backfiring.php · [SCM]
 https://pmc.ncbi.nlm.nih.gov/articles/PMC11144869 · [LBS]
 https://www.london.edu/faculty-and-research/research/research-highlights/can-humour-really-make-a-difference-in-the-corporate-world
+
+## Research 2.38 - What emotion survives an 8 kHz phone line (for HUMAN-B) (17 Dec)
+
+**What the research says**
+- The phone band is about 300-3,400 Hz, sampled at 8 kHz. A female voice's fundamental (about 165-255 Hz) sits below
+  it. Listeners rebuild the pitch from the harmonics, so the intonation contour (rises and falls) survives
+  [VF][SA].
+- What's lost is the high end: breathiness, airy "smile" brightness and sibilant detail. That's well-known acoustics
+  rather than a measured result in these sources.
+- **Machine emotion recognition** lost only about 3% accuracy from narrowband alone, about 4% from μ-law/A-law coding
+  alone, and about 7% from both together [FR]. Another study found accuracy fell only under fairly severe filtering
+  [IMP].
+  - So emotion mostly survives the phone line. It just gets somewhat flatter.
+- **No human-listener study** of laughter or sighs over the phone was found. Treat soft, breathy sounds as at risk:
+  a soft laugh or a quiet sigh may come across as noise, or not at all.
+
+**Rules for HUMAN-B**
+1. **Judge every tag through a phone simulation**, not on studio audio:
+   - downsample to 8 kHz;
+   - band-pass to about 300-3,400 Hz;
+   - put it through μ-law and A-law encode/decode;
+   - then listen.
+   Or place real test calls to a mobile and a landline.
+2. **Exaggerate a little, not a lot.** Pitch movement and pace carry the emotion on the phone. A slightly more
+   expressive setting can help, but stop before it sounds sing-song (intense emotion reads as fake; see 2.37).
+3. **Laughs:**
+   - [chuckles] and a short [laughs softly] need checking through the phone simulation.
+   - If they come out as a hiss or a crackle, switch to a warm verbal reaction ("ha, fair enough") or drop them.
+   - Never use long or loud laughs.
+4. **Sighs and breaths:** avoid audible sighs. On a phone line they sound like a crackle, or like impatience.
+5. **Warmth:** make it through word choice and intonation ("oh, lovely"), not breathy tone, because breathiness is
+   lost in the phone band.
+6. **Loudness:** keep Sarah's level steady, without big jumps. Phone automatic gain control and compression flatten
+   quiet expressive bits and exaggerate loud ones.
+7. **A/B check:** take 10 lines with and without tags, put them through the phone simulation, and have 5 listeners
+   pick. Keep a tag only if the tagged version wins or ties (2.25).
+
+Sources (summarised): [VF] https://en.wikipedia.org/wiki/Voice_frequency · [SA]
+https://www.scientificamerican.com/blog/roots-of-unity/your-telephone-is-lying-to-you-about-sounds/ · [FR]
+https://www.frontiersin.org/articles/10.3389/fcomp.2020.00014 (machine recognition) · [IMP]
+https://spiral.imperial.ac.uk/entities/publication/fd796ae3-c2ce-4d67-b6b6-c04d761fbd08 (machine recognition)
