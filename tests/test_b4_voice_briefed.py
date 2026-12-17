@@ -327,7 +327,7 @@ def test_a_job_title_or_role_is_replaced_by_the_truth(bad):
     assert script.check_reply(bad) == (script.AI_TRUTH, "claimed to be a person / personal details"), bad
 
 
-@pytest.mark.parametrize("ok", ["I'm calling on behalf of the management team.", "I'm Sarah from ConstFix.",
+@pytest.mark.parametrize("ok", ["I'm calling from ConstFix.", "I'm Sarah from ConstFix.",
                                 "I'm ConstFix's automated calling assistant.", "Is the director around?",
                                 "Could the manager call Ray back?", "The management team set this up."])
 def test_true_lines_pass(ok):
@@ -342,8 +342,9 @@ def test_a_model_reply_with_a_job_title_never_reaches_the_line(ctx, briefed):
     s.opening()
     assert s.hear("OK, go on.") == (script.AI_TRUTH, False)
     sp = script.system_prompt("Oak Ltd", "Jane", briefed)
+    # BRAIN 17 Dec (Ray's call 9): the prompt no longer offers 'on behalf of the management team' - it forbids it
     assert "Sarah" in sp and "Never give yourself a job title or a role" in sp and "on behalf of the management team" \
-        in sp and "Maria" not in sp
+        not in sp and "never say you're calling on behalf of anyone" in sp and "Maria" not in sp
 
 
 def test_sarah_everywhere_maria_nowhere():

@@ -463,7 +463,8 @@ MODULES: dict[str, dict] = {
     # dials or emails; model spend on the live database (cap), at most 120 model calls and one run per 15 min
     "voice.simulate": {"pos": set(), "flags": {"--report": None, "--max-calls": _int(1, 120), "--persona": _choice(
         "all", "tests", "managers", "test1", "test2", "test3", "test4", "test5", "test6", "test7", "receptionist",
-        "friendly", "fixflo", "procurement", "notinterested")}},
+        "friendly", "fixflo", "procurement", "notinterested", "listen", "call9", "garbled", "confused", "busy",
+        "silent")}},
     # B4 16 Dec: rotation watch (rules W1-W3 over the 7-day rotation forms) - read-only numbers + which rule holds
     "rotation_watch": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
