@@ -332,7 +332,7 @@ SCENARIOS: dict[str, Scenario] = {
         "bare_yes", "a bare 'Yes.' 0.8 s after her opening question",
         says=[Say("hello", "Hello?", at=0.8), Say("yes", "Yes.", after_turn=1, delay=0.8)],
         line=Line(noise_dbfs=-60.0), run_s=18.0, replies=[PITCH, SHORT],
-        checks=("opening_said_once", "answers_after_caller", "no_brilliant_after_bare_yes", "one_turn_per_line",
+        checks=("opening_said_once", "answers_after_caller", "on_with_the_call_after_yes", "one_turn_per_line",
                 "no_phantom_them")),
     # extra line conditions (not in the default set)
     "echo_strong": Scenario(
@@ -1394,13 +1394,13 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
                   f"{'cut by FLUSH_MEDIA at %.2f s' % flushed[0]['t'] if flushed else 'not cut'}"
                   f"{'; played to the end' if not p['cut'] else ''}; "
                   f"{'taken as a turn' if answered else 'not a turn'}")
-        elif name == "no_brilliant_after_bare_yes":
+        elif name == "on_with_the_call_after_yes":
             yes = next((c for c in caller if c["clip"] == "yes"), None)
             nxt = next((p for p in plays if yes and p["start"] >= yes["start"] and not _is(p, "ack")), None)
-            bad = bool(nxt and re.match(r"(?i)\W*brilliant", nxt["text"]))
             again = nxt is not None and _overlap(nxt["text"], OPENING) >= 0.7
-            check("after a bare 'Yes.': on with the call (no 'Brilliant', not the opening again)", nxt and not bad and
-                  not again, f"next: '{nxt['text'][:60]}'" if nxt else "she said nothing after the 'Yes.'")
+            check("after a bare 'Yes.': on with the call (not the opening again, not still-there)",
+                  nxt is not None and not again and not _is(nxt, "still"),
+                  f"next: '{nxt['text'][:60]}'" if nxt else "she said nothing after the 'Yes.'")
         elif name == "one_turn_per_line":
             per: dict = {}
             for t in them:
