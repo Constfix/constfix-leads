@@ -136,3 +136,43 @@ figures illustrative) · [NOTB] https://newsontheblock.com/news-opinion/preferre
 [WHICH] https://for-traders.which.co.uk/advice/how-to-get-regular-work-with-landlords ·
 [LEASE-S20] https://www.lease-advice.org/building-management/right-to-manage/running-a-right-to-manage-company/section-20-consultation/ ·
 [LEASE-PM] https://www.lease-advice.org/building-management/management/using-a-managing-agent/appendix-3/
+
+## Research 2.2 - When to call UK property management offices, and how reception works (17 Dec)
+
+**Timing.** The published data disagrees, and all of it comes from vendors, so use it as a starting point and check it
+against our own call logs.
+- Cognism's 2025 report puts the best talk time at 10-11am, with 2-3pm next. It finds Tuesday the strongest day and
+  Monday the weakest. It names lunchtime, before 10am, evenings, weekends and bank holidays as the worst times [COG].
+- ZoomInfo looked at 1.4m calls. Tuesday and Wednesday booked the most demos, and Friday was the weakest weekday on
+  every measure. It suggests 10-11am and 4-5pm local time, although it calls the study behind the time windows
+  dated [ZI].
+- MightyCall looked at about 188k weekday calls, framed around UK rules. Its connect rate was highest at 8-9am and on
+  Monday, and fell after noon [DM]. That is a connect measure only, not whether the call went well.
+- Block managers usually clear overnight email and emergencies first, then go out to visit sites, and do their admin
+  late in the day [FP]. Monday mornings are when weekend leaks and floods get dealt with.
+- **Starting window for Sarah (Ray decides):**
+  - Tuesday to Thursday, about 10:00-11:30 and 14:00-16:30 UK time.
+  - Avoid Monday before about 10:30, 12:00-14:00, and Friday afternoon.
+  - Never call at weekends or on bank holidays.
+  - If a lead gave a preferred time, that time overrides all of the above.
+
+**Reception / gatekeepers.** At many agencies the phone is picked up by whoever in the office is free. Managers spend
+a lot of time on site [NOTB2][FP]. The person who answers is a colleague who can help, not someone to get round.
+- Say who we are and why we're calling in the first sentence or two. Being upfront is one of the main tips even in the
+  sales guides [CGK]. That first sentence also carries the AI disclosure where the opening rules require it.
+- Don't pitch to the receptionist. Ask for help: "who looks after adding new contractors?" [CGK].
+- If the manager is out on site, don't push. Ask:
+  - when is a better time to call;
+  - is there an email or a form for contractors;
+  - who looks after maintenance.
+- Don't pretend we've spoken before. Don't say we're "returning a call" or that the manager is expecting us. The sales
+  blogs that suggest this admit receptionists see through it [CGK].
+- One polite close: thank them by name if they gave it. Don't ask for personal mobiles, and don't try to get round a
+  "no".
+
+Sources (summarised): [COG] https://www.cognism.com/blog/best-time-to-cold-call · [ZI]
+https://pipeline.zoominfo.com/sales/best-days-to-cold-call · [DM]
+https://www.decisionmarketing.co.uk/news/early-bird-catches-the-worm-for-business-cold-calling · [FP]
+https://firstport.co.uk/blog/a-day-in-the-life-of-a-senior-property-manager · [NOTB2]
+https://newsontheblock.com/news-opinion/a-day-in-the-life-of-a-property-manager · [CGK]
+https://cognism.com/blog/get-past-the-gatekeeper
