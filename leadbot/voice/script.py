@@ -1538,7 +1538,8 @@ _BYE = re.compile(r"(?i)\b(?:bye(?:[\s-]?bye)?|goodbye|good-bye|cheerio|ta[\s-]?
                   r"via|over|back|ahead|for|by|into|on|out|round|in)\b)|\bgotta go\b|\bend (?:the|this) call\b|"
                   r"\b(?:let'?s |i'?ll |we'?ll )leave it (?:there|at that)\b|\bi'?m (?:going to|gonna) (?:hang up|go)\b|"
                   r"\b(?:see (?:you|ya)(?: later| soon)?|speak (?:to you )?soon|talk (?:to you )?(?:soon|later)|take "
-                  r"care|have a (?:good|nice|lovely|great) (?:day|one|afternoon|evening|weekend|christmas))\W*$")
+                  r"care|(?<!did you )(?<!you )(?<!do you )have a (?:good|nice|lovely|great) (?:day|one|afternoon|"
+                  r"evening|weekend|christmas))(?!\W*\?)\W*$")   # HUMAN2: 'Did you have a good weekend?' isn't a goodbye
 # ('not now' / 'not right now' is a bad time - the model offers a call back, Ray's prompt - not an ending)
 _NOT_TODAY = re.compile(r"(?i)\bnot (?:today|this time|for us)\b|\bnot interested today\b")
 _CALL_LATER = re.compile(r"(?i)\b(?:call|ring|phone|try)(?: me| us)? (?:back|again|later)\b|\bcall ?back\b|\blater\b|"

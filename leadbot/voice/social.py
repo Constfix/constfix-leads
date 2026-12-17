@@ -248,6 +248,13 @@ def put_down(text: str | None) -> bool:
     return bool(_PUT_DOWN.search(str(text or "")))
 
 
+def is_chat(sentence: str | None) -> bool:
+    """A sentence that is chat, not business: nothing about why she called, and not a question (on a small-talk turn
+    the first such line is her one line back; more are not said)."""
+    s = str(sentence or "").strip()
+    return bool(s) and not _BUSINESS.search(s) and not s.endswith("?")
+
+
 def is_small_talk(sentence: str | None) -> bool:
     """A sentence of chat (an everyday topic, nothing about why she called)."""
     s = str(sentence or "")

@@ -416,7 +416,7 @@ class CallSession:
         rep = social.repeats_phrase(words, her_before)
         if rep and len(words.split()) <= 8 and not words.rstrip().endswith("?"):
             return f"said '{rep}' already this call"
-        if small_said and social.is_small_talk(words):
+        if small_said and (social.is_small_talk(words) or social.is_chat(words)):
             return "a second small-talk line"
         return None
 
@@ -856,6 +856,8 @@ class CallSession:
             words = script.drop_unclear_name(words, callers)
             if self._drop_why(words, clarified, unclear, callers, company, script.names_given(callers),
                               check_ok, asked, why_us, said):
+                continue
+            if script.LIFE_CLAIM.search(words):          # HUMAN2: moving on is business - no persona detail here
                 continue
             if not said_now:                             # BRAIN5: the same first-sentence rules as her reply
                 words = script.unasked_sure(script.calm_reaction(words, said, unclear), said)
@@ -1388,6 +1390,7 @@ class CallSession:
             bool(social.small_talk(said)) and self._persona_said(persona) < 1))
         her_before = " ".join(str(t.get("text") or "") for t in self.transcript if t["who"] == "ai")
         life_dropped = small_said = False
+        chat_turn = soc and bool(social.small_talk(said) or personal_q)   # HUMAN2: one chat line, then business
         if mood in ("annoyed", "rushed", "sad"):
             sty.um_wanted = False
         um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
@@ -1414,11 +1417,12 @@ class CallSession:
                     if why == "human life":
                         life_dropped = True
                     elif soc and not why and words:
-                        soc_drop = self._social_drop(words, persona, persona_left, her_before, small_said)
+                        soc_drop = self._social_drop(words, persona, persona_left, her_before,
+                                                     small_said and chat_turn)
                         if soc_drop == "persona":
                             life_dropped = True
                         elif soc_drop is None:
-                            if social.is_small_talk(words):
+                            if social.is_small_talk(words) or (chat_turn and social.is_chat(words)):
                                 small_said = True
                             if persona is not None and persona.claims(words) and script.LIFE_CLAIM.search(words):
                                 persona_left = False     # one persona detail a turn (more only when they ask again)

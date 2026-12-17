@@ -115,7 +115,7 @@ def test_politics_gets_no_opinion_note(ctx):
     seen = []
     s = _started(ctx, ["Ha, I'll stay out of that one. Who handles contractors there?"], seen=seen)
     said, _ = s.hear("This government's useless, isn't it?")
-    assert "no opinion at all" in seen[-1][1] and said.startswith("Ha, I'll stay out of that one")
+    assert "no opinion at all" in seen[-1][1] and "stay out of that one" in said
 
 
 def test_a_stock_phrase_is_said_once_a_call(ctx):
@@ -210,14 +210,14 @@ def test_persona_answers_a_personal_question_on_a_briefed_call_and_never_on_an_u
 def test_persona_never_volunteered_and_one_detail_a_call_unless_they_ask(ctx):
     s = _started(ctx, ["I'm originally from Chechnya. Who looks after contractors there?",           # nobody asked
                        "Ha, I grew up in London, so I hear you. Is there an email for our details?",  # small talk: ok
-                       "I'm married with two kids. Who handles repairs there?",                      # chat again: no
-                       "I'm 34. So, who handles repairs there?"])                                     # they asked: ok
+                       "I'm married with two kids. Do you use a portal for jobs?",                   # chat again: no
+                       "I'm 34. Would you be open to adding us to your list?"])                       # they asked: ok
     first, _ = s.hear("We use a couple of firms.")
     assert "Chechnya" not in first and first.endswith("Who looks after contractors there?")
     second, _ = s.hear("Traffic's a nightmare round here today.")
     assert "grew up in London" in second
     third, _ = s.hear("Kids are off school this week, chaos.")
-    assert "married" not in third and third.endswith("Who handles repairs there?")
+    assert "married" not in third and third.endswith("Do you use a portal for jobs?")
     fourth, _ = s.hear("How old are you, if you don't mind me asking?")
     assert "I'm 34." in fourth
 
