@@ -1478,6 +1478,8 @@ class TurnBridge:
             s._say("ai", script.STILL_THERE, note="silence: still there?")
             return script.STILL_THERE, False
         text = script.close_and_bye(s.ctx.limits)        # BRAIN2: Ray's close ends 'Thanks, bye.' - never twice
+        if getattr(s, "close_heard", None) and s.close_heard():   # SARAH-FLOW (#20): heard once - 'Goodbye.' only
+            text = script.GOODBYE
         busy = wrapped and bool(getattr(s, "busy_wrapped", None) and s.busy_wrapped())
         if busy:                                         # SARAH-FLOW: they can't talk - she lets them go
             text = f"{script.LET_GO} {text}"

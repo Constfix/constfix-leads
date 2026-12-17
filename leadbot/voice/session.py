@@ -788,13 +788,41 @@ class CallSession:
     _NOT_MODEL = ("email", "close", "silence", "asked if a person", "asked about", "asked who", "gas", "answerer",
                   "opening", "team briefed", "virtual assistant", "after 'still there?'", "they asked her")
 
+    # SARAH-FLOW (teacher's #1, 18 Dec: she asked for the time 21 times over 35 robot calls, 4 in #285; the who line
+    # asked it again after a yes in 5 of 9 calls, 3 hung up next - #273 #279 #296): every way she asks for the time
+    _TIME_ASK = re.compile(r"(?i)\b(?:is (?:now|this|it) (?:still )?(?:an? )?(?:ok(?:ay)?|alright|good|bad|right|"
+                           r"convenient)(?: time| moment)?\b|(?:have you |you )?got (?:a|two|a few|one|a quick) (?:minute|"
+                           r"minutes|min|sec|second|moment)\b|\b(?:a )?(?:good|bad|better|okay|ok) (?:time|moment)\b|"
+                           r"\bquick (?:chat|word|one)\?)")
+
+    def _time_ask(self, text: str | None) -> bool:
+        t = str(text or "")
+        return "?" in t and ("a good time" in script.question_intents(t) or bool(self._TIME_ASK.search(t)))
+
     def _said_yes_to_time(self) -> bool:
-        """BRAIN6 (call 15): after her last 'have you got two minutes?' they said a clear yes ('Hello, Sarah. Uh, yeah,
-        sure.') - she never asks for the time again."""
-        asked = max((i for i, t in enumerate(self.transcript) if t["who"] == "ai"
-                     and "a good time" in script.question_intents(t.get("text"))), default=None)
-        return asked is not None and any(t["who"] == "them" and script.clear_yes(t.get("text"))
-                                         for t in self.transcript[asked + 1:])
+        """BRAIN6 (call 15): after her 'have you got two minutes?' they said a clear yes ('Hello, Sarah. Uh, yeah,
+        sure.') - she never asks for the time again. SARAH-FLOW: a yes after ANY of her time questions counts (a
+        later who line asking again used to reset it), and so do 'go on' / 'make it quick' / 'what's it about?'."""
+        asked = False
+        for t in self.transcript:
+            text = str(t.get("text") or "")
+            if t["who"] == "ai" and self._time_ask(text):
+                asked = True
+            elif t["who"] == "them" and asked and not script.cant_talk(text) and not script.wants_out(text) and \
+                    not script.who_confused(text) and (script.clear_yes(text) or script.still_listening(text)):
+                return True
+        return False
+
+    def _who_line(self) -> str:
+        """SARAH-FLOW (teacher's #1: people answer 'who's this?' in about 3 words and carry on): Ray's who line, never
+        its 'Have you got two minutes?' after they said yes; with limits voice.who_short ('robot' = robot calls only,
+        Ray decides for real calls) only its first words, 'It's Sarah from ConstFix.' - the approved words, cut."""
+        full = script.briefed_who_line()
+        who, _, ask = full.rpartition(". ")
+        who = who + "."
+        if self._switch("who_short", "robot"):
+            who = who.split(",")[0] + "."
+        return who if self._said_yes_to_time() else f"{who} {ask}"
 
     def _checks_used(self) -> int:
         """BRAIN5 (Ray's call 14: five checks in five phrasings): her turns so far that checked what they said."""
@@ -837,6 +865,64 @@ class CallSession:
         return bool(t) and (script.blah(t) or script.says_say_again(t) or script.maybe_misheard(t, her) or
                             script.surely_misheard(t, False, her))
 
+    # SARAH-FLOW lesson 5 (18 Dec; Ray's #19 'Urang' asked again, the firm type, whether they use contractors): what
+    # a caller line has already settled, and the questions of hers that ask for it again
+    _GAVE = (
+        ("who handles contractors", re.compile(
+            r"(?i)^\W*(?:(?:yes|yeah|yep|well|um|er|oh)\W+)*(?:me|myself|that'?s me|it'?s me|that'?d be me|it'?d be me|"
+            r"i do|i am)\b|\bi (?:look after|handle|deal with|manage|sort|do) (?:the |all the |our )?(?:contractors|"
+            r"repairs|maintenance|that|it)\b|\b(?:our|the|my) (?:maintenance|facilities|procurement|compliance|property|"
+            r"operations|repairs|estates) (?:team|manager|department|lead|officer)\b|\bmy (?:manager|boss)\b|"
+            r"\bhead office\b")),
+        ("who they use", re.compile(
+            r"(?i)\bwe (?:use|have|'ve got|work with|go to|call)\b[^.?!]{0,30}\b(?:contractors?|firms?|compan(?:y|ies)|"
+            r"team|people|guys|lot|panel|own)\b|\bin-?house\b|\bour own (?:team|guys|people|maintenance|staff)\b|"
+            r"\b(?:a|our) panel\b|\ba (?:few|couple of|handful of) (?:firms|contractors|companies)\b")),
+        ("whether they use contractors", re.compile(
+            r"(?i)\bwe (?:use|have|'ve got|work with)\b[^.?!]{0,30}\b(?:contractors?|firms?|compan(?:y|ies)|panel)\b|"
+            r"\b(?:already )?(?:got|have) (?:our |enough )?contractors\b|\bin-?house\b|\bour own (?:team|guys|people)\b")),
+        ("what kind of properties", re.compile(
+            r"(?i)\bwe (?:manage|look after|run|do|cover|handle)\b[^.?!]{0,40}\b(?:blocks?|flats|lettings?|estates?|"
+            r"properties|homes|houses|schools?|care homes?|offices|commercial|residential|housing)\b|"
+            r"\bwe'?re (?:a|an) (?:letting|lettings|managing|block|housing|management|property|estate)\b")),
+    )
+    _ASKS_AGAIN = {
+        "who handles contractors": re.compile(
+            r"(?i)\bwho (?:usually |normally |currently )?(?:looks after|handles|deals with|manages|sorts(?: out)?|is in "
+            r"charge of|takes care of|is responsible for)\b|\bis it you (?:who|that)\b|\b(?:right|best) person\b|"
+            r"\bare you the (?:right|best|one)\b"),
+        "who they use": re.compile(
+            r"(?i)\bwho (?:do|does|are) (?:you|your \w+|they) (?:usually |normally |currently )?(?:use|using|go to|call)\b|"
+            r"\b(?:which|what) (?:firm|company|contractors?|companies|firms)\b|\bwho(?:'s| is) your (?:usual|current|main)\b|"
+            r"\bwhat was (?:that|the) name\b"),
+        "whether they use contractors": re.compile(
+            r"(?i)\bdo you (?:use|have|work with) (?:any |outside |external |other )?(?:contractors|firms|companies)\b|"
+            r"\bhave you got (?:any )?(?:contractors|a panel)\b"),
+        "what kind of properties": re.compile(
+            r"(?i)\bwhat (?:kind|sort|type) of (?:properties|buildings|blocks|portfolio|places|sites)\b|"
+            r"\bis it (?:mostly |mainly )?(?:blocks|lettings|residential|commercial)\b|\bdo you (?:manage|look after) "
+            r"(?:mostly )?(?:blocks|lettings|flats)\b"),
+    }
+
+    def _answered(self) -> set[str]:
+        """What the caller has already told her on this call (the topics of _GAVE; a firm's name to her who-do-you-use
+        question counts as 'who they use')."""
+        got = set()
+        for t in self.transcript:
+            if t["who"] != "them":
+                continue
+            text = str(t.get("text") or "")
+            got |= {k for k, rx in self._GAVE if rx.search(text)}
+            if self._firm_answer(t):
+                got |= {"who they use", "whether they use contractors"}
+        return got
+
+    def _reasks(self, words: str, answered: set[str]) -> str | None:
+        """The topic her question asks for that they already gave, or None."""
+        if "?" not in str(words or ""):
+            return None
+        return next((k for k in sorted(answered) if self._ASKS_AGAIN[k].search(words)), None)
+
     def _drop_why(self, words: str, clarified: bool, unclear: bool, callers, company, given=(), check_ok=True,
                   asked=(), why_us=False, said: str = "") -> str | None:
         """BRAIN4 (Ray's call 13): why a model sentence is not said, or None. BRAIN5 (call 14): a check once the
@@ -845,7 +931,7 @@ class CallSession:
             return "line excuse"
         if script.self_talk(words):                      # BRAIN6 (call 15): 'I think I'm going round in circles'
             return "talk about herself"
-        if "a good time" in script.question_intents(words) and self._said_yes_to_time():
+        if self._time_ask(words) and self._said_yes_to_time():
             return "asked for time again"                # BRAIN6 (call 15): they said 'yeah, sure' already
         detail = script.unasked_detail(words, said)      # COMPANY-FACTS: company no. / insurance amounts / review
         if detail:                                       # numbers only when they asked
@@ -857,6 +943,9 @@ class CallSession:
         if not script.is_check(words) and any(script.same_question(words, q) for q in asked) and not (
                 script.asks_email_address(words) and self._email_follow_through(said, asked)):
             return "asked before"                        # (checks have their own budget)
+        topic = self._reasks(words, self._answered())   # SARAH-FLOW lesson 5: never asks what they already told her
+        if topic:
+            return f"already answered: {topic}"
         if why_us and script.question_intents(words) & {"who they use", "how the list works"}:
             return "a question back to 'why should I add you?'"
         if (clarified or unclear) and script.offers_call_back(words):
@@ -1002,6 +1091,10 @@ class CallSession:
             notes.append("They've said yes to an email: ask, in a few words, for the best address to send it to.")
         if asked:
             notes.append("Already asked on this call (never ask again): " + ", ".join(asked) + ".")
+        told = sorted(self._answered())                 # SARAH-FLOW lesson 5
+        if told:
+            notes.append("They've already told you " + ", ".join(told) + ": never ask about that again - build on "
+                         "what they said.")
         if self._clarified_recently():                   # BRAIN4 (call 13: she asked four times running)
             notes.append("You already asked once what they said: don't ask again and don't mention the line. 'Got it, "
                          "thanks.' and move on to what you need (would they be open to adding us to their contractor "
@@ -1028,6 +1121,12 @@ class CallSession:
                          "their contractor list for repairs), then one simple question.")
         if script.cant_hear(said):
             notes.append("They can't hear you well: fewer, simpler words. Don't spell anything out.")
+        if getattr(self, "_close_talk", False):        # SARAH-FLOW (Ray's test call #20)
+            notes.append("You'd started your goodbye and they spoke over it: answer what they said in one or two "
+                         "short sentences. Don't repeat our email, the goodbye or anything you've said already.")
+        if getattr(self, "_end_after", False):
+            notes.append("This is the last thing before you wrap up: answer it in one or two short sentences. The "
+                         "close follows by itself - don't say goodbye or our email.")
         if script.greeted_her(said) and self._intro_heard():   # SARAH-FLOW (Ray's test call #18)
             notes.append("They've just greeted you by name, so they know who you are: don't say your name or ConstFix "
                          "again, and no 'Got it'. A quick 'Hi!', then why you're calling in one line.")
@@ -1142,6 +1241,39 @@ class CallSession:
         last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
         return bool(last) and str(last.get("text") or "").rstrip().endswith(script.FALLBACK)
 
+    def _talks_on(self, said: str) -> bool:
+        """SARAH-FLOW (#20): after her close they ask something or say more - not a goodbye, not 'what was the
+        email?' / the address, not an opt-out."""
+        t = " ".join(str(said or "").split())
+        if not t or script.says_goodbye(t) or script.asks_repeat(t) or script.asks_address(t) or script.wants_out(t):
+            return False
+        return "?" in t or script.asks_question(t) or len(re.findall(r"[a-z']+", t.lower())) >= 5
+
+    _TRAILING = re.compile(r"(?i)(?:\.\.\.|\u2026|-|\b(?:has|have|had|is|are|was|were|the|a|an|to|of|and|or|but|what|which|"
+                           r"so|with|for|about|if|that|your|my|our|do|does|can|could|would|will),?)\s*$")
+
+    def _unfinished(self, said: str) -> bool:
+        """'Okay. What has...' / 'I said, um-' - cut off mid-sentence (they are still talking)."""
+        return bool(self._TRAILING.search(str(said or "").strip()))
+
+    def _close_said(self) -> bool:
+        """Her close was said on this call (whole or cut)."""
+        return any(t["who"] == "ai" and str(t.get("note") or "").startswith(("close", "interrupted close"))
+                   for t in self.transcript)
+
+    def close_heard(self) -> bool:
+        """SARAH-FLOW (#20): the close's opt-out offer has reached them - a whole close, or a cut one heard past the
+        offer. Then a later ending is a plain 'Goodbye.', never the close again."""
+        for t in self.transcript:
+            note = str(t.get("note") or "")
+            if t["who"] != "ai":
+                continue
+            if note == "interrupted close" and script.opt_out_offered(t.get("heard_upto")):
+                return True
+            if note.startswith("close") and note != "close: they asked for our address":
+                return True
+        return False
+
     def _gas_said(self) -> bool:
         """SARAH-FLOW (#206, #208: three times in a call): Ray's gas line was said on this call already."""
         return any(t["who"] == "ai" and script.GAS_LINE in str(t.get("text") or "") for t in self.transcript)
@@ -1200,11 +1332,11 @@ class CallSession:
                 return script.GOODBYE, True
             return None
         if now - self.t_start >= MAX_CALL_S:             # never reached in practice (the close comes at CLOSE_AT_S)
-            text = script.close_and_bye(self.ctx.limits)
+            text = script.GOODBYE if self.close_heard() else script.close_and_bye(self.ctx.limits)   # SARAH-FLOW
             self._say("ai", text, note="call length cap: close + goodbye")
             self._end("talked" if self.turns else "no_conversation")
             return text, True
-        if now - self.t_start >= CLOSE_AT_S:
+        if now - self.t_start >= CLOSE_AT_S and not self._close_said():   # SARAH-FLOW (#20): once a call
             return self._close()
         return None
 
@@ -1475,13 +1607,18 @@ class CallSession:
             return bye, True
         last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
         heard_close = False
-        if last is not None and last.get("note") == "interrupted close":
+        cut = last is not None and last.get("note") == "interrupted close"
+        # SARAH-FLOW (Ray's test call #20: 'Why you telling me your email?' got the whole close 3 more times): after
+        # her close - cut or whole - a question or more to say (not a goodbye, not 'what was the email?', not an
+        # opt-out: that was answered above) is answered by the model; the close is never said back to them
+        self._close_talk = (cut or self._closing()) and self._talks_on(said)
+        if cut and not self._close_talk:
             if not script.opt_out_offered(last.get("heard_upto")):
                 return self._close()                     # they talked over the close: say it again
             heard_close = True                           # SARAH-FLOW (robot #165: 'That's right.' over its last words
             # got the whole close again): the opt-out offer had gone out (the transport's cautious estimate) - it is
             # never said twice; their words are answered as after the close
-        if self._closing() or heard_close:               # after the close: goodbye
+        if (self._closing() or heard_close) and not self._close_talk:   # after the close: goodbye
             if script.asks_address(said) and not script.says_goodbye(said):   # BRAIN2: the address when asked
                 text = script.contact_line(self.ctx.limits)
                 self._say("ai", text, note="close: they asked for our address")
@@ -1497,6 +1634,8 @@ class CallSession:
             return bye, True
         if script.ends_call(said):                       # BRAIN2 (robot calls #1-#16): 'Okay, thanks. Bye.' / 'Not
             text = script.close_and_bye(self.ctx.limits)             # today.' -> the close now (PECR: contact + opt-
+            if self.close_heard():                                   # SARAH-FLOW (#20): heard once - 'Goodbye.'
+                text = script.GOODBYE
             if script.asks_if_human(said):                           # out), never more pitch; the call ends
                 text = f"{script.disclosure_for(said)} {text}"
             self._say("ai", text, note="close: the caller said goodbye")
@@ -1561,7 +1700,7 @@ class CallSession:
                 self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
                 return line, False
             if script.who_confused(said) and not self._who_again():   # SIM 17 Dec: a briefed firm - who + what,
-                line = script.briefed_who_line()         # short (not the full assistant line); 'a robot?' is answered
+                line = self._who_line()                  # short (not the full assistant line); 'a robot?' is answered
                 self._say("ai", line, note="asked who is calling (briefed): name + ConstFix")   # above
                 return line, False
             # SARAH-FLOW (#189, #195): asked again straight after her who line - the model says it another way (what
@@ -1581,6 +1720,14 @@ class CallSession:
         if got is not None:
             return got
         if self.turns > self.max_turns or self.clock() - self.t_start >= CLOSE_AT_S:
+            # SARAH-FLOW (Ray's test call #20: 'Okay. What has...' - his 15th turn, mid-question - got the close): a
+            # question is answered first and the close follows in the same turn; an unfinished line is let finish;
+            # once a close was said the cap never says it again (MAX_CALL_S in tick still ends the call)
+            if self._close_said():
+                return None
+            if script.asks_question(said) or "?" in said or self._unfinished(said):
+                self._end_after = not self._unfinished(said)
+                return None
             return self._close()                         # turns / call-length cap: the close now
         return None
 
@@ -1691,7 +1838,9 @@ class CallSession:
         unsure = unsure or (heard == "unsure" and not (script.asks_if_human(said) or script.wants_out(said)))
         self._say("them", said, note="unsure" if unsure else None, heard="sure" if heard == "sure" and not unsure else None)
         self._gas_lead = False
+        self._close_talk = self._end_after = False      # SARAH-FLOW (#20): set by _fixed for this turn
         fixed = self._fixed(said)
+        end_after, close_talk = bool(self._end_after) and fixed is None, bool(self._close_talk) and fixed is None
         gas_lead, self._gas_lead = bool(self._gas_lead) and fixed is None, False
         if fixed is not None:
             self.cancel_ahead("fixed")                   # LATENCY: an in-code answer - no model this turn
@@ -2124,6 +2273,15 @@ class CallSession:
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)
             why = why or "empty"
+        if end_after and not end and any(len(x.split()) > 3 for x in spoken if x != filler):
+            end = True                                   # SARAH-FLOW (#20): the cap - answered, now the close
+        if end and self.close_heard():                   # SARAH-FLOW (#20): the close was heard already - never again
+            self._say("ai", " ".join(spoken + [script.GOODBYE]), note="goodbye: the close was heard already")
+            self._end("talked")
+            for t in tail:
+                yield t, False
+            yield script.GOODBYE, True
+            return
         if end:                                          # done / not interested / bad time: the close first
             said_before = " ".join(spoken)
             thanked = script.thanks_in(said_before)      # BRAIN2: her own thanks already said -> not again
