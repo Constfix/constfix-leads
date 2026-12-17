@@ -79,3 +79,4 @@
 2026-12-17T12:06:42Z {"result": "voice voice up", "tag": "release-20261217-1601"}
 2026-12-17T12:20:31Z {"tag": "release-20261217-1618", "result": "deployed", "title": "Release: voice fix - every voice/model must speak on the call websocket before use (Grace v4 -> Grace Flash -> Alice v4 -> Alice Flash -> Lily Flash; Lily\u2026"}
 2026-12-17T12:23:01Z {"result": "voice voice up", "tag": "release-20261217-1618"}
+2026-12-17T12:40:40Z {"tag": "release-20261217-1637", "result": "deployed", "title": "Release: restart only (no code change) - Ray upgraded ElevenLabs to Creator 12:33 UK; Sarah's voice-agent restarts so the start-up check re-resolves the voice\u2026"}
