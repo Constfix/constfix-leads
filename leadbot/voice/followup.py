@@ -88,7 +88,8 @@ ROBOT_TOKENS = ("rb-", "sim-")
 ROBOT_TRANSPORTS = ("sim", "loopback", "robot")
 DONT_EMAIL = re.compile(r"(?i)\b(?:don'?t|do not|please don'?t|no need to|no point|not worth)\s+(?:\w+\s+){0,2}"
                         r"(?:send(?:ing)?|email(?:ing)?|e-mail(?:ing)?)\b|\b(?:no|not by) emails?\b")
-STATE_WORDS = {"sent": "details emailed", "dry_run": "details email (dry run, not sent)", "held": "details email waiting",
+STATE_WORDS = {"sent": "details emailed", "dry_run": "details email (dry run, not sent)",
+               "held": "details email waiting",
                "sending": "details email sending", "skipped": "details not emailed", "failed": "details email failed"}
 
 
@@ -192,7 +193,8 @@ def documents(ctx) -> tuple[list[dict], str | None]:
         d = have.get(key)
         if d is None:
             raw = ((profile._load_file().get("documents") or {}).get(key) or {})
-            return [], f"the {raw.get('label') or key} is missing on the server ({profile.DOCS_DIR / str(raw.get('file', '?'))})"
+            where = profile.DOCS_DIR / str(raw.get("file", "?"))
+            return [], f"the {raw.get('label') or key} is missing on the server ({where})"
         name = Path(d["path"]).name.lower()
         if key not in DOC_KEYS or any(n in name for n in NEVER_DOCS):
             return [], f"refused document {name}"
@@ -421,10 +423,9 @@ def decide(ctx, call, now: datetime) -> dict:
         to = email
         days = int(c.get("repeat_days") or 14)
         since = _utc(now - timedelta(days=days))
-        prev = ctx.db.one("SELECT v.details_emailed_at FROM voice_calls v LEFT JOIN call_consent r ON r.id=v.consent_id "
-                          "WHERE v.id!=? AND v.details_state='sent' AND v.details_emailed_at>=? AND v.test=0 AND "
-                          "(lower(v.email_given)=? OR v.consent_id=?) LIMIT 1", (call["id"], since, email,
-                                                                                call["consent_id"]))
+        prev = ctx.db.one("SELECT v.details_emailed_at FROM voice_calls v WHERE v.id!=? AND v.details_state='sent' "
+                          "AND v.details_emailed_at>=? AND v.test=0 AND (lower(v.email_given)=? OR v.consent_id=?) "
+                          "LIMIT 1", (call["id"], since, email, call["consent_id"]))
         if prev is None and firm is not None:
             prev = ctx.db.one("SELECT sent_at AS details_emailed_at FROM messages WHERE firm_id=? AND "
                               "kind='call_followup' AND status IN ('sent','sending') AND sent_at>=? LIMIT 1",
