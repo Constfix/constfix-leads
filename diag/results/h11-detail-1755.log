@@ -1,0 +1,582 @@
+== diag h11-detail-1755 at 2026-12-17T17:55:46Z (server time UTC) ==
+
+$ leadbot voice.hearbench --rescore --detail email
+scored again: 1134 heard lines
+HEARING BENCH (HEARING-10): fixed caller lines, robot voices, G.711 a-law; numbers only
+status: 17:28:14 done in 1468 s
+run 2026-12-17 17:55:48 (None s): 63 lines x 2 conditions; options whisper_base, whisper_small, whisper_base_hp, whisper_base_dn, rt_v2, rt_v3, rt_v2_ctx, batch_v2, batch_v3, deepgram
+skipped: deepgram (no key)
+hosted audio and spend: rt_v2 474 s $0.035; rt_v3 474 s $0.035; rt_v2_ctx 474 s $0.035; batch_v2 474 s $0.033; batch_v3 474 s $0.033 - total $0.172
+
+option                            clean WER clean ents  noise WER noise ents  all WER all ents  ms med  ms p90
+batch_v2                               4.8%      88.0%       6.4%      86.0%     5.6%    87.0%     573     808
+batch_v2+fix                           4.8%      88.0%       6.4%      86.0%     5.6%    87.0%     573     808
+batch_v3+fix                           4.8%      88.0%       6.4%      84.0%     5.6%    86.0%     609     764
+two_pass_all_batch_v2@1500             4.8%      88.0%       6.4%      86.0%     5.6%    87.0%     573     808
+two_pass_all_batch_v2@1500+fix         4.8%      88.0%       6.4%      86.0%     5.6%    87.0%     573     808
+two_pass_all_batch_v3@1500+fix         4.8%      88.0%       6.4%      84.0%     5.6%    86.0%     609     764
+batch_v3                               5.3%      86.0%       6.4%      84.0%     5.8%    85.0%     609     764
+two_pass_all_batch_v3@1500             5.3%      86.0%       6.4%      84.0%     5.8%    85.0%     609     764
+two_pass_batch_v3@1500+fix             5.2%      87.0%       7.0%      83.0%     6.1%    85.0%     576     764
+two_pass_all_batch_v3@800+fix          4.9%      86.0%       7.4%      82.0%     6.2%    84.0%     576     736
+two_pass_batch_v2@1500                 5.2%      87.0%       7.3%      84.0%     6.2%    85.5%     523     774
+two_pass_batch_v2@1500+fix             5.2%      87.0%       7.3%      84.0%     6.2%    85.5%     523     774
+two_pass_all_batch_v3@800              5.4%      84.0%       7.4%      82.0%     6.4%    83.0%     576     736
+two_pass_batch_v3@1500                 5.7%      85.0%       7.0%      83.0%     6.4%    84.0%     576     764
+two_pass_all_batch_v2@800              5.7%      89.0%       7.7%      82.0%     6.7%    85.5%     532     708
+two_pass_all_batch_v2@800+fix          5.7%      89.0%       7.7%      82.0%     6.7%    85.5%     532     708
+two_pass_batch_v3@800+fix              5.3%      85.0%       8.1%      81.0%     6.7%    83.0%     487     725
+two_pass_batch_v3@800                  5.8%      83.0%       8.1%      81.0%     7.0%    82.0%     487     725
+two_pass_batch_v2@800                  6.1%      88.0%       8.4%      81.0%     7.2%    84.5%     464     708
+two_pass_batch_v2@800+fix              6.1%      88.0%       8.4%      81.0%     7.2%    84.5%     464     708
+two_pass_all_batch_v2@400              9.0%      80.0%      12.9%      70.0%    10.9%    75.0%     176     347
+two_pass_all_batch_v2@400+fix          9.0%      80.0%      12.9%      70.0%    10.9%    75.0%     176     347
+two_pass_batch_v2@400                  9.0%      80.0%      13.1%      69.0%    11.1%    74.5%     175     199
+two_pass_batch_v2@400+fix              9.0%      80.0%      13.1%      69.0%    11.1%    74.5%     175     199
+two_pass_all_batch_v3@400              9.0%      80.0%      13.4%      67.0%    11.2%    73.5%     176     201
+two_pass_all_batch_v3@400+fix          9.0%      80.0%      13.4%      67.0%    11.2%    73.5%     176     201
+two_pass_batch_v3@400                  9.0%      80.0%      13.4%      67.0%    11.2%    73.5%     176     194
+two_pass_batch_v3@400+fix              9.0%      80.0%      13.4%      67.0%    11.2%    73.5%     176     194
+rt_v3                                  8.8%      78.0%      14.1%      68.0%    11.4%    73.0%     173     187
+rt_v3+fix                              8.8%      78.0%      14.1%      68.0%    11.4%    73.0%     173     187
+rt_v2                                  9.3%      82.0%      13.8%      62.0%    11.5%    72.0%     176     190
+rt_v2+fix                              9.3%      82.0%      13.8%      62.0%    11.5%    72.0%     176     190
+rt_v2_ctx+fix                         10.1%      78.0%      13.3%      66.0%    11.7%    72.0%     155     170
+rt_v2_ctx                             10.1%      78.0%      13.8%      64.0%    11.9%    71.0%     155     170
+whisper_small                         14.9%      62.0%      14.9%      62.0%    14.9%    62.0%    1090    1205
+whisper_small+fix                     14.9%      62.0%      14.9%      62.0%    14.9%    62.0%    1090    1205
+whisper_base+fix                      19.6%      64.0%      18.0%      62.0%    18.8%    63.0%     431     499
+whisper_base                          20.2%      62.0%      18.6%      60.0%    19.4%    61.0%     431     499
+whisper_base_hp+fix                   22.0%      58.0%      19.1%      62.0%    20.6%    60.0%     451     590
+whisper_base_dn+fix                   20.4%      62.0%      21.0%      60.0%    20.7%    61.0%     439     567
+whisper_base_hp                       22.5%      56.0%      19.6%      60.0%    21.1%    58.0%     451     590
+whisper_base_dn                       21.0%      60.0%      21.5%      58.0%    21.2%    59.0%     439     567
+batch_v2+email_v0                         -      40.0%          -      50.0%        -    45.0%     682     964
+batch_v3+email_v0                         -      40.0%          -      40.0%        -    40.0%     736     977
+rt_v2+email_v0                            -      30.0%          -      30.0%        -    30.0%     179     205
+rt_v2_ctx+email_v0                        -      20.0%          -      20.0%        -    20.0%     159     180
+rt_v3+email_v0                            -      20.0%          -      20.0%        -    20.0%     173     203
+two_pass_all_batch_v2@1500+email_v0          -      40.0%          -      50.0%        -    45.0%     682     964
+two_pass_all_batch_v2@400+email_v0          -      25.0%          -      25.0%        -    25.0%     177     203
+two_pass_all_batch_v2@800+email_v0          -      45.0%          -      40.0%        -    42.5%     583     732
+two_pass_all_batch_v3@1500+email_v0          -      40.0%          -      40.0%        -    40.0%     736     977
+two_pass_all_batch_v3@400+email_v0          -      25.0%          -      25.0%        -    25.0%     177     203
+two_pass_all_batch_v3@800+email_v0          -      40.0%          -      30.0%        -    35.0%     667     746
+two_pass_batch_v2@1500+email_v0           -      40.0%          -      50.0%        -    45.0%     682     964
+two_pass_batch_v2@400+email_v0            -      25.0%          -      25.0%        -    25.0%     177     203
+two_pass_batch_v2@800+email_v0            -      45.0%          -      40.0%        -    42.5%     583     732
+two_pass_batch_v3@1500+email_v0           -      40.0%          -      40.0%        -    40.0%     736     977
+two_pass_batch_v3@400+email_v0            -      25.0%          -      25.0%        -    25.0%     177     203
+two_pass_batch_v3@800+email_v0            -      40.0%          -      30.0%        -    35.0%     667     746
+whisper_base+email_v0                     -       0.0%          -      10.0%        -     5.0%     439     527
+whisper_base_dn+email_v0                  -       0.0%          -       0.0%        -     0.0%     485     724
+whisper_base_hp+email_v0                  -       0.0%          -      10.0%        -     5.0%     509     851
+whisper_small+email_v0                    -       0.0%          -      10.0%        -     5.0%    1133    1227
+
+entity accuracy by kind (all conditions):
+option                                firm     email  postcode    number     short
+batch_v2                            100.0%     45.0%     91.7%     94.4%    100.0%
+batch_v2+fix                        100.0%     45.0%     91.7%     94.4%    100.0%
+batch_v3+fix                         96.7%     45.0%     83.3%    100.0%    100.0%
+two_pass_all_batch_v2@1500          100.0%     45.0%     91.7%     94.4%    100.0%
+two_pass_all_batch_v2@1500+fix      100.0%     45.0%     91.7%     94.4%    100.0%
+two_pass_all_batch_v3@1500+fix       96.7%     45.0%     83.3%    100.0%    100.0%
+batch_v3                             93.3%     45.0%     83.3%    100.0%    100.0%
+two_pass_all_batch_v3@1500           93.3%     45.0%     83.3%    100.0%    100.0%
+two_pass_batch_v3@1500+fix           95.0%     45.0%     83.3%    100.0%     97.5%
+two_pass_all_batch_v3@800+fix        96.7%     35.0%     83.3%    100.0%    100.0%
+two_pass_batch_v2@1500               96.7%     45.0%     91.7%     94.4%     97.5%
+two_pass_batch_v2@1500+fix           96.7%     45.0%     91.7%     94.4%     97.5%
+two_pass_all_batch_v3@800            93.3%     35.0%     83.3%    100.0%    100.0%
+two_pass_batch_v3@1500               91.7%     45.0%     83.3%    100.0%     97.5%
+two_pass_all_batch_v2@800            98.3%     42.5%     87.5%     94.4%    100.0%
+two_pass_all_batch_v2@800+fix        98.3%     42.5%     87.5%     94.4%    100.0%
+two_pass_batch_v3@800+fix            95.0%     35.0%     83.3%    100.0%     97.5%
+two_pass_batch_v3@800                91.7%     35.0%     83.3%    100.0%     97.5%
+two_pass_batch_v2@800                96.7%     42.5%     87.5%     94.4%     97.5%
+two_pass_batch_v2@800+fix            96.7%     42.5%     87.5%     94.4%     97.5%
+two_pass_all_batch_v2@400            81.7%     22.5%     70.8%    100.0%     97.5%
+two_pass_all_batch_v2@400+fix        81.7%     22.5%     70.8%    100.0%     97.5%
+two_pass_batch_v2@400                81.7%     22.5%     70.8%    100.0%     95.0%
+two_pass_batch_v2@400+fix            81.7%     22.5%     70.8%    100.0%     95.0%
+two_pass_all_batch_v3@400            81.7%     22.5%     70.8%    100.0%     90.0%
+two_pass_all_batch_v3@400+fix        81.7%     22.5%     70.8%    100.0%     90.0%
+two_pass_batch_v3@400                81.7%     22.5%     70.8%    100.0%     90.0%
+two_pass_batch_v3@400+fix            81.7%     22.5%     70.8%    100.0%     90.0%
+rt_v3                                80.0%     20.0%     83.3%    100.0%     85.0%
+rt_v3+fix                            80.0%     20.0%     83.3%    100.0%     85.0%
+rt_v2                                83.3%     25.0%     58.3%    100.0%     85.0%
+rt_v2+fix                            83.3%     25.0%     58.3%    100.0%     85.0%
+rt_v2_ctx+fix                        83.3%     25.0%     58.3%    100.0%     85.0%
+rt_v2_ctx                            80.0%     25.0%     58.3%    100.0%     85.0%
+whisper_small                        90.0%      5.0%     25.0%     94.4%     70.0%
+whisper_small+fix                    90.0%      5.0%     25.0%     94.4%     70.0%
+whisper_base+fix                     83.3%      5.0%     25.0%    100.0%     80.0%
+whisper_base                         76.7%      5.0%     25.0%    100.0%     80.0%
+whisper_base_hp+fix                  76.7%      5.0%     16.7%    100.0%     80.0%
+whisper_base_dn+fix                  83.3%      0.0%     16.7%    100.0%     80.0%
+whisper_base_hp                      70.0%      5.0%     16.7%    100.0%     80.0%
+whisper_base_dn                      76.7%      0.0%     16.7%    100.0%     80.0%
+batch_v2+email_v0                        -     45.0%         -         -         -
+batch_v3+email_v0                        -     40.0%         -         -         -
+rt_v2+email_v0                           -     30.0%         -         -         -
+rt_v2_ctx+email_v0                       -     20.0%         -         -         -
+rt_v3+email_v0                           -     20.0%         -         -         -
+two_pass_all_batch_v2@1500+email_v0         -     45.0%         -         -         -
+two_pass_all_batch_v2@400+email_v0         -     25.0%         -         -         -
+two_pass_all_batch_v2@800+email_v0         -     42.5%         -         -         -
+two_pass_all_batch_v3@1500+email_v0         -     40.0%         -         -         -
+two_pass_all_batch_v3@400+email_v0         -     25.0%         -         -         -
+two_pass_all_batch_v3@800+email_v0         -     35.0%         -         -         -
+two_pass_batch_v2@1500+email_v0          -     45.0%         -         -         -
+two_pass_batch_v2@400+email_v0           -     25.0%         -         -         -
+two_pass_batch_v2@800+email_v0           -     42.5%         -         -         -
+two_pass_batch_v3@1500+email_v0          -     40.0%         -         -         -
+two_pass_batch_v3@400+email_v0           -     25.0%         -         -         -
+two_pass_batch_v3@800+email_v0           -     35.0%         -         -         -
+whisper_base+email_v0                    -      5.0%         -         -         -
+whisper_base_dn+email_v0                 -      0.0%         -         -         -
+whisper_base_hp+email_v0                 -      5.0%         -         -         -
+whisper_small+email_v0                   -      5.0%         -         -         -
+
+what was heard on the 'email' lines:
+e01 said: Send it to contractors at oakblock dot co dot uk.
+   batch_v2       clean    547 ms  Um, send it to contractors@allblock.co.uk MISS
+   batch_v2       noise    856 ms  Um, send it to contractors@oakblock.co.uk OK
+   batch_v3       clean    543 ms  Um, send it to contractors@allblock.co.uk. MISS
+   batch_v3       noise    705 ms  Um, send it to contractors@rogwalk.co.uk. MISS
+   rt_v2          clean    199 ms  I'm sending it to contractors@oplot.co.uk. MISS
+   rt_v2          noise    170 ms  Um, send it to contractors@dogblock.co.uk. MISS
+   rt_v2_ctx      clean    151 ms  Um, send it to contractors@oplot.co.uk. MISS
+   rt_v2_ctx      noise    151 ms  Um, send it to contractors@allwork.co.uk. MISS
+   rt_v3          clean    154 ms  Um, send it to contractors@oplock.co.uk. MISS
+   rt_v3          noise    178 ms  Um, send it to contractors@ogwoc.co.uk. MISS
+   whisper_base   clean    527 ms  Arm, send it to contractors at oplog.co.uk MISS
+   whisper_base   noise    456 ms  I'm send it to contractors at oquap.co.uk MISS
+   whisper_small  clean   1139 ms  Arm, send it to contractors at allblock dot co dot uk. MISS
+   whisper_small  noise   1097 ms  Arm, send it to contractors at oakwork dot co dot uk. MISS
+e02 said: It's maintenance at greenway property dot com.
+   batch_v2       clean    422 ms  Uh, it's maintenance@greenwayproperty.com OK
+   batch_v2       noise    589 ms  Uh, it's maintenance@greenlaneproperty.com MISS
+   batch_v3       clean    627 ms  Uh, it's maintenance@greenwayproperty.com. OK
+   batch_v3       noise    631 ms  Uh, it's maintenance@greenwayproperty.com. OK
+   rt_v2          clean    191 ms  Uh, it's maintenance@greenwayproperty.com. OK
+   rt_v2          noise    205 ms  Uh, it's maintenance@greemayproperty.com. MISS
+   rt_v2_ctx      clean    178 ms  Uh, it's maintenance@greenwayproperty.com. OK
+   rt_v2_ctx      noise    175 ms  Uh, it's maintenance@greemayproperty.com. MISS
+   rt_v3          clean    149 ms  Uh, it's maintenance@greenwoodproperty.com. MISS
+   rt_v3          noise    172 ms  Uh, it's maintenance@greenwoodproperty.com. MISS
+   whisper_base   clean    483 ms  At its maintenance at greenoaproppity.com MISS
+   whisper_base   noise    425 ms  At its maintenance at greenmodeproperty.com MISS
+   whisper_small  clean   1116 ms  It's maintenance at greenlaveproperty.com MISS
+   whisper_small  noise    982 ms  It's maintenance at greenlaidproperty.com MISS
+e03 said: The email is B, L, O, C, K, S at hallmark dot co dot uk.
+   batch_v2       clean    732 ms  The email is b-l-u-c-k-s@hallmark.co.uk MISS
+   batch_v2       noise    774 ms  The email is b-l-u-c-k-s@hallmark.co.uk MISS
+   batch_v3       clean    945 ms  The email is B-L-O-C-K-S@hallmark.co.uk. OK
+   batch_v3       noise    909 ms  The email is B-L-O-C-K-S@homeoff.co.uk. MISS
+   rt_v2          clean    165 ms  The email is b-l-o-c-k@palmmark.co.uk. MISS
+   rt_v2          noise    167 ms  The email is b-l-o-c-k@pallmark.co.uk. MISS
+   rt_v2_ctx      clean    157 ms  The email is b-l-o-c-k@dot co dot uk. MISS
+   rt_v2_ctx      noise    147 ms  The email is b-l-o-c-k@palmmark.co.uk. MISS
+   rt_v3          clean    200 ms  The email is b-l-o-c-k@hallmark.co.uk. MISS
+   rt_v3          noise    257 ms  The email is g-r-e-e-n-wo-o-d-p-r-o-p-e-t-t-y@hullmark.co.uk. MISS
+   whisper_base   clean    518 ms  The email is B, L, Boo, C, TAY, S at hallmark.co dot uk. MISS
+   whisper_base   noise    439 ms  The email is B, L, O, C, K, S at home.co dot uk. MISS
+   whisper_small  clean   1218 ms  The email is BLB, C, K, S at hallmark dot co dot uk. MISS
+   whisper_small  noise   1133 ms  The email is BLB, C, K, S at holdmark dot co dot uk. MISS
+e04 said: Info at K, L, M lettings dot com.
+   batch_v2       clean    583 ms  info@klmlettings.com OK
+   batch_v2       noise    577 ms  info@klmlettings.com OK
+   batch_v3       clean    699 ms  info@klmlettings.com. OK
+   batch_v3       noise    807 ms  info@klmlettings.com. OK
+   rt_v2          clean    176 ms  Info@k-l-andlettings.com. MISS
+   rt_v2          noise    170 ms  Info@k-l-mlettings.com. MISS
+   rt_v2_ctx      clean    154 ms  Info at k-l-m lettings dot com. OK
+   rt_v2_ctx      noise    164 ms  info@k-l-mlettings.com. MISS
+   rt_v3          clean    153 ms  info@klmlettings.com OK
+   rt_v3          noise    172 ms  Info@k-l-mlettings.com. MISS
+   whisper_base   clean    435 ms  Info at K, L, and letings dot com. MISS
+   whisper_base   noise    411 ms  Info OK, L, Mlettinges.com MISS
+   whisper_small  clean   1046 ms  Info at kl and letings dot com. MISS
+   whisper_small  noise   1052 ms  Info at klmletting.com MISS
+e05 said: It's repairs at hotel, alpha, lima, echo dot co dot uk.
+   batch_v2       clean    722 ms  It's Repairs Hotel at First, Leomer, echo.co.uk MISS
+   batch_v2       noise    814 ms  It's Repairs at Hotel at First, Leomer, echo.co.uk MISS
+   batch_v3       clean    974 ms  It's repairthehotel@firstlemerth.co.uk. MISS
+   batch_v3       noise    977 ms  It's repairs@hotel@firstleymerecho.co.uk. MISS
+   rt_v2          clean    208 ms  It's repair the hotel at 1stlumos@echo.co.uk. MISS
+   rt_v2          noise    193 ms  It's repair hotel@firstlaimer@echo.co.uk. MISS
+   rt_v2_ctx      clean    194 ms  It's repair the hotel at firstslamers echo dot co dot uk. MISS
+   rt_v2_ctx      noise    180 ms  it's repair hotel@firstlomas echo.co.uk MISS
+   rt_v3          clean    203 ms  It's with hotels. At first, Lamers, echo.co.uk MISS
+   rt_v3          noise    173 ms  It's repairs at hotels at firstlemurdco.co.uk MISS
+   whisper_base   clean    428 ms  It's repaired at hotel at sufslimad, echo dot co dot uk. MISS
+   whisper_base   noise    460 ms  It's repaired at hotel at first, lemurd, echo.co.uk MISS
+   whisper_small  clean   1180 ms  It's repairs at hotel at SUS, Lamered, echo dot co dot uk. MISS
+   whisper_small  noise   1177 ms  It's repairs at hotels at SUS, Loomard, echo dot co dot uk. MISS
+e06 said: Works dot orders at maple court dot org dot uk.
+   batch_v2       clean    682 ms  works.orders@maplecourt.org.uk OK
+   batch_v2       noise    650 ms  works.orders@maplecourt.org.uk OK
+   batch_v3       clean    736 ms  works.orders@maplecourt.org.uk. OK
+   batch_v3       noise    684 ms  Works.orders@maplecourt.hub.uk. MISS
+   rt_v2          clean    171 ms  Work starter orders at maplecourt.org.uk. MISS
+   rt_v2          noise    180 ms  Work starter orders at maplecourt.org.uk. MISS
+   rt_v2_ctx      clean    171 ms  Work starter orders at maplecourt.org.uk. MISS
+   rt_v2_ctx      noise    152 ms  Work starter orders at maplecourt.org.uk. MISS
+   rt_v3          clean    155 ms  Workstart orders@maplecourt.org.uk MISS
+   rt_v3          noise    201 ms  Workstart for hotels at maplecourt.org.uk MISS
+   whisper_base   clean    484 ms  WorkstoT orders at maplecourt.org.uk MISS
+   whisper_base   noise    384 ms  Work.org is at maplecourt.org.uk MISS
+   whisper_small  clean   1092 ms  Works.orders at maplecourt dot o dot uk. MISS
+   whisper_small  noise   1080 ms  Works.orders at maplecourt.org.uk OK
+e07 said: Contractors underscore london at abc estates dot co dot uk.
+   batch_v2       clean    610 ms  contractors_london@abcestates.co.uk OK
+   batch_v2       noise    911 ms  contractors_london@abcestates.co.uk OK
+   batch_v3       clean    746 ms  contractors_london@abcstates.co.uk. MISS
+   batch_v3       noise    673 ms  contractors_london@abcestates.co.uk. OK
+   rt_v2          clean    171 ms  Contractors_london@abcstates.co.uk. MISS
+   rt_v2          noise    179 ms  Contractors_london@abcestates.co.uk. OK
+   rt_v2_ctx      clean    161 ms  Contractors_london@abcstates.co.uk. MISS
+   rt_v2_ctx      noise    158 ms  Contractors_london@abcestates.co.uk. OK
+   rt_v3          clean    153 ms  Contractors_London@abcstates.co.uk MISS
+   rt_v3          noise    177 ms  Contractors_London@abc estates.co.uk OK
+   whisper_base   clean    412 ms  Contractors underscore London at abcstates.co dot uk. MISS
+   whisper_base   noise    405 ms  Contractors underscore London at ABC estates dot co dot uk. OK
+   whisper_small  clean   1105 ms  Contractors underscore London at abcstates.co.uk MISS
+   whisper_small  noise   1227 ms  contractors underscore London at abcstates dot co dot uk. MISS
+e08 said: Maintenance hyphen team at riverside homes dot com.
+   batch_v2       clean    602 ms  Maintenance heightened team of riversidehomes.com MISS
+   batch_v2       noise    582 ms  maintenance-team@riversidehomes.com OK
+   batch_v3       clean    678 ms  Maintenance hyphen team@riversidehomes.com. OK
+   batch_v3       noise    667 ms  maintenance-team@riversidehomes.com. OK
+   rt_v2          clean    175 ms  maintenance-team@riversidehomes.com. OK
+   rt_v2          noise    179 ms  maintenance-team@riversidehomes.com. OK
+   rt_v2_ctx      clean    163 ms  maintenance-team@riversidehomes.com. OK
+   rt_v2_ctx      noise    149 ms  maintenance-team@riversidehomes.com. OK
+   rt_v3          clean    152 ms  Maintenance-team@riversidehomes.com OK
+   rt_v3          noise    177 ms  Maintenance-team@riversidehomes.com OK
+   whisper_base   clean    432 ms  Maintenance heightened team of RiversideHearns.com MISS
+   whisper_base   noise    404 ms  Maintenance heightened team of RiversideHearns.com MISS
+   whisper_small  clean   1114 ms  Maintenance-team of Riversidehones.com MISS
+   whisper_small  noise   1065 ms  Maintenance-team of Riversidehomes.com MISS
+e09 said: Facilities at the pembroke group dot co dot uk, all one word.
+   batch_v2       clean    913 ms  Facilities at the Pembroke Group Co UK. All one word MISS
+   batch_v2       noise    627 ms  Facilities at The Pembroke Group Co UK, all one word MISS
+   batch_v3       clean    732 ms  Facilities at the Pembroke Group Co UK, all one word. MISS
+   batch_v3       noise    795 ms  Facilities at the Pembroke Group Co UK. All one word. MISS
+   rt_v2          clean    202 ms  Facilities@thepembrokegroup.co.uk, all one word. OK
+   rt_v2          noise    184 ms  Facilities@thepembrokegroup.co.uk, all one word. Bye. MISS
+   rt_v2_ctx      clean    170 ms  Facilities@thepembrokegroup, co, uk, all one word. MISS
+   rt_v2_ctx      noise    153 ms  Facilities@thepembrokegroup, co, uk. All one word. Yeah. MISS
+   rt_v3          clean    165 ms  Facilities at The Pembroke Group Co, UK. All one word. MISS
+   rt_v3          noise    182 ms  Facilities at the Pembroke Group Co, UK. All one word MISS
+   whisper_base   clean    548 ms  Facilogies at the Pembroke Group, Co. UK. All one word. MISS
+   whisper_base   noise    431 ms  Facilogies at the Pembroke Group, Co. UK. All one word. MISS
+   whisper_small  clean   1246 ms  Facilities at the Pembroke Group, Coe, UK. All one word. MISS
+   whisper_small  noise   1138 ms  facilities at the Pembroke Group, Coe, UK. All one word. MISS
+e10 said: It's admin, A, D, M, I, N, at westgate dot london.
+   batch_v2       clean   1023 ms  It's admin A-E-M-I-N well@westgate.london MISS
+   batch_v2       noise    964 ms  It's admin, A-E-M-I-N, wellosa.london MISS
+   batch_v3       clean    864 ms  It's admin, A-E-M-I-N, well@westgate.london. MISS
+   batch_v3       noise   1006 ms  It's Admin, A-E-M-I-N, @west8.london. MISS
+   rt_v2          clean    170 ms  It's admin, A-D-M-I-N, well, at westgate.london. MISS
+   rt_v2          noise    190 ms  It's admin, A-E-M-I-N, well, I say.london. MISS
+   rt_v2_ctx      clean    159 ms  It's admin, A, E, M, I, N, well, at Westgate dot London. MISS
+   rt_v2_ctx      noise    143 ms  It's admin, A, E, M, I, N, well, I say dot london. MISS
+   rt_v3          clean    152 ms  It's admin, A-E-M-I-N, well at Westgate.London. MISS
+   rt_v3          noise    183 ms  It's admin, A-E-M-I-N, well, I say .london MISS
+   whisper_base   clean    482 ms  It's admin, A, E, M, I, and well, at worst gate dot London. MISS
+   whisper_base   noise    512 ms  It's admin, A, E, M, I, M, well the website dot London. MISS
+   whisper_small  clean   1153 ms  It's admin, A, E, M, I, and well, at worstgate dot London. MISS
+   whisper_small  noise   1170 ms  It's admin, A, E, M, I, N, well, the rest say dot London. MISS
+
+$ leadbot voice.hearbench --report --detail short
+HEARING BENCH (HEARING-10): fixed caller lines, robot voices, G.711 a-law; numbers only
+status: 17:28:14 done in 1468 s
+run 2026-12-17 17:55:48 (None s): 63 lines x 2 conditions; options whisper_base, whisper_small, whisper_base_hp, whisper_base_dn, rt_v2, rt_v3, rt_v2_ctx, batch_v2, batch_v3, deepgram
+skipped: deepgram (no key)
+hosted audio and spend: rt_v2 474 s $0.035; rt_v3 474 s $0.035; rt_v2_ctx 474 s $0.035; batch_v2 474 s $0.033; batch_v3 474 s $0.033 - total $0.172
+
+option                            clean WER clean ents  noise WER noise ents  all WER all ents  ms med  ms p90
+batch_v2                               4.8%      88.0%       6.4%      86.0%     5.6%    87.0%     573     808
+batch_v2+fix                           4.8%      88.0%       6.4%      86.0%     5.6%    87.0%     573     808
+batch_v3+fix                           4.8%      88.0%       6.4%      84.0%     5.6%    86.0%     609     764
+two_pass_all_batch_v2@1500             4.8%      88.0%       6.4%      86.0%     5.6%    87.0%     573     808
+two_pass_all_batch_v2@1500+fix         4.8%      88.0%       6.4%      86.0%     5.6%    87.0%     573     808
+two_pass_all_batch_v3@1500+fix         4.8%      88.0%       6.4%      84.0%     5.6%    86.0%     609     764
+batch_v3                               5.3%      86.0%       6.4%      84.0%     5.8%    85.0%     609     764
+two_pass_all_batch_v3@1500             5.3%      86.0%       6.4%      84.0%     5.8%    85.0%     609     764
+two_pass_batch_v3@1500+fix             5.2%      87.0%       7.0%      83.0%     6.1%    85.0%     576     764
+two_pass_all_batch_v3@800+fix          4.9%      86.0%       7.4%      82.0%     6.2%    84.0%     576     736
+two_pass_batch_v2@1500                 5.2%      87.0%       7.3%      84.0%     6.2%    85.5%     523     774
+two_pass_batch_v2@1500+fix             5.2%      87.0%       7.3%      84.0%     6.2%    85.5%     523     774
+two_pass_all_batch_v3@800              5.4%      84.0%       7.4%      82.0%     6.4%    83.0%     576     736
+two_pass_batch_v3@1500                 5.7%      85.0%       7.0%      83.0%     6.4%    84.0%     576     764
+two_pass_all_batch_v2@800              5.7%      89.0%       7.7%      82.0%     6.7%    85.5%     532     708
+two_pass_all_batch_v2@800+fix          5.7%      89.0%       7.7%      82.0%     6.7%    85.5%     532     708
+two_pass_batch_v3@800+fix              5.3%      85.0%       8.1%      81.0%     6.7%    83.0%     487     725
+two_pass_batch_v3@800                  5.8%      83.0%       8.1%      81.0%     7.0%    82.0%     487     725
+two_pass_batch_v2@800                  6.1%      88.0%       8.4%      81.0%     7.2%    84.5%     464     708
+two_pass_batch_v2@800+fix              6.1%      88.0%       8.4%      81.0%     7.2%    84.5%     464     708
+two_pass_all_batch_v2@400              9.0%      80.0%      12.9%      70.0%    10.9%    75.0%     176     347
+two_pass_all_batch_v2@400+fix          9.0%      80.0%      12.9%      70.0%    10.9%    75.0%     176     347
+two_pass_batch_v2@400                  9.0%      80.0%      13.1%      69.0%    11.1%    74.5%     175     199
+two_pass_batch_v2@400+fix              9.0%      80.0%      13.1%      69.0%    11.1%    74.5%     175     199
+two_pass_all_batch_v3@400              9.0%      80.0%      13.4%      67.0%    11.2%    73.5%     176     201
+two_pass_all_batch_v3@400+fix          9.0%      80.0%      13.4%      67.0%    11.2%    73.5%     176     201
+two_pass_batch_v3@400                  9.0%      80.0%      13.4%      67.0%    11.2%    73.5%     176     194
+two_pass_batch_v3@400+fix              9.0%      80.0%      13.4%      67.0%    11.2%    73.5%     176     194
+rt_v3                                  8.8%      78.0%      14.1%      68.0%    11.4%    73.0%     173     187
+rt_v3+fix                              8.8%      78.0%      14.1%      68.0%    11.4%    73.0%     173     187
+rt_v2                                  9.3%      82.0%      13.8%      62.0%    11.5%    72.0%     176     190
+rt_v2+fix                              9.3%      82.0%      13.8%      62.0%    11.5%    72.0%     176     190
+rt_v2_ctx+fix                         10.1%      78.0%      13.3%      66.0%    11.7%    72.0%     155     170
+rt_v2_ctx                             10.1%      78.0%      13.8%      64.0%    11.9%    71.0%     155     170
+whisper_small                         14.9%      62.0%      14.9%      62.0%    14.9%    62.0%    1090    1205
+whisper_small+fix                     14.9%      62.0%      14.9%      62.0%    14.9%    62.0%    1090    1205
+whisper_base+fix                      19.6%      64.0%      18.0%      62.0%    18.8%    63.0%     431     499
+whisper_base                          20.2%      62.0%      18.6%      60.0%    19.4%    61.0%     431     499
+whisper_base_hp+fix                   22.0%      58.0%      19.1%      62.0%    20.6%    60.0%     451     590
+whisper_base_dn+fix                   20.4%      62.0%      21.0%      60.0%    20.7%    61.0%     439     567
+whisper_base_hp                       22.5%      56.0%      19.6%      60.0%    21.1%    58.0%     451     590
+whisper_base_dn                       21.0%      60.0%      21.5%      58.0%    21.2%    59.0%     439     567
+batch_v2+email_v0                         -      40.0%          -      50.0%        -    45.0%     682     964
+batch_v3+email_v0                         -      40.0%          -      40.0%        -    40.0%     736     977
+rt_v2+email_v0                            -      30.0%          -      30.0%        -    30.0%     179     205
+rt_v2_ctx+email_v0                        -      20.0%          -      20.0%        -    20.0%     159     180
+rt_v3+email_v0                            -      20.0%          -      20.0%        -    20.0%     173     203
+two_pass_all_batch_v2@1500+email_v0          -      40.0%          -      50.0%        -    45.0%     682     964
+two_pass_all_batch_v2@400+email_v0          -      25.0%          -      25.0%        -    25.0%     177     203
+two_pass_all_batch_v2@800+email_v0          -      45.0%          -      40.0%        -    42.5%     583     732
+two_pass_all_batch_v3@1500+email_v0          -      40.0%          -      40.0%        -    40.0%     736     977
+two_pass_all_batch_v3@400+email_v0          -      25.0%          -      25.0%        -    25.0%     177     203
+two_pass_all_batch_v3@800+email_v0          -      40.0%          -      30.0%        -    35.0%     667     746
+two_pass_batch_v2@1500+email_v0           -      40.0%          -      50.0%        -    45.0%     682     964
+two_pass_batch_v2@400+email_v0            -      25.0%          -      25.0%        -    25.0%     177     203
+two_pass_batch_v2@800+email_v0            -      45.0%          -      40.0%        -    42.5%     583     732
+two_pass_batch_v3@1500+email_v0           -      40.0%          -      40.0%        -    40.0%     736     977
+two_pass_batch_v3@400+email_v0            -      25.0%          -      25.0%        -    25.0%     177     203
+two_pass_batch_v3@800+email_v0            -      40.0%          -      30.0%        -    35.0%     667     746
+whisper_base+email_v0                     -       0.0%          -      10.0%        -     5.0%     439     527
+whisper_base_dn+email_v0                  -       0.0%          -       0.0%        -     0.0%     485     724
+whisper_base_hp+email_v0                  -       0.0%          -      10.0%        -     5.0%     509     851
+whisper_small+email_v0                    -       0.0%          -      10.0%        -     5.0%    1133    1227
+
+entity accuracy by kind (all conditions):
+option                                firm     email  postcode    number     short
+batch_v2                            100.0%     45.0%     91.7%     94.4%    100.0%
+batch_v2+fix                        100.0%     45.0%     91.7%     94.4%    100.0%
+batch_v3+fix                         96.7%     45.0%     83.3%    100.0%    100.0%
+two_pass_all_batch_v2@1500          100.0%     45.0%     91.7%     94.4%    100.0%
+two_pass_all_batch_v2@1500+fix      100.0%     45.0%     91.7%     94.4%    100.0%
+two_pass_all_batch_v3@1500+fix       96.7%     45.0%     83.3%    100.0%    100.0%
+batch_v3                             93.3%     45.0%     83.3%    100.0%    100.0%
+two_pass_all_batch_v3@1500           93.3%     45.0%     83.3%    100.0%    100.0%
+two_pass_batch_v3@1500+fix           95.0%     45.0%     83.3%    100.0%     97.5%
+two_pass_all_batch_v3@800+fix        96.7%     35.0%     83.3%    100.0%    100.0%
+two_pass_batch_v2@1500               96.7%     45.0%     91.7%     94.4%     97.5%
+two_pass_batch_v2@1500+fix           96.7%     45.0%     91.7%     94.4%     97.5%
+two_pass_all_batch_v3@800            93.3%     35.0%     83.3%    100.0%    100.0%
+two_pass_batch_v3@1500               91.7%     45.0%     83.3%    100.0%     97.5%
+two_pass_all_batch_v2@800            98.3%     42.5%     87.5%     94.4%    100.0%
+two_pass_all_batch_v2@800+fix        98.3%     42.5%     87.5%     94.4%    100.0%
+two_pass_batch_v3@800+fix            95.0%     35.0%     83.3%    100.0%     97.5%
+two_pass_batch_v3@800                91.7%     35.0%     83.3%    100.0%     97.5%
+two_pass_batch_v2@800                96.7%     42.5%     87.5%     94.4%     97.5%
+two_pass_batch_v2@800+fix            96.7%     42.5%     87.5%     94.4%     97.5%
+two_pass_all_batch_v2@400            81.7%     22.5%     70.8%    100.0%     97.5%
+two_pass_all_batch_v2@400+fix        81.7%     22.5%     70.8%    100.0%     97.5%
+two_pass_batch_v2@400                81.7%     22.5%     70.8%    100.0%     95.0%
+two_pass_batch_v2@400+fix            81.7%     22.5%     70.8%    100.0%     95.0%
+two_pass_all_batch_v3@400            81.7%     22.5%     70.8%    100.0%     90.0%
+two_pass_all_batch_v3@400+fix        81.7%     22.5%     70.8%    100.0%     90.0%
+two_pass_batch_v3@400                81.7%     22.5%     70.8%    100.0%     90.0%
+two_pass_batch_v3@400+fix            81.7%     22.5%     70.8%    100.0%     90.0%
+rt_v3                                80.0%     20.0%     83.3%    100.0%     85.0%
+rt_v3+fix                            80.0%     20.0%     83.3%    100.0%     85.0%
+rt_v2                                83.3%     25.0%     58.3%    100.0%     85.0%
+rt_v2+fix                            83.3%     25.0%     58.3%    100.0%     85.0%
+rt_v2_ctx+fix                        83.3%     25.0%     58.3%    100.0%     85.0%
+rt_v2_ctx                            80.0%     25.0%     58.3%    100.0%     85.0%
+whisper_small                        90.0%      5.0%     25.0%     94.4%     70.0%
+whisper_small+fix                    90.0%      5.0%     25.0%     94.4%     70.0%
+whisper_base+fix                     83.3%      5.0%     25.0%    100.0%     80.0%
+whisper_base                         76.7%      5.0%     25.0%    100.0%     80.0%
+whisper_base_hp+fix                  76.7%      5.0%     16.7%    100.0%     80.0%
+whisper_base_dn+fix                  83.3%      0.0%     16.7%    100.0%     80.0%
+whisper_base_hp                      70.0%      5.0%     16.7%    100.0%     80.0%
+whisper_base_dn                      76.7%      0.0%     16.7%    100.0%     80.0%
+batch_v2+email_v0                        -     45.0%         -         -         -
+batch_v3+email_v0                        -     40.0%         -         -         -
+rt_v2+email_v0                           -     30.0%         -         -         -
+rt_v2_ctx+email_v0                       -     20.0%         -         -         -
+rt_v3+email_v0                           -     20.0%         -         -         -
+two_pass_all_batch_v2@1500+email_v0         -     45.0%         -         -         -
+two_pass_all_batch_v2@400+email_v0         -     25.0%         -         -         -
+two_pass_all_batch_v2@800+email_v0         -     42.5%         -         -         -
+two_pass_all_batch_v3@1500+email_v0         -     40.0%         -         -         -
+two_pass_all_batch_v3@400+email_v0         -     25.0%         -         -         -
+two_pass_all_batch_v3@800+email_v0         -     35.0%         -         -         -
+two_pass_batch_v2@1500+email_v0          -     45.0%         -         -         -
+two_pass_batch_v2@400+email_v0           -     25.0%         -         -         -
+two_pass_batch_v2@800+email_v0           -     42.5%         -         -         -
+two_pass_batch_v3@1500+email_v0          -     40.0%         -         -         -
+two_pass_batch_v3@400+email_v0           -     25.0%         -         -         -
+two_pass_batch_v3@800+email_v0           -     35.0%         -         -         -
+whisper_base+email_v0                    -      5.0%         -         -         -
+whisper_base_dn+email_v0                 -      0.0%         -         -         -
+whisper_base_hp+email_v0                 -      5.0%         -         -         -
+whisper_small+email_v0                   -      5.0%         -         -         -
+
+what was heard on the 'short' lines:
+s01 said: Yes.
+   batch_v2       clean    592 ms  Yes
+   batch_v2       noise    373 ms  Yes
+   batch_v3       clean    355 ms  Yes.
+   batch_v3       noise    381 ms  Yes.
+   rt_v2          clean    175 ms  Yes.
+   rt_v2          noise    171 ms  Yes.
+   rt_v2_ctx      clean    157 ms  Yes.
+   rt_v2_ctx      noise    142 ms  Yes.
+   rt_v3          clean    157 ms  Yes.
+   rt_v3          noise    177 ms  Yes.
+   whisper_base   clean    382 ms  Yes.
+   whisper_base   noise    351 ms  Yes.
+   whisper_small  clean    964 ms  Yes.
+   whisper_small  noise   1004 ms  Yes.
+s02 said: No.
+   batch_v2       clean    439 ms  No
+   batch_v2       noise    347 ms  No
+   batch_v3       clean    534 ms  No.
+   batch_v3       noise    462 ms  No.
+   rt_v2          clean    169 ms  No.
+   rt_v2          noise    175 ms  No.
+   rt_v2_ctx      clean    163 ms  No.
+   rt_v2_ctx      noise    137 ms  No.
+   rt_v3          clean    155 ms  No.
+   rt_v3          noise    183 ms  No.
+   whisper_base   clean    378 ms  No.
+   whisper_base   noise    514 ms  No.
+   whisper_small  clean    894 ms  No.
+   whisper_small  noise    974 ms  No.
+s03 said: Go on.
+   batch_v2       clean    392 ms  Go on
+   batch_v2       noise    377 ms  Go on
+   batch_v3       clean    576 ms  Go on.
+   batch_v3       noise    511 ms  Go on.
+   rt_v2          clean    178 ms  Go on.
+   rt_v2          noise    178 ms  Go on.
+   rt_v2_ctx      clean    152 ms  Go on.
+   rt_v2_ctx      noise    142 ms  Go on.
+   rt_v3          clean    153 ms  Go on.
+   rt_v3          noise    175 ms  Caron.
+   whisper_base   clean    363 ms  Come on.
+   whisper_base   noise    470 ms  Come on.
+   whisper_small  clean    971 ms  Come on.
+   whisper_small  noise    960 ms  Come on.
+s04 said: Yeah, go on then.
+   batch_v2       clean    431 ms  Yeah, go on then
+   batch_v2       noise    532 ms  Yeah, go on then
+   batch_v3       clean    396 ms  Yeah, go on then.
+   batch_v3       noise    688 ms  Yeah. Go on then.
+   rt_v2          clean    183 ms  Yeah, go on then.
+   rt_v2          noise    183 ms  Yeah, go on then.
+   rt_v2_ctx      clean    163 ms  Yeah, go on then.
+   rt_v2_ctx      noise    151 ms  Yeah, go on then.
+   rt_v3          clean    151 ms  Yeah. Go on then.
+   rt_v3          noise    172 ms  Yeah. Go on then.
+   whisper_base   clean    370 ms  Yeah, go on then.
+   whisper_base   noise    753 ms  Yeah, go on then.
+   whisper_small  clean   1114 ms  Yeah, go on then.
+   whisper_small  noise   1105 ms  Yeah, go on then.
+s05 said: No thanks.
+   batch_v2       clean    433 ms  No thanks
+   batch_v2       noise    376 ms  No, thanks
+   batch_v3       clean    501 ms  No, thanks.
+   batch_v3       noise    738 ms  No, thanks.
+   rt_v2          clean    174 ms  No, thanks.
+   rt_v2          noise    181 ms  No, thanks. Bye.
+   rt_v2_ctx      clean    159 ms  No, thanks.
+   rt_v2_ctx      noise    154 ms  No, thanks. Bye.
+   rt_v3          clean    151 ms  No, thanks.
+   rt_v3          noise    184 ms  No thanks. Bye.
+   whisper_base   clean    387 ms  No thanks.
+   whisper_base   noise    731 ms  No thanks.
+   whisper_small  clean    998 ms  No thanks.
+   whisper_small  noise   1016 ms  No thanks.
+s06 said: Not interested.
+   batch_v2       clean    432 ms  Not interested
+   batch_v2       noise    420 ms  Not interested
+   batch_v3       clean    416 ms  Not interested.
+   batch_v3       noise    463 ms  Not interested.
+   rt_v2          clean    169 ms  Not interested.
+   rt_v2          noise    179 ms  Not interested.
+   rt_v2_ctx      clean    165 ms  Not interested.
+   rt_v2_ctx      noise    142 ms  Not interested.
+   rt_v3          clean    151 ms  Not interested.
+   rt_v3          noise    183 ms  Not interested.
+   whisper_base   clean    423 ms  Not interested.
+   whisper_base   noise    475 ms  Not interested.
+   whisper_small  clean   1018 ms  Not interested.
+   whisper_small  noise   1000 ms  Not interested.
+s07 said: Sorry?
+   batch_v2       clean    520 ms  Sorry
+   batch_v2       noise    478 ms  Sorry
+   batch_v3       clean    514 ms  Sorry.
+   batch_v3       noise    508 ms  Sorry.
+   rt_v2          clean    181 ms  Sorry.
+   rt_v2          noise    194 ms  Sorry. Hang up.
+   rt_v2_ctx      clean    154 ms  Sorry.
+   rt_v2_ctx      noise    158 ms  Sorry. Hang up.
+   rt_v3          clean    149 ms  Sorry.
+   rt_v3          noise    178 ms  Sorry
+   whisper_base   clean    400 ms  Sorry.
+   whisper_base   noise    381 ms  Sorry.
+   whisper_small  clean    910 ms  Sorry.
+   whisper_small  noise   1032 ms  Sorry.
+s08 said: Who is this?
+   batch_v2       clean    508 ms  Who is this?
+   batch_v2       noise    489 ms  Who is this?
+   batch_v3       clean    488 ms  Who is this?
+   batch_v3       noise    452 ms  Who is this?
+   rt_v2          clean    172 ms  Who is this?
+   rt_v2          noise    179 ms  Who is this?
+   rt_v2_ctx      clean    163 ms  Who is this?
+   rt_v2_ctx      noise    147 ms  Who is this?
+   rt_v3          clean    151 ms  Who is this?
+   rt_v3          noise    178 ms  Who is this?
+   whisper_base   clean    388 ms  Who is this?
+   whisper_base   noise    402 ms  Who is this?
+   whisper_small  clean    995 ms  Who is this?
+   whisper_small  noise   1147 ms  Who is this?
+s09 said: Okay.
+   batch_v2       clean    398 ms  Okay
+   batch_v2       noise    372 ms  Okay
+   batch_v3       clean    435 ms  Okay.
+   batch_v3       noise    384 ms  Okay.
+   rt_v2          clean    176 ms  Okay.
+   rt_v2          noise    193 ms  Okay. Not there.
+   rt_v2_ctx      clean    165 ms  Okay.
+   rt_v2_ctx      noise    161 ms  Okay. Not there.
+   rt_v3          clean    155 ms  Okay.
+   rt_v3          noise    187 ms  Okay. Thank you.
+   whisper_base   clean    366 ms  Okay.
+   whisper_base   noise    372 ms  Okay.
+   whisper_small  clean    918 ms  Workplace.
+   whisper_small  noise   1205 ms  Workplace.
+s10 said: Hang on a sec.
+   batch_v2       clean    416 ms  Hang on a sec
+   batch_v2       noise    481 ms  Hang on a sec
+   batch_v3       clean    491 ms  Hang on a sec.
+   batch_v3       noise    408 ms  Hang on a sec.
+   rt_v2          clean    179 ms  Hang on a sec.
+   rt_v2          noise    172 ms  Hang on a sec.
+   rt_v2_ctx      clean    149 ms  Hang on a sec.
+   rt_v2_ctx      noise    148 ms  Hang on a sec.
+   rt_v3          clean    155 ms  Hang on a sec.
+   rt_v3          noise    175 ms  Hang on a sec.
+   whisper_base   clean    435 ms  Hand while in the sec.
+   whisper_base   noise   1618 ms  Handful in the sec.
+   whisper_small  clean   1031 ms  Handl on the sack.
+   whisper_small  noise   1109 ms  Handle in a sec.
