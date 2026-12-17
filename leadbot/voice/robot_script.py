@@ -111,7 +111,7 @@ SAY_AGAIN_ASK_RX = (r"sorry,? (?:what was that|i didn'?t (?:quite )?catch (?:tha
 # with you? You haven't sold me the pitch.'; 'Why should we choose them?'; 'What has...' cut by her close, then 'I
 # never said I need to email you. I said, what else?' and 'Why you telling me your email?' (her close 4x); 'You
 # already said this.' when she said the same line again.
-DECIDER_FLOWS = (("19", 0.5), ("20", 0.5))
+DECIDER_FLOWS = (("19", 0.35), ("20", 0.35), ("obj", 0.3))   # SARAH-OBJECTIONS 6: 'obj' raises one common objection
 PUSHBACK = ["Hang on, I never asked for your email. I said, what else?", "Why are you telling me your email?"]
 ALREADY_SAID = "You already said this."
 
@@ -129,7 +129,8 @@ def repeats_herself(now: list[str], before: list[str]) -> bool:
     return any(len(a & b) >= 0.75 * max(len(a), len(b)) for t in now for a in _sents(t) for b in old)
 
 
-def decider(client: str = "Urang", variant: str = "plain", gap: float | None = None, flow: str = "19") -> dict:
+def decider(client: str = "Urang", variant: str = "plain", gap: float | None = None, flow: str = "19",
+            objection: str | None = None) -> dict:
     """The 'decider' persona for one call: client = the contractor it names (one of ConstFix's clients), variant =
     plain | greets_over | cuts_in, gap = its pause before speaking (s), flow = '19' (Ray's call #19: what do you do,
     why would I use you) | '20' (Ray's call #20: you haven't sold me the pitch, why should we choose you, what else -
@@ -142,6 +143,8 @@ def decider(client: str = "Urang", variant: str = "plain", gap: float | None = N
                "good": r"oak\s*field\s*blocks", "fix": "No, oakfield blocks. O, A, K, field blocks."},
               {"key": "still_there", "rx": STILL_THERE_ASK_RX, "say": ["Yeah, I'm here.", "Yeah."]},
               {"key": "say_again", "rx": SAY_AGAIN_ASK_RX, "say": ["{last}", "{last}"]}]
+    if flow == "obj" and objection == "wrong":          # SARAH-OBJECTIONS 6: not the decider - says who is
+        reacts[0] = dict(reacts[0], say=["Not me. The office manager looks after that."])
     tricks = {}
     if variant == "greets_over":                         # #18: over her opening, then a greeting by her name
         tricks = {"hello_over": ["Hello?", "Hi. Hi, Sarah."]}
@@ -153,18 +156,27 @@ def decider(client: str = "Urang", variant: str = "plain", gap: float | None = N
          "trick_lines": [x for v in tricks.values() for x in (v if isinstance(v, list) else [v["say"]])],
          "react_lines": [x for r in reacts for x in r["say"] if "{" not in x] + PUSHBACK + [ALREADY_SAID] +
                         [r["fix"] for r in reacts if r.get("fix")],
-         "steps": [S("answer", "Hello?", 0.6), S("done", "Yeah, sure."), S("done", "Okay. So what do you actually do?"),
+         "steps": _obj_steps(objection) if flow == "obj" else
+                  [S("answer", "Hello?", 0.6), S("done", "Yeah, sure."), S("done", "Okay. So what do you actually do?"),
                    S("done", "Right. Why would I use you?"), S("done", "Okay. Send me something, then.", unless="email"),
                    S("done", "Okay, thanks. Bye."), S("close", "Bye.")] if flow != "20" else
                   [S("answer", "Hello?", 0.6), S("done", "Yeah, sure."),
                    S("done", "Why should I agree with you? You haven't sold me the pitch."),
                    S("done", "Okay. So why should we choose you?"), S("done", "Okay. What else?"),
                    S("done", "Okay, thanks. Bye."), S("close", "Bye.")],
-         "flow": flow, "close_pushback": list(PUSHBACK), "already_said": ALREADY_SAID,
-         "expect": {"closes": True, "answers_why": True, "email_if_given": EMAIL}}
+         "flow": flow, "close_pushback": [] if flow == "obj" else list(PUSHBACK), "already_said": ALREADY_SAID,
+         "objection": objection if flow == "obj" else None,
+         "expect": {"closes": True, "answers_why": flow != "obj", "email_if_given": EMAIL,
+                    **({"objection": objection or "not_now"} if flow == "obj" else {})}}
     if gap is not None:
         p["gap"] = float(gap)
     return p
+
+
+def _obj_steps(kind: str | None) -> list[dict]:
+    """SARAH-OBJECTIONS 6: the decider's 'obj' flow (robot_objections.decider_steps)."""
+    from .robot_objections import decider_steps
+    return decider_steps(str(kind or "not_now"), S)
 
 
 def decider_gap(rng) -> float:

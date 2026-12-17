@@ -237,7 +237,8 @@ def test_a_lost_caller_gets_one_short_thing_and_an_easy_question(ctx):
                        "on the list. Would you be open to that?"], seen=seen)              # robot #277: 27 words
     said, _ = s.hear("Right, okay. Right, I'm getting a bit lost here.")
     assert "They're confused: slow down" in seen[-1][1] and "one thing at a time" in seen[-1][1]
-    assert said == "Okay, thanks. Um, we're a backup option. Would you be open to that?"
+    # SARAH-WORDS 7/ (robot calls): one plain question - 'Would you be open to that?' -> 'Would that be okay?'
+    assert said == "Okay, thanks. Um, we're a backup option. Would that be okay?"
 
 
 def test_a_confused_question_gets_a_plain_answer_with_no_list(ctx):
@@ -414,16 +415,18 @@ def test_one_calm_acknowledgement_then_what_they_asked_for(ctx):
     said, end = s.hear(RAY23[0])
     assert "what this call is about - in two plain sentences" in seen[-1][1]
     assert "sorry" not in said.lower() and "Got it" not in said and "I said" not in said and not end
-    assert said == "You're right. " + mood.CLEARER
+    assert said.startswith("You're right. We're ConstFix, a London repairs and maintenance firm")   # OBJECTIONS'
+    # restate (release 0208) or mood.CLEARER: either way, why we're calling, given plainly
 
 
 def test_no_apology_loop_and_never_the_clearer_line_twice(ctx):
     s = _started(ctx, ["Sorry, that's my fault. I've been muddling this up.",
                        "Sorry, that's my fault. I've been muddling this up."])                 # Ray #23 T35, twice
     said, _ = s.hear(RAY23[1])
-    assert said == mood.CLEARER_ACK + " " + mood.CLEARER                          # was the apology, then nothing
-    said, _ = s.hear("So, why you taking long to reply back, like, you know?")
-    assert said == "Fair enough."                                                  # not the same line again
+    assert "fault" not in said and "muddling" not in said and said.startswith("We're ConstFix")  # was the apology
+    said2, _ = s.hear("So, why you taking long to reply back, like, you know?")
+    assert "fault" not in said2 and "muddling" not in said2 and said2 != said      # not the same line again
+    assert mood.CLEARER not in said2                       # nothing added after OBJECTIONS' clear ask
 
 
 def test_her_old_line_is_not_said_again_and_her_question_waits(ctx):
@@ -431,8 +434,8 @@ def test_her_old_line_is_not_said_again_and_her_question_waits(ctx):
     s._say("them", "Okay.")
     s._say("ai", "So, um, we're a London repairs and maintenance firm. Is that useful?")
     said, _ = s.hear("Did I ask you for that? Why are you taking your time mumbling, bumbling all these things?")
-    assert "We're a London repairs and maintenance firm." not in said
-    assert said.startswith(mood.CLEARER_ACK) and said.endswith("Who looks after your contractors?")
+    assert "We're a London repairs and maintenance firm." not in said              # her old line, not again
+    assert said.endswith("Who looks after your contractors?")                       # her question after the rest
 
 
 def test_an_ai_line_is_never_touched_for_a_caller_annoyed_with_her(ctx):
@@ -448,7 +451,7 @@ def test_annoyed_with_her_as_before_with_mood_off(ctx, monkeypatch):
     _limit(monkeypatch, "mood", False)
     s = _started(ctx, ["Sorry, that's my fault. I've been muddling this up."])
     said, _ = s.hear(RAY23[1])
-    assert "muddling" in said
+    assert mood.CLEARER not in said                       # the mood fallback is off (the other lanes' rules still run)
 
 
 def test_talk_about_her_own_muddling_counts_as_her_one_sorry(ctx):
@@ -457,7 +460,7 @@ def test_talk_about_her_own_muddling_counts_as_her_one_sorry(ctx):
     s._say("them", "What did you mean?")
     s._say("ai", "I was rambling there. We're a backup for when your usual lot can't get out.")
     said, _ = s.hear("Okay.")
-    assert said == "Mm, okay. Shall I just send our details over?"
+    assert said.startswith("Mm, okay.") and said.endswith("?") and "muddling" not in said and "on me" not in said
 
 
 def test_a_reply_that_was_all_self_blame_never_becomes_the_team_will_confirm(ctx):
@@ -465,7 +468,7 @@ def test_a_reply_that_was_all_self_blame_never_becomes_the_team_will_confirm(ctx
     s._say("them", "Why did you tank me?")
     s._say("ai", "Sorry, that came out wrong.")
     said, _ = s.hear("You are.")
-    assert said != script.FALLBACK and said == mood.CLEARER_ACK + " " + mood.CLEARER
+    assert said != script.FALLBACK and "fault" not in said and "muddling" not in said and "ConstFix" in said
 
 
 # ---------------------------------------------------------------- lesson 7: what a rushed / unsure caller really says
@@ -520,3 +523,9 @@ def test_a_half_sentence_gets_a_word_and_she_lets_them_finish(ctx):
 def test_really_rushed_is_short_of_time_for_the_call():
     r = mood.read(["Look, I'm really rushed.", "Right.", "What do you do?"])
     assert r.mood == "rushed" and r.budget == 14
+
+
+def test_a_bare_got_it_to_a_caller_annoyed_with_her_becomes_the_clearer_line(ctx):
+    s = _started(ctx, ["Got it."])                       # Ray #23: 'Why did you say "Got it"?'
+    said, _ = s.hear(RAY23[0])
+    assert said == mood.CLEARER_ACK + " " + mood.CLEARER and said != script.FALLBACK

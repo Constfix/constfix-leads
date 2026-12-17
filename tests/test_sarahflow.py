@@ -273,7 +273,7 @@ def test_the_move_on_reply_does_not_say_got_it_thanks_again_robot_235(ctx):
     s.opening()
     s.hear("Luck management.")
     reply, end = s.hear("Yeah.")
-    assert reply == "Got it, thanks. Is it you who looks after contractors there?" and not end
+    assert reply == "Okay, thanks. Is it you who looks after contractors there?" and not end   # ACKS 7/: no 'Got it' 
     assert ls_repeated(s) == []
 
 
@@ -334,13 +334,14 @@ def test_busy_a_blocked_call_back_time_is_not_replaced_by_the_fallback_robot_256
 # ---------------------------------------------------------------- 7. Ray's test call #18 (live, 19:38 UTC, his phone)
 def test_ray_18_no_third_intro_after_the_reopen_and_hi_sarah(ctx):
     seen = []
-    s = _session(ctx, ["Got it. Hi there, yeah, it's Sarah, calling from ConstFix. Is now alright for a quick chat?"],
-                 seen)
+    s = _session(ctx, ["Got it. Hi there, yeah, it's Sarah, calling from ConstFix. Is now alright for a quick chat?",
+                       "I'm calling about getting ConstFix on your approved contractor list."], seen)   # (move-on)
     s.opening()
     s.interrupted("Hi, it's")                                        # [0] the opening, cut after 'Hi, it's'
     assert s.reopen_opening() == script.REOPEN_SHORT                 # [1] 'Hi, sorry, it's Sarah from ConstFix.'
     reply, end = s.hear("Hi. Hi, Sarah.")                            # [2]
-    assert reply == "Hi there! Is now alright for a quick chat?" and not end   # [3] was her third intro
+    # [3] was her third intro; since #23 the time is never asked twice either (the opening asked it): straight to why
+    assert reply == "Hi there! I'm calling about getting ConstFix on your approved contractor list." and not end
     assert "they know who you are" in seen[-1][1] and "may be misheard" not in seen[-1][1]
 
 
@@ -409,7 +410,7 @@ def test_ray_19_a_blocked_client_name_drops_only_that_sentence_never_the_fallbac
     s.hear("Yeah, go on.")
     reply, end = s.hear("Urang.")
     assert script.FALLBACK not in reply and "Urang" not in reply and not end
-    assert reply == "Got it, thanks. Do you ever need a backup for when they can't get out?"
+    assert reply == "Okay, thanks. Do you ever need a backup for when they can't get out?"   # ACKS 7/: no 'Got it' 
 
 
 def test_ray_19_a_client_name_dropped_while_moving_on_never_ends_the_call(ctx):
@@ -420,7 +421,7 @@ def test_ray_19_a_client_name_dropped_while_moving_on_never_ends_the_call(ctx):
     s.opening()
     s.hear("Yeah, go on.")
     reply, end = s.hear("Urang.")
-    assert reply == "Got it, thanks." and not end and not s.done and script.FALLBACK not in reply
+    assert reply == "Okay, thanks." and not end and not s.done and script.FALLBACK not in reply   # ACKS 7/
 
 
 def test_ray_19_nothing_left_but_the_client_name_is_a_plain_got_it(ctx):
@@ -429,7 +430,7 @@ def test_ray_19_nothing_left_but_the_client_name_is_a_plain_got_it(ctx):
     s.opening()
     s.hear("Yeah, go on.")
     reply, end = s.hear("Urang.")
-    assert reply == "Got it." and not end and not s.done             # never 'The team will confirm that for you.'
+    assert reply == "Okay." and not end and not s.done               # never 'The team will confirm that for you.'
 
 
 # ---------------------------------------------------------------- 9. a dead line: 'still there?' once, then the close
@@ -626,3 +627,127 @@ def test_ray_20_a_goodbye_over_a_cut_close_still_gets_the_close(ctx):
     s._close()
     s.interrupted("You can email us at sales at")
     assert s.hear("Okay, bye.")[0] == SHORT                          # the opt-out offer wasn't heard yet: said
+
+
+# ---------------------------------------------------------------- 14. Ray's test call #23 (21:34 UTC, release 0122)
+def _ray23(ctx, replies, seen=None):
+    s = _session(ctx, replies, seen)
+    s.opening()                                                      # [0] 'Hi, it's Sarah ..., have you got two minutes?'
+    s.interrupted("Hi, it's Sarah from")
+    s.reopen_opening()                                               # [1] 'Hi, sorry, it's Sarah from ConstFix.'
+    return s
+
+
+def test_ray_23_after_hi_sarah_never_a_second_time_check(ctx):
+    s = _ray23(ctx, ["Sure. Hi. Um, is now alright for a quick two minutes?",                        # [3] as said
+                     "I'm calling to see about getting ConstFix on your approved contractor list."])  # the move-on
+    reply, _ = s.hear("Hi, Sarah")                                   # [2]
+    assert "two minutes" not in reply and "alright" not in reply
+    assert reply.endswith("I'm calling to see about getting ConstFix on your approved contractor list.")
+
+
+def test_ray_23_a_busy_caller_may_still_be_asked_for_a_better_time(ctx):
+    s = _session(ctx, ["No worries at all. Is there a better time to try you?"])
+    s.opening()
+    reply, _ = s.hear("Sorry, I'm in the middle of something.")
+    assert reply.endswith("Is there a better time to try you?")     # a call-back question, not a time check
+
+
+def test_ray_23_how_does_that_work_never_comes_before_the_reason(ctx):
+    s = _ray23(ctx, ["Got it. So we're a London repairs and maintenance firm. How does that work on your side?",   # [5]
+                     "I'm calling to see about getting us on your approved contractor list. Who looks after that there?"])
+    reply, _ = s.hear("Yeah, sure. What is this call about?")       # [4]
+    assert "How does that work" not in reply                         # [6] was Ray's 'What do you mean?'
+    assert "approved contractor list" in reply and reply.endswith("Who looks after that there?")
+
+
+def test_ray_23_what_we_are_is_said_once_and_a_second_what_about_gets_a_fuller_answer(ctx):
+    seen = []
+    s = _ray23(ctx, ["So we're a London repairs and maintenance firm, for property managers. Who looks after your "
+                     "contractors?",                                                                   # first: fine
+                     "Got it. So, um, we're a London repairs and maintenance firm. I'm calling to see about getting us "
+                     "on your approved list. Does that make sense?",                                    # [27] as said
+                     "Quick version: we're a London repairs firm, our own team plus trusted subcontractors.",  # [39]
+                     "We'd be a backup for leaks, damp and doors when your usual firm can't get out."],  # (move-on)
+                seen)
+    s.hear("Yeah, sure. What is this call about?")
+    reply, _ = s.hear("I don't even know what the call is about.")  # [26]
+    assert "London repairs" not in reply and "I'm calling to see about getting us on your approved list" in reply
+    assert "new, fuller answer" in seen[-1][1]
+    reply, _ = s.hear("So, why you taking long to reply back, like, you know?")   # [38]
+    assert "London repairs" not in reply and "trusted subcontractors" not in reply
+
+
+# ---------------------------------------------------------------- 15. Ray's test calls #21 / #23: a real restart
+def _unbriefed_session(ctx, replies):
+    calls.ensure(ctx.db)
+    consent.ensure(ctx.db)
+    cid = ctx.db.insert("INSERT INTO call_consent(number, company, state, test, line, team_briefed, consent_source, "
+                        "imported_at) VALUES ('+442079460991', 'Elm Lettings', 'ok', 0, 'landline', 0, 'x', "
+                        "datetime('now'))")
+    call_id = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                            "(?, 'tokU', 'sip', 0, 'dialing', datetime('now'))", (cid,))
+    replies = list(replies)
+    return CallSession(ctx, call_id, llm=lambda s, u: replies.pop(0) if replies else pytest.fail("no model here"))
+
+
+def test_ray_21_start_everything_over_gets_the_real_opening_again(ctx):
+    s = _session(ctx, ["Yeah, um, not bad, thanks for asking. Who looks after contractors there?",
+                       "Fair point, I'll be quicker. Our operatives are all DBS checked."])
+    first = s.opening()
+    s.hear("Hi, Sarah. Yeah, how's it going?")                                               # [1]
+    s.hear("You need to be quicker, you keep going over to the emails.")                     # [15]
+    reply, end = s.hear("Mm-hmm ... person. You need to sound like an actual person, you know? So, um, let's start "
+                        "everything over again, and let's try it again.")                    # [17]
+    assert (reply, end) == (first, False)                            # was 'That makes sense, let's start again.' + more
+    assert "assistant" not in reply and s.turns == 0                 # briefed: exactly the first opening
+    assert s.transcript[-1]["note"].startswith("team briefed (Ray): no assistant line; restart")
+
+
+@pytest.mark.parametrize("said", ["I never said that. I never said that. Listen to myself. Go back to how we started the "
+                                  "conversation.",                                           # [19]
+                                  "No, no, no, no. Go back all the way. Introduce yourself first, then start",   # [21]
+                                  "So go at the start again and start.",                     # [25]
+                                  "So, okay, I'm waiting for you to start."])                # [29]
+def test_ray_21_every_way_he_asked_restarts(ctx, said):
+    s = _session(ctx, [])                                            # in code: the model is never asked
+    first = s.opening()
+    assert s.hear(said) == (first, False)
+
+
+def test_ray_21_after_a_restart_the_turn_cap_and_time_check_start_again(ctx):
+    s = _session(ctx, ["Brilliant, thanks. Who looks after contractors there?", "Right. We do leaks, damp and doors.",
+                       "Brilliant. We'd like to get ConstFix on your approved contractor list. Who looks after that?",
+                       "Lovely. What's the best email for our details?"])
+    s.max_turns = 3
+    s.opening()
+    s.hear("Yeah, sure.")
+    s.hear("Okay.")
+    s.hear("Let's start everything over again.")                     # turn 3: the restart, the count starts again
+    reply, end = s.hear("Yeah, go on.")                              # it would have been the cap's close
+    assert reply.startswith("Brilliant.") and not end and s._said_yes_to_time()
+    reply, end = s.hear("Me.")
+    assert "email" in reply and not end
+
+
+def test_ray_21_a_waiting_after_her_close_restarts_never_the_close_again(ctx):
+    s = _session(ctx, [])
+    first = s.opening()
+    s._close()                                                       # [30] the close, cut
+    s.interrupted("You can email us at sales at")
+    assert s.hear("So, okay, I'm waiting for you to start.") == (first, False)
+
+
+def test_restart_on_a_call_not_briefed_is_its_own_opening_with_the_ai_disclosure(ctx):
+    s = _unbriefed_session(ctx, [])
+    first = s.opening()
+    assert "virtual assistant" in first                              # hard line: the disclosure up front
+    reply, _ = s.hear("Sorry, can you start again from the beginning?")
+    assert reply == first and "virtual assistant" in reply
+
+
+def test_an_ai_question_with_the_restart_is_answered_truthfully_first(ctx):
+    s = _session(ctx, [])
+    first = s.opening()
+    reply, _ = s.hear("Are you a robot? Let's start again.")
+    assert reply.startswith(script.disclosure_for("Are you a robot?")) and reply.endswith(first)

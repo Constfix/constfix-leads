@@ -25,7 +25,8 @@ Nothing is invented: words are only dropped, split, or swapped for a plainer wor
 
 ## What changed (one commit per lesson; all behind `voice.words_tidy`, default `robot`)
 
-Lesson 5 is the Teacher's #5, sent by the lead after the first four.
+Lesson 5 is the Teacher's #5 and lesson 6 is Ray's test call #23; the lead sent both after the first four. The tidy
+is live from release 0122 (robot calls), and from 0143 it also reaches Ray's own test phone.
 
 | commit | lesson |
 |---|---|
@@ -33,6 +34,9 @@ Lesson 5 is the Teacher's #5, sent by the lead after the first four.
 | b436059f (2/) | **Short sentences, like real people.** A statement glued to its question ('Sorry, I didn't quite catch that last bit, could you say it again?'), a colon or dash between two clauses, and examples tacked onto a statement ('We do the day-to-day repairs and maintenance, leaks, doors, that sort of thing.') are each said as two sentences. A statement over 10 words joined by ', and we ...' uses SARAH-STYLE's `split_long` at 10 rather than 12. Never split: an either-or question (that would make two questions, which the scorer FAILs), the areas list, an object list ('photos, an invoice and a report'), or Ray's lines. |
 | d7b7c501 (3/) | **British, never overdone.** The British office word where the meaning is the same: "I'm ringing about", 'Have you got a form?', 'pass that on', 'at the weekend', 'a couple of things'. At most one British marker a turn (brilliant, lovely, cheers, no worries, to be honest ...); a second one becomes the plain word. Each set phrase once a call: 'a quick one', 'quick chat', 'I'll keep it quick', 'that sort of thing', 'basically', 'bread and butter'. A repeat goes. |
 | (5/, after the 0043 merge) | **Asking them to say it again, in a word or two** (the Teacher's #5: people use 2 words, 90% 3 or fewer; hers median 8, up to 16 - #285 T13, #294 T5). A question that only asks for a repeat becomes 'Sorry?', 'Sorry, say again?', 'Sorry, what was that?' or 'Pardon?', never the one she said last. A statement becomes 'Sorry, didn't catch that.', so it stays a statement and never adds a second question to the turn. A long lead before a real check goes: 'Sorry, I didn't quite catch that last bit, did you say ...?' -> 'Sorry, did you say ...?'. One ask a turn. These stay as written: a check of what they said, an email / name / spelling ask, and Ray's own 'Sorry, didn't quite catch that, say again?' (RAY_PROMPT). |
+| (6/) | **No self-blame runs (Ray's test call #23, diag 0lead-raycall23).** He heard 'Sorry, I was rambling there', 'Sorry, that came out wrong, I didn't mean to take up your time', "Sorry, I think I've been muddling things up, and that's on me", "Sorry, that's my fault. I've been muddling this up". People own a slip in two or three words and move on. The first slip of a call becomes 'My mistake.'; her own short 'Sorry, my mistake.' stays as it is. Every later one goes, and the rest of the sentence (the answer) stays. When a dropped slip leaves nothing said, the session's existing move-on runs (`moved_on`), never FALLBACK. `script.WORDS_TIPS` in the prompt says the same, on the same switch. **MOOD:** no clash. 'My mistake.' has no 'sorry', so `mood.apology()` doesn't count it and MOOD's sorry-once budget is untouched. MOOD's rule still applies to any other sorry after my step. test_sarahmood.py, test_sarahacks.py and mine pass together (533). |
+| (7/) | **One plain question.** From my own findings: either/or questions ran at 9.9 a hundred of her turns and 'Would you be open to ...?' at 7.4, against almost none in real calls. An either/or keeps its first option ('Is there a better time to try you, or would an email ... be easier?' -> 'Is there a better time to try you?'), with two exceptions. The option that asks for the email address wins (SARAH-PITCH's EMAIL_ASK). For a caller who can't talk, the 'better time' option wins; SARAH-MOOD's busy rule runs before this and has usually chosen already. 'Would you be open to ...' becomes a plain question: 'Could you add us to your contractor list?', 'Could we go on your list as a backup?', "What's the best email to send our details to?" (PITCH's straight ask, never a permission offer first), 'Would that be okay?'. A plain choice ('London or Kent?') and 'whether ...' stay. **QA's scorer:** never more than one '?' in a model turn (`loopback_score.is_fixed` + the count, as QA's two-question rule). It only ever removes a question. **MOOD:** test_sarahmood's lost-caller test pinned 'Would you be open to that?' on a robot call; its expectation is now 'Would that be okay?' (same intent: one short thing and an easy question). Replay #266-#308: either/or 14.8 -> 1.2 a hundred turns (by a wider count than 9.9; the 1.2 left is a 'whether' question), 'open to' 7.4 -> 0, turns with 2+ questions 0 -> 0. |
+| (8/) | **One opener a turn, then the content (Ray's #22, #21).** He heard:<br>- T4 'Sure. Brilliant, thanks, that's plenty of time'<br>- T22 'Right. Of course. Um, we're ...'<br>- T26 'Mm, okay. Sorry, I know that's a lot.'<br>- T28 'Sure. That makes sense, um, I'll stop ...'<br>- #21 T2 'Yeah, um, not bad'<br>The first word of each was TIMING's quick acknowledgement clip. Afterwards, `agent.strip_reaction` only dropped a reply's leading 'Got it / Okay / Right / Sure / Mm'. Now, on the words_tidy switch, `TurnBridge.reply_strip` -> `words.after_clip` drops every reaction the reply opens with, an 'um' glued to it, and a filler line ('Sorry, I know that's a lot.', 'Ah, I get that, ...'). That applies to both the audio (answer_chunk) and the transcript (clip_said). Inside a turn (`Tidy._one_opener`): after a reaction (or the quick filler), a filler line goes; an 'um' is only in the first sentence with content; a stray reaction after the content ('... Essex. Got it, thanks. Could you ...?', #274) goes. Thanks-only lines are left for BRAIN2's held thanks. **Boundary with ACKS (logged on the board):** ACKS / TIMING choose the opener (the clip and which word comes first). This step never picks or changes that word; it only removes a second one. AI / opt-out / fixed lines are never touched; every fixed line that opens with a reaction is protected (checked). Replay #266-#308 (a turn that starts with a clip phrase is replayed as clip + after_clip): two or more openers stacked 12.3 -> 4.9 a hundred turns; 'um' after the first content sentence 3 -> 0; with all lessons, sentences over 10 words 35% -> 23%, p90 17 -> 13. |
 | e6298413 (4/) | **Fewer 'sorry's (the biggest wording gap in the data).** Never sorry for the line (HOUSE_RULES already say never blame the line). 'Sorry to catch you / bother you / add to the pile' at most once a call. No 'Sorry,' in front of a plain point ('Sorry, I'll keep it quick.' -> "I'll keep it quick."). One sorry a turn. These stay: asking again (Ray's 'Sorry, didn't quite catch that'), sympathy ('sorry to hear that') and owning a mistake ('Sorry, my mistake.'). |
 
 The switch, `config/limits.yaml` `voice.words_tidy`, takes true, false or robot (`session._switch`).
@@ -65,7 +69,7 @@ The switch, `config/limits.yaml` `voice.words_tidy`, takes true, false or robot 
 | sentences over 16 words | 6% | 12% | 8% |
 | contraction share (contracted vs could-be) | 78% | 100% | 100% (no fix needed) |
 | 'sorry', a hundred turns | 2.1 | 39.5 | ~30 (the rest are Ray's 'didn't quite catch that') |
-| 'sorry' not asking again, a hundred turns | 1.9 | 12.3 | 3.7 |
+| 'sorry' not asking again, a hundred turns | 1.9 | 12.3 | 3.7 after lesson 4; 4.9 with all eight (a stricter sentence-level count) |
 | set phrases repeated in a call | - | 2 | 0 |
 | turns with 2+ British markers | - | 3 | 2 |
 | "calling about" -> "ringing about" | - | 2 / 1 | 0 / 3 |
@@ -75,9 +79,7 @@ The switch, `config/limits.yaml` `voice.words_tidy`, takes true, false or robot 
 
 Other gaps measured, but left to other lanes:
 - 'Got it' 11.1 vs 0.5 a hundred turns (ACKS).
-- Either-or questions ('Is there a better time to try you, or would an email ... be easier?') 9.9 vs 0.01. Splitting
-  them would make two questions, which the scorer FAILs; that is for FLOW / TIMING.
-- 'Would you be open to ...?' 7.4 vs 0 (PITCH).
+- (Either/or questions and 'Would you be open to ...?' were listed here; lesson 7 now handles both.)
 - "didn't quite catch that" in 12% of her turns (HEARING / FLOW; it is Ray's own wording).
 
 ## Tests
@@ -91,6 +93,10 @@ Other gaps measured, but left to other lanes:
   - The guard tests pass on both: fixed / AI / opt-out / email lines never touched, real calls unchanged, one
     question kept.
   - lesson 5: 9 failed on the lesson-4 commit.
+  - lesson 6: 13 failed on the lesson-5 commit (main at bae1ad1a).
+  - lesson 7: 12 failed on the lesson-6 merge; with test_sarahmood, test_sarahacks and test_sarahpitch: 630 pass.
+  - lesson 8: 16 failed on the lesson-7 merge; with the clip suites too (test_humana_turns,
+    test_timing3, test_timing5, test_brain_listen): 775 pass.
 - With tests/test_b4_voice_briefed.py, tests/test_loopback.py and (after the 0043 merge, which brought ACKS into
   session.py) tests/test_sarahacks.py: 375 passed.
 - **Merge note:** the 0043 bundle conflicted only on session.py's import line; both are kept (`acks` and
@@ -112,6 +118,15 @@ Other gaps measured, but left to other lanes:
 
 5. **Short asks ('Sorry?', 'Pardon?')** (lesson 5) are her own words, not a fixed line. Ray's own 'Sorry, didn't
    quite catch that, say again?' is left as he wrote it (7 words). If he wants it shorter, that's his wording.
+
+6. **'My mistake.' once a call, and WORDS_TIPS in the prompt** (lesson 6): her own words and prompt guidance, on
+   the words_tidy switch.
+
+7. **One plain question** (lesson 7): the second option of an either/or is not said. 'Could you add us to your
+   contractor list?' replaces 'Would you be open to adding us ...?'. These are her own words, on the same switch.
+
+8. **One opener a turn** (lesson 8): after the quick clip, the reply's own 'Brilliant, thanks,' / 'Of course.' /
+   'That makes sense, um,' is not said. This is on the same switch; with it off, the old strip runs.
 
 ## For the lead
 

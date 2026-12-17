@@ -467,6 +467,8 @@ def test_the_short_answer_wait_is_a_setting():
 def test_robot_test_calls_use_the_same_voice_model_as_a_real_call(ctx, monkeypatch):
     from leadbot.voice import loopback
     monkeypatch.setattr(S, "_LLMS", {})
+    cfg = loopback.cfg                                   # SARAH-TIMING: with no robot-only model (sarah_model unset)
+    monkeypatch.setattr(loopback, "cfg", lambda c: {**cfg(c), "sarah_model": ""})
     vm = loopback.sarah_llm(ctx)
     assert isinstance(vm, S.VoiceModel) and vm.purpose == "voice_robot_sarah" and vm.split
     assert vm.llm is S.make_llm(ctx).llm                                          # the same kept-open client

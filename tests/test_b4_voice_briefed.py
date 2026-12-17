@@ -179,7 +179,9 @@ def test_an_answerer_who_doesnt_know_constfix_hears_virtual_assistant_next(ctx, 
         assert reply == script.BRIEFED_WHO
         assert s.transcript[-1]["note"] == "asked who is calling (briefed): name + ConstFix"
     else:                                            # a briefed firm: 'a sales call?' / 'what arrangement?' -> the model
-        assert reply == model_said and script.UNBRIEFED_LINE not in reply
+        # SARAH-FLOW (Ray's test call #23): one time check a call - the opening asked it, so the model's second
+        # 'Have you got two minutes?' goes
+        assert reply == model_said.replace(" Have you got two minutes?", "") and script.UNBRIEFED_LINE not in reply
 
 
 @pytest.mark.parametrize("said", ["I don't know who does contractors, to be honest. Try the general inbox.",

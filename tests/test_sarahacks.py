@@ -132,18 +132,19 @@ def test_information_gets_okay_not_got_it(ctx):
 
 
 def test_real_calls_keep_the_old_behaviour_until_ray_decides(ctx):
-    s = _session(ctx, "Got it. Could I send our details over to them?", robot=False)
-    assert _say(s, "It's the property manager who looks after that.").startswith("Got it.")
+    # (only 'Got it' is gone on every call - lesson 7; the rest of the fit waits for Ray)
+    s = _session(ctx, "Right. Leaks are a lot of what we do, so we could help there.", robot=False)
+    assert _say(s, "Awful week, we've had leaks everywhere.").startswith("Right.")
 
 
 def test_the_switch_turns_it_off_and_on(ctx, limit):
     for key in ("react_fit", "react_vary", "react_filler", "react_sorry", "react_okay"):
         limit(key, False)
-    s = _session(ctx, "Got it. Could I send our details over to them?")
-    assert _say(s, "It's the property manager who looks after that.").startswith("Got it.")
+    s = _session(ctx, "Right. Leaks are a lot of what we do, so we could help there.")
+    assert _say(s, "Awful week, we've had leaks everywhere.").startswith("Right.")
     limit("react_fit", True)
-    s = _session(ctx, "Got it. Could I send our details over to them?", robot=False)
-    assert _say(s, "It's the property manager who looks after that.").startswith("Okay.")
+    s = _session(ctx, "Right. Leaks are a lot of what we do, so we could help there.", robot=False)
+    assert _say(s, "Awful week, we've had leaks everywhere.").startswith("Oh no.")
 
 
 def test_the_ai_answer_is_never_touched(ctx, limit):
@@ -199,7 +200,7 @@ def test_in_the_call_her_reply_never_opens_like_her_last_line(ctx):
     s = _session(ctx, "Okay. Could I send our details over to them?",
                  history=[("ai", "Okay, so who looks after contractors there?")])
     out = _say(s, "It's the property manager who looks after that.")
-    assert out.startswith("Right.") and not out.startswith("Okay")
+    assert out.startswith(("Right.", "Ah, right.")) and not out.startswith("Okay")
 
 
 def test_in_the_call_the_filler_never_repeats_her_last_opener(ctx):
@@ -210,10 +211,11 @@ def test_in_the_call_the_filler_never_repeats_her_last_opener(ctx):
 
 
 def test_real_calls_keep_their_openers_until_ray_decides(ctx):
-    # (the old 'never the same reaction twice running' still holds there: it swaps in 'Got it.')
+    # (the old 'never the same reaction twice running' still holds there: it swaps in REACTIONS' next one, which
+    # since lesson 7 is never 'Got it.')
     s = _session(ctx, "Okay. Could I send our details over to them?",
                  history=[("ai", "Okay, so who looks after contractors there?")], robot=False)
-    assert _say(s, "It's the property manager who looks after that.").startswith("Got it.")
+    assert _say(s, "It's the property manager who looks after that.").startswith("Ah, right.")
 
 
 # ---------------------------------------------------------------- lesson 3: the quick reaction while she thinks
@@ -377,3 +379,98 @@ def test_in_the_call_plain_information_gets_okay(ctx):
 def test_real_calls_keep_i_see_until_ray_decides(ctx):
     s = _session(ctx, "I see. Could I send our details over to them?", robot=False)
     assert _say(s, "It's the property manager who looks after that.").startswith("I see.")
+
+
+# ---------------------------------------------------------------- lesson 6: 'Got it' at the source (Ray's #23 T28)
+def test_the_prompt_never_teaches_got_it_and_its_examples_follow_the_reaction_rules():
+    for block in (script.SPOKEN_STYLE, script.SPOKEN_TIPS, script.HOUSE_RULES, script.ANSWER_TIPS):
+        block = block.replace("Never 'Got it.'", "")
+        assert "'Got it." not in block and "'Got it," not in block and "('Got it" not in block
+    assert "Never 'Got it.'" in script.SPOKEN_STYLE
+    assert "'Okay. Um, how do you" in script.SPOKEN_STYLE
+    for kind, word in (("info", "Okay."), ("yes", "Lovely."), ("news", "Oh right."), ("trouble", "Oh no."),
+                       ("no", "Fair enough."), ("busy", "No worries.")):
+        assert f"'{word}'" in script.SPOKEN_STYLE and not acks.misfit(style.reaction(word), kind), word
+    assert "Their question gets no reaction: answer it first." in script.SPOKEN_STYLE
+
+
+def test_ray_s_fixed_lines_and_prompt_are_untouched():
+    assert script.wording_approved() and script.texts_sha() == script.APPROVED_SHA
+    assert "Got it" not in script.RAY_PROMPT
+
+
+def test_the_move_on_note_says_okay_thanks(ctx):
+    seen = []
+    s = _session(ctx, "Okay.")
+    s.llm = lambda system, user: (seen.append(user), iter(["Okay, thanks. Would you be open to adding us?"]))[1]
+    s._move_on(True, [], None, False)
+    assert seen and "Say 'Okay, thanks.'" in seen[-1] and "Got it" not in seen[-1]
+
+
+@pytest.mark.parametrize("text,kind,last,want", [
+    ("Got it, thanks. Would you be open to adding us?", None, None, "Okay, thanks. Would you be open to adding us?"),
+    ("Got it, thanks. Would you be open?", None, "Okay, who is it?", "Right, thanks. Would you be open?"),
+    ("Got it.", None, "Mm, okay.", "Right."),             # never 'Mm, okay. Okay.'
+    ("Got it.", None, "Right, okay.", "Fair enough."),
+    ("Got it.", "question", None, ""),
+    ("Right, thanks.", None, None, "Right, thanks.")])
+def test_no_got_it_on_the_lines_that_skip_the_first_sentence_path(text, kind, last, want):
+    assert acks.no_got_it(text, kind, last) == want
+
+
+def test_the_move_on_reply_never_says_got_it_on_robot_calls_and_ray_s_phone(ctx, monkeypatch):
+    import tests.test_brain4_call13 as b4
+    monkeypatch.setattr(b4, "MOVE_ON", "Got it, thanks. Would you be open to adding us to your contractor list?")
+    monkeypatch.setenv("VOICE_TEST_NUMBER", "+442079460996")     # call 13's row is Ray's own test phone
+    s, out, _ = b4._replay(ctx)
+    said = [r for r, _ in out]
+    assert said[4] in ("Okay, thanks. Would you be open to adding us to your contractor list?",
+                       "Would you be open to adding us to your contractor list?")    # (a reaction already said)
+    assert not any("Got it" in r for r in said)
+
+
+# ---------------------------------------------------------------- lesson 7: 'Got it' gone on every call
+def test_got_it_is_no_reaction_clip_or_swap_any_more():
+    from leadbot.voice import agent, naturalness
+    assert "Got it." not in agent.ACK_PHRASES and "Okay." in agent.ACK_PHRASES and len(agent.ACK_PHRASES) == 4
+    assert "Got it." not in script.REACTIONS and script.REACTIONS[0] == "Okay."
+    assert "Got it." not in naturalness.ACK_TAGGED
+    assert script.vary_reaction("Got it. Um, so which team is it?", "got it").startswith("Okay.")
+    assert script.vary_reaction("Okay. Who is it?", "okay").startswith("Ah, right.")
+    assert script.wording_approved()
+
+
+@pytest.mark.parametrize("last,want", [(None, "Okay."), ("Mm, okay.", "Right."), ("Right, okay.", "Fair enough."),
+                                       ("Okay, so who?", "Right."), ("We do repairs.", "Okay.")])
+def test_a_plain_reaction_on_its_own_never_shares_a_word_with_the_last(last, want):
+    assert acks.plain_ack(last) == want
+
+
+def test_real_calls_never_open_with_got_it_either(ctx):
+    s = _session(ctx, "Got it. Could I send our details over to them?", robot=False)
+    out = _say(s, "It's the property manager who looks after that.")
+    assert out.startswith("Okay.") and "Got it" not in out
+    s = _session(ctx, "Got it, thanks. We would be a backup on your contractor list.", robot=False)
+    out = _say(s, "How would that work then?")          # their question: the answer first
+    assert out.startswith(("We would be a backup", "We'd be a backup"))
+
+
+def test_the_new_okay_clip_is_made_only_once_the_lead_switches_it_on(tmp_path, monkeypatch):
+    from leadbot.voice import agent, naturalness as nat
+    made = []
+
+    def fetch(text):
+        made.append(text)
+        return b"\x01\x00" * 800
+
+    monkeypatch.setattr(nat, "tts_choice", lambda cfg, env: {"provider": "elevenlabs", "voice": "grace",
+                                                              "key_env": "K"})
+    monkeypatch.setattr(agent, "trim_silence", lambda pcm: pcm)
+    env = {"K": "k", "XDG_CACHE_HOME": str(tmp_path)}
+    clips = agent.ack_clips({}, fetch=fetch, env=env)                  # the 22:11 UTC bundle: no new characters
+    assert "Okay." not in clips and set(clips) == {"Mm, okay.", "Right.", "Sure.", agent.HOLD_PHRASE}
+    n = len(made)
+    clips = agent.ack_clips({"ack_okay_clip": True}, fetch=fetch, env=env)     # after UK midnight
+    assert "Okay." in clips and len(made) == n + 1      # one new clip (about 14 characters); the rest from disk
+    assert agent.ack_clips({}, fetch=fetch, env=env).get("Okay.")      # on disk: used even with the switch off
+    assert len(made) == n + 1

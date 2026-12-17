@@ -410,6 +410,12 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # background voice, her echo, a lone 'okay' / 'yeah') -> she picks up her cut line
                                    # from the start of its sentence (her own words) instead of going silent until
                                    # 'still there?' or answering 'Okay.' afresh. robot = robot calls only | true | false
+  open_early: robot                # SARAH-INTERRUPT 18 Dec (Ray's #20 / #23: he says 'Hello?' ~1.8-2.0 s after pick-up,
+                                   # just as she opened into the silence): a silent line gets the opening after
+  open_early_s: 1.1                # open_early_s instead of open_wait_s (1.7). robot = robot calls + Ray's test phone | true | false
+  quick_yield_clear_line: robot    # SARAH-INTERRUPT 18 Dec (Ray's #20-#23: talked over her 29 times, his line has no
+                                   # echo of her, -70 dBFS): on such a line 0.2 s of clear speech stops her (0.4 s
+                                   # elsewhere). robot = robot calls + Ray's test phone | true | false
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
@@ -536,6 +542,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # was heard; 'CIS?' -> no; Arthur / a framework / anything unknown -> not sure, the team will confirm by email).
   # Lesson 4: the FIRST polite no gets one honest try - agree in a few words, one true reason, one easy ask, under
   # 20 words, never the full pitch (the next no is let go, lesson 2).
+  # Lesson 5 (Ray's #22 / #23): after pushback, doubt or 'what's this about?' - no apology for herself, no exit offer
+  # ('Shall I just send our details over ...?'), a weak ask becomes the clear address ask; an apology that was all she
+  # had becomes script.RESTATE (once a call) + the clear ask. 'robot' includes Ray's test phone (release 0143).
   objection_tips: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot
@@ -556,7 +565,13 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # 4/ fewer 'sorry's: never for the line, 'sorry to catch you ...' once a call, no 'Sorry,' in front of a plain point,
   # one sorry a turn; asking again ('Sorry, what was that?'), sympathy and owning a mistake stay; 5/ asking them to
   # say it again in a word or two ('Sorry?', 'Sorry, say again?', 'Pardon?'; a statement: 'Sorry, didn't catch that.'),
-  # one ask a turn; a check of what they said, an email / spelling ask and Ray's own line stay.
+  # one ask a turn; a check of what they said, an email / spelling ask and Ray's own line stay; 6/ no self-blame runs
+  # (Ray's #23): the first slip of a call is 'My mistake.', later ones go, the answer stays; plus script.WORDS_TIPS in
+  # the prompt (the same switch); 7/ one plain question: an either/or keeps its first option (the email ask, or for a
+  # busy caller the better time, wins), 'would you be open to ...' -> 'Could you add us ...?' / 'Would that be okay?';
+  # 8/ one opener a turn: after the ack clip the reply's own reactions (+ a glued 'um', a filler line) go
+  # (agent.TurnBridge.reply_strip -> words.after_clip); after a reaction no filler line; 'um' only in the first
+  # sentence with content; a stray 'Got it, thanks.' after content goes. ACKS still picks the first word.
   # Never a fixed line, the AI truth / disclosure, the opt-out or the email.
   # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
   words_tidy: robot
@@ -631,9 +646,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     llm_usd_per_day: 10            # Sarah's + the robot's model spend on robot calls a day (spend provider llm_robot,
                                    # its own line: never counted in - nor blocked by - the checker / calls' AI cap)
     robot_model: claude-haiku-5-5  # the robots' own model (callers, judges) - BRAIN 18 Dec: kept cheap now Sarah is on Opus
-    sarah_model: claude-opus-5-5   # Ray 18 Dec 00:54-01:04 ('use the best ... brain like Opus 5.5', $600-800/month): robot calls
-                                   # try Opus first (SARAH-TIMING fix: no thinking field, effort low, 1024 tokens, Haiku backup).
-                                   # Real calls follow (voice.model) once robots show no cut replies and an OK reply speed.
+    # sarah_model: claude-opus-5-5   # TRIED 21:30-22:10 UTC on robots: about 1 s slower per reply (ttft 1.75 s vs 0.75 s),
+                                   # 4x cost, no cut replies after the fix. Robots now measure the live model (Haiku)
+                                   # until Ray picks: Haiku live + Opus where nobody waits, or the Haiku-starts/Opus-continues build.
     robot_voice: en_GB-northern_english_male-medium   # the robot's own local Piper voice (never ElevenLabs)
     max_call_s: 120                # the robot hangs up by then
     llm_calls_per_call: 6          # the 'llm' persona's model replies
@@ -676,6 +691,16 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   speak_normalise: true                  # '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '31st' ->
                                          # 'thirty-first', 020 numbers digit by digit (the voice only; the
                                          # transcript and approved wording stay as written)
+  expressive: robot                      # SARAH-VOICE 18 Dec (Ray: 'give her emotions'): the delivery fits the turn
+                                         # - '[calm]' and no '!' to an annoyed caller, '[warmly]' to a problem of
+                                         # theirs, one '[cheerfully]' pitch line a call, an even tune when rushed /
+                                         # unsure (delivery.py). robot = robot calls + Ray's own test phone | true =
+                                         # every call (OPEN DECISION for Ray) | false
+  voice_flow: robot                      # SARAH-VOICE 18 Dec: a reply's sentences go to v4 as ONE utterance (one
+                                         # Text to Dialogue context, each sentence flushed the moment it's ready),
+                                         # so her tone flows across the turn instead of starting afresh at every
+                                         # sentence. robot = robot calls + Ray's own test phone | true (OPEN
+                                         # DECISION for Ray) | false = a separate utterance a sentence (as before)
   brand_respell: robot                   # SARAH-VOICE 18 Dec: how the voice is told to say ConstFix. Robot ears heard
                                          # Grace's 'Const-fix' right 5 of 13 times ('Constevix', 'Constafix': a vowel
                                          # at the hyphen; 7 of 7 openings) vs Piper's 'Const Fix' 258 of 316. robot =

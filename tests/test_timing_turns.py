@@ -237,7 +237,7 @@ def test_call9_reply_gap_is_not_lost_when_pipecat_swallows_bot_started(ctx):
     _turn(b, clk, 6.0)                                   # caller stops ~7.5 (VAD)
     clk.at(8.7)
     b.audio_started()                                    # the ack clip: Pipecat 'started'
-    b.audio_out(len(CLIPS["Got it."]), RATE, clip=True)
+    b.audio_out(len(CLIPS["Okay."]), RATE, clip=True)                # SARAH-ACKS 7/: 'Okay.' replaced 'Got it.' 
     b.heard("We manage about forty blocks in Croydon.")
     clk.at(9.6)
     b.audio_out(_secs(3.0), RATE)                        # the reply's audio - Pipecat never says 'started' again
