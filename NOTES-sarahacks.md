@@ -14,7 +14,7 @@ another reaction or goes, and the rest of her sentence is kept word for word. No
 she is human.
 
 All code is in `leadbot/voice/acks.py`, wired into `session.hear_stream` (the first sentence of a model turn, and the
-filler) and `agent.TurnBridge._fitting_clips` (which Grace clip). The tests are in `tests/test_sarahacks.py` (113).
+filler) and `agent.TurnBridge._fitting_clips` (which Grace clip). The tests are in `tests/test_sarahacks.py` (131).
 
 ## What was measured
 
@@ -63,6 +63,8 @@ the lead fixed in release 0030.
 | dcdc72a0 (3/) | **The quick reaction said while she thinks fits too.** This changes WHICH words only, never when or how often (SARAH-TIMING's; SendMessage to the lead was refused, so no timing was changed). The agent's filler (about 1 turn in 4, said at once before the model's words) follows the lesson-1 table. Before an answer it is 'Right.', never 'Mm, okay.' (Ray's BRAIN6 rule, which the filler had escaped). Grace's pre-made clip (real calls only): never 'Got it.'; before an answer only 'Right.'; 'Sure.' only to a request. No new clips: nothing new is spent. | `voice.react_filler` |
 | d5516371 (4/) | **'Sorry,' only where a person says it**: to hear something again, or as the apology itself ('Sorry about the line', 'Sorry to catch you'). A bare leading 'Sorry,' on anything else goes ("Sorry, I'll keep it quick." -> "I'll keep it quick."). | `voice.react_sorry` |
 | f7d7df39 (5b/) | **'Got it' (SARAH-WORDS: 11 per 100 of her turns, real calls 0.5)** becomes 'Okay.' after anything but a question (where lesson 1 already takes it off the answer), never twice running. | `voice.react_okay` |
+| 64d56672 (7/) | **'Got it' gone on every call** (lead's approval; none of it is a fixed line). `script.REACTIONS` starts with 'Okay.' instead of 'Got it.', so `vary_reaction`'s swap is 'Okay.', or 'Ah, right.' after an 'Okay'. `agent.ACK_PHRASES` (Grace's clips) is now 'Mm, okay.', 'Right.', 'Okay.', 'Sure.', and `naturalness.ACK_TAGGED` tags 'Okay.' [warmly] in place of 'Got it.'. SARAH-FLOW's name-dropped line is `acks.plain_ack`: 'Okay.', or 'Right.' / 'Fair enough.' so it never shares a word with the filler before it. The model's own 'Got it' (first sentence and the move-on reply) becomes 'Okay' (or 'Right' after an 'Okay', or nothing before an answer) on every call. **The 'Okay.' clip costs about 14 ElevenLabs characters ('[warmly] Okay.') to make, once, and is then kept on disk by voice + model + settings + text.** It is made only once limits `voice.ack_okay_clip` is true. Until then the agent plays the other three clips, and nothing else is remade (they are on disk already). | the clip: `voice.ack_okay_clip` (default off; lead sets true after UK midnight); the rest: every call |
+| aff429ff (6/) | **'Got it' fixed at the source** (Ray's test call #23 T28: "Why did you say 'Got it'? ... like 'Okay, let me explain to you'"; the lead approved changing this shared wording). The model's prompt no longer teaches it, on every call. SPOKEN_STYLE's reaction list now follows the rules above ('Okay.' to what they tell you, 'Lovely.' / 'Great.' to a yes, 'Oh right.' to news, 'Oh no.' to a problem, 'Fair enough.' to a no, 'No worries.' when busy, no reaction before an answer, "Never 'Got it.'"), and its 'um' example is "Okay. Um, how do you ...". HOUSE_RULES, SPOKEN_TIPS and the two session notes say 'Okay, thanks.' where they said 'Got it, thanks.'; ANSWER_TIPS' don't-stack example is 'Okay. Brilliant, thanks. ...'. Two lines that skip the first-sentence path follow the same rule behind the switch: the move-on reply after a missed word ('Got it, thanks.' -> 'Okay, thanks.') and SARAH-FLOW's 'Got it.' when a firm's name had to go ('Okay.', or 'Right.' / 'Fair enough.' after a filler, never 'Mm, okay. Okay.'). wording_approved() is still true: APPROVED_TEXTS and RAY_PROMPT are unchanged, and RAY_PROMPT never had 'Got it'. | prompt: every call; the two lines: `voice.react_okay` |
 | b30458fe (5/) | **Teacher #12: 'Okay.' is her plain reaction to plain information** ('Got it.' / 'I see.' / 'Mm, okay.' / 'Right, okay.' -> 'Okay.', in her own words and in the filler; never twice running). 'Right.', 'Yeah' and the warm or sympathetic reactions stay. | `voice.react_okay` |
 
 ## Before / after (robot turns #190-#308 replayed offline through the new code)
@@ -88,18 +90,31 @@ on robot calls after the release that carries acks-3/4/5:
 `leadbot voice.loopback --report --summary --since-id <first call after it>`, plus
 `python3 -I /home/claude/scripts/sarahacks/openers.py` over its `--call` logs (parse_calls.py first).
 
-**Where 'Got it' comes from.** SPOKEN_STYLE (script.py, the model's prompt) lists 'Got it.' first among the
+**Where 'Got it' came from (fixed in lesson 6).** SPOKEN_STYLE (script.py, the model's prompt) lists 'Got it.' first among the
 reactions, and its 'um' example is "Got it. Um, how do you ...". Session notes also tell the model "Say 'Got it,
 thanks.'" (lines ~875 and ~1006). The code above converts it after the fact. Changing the prompt is left to WORDS
 and the lead, because it is shared prompt text and other agents edit it; see OPEN DECISIONS 5.
 
 ## Tests
 
-- `tests/test_sarahacks.py`: 113 tests. Each lesson's in-call tests were run against a detached worktree of
+- `tests/test_sarahacks.py`: 131 tests. Each lesson's in-call tests were run against a detached worktree of
   origin/main with only `acks.py` copied in (old session and agent code); every lesson has tests that fail there
-  (lesson 1: 5, lesson 2: 2 more, lesson 3: 3 more, lesson 4: 1, lesson 5: 2; 5b: 2 fail on the lesson-5 commit). The unit tests need `acks.py`, so
+  (lesson 1: 5, lesson 2: 2 more, lesson 3: 3 more, lesson 4: 1, lesson 5: 2; 5b: 2 fail on the lesson-5 commit; 6: 9 fail on the 5b commit; 7: 8 fail on the lesson-6 commit). The unit tests need `acks.py`, so
   they fail on main.
-- After each merge with origin/main: test_sarahacks + test_b4_voice_briefed + test_loopback, 308 passed. Also
+- After each merge with origin/main: test_sarahacks + test_b4_voice_briefed + test_loopback, 308 passed. Lesson
+  6 also touched `tests/test_brain4_call13.py`: its fake model keys on the move-on note, which now says 'Okay,
+  thanks.', so its MOVE_ON and the 'Okay, thanks. You can email us at' close were updated with that reason. Lesson 6
+  run: test_sarahacks, test_brain4_call13, test_sarahflow, test_prompt35, test_b4_voice_briefed and test_loopback,
+  421 passed.
+- Lesson 7 changes code that other lanes' tests pin ('Got it' clips, swaps and replies). Those tests were updated, each
+  with a SARAH-ACKS 7/ note:
+  - test_humana_turns (3 clip tests; they set voice.ack_okay_clip);
+  - test_voicev4, test_emotion_voice, test_humanc_erica (3);
+  - test_sarahflow (4), test_sarahstyle (2), test_brain5_call14 (the move-on now says 'Okay, thanks.');
+  - test_timing_turns (looks up the 'Okay.' clip).
+- The full voice set (76 files, the lead's list plus every test_sarah*.py) gave 2,381 passed and 2 failed. The 2
+  fail the same way on origin/main: test_smartturn::test_the_session_loader_records_why_and_never_raises and
+  test_latency::test_robot_test_calls_use_the_same_voice_model_as_a_real_call. Also
   test_ackguard + test_humana_turns (gap_filler), 53 passed.
 - My mistake, once: a mistyped single-test command ran the whole suite for about 6 minutes on the shared box before
   I stopped it.
@@ -120,7 +135,7 @@ and the lead, because it is shared prompt text and other agents edit it; see OPE
    so 'Sure.' + 'Brilliant, thanks.' can still stack.
 4. FALLBACK repeated ("The team will confirm that for you." x8 on #310): the line is fixed, so lesson 2 can't vary
    it. Saying it twice running is a FLOW / WORDS question.
-5. The prompt itself (SPOKEN_STYLE) teaches 'Got it.' first and "Got it. Um, ..." as its 'um' example. Re-ordering
-   its reaction list the way real people use them would cut both at the source: 'Okay.', 'Right.', 'Oh right.',
-   'Lovely.', 'Fair enough.', 'No worries.', 'Oh no.' for a problem, and nothing before an answer. That is shared
-   prompt wording, for WORDS and the lead, and for Ray on real calls.
+5. Done in lesson 6, with the lead's approval: the prompt no longer teaches 'Got it'. This is prompt wording on
+   every call, not behind a switch. Ray should know his firms' calls get it at the next release.
+6. **After UK midnight (00:00 UTC):** set limits `voice.ack_okay_clip: true` in a bundle. The next agent start makes
+   the 'Okay.' clip once (about 14 ElevenLabs characters) and keeps it on disk.

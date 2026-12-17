@@ -78,24 +78,25 @@ def test_the_disclosure_never_gets_an_um():
 def test_one_um_per_turn_across_sentences(ctx):
     s = session(ctx, "Got it. Um, we do day-to-day repairs. Um, which team looks after contractors there?")
     said, _ = s.hear("We manage blocks in Croydon.")
-    assert said.lower().count("um,") == 1 and said.startswith("Got it. Um, we do")
+    assert said.lower().count("um,") == 1 and said.startswith("Okay. Um, we do")     # SARAH-ACKS 7/: never 'Got it' 
 
 
 # ---------------------------------------------------------------- reactions: never the same twice running
 def test_a_repeated_reaction_is_swapped():
-    assert script.vary_reaction("Got it. Um, so which team is it?", "got it").startswith("Ah, right.")
+    assert script.vary_reaction("Got it. Um, so which team is it?", "got it").startswith("Okay.")   # SARAH-ACKS 7/
+    assert script.vary_reaction("Okay. Um, so which team is it?", "okay").startswith("Ah, right.")
     assert script.vary_reaction("Fair enough.", "got it") == "Fair enough."
     assert script.reaction_of("Oh, lovely! That's great.") == "oh lovely"
     assert all(script.reaction_of(r) for r in script.REACTIONS)
 
 
 def test_never_the_same_reaction_two_turns_in_a_row(ctx):
-    s = session(ctx, "Got it. Which team looks after contractors there?",
-                "Got it. Is there an email address Ray could send our details to?")
+    s = session(ctx, "Okay. Which team looks after contractors there?",       # SARAH-ACKS 7/: 'Okay' (was 'Got it')
+                "Okay. Is there an email address Ray could send our details to?")
     first, _ = s.hear("We manage blocks in Croydon.")
     second, _ = s.hear("That'd be the maintenance team.")
-    assert first.startswith("Got it.") and not second.startswith("Got it.")
-    assert script.reaction_of(second) and script.reaction_of(second) != "got it"
+    assert first.startswith("Okay.") and not second.startswith("Okay.")
+    assert script.reaction_of(second) and script.reaction_of(second) != "okay"
 
 
 def test_the_filler_counts_as_the_last_reaction(ctx):

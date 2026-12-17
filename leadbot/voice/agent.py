@@ -57,14 +57,22 @@ def is_machine(amd: str | None, why: str | None = None, test: bool = False) -> b
 
 
 # HUMAN-A 17 Dec (Ray's benchmark, a demo agent that answers ~0.9-1 s after the caller stops and covers longer
-# thinking with 'Got it. Um,'): if Sarah's real reply is not ready ACK_AT_S after the caller's last sound, a short
+# thinking with 'Got it. Um,' - SARAH-ACKS 7/: never 'Got it' now): if Sarah's real reply is not ready ACK_AT_S after the caller's last sound, a short
 # pre-recorded acknowledgement in her own voice plays at once; if still nothing by HOLD_AT_S, one holding line. Never
 # over the opening, the AI disclosure, an opt-out, a greeting, or while the caller talks (barge-in wins).
-ACK_PHRASES = ("Mm, okay.", "Right.", "Got it.", "Sure.")
+ACK_PHRASES = ("Mm, okay.", "Right.", "Okay.", "Sure.")
+# SARAH-ACKS 7/ (Ray's test call #23 T28: "Why did you say 'Got it'?"; real calls: under 0.3% of reactions): 'Got it.'
+# is no clip any more; 'Okay.' (the commonest real reaction) takes its place. A clip is made once in Grace's voice and
+# kept on disk; a NEW one costs ElevenLabs characters ('[warmly] Okay.': 14), so it is made only once limits
+# voice.ack_okay_clip is true (the lead: set it after UK midnight) - until then it is used only if already on disk,
+# and the agent plays the other three. Nothing else is remade.
+NEW_CLIPS = {"Okay.": "ack_okay_clip"}
 HOLD_PHRASE = "Bear with me one sec."
 ACK_AT_S = 1.2                                           # caller's last sound -> acknowledgement (if nothing ready);
                                                          # STT-LATENCY: limits voice.ack_at_s (was 0.85: too often)
 HOLD_AT_S = 3.0                                          # ... -> the holding line, once per turn
+ACK_SLOW_AT_S = 0.8                                      # SARAH-TIMING: ... sooner while a slow model thinks
+SLOW_TTFT_MS = 1200                                      # ... 'slow': its first words this long after the request
 # OPENING-FIX 17 Dec (Ray 14:44): the caller silent this long after Sarah finished -> 'Hello? You still there?'
 STILL_THERE_S = 6.0                                      # limits voice.still_there_s
 STILL_THERE_MAX = 2                                      # a call; silence after the last one -> close + goodbye
@@ -75,6 +83,14 @@ MEDIA_GRACE_S = 3.0                                      # never in the first se
 OPEN_WAIT_S = 1.7                                        # TIMING 17 Dec (call 9: she opened 1.6 s in, nobody had
 OPEN_WAIT_MAX_S = 1.75                                   # spoken): as long a chance for their 'Hello?' as Ofcom allows
 OPEN_MAX_S = 6.0                                         # - the voice reaches the ear ~0.2 s after it is queued
+# SARAH-INTERRUPT 18 Dec (Ray's test calls #20 at 20:42 and #23 at 01:22 UTC; robot #295 'silent': first audio 2.07 s
+# after pick-up): a callee who says nothing at pick-up is usually waiting for the caller and says 'Hello?' after ~2 s
+# of silence - Ray at ~1.8-2.0 s, exactly when she opened (open_wait_s 1.7 + the voice), so her opening was cut and
+# said again. Real calls (lead / SARAH-TEACH): the person who answers speaks first in 79% of calls, early; one who
+# hasn't by ~1 s is waiting. With limits voice.open_early on, the silence wait is OPEN_EARLY_S (voice.open_early_s):
+# she is heard ~1.4 s after pick-up, before their 'Hello?'. A voice starting on the line still holds her (ONSET_HOLD_S,
+# up to OPEN_ONSET_MAX_S) and an opening they talk over before hearing it is still withdrawn and said after them.
+OPEN_EARLY_S = 1.1
 # TIMING: a voice starting on the line (Ear's level) holds the opening a moment, so she never opens over a 'Hello?'
 # the VAD has not confirmed yet (it needs ~0.2 s of speech); a line that is merely noisy opens by OPEN_ONSET_MAX_S
 ONSET_DBFS = -45.0                                       # a voice is at least this loud, and 12 dB over the line's floor
@@ -266,6 +282,16 @@ class TurnBridge:
         self.pre_open_heard = 0                          # ... whose words arrived (not answered: the opening is)
         # TIMING 17 Dec: never above OPEN_WAIT_MAX_S - the opening is heard within Ofcom's 2 s of pick-up
         self.open_wait_s = _num((vcfg or {}).get("open_wait_s"), OPEN_WAIT_S, 0.5, OPEN_WAIT_MAX_S)
+        # SARAH-INTERRUPT 18 Dec (Ray's calls #20 / #23): with limits voice.open_early on ('robot' = robot calls only),
+        # a silent line gets the opening after open_early_s - before a waiting callee's own 'Hello?'
+        try:
+            early = bool(self.session._switch("open_early", "robot"))
+        except Exception:                                # noqa: BLE001 - as before
+            early = False
+        if early:
+            self.open_wait_s = min(self.open_wait_s, _num((vcfg or {}).get("open_early_s"), OPEN_EARLY_S, 0.8,
+                                                          OPEN_WAIT_MAX_S))
+        self.open_early = early
         try:
             self.still_there_s = max(3.0, float((vcfg or {}).get("still_there_s", STILL_THERE_S)))
         except (TypeError, ValueError):
@@ -328,6 +354,8 @@ class TurnBridge:
         # HUMAN-D3 17 Dec: a copy of Sarah's own TTS audio ([rate, bytes] per TTS run), measured after the call
         self.tts_segments: list = []
         self.tts_marks: list = []                        # SARAH-VOICE: per TTS run, which reply it belongs to
+        self.tts_labels: dict = {}                       # SARAH-VOICE: per TTS run, its delivery tag ('calm' ...)
+        self.tts_words: dict = {}                        # SARAH-VOICE: per TTS run, the words the voice spoke
         self._tts_bytes = 0
         # PHANTOM 17 Dec (Ray's call 9): what was heard while Sarah's audio was playing at the phone (hearing.py)
         from collections import deque
@@ -598,6 +626,7 @@ class TurnBridge:
         def ms(t, base=m0):
             return round((t - base) * 1000) if t is not None and base is not None else None
         out = {"open_reason": self.open_reason, "open_wait_ms": ms(self.opened_at), "open_heard_ms": ms(self.opening_start),
+               "open_early": True if getattr(self, "open_early", False) else None,   # SARAH-INTERRUPT
                "open_end_heard_ms": ms(self.opening_end), "callee_first_sound_ms": ms(self.first_loud_at),
                "callee_line_live_ms": ms(self.in_at),
                "open_after_callee_ms": ms(self.opening_start, self.callee_done_at),
@@ -1230,6 +1259,28 @@ class TurnBridge:
             base = max(base, heard)
         return base + at_s - self.clock()
 
+    def model_slow(self) -> bool:
+        """SARAH-TIMING 18 Dec (robot calls #355-#363 on Opus 5.5 at low effort: first words 1.4-2.0 s after the
+        request, Haiku 0.6-0.8 s): this call's model is slow to start - one that always thinks first (and has not handed
+        the call to its backup), or a median over SLOW_TTFT_MS of its last 3 answers' first words."""
+        vm = getattr(getattr(self, "session", None), "llm", None)
+        if vm is None:
+            return False
+        if getattr(getattr(vm, "llm", None), "always_thinks", False) is True and not getattr(vm, "switched", None):
+            return True
+        tt = [x.get("ttft_ms") for x in (getattr(vm, "stats", None) or []) if isinstance(x, dict)
+              and isinstance(x.get("ttft_ms"), (int, float))][-3:]
+        return len(tt) >= 2 and sorted(tt)[len(tt) // 2] > SLOW_TTFT_MS
+
+    def ack_due_s(self) -> float:
+        """SARAH-TIMING: when the gap's acknowledgement is due after the caller's last sound - ack_at_s (1.2 s), or
+        ack_slow_at_s (0.8 s, nearer people's 0.62 s before a reaction word) while a slow model thinks, so her first
+        sound is not ~1 s later than with a fast one. Never later than ack_at_s."""
+        base = float(getattr(self, "ack_at", ACK_AT_S))
+        if not self.model_slow():
+            return base
+        return min(base, _num((getattr(self, "nat", None) or {}).get("ack_slow_at_s"), ACK_SLOW_AT_S, 0.5, 1.5))
+
     def reaction_wait_s(self, join_s: float) -> float:
         """SARAH-TIMING 17 Dec (robot report since release 2204: reply gaps median 1.42 s - inside the human 0.9-1.9 s
         - but p90 2.58 s and 19 'slow replies' > 2.5 s; LATENCY3's reaction wait added 0.3 s to slow turns, e.g.
@@ -1314,7 +1365,21 @@ class TurnBridge:
         t["ready"] = True
         if first:
             t["chunk_at"] = self.clock()                 # STT-LATENCY: words back -> first sentence = the model
-        return strip_reaction(chunk) if first and t.get("ack") else chunk
+        return self.reply_strip(chunk) if first and t.get("ack") else chunk
+
+    def reply_strip(self, text: str) -> str:
+        """After an acknowledgement clip: the reply's own opening reaction goes. SARAH-WORDS 8/ (limits
+        voice.words_tidy, Ray's #22: 'Sure. Brilliant, thanks, ...', 'Right. Of course. Um, ...'): the clip is the
+        turn's one opener - every reaction the reply opens with goes, an 'um' glued to it, and a filler line ('Sorry,
+        I know that's a lot.'); the clip itself (TIMING / ACKS) is never changed."""
+        try:
+            on = self.session._switch("words_tidy", "robot")
+        except Exception:                                # noqa: BLE001 - a bare test bridge: the old strip
+            on = False
+        if on:
+            from . import words as wording
+            return wording.after_clip(text)
+        return strip_reaction(text)
 
     def answer_audio(self) -> None:
         """The voice's first audio of the reply (a TTS audio frame), for the timings."""
@@ -1424,6 +1489,19 @@ class TurnBridge:
         if segs is not None and (not segs or segs[-1][1]):
             segs.append([0, bytearray()])
         self._tts_mark()
+
+    def tts_text_in(self, text: str) -> None:
+        """SARAH-VOICE: a word the voice spoke (Pipecat's TTSTextFrame, from the voice's own word timings; v4 gives its
+        tags back as words): the run's first tag is its delivery label, the rest are counted as words."""
+        segs = getattr(self, "tts_segments", None)
+        if not segs or not isinstance(getattr(self, "tts_labels", None), dict):
+            return
+        i, t = len(segs) - 1, str(text or "").strip()
+        m = re.fullmatch(r"\[([a-z ]{2,30})\]", t, re.IGNORECASE)
+        if m:
+            self.tts_labels.setdefault(i, " ".join(m.group(1).lower().split()))
+        elif t:
+            self.tts_words[i] = self.tts_words.get(i, 0) + len(re.findall(r"[A-Za-z0-9']+", t))
 
     def _tts_mark(self) -> None:
         """SARAH-VOICE: the TTS run's reply = how many caller segments came before it (runs with the same mark are
@@ -1803,9 +1881,17 @@ class TurnBridge:
             ai = [str(t.get("text") or "") for t in self.session.transcript if t.get("who") == "ai"]
             out.update(benchmarks(q["reply_gaps"], ai, q["sarah_talk"], getattr(self, "tts_segments", None),
                                   getattr(self, "tts_marks", None)))
+            from .liveliness import pitch_resets         # SARAH-VOICE lesson 7: does her tune start afresh
+            out.update(pitch_resets(getattr(self, "tts_segments", None), getattr(self, "tts_marks", None)))
+            from .liveliness import by_delivery          # SARAH-VOICE: pitch movement and pace per delivery
+            per = by_delivery(getattr(self, "tts_segments", None), getattr(self, "tts_labels", None),
+                              getattr(self, "tts_words", None))
+            if per:
+                out["delivery"] = per
         except Exception:                                # noqa: BLE001 - a measurement never breaks a call
             pass
         self.tts_segments, self.tts_marks = [], []       # the audio copy is dropped: never stored
+        self.tts_labels, self.tts_words = {}, {}
         out["problems"] = quality_problems(out, machine=self.machine) or None
         return out
 
@@ -2113,6 +2199,14 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     from pipecat.frames import frames as F
     from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, EndFrame,
                                        TranscriptionFrame, TTSSpeakFrame)
+    AggregatedTextFrame = getattr(F, "AggregatedTextFrame", None)            # SARAH-VOICE lesson 7: one utterance
+    LLMFullResponseStartFrame = getattr(F, "LLMFullResponseStartFrame", None)   # a reply (older Pipecat: none -
+    LLMFullResponseEndFrame = getattr(F, "LLMFullResponseEndFrame", None)       # a TTSSpeakFrame a sentence)
+    try:
+        from pipecat.utils.text.base_text_aggregator import TextType
+    except ImportError:                                  # pragma: no cover - older Pipecat
+        TextType = None
+    can_flow = None not in (AggregatedTextFrame, LLMFullResponseStartFrame, LLMFullResponseEndFrame, TextType)
     from pipecat.pipeline.pipeline import Pipeline
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
@@ -2133,6 +2227,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     clip_cls = type("AckAudio", (tts_audio,), {}) if tts_audio is not None else getattr(F, "OutputAudioRawFrame")
 
     tts_started = getattr(F, "TTSStartedFrame", None)     # HUMAN-D3 (tts_audio is above)
+    tts_text = getattr(F, "TTSTextFrame", None)           # SARAH-VOICE: the words (and v4 tags) the voice spoke
 
     class Tap(FrameProcessor):
         """HUMAN-D3: keeps a copy of Sarah's own TTS audio (bytes appended, nothing measured here: after the call)."""
@@ -2142,6 +2237,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 bridge.tts_sentence()
             elif tts_audio and isinstance(frame, tts_audio):
                 bridge.tts_audio_in(getattr(frame, "audio", b""), getattr(frame, "sample_rate", 0))
+            elif tts_text and isinstance(frame, tts_text):
+                bridge.tts_text_in(getattr(frame, "text", ""))
             await self.push_frame(frame, direction)
 
     class Bridge(FrameProcessor):
@@ -2268,6 +2365,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             # HUMAN-A: answer_chunk drops a leading reaction after an acknowledgement clip (an emotion tag in
             # front stays in front)
             voice = getattr(tts, "leadbot_voice", None)
+            utt = Utterance(proc.push_frame, voice, TTSSpeakFrame, (AggregatedTextFrame, LLMFullResponseStartFrame,
+                                                                     LLMFullResponseEndFrame, TextType)
+                            if can_flow else None)  # SARAH-VOICE lesson 7: one v4 utterance a reply
+            speak, end_flow = utt.say, utt.end
 
             async def say(text):
                 lead = re.match(r"\s*(?:\[(?!END\])[^\[\]]{1,40}\]\s*)?", text).group(0)
@@ -2282,15 +2383,19 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 chunk = bridge.answer_chunk(chunk)   # no acknowledgement after this; no 'Got it. Got it.'
                 if chunk:
                     bridge.note_said(chunk)          # PHANTOM: her echo of it is not the caller
-                    await proc.push_frame(TTSSpeakFrame((lead.strip() + " " + chunk).strip()))
+                    await speak((lead.strip() + " " + chunk).strip())
             try:
                 async def finish():
+                    await end_flow()                     # SARAH-VOICE: the reply's utterance ends before the hang-up
                     if not bridge.cut:                   # TIMING5: a cut-off close is said again, never hung up on
                         await proc.push_frame(EndFrame())
                 js = reaction_join_s(getattr(bridge, "nat", None))
-                await speak_turn(q, say, finish, cut=lambda: bridge.cut, join_s=js,
-                                 voice=voice, on_join=bridge.reaction_joined,
-                                 wait_fn=lambda: bridge.reaction_wait_s(js))   # SARAH-TIMING: none when late
+                try:
+                    await speak_turn(q, say, finish, cut=lambda: bridge.cut, join_s=js,
+                                     voice=voice, on_join=bridge.reaction_joined,
+                                     wait_fn=lambda: bridge.reaction_wait_s(js))   # SARAH-TIMING: none when late
+                finally:
+                    await end_flow()                     # SARAH-VOICE: the utterance ends with the reply
                 if voice is not None:                # model + emotion tags spoken so far -> the call's metrics
                     m = voice.metrics()
                     (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.add_metrics(m))
@@ -2322,7 +2427,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     async def fill_gap(proc, turn) -> None:
         """HUMAN-A: nothing to say yet ACK_AT_S after the caller stopped -> a short acknowledgement clip; still
         nothing by HOLD_AT_S -> the holding line, once. Clips skip the TTS: they play at once."""
-        for kind, at in (("ack", getattr(bridge, "ack_at", ACK_AT_S)), ("hold", HOLD_AT_S)):
+        ack_at = bridge.ack_due_s() if hasattr(bridge, "ack_due_s") else getattr(bridge, "ack_at", ACK_AT_S)
+        for kind, at in (("ack", ack_at), ("hold", HOLD_AT_S)):   # SARAH-TIMING: sooner while a slow model thinks
             while bridge.turn is turn and bridge.due_in(at) > 0:   # TIMING: due_in moves while her audio plays
                 await asyncio.sleep(min(0.25, bridge.due_in(at)))
             if bridge.turn is not turn or getattr(bridge, "voice_lost", None):   # CREDITS: no hold once the
@@ -2337,7 +2443,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             # BRAIN 17 Dec: the caller heard it - so does the model (in front of this turn's reply, whose own leading
             # reaction answer_chunk drops after an acknowledgement); queued on the call's lane, after the reply
             (bridge.defer or (lambda fn: fn()))(
-                lambda p=phrase, k=kind: bridge.session.clip_said(p, strip=strip_reaction if k == "ack" else None))
+                lambda p=phrase, k=kind: bridge.session.clip_said(p, strip=bridge.reply_strip if k == "ack" else None))
 
     audio_in = getattr(F, "InputAudioRawFrame", None)
 
@@ -2366,8 +2472,9 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                                caller_floor=bridge.caller_floor)   # SARAH-INTERRUPT: not a background voice
     try:                                                 # SARAH-INTERRUPT: their short words never learned as her echo
         guard.clean_echo = bool(bridge.session._switch("echo_ignores_caller_words", "robot"))
+        guard.quick_yield = bool(bridge.session._switch("quick_yield_clear_line", "robot"))   # lesson 7
     except Exception:                                    # noqa: BLE001 - as before
-        guard.clean_echo = False
+        guard.clean_echo = guard.quick_yield = False
     bridge.guard = guard
     meter = _hearing.SegmentMeter(getattr(bridge, "echo", None), clock=getattr(bridge, "clock", time.monotonic))
 
@@ -3243,6 +3350,11 @@ def ack_clips(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> 
         try:
             if f.is_file() and f.stat().st_size > 0:
                 clips[text] = f.read_bytes()
+                continue
+            if text in NEW_CLIPS and str((cfg or {}).get(NEW_CLIPS[text])).strip().lower() not in ("true", "1", "yes",
+                                                                                                    "on"):
+                log.info("acknowledgements: clip %d is new - made once limits voice.%s is true (TTS characters)", n,
+                         NEW_CLIPS[text])
                 continue
             try:
                 pcm = trim_silence(fetch(said))
@@ -4477,7 +4589,57 @@ def ttd_probe(key: str, vid: str, model: str, vs: dict, timeout: float = 6.0) ->
         return False, f"{type(e).__name__}{' HTTP ' + str(status) if status else ''}{': ' + reason[:60] if reason else ''}"
 
 
-def dialogue_watchdog(base, stall_s: float | None = None, extra: dict | None = None):
+def _flow_cfg(cfg) -> bool:
+    from .naturalness import lesson_on
+    return lesson_on(cfg, "voice_flow")
+
+
+def flowing(voice) -> bool:
+    """SARAH-VOICE lesson 7: this reply goes to the voice as ONE utterance (LLMFullResponseStartFrame, each sentence
+    an AggregatedTextFrame in the same Text to Dialogue context, LLMFullResponseEndFrame) - the call's voice is v4
+    and limits voice.voice_flow is on for it (true, or 'robot': robot calls + Ray's own test phone). After a failover
+    to Flash (policy.model) every reply goes back to one TTSSpeakFrame a sentence."""
+    return bool(voice is not None and getattr(voice, "flow", False) and is_dialogue_model(getattr(voice, "model", None)))
+
+
+class Utterance:
+    """SARAH-VOICE lesson 7: one reply's sentences to the voice. Before, each sentence was a TTSSpeakFrame - on v4 a
+    Text to Dialogue context of its own with new_turn true, so her tune started afresh at every sentence (people's
+    flows across a turn). Flowing (agent.flowing: v4 and limits voice.voice_flow on): LLMFullResponseStartFrame before
+    the first sentence, each sentence an AggregatedTextFrame in the turn's ONE context (new_turn only on the first;
+    LeadbotDialogueTTS flushes each at once, so the first is heard as soon as it's ready, as before), and
+    LLMFullResponseEndFrame when the reply ends (end()) - after a barge-in too (Pipecat's interruption has already
+    dropped the turn's context; the end frame then does nothing). v4 giving up mid-reply -> the rest a TTSSpeakFrame
+    a sentence. frames: (AggregatedTextFrame, LLMFullResponseStartFrame, LLMFullResponseEndFrame, TextType), or None
+    (this Pipecat lacks them: a TTSSpeakFrame a sentence)."""
+
+    def __init__(self, push, voice, speak_cls, frames=None):
+        self.push, self.voice, self.speak_cls, self.frames = push, voice, speak_cls, frames
+        self.on = frames is not None and flowing(voice)
+        self.open = False
+
+    async def say(self, words: str) -> None:
+        if self.on and not flowing(self.voice):          # v4 gave up mid-reply: the rest a sentence at a time
+            self.on = False
+            await self.end()
+        if not self.on:
+            await self.push(self.speak_cls(words))
+            return
+        agg, start, _end, tt = self.frames
+        if not self.open:                                # the reply's one utterance opens with its first sentence
+            self.open = True
+            await self.push(start())
+            if self.voice is not None:
+                self.voice.stats["flow_replies"] = self.voice.stats.get("flow_replies", 0) + 1
+        await self.push(agg(words, tt.SENTENCE))
+
+    async def end(self) -> None:
+        if self.open:
+            self.open = False
+            await self.push(self.frames[2]())
+
+
+def dialogue_watchdog(base, stall_s: float | None = None, extra: dict | None = None, flush_each: bool = False):
     """A subclass of Pipecat's ElevenLabsDialogueTTSService (base) that gives up on v4 for the rest of the call - and
     says the stuck sentence again on Flash - when Text to Dialogue errors or sends no audio within stall_s of a
     sentence. It marks itself unusable (Pipecat's ServiceSwitcher failover moves to the Flash service) and keeps the
@@ -4497,13 +4659,19 @@ def dialogue_watchdog(base, stall_s: float | None = None, extra: dict | None = N
             self.leadbot_pending: list = []              # sentences to say again on Flash
             self.leadbot_on_fail = None                  # callback(why) - the call's VoicePolicy goes to Flash
             self._lb_wait: dict = {}                     # context id -> (monotonic t, text) until its first audio
+            self.leadbot_flush_each = bool(flush_each)   # SARAH-VOICE lesson 7: one context a reply - each sentence
 
-        async def run_tts(self, text, context_id):
+        async def run_tts(self, text, context_id):        # is flushed at once (TTD otherwise waits for ~40 chars)
             if self.leadbot_failed is None:
                 self._lb_wait.setdefault(context_id, (time.monotonic(), text))
                 self._lb_watch_spawn(context_id)
             async for frame in super().run_tts(text, context_id):
                 yield frame
+            if self.leadbot_flush_each:
+                try:
+                    await self.flush_audio(context_id)
+                except Exception as e:                   # noqa: BLE001 - the close at the reply's end still flushes
+                    log.debug("flush: %s", type(e).__name__)
 
         def _lb_watch_spawn(self, context_id):
             mk = getattr(self, "create_task", None)
@@ -4686,11 +4854,18 @@ class VoicePolicy:
         self.model = model or None
         self.can_tag = model_takes_tags(model)
         self.allow = emotion_tags(cfg) if self.can_tag else ()
+        if self.allow:                                   # SARAH-VOICE: '[calm]' only where voice.expressive is on
+            from .delivery import DEFAULT, EXTRA_TAGS, SWITCH
+            from .naturalness import lesson_on
+            if lesson_on(cfg, SWITCH, DEFAULT):
+                self.allow = tuple(self.allow) + tuple(t for t in EXTRA_TAGS if t not in self.allow)
         self.stats = {"tags_spoken": 0, "tags_dropped": 0}
         # STYLE 17 Dec (calls 6-8: tags_dropped 3/6/1, tags_spoken 0 on v4): why this call's voice speaks no tag at all
         self.tags_off = None if self.allow else ("limits voice.emotion off" if self.can_tag else
                                                  f"{model or 'this voice'} reads tags out (Flash)")
         self.voice, self.fallback = None, None           # VOICE-KEY: the voice actually used, why not the wanted one
+        from .naturalness import lesson_on               # SARAH-VOICE lesson 7: a reply's sentences as ONE v4
+        self.flow = is_dialogue_model(model) and lesson_on(cfg, "voice_flow")   # utterance (limits voice.voice_flow)
         self.cfg, self.sink = cfg, None                  # CREDITS: a backup voice counts into the call's policy
 
     def spoke(self, text: str) -> None:
@@ -4807,6 +4982,8 @@ def dialogue_tts(cfg: dict, key: str, vid: str, model: str, vs: dict, flash_cls,
         if S is not None:
             dkw["settings"] = S(**_only_known(S, {"voice": vid, "model": model, **ttd_voice_settings(vs)}))
         lead = spoken_voice(D, cfg, tts_model=model, **dkw)
+        if hasattr(lead, "leadbot_flush_each"):          # SARAH-VOICE lesson 7: one context a reply, each sentence
+            lead.leadbot_flush_each = _flow_cfg(cfg)     # flushed at once (limits voice.voice_flow)
     except Exception as e:                               # noqa: BLE001 - no dialogue service here: Flash, same voice
         log.warning("ElevenLabs v4: dialogue voice unavailable (%s) - Flash for this call", type(e).__name__)
         pol = getattr(backup, "leadbot_voice", None)
@@ -4819,6 +4996,15 @@ def dialogue_tts(cfg: dict, key: str, vid: str, model: str, vs: dict, flash_cls,
     sw = failover_voice(lead, backup, *(switcher or (None, None)))
     log.info("ElevenLabs voice %s on %s through Text to Dialogue (Flash, same voice, as the backup)", vid, model)
     return sw
+
+
+def own_test_phone(bridge) -> bool:
+    """TESTPHONE-SWITCHES: this call is to Ray's own test phone (session._robot_or_test on a non-robot call) - its
+    voice gets the 'robot' lessons too (cfg robot_or_test). Unknown -> False (a firm's call: lessons off)."""
+    try:
+        return bool(bridge.session._robot_or_test())
+    except Exception:                                    # noqa: BLE001
+        return False
 
 
 def voice_metrics(services: dict | None) -> dict:
@@ -5707,6 +5893,8 @@ def _run() -> int:
             rc = loopback.call_cfg(c, cctx, params.get("token"))   # local Piper test voice (or Grace on Flash for a
             services = await build_services(rc, ctx, tts_factory=loopback.tts_factory(rc, cctx, params.get("token"),
                                                                                        ctx))   # sound check)
+        elif own_test_phone(bridge):                     # TESTPHONE-SWITCHES: Ray's own test phone hears the
+            services = await build_services({**c, "robot_or_test": True}, ctx)   # voice's 'robot' lessons (never a firm)
         else:
             services = await build_services(c, ctx)      # model loading off the loop
         bridge.hearing = getattr(services.get("stt"), "leadbot_hearing", None)

@@ -127,7 +127,7 @@ def test_fixed_lines_never_get_a_tag(ctx):
 # ---------------------------------------------------------------- acknowledgement clips, metrics
 def test_ack_clips_are_warm_on_v4_only():
     assert N.ack_tts_text("Mm, okay.", "eleven_v4_turbo") == "[warmly] Mm, okay."
-    assert N.ack_tts_text("Got it.", "eleven_v4_turbo") == "[warmly] Got it."
+    assert N.ack_tts_text("Okay.", "eleven_v4_turbo") == "[warmly] Okay."           # SARAH-ACKS 7/: was 'Got it.' 
     assert N.ack_tts_text("Sure.", "eleven_v4_turbo") == "Sure."
     assert N.ack_tts_text("Mm, okay.", "eleven_flash_v2_5") == "Mm, okay."
     assert N.ack_tts_text("Mm, okay.", "eleven_v4_turbo", {"emotion": False}) == "Mm, okay."

@@ -121,8 +121,28 @@ So a threshold set on ordinary words would doubt 1 in 9 right one-word answers a
   - Never to a firm's name given as their answer, never on an AI question or an opt-out.
 - **New wording: `limits voice.sorry_on_unsure` = 'robot'** (robot calls only) | true | false.
 
+## 7/ Ray's call #23 (Scribe, real phone)
+Which ones context can fix, and which get her single "Sorry?":
+- **T20** "Why did you tank me?" right after her "Right, thanks." **Context fix** in `hearing.FIXES`:
+  - "tank you / me" -> "thank you / me", and "tanked me" -> "thanked me";
+  - never after "the / a / water / header / fish ..." ("the tank you said" stays).
+  - A keyterm would not help here: "thank" is an everyday word.
+- **T16** "What did he say?" was flagged unsure by confidence and got "Sorry, what was that you said there?".
+  - **Context fix**: "What did he / she say?" as the whole turn = "What did you say?" (two people on the line).
+  - **Rule**: a request to hear her again, anywhere in the line (`script.asks_again`: "what did you say", "didn't
+    understand", "say that again", "pardon" ...), is never 'unsure' and never gets "Sorry?". She says it again.
+- **T12** "Yeah, this Saturday, we'll see" after "What's the best email address?" was answered as if it made sense.
+  - **"Sorry?"**: a leading yeah / okay no longer makes the rest an answer to the email ask, and a line that doesn't
+    answer it is now a sure mishearing. So she says the single "Sorry?" (`voice.sorry_on_unsure`).
+  - "Yeah." / "Yeah, sure." / "Yeah, we already have contractors" / "Okay, I'll have to check." still count as
+    answers.
+- **T30** "Here you have." got the close.
+  - **Soft check (the model checks it fits), not "Sorry?"**: "here" / "there" on their own no longer make a short
+    line fit the call; "not here", "is X there", "nobody's there" still do.
+  - "There you go / are", "here you go / are" and "there you have it" are known short answers.
+
 ## Tests
-- `tests/test_sarahhearing.py`: 58 tests. Each lesson's tests fail on the old code, except 6 regression guards that
+- `tests/test_sarahhearing.py`: 62 tests. Each lesson's tests fail on the old code, except 6 regression guards that
   pass on both.
 - Also run, all green on the branch:
   - test_b4_voice_briefed, test_loopback, test_hearing10_live, test_deepgram_stt, test_brain_listen,
