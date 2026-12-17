@@ -1671,3 +1671,67 @@ https://pipeline.zoominfo.com/sales/out-of-office-reply-rates · [LIT] https://w
 
 Sources (summarised): [OFC-AI] https://www.ofcom.org.uk/phones-and-broadband/telecoms-infrastructure/consumers-using-ai-to-help-manage-their-telecoms-services-but-human-contact-still-valued ·
 [YG-H] https://yougov.com/articles/24200-most-uk-adults-prefer-humans-over-ai-when-customer · [RET-R] see 2.26 · [TW-D] see 2.26
+
+## Research 2.36 - ElevenLabs v4 / v4 Turbo audio tags for a natural phone voice (for HUMAN-B and HUMAN-C) (17 Dec)
+
+**What ElevenLabs documents**
+- **v4 Turbo:**
+  - about 150ms median to first speech and about 100ms model time;
+  - aimed at live agents;
+  - can start speaking as the LLM's answer streams in [11V4].
+- **Audio tags:**
+  - Tags are written inline in square brackets. v4 follows tags and plain-language directions more accurately than v3.
+  - Tags can be stacked, and are followed in order [11V4][TC].
+  - Examples in the docs: [laughs], [sighs], [exhales], [curious], [excited], [whispers], [sarcastic], plus sound
+    effects.
+  - Descriptive wording (for example "[low, gravelly voice]") misfires less.
+  - Put the tag before the words it should colour. A reaction tag can also come after a line ("This is hard.
+    [sighs]") [11V4P].
+- **Voice-dependent:** deliveries the voice was trained on come out most reliably. Match tags to the voice's
+  character, because a serious voice may not suit playful tags [11V4P][11V3].
+- **Known failures:**
+  - a tag can be read out loud;
+  - a delivery tag can come out as a sound effect, or the other way round;
+  - experimental tags are inconsistent;
+  - v4 has no `<break>` support, so use ellipses and sentence structure for pauses.
+  - Test every tag on the chosen voice before going live [11V4P][11V3].
+- **Not documented:** a safe number of tags per sentence. The blog shows two in one line for a dramatic read [V3AT].
+  Phone calls aren't drama, so we set our own cap below.
+
+**Our allowlist, checked against the docs**
+- In the documented examples: [curious], [laughs] (we use the softer "[laughs softly]" and "[chuckles]", which appear
+  in ElevenLabs' v3 blog).
+- Descriptive tags that v4 should follow but that need testing on our voice: [warmly], [cheerfully], [sympathetic],
+  [apologetically], [relieved], [thoughtful].
+
+**Rules for HUMAN-B (rendering)**
+1. Test every allowlisted tag on our chosen voice with 3 sample lines each. Listen through the phone path (2.38).
+   Drop any tag that's read aloud, sounds like a sound effect, or sounds over the top.
+2. Strip anything in square brackets that isn't on the allowlist, and any malformed bracket, before the voice
+   engine. Log it, and never speak it.
+3. Never put a tag in the same chunk as a number, price or email address. Facts are said plainly.
+4. Keep the tested settings, and turn on v4's natural or expressive setting only if a test shows tags are ignored.
+
+**Rules for HUMAN-C (what the model emits)**
+1. Most turns have **no tag**. Average no more than about 1 tag per 3 turns, and never more than 1 per turn.
+2. The tag goes at the start of the phrase it colours.
+3. Match the tag to what just happened:
+   - **[warmly]** for the greeting, a thank-you, or the close.
+   - **[curious]** before a real question about their needs.
+   - **[sympathetic]** when they mention a problem or are busy.
+   - **[apologetically]** for a single apology (2.19).
+   - **[thoughtful]** before a considered answer.
+   - **[relieved]** only when a real problem is sorted on the call (rare).
+   - **[cheerfully]** for a positive next step, at most once per call.
+   - **[laughs softly] or [chuckles]** only straight after the caller jokes or laughs, at most once per call.
+4. **Never tag:**
+   - the AI disclosure;
+   - prices, the £120 + VAT call-out, or any facts;
+   - a "no" from the caller;
+   - an objection reply;
+   - an irritated caller, except [apologetically] once.
+
+Sources (summarised): [11V4] https://elevenlabs.io/blog/eleven-v4 · [TC]
+https://techcrunch.com/2026/09/28/elevenlabs-new-v4-speech-model-supports-more-expression-control-and-90-languages/ ·
+[11V4P] https://elevenlabs.io/docs/best-practices/prompting/eleven-v4 · [11V3] https://elevenlabs.io/docs/best-practices/prompting/eleven-v3 ·
+[V3AT] https://elevenlabs.io/blog/v3-audiotags
