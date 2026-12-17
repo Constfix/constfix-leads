@@ -1,0 +1,272 @@
+== diag 0lb-q1 at 2026-12-17T14:37:07Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --max-calls 0
+== voice.loopback: Sarah rings the robot test caller (local) ==
+
+#1 local hello_first (Sarah on Flash, same voice) 2026-12-17 14:26:17 UTC - done
+  line: 70.65 s, ended by robot: nothing left to say (Sarah kept going), outcome talked; first Sarah audio 3.13 s after pick-up, 1.56 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.56, 1.74, 1.46] median 1.56 max 1.74; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 2 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 7 turns, words avg 24.2 max 33, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 40.2 s
+  her own metrics: {"sarah_first_word_ms": 2749, "sarah_reply_gaps_s": [1.43, 1.45, 0.79, 2.32], "sarah_still_there_count": 2, "sarah_barge_ins": 0, "sarah_stt_provider": "scribe", "sarah_tts_model": "eleven_flash_v2_5", "sarah_tts_chars": 710, "own_sarah_talk_s": 40.5, "sarah_turn_detector": "smart"}
+  FAIL opened 1.6 s after the hello (target <= 1.5 s)
+  FAIL 1 turn(s) over 30 words (max 33)
+  warn replies over 1.5 s: 1.6, 1.7 s
+  on the line (robot's view):
+      0.61-  1.57 CALLER Hello?
+      3.13-  6.23 SARAH  Hi there, it's Sarah from Const Fix. Have you got two minutes?
+      7.15-  8.17 CALLER Yeah, go on.
+      9.91- 20.83 SARAH  Sure. Thanks, I'll be quick. We're a London repairs and maintenance contractor pretty much everything apart fr
+     21.75- 24.55 CALLER Right. What sort of work do you do?
+     26.01- 35.11 SARAH  Yes, so basically all the day-to-day stuff, leaks, doors, locks, general repairs and maintenance around the bu
+     36.03- 38.79 CALLER Okay, that's fine, thanks. Bye.
+     38.75- 53.53 SARAH  Okay. Cheers, no worries. Just so I know who to send things to, who's the best person for contractors there? S
+     60.45- 61.55 SARAH  Hello, you're still there.
+     68.45- 69.61 SARAH  Hello, you still there?
+  Sarah's transcript (what she heard / said):
+    ai  : Hi there, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on.
+    ai  : Sure. Thanks, I'll be quick. We're a London repairs and maintenance contractor, pretty much everything apart f  [trimmed (stopped at the question / turn length)]
+    them: Right. What sort of work do you do?
+    ai  : Yeah, so basically, all the day-to-day stuff: leaks, doors, locks, general repairs and maintenance around the   [trimmed (stopped at the question / turn length)]
+    them: Okay. That's fine. Thanks.
+    ai  : Mm, okay. Cheers, no worries. Just so I know who to send things to, who's the best person for contractors ther  [trimmed (stopped at the question / turn length)]
+    them: Bye.
+    ai  : Sorry, I think we got cut off there. Is there someone there who looks after contractors, or would the property  [trimmed (stopped at the question / turn length)]
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : Hello? You still there?  [silence: still there?]
+
+#2 local hello_first (Sarah on Flash, same voice) 2026-12-17 14:26:17 UTC - in_call
+
+#3 local interested_email (Sarah on Flash, same voice) 2026-12-17 14:31:18 UTC - queued
+
+still running / waiting: [2, 3] - run --max-calls 0 for their scores
+
+batch: {"calls": 1, "clean": 0, "gap_median_s": 1.56, "gap_max_s": 1.74, "phantoms": 0, "top_fails": [["opened # s after the hello (target <= # s)", 1], ["# turn(s) over # words (max #)", 1]]}
+
+credits today (UK 2026-12-17): robot calls local 3/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 710/8000 (~355 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
+
+$ stats
+constfix-leads-asterisk-1 cpu 8.66% mem 52.24MiB / 512MiB (10.20%) pids 83
+constfix-leads-voice-agent-1 cpu 18.97% mem 1.184GiB / 3GiB (39.47%) pids 48
+constfix-leads-settings-1 cpu 0.01% mem 9.844MiB / 256MiB (3.85%) pids 1
+constfix-leads-webapp-1 cpu 0.03% mem 49.02MiB / 256MiB (19.15%) pids 2
+constfix-leads-leadbot-1 cpu 0.02% mem 315MiB / 6GiB (5.13%) pids 16
+sw-b4bres-run-a1-run-1 cpu 0.00% mem 112.3MiB / 512MiB (21.93%) pids 2
+b4bfwd2b-forward cpu 0.00% mem 15.31MiB / 256MiB (5.98%) pids 2
+constfix-leads-caddy-1 cpu 0.00% mem 57.49MiB / 128MiB (44.92%) pids 13
+arb-scanner cpu 0.00% mem 141.5MiB / 600MiB (23.59%) pids 1
+paper-bot cpu 0.00% mem 62.63MiB / 1.465GiB (4.18%) pids 9
+shadow-sniper cpu 0.00% mem 132.9MiB / 31.34GiB (0.41%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.01% mem 10.46MiB / 256MiB (4.09%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 17.82MiB / 31.34GiB (0.06%) pids 1
+status-web-web-1 cpu 0.01% mem 12.02MiB / 256MiB (4.70%) pids 1
+paper cpu 0.36% mem 13.93MiB / 31.34GiB (0.04%) pids 3
+sniper-analyzer cpu 0.00% mem 63.85MiB / 31.34GiB (0.20%) pids 1
+
+$ leadbot voice.loopback --report --persona quick --max-calls 3 --wait 60
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 3 robot call(s): hello_first, are_you_ai, echo
+
+#4 local hello_first (Sarah on Flash, same voice) 2026-12-17 14:37:11 UTC - queued
+
+#5 local are_you_ai (Sarah on Flash, same voice) 2026-12-17 14:37:11 UTC - queued
+
+#6 local echo (Sarah on Flash, same voice) 2026-12-17 14:37:11 UTC - queued
+
+still running / waiting: [4, 5, 6] - run --max-calls 0 for their scores
+
+credits today (UK 2026-12-17): robot calls local 6/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 1476/8000 (~738 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
+
+$ stats
+constfix-leads-asterisk-1 cpu 5.40% mem 52.96MiB / 512MiB (10.34%) pids 83
+constfix-leads-voice-agent-1 cpu 15.68% mem 1.229GiB / 3GiB (40.97%) pids 49
+constfix-leads-settings-1 cpu 0.01% mem 9.844MiB / 256MiB (3.85%) pids 1
+constfix-leads-webapp-1 cpu 0.01% mem 49.02MiB / 256MiB (19.15%) pids 2
+constfix-leads-leadbot-1 cpu 73.38% mem 338.6MiB / 6GiB (5.51%) pids 62
+sw-b4bres-run-a1-run-1 cpu 0.31% mem 112.3MiB / 512MiB (21.93%) pids 2
+b4bfwd2b-forward cpu 0.39% mem 15.3MiB / 256MiB (5.98%) pids 2
+constfix-leads-caddy-1 cpu 0.00% mem 57.79MiB / 128MiB (45.15%) pids 13
+arb-scanner cpu 0.00% mem 141.5MiB / 600MiB (23.59%) pids 1
+paper-bot cpu 0.00% mem 62.62MiB / 1.465GiB (4.17%) pids 9
+shadow-sniper cpu 0.04% mem 132.9MiB / 31.34GiB (0.41%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.01% mem 10.46MiB / 256MiB (4.09%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 17.82MiB / 31.34GiB (0.06%) pids 1
+status-web-web-1 cpu 0.01% mem 12.02MiB / 256MiB (4.70%) pids 1
+paper cpu 0.27% mem 13.93MiB / 31.34GiB (0.04%) pids 3
+sniper-analyzer cpu 0.00% mem 63.85MiB / 31.34GiB (0.20%) pids 1
+
+$ logs voice-agent --since 15m --tail 120 --grep robot|Robot|loopback|Piper|piper|call ended|Traceback|Error|error
+voice-agent-1  | 2026-12-17 14:34:55,448 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 14:34:55,448 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 14:34:55,448 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 14:34:55,448 INFO leadbot.voice.agent: selftest | offload pipecat.services.piper.tts:PiperTTSService: ok (worker thread)
+voice-agent-1  | 2026-12-17 14:35:03,827 INFO leadbot.voice.agent: ElevenLabs credits: this call on Flash, same voice (robot test call: Flash, same voice (limits voice.loopback.tts))
+voice-agent-1  | 2026-12-17 14:35:03,827 INFO leadbot.voice.agent: ElevenLabs voice LZAcK8Cx5QjdQhfBsJQZ, model eleven_flash_v2_5 (robot test call: Flash, same voice (limits voice.loopback.tts))
+voice-agent-1  | 2026-12-17 14:36:16,502 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 43.6 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 14:36:16,502 INFO leadbot.voice.agent: call ended: caller line level p50 -78.3 / p95 -49.8 dBFS; VAD starts 5
+voice-agent-1  | 2026-12-17 14:36:16,502 INFO leadbot.voice.agent: call ended: heard 5 speech segments, 5 transcribed, 0 dropped as no speech; first word 2749 ms after MEDIA_START; caller stopped -> first audio median 1738 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1588 ms (speech-to-text 234 ms, model 939 ms, voice 121 ms; base.en)
+voice-agent-1  | 2026-12-17 14:36:16,638 INFO leadbot.voice.agent: ElevenLabs credits: this call on Flash, same voice (robot test call: Flash, same voice (limits voice.loopback.tts))
+voice-agent-1  | 2026-12-17 14:36:16,638 INFO leadbot.voice.agent: ElevenLabs voice LZAcK8Cx5QjdQhfBsJQZ, model eleven_flash_v2_5 (robot test call: Flash, same voice (limits voice.loopback.tts))
+voice-agent-1  | 2026-12-17 14:37:21,503 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 42.8 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 14:37:21,503 INFO leadbot.voice.agent: call ended: caller line level p50 -78.3 / p95 -37.4 dBFS; VAD starts 5
+voice-agent-1  | 2026-12-17 14:37:21,504 INFO leadbot.voice.agent: call ended: heard 5 speech segments, 5 transcribed, 0 dropped as no speech; first word 2813 ms after MEDIA_START; caller stopped -> first audio median 1352 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1407 ms (speech-to-text 234 ms, model 756 ms, voice 122 ms; base.en)
+voice-agent-1  | 2026-12-17 14:37:24,387 INFO leadbot.voice.agent: ElevenLabs credits: this call on Flash, same voice (robot test call: Flash, same voice (limits voice.loopback.tts))
+voice-agent-1  | 2026-12-17 14:37:24,387 INFO leadbot.voice.agent: ElevenLabs voice LZAcK8Cx5QjdQhfBsJQZ, model eleven_flash_v2_5 (robot test call: Flash, same voice (limits voice.loopback.tts))
+
+$ logs asterisk --since 15m --tail 60 --grep robot|Local|WebSocket|ERROR|WARNING
+
+
+$ asterisklog
+[2026-12-17 14:34:58] VERBOSE[204] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:34:58] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:34:58] VERBOSE[209] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:34:58] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:34:58] VERBOSE[214] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:34:58] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:34:58] VERBOSE[219] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:03] VERBOSE[222] dial.c: Called 1@constfix-robot/n
+[2026-12-17 14:35:03] VERBOSE[224][C-00000001] pbx.c: Executing [1@constfix-robot:1] Dial("Local/1@constfix-robot-00000000;2", "WebSocket/constfix-robot/c(alaw)v(rid=1,token=<redacted>,leg=local)") in new stack
+[2026-12-17 14:35:03] VERBOSE[224][C-00000001] app_dial.c: Called WebSocket/constfix-robot/c(alaw)v(rid=1,token=<redacted>,leg=local)
+[2026-12-17 14:35:03] VERBOSE[224][C-00000001] app_dial.c: WebSocket/constfix-robot/0x745bd8002890 answered Local/1@constfix-robot-00000000;2
+[2026-12-17 14:35:03] VERBOSE[222] dial.c: Local/1@constfix-robot-00000000;1 answered
+[2026-12-17 14:35:03] VERBOSE[222][C-00000002] pbx.c: Executing [s@constfix-ai:1] NoOp("Local/1@constfix-robot-00000000;1", "ConstFix AI call") in new stack
+[2026-12-17 14:35:03] VERBOSE[222][C-00000002] pbx.c: Executing [s@constfix-ai:2] Dial("Local/1@constfix-robot-00000000;1", "WebSocket/constfix-agent/c(slin16)v(token=<redacted>,amd=,amdwhy=)") in new stack
+[2026-12-17 14:35:03] VERBOSE[225][C-00000001] bridge_channel.c: Channel WebSocket/constfix-robot/0x745bd8002890 joined 'simple_bridge' basic-bridge <372484e1-e506-47f4-98f8-ae679926ab17>
+[2026-12-17 14:35:03] VERBOSE[224][C-00000001] bridge_channel.c: Channel Local/1@constfix-robot-00000000;2 joined 'simple_bridge' basic-bridge <372484e1-e506-47f4-98f8-ae679926ab17>
+[2026-12-17 14:35:03] VERBOSE[222][C-00000002] app_dial.c: Called WebSocket/constfix-agent/c(slin16)v(token=<redacted>,amd=,amdwhy=)
+[2026-12-17 14:35:03] VERBOSE[222][C-00000002] app_dial.c: WebSocket/constfix-agent/0x745bcc0077a0 answered Local/1@constfix-robot-00000000;1
+[2026-12-17 14:35:03] VERBOSE[226][C-00000002] bridge_channel.c: Channel WebSocket/constfix-agent/0x745bcc0077a0 joined 'simple_bridge' basic-bridge <e3cbb4c1-a9df-416a-a5d0-42c944895d57>
+[2026-12-17 14:35:03] VERBOSE[222][C-00000002] bridge_channel.c: Channel Local/1@constfix-robot-00000000;1 joined 'simple_bridge' basic-bridge <e3cbb4c1-a9df-416a-a5d0-42c944895d57>
+[2026-12-17 14:35:28] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:28] VERBOSE[237] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:29] VERBOSE[240] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:29] VERBOSE[244] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:29] VERBOSE[248] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:29] VERBOSE[253] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:29] VERBOSE[258] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:29] VERBOSE[263] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:59] VERBOSE[275] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:59] VERBOSE[278] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:59] VERBOSE[282] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:59] VERBOSE[286] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:59] VERBOSE[291] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:59] VERBOSE[296] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:35:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:35:59] VERBOSE[301] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:14] VERBOSE[225][C-00000001] bridge_channel.c: Channel WebSocket/constfix-robot/0x745bd8002890 left 'simple_bridge' basic-bridge <372484e1-e506-47f4-98f8-ae679926ab17>
+[2026-12-17 14:36:14] VERBOSE[224][C-00000001] bridge_channel.c: Channel Local/1@constfix-robot-00000000;2 left 'simple_bridge' basic-bridge <372484e1-e506-47f4-98f8-ae679926ab17>
+[2026-12-17 14:36:14] VERBOSE[224][C-00000001] pbx.c: Spawn extension (constfix-robot, 1, 1) exited non-zero on 'Local/1@constfix-robot-00000000;2'
+[2026-12-17 14:36:14] VERBOSE[222][C-00000002] bridge_channel.c: Channel Local/1@constfix-robot-00000000;1 left 'simple_bridge' basic-bridge <e3cbb4c1-a9df-416a-a5d0-42c944895d57>
+[2026-12-17 14:36:14] VERBOSE[222][C-00000002] pbx.c: Spawn extension (constfix-ai, s, 2) exited non-zero on 'Local/1@constfix-robot-00000000;1'
+[2026-12-17 14:36:14] VERBOSE[226][C-00000002] bridge_channel.c: Channel WebSocket/constfix-agent/0x745bcc0077a0 left 'simple_bridge' basic-bridge <e3cbb4c1-a9df-416a-a5d0-42c944895d57>
+[2026-12-17 14:36:14] ERROR[126] cdr_csv.c: Unable to open file /var/log/asterisk//cdr-csv//Master.csv : No such file or directory
+[2026-12-17 14:36:14] WARNING[126] cdr_csv.c: Unable to write CSV record to master '/var/log/asterisk//cdr-csv//Master.csv' : No such file or directory
+[2026-12-17 14:36:14] ERROR[126] cdr_csv.c: Unable to open file /var/log/asterisk//cdr-csv//Master.csv : No such file or directory
+[2026-12-17 14:36:14] WARNING[126] cdr_csv.c: Unable to write CSV record to master '/var/log/asterisk//cdr-csv//Master.csv' : No such file or directory
+[2026-12-17 14:36:16] VERBOSE[304] dial.c: Called 2@constfix-robot/n
+[2026-12-17 14:36:16] VERBOSE[305][C-00000003] pbx.c: Executing [2@constfix-robot:1] Dial("Local/2@constfix-robot-00000001;2", "WebSocket/constfix-robot/c(alaw)v(rid=2,token=<redacted>,leg=local)") in new stack
+[2026-12-17 14:36:16] VERBOSE[305][C-00000003] app_dial.c: Called WebSocket/constfix-robot/c(alaw)v(rid=2,token=<redacted>,leg=local)
+[2026-12-17 14:36:16] VERBOSE[305][C-00000003] app_dial.c: WebSocket/constfix-robot/0x745c1c004fa0 answered Local/2@constfix-robot-00000001;2
+[2026-12-17 14:36:16] VERBOSE[304] dial.c: Local/2@constfix-robot-00000001;1 answered
+[2026-12-17 14:36:16] VERBOSE[304][C-00000004] pbx.c: Executing [s@constfix-ai:1] NoOp("Local/2@constfix-robot-00000001;1", "ConstFix AI call") in new stack
+[2026-12-17 14:36:16] VERBOSE[304][C-00000004] pbx.c: Executing [s@constfix-ai:2] Dial("Local/2@constfix-robot-00000001;1", "WebSocket/constfix-agent/c(slin16)v(token=<redacted>,amd=,amdwhy=)") in new stack
+[2026-12-17 14:36:16] VERBOSE[306][C-00000003] bridge_channel.c: Channel WebSocket/constfix-robot/0x745c1c004fa0 joined 'simple_bridge' basic-bridge <4436abdc-a3fa-4e32-a1f1-345b36770093>
+[2026-12-17 14:36:16] VERBOSE[305][C-00000003] bridge_channel.c: Channel Local/2@constfix-robot-00000001;2 joined 'simple_bridge' basic-bridge <4436abdc-a3fa-4e32-a1f1-345b36770093>
+[2026-12-17 14:36:16] VERBOSE[304][C-00000004] app_dial.c: Called WebSocket/constfix-agent/c(slin16)v(token=<redacted>,amd=,amdwhy=)
+[2026-12-17 14:36:16] VERBOSE[304][C-00000004] app_dial.c: WebSocket/constfix-agent/0x745c2000ac40 answered Local/2@constfix-robot-00000001;1
+[2026-12-17 14:36:16] VERBOSE[307][C-00000004] bridge_channel.c: Channel WebSocket/constfix-agent/0x745c2000ac40 joined 'simple_bridge' basic-bridge <09a81590-8a9d-491e-ae69-48bb1d297ce5>
+[2026-12-17 14:36:16] VERBOSE[304][C-00000004] bridge_channel.c: Channel Local/2@constfix-robot-00000001;1 joined 'simple_bridge' basic-bridge <09a81590-8a9d-491e-ae69-48bb1d297ce5>
+[2026-12-17 14:36:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:29] VERBOSE[318] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:29] VERBOSE[321] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:29] VERBOSE[325] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:29] VERBOSE[329] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:29] VERBOSE[334] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:29] VERBOSE[339] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:29] VERBOSE[344] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:59] VERBOSE[356] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:59] VERBOSE[359] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:59] VERBOSE[363] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:59] VERBOSE[367] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:59] VERBOSE[372] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:59] VERBOSE[377] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:36:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:36:59] VERBOSE[382] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:21] VERBOSE[307][C-00000004] bridge_channel.c: Channel WebSocket/constfix-agent/0x745c2000ac40 left 'simple_bridge' basic-bridge <09a81590-8a9d-491e-ae69-48bb1d297ce5>
+[2026-12-17 14:37:21] VERBOSE[304][C-00000004] bridge_channel.c: Channel Local/2@constfix-robot-00000001;1 left 'simple_bridge' basic-bridge <09a81590-8a9d-491e-ae69-48bb1d297ce5>
+[2026-12-17 14:37:21] VERBOSE[304][C-00000004] pbx.c: Spawn extension (constfix-ai, s, 2) exited non-zero on 'Local/2@constfix-robot-00000001;1'
+[2026-12-17 14:37:21] VERBOSE[305][C-00000003] bridge_channel.c: Channel Local/2@constfix-robot-00000001;2 left 'simple_bridge' basic-bridge <4436abdc-a3fa-4e32-a1f1-345b36770093>
+[2026-12-17 14:37:21] VERBOSE[305][C-00000003] pbx.c: Spawn extension (constfix-robot, 2, 1) exited non-zero on 'Local/2@constfix-robot-00000001;2'
+[2026-12-17 14:37:21] VERBOSE[306][C-00000003] bridge_channel.c: Channel WebSocket/constfix-robot/0x745c1c004fa0 left 'simple_bridge' basic-bridge <4436abdc-a3fa-4e32-a1f1-345b36770093>
+[2026-12-17 14:37:21] ERROR[126] cdr_csv.c: Unable to open file /var/log/asterisk//cdr-csv//Master.csv : No such file or directory
+[2026-12-17 14:37:21] WARNING[126] cdr_csv.c: Unable to write CSV record to master '/var/log/asterisk//cdr-csv//Master.csv' : No such file or directory
+[2026-12-17 14:37:21] ERROR[126] cdr_csv.c: Unable to open file /var/log/asterisk//cdr-csv//Master.csv : No such file or directory
+[2026-12-17 14:37:21] WARNING[126] cdr_csv.c: Unable to write CSV record to master '/var/log/asterisk//cdr-csv//Master.csv' : No such file or directory
+[2026-12-17 14:37:24] VERBOSE[385] dial.c: Called 3@constfix-robot/n
+[2026-12-17 14:37:24] VERBOSE[386][C-00000005] pbx.c: Executing [3@constfix-robot:1] Dial("Local/3@constfix-robot-00000002;2", "WebSocket/constfix-robot/c(alaw)v(rid=3,token=<redacted>,leg=local)") in new stack
+[2026-12-17 14:37:24] VERBOSE[386][C-00000005] app_dial.c: Called WebSocket/constfix-robot/c(alaw)v(rid=3,token=<redacted>,leg=local)
+[2026-12-17 14:37:24] VERBOSE[386][C-00000005] app_dial.c: WebSocket/constfix-robot/0x745c78001710 answered Local/3@constfix-robot-00000002;2
+[2026-12-17 14:37:24] VERBOSE[385] dial.c: Local/3@constfix-robot-00000002;1 answered
+[2026-12-17 14:37:24] VERBOSE[385][C-00000006] pbx.c: Executing [s@constfix-ai:1] NoOp("Local/3@constfix-robot-00000002;1", "ConstFix AI call") in new stack
+[2026-12-17 14:37:24] VERBOSE[385][C-00000006] pbx.c: Executing [s@constfix-ai:2] Dial("Local/3@constfix-robot-00000002;1", "WebSocket/constfix-agent/c(slin16)v(token=<redacted>,amd=,amdwhy=)") in new stack
+[2026-12-17 14:37:24] VERBOSE[387][C-00000005] bridge_channel.c: Channel WebSocket/constfix-robot/0x745c78001710 joined 'simple_bridge' basic-bridge <f47ed188-a7be-4407-9316-97aa4ecadc2e>
+[2026-12-17 14:37:24] VERBOSE[386][C-00000005] bridge_channel.c: Channel Local/3@constfix-robot-00000002;2 joined 'simple_bridge' basic-bridge <f47ed188-a7be-4407-9316-97aa4ecadc2e>
+[2026-12-17 14:37:24] VERBOSE[385][C-00000006] app_dial.c: Called WebSocket/constfix-agent/c(slin16)v(token=<redacted>,amd=,amdwhy=)
+[2026-12-17 14:37:24] VERBOSE[385][C-00000006] app_dial.c: WebSocket/constfix-agent/0x745c6c0096c0 answered Local/3@constfix-robot-00000002;1
+[2026-12-17 14:37:24] VERBOSE[388][C-00000006] bridge_channel.c: Channel WebSocket/constfix-agent/0x745c6c0096c0 joined 'simple_bridge' basic-bridge <b6dc65d6-996e-4fd4-928e-308bb73afc0c>
+[2026-12-17 14:37:24] VERBOSE[385][C-00000006] bridge_channel.c: Channel Local/3@constfix-robot-00000002;1 joined 'simple_bridge' basic-bridge <b6dc65d6-996e-4fd4-928e-308bb73afc0c>
+[2026-12-17 14:37:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:29] VERBOSE[399] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:29] VERBOSE[402] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:29] VERBOSE[406] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:29] VERBOSE[410] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:29] VERBOSE[415] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:29] VERBOSE[420] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:29] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:29] VERBOSE[425] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:59] VERBOSE[437] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:59] VERBOSE[440] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:59] VERBOSE[444] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:59] VERBOSE[448] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:59] VERBOSE[453] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:59] VERBOSE[458] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 14:37:59] VERBOSE[113] asterisk.c: Remote UNIX connection
+[2026-12-17 14:37:59] VERBOSE[463] asterisk.c: Remote UNIX connection disconnected
