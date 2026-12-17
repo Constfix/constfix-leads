@@ -1722,6 +1722,10 @@ class CallSession:
                                                   {"call": self.call_id, "why": why})
                         else:
                             words = ""
+                    if words and not why and script.said_in(words, spoken + ([held[1]] if held else [])):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-FLOW: never the same
+                                              {"call": self.call_id, "why": "said twice in one turn"})   # sentence
+                        continue                                                          # twice in a turn
                     if words and held is not None:       # BRAIN2: more follows - the held thanks is said first
                         h_tag, h_words = held
                         held = None
@@ -1783,6 +1787,11 @@ class CallSession:
             more = self._move_on(clarified, callers, company, soft_unclear, check_ok, asked, why_us, sty, said)
             if spoken and not any(len(x.split()) > 3 for x in more):
                 more = []                                # a reaction of its own after hers: never 'Right, thanks.
+            # SARAH-FLOW (robot #235: 'Got it, thanks. Got it, thanks. Is it you who ...'): the move-on reply's own
+            # opening reaction / any sentence she has just said in this turn is not said again
+            more = [x for i, x in enumerate(more) if not script.said_in(x, spoken) and
+                    not (i == 0 and len(more) > 1 and script.reaction_of(x) and len(x.split()) <= 3 and
+                         any(script.reaction_of(y) for y in spoken))]
             for words in more:                           # Got it, thanks.
                 spoken.append(words)
                 tail.append(words)

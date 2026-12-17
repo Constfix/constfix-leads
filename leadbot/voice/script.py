@@ -1895,6 +1895,27 @@ def opt_out_offered(heard: str | None) -> bool:
     return bool(_OPT_OUT_OFFERED.search(str(heard or "")))
 
 
+def _norm_sentence(text: str | None) -> str:
+    return " ".join(re.findall(r"[a-z0-9']+", str(text or "").lower()))
+
+
+def said_in(text: str | None, spoken) -> bool:
+    """SARAH-FLOW: `text` is a sentence she has already said in this turn (`spoken`: the pieces said so far)."""
+    t = _norm_sentence(text)
+    if not t:
+        return False
+    for piece in spoken or ():
+        for snt in re.split(r"(?<=[.?!])\s+", naturalness_strip(piece)):
+            if _norm_sentence(snt) == t:
+                return True
+    return False
+
+
+def naturalness_strip(text: str | None) -> str:
+    """The words of a piece without its voice tag ('[sympathetic] Oh no.' -> 'Oh no.')."""
+    return re.sub(r"^\s*\[[^\]]{1,30}\]\s*", "", str(text or ""))
+
+
 def didnt_get_her(said: str | None) -> bool:
     """They didn't get what she said: who is calling, 'Sorry, what?', or they can't hear her."""
     return who_confused(said) or says_say_again(said) or cant_hear(said)

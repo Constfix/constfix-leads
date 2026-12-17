@@ -263,3 +263,29 @@ def test_a_close_cut_before_the_opt_out_is_still_said_again(ctx):
     assert s.hear("That's right.") == (SHORT, False)                 # PECR: the opt-out offer must be heard
     s.interrupted(SHORT)                                             # heard in full this time, 'Thanks, bye.' too
     assert s.hear("Okay.") == ("", True)
+
+
+# ---------------------------------------------------------------- 5. never the same sentence twice in one turn
+def test_the_move_on_reply_does_not_say_got_it_thanks_again_robot_235(ctx):
+    s = _session(ctx, ["Sorry, didn't quite catch that, did you say luck management?",
+                       "Got it, thanks. Sorry, did you say luck management?",              # asked again: dropped
+                       "Got it, thanks. Is it you who looks after contractors there?"])    # the move-on reply
+    s.opening()
+    s.hear("Luck management.")
+    reply, end = s.hear("Yeah.")
+    assert reply == "Got it, thanks. Is it you who looks after contractors there?" and not end
+    assert ls_repeated(s) == []
+
+
+def test_a_sentence_already_said_in_the_turn_is_dropped(ctx):
+    s = _session(ctx, ["Fair enough. We do day-to-day repairs across London. We do day-to-day repairs across London. "
+                       "How does your list work?"])
+    s.opening()
+    s.hear("Yeah, go on.")
+    reply = s.transcript[-1]["text"]
+    assert reply.count("day-to-day repairs across London") == 1
+
+
+def ls_repeated(s):
+    from leadbot.voice import loopback_score
+    return loopback_score.repeated(s.transcript)
