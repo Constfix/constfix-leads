@@ -1,4 +1,4 @@
-# ConstFix lead bot — handover (16 Dec 2026, 22:30 Tbilisi / 18:30 UK)
+# ConstFix lead bot — handover (updated 17 Dec 2026, 09:00 Tbilisi / 05:00 UK; first written 16 Dec 22:30 Tbilisi)
 
 Give this file to the next Claude, with this message:
 
@@ -115,32 +115,44 @@ Then poll `status/deploy.json` on `diag-results` until the tag shows deployed / 
 - **Email exclusions:** no email to firms whose forms are broken, dead or behind a firewall, or whose sites block all bots. Forms that only open an email app take the normal email route.
 
 ## 6. Live state
-**Live release: `release-20261216-2220` (release 6), deployed healthy 18:24 UTC.** Today's releases (names in Tbilisi time):
+**Live release: `release-20261217-0846`, deployed healthy (17 Dec 04:5x UTC).** Tunables v21. 17 Dec releases (Tbilisi time):
 
-| Release | Live (UTC) | What it added |
-|---|---|---|
-| 1642 | ~12:45 | 16 website lookups side by side, directories 1,800 pages/day, SafeAgent every 30 min / ICO every 2 h while they have work; probes for PRS / client-money / council registers (sources OFF) |
-| 1750 | ~13:50 | Self-managed residents' block companies (RMC/RTM, no agent) become leads via their own website / generic own-domain address (BLOCK1) |
-| 1836 | ~14:36 | Attempts ceiling counts every click; rolling lookup pool; more estate-agency names (SIC 68310); area by place names; 'not sure' forms proven by auto-reply count as accepted |
-| 1919 | ~15:20 | **7-day form rotation** (Ray 15:14 UK); safety exclusions (PBM, LMV, twins, Ray's clients / partners); AI asks for no thinking; positive-only source scoring; Wix forms take the CAPTCHA route; charities / co-ops built OFF |
-| 2035 | 16:38 | SIC-label-only firms not contacted; exclusion matching folds plurals / '&' / any ending; Ray's 19 form repliers marked replied; wrong websites rejected; email order by client fit; forms fixes; lead_outcomes table; **OpenStreetMap OFF** (robots) |
-| 2117 | 17:21 | Release 5: opt-out wins over 'copy of our form'; big managers' first email 14 days after the last form; cut-short / role inboxes never emailed; **Claude web-search finder ON ($17 cap, 150-run pilot)**; Brave results as pointers only; interested-reply alert; block-count line (strict proof); rmc_self lookups 200/day (tunables v21); Claude website finder, business rates, Mojeek, AI opening line built OFF |
-| 2220 | 18:24 | Release 6: **never directors' emails** (Companies House officers, fails closed); block-agent leads (rmc_agent, 100/day); CAPTCHA-on-Send = CAPTCHA form; declarations never ticked; SQLite 3.45 statistics fix; checker priority favours block managers; finder value weighting built OFF; supply --watch; CI; **AI voice calls built OFF** |
+| Release | What it added |
+|---|---|
+| 0535 | Sarah: briefed opening 'Hi, it's Sarah from ConstFix, calling on behalf of the management team.' (Ray approved 17 Dec 05:09); Ray's signed-contract list imports (consent + team_briefed); wider 'are you an AI?' detection (always the truth, in code); call-list names never stored (consent.who_role); two date-dependent tests fixed |
+| 0550 | Voice agent crash loop fixed (pipecat_asterisk:AsteriskWebsocketTransport + own server); updater force-recreates leadbot (no false roll-back after key saves / reboot); replies: 'declined' (own contractors / procurement only / not interested) -> do-not-contact in every lane; other-domain replies matched; booking confirmations = autoack |
+| 0623 | Telegram /help (all commands), /stop several at once, /replies, /calls; quote-request forms skipped; 'Book a viewing' in a dropdown no longer skips a contact form; rotation watch alerts on Telegram; Asterisk conf fixed (connection_type, dial line) and Asterisk recreated each release |
+| 0701 | Security / guarding firms not leads; GU/RG/RG9/CO10 out-of-area districts; rejudge v3; surveyor drop built OFF; optional privacy box that won't tick no longer blocks a form; Subject-box placeholder no longer means 'booking' |
+| 0726 | Morning digest 09:00 Tbilisi (config morning_digest; leadbot/morning.py); a carrier that took our message with 2xx is never 'failed' / re-sent (Framer, EmailJS, Formspark); REGISTER_NAME_PROOF built OFF |
+| 0746 | Checker tries www / non-www / https when the stored address fails (never after a refusal; switch home_alternates); 'thank-you but no request' parked, late request (<= 6 s) counts; LeadConnector recognised |
+| 0807 | /decisions (Yes / No / Later buttons; records only); company number the finder stored looked up directly (switch ndp_known_number); rates: arrears / debt / credit files never read |
+| 0830 | Send gate holds cold sends to GU/RG/RG9/CO10 firms until rejudged (Collins Residential); one shared Companies House limiter (leadbot/ch_rate.py, 540 / 5 min; 429 = back-off, firm re-queued unchecked); lanes start staggered after a restart; 'HTTP 202' labelled 'blocked challenge page' |
+| 0846 | Trade contractors' names (electric*, builders, maintenance, cleaning ...) not leads unless name / headline says they let or manage property (switch trade_names); held at the send gate until rejudged (Primelectrics) |
 
-**Switched OFF / waiting (state at release 6):** AI voice calls (`limits voice.enabled false`, cap 0, `script.WORDING_APPROVED False`); contractor (subcontract) lane; AI opening line; Claude website finder (cap 0); business rates (no files listed); Mojeek (paid); Charity Commission / Co-operatives UK / CQC sources; member-search registers (PRS / client money) until the terms are read; finder.value weighting; F1 slug proof (its gate failed 18:30 UTC).
+**AI calls (voice):** `voice.enabled true`, test calls only, £5 cap. voice-agent is up (pipecat-ai 1.18.0, pipecat-asterisk 0.1.4, AsteriskWebsocketTransport served by our FastAPI/uvicorn on 127.0.0.1:18765, heartbeat kv `voice_agent_seen`); Asterisk is force-recreated with each release. **Ray's first test call is pending** (Settings -> AI calls -> 'Call my test number'). Ray must still **upload his signed-contract list** in Mini App Settings -> AI calls: consent list - it imports 159 firms, all briefed, 9 mobiles held until he ticks 'company line'. Live call_consent had only his test row at 01:24 UTC. Names of the people on the call list are under NDA (Ray, lawyer's advice): never store, log or prompt them - 'Who to call' keeps the role only (consent.who_role). Opening wording: Ray approved 17 Dec 05:09 Tbilisi (script.APPROVED_SHA). Asked if she is an AI, Sarah always says yes (in code).
 
-**Email:** sales@ was stopped 16 Dec 10:36 UTC (bounces 4/55). Ray chose a restart on 17 Dec at 20 a day (`limits email.health.manual_restart`) with stricter addresses. Check on 17 Dec that the event `mailbox_restarted` (manual true) appeared and the first 20 look right (`outreach_mail.send_order --report`).
+**Email:** sales@ was stopped 16 Dec 10:36 UTC (bounces 4/55); manual restart at 20 a day from 17 Dec 08:00 UK (Mon-Fri 08:00-12:00). EMAIL1 checked the first 20 at 04:16 UTC: 19 good, Collins Residential (Basingstoke) now held by the 0830 gate, Primelectrics held by the 0846 gate.
 
-**Numbers (live diag 17:08-17:13 UTC, 16 Dec):** first forms 191 tried / 164 with proof; the first 7-day rotation wave 60 forms at 15:25-15:27 UTC (all Ray's 9 Dec forms-used firms), 52 with proof; new form-ready firms 16 Dec: Companies House 73, SafeAgent 50, Brave 29, TPO 24, ch_bulk 24, ICO 11. Rotation watch: 1 genuine 'No thanks' after a wave form (msrsurveying.co.uk); BLOCKB flagged the rotation stop rate at over 2x first contact on a small sample (17:06 UTC).
+**Ray's open decisions:** the 7 in `leadbot/morning.py` OPEN_DECISIONS (surveyors, register-firm proof, email pace, quote-only forms, PRS member list, rotation auto-pause, ICO searches 900->400). He answers with /decisions or the digest button; a tap only records kv `decision:<id>` + event `decision_answered` - nothing changes until the lead applies it in a release. Read them with diag `sql: SELECT key, value FROM kv WHERE key LIKE 'decision:%'`, apply, then retire the line from OPEN_DECISIONS. Also open (not in the list): huntpropertyservices (optional booking Yes/No radio -> answer 'No'?), Chelmsford rates (are no_relief / empties served over https?), the 7 firms tried twice by form (ejstewartproperties, goldlandsurveyors, snedition, krisleakdetection, mdlettings, step4property, moritaestates) -> email lane?
+
+**Ready, not released (waiting for Ray):** wip/prs1 18f5266 (PRS member list parser, source OFF; CI had one flaky failure), wip/value1 3242ac0 (tunables v22: ICO backlog 900 -> 400).
+
+**Supply (SUP1, 17 Dec 02:30 UTC):** 256 / 297 accepted forms on 15 / 16 Dec vs 500 target; only ~73 form-ready firms queued; 939 verified firms wait for email (585 CAPTCHA-only, 224 no form); ~612 PECR rejects / day (246 'no postcode', 237 of them register firms -> REGISTER_NAME_PROOF OFF); card B agent path ~5% to contact.
 
 ## 7. Next steps (in order)
-1. **Merge and release what is READY after release 6 was cut (18:20 UTC):** blockb fba48e2 (no-sales / bot-blocked sites never contacted - safety, before the 17 Dec 08:00 emails), conv1 5fa6dec / 94e0465 / 3769829, lead3 2858db7 (claude_search retarget) and 813238d (relook, OFF). Gate: `bash docs/handover/ci.sh`.
-2. **17 Dec 08:00 UK emails:** check the restart (section 6) and the first 20 (`send_order --report`).
-3. **Rotation watch:** run `leadbot supply --watch` daily. 7 vs 14 days is Ray's decision; the complaint brakes act on their own.
-4. **PRS member search** (~20,000 members, the biggest supply lever): read its terms / privacy / robots, then switch `finder.member_search.prs` on with the probe's search call (tunables v22) only if allowed.
-5. **finder.value:** read `leadbot finder.value --report`; switching on needs `finder.value: {enabled: true}` (v22 + fingerprint).
-6. **Business-rates councils:** the lead reads the no-ban candidates in READY.log 17:44 (Waltham Forest, Sutton, Lewisham...) before listing any file. Never Barnet or Camden.
-7. Board: `docs/handover/BOARD.md` (agents, queues, open decisions).
+1. **~12:15 Tbilisi (08:15 UK):** check the first email batch - event `mailbox_restarted`, sends / bounces, nothing to held firms (`leadbot outreach_mail.send_order --report`, sql on messages).
+2. **After Ray's test call:** read `voice_calls` (outcome, transcript, metrics) and `logs voice-agent --since 1h`; untested until then: SIP registration with his provider, answering-machine check, barge-in under pipecat 1.x.
+3. **Apply Ray's answered decisions** (section 6) in one bundled release; release wip/prs1 / wip/value1 only on his yes (PRS: also run one page-walk probe first).
+4. Watch the morning digest (09:00 Tbilisi, from 18 Dec) and /replies for the first live 'declined' replies.
+5. Board: `docs/handover/BOARD.md`.
+
+**Process notes (17 Dec):**
+- Local tests: `PYTHONPATH=/tmp/b1shim:. timeout 580 python -m pytest -q -p no:cacheprovider <files>`; /tmp/b1shim holds httpx / dns stand-ins (no MockTransport: Telegram / browser / MockTransport tests only run in CI). Recreate it if /tmp was wiped.
+- The session's worker restarts every ~15-25 min and kills agents and waiting shells: agents keep NOTES-*.md in their worktree and push wip/* early; push ci/* branches and read results with `gh api repos/Constfix/constfix-leads/commits/<sha>/check-runs` (or `CI_BRANCH=ci/... bash docs/handover/ci.sh`).
+- **Bundle releases:** each release restarts the bot; 6 restarts on 17 Dec caused a Companies House 429 burst (now limited by ch_rate + staggered start).
+- Known flaky CI tests (timing): `test_scale::test_monitor_overhead_is_small`, `test_find1_finder_speed::test_lookups_go_in_full_batches`.
+- diag module commands need the `leadbot` prefix (e.g. `leadbot forms.outline --message N`); voice-agent / asterisk logs are readable since 0550.
+- Ray's rule (17 Dec): names on the AI-call list are under NDA - never in git, logs, prompts or the database.
 
 ## 8. For Ray (already told him)
 - **Defoe Lettings:** a valuation was booked by mistake for 16 Dec 17:00 at the office. The cancel link is in their email of 15 Dec 22:09 in the sales mailbox.
