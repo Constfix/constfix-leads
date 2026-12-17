@@ -1,0 +1,52 @@
+== diag 0son-d at 2026-12-17T15:07:16Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('job_last:cqc','job_last:schools','job_last:member_search','job_last:ch_bulk','job_last:claude_search','job_last:brave')
+key	value
+job_last:claude_search	2026-12-17T14:36:22.019110+00:00
+job_last:cqc	2026-12-17T05:24:16.342593+00:00
+job_last:member_search	2026-12-17T14:56:31.997919+00:00
+job_last:schools	2026-12-17T13:59:28.129532+00:00
+(4 row(s))
+
+$ sql: SELECT register, COUNT(*) n, SUM(done) d, SUM(found) f, SUM(kept) k, SUM(pages) p FROM member_search_terms GROUP BY register
+register	n	d	f	k	p
+prs	614	29	214	214	40
+(1 row(s))
+
+$ sql: SELECT state, substr(result,1,60) r, COUNT(*) n FROM member_search_members GROUP BY state, r ORDER BY n DESC
+state	r	n
+done	no website found (no site names the firm)	112
+done	no website found (no domain resolves)	44
+done	no website found (time box)	19
+done	website loads a CAPTCHA everywhere	14
+done	already a firm we know (same name)	13
+done	added as a firm (checker next)	7
+done	name on the do-not-contact / client / chain list	4
+done	website already known / in contact history / duplicate name	1
+(8 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(company_no IS NOT NULL) with_co FROM member_search_members
+n	with_co
+214	162
+(1 row(s))
+
+$ sql: SELECT id, status, channel, substr(reject_reason,1,60) why, substr(form_url,1,60) form FROM firms WHERE source='directory:prs' ORDER BY id
+id	status	channel	why	form
+5054	verified	email	None	https://www.baxterphilips.co.uk/contact
+5055	verified	email	None	https://www.homesweethmo.co.uk/contact-us
+5056	verified	form	None	https://lukereadings.co.uk/contact
+5057	rejected	None	not a firm type that hires contractors (sales-only estate ag	None
+5058	verified	email	None	https://www.hentonkirkman.co.uk/contact.aspx
+5059	verified	form	None	https://clarewoodcapital.com/register/
+5060	rejected	None	not a firm type that hires contractors (property sourcing / 	None
+(7 row(s))
+
+$ sql: SELECT segment, status, COUNT(*) n FROM firms WHERE segment='subcontract_partner' OR (source='ch_bulk' AND created_at > '2026-12-17 14:50') GROUP BY segment, status
+segment	status	n
+core	contacted	5
+core	found	249
+core	rejected	47
+core	verified	6
+event_driven	contacted	1
+operators	verified	1
+(6 row(s))
