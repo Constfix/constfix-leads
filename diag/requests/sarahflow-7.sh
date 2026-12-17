@@ -1,0 +1,3 @@
+sql: SELECT j.key, json_extract(j.value,'$.who'), json_extract(j.value,'$.note'), json_extract(j.value,'$.heard_upto'), json_extract(j.value,'$.text') FROM voice_calls v, json_each(v.transcript) j WHERE v.id=18
+sql: SELECT id, state, outcome, test, json_extract(metrics,'$.stt_model'), json_extract(metrics,'$.stt_provider'), json_extract(metrics,'$.unsure_turns'), json_extract(metrics,'$.first_turn'), json_extract(metrics,'$.reply_gaps_s'), json_extract(metrics,'$.barge_ins') FROM voice_calls WHERE id=18
+sql: SELECT ts, kind, substr(json_extract(data,'$.why'),1,80) FROM events WHERE kind IN ('voice_reply_filtered') AND json_extract(data,'$.call')=18 ORDER BY id

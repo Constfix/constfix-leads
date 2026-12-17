@@ -912,11 +912,19 @@ class TurnBridge:
         t = self.turn or {}
         seg = t.get("seg") or {}
         numbers = t.get("numbers")
+        levels = self.__dict__.setdefault("caller_levels", [])   # SARAH-TIMING: the caller's own voice level
         res = hearing.screen(text, numbers, self.echo, over_sarah=bool(seg.get("over")) and not seg.get("barge"),
                              barge=bool(seg.get("barge")), since_sarah_s=seg.get("since"), said=self.sarah_said(),
                              urgent=lambda x: script.wants_out(x) or script.asks_if_human(x) or
-                             script.says_goodbye(x))          # BRAIN2: a 'Bye.' over her is never dropped as echo
+                             script.says_goodbye(x),          # BRAIN2: a 'Bye.' over her is never dropped as echo
+                             caller_dbfs=hearing.caller_level(levels),
+                             keep=lambda x: script.wants_out(x) or script.asks_if_human(x))
         v = res["verdict"]
+        if v is None and numbers and numbers.get("p90_dbfs") is not None and not seg.get("over"):
+            levels.append(float(numbers["p90_dbfs"]))   # a turn of theirs: their level (the last few count)
+            del levels[:-hearing.BACKGROUND_KEEP]
+        elif str(res.get("why") or "").endswith("(someone in the background)"):
+            self.background_dropped = getattr(self, "background_dropped", 0) + 1
         media = getattr(self, "media_at", None)
         row = {"t_s": round(float(seg.get("t", self.clock())) - media, 1) if media is not None else None,
                **({k: numbers[k] for k in ("dur_s", "voiced_s", "p90_dbfs")} if numbers else {}),
@@ -963,6 +971,7 @@ class TurnBridge:
     def hearing_counts(self) -> dict:
         """PHANTOM: per call - segments dropped as echo / phantom, what the EchoGuard did, per-segment numbers."""
         out = {"echo_dropped": self.echo_dropped, "phantom_dropped": self.phantom_dropped,
+               **({"background_dropped": self.background_dropped} if getattr(self, "background_dropped", 0) else {}),
                "echo_gate": "on" if self.echo.get("echo_gate", True) else "off"}
         if self.guard is not None:
             out.update(self.guard.metrics())
