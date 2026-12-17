@@ -1619,6 +1619,9 @@ class CallSession:
         prev_ai = next((t["text"] for t in reversed(self.transcript) if t["who"] == "ai"), None)
         if filler and vary_on:
             filler = acks.fresh_filler(filler, prev_ai)
+        if filler and acks.on(self, "react_filler"):    # SARAH-ACKS 3/: the quick reaction fits what they said
+            filler = acks.filler_for(filler, acks.heard_kind(said, self._surely_misheard(self.transcript[-1])),
+                                     prev_ai if vary_on else None, acks.used_in(self.transcript))
         if filler:
             self.gaps.append(self.clock() - t0)
             yield filler, False

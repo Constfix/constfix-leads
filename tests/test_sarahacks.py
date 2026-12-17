@@ -213,3 +213,83 @@ def test_real_calls_keep_their_openers_until_ray_decides(ctx):
     s = _session(ctx, "Okay. Could I send our details over to them?",
                  history=[("ai", "Okay, so who looks after contractors there?")], robot=False)
     assert _say(s, "It's the property manager who looks after that.").startswith("Got it.")
+
+
+# ---------------------------------------------------------------- lesson 3: the quick reaction while she thinks
+@pytest.mark.parametrize("filler,kind,last,want", [
+    ("Mm, okay.", "busy", None, "No worries."),           # #311 #315: 'Mm, okay.' to 'I'm in the middle of something'
+    ("Mm, okay.", "yes", None, "Lovely."),                # #261 #284: 'Mm, okay.' to 'Yeah, go on.'
+    ("Sure.", "yes", None, "Lovely."),                    # #304: 'Sure.' to 'Yeah. Go on.'
+    ("Okay.", "question", None, "Right."),                # BRAIN6: never 'Okay.' in front of the answer
+    ("Mm, okay.", "question", None, "Right."),
+    ("Right.", "question", "Right, so who looks after it?", "I see."),
+    ("Right.", "trouble", None, "Oh no."),                # #271: 'Right.' to 'the boiler's gone at home'
+    ("Right.", "news", None, "Oh right."),
+    ("Mm, okay.", "no", None, "Fair enough."),
+    ("I see.", "info", None, "I see."),                   # information keeps the agent's plain one
+    ("Okay.", "info", "Okay. Who looks after it?", "Right."),
+    (None, "yes", None, None)])                           # no filler stays no filler (when: SARAH-TIMING's)
+def test_the_quick_filler_fits_what_they_said(filler, kind, last, want):
+    assert acks.filler_for(filler, kind, last) == want
+
+
+def test_a_warm_filler_is_not_said_twice_a_call():
+    assert acks.filler_for("Mm, okay.", "yes", None, used={"lovely"}) == "Great."
+
+
+CLIPS = ("Mm, okay.", "Right.", "Got it.", "Sure.")
+
+
+@pytest.mark.parametrize("said,last,want", [
+    ("What do you actually do?", None, ["Right."]),       # before an answer: never 'Mm, okay.' / 'Got it.' / 'Sure.'
+    ("Can you send it over?", None, ["Right.", "Sure."]),  # 'Sure.' answers a request
+    ("Yeah, go on.", None, ["Right."]),
+    ("It's the property manager who does that.", None, ["Mm, okay.", "Right."]),
+    ("It's the property manager who does that.", "Right, who does?", ["Mm, okay."]),
+    ("I'm in the middle of something, can't talk.", None, ["Right.", "Sure."])])
+def test_grace_s_clip_fits_what_they_said(said, last, want):
+    assert acks.clip_for(CLIPS, said, last) == want
+
+
+def test_no_fitting_clip_leaves_the_agent_s_options():
+    assert acks.clip_for(("Got it.",), "Yeah, go on.") == ["Got it."]
+
+
+def test_the_filler_fits_in_the_call(ctx):
+    s = _session(ctx, "We do repairs and maintenance for block managers across London.")
+    out = _say(s, "Yeah, go on.", filler="Mm, okay.")
+    assert out.startswith("Lovely.") and "Mm, okay" not in out
+
+
+def test_no_ack_in_front_of_the_answer_even_from_the_filler(ctx):
+    s = _session(ctx, "We would be a backup on your contractor list.")
+    out = _say(s, "How would that work then?", filler="Mm, okay.")
+    assert out.startswith("Right.") and "Mm, okay" not in out
+
+
+def test_real_calls_keep_the_agent_s_filler_until_ray_decides(ctx):
+    s = _session(ctx, "We do repairs and maintenance for block managers across London.", robot=False)
+    assert _say(s, "Yeah, go on.", filler="Mm, okay.").startswith("Mm, okay.")
+
+
+def test_the_agent_picks_a_fitting_clip_on_a_switched_on_call():
+    from leadbot.voice.agent import TurnBridge
+
+    class S:
+        transcript = [{"who": "ai", "text": "Right, so who looks after contractors there?"}]
+
+        def __init__(self, on):
+            self.on = on
+
+        def _switch(self, key, default):
+            return self.on
+
+    class B:
+        _fitting_clips = TurnBridge._fitting_clips
+
+        def __init__(self, on):
+            self.session = S(on)
+
+    t = {"said": "It's the property manager who does that."}
+    assert B(True)._fitting_clips(list(CLIPS), t) == ["Mm, okay."]
+    assert B(False)._fitting_clips(list(CLIPS), t) == list(CLIPS)

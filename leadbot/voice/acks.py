@@ -217,3 +217,67 @@ def fresh_filler(filler: str | None, last: str | None) -> str | None:
     if opener(filler) != avoid:
         return filler
     return next((f for f in FILLERS if opener(f) != avoid), None)
+
+
+# ---------------------------------------------------------------- lesson 3: the quick reaction while she thinks
+# Two things already cover her thinking time; SARAH-TIMING decides WHEN and HOW OFTEN (untouched here), this decides
+# WHICH words: (1) the agent's filler (naturalness.FillerPolicy, ~1 turn in 4, said at once before the model's words,
+# robot calls too) was picked at random from naturalness.FILLERS - 'Mm, okay.' to 'I'm in the middle of something'
+# (#311 #315), 'Mm, okay.' to 'Yeah, go on.' (#261 #284), 'Sure.' to 'Yeah. Go on.' (#304), and 'Mm, okay.' / 'Okay.'
+# in front of the answer to their question (BRAIN6: Ray hates it); (2) Grace's pre-made clip (agent.gap_filler,
+# real calls only) picked at random from agent.ACK_PHRASES, 'Got it.' included (under 0.3% of real reactions).
+_Q_FILLERS = ("Right.", "I see.")                       # before the answer to a question: never 'Mm, okay.' / 'Okay.'
+
+
+def used_in(transcript) -> set:
+    """Reactions she has said on this call (her lines' first few pieces), like style.TurnStyle.used."""
+    out = set()
+    for t in transcript or ():
+        if t.get("who") != "ai":
+            continue
+        for snt in re.split(r"(?<=[.!?,])\s+", str(t.get("text") or ""))[:3]:
+            r = style.reaction(snt)
+            if r:
+                out.add(r)
+    return out
+
+
+def filler_for(filler: str | None, kind: str | None, last: str | None = None, used=()) -> str | None:
+    """The quick reaction said before the model's words, fitting what they said: 'Lovely.' to a yes, 'Oh no.' to a
+    problem, 'Oh right.' to news, 'Fair enough.' to a no, 'No worries.' when they're busy, 'Right.' before an answer;
+    information keeps the agent's plain 'Okay.' / 'Right.' / 'I see.'. Never the word her last line opened with. Only
+    when the agent chose to say one (None stays None: when and how often is SARAH-TIMING's)."""
+    if not filler:
+        return filler
+    avoid = opener(last)
+    if kind == "question":
+        if not _ACK_BEFORE_ANSWER.match(filler) and opener(filler) != avoid:
+            return filler
+        return next((f for f in _Q_FILLERS if opener(f) != avoid), filler)
+    if kind in MISFIT and kind != "info":
+        alt = pick(kind, used, avoid)
+        if alt:
+            return alt
+    if misfit(style.reaction(filler), kind) or opener(filler) == avoid:
+        return pick(kind if kind in MISFIT else "info", used, avoid) or filler
+    return filler
+
+
+_ACK_BEFORE_ANSWER = re.compile(r"(?i)^\W*(?:mm+,?\s*(?:okay|ok)|mm+|okay|ok)\b")     # script.no_ack_before_answer's
+
+
+def clip_for(options, said: str | None, last: str | None = None) -> list:
+    """Grace's pre-made clips (agent.ACK_PHRASES) that fit what they said, from the options the agent had: never
+    'Got it.'; before an answer only 'Right.'; 'Sure.' only when they asked for something. Nothing fits -> the agent's
+    options as they were (whether a clip plays is SARAH-TIMING's)."""
+    opts = list(options or ())
+    kind = heard_kind(said)
+    avoid = opener(last)
+    keep = [o for o in opts if style._norm(style.reaction(o) or "") != "got it" and opener(o) != avoid]
+    if kind == "question":
+        keep = [o for o in keep if not _ACK_BEFORE_ANSWER.match(o)]
+    if kind != "busy" and script.unasked_sure("Sure.", said) == "":       # 'Sure.' answers a request, nothing else
+        keep = [o for o in keep if style._norm(style.reaction(o) or "") != "sure"]
+    if kind in MISFIT:
+        keep = [o for o in keep if not misfit(style.reaction(o), kind)]
+    return keep or opts
