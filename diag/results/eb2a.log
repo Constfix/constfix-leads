@@ -1,0 +1,211 @@
+== diag eb2a at 2026-12-17T02:25:29Z (server time UTC) ==
+
+$ sql: SELECT substr(json_extract(data,'$.error'),1,110) r, COUNT(*) n FROM events WHERE type='form_error' AND ts >= datetime('now','-3 days') GROUP BY r ORDER BY n DESC LIMIT 40
+r	n
+time limit hit (site hung)	42
+TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+   	3
+RuntimeError: tick box could not be ticked	2
+Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator))
+    	2
+TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"8\	1
+TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"12	1
+TimeoutError: Locator.select_option: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"1	1
+TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("form[data-lbf=\"0	1
+TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"5\"]")	1
+TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"2\"]")	1
+TimeoutError: Locator.dispatch_event: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lbsen	1
+Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+	1
+Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator("[data-lb=\"13\"]")	1
+Error: Locator.check: Element is not visible
+Call log:
+  - waiting for locator("[data-lb=\"34\"]")
+    - locat	1
+Error: Locator.check: Clicking the checkbox did not change its state
+Call log:
+  - waiting for locator("[data-	1
+(15 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.detail'),1,110) r, COUNT(*) n FROM events WHERE type='form_failed' AND ts >= datetime('now','-3 days') GROUP BY r ORDER BY n DESC LIMIT 40
+r	n
+no confirmation and the form is unchanged	47
+their site's firewall turned the form away (HTTP 403) – we never try to get round it; their form is marked bro	18
+error or validation message: 'Please select an interest'	13
+CAPTCHA refused: 'Verification Please confirm you're human.'	13
+error or validation message: 'Verification Please confirm you're human.'	12
+no confirmation and the form is unchanged (nothing was sent to their site)	11
+nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their	10
+their site's firewall turned the form away (HTTP 403) – we never try to get round it; put on your 'send by han	9
+the site's server refused it (Contact Form 7, HTTP 403)	7
+nothing was sent: their page went to another page, but no request left the browser	7
+not sent: their form only opens an email program on the visitor's computer (mailto) - nothing goes to their we	7
+their site had an error again (HTTP 500): their form looks broken – their form is marked broken	6
+the site's server refused it (HTTP 403)	6
+the site's own email is broken – they never got it (Contact Form 7: mail_failed)	6
+error or validation message	6
+the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm you're human.')	5
+the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa	5
+the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden ch	5
+their website's email is broken, so the message never reached them – put on your 'send by hand' list (their ad	4
+their site had an error (HTTP 500), so we can't tell whether it arrived – one more try in 6 hours	4
+their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent	4
+the site said a field was wrong (Contact Form 7: validation_failed)	4
+CAPTCHA refused: their CAPTCHA ran when we pressed Send (a CAPTCHA request went out (www.google.com/recaptcha/	4
+their website's email is broken, so the message never reached them – their form is marked broken	3
+the site said no (WPForms)	3
+the site said no (Elementor: 'Your submission failed because of a server error. Your submi	3
+error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer	3
+error shown: gravity:There was a problem with your submission. Please review the fields below.	3
+their website's email is broken, so the message never reached them – their form is marked broken (their addres	2
+their page had gone stale (HTTP 404: rest_no_route) – one more try on a freshly loaded page in 15 minutes	2
+their form said 'An error occurred when submitting the form, please try again' – one more try on a freshly loa	2
+their form refused it again on a freshly loaded page ('An error occurred when submitting the form, please try 	2
+the site's server refused it (HTTP 500)	2
+the site's server refused it (Contact Form 7, HTTP 404)	2
+the site said no: 'user.email is required'	2
+the site said no: 'There was an error sending your message. Please try again or'	2
+the site said no: 'Something went wrong.'	2
+the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.'	2
+the site said no (WordPress form: 'Sorry — we could not send your enquiry just now. Please	2
+the site said no (HTTP 400)	2
+(40 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.reason'),1,110) r, COUNT(*) n FROM events WHERE type='form_skipped' AND ts >= datetime('now','-3 days') GROUP BY r ORDER BY n DESC LIMIT 50
+r	n
+send_gate: form has a CAPTCHA (browser, recaptcha)	70
+no general enquiry form found	68
+captcha form (we only use forms without a CAPTCHA)	67
+send_gate: form has a CAPTCHA (browser, captcha, recaptcha)	38
+send_gate: form has a CAPTCHA (recaptcha)	20
+send_gate: form has a CAPTCHA (browser, captcha)	20
+time limit hit (site hung) (will retry another day)	19
+send_gate: no usable contact form without CAPTCHA	19
+send_gate: needs a human check (Ray's CAPTCHA queue, not the bot) - Wix form: Wix asks automated senders to pr	17
+stopped while pacing (paused or window closed)	14
+multi-step form: never reached a message box	12
+time limit hit (site hung) (second time)	10
+required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the pur	10
+Wix form: Wix asks automated senders to prove they're human after Send (we never solve that; Wix forms accepte	10
+this form only opens an email program; nothing goes to their server	9
+send_gate: Fixflo user: moved to the email lane (no more forms)	9
+send_gate: form has a CAPTCHA (captcha, recaptcha)	8
+message blocked by the phrase checker	6
+gave up: form failed twice (no confirmation and the form is unchanged)	6
+gave up: form failed twice (no confirmation and the form is unchanged (nothing was sent to their site))	6
+send_gate: form has a CAPTCHA (captcha)	5
+send_gate: form has a CAPTCHA (yes)	4
+send_gate: form has a CAPTCHA (browser, turnstile)	4
+send_gate: form has a CAPTCHA (browser)	4
+required fields we can't fill honestly: Message *	4
+gave up: form failed twice (nothing was sent: their page went to another page, but no request left the browser	4
+they replied before, or never had a form from us: no cold form	3
+send_gate: no fact quote (no quote, no send)	3
+send_gate: big block manager: moved to the email lane (no more forms)	3
+send_gate: Dwellant user: moved to the email lane (no more forms)	3
+resident_repair_form	3
+gave up: form failed twice (error or validation message: 'Please select an interest')	3
+TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+   	3
+skipped: their form has no box for a message (call-back / details only)	2
+site not loading (TimeoutError) (second time)	2
+site not loading (Error) (will retry another day)	2
+send_gate: form has a CAPTCHA (question, recaptcha)	2
+send_gate: form has a CAPTCHA (browser, captcha, question)	2
+required fields we can't fill honestly: YES, I AM OKAY WITH THIS	2
+required fields we can't fill honestly: HOW CAN WE HELP?	2
+no box for our message on this form	2
+message box too small (max 180 characters)	2
+gave up: form failed twice (their page re-drew the whole form while we filled it, so our answers were lost - n	2
+gave up: form failed twice (the site said no (WPForms))	2
+gave up: form failed twice (the site said no (Elementor: 'We couldn’t submit your responses because they seem 	2
+gave up: form failed twice (error shown: gravity:There was a problem with your submission. Please review the f	2
+Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator))
+    	2
+the site's own hidden check field stayed empty (ga4_submit_ts) (will retry another day)	1
+the site's own hidden check field stayed empty (csrf_token) (will retry another day)	1
+step 2: required fields we can't fill honestly: Postcode	1
+(50 row(s))
+
+$ sql: SELECT type, COUNT(*) n FROM events WHERE type LIKE 'form%' AND ts >= datetime('now','-3 days') GROUP BY type ORDER BY n DESC
+type	n
+form_skipped	645
+form_message_shortened	559
+form_sent	523
+forms_run	504
+form_failed	344
+form_field_blockers	297
+form_cookie_banner	194
+form_retry_later	183
+form_requeued_fixed	156
+form_refind	147
+form_filtered	116
+forms_tracking_refresh	83
+form_rerouted	71
+form_given_up	63
+form_sent_unconfirmed	61
+form_error	60
+form_by_hand_added	41
+form_confirmed_email	41
+form_retry_scheduled	26
+form_by_hand_skipped	18
+form_captcha_refused	18
+form_plain_retry_queued	18
+form_refound	13
+form_dry_run	12
+form_sent_by_hand	12
+form_mailto_to_email	9
+form_by_hand_off	8
+form_minimal_retry_queued	8
+form_found_again	7
+form_captcha_on_send	4
+form_retry_parked	4
+form_skipped_quietly	3
+form_token_empty	3
+form_predict	2
+form_by_hand_closed	1
+form_queued_for_ray	1
+forms_rotation_imported	1
+(37 row(s))
+
+$ sql: SELECT e.ts, e.type, e.firm_id, substr(e.data,1,400) FROM events e WHERE e.firm_id=748 AND e.type LIKE 'form%' ORDER BY e.id DESC LIMIT 12
+ts	type	firm_id	substr(e.data,1,400)
+2026-12-17 00:05:47	form_skipped	748	{"reason": "RuntimeError: tick box could not be ticked (second time)"}
+2026-12-17 00:05:47	form_error	748	{"error": "RuntimeError: tick box could not be ticked", "after_click": false}
+2026-12-16 15:26:27	form_skipped	748	{"reason": "RuntimeError: tick box could not be ticked (will retry another day)"}
+2026-12-16 15:26:27	form_error	748	{"error": "RuntimeError: tick box could not be ticked", "after_click": false}
+(4 row(s))
+
+$ sql: SELECT f.id, f.domain, f.status, f.channel, substr(f.form_url,1,90) u FROM firms f WHERE f.domain LIKE '%claughtons%' OR f.domain LIKE '%huntpropertyservices%'
+id	domain	status	channel	u
+722	claughtons.net	verified	form	None
+4336	huntpropertyservices.co.uk	verified	none	https://huntpropertyservices.co.uk/contact/
+(2 row(s))
+
+$ sql: SELECT e.ts, e.firm_id, substr(e.data,1,500) FROM events e JOIN firms f ON f.id=e.firm_id WHERE (f.domain LIKE '%claughtons%' OR f.domain LIKE '%huntpropertyservices%') AND e.type LIKE 'form%' ORDER BY e.id DESC LIMIT 12
+ts	firm_id	substr(e.data,1,500)
+2026-12-17 00:06:37	722	{"reason": "a booking form (it asks 'Subject *') - the bot never books or requests anything"}
+2026-12-16 19:55:20	4336	{"reason": "a booking form (it asks 'Yes') - the bot never books or requests anything"}
+(2 row(s))

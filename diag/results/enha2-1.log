@@ -1,0 +1,40 @@
+== diag enha2-1 at 2026-12-17T02:25:29Z (server time UTC) ==
+
+$ sql: SELECT id, name, domain, segment, firm_type, area, source, keyword, status, channel, score, substr(reject_reason,1,80) rr, created_at FROM firms WHERE domain LIKE '%citycarers%' OR domain LIKE '%oraasbestos%' OR domain LIKE '%ora-asbestos%' OR lower(name) LIKE '%ora asbestos%' OR lower(name) LIKE '%h&t%' OR lower(name) LIKE '%h & t%' OR domain LIKE '%htexperts%' OR domain LIKE '%royalparks%' OR domain LIKE '%defire%' OR lower(name) LIKE '%de fire%' OR domain LIKE '%noorfire%' OR domain LIKE '%aroncorp%' OR domain LIKE '%hikmah%' OR domain LIKE '%gem-f%' OR domain LIKE '%gemf%' OR lower(name) LIKE '%yattendon%' OR lower(name) LIKE '%city carers%' OR lower(name) LIKE '%hikmah%'
+id	name	domain	segment	firm_type	area	source	keyword	status	channel	score	rr	created_at
+1425	NOOR FIRE ENGINEERING LTD	noorfire.co.uk	finders	fire risk assessor	LONDON	ch_bulk	bulk:74909 E	contacted	form	0.56	None	2026-12-15 14:11:13
+1485	HIKMAH STAYS LTD	hikmahstays.co.uk	core	property management firm	Ilford	companies_house	sic:68320 Ilford	contacted	form	0.6138	None	2026-12-15 14:18:02
+1709	H&T EXPERTS LIMITED	htexperts.uk	core	housing association	LONDON	ch_bulk	bulk:68320 WC	contacted	form	0.9208	None	2026-12-15 15:33:04
+2740	THE ROYAL PARKS LIMITED	royalparks.org.uk	event_driven	restoration firm	LONDON	ch_bulk	bulk:68320 W	replied	form	0.3719	None	2026-12-15 20:20:07
+2771	ARONCORP LIMITED	aroncorp.co.uk	core	property / block management (SIC 68320)	ALTON	ch_bulk	bulk:68320 GU	contacted	form	0.6548	None	2026-12-15 20:22:30
+2792	CITY CARERS LTD	citycarers.com	operators	care home	LONDON	ch_bulk	bulk:68320 NW	contacted	form	0.1265	None	2026-12-15 20:37:05
+3168	DE Site Solutions Ltd	defirecompliance.co.uk	finders	fire risk assessor	Watford	brave	fire door inspection Watford	verified	none	0.4346	None	2026-12-16 00:04:35
+3540	GEM-F PROPERTY SERVICES LTD	gemfproperty.co.uk	core	property management firm	London	companies_house	sic:68320 London ~2026	contacted	form	0.8184	None	2026-12-16 05:05:58
+4277	YATTENDON ESTATES LIMITED	yattendon.co.uk	core	estate farming and property business (owns and manages rental property and village estate)	Berkshire	ico	ico:RG	contacted	form	0.48	None	2026-12-16 17:35:59
+4642	Ora Asbestos Management Limited	ora-asbestos-management.co.uk	finders	asbestos surveyor	Chelmsford	claude_ws	asbestos surveys in Chelmsford	contacted	form	0.4628	None	2026-12-16 22:32:44
+(10 row(s))
+
+$ sql: SELECT segment, status, COUNT(*) n FROM firms WHERE status IN ('contacted','replied','verified','dnc') GROUP BY segment, status ORDER BY segment, status
+segment	status	n
+core	contacted	484
+core	dnc	4
+core	replied	6
+core	verified	1027
+event_driven	contacted	16
+event_driven	replied	1
+event_driven	verified	37
+finders	contacted	97
+finders	dnc	2
+finders	replied	1
+finders	verified	182
+operators	contacted	39
+operators	verified	60
+(13 row(s))
+
+$ sql: SELECT segment, COUNT(*) n FROM firms f WHERE EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') GROUP BY segment
+segment	n
+core	495
+event_driven	17
+finders	100
+operators	39
+(4 row(s))
