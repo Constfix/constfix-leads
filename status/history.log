@@ -82,3 +82,4 @@
 2026-12-17T12:40:40Z {"tag": "release-20261217-1637", "result": "deployed", "title": "Release: restart only (no code change) - Ray upgraded ElevenLabs to Creator 12:33 UK; Sarah's voice-agent restarts so the start-up check re-resolves the voice\u2026"}
 2026-12-17T12:43:15Z {"result": "voice voice up", "tag": "release-20261217-1637"}
 2026-12-17T12:54:39Z {"tag": "release-20261217-1650", "result": "deployed", "title": "Release: v4 emotions via Text to Dialogue (Flash fallback), re-resolve without restart, /voices + /designvoices, pronunciation dictionary, Smart Turn\u2026"}
+2026-12-17T12:57:13Z {"result": "voice voice up", "tag": "release-20261217-1650"}
