@@ -128,3 +128,4 @@
 2026-12-17T17:35:17Z {"tag": "release-20261217-2131", "result": "deployed", "title": "Release: Ray's call 15 fixes (one short re-open, no 'Sarah' as caller name, no second time ask, whole answers to questions, why-us playbook, plain answer to a\u2026"}
 2026-12-17T17:37:51Z {"result": "voice voice up", "tag": "release-20261217-2131"}
 2026-12-17T17:48:57Z {"tag": "release-20261217-2145", "result": "deployed", "title": "Release: two-pass hearing for names/emails/numbers (Scribe batch, 800 ms), faster goodbye/opt-out turn end, bug-hunter robots + bug judge"}
+2026-12-17T17:53:33Z {"tag": "release-20261217-2149", "result": "deployed", "title": "Release: Sarah's people skills (mood matching, one-line small talk, honest AI answers, no human-life claims) + Ray's persona on briefed calls only (gated)"}
