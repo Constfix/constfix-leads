@@ -452,7 +452,24 @@ class Updater:
                                 healthz=healthz)
 
     def up(self) -> None:
+        """Start the release. The bot container is ALWAYS re-created first (17 Dec: release 20261217-0151 changed no
+        file in the bot's image, so compose kept the running container - its restart count, 3 from Ray saving keys in
+        the app (the bot exits on purpose to load them), failed the health check; and 20261217-0210, re-tried after a
+        reboot mid-switch, found its image already running, so no new 'started' event came). A fresh container starts
+        at restart count 0 and always logs 'started' after t0. Then the rest of the stack (unchanged ones untouched)."""
+        self.r.run(self.compose + ["up", "-d", "--no-build", "--no-deps", "--force-recreate", "leadbot"],
+                   cwd=str(self.app), timeout=600, check=True)
         self.r.run(self.compose + ["up", "-d", "--no-build"], cwd=str(self.app), timeout=600, check=True)
+
+    def rollback_source(self) -> str:
+        """The image to roll back to: the DEPLOYED release's own image when it still exists, else :latest. (17 Dec:
+        after a reboot mid-switch :latest already pointed at the new release, so 'rolling back' kept the new image.)"""
+        dep = self.st["deployed"]
+        if dep and dep != "base":
+            p = self.r.run(["docker", "image", "inspect", "-f", "{{.Id}}", f"{self.image}:{dep}"], timeout=60)
+            if p.returncode == 0:
+                return f"{self.image}:{dep}"
+        return f"{self.image}:latest"
 
     def health(self, t0: datetime) -> tuple[bool, str]:
         while True:
@@ -566,7 +583,7 @@ class Updater:
         stage = self.state_dir / "staging" / tag
         prev = st["deployed"] or "base"
         snap = self.snapshot(f"before-{tag}")
-        self.r.run(["docker", "image", "tag", f"{self.image}:latest", f"{self.image}:rollback"], timeout=60)
+        self.r.run(["docker", "image", "tag", self.rollback_source(), f"{self.image}:rollback"], timeout=60)
         self.copy_in(stage)
         self.r.run(["docker", "image", "tag", f"{self.image}:{tag}", f"{self.image}:latest"], timeout=60, check=True)
         t0 = self.clock()

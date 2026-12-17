@@ -2,6 +2,8 @@
 # at night) and started by the server updater ONLY while the deployed config/limits.yaml has voice.enabled true (reconcile_voice);
 # stopped when it is false. CPU only: faster-whisper (small.en, int8) + Piper (en_GB) + Silero VAD; Claude through leadbot's code.
 # NOT built in the sandbox: check the package versions on the first test call (calls.py --test-calls 1).
+# 17 Dec (voicefix2): pipecat-asterisk's transport is per connection and has no server of its own - the agent serves
+# Asterisk's WebSocket with FastAPI + uvicorn (loopback only), hence those three packages.
 FROM python:3.12-slim
 LABEL com.constfix.voice=1
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=Europe/London LEADBOT_DATA_DIR=/data
@@ -9,7 +11,8 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir httpx pyyaml beautifulsoup4 lxml dnspython \
-    && pip install --no-cache-dir "pipecat-ai[anthropic,silero,whisper,piper,cartesia,elevenlabs,deepgram]" pipecat-asterisk
+    && pip install --no-cache-dir "pipecat-ai[anthropic,silero,whisper,piper,cartesia,elevenlabs,deepgram]" pipecat-asterisk \
+       fastapi uvicorn websockets
 COPY leadbot ./leadbot
 COPY config ./config
 COPY data/seed ./data/seed
