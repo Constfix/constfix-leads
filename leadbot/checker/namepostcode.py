@@ -324,7 +324,7 @@ def known_number(firm) -> str | None:
     normalised ('1234567' -> '01234567'), else None."""
     from .site import norm_company_no
     raw = str(_get(firm, "company_no") or "").strip()
-    if not raw:
+    if not re.fullmatch(r"(?i)(?:[A-Z]{2}\s?)?\d{6,8}", raw):     # as written on registers (leading 0s may be lost)
         return None
     try:
         no = norm_company_no(raw)
