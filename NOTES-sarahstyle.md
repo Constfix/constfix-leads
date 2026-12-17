@@ -20,6 +20,8 @@ lines never pass through it.
 | 193a5ea (5/) | **Honest persuasion** (Ray 23:29: learn from real callers). PERSUADE_TIPS go in the cached prompt. A turn note fires when they sound open (offer the small step, ask where to send it) or unsure (make it easy, never push). Neither fires after a no or once we have their address. Their pain maps to the true fact that answers it: proving costs to leaseholders, damp and mould, leaks, compliance. | `voice.persuade_tips: true` |
 | 22cea78 (6/) | **Short sentences**, using the lead's numbers from 1,998 real home-service calls (median 5 words, 75% <= 10). A statement over 12 words joined by ', and we ...', ', so it's ...' or ', but they ...' is said as two sentences. Nothing is added; at most the joining 'and' goes. ANSWER_TIPS adds 'Short sentences, most under ten words. A plain Okay. or Right. is a fine reaction.' | under `reply_shape` |
 
+| de15cd9 (7/), held | **Robot buyers judge like real buyers.** `BUYER_TASTE` goes in both buyer prompts. **Taken back out of the branch** (the lead: on hold about 2 hours, so the style releases get a clean before/after on today's buyers). Re-apply on its own with `git revert <the revert commit>`. Each warm or cool point comes from an outside source (see the table below). | - |
+
 All switches take true, false or robot (`session._switch`).
 
 ## Before and after: the turns I read
@@ -110,15 +112,32 @@ Sources:
 
 Not used: CallCenterEN (CC BY-NC), and the Hugging Face 'coldCall_Jivus' sets (written by a model, no clear licence).
 
+### Where each robot-buyer warm/cool point (7/, held) comes from
+
+| buyer reaction | source |
+|---|---|
+| warms to a plain reason for calling, said early | Gong cold-call stats (2.1x with a stated reason); Gong 'is cold calling dead' (open with the reason); Highspot (one relevant point, not a feature list) |
+| warms to one good question about their situation | Gong 'is cold calling dead' (a few earned discovery questions; long discovery is overkill); PandaDoc transcript (each question builds on their answer) |
+| warms to a real fact tied to what they said | Which? trades advice and TenantCloud (what property buyers check: reliability, photos, clear invoices, communication); TPI advice note (insurance, accreditations, H&S, RAMS, references) |
+| warms to a small, easy next step | Gong objections (interest-based asks); Apollo (always end on a small, specific next step); Highspot (a light next step) |
+| cools at a list read out | Highspot (not a feature list); Ray's own prompt ('Never reel off a list') |
+| cools at a vague or dodged answer | Apollo (respond with value, use proof, not promises); TenantCloud (honest about what you can deliver) |
+| cools at the same line twice | the robot bug judge and NATURAL ('repeating herself', call #245: 38/100); the 30MPC live calls (drop the pitch when interest is low, don't repeat it) |
+| cools at talk about the call itself | the 30MPC live calls (ask, listen, stop talking); Gong (prospect talk patterns) |
+| cools at any push after a no | Ray's rule ('A no is a no'); Apollo and Instantly (acknowledge, don't argue); PECR / our opt-out rules |
+
 ## OPEN DECISIONS (for Ray, via the lead)
 
 1. **answer_max_words 35 -> 30**, so that the code and the robot scorer agree. Setting `voice.answer_max_words: 35`
    undoes it, but then the scorer fails 31-35 word answers again.
 2. **The three new switches are `true`.** They are prompt guidance plus code checks on her model sentences, with no new
    fixed line. Set any of them to `robot` to measure on robots first.
-3. **'How did you get my number?'** Buyers find her answer vague ('I can't see where the number came from'). A concrete
-   honest answer needs Ray's wording, because the prompt forbids telling them they agreed or signed up. A possible line:
-   "You're on the list of firms ConstFix calls; the team can tell you more."
+3. **'How did you get my number?' (Ray approved his line at 23:42).** "You're on the list of firms ConstFix calls,
+   the team can tell you more." is now said in code (`script.NUMBER_SOURCE`) for 'where did you get my details', 'who
+   gave you this number', 'why are you ringing me', 'how have you got my number' and similar.
+   - **Still an opt-out:** the exact phrasing 'how did you get this / my / our number' has been an opt-out in
+     `script.OPT_OUT` since B4, so the do-not-call close plays and Ray's line doesn't. Do-not-call handling is a hard
+     line, so I left it. If Ray wants his line there instead, remove that alternative from OPT_OUT (his call).
 4. **The gas line fires on a boiler mentioned in passing.** One example: "awful day, the boiler's gone at home". Fixed
    on main by SARAH-FLOW ('not for a boiler mentioned in passing'); worth checking on robots.
 
