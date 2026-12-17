@@ -1798,6 +1798,19 @@ class TurnBridge:
                       if v is not None})
         extra.update(self.hearing_metrics())
         self.session.add_metrics(extra)
+        self.judge_test_call()                           # SARAH-CALIBRATE 7: after everything above is stored
+
+    def judge_test_call(self) -> None:
+        """SARAH-CALIBRATE 7: a call to Ray's test phone scores itself on the robots' naturalness judge, in the
+        background (robot_natural.after_call: switch voice.score_test_calls, its own $1 a day; robots are scored
+        already). Never on the call's path, never raises."""
+        try:
+            s = self.session
+            if s.ray_test_phone():
+                from .robot_natural import after_call_async
+                after_call_async(s.ctx, s.call_id)
+        except Exception as e:                           # noqa: BLE001 - a score never breaks the end of a call
+            log.warning("test-call judge: %s", type(e).__name__)
 
     def turn_metrics(self) -> dict:
         """SMART-TURN: how quickly turns ended (the caller's last sound -> the turn over), and how often Smart Turn

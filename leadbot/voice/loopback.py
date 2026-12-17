@@ -1669,12 +1669,14 @@ def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None, 
         res["n"]["natural_skipped"] = "the day's robot model budget is used"
         return
     try:
-        got = (natural or _natural)(ctx, c, rid, tr, {**(res.get("n") or {}), "caller_said": rn.caller_said(line)})
+        said = rn.caller_said(line)
+        got = (natural or _natural)(ctx, c, rid, tr, {**(res.get("n") or {}), "caller_said": said})
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         res["n"]["natural_skipped"] = f"failed: {type(e).__name__}"
         return
-    if got:
-        res["n"]["natural"] = {**got, "v": rn.JUDGE_VERSION}   # SARAH-CALIBRATE: which prompt scored it (re-score drift)
+    if got:                                              # SARAH-CALIBRATE: which prompt scored it (re-score drift);
+        res["n"]["natural"] = {**got, "v": rn.JUDGE_VERSION,  # 7: no firm / client names in a stored fix
+                               "fix": rn.clean_fault(got.get("fix"), tr + [{"who": "them", "text": x} for x in said])}
 
 
 def talk_measure(sarah: dict, res: dict) -> None:

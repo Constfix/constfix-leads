@@ -507,7 +507,7 @@ def test_the_report_prints_each_calls_score_and_top_fault_and_the_median(ctx, mo
     rdb = lb.robot_db(ctx)
     text = rn.test_calls_text(res, rdb)
     assert f"  #{b} 2026-12-17 21:00: 64/100  (new); top fault: listening (missed what they said) - Answer what " \
-           "Ray asked before pitching." in text
+           "[name] asked before pitching." in text                 # SARAH-CALIBRATE 7: no names stored
     assert f"  #{a} 2026-12-17 21:00: 80/100  (new); top fault: timing (gaps, talking over)" in text
     assert "real-phone naturalness: median 72, " in text and "(2 scored)" in text
     assert "robot calls on the same judge: none scored by this prompt version yet" in text
@@ -516,3 +516,150 @@ def test_the_report_prints_each_calls_score_and_top_fault_and_the_median(ctx, mo
     _test_call(ctx)
     res = rn.score_test_calls(ctx, 10, ask=lambda u, p: 1 / 0)
     assert "robot model budget" in res["refused"] and res["new"] == []
+
+
+# ---------------------------------------------------------------- 10. calibrate-7: Ray's test calls score themselves
+# and no firm, client or person name is ever stored in a fault
+CALL19 = [{"who": "ai", "text": "Who do you use for repairs at the moment?"}, {"who": "them", "text": "Urang."},
+          {"who": "ai", "text": "Sorry, what was that name again?"}, {"who": "them", "text": "oakfield."},
+          {"who": "ai", "text": "Okay. The team will confirm that for you."}, {"who": "them", "text": "Speaking."}]
+
+
+@pytest.mark.parametrize("fix, want", [
+    ("After 'Urang' was repeated, ask once more or confirm it back.",          # Ray's #19 (an excluded client)
+     "After '[name]' was repeated, ask once more or confirm it back."),
+    ("Vary the clarifying question instead of rephrasing the same 'did you say ReactiQ' ask.",       # Ray's #13
+     "Vary the clarifying question instead of rephrasing the same 'did you say [name]' ask."),
+    ("after 'oakfield.' she should acknowledge the name before pitching again",          # robot fix, lower case
+     "after '[name].' she should acknowledge the name before pitching again"),
+    ("Mention that we work with Crabtree and Rendall less.", "Mention that we work with [name] and [name] less."),
+    ("Answer what Ray asked before pitching.", "Answer what [name] asked before pitching."),
+    ("Acknowledge Kestrel by name.", "Acknowledge [name] by name."),                       # the firm on the call
+    ("Urang came up twice: confirm it back.", "[name] came up twice: confirm it back."),
+])
+def test_names_are_stripped_from_a_fault_before_it_is_stored(fix, want):
+    assert rn.clean_fault(fix, CALL19, names=["Kestrel Lettings Ltd"]) == want
+
+
+@pytest.mark.parametrize("fix", [
+    "Say 'Okay' and answer in under ten words.", "Ask again when she mishears instead of guessing.",
+    "Stop repeating the email line verbatim; answer their 'why should I email you?' and address what they said.",
+    "Reply to 'Excuse me?' with a short plain line, such as 'Sorry, I'm Sarah from ConstFix, an AI assistant'.",
+    "Answer their 'what's the benefit' question directly in one short line before asking anything else."])
+def test_ordinary_fixes_keep_their_words(fix):
+    assert rn.clean_fault(fix, CALL19) == fix
+
+
+def _ray_call(ctx, transcript=CALL19, line="test", test=1, token=None, company="Kestrel Lettings Ltd"):
+    from leadbot.voice import calls
+    calls.ensure(ctx.db)
+    cid = ctx.db.insert("INSERT INTO call_consent(number, company, consent_source, line, test, state, imported_at) "
+                        "VALUES (?, ?, 'test', ?, ?, 'ok', datetime('now'))", (f"+4470000{next(_TOK):05d}", company,
+                                                                                 line, test))
+    return ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at, transcript, "
+                         "metrics, outcome) VALUES (?, ?, 'sip', ?, 'done', '2026-12-18 09:00:00', ?, ?, 'talked')",
+                         (cid, token or f"t-{next(_TOK)}", test, json.dumps(transcript),
+                          json.dumps({"media_to_first_audio_ms": 1500, "reply_gaps_s": [1.1, 2.0]})))
+
+
+def test_a_call_to_rays_test_phone_scores_itself_once_with_no_names_stored(ctx):
+    rid = _ray_call(ctx)
+    before = [tuple(r) for r in ctx.db.all("SELECT * FROM voice_calls ORDER BY id")]
+    seen = []
+
+    def ask(user, purpose):
+        seen.append(purpose)
+        return '{"natural": 44, "weakest": "listening", "fix": "Confirm \'Urang\' back to Kestrel once."}'
+    got = rn.after_call(ctx, rid, ask=ask)
+    assert seen == [f"voice_robot_natural_test#c{rid}"]
+    assert got == {"natural": 44, "weakest": "listening", "fix": "Confirm '[name]' back to [name] once.",
+                   "v": rn.JUDGE_VERSION, "at": "2026-12-18 09:00"}
+    raw = lb.robot_db(ctx).kv_get(rn.TEST_KEY)
+    assert "Urang" not in raw and "Kestrel" not in raw and json.loads(raw)[rn.JUDGE_VERSION][str(rid)] == got
+    assert rn.after_call(ctx, rid, ask=ask) == got and len(seen) == 1           # once per judge version
+    assert [tuple(r) for r in ctx.db.all("SELECT * FROM voice_calls ORDER BY id")] == before   # read-only
+
+
+def test_only_rays_test_phone_never_firms_or_robots_and_the_switch_and_cap_hold(ctx, monkeypatch):
+    def boom(u, p):
+        raise AssertionError("judge not expected")
+    assert rn.after_call(ctx, _ray_call(ctx, line="landline", test=0), ask=boom) is None        # a firm's call
+    assert rn.after_call(ctx, _ray_call(ctx, line="landline"), ask=boom) is None    # a test row that isn't Ray's
+    assert rn.after_call(ctx, _ray_call(ctx, token="rb-77"), ask=boom) is None                  # a robot call
+    assert rn.after_call(ctx, _ray_call(ctx, transcript=CALL19[:1]), ask=boom) is None          # nobody talked
+    rid = _ray_call(ctx)
+    live = ctx.limits
+
+    class Off:
+        def get(self, *k, default=None):
+            return False if k[-1] == "score_test_calls" else live.get(*k, default=default)
+    monkeypatch.setattr(ctx, "limits", Off(), raising=False)
+    assert rn.after_call(ctx, rid, ask=boom) is None                                           # switched off
+    monkeypatch.setattr(ctx, "limits", live, raising=False)
+    ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES ('llm_robot', 1, 0.999, ?)",
+                   (f"{rn.TEST_PURPOSE}#c1",))
+    assert rn.after_call(ctx, rid, ask=boom) is None                                           # its $1 a day is used
+    import yaml
+    v = yaml.safe_load(open("config/limits.yaml"))["voice"]
+    assert v["score_test_calls"] is True and v["score_test_calls_usd_per_day"] == 1
+
+
+def test_older_stored_faults_lose_their_names_and_the_robots_fixes_are_cleaned_too(ctx):
+    rdb = lb.robot_db(ctx)
+    rdb.kv_set(rn.TEST_KEY, json.dumps({"cal-6": {"19": {"natural": 62, "weakest": "listening", "v": "cal-6",
+                                                         "fix": "After 'Urang' was repeated, ask once more."}}}))
+    assert rn.test_scores(rdb)["cal-6"]["19"]["fix"] == "After '[name]' was repeated, ask once more."
+    rn.score_test_calls(ctx, 1, ask=lambda u, p: '{"natural": 50}')
+    assert "Urang" not in rdb.kv_get(rn.TEST_KEY)                                # rewritten cleaned
+    rrdb, rid = _robot_call(ctx, transcript=CALL19)
+    res = lb.score_row(ctx, rrdb, rrdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid,)),
+                       natural=lambda *a: {"natural": 30, "weakest": "listening", "fix": "Say 'oakfield' back."})
+    assert res["n"]["natural"]["fix"] == "Say '[name]' back."
+
+
+def test_the_report_gives_the_board_the_median_of_the_newest_ten(ctx):
+    calls = {str(i): {"natural": i * 5, "weakest": "timing", "fix": "", "v": rn.JUDGE_VERSION, "at": ""}
+             for i in range(1, 13)}                                               # #1..#12: the newest 10 = #3..#12
+    assert rn.board_numbers(calls) == {"ray_natural": 37.5, "ray_calls": 10, "ids": list(range(12, 2, -1))}
+    text = rn.test_calls_text({"version": rn.JUDGE_VERSION, "calls": calls})
+    assert "board: ray_natural=37.5 ray_calls=10 (median of the newest 10 scored test calls: #12, #11," in text
+
+
+def test_the_agent_scores_rays_test_call_after_the_call_closes_in_the_background(monkeypatch):
+    import inspect
+
+    from leadbot.voice import agent
+    cls = next(c for c in vars(agent).values() if inspect.isclass(c) and hasattr(c, "judge_test_call"))
+    src = inspect.getsource(cls.closed)
+    assert src.index("self.session.add_metrics(extra)") < src.index("self.judge_test_call()")
+    started = []
+    monkeypatch.setattr(rn, "after_call_async", lambda ctx, cid: started.append(cid))
+
+    class S:
+        ctx, call_id = object(), 23
+
+        def __init__(self, ray):
+            self.ray = ray
+
+        def ray_test_phone(self):
+            return self.ray
+
+    class B:
+        pass
+    b = B()
+    b.session = S(True)
+    cls.judge_test_call(b)
+    b.session = S(False)
+    cls.judge_test_call(b)
+    assert started == [23]
+
+
+def test_the_background_judge_never_raises_and_needs_a_model(ctx):
+    rid = _ray_call(ctx)
+    assert rn.after_call_async(ctx, rid) is None                 # no model key (tests): no thread, nothing judged
+    t = rn.after_call_async(ctx, rid, ask=lambda u, p: 1 / 0)
+    t.join(5)
+    assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='voice_error' AND data LIKE '%natural%'", (), 0) == 1
+    t = rn.after_call_async(ctx, rid, ask=lambda u, p: '{"natural": 66, "weakest": "timing", "fix": ""}')
+    t.join(5)
+    assert rn.test_scores(lb.robot_db(ctx))[rn.JUDGE_VERSION][str(rid)]["natural"] == 66

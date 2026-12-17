@@ -480,6 +480,11 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   first_audio_target_ms: 800       # caller stops -> Sarah's first audio; test calls log each turn against it
   test_only: true                  # lead 16 Dec: ONLY the numbers marked 'test' (Ray's own phone, Settings) can be
                                    # called - even with enabled + a cap - until the lead sets this false for firms
+  score_test_calls: true           # SARAH-CALIBRATE 7 (lead 18 Dec): after each call to Ray's test phone ends, the
+                                   # robots' naturalness judge scores that one call (robot model, spend provider
+                                   # llm_robot inside loopback.llm_usd_per_day, note voice_test_natural#<id>; ~$0.003);
+                                   # Ray's test phone only - firms' calls never; false = off
+  score_test_calls_usd_per_day: 1  # ... its own cap a day (on top of the robot day budget)
   tts_provider: auto               # auto = a hosted natural voice whose key Ray saved (Cartesia, ElevenLabs, Deepgram,
                                    # in that order), else Piper; 'piper' = never a hosted voice
   cartesia_voice: 79a125e8-cd45-4c13-8a67-188112f4dd22   # Cartesia 'British Lady' (check in their voice library)

@@ -264,6 +264,7 @@ def _asker(ctx, c: dict):
     def ask(user: str, purpose: str) -> str:
         return llm.complete(SYSTEM, user, max_tokens=160, purpose=purpose, spend_provider=SPEND)
     ask.model = getattr(llm, "model", None)
+    ask.available = bool(getattr(llm, "available", True))
     return ask
 
 
@@ -317,7 +318,8 @@ def calibrate(ctx, n: int, ask=None, rdb=None, force: bool = False) -> dict:
     for ex in sample("calibrate", n):
         got = judge(prompt(human_call(ex), {}, seed=free_seed(ex["id"])), f"h-{ex['id']}") or {}
         humans.append({"id": ex["id"], "kind": ex["kind"], "natural": got.get("natural"),
-                       "weakest": got.get("weakest"), "fix": got.get("fix") or got.get("error") or ""})
+                       "weakest": got.get("weakest"),
+                       "fix": clean_fault(got.get("fix"), human_call(ex)) or got.get("error") or ""})
     # robot side: at most n judge calls. A call first scored by THIS prompt is re-scored once (stored vs now); a call
     # scored by an older prompt is scored twice now, so the drift is the judge's own noise, not the prompt change
     robots, left = [], n
@@ -475,6 +477,92 @@ def coach_line(nat: dict, talk: dict | None = None, cal: dict | None = None) -> 
     return out
 
 
+# ---------------------------------------------------------------- SARAH-CALIBRATE 7: no names in stored faults
+# The lead (18 Dec): never put firm or client names in any stored fault text. The judge quotes what it heard (Ray's #19
+# fix named an excluded client, #13 a firm; a robot fix quoted 'oakfield.'), so every fix is cleaned before it is
+# stored: known clients (facts.MAY_NAME_CLIENTS), the firm on the call, names said on the call (a capitalised word
+# mid-sentence, a one- or two-word answer that isn't a common word) and any other capitalised word that doesn't start
+# a sentence or a quote and isn't a plain word -> '[name]'. Over-masking is fine; a name stored is not.
+NAME_MASK = "[name]"
+SAFE_WORDS = frozenset(w.lower() for w in (
+    "I I'm I'll I've I'd AI UK London ConstFix Const Fix Sarah OK Okay Ok Hi Hello Hiya Thanks Thank Yes Yeah Yep No "
+    "Nope Sorry Right Sure Great Perfect Bye Goodbye Cheers Got Good Fine Lovely Brilliant Absolutely Excuse Pardon "
+    "Did Do Does Is Are Was Were Can Could Would Will Should Shall May Might Must What Who Whom Whose How Why When "
+    "Where Which So And But Or If Then Just Let Please Oh Ah Um Er Well Also Now Not Never Always Only First After "
+    "Before We We're We've You You'd You're You've Your It It's That That's This There There's They They're He She His "
+    "Her Him Me My Our Us Ask Answer Say Said Stop Keep Give Tell Offer Use Reply Confirm Check Acknowledge Mention "
+    "Close End Start Repeat Vary Drop Lead Move React Address Respond Explain Shorten Add Make Take Try Wait Hold Go "
+    "Come See Look Call Email Send Sounds Sound Speaking Myself Mine Sir Madam Mr Mrs Ms Miss Monday Tuesday Wednesday "
+    "Thursday Friday Saturday Sunday January February March April June July August September October November "
+    "December Christmas English British Line Team Contractor Contractors Repairs Maintenance Company Firm Manager "
+    "Property Block Here Hey Afternoon Morning Evening Today Tomorrow Bad Busy Quick One Two Three Any Anything "
+    "Nothing Something Some All Every Each Another Other Agreed True False Gas Damp Mould Leak Leaks Roof").split())
+_COMMON_SHORT = frozenset((
+    "a an the yes no okay ok yeah yep nope sorry what pardon hello hi hiya right sure thanks thank you bye fine go on "
+    "then it is that who this me myself speaking morning afternoon evening good great perfect lovely cheers hang hold "
+    "wait one sec second moment busy not now later maybe why how where when which really oh ah um er hmm uh well and "
+    "but so of for to in at with from by be been am are was were i we they he she him her us our your my mine its "
+    "it's that's there here").split())
+_TOKEN = re.compile(r"[A-Za-z][A-Za-z'&.-]*[A-Za-z]|[A-Za-z]")
+
+
+def _name_like(tok: str) -> bool:
+    t = tok.strip("'.-&")
+    return len(t) >= 2 and t.lower() not in SAFE_WORDS and (t[0].isupper() or any(c.isupper() for c in t[1:]))
+
+
+def names_said(transcript=None, names=()) -> set[str]:
+    """Words that are names on this call: the given names (the firm called), known clients, a capitalised word that
+    doesn't start a sentence, and a 1-2 word answer from them that isn't a common word ('Urang.', 'oakfield.')."""
+    from .. import facts
+    out = set()
+    for nm in list(names or ()) + list(getattr(facts, "MAY_NAME_CLIENTS", []) or []):
+        for w in _TOKEN.findall(str(nm or "")):
+            if len(w) >= 3 and w.lower() not in SAFE_WORDS and w.lower() not in ("group", "services", "property",
+                                                                                  "estates", "management", "ltd"):
+                out.add(w.lower())
+    for t in transcript or []:
+        if not isinstance(t, dict):
+            continue
+        text = str(t.get("text") or "")
+        for sent in re.split(r"(?<=[.?!])\s+", text):
+            toks = _TOKEN.findall(sent)
+            out.update(w.lower().strip("'.-&") for w in toks[1:] if _name_like(w))
+            if t.get("who") != "ai" and 1 <= len(toks) <= 2 and all(w.lower().strip("'.") not in _COMMON_SHORT
+                                                                    for w in toks):
+                out.update(w.lower().strip("'.-&") for w in toks if len(w.strip("'.-&")) >= 3)
+    return {w for w in out if w and w not in SAFE_WORDS}
+
+
+def clean_fault(text, transcript=None, names=()) -> str:
+    """A judge's fix with no firm, client or person names left in it (see above)."""
+    s = " ".join(str(text or "").split())
+    if not s:
+        return ""
+    said = names_said(transcript, names)
+    out, pos, start, quote = [], 0, True, False
+    for m in _TOKEN.finditer(s):
+        gap = s[pos:m.start()]
+        if re.search(r"[.?!:;]\s*$", gap) or (pos == 0 and not gap.strip()):
+            start = True
+        quote = bool(re.search(r"[\"'\u2018\u201c(]\s*$", gap)) and not gap.strip().endswith(("s'",))
+        w = m.group(0)
+        bare = w.lower().strip("'.-&")
+        plain_cap = w[0].isupper() and w[1:] == w[1:].lower()
+        if bare in said:
+            mask = True
+        elif not _name_like(w):
+            mask = False
+        elif start and not quote and plain_cap:
+            mask = False                                 # 'Vary the question...': a sentence's first word
+        else:
+            mask = True                                  # mid-sentence, a quote's first word, or CamelCase
+        out.append(gap + (NAME_MASK if mask else w))
+        pos, start = m.end(), False
+    out.append(s[pos:])
+    return "".join(out)
+
+
 # ---------------------------------------------------------------- SARAH-CALIBRATE: Ray's own test calls
 # The lead (18 Dec): score Ray's real test calls (#20-#23 and every new one) with the same judge, so the board shows a
 # real-phone naturalness number next to the robot one. Read-only on voice_calls (the live database); the scores are
@@ -497,14 +585,17 @@ def real_numbers(metrics: dict | None) -> dict:
     return out
 
 
-def test_calls(ctx, limit: int = 300) -> list[dict]:
-    """Ray's test calls where both sides talked, newest first (live database, read-only; robot calls left out)."""
+def test_calls(ctx, limit: int = 300, call_id: int | None = None) -> list[dict]:
+    """Ray's test calls where both sides talked, newest first (live database, read-only; robot calls left out).
+    Each with the firm on its consent row (names for the scrubber - never printed)."""
     from .loopback import is_robot_token
     import sqlite3
     out = []
     try:
-        rows = ctx.db.all("SELECT id, token, started_at, transcript, metrics FROM voice_calls WHERE test=1 AND "
-                          "state='done' AND transcript IS NOT NULL ORDER BY id DESC LIMIT ?", (int(limit),))
+        rows = ctx.db.all("SELECT v.id, v.token, v.started_at, v.transcript, v.metrics, c.company FROM voice_calls v "
+                          "LEFT JOIN call_consent c ON c.id = v.consent_id WHERE v.test=1 AND v.state='done' AND "
+                          "v.transcript IS NOT NULL" + (" AND v.id=?" if call_id is not None else "") +
+                          " ORDER BY v.id DESC LIMIT ?", ((int(call_id),) if call_id is not None else ()) + (int(limit),))
     except sqlite3.Error:                                # no AI calls table yet: no test calls
         rows = []
     for r in rows:
@@ -516,17 +607,131 @@ def test_calls(ctx, limit: int = 300) -> list[dict]:
         except (TypeError, ValueError):
             continue
         if judged(tr):
-            out.append({"id": int(r["id"]), "at": str(r["started_at"] or "")[:16], "transcript": tr, "metrics": m})
+            out.append({"id": int(r["id"]), "at": str(r["started_at"] or "")[:16], "transcript": tr, "metrics": m,
+                        "names": [r["company"]] if r["company"] else []})
     return out
 
 
 def test_scores(rdb) -> dict:
-    """{judge version: {call id: score}} of Ray's test calls."""
+    """{judge version: {call id: score}} of Ray's test calls. Stored fixes are cleaned of names again on the way out
+    (scores stored before SARAH-CALIBRATE 7 quoted a client and a firm)."""
     try:
         d = json.loads(rdb.kv_get(TEST_KEY) or "{}")
     except ValueError:
         d = {}
-    return d if isinstance(d, dict) else {}
+    if not isinstance(d, dict):
+        return {}
+    for calls in d.values():
+        for x in (calls or {}).values() if isinstance(calls, dict) else []:
+            if isinstance(x, dict) and x.get("fix"):
+                x["fix"] = clean_fault(x["fix"])
+    return d
+
+
+def _judge_test_call(x: dict, ask) -> dict | None:
+    """One test call through the judge -> the entry stored (fix cleaned of names, judge version, when)."""
+    got = parse(ask(prompt(x["transcript"], real_numbers(x["metrics"]), seed=f"test:{x['id']}"),
+                    f"{TEST_PURPOSE}#c{x['id']}"))
+    if not got:
+        return None
+    return {**got, "fix": clean_fault(got.get("fix"), x["transcript"], x.get("names") or ()), "v": JUDGE_VERSION,
+            "at": x["at"]}
+
+
+def _test_usd_today(ctx) -> float:
+    """What the test-call judge spent today (UK day) - its own line: note voice_robot_natural_test#..."""
+    from .loopback import _day_start_utc
+    try:
+        return float(ctx.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE note LIKE ? AND ts>=?",
+                                   (f"{TEST_PURPOSE}#%", _day_start_utc(ctx)), 0.0) or 0.0)
+    except Exception:                                    # noqa: BLE001
+        return 0.0
+
+
+def after_call(ctx, call_id: int, ask=None, rdb=None, background: bool = False):
+    """SARAH-CALIBRATE 7 (the lead, 18 Dec): when a call to Ray's test phone ends, the naturalness judge scores that
+    one call - switch voice.score_test_calls (default on; Ray's test phone only, robots are scored already), its own
+    cap voice.score_test_calls_usd_per_day ($1) inside the robot day budget. Read-only on voice_calls; the score is
+    kept with the others (kv voice.natural.test_calls). Returns the stored entry, or None (off, not Ray's phone, too
+    short, capped, no model, already scored by this judge). background: the checks here, the model call in a thread
+    (returns the thread, or None when there is nothing to judge)."""
+    from . import loopback as lb
+    if not ctx.limits.get("voice", "score_test_calls", default=True):
+        return None
+    if not is_ray_test_call(ctx, call_id):
+        return None
+    xs = test_calls(ctx, 1, call_id=int(call_id))
+    if not xs:
+        return None
+    rdb = rdb or lb.robot_db(ctx)
+    allv = test_scores(rdb)
+    done = allv.get(JUDGE_VERSION) or {}
+    if str(call_id) in done:
+        return done[str(call_id)]
+    cap = float(ctx.limits.get("voice", "score_test_calls_usd_per_day", default=1.0) or 0.0)
+    c = lb.cfg(ctx)
+    if _test_usd_today(ctx) + CAL_USD_EACH > cap or lb.usage(ctx, rdb)["llm_usd"] >= float(c["llm_usd_per_day"]):
+        return None
+    ask = ask or _asker(ctx, c)
+    if not getattr(ask, "available", True):              # no model key here: nothing to judge with
+        return None
+
+    def judge():
+        got = _judge_test_call(xs[0], ask)
+        if not got:
+            return None
+        allv = test_scores(rdb)                          # re-read: another run may have stored one meanwhile
+        allv.setdefault(JUDGE_VERSION, {})[str(call_id)] = got
+        rdb.kv_set(TEST_KEY, json.dumps(allv))
+        return got
+    if not background:
+        return judge()
+    import threading
+
+    def run():
+        try:
+            judge()
+        except Exception as e:                           # noqa: BLE001 - a score never breaks anything
+            _log_error(ctx, call_id, e)
+    t = threading.Thread(target=run, name=f"natural-{call_id}", daemon=True)
+    t.start()
+    return t
+
+
+def _log_error(ctx, call_id, e) -> None:
+    try:
+        ctx.db.log_event("voice_error", None, "voice", {"call": int(call_id), "natural": type(e).__name__})
+    except Exception:                                    # noqa: BLE001
+        pass
+
+
+def is_ray_test_call(ctx, call_id: int) -> bool:
+    """A call to Ray's own test phone (the consent row's 'test' line or the Settings test number), never a firm's,
+    never a robot's (session.ray_test_phone, from the stored rows)."""
+    from .loopback import is_robot_token
+    try:
+        r = ctx.db.one("SELECT v.token, v.test, c.line, c.number FROM voice_calls v LEFT JOIN call_consent c ON "
+                       "c.id = v.consent_id WHERE v.id=?", (int(call_id),))
+    except Exception:                                    # noqa: BLE001
+        return False
+    if r is None or not r["test"] or is_robot_token(r["token"]):
+        return False
+    if r["line"] == "test":
+        return True
+    from .calls import _settings_phone
+    num = _settings_phone()
+    return bool(num and r["number"] == num)
+
+
+def after_call_async(ctx, call_id: int, ask=None):
+    """after_call with its model call in a background thread: nothing on the call's path waits for the judge, and it
+    never raises. Returns the thread (None: nothing to judge)."""
+    try:
+        t = after_call(ctx, call_id, ask=ask, background=True)
+    except Exception as e:                               # noqa: BLE001 - a score never breaks anything
+        _log_error(ctx, call_id, e)
+        return None
+    return t if hasattr(t, "join") else None
 
 
 def score_test_calls(ctx, n: int, ask=None, rdb=None) -> dict:
@@ -555,18 +760,16 @@ def score_test_calls(ctx, n: int, ask=None, rdb=None) -> dict:
         if res["errors"] >= 3:                           # the model is failing: stop spending
             break
         try:
-            got = parse(ask(prompt(x["transcript"], real_numbers(x["metrics"]), seed=f"test:{x['id']}"),
-                            f"{TEST_PURPOSE}#c{x['id']}"))
+            got = _judge_test_call(x, ask)
         except Exception:                                # noqa: BLE001 - counted, the run goes on
             res["errors"] += 1
             continue
         if not got:
             continue
-        done[str(x["id"])] = {**got, "v": JUDGE_VERSION, "at": x["at"]}
+        done[str(x["id"])] = got
         res["new"].append(x["id"])
-    if res["new"]:
-        allv[JUDGE_VERSION] = done
-        rdb.kv_set(TEST_KEY, json.dumps(allv))
+    allv[JUDGE_VERSION] = done
+    rdb.kv_set(TEST_KEY, json.dumps(allv))               # (also stores older fixes cleaned of names)
     try:
         res["cost_usd"] = float(ctx.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE note LIKE ? AND ts>=?",
                                               (f"{TEST_PURPOSE}#%", t0), 0.0) or 0.0)
@@ -575,6 +778,20 @@ def score_test_calls(ctx, n: int, ask=None, rdb=None) -> dict:
     res["calls"] = done
     res["waiting"] = max(0, len([x for x in test_calls(ctx) if str(x["id"]) not in done]))
     return res
+
+
+BOARD_NEWEST = 10
+
+
+def board_numbers(calls: dict) -> dict:
+    """The board's real-phone number: the median of the newest BOARD_NEWEST scored test calls."""
+    import statistics
+    ids = sorted((int(k) for k, x in (calls or {}).items() if isinstance(x, dict) and x.get("natural")),
+                 reverse=True)[:BOARD_NEWEST]
+    if not ids:
+        return {"ray_calls": 0}
+    return {"ray_natural": statistics.median(int(calls[str(i)]["natural"]) for i in ids), "ray_calls": len(ids),
+            "ids": ids}
 
 
 def _robot_median(rdb) -> dict:
@@ -602,9 +819,13 @@ def test_calls_text(res: dict, rdb=None) -> str:
         out.append(f"  #{cid} {x.get('at', '')}: {x.get('natural')}/100{'  (new)' if int(cid) in res.get('new', []) else ''}"
                    f"; top fault: {AREA_WORDS.get(x.get('weakest'), x.get('weakest'))}"
                    + (f" - {x['fix']}" if x.get("fix") else ""))
+    b = board_numbers(calls)
     sp = spread([x.get("natural") for x in calls.values()])
     out.append(f"real-phone naturalness: {_sp(sp)}" if sp.get("n") else "real-phone naturalness: no test call scored "
                "yet")
+    if b.get("ray_calls"):                               # SARAH-CALIBRATE 7: what the lead copies onto board/sarah
+        out.append(f"board: ray_natural={b['ray_natural']:g} ray_calls={b['ray_calls']} (median of the newest "
+                   f"{BOARD_NEWEST} scored test calls: #{', #'.join(str(i) for i in b['ids'])})")
     if rdb is not None:
         rb = _robot_median(rdb)
         out.append(f"robot calls on the same judge: {_sp(rb)}" if rb.get("n") else
