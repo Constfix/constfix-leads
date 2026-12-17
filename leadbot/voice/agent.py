@@ -181,6 +181,13 @@ CARRY_PENDING_S = 4.0
 CARRY_ON_S = 1.0
 CARRY_BARGE_S = 0.2
 CARRY_RELEASE_S = 2.0
+# SARAH-INTERRUPT 18 Dec (robot calls #186-#316, the 'talked over' fail: 17 calls where she began while the caller
+# was talking - 8 of them her close, 3 a reply begun mid-sentence - and she never gave way: #260 3.5 s, #264 1.6 s and
+# the whole 8 s close after it): when her reply starts while the caller is already talking, the EchoGuard gives them
+# the floor (made for her short 'Mm.'), so no barge-in can stop her, and TIMING4's carry-on is off once the close is
+# decided. Now her reply or close, audible this long over a caller whose voice began before it and is still on, stops
+# (limits voice.yield_over_caller: 'robot' | true | false); their words are answered as one turn with the first part.
+OVER_YIELD_S = 0.3
 # TIMING5 17 Dec (Ray's calls 13 / 14: 'Hello?' over the opening stopped her; their words never became a turn, so she
 # waited for 'Hello? You still there?' 6.4 s later): an opening cut by the callee's voice is said again, short, as
 # soon as their voice ends - from their words when they come (VOICE-A), else REOPEN_AFTER_S after their voice (no
@@ -300,6 +307,8 @@ class TurnBridge:
         self.carry_ons = 0                               # ... times (her answer dropped, one turn answered)
         self.carry_yields = 0                            # ... of them while her answer was already playing
         self.held_for_caller_ms: list = []               # replies held because the caller was talking again
+        self.over_yields = 0                             # SARAH-INTERRUPT: she began over them talking and gave way
+        self._yield_on: bool | None = None               # ... limits voice.yield_over_caller (read once a call)
         self.tl = {"still_there_after_silence_ms": [], "still_there_after_play_end_ms": [],
                    "fillers_after_play_end_ms": [], "fillers_after_caller_ms": [], "bot_stop_early_ms": [],
                    "timer_start_vs_play_end_ms": [], "stopped_vs_play_end_ms": []}
@@ -781,6 +790,35 @@ class TurnBridge:
             self.cut = True                              # the answer being written stops too
         log.info("turn: the caller carried on %s", "as her answer began - she yields" if how == "playing" else
                  "before her answer was out - it waits for the rest of their words")
+
+    def yield_over_caller(self, now: float | None = None) -> bool:
+        """SARAH-INTERRUPT (the Bridge asks on each of the VAD's 'still talking' frames): she began her reply or close
+        while the caller was already talking, it has been audible OVER_YIELD_S and their voice is still on - she gives
+        way, as people do when both start at once: her audio stops (True: the stage interrupts it), the rest of the
+        reply is dropped, and their words so far plus the rest are answered as one turn (TIMING4's rejoin: a cut close
+        is said again, whole, once they finish). Not for her clips / backchannels (never her 'reply'), the opening
+        (TIMING5 / SARAH-TIMING), a caller who started after her (the barge-in rules) or one who has just stopped."""
+        if self._yield_on is None:
+            try:
+                self._yield_on = bool(self.session._switch("yield_over_caller", "robot"))
+            except Exception:                            # noqa: BLE001 - as before
+                self._yield_on = False
+        if not self._yield_on or not getattr(self, "caller_talking", False) or not self.voice_on():
+            return False
+        heard, began = getattr(self, "reply_heard_from", None), getattr(self, "_seg_from", None)
+        if heard is None or began is None or began > heard:
+            return False
+        now = self.clock() if now is None else now
+        if now - heard < OVER_YIELD_S or not self.sarah_audible(now, 0.0):
+            return False
+        if getattr(self, "_opening_live", False) or self.machine or self.on_hold is not None or \
+                getattr(self.session, "done", False):
+            return False
+        self.over_yields += 1
+        self.start_carry("playing")                      # (no-op if they were already carrying on: cut below)
+        self.barge_in()
+        log.info("turn: she began over the caller and they kept talking - she gives way (%.2f s in)", now - heard)
+        return True
 
     def _carry_live(self) -> dict | None:
         c = self.carry
@@ -1541,6 +1579,7 @@ class TurnBridge:
         extra.update({k: v for k, v in (("reopens", getattr(self, "reopens", 0) or None),              # TIMING5
                                         ("carry_ons", getattr(self, "carry_ons", 0) or None),          # TIMING4
                                         ("carry_yields", getattr(self, "carry_yields", 0) or None),
+                                        ("over_yields", getattr(self, "over_yields", 0) or None),  # SARAH-INTERRUPT
                                         ("split_dropped", getattr(self, "split_dropped", 0) or None),   # TIMING3
                                         ("held_for_caller_ms", getattr(self, "held_for_caller_ms", None) or None))
                       if v is not None})
@@ -1978,6 +2017,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     await interrupt(self, bridge)        # TIMING4: they carry on - nothing of hers queued plays
             elif speaking is not None and isinstance(frame, speaking):
                 if bridge.vad_speaking():                # the caller kept talking over her: stop
+                    await interrupt(self, bridge)
+                elif bridge.yield_over_caller():         # SARAH-INTERRUPT: she began over them; they go on: yield
                     await interrupt(self, bridge)
             elif stopped and isinstance(frame, stopped):
                 bridge.vad_stopped()

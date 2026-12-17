@@ -395,6 +395,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   stt_second_model: scribe_v2      # scribe_v2 (best on firms / postcodes) | scribe_v3
   stt_filter_background: false     # HEARING-11: Scribe's own background filter - measured on the bench (rt_v2_fb) first
   stt_context_terms: false         # per-turn keyterms for what Sarah asked: measured, no better (11.9% / 71%) - off
+  yield_over_caller: robot         # SARAH-INTERRUPT 18 Dec: her reply / close begun while the caller is still talking
+                                   # stops after 0.3 s if they talk on (robot calls #186-#316: 11 calls where she
+                                   # talked her whole close / reply over them). robot = robot calls only | true | false
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
