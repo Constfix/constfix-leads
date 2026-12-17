@@ -87,6 +87,13 @@ FALLBACK = "The team will confirm that for you."
 STILL_THERE = "Hello? You still there?"
 OPT_OUT_CLOSE = "Of course. I'm sorry to have troubled you. We won't call again. " + CONTACT + " Goodbye."
 ERROR_CLOSE = "Sorry, I'm having trouble on this line. " + CONTACT + " Goodbye."
+# BRAIN3 17 Dec (CALL-TEST on 1929: 'No thanks, we're not interested. Bye.' still heard the whole postal address, ~13 s):
+# the opt-out and line-failure endings follow Ray's 15:18 UK decision too ('no address unless asked') - his approved
+# opt-out words kept as they are, CONTACT (email + address) becomes the email alone, in the words of his short close
+# ('You can email us at sales@constfix.co.uk'). limits voice.close_with_address true -> the versions above again.
+CONTACT_EMAIL = "You can email us at {email}."
+OPT_OUT_CLOSE_SHORT = "Of course. I'm sorry to have troubled you. We won't call again. " + CONTACT_EMAIL + " Goodbye."
+ERROR_CLOSE_SHORT = "Sorry, I'm having trouble on this line. " + CONTACT_EMAIL + " Goodbye."
 # Ray 16 Dec: voicemail 'Sarah, ConstFix's assistant' (name + reason + how to reach us); a firm whose team was not
 # briefed hears 'virtual assistant', as in its opening. The address is there for PECR reg 24 (our number is not free).
 VOICEMAIL_BRIEFED = ("Hello, this is Sarah, ConstFix's assistant, calling on behalf of the management team about our "
@@ -215,8 +222,9 @@ def spoken_email(text: str) -> str:
 
 
 def close(limits=None, thanked: bool = False) -> str:
-    """The close before every hang-up (PECR reg 24): with limits voice.close_with_address (the default) the approved
-    CLOSE with the postal address; off, Ray's short line (17 Dec 15:10 UK), its email said out loud.
+    """The close before every hang-up (PECR reg 24): Ray's short line (17 Dec 15:10 UK; the default since 15:18 UK, the
+    lawyer: no address unless asked), its email said out loud; with limits voice.close_with_address on, the earlier
+    approved CLOSE with the postal address.
     thanked (BRAIN2: robot calls #4, #5, #14 said 'Thanks for your time' twice): the words just before it already
     thanked them ('Thank you, we'll email the details to that address.') - the close's own thanks is left out
     ('Thanks for your time.' / 'Thanks, bye.' -> 'Bye.'); nothing else changes."""
@@ -253,11 +261,18 @@ def contact_line(limits=None) -> str:
 
 
 def opt_out_close(limits=None) -> str:
-    return _fill(OPT_OUT_CLOSE, limits)
+    """'Don't call' / 'not interested': Ray's opt-out words and how to reach us - the email (said out loud), or with
+    limits voice.close_with_address the email and the postal address (BRAIN3)."""
+    if close_with_address(limits):
+        return _fill(OPT_OUT_CLOSE, limits)
+    return spoken_email(_fill(OPT_OUT_CLOSE_SHORT, limits))
 
 
 def error_close(limits=None) -> str:
-    return _fill(ERROR_CLOSE, limits)
+    """The line fails: sorry, how to reach us (the email; with limits voice.close_with_address, + the address)."""
+    if close_with_address(limits):
+        return _fill(ERROR_CLOSE, limits)
+    return spoken_email(_fill(ERROR_CLOSE_SHORT, limits))
 
 
 def voicemail(briefed: bool, limits=None) -> str:
@@ -283,7 +298,8 @@ GAS_LINE = "We don't do gas or boiler work, but we cover pretty much everything 
 APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSURE, UNBRIEFED_LINE, CONTACT, CLOSE,
                   GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
                   EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR, GAS_LINE, AI_TRUTH, READ_BACK, RECORDING_NO,
-                  NOTES_KEPT, STILL_THERE, BRIEFED_WHO, CLOSE_SHORT)
+                  NOTES_KEPT, STILL_THERE, BRIEFED_WHO, CLOSE_SHORT, CONTACT_EMAIL, OPT_OUT_CLOSE_SHORT,
+                  ERROR_CLOSE_SHORT)
 # Re-pinned 17 Dec 2026 (HUMAN-C): + GAS_LINE, approved by Ray in chat ~14:25 Tbilisi (relayed by the coordinator);
 # every other text unchanged (was c004b51191f9e69753ad78b742411b1de9b491ba088ef1f54a5ced1537ceddc7)
 # Re-pinned 17 Dec 2026 (HUMAN-C), Ray's decisions in chat relayed by the coordinator: AI_DISCLOSURE (SALES 2.26
@@ -300,7 +316,11 @@ APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSUR
 # "You can email us at sales@constfix.co.uk, and if you'd rather we didn't call again, just say and we'll take you off
 # our list. Thanks, bye." (the close; the address only when asked); every other text unchanged - CLOSE stays approved
 # for limits voice.close_with_address (was 6e5dc7f7e6161a9a41606593bf70a57bff1a8bd31fb36e67f72cebb94277fa0a)
-APPROVED_SHA = "c03971300c8bd69c14006ef436d7453c4924756f946d6621746e61d09fd12664"
+# Re-pinned 17 Dec 2026 (BRAIN3, coordinator ~15:45 UK, applying Ray's 15:18 UK decision 'no address unless asked' to
+# every ending): + CONTACT_EMAIL "You can email us at {email}.", OPT_OUT_CLOSE_SHORT / ERROR_CLOSE_SHORT (Ray's
+# approved opt-out / line-failure words with the email alone in place of CONTACT); every other text unchanged
+# (was c03971300c8bd69c14006ef436d7453c4924756f946d6621746e61d09fd12664)
+APPROVED_SHA = "2f7ef6eb72e097be4c756fe3a6146f375e124d2c000d9a6a7c207f4521298ff9"
 
 
 def texts_sha() -> str:

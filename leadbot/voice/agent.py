@@ -153,6 +153,8 @@ BARGE_IN_S = 0.35
 # BRAIN 17 Dec: her words that went out before a barge-in = audio seconds x this (Grace speaks ~2.6-3 words a second;
 # the slow end, so the model never thinks they heard more than they did)
 HEARD_WORDS_PER_S = 2.4
+# BRAIN3 17 Dec (CALL-TEST): a backchannel ('Mm.') played this recently is the gap's filler - no 'Mm, okay.' clip too
+BC_GAP_S = 6.0
 # TIMING3 17 Dec (CALL-TEST bench 'waits': 'Yes, I look after the contractors here. Go on.' was split by the VAD into
 # two segments 0.17 s apart; speech-to-text heard the whole sentence in the first and 'on.' in the second, and 'on.'
 # got a reply of its own): a segment that starts within JOIN_S of the last one's end is the same sentence going on -
@@ -317,6 +319,10 @@ class TurnBridge:
         # the end of the turn the model starts on them at once (session.ahead) - its answer is used if the final
         # words ask the same (limits voice.model_ahead, default on)
         self.partial: str | None = None
+        # BRAIN3 17 Dec (CALL-TEST): the partial words heard while they talk this turn (kept after the model starts), so
+        # an 'Mm.' / 'Mm, okay.' never goes in front of 'not interested' / 'bye'; when her last backchannel played
+        self.partial_seen: str | None = None
+        self.last_bc_at: float | None = None
         self.ahead_on = str((vcfg or {}).get("model_ahead", True)).strip().lower() not in ("false", "off", "0", "no")
 
     @property
@@ -874,6 +880,18 @@ class TurnBridge:
         t = " ".join(str(text or "").split())
         if t:
             self.partial = t
+            self.partial_seen = t                        # BRAIN3: kept for the ack / backchannel check
+
+    def ending_heard(self) -> bool:
+        """BRAIN3 (HUMAN-A: no acknowledgement before an opt-out): the caller's words this turn - Scribe's partial ones
+        while they talk, or the final ones - are an opt-out, a goodbye or 'not today'. Then no 'Mm.' and no 'Mm, okay.'
+        in front of the close."""
+        from . import script
+        t = self.turn or {}
+        for said in (getattr(self, "partial_seen", None), t.get("said")):
+            if said and (script.wants_out(said) or script.ends_call(said)):
+                return True
+        return False
 
     def start_ahead(self) -> bool:
         """LATENCY 17 Dec: the caller's turn is over (the VAD's stop, after Smart Turn): start the model now on the
@@ -939,8 +957,9 @@ class TurnBridge:
         self._opening_live = False                       # TIMING: a turn of theirs - the opening is over
         t.setdefault("heard_at", self.clock())          # STT-LATENCY: end of turn -> words back = speech-to-text
         said = " ".join(str(text or "").split())
+        t["said"] = said                                 # BRAIN3: for ending_heard
         if (not said or script.asks_if_human(said) or script.wants_out(said) or script.just_greeting(said)
-                or getattr(self.session, "done", False)):
+                or script.ends_call(said) or getattr(self.session, "done", False)):
             t["no_ack"] = True                           # TIMING: nothing said -> nothing to acknowledge
 
     def due_in(self, at_s: float) -> float:
@@ -963,6 +982,12 @@ class TurnBridge:
             return None
         if getattr(self, "turns_since_filler", 99) < 2:  # TIMING (call 9): never two turns running, whatever
             return None                                  # voice.ack_every says
+        if self.ending_heard():                          # BRAIN3: never 'Mm, okay.' before the close / opt-out
+            t["no_ack"] = True
+            return None
+        bc = getattr(self, "last_bc_at", None)           # BRAIN3: an 'Mm.' while they talked is this gap's filler -
+        if kind == "ack" and bc is not None and self.clock() - bc < BC_GAP_S:   # never 'Mm.' then 'Mm, okay.'
+            return None
         if kind == "hold":
             phrase = HOLD_PHRASE                         # STT-LATENCY: a 3 s wait gets it even without an ack
         else:
@@ -1149,8 +1174,18 @@ class TurnBridge:
                 self._tl("timer_start_vs_play_end_ms", round((self.quiet_from - heard) * 1000))
 
     def backchannel_due(self) -> str | None:
-        """'Mm.' / 'Yeah.' while the caller has been talking a while (not while Sarah speaks, never on hold)."""
-        return None if self.speaking or self.session.done or self.on_hold is not None else self.backchannel.due()
+        """'Mm.' / 'Yeah.' while the caller has been talking a while (not while Sarah speaks, never on hold). BRAIN3:
+        never in a gap that already had its acknowledgement / holding line, never while their words say 'not
+        interested' / 'bye' / 'no thanks'."""
+        if self.speaking or self.session.done or self.on_hold is not None:
+            return None
+        t = self.turn or {}
+        if (t.get("filled") and not t.get("ready")) or self.ending_heard():
+            return None
+        bc = self.backchannel.due()
+        if bc:
+            self.last_bc_at = self.clock()
+        return bc
 
     def tick(self) -> tuple[str, bool] | None:
         """Once a second: the 5-minute cap and 'Goodbye.' after 15 s of silence following the close (session.tick).
@@ -1732,6 +1767,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             await super().process_frame(frame, direction)
             if started and isinstance(frame, started):
                 bridge.partial = None                    # LATENCY: a new turn (Smart Turn passes only a fresh start)
+                bridge.partial_seen = None               # BRAIN3: this turn's words start afresh
                 (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.cancel_ahead("new_turn"))
                 had = bridge.carry
                 if bridge.vad_started(wait=speaking is not None):

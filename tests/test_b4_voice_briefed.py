@@ -434,13 +434,15 @@ def test_not_interested_still_hears_who_we_are_and_dont_call_goes_on_the_list(ct
     assert ctx.db.scalar("SELECT COUNT(*) FROM events WHERE type='voice_consent_withdrawn'") == 1     # logged
     s2 = _talk(ctx, "Elm Estates Ltd")
     bye, end2 = s2.hear("Not interested, thanks.")                                # an opt-out: also who we are
-    assert end2 and "sales@constfix.co.uk" in bye and "Shelton Street" in bye
+    assert end2 and "sales at constfix dot co dot uk" in bye and "Shelton Street" not in bye   # BRAIN3: email only
 
 
 def test_every_ending_says_who_we_are_and_the_address_comes_from_config(ctx):
-    for text in (script.contact_line(ctx.limits), script.opt_out_close(ctx.limits), script.error_close(ctx.limits),
-                 script.voicemail(True, ctx.limits), script.voicemail(False, ctx.limits)):
+    for text in (script.contact_line(ctx.limits), script.voicemail(True, ctx.limits), script.voicemail(False, ctx.limits)):
         assert "71 to 75 Shelton Street, London WC2H 9JQ" in text and "8144" not in text and "info@" not in text
+    # BRAIN3 (Ray 17 Dec 15:18 UK, 'no address unless asked'): every ending says how to reach us - the email
+    for text in (script.close(ctx.limits), script.opt_out_close(ctx.limits), script.error_close(ctx.limits)):
+        assert "sales at constfix dot co dot uk" in text and "Shelton" not in text and "info@" not in text
     # BRAIN2 (Ray 17 Dec 15:10 / 15:18 UK): the close gives our email and the opt-out; the address only when asked
     assert "sales at constfix dot co dot uk" in script.close(ctx.limits) and "Shelton" not in script.close(ctx.limits)
 

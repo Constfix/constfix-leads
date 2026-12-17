@@ -240,8 +240,9 @@ def test_script_filter_and_opt_out(ctx):
     s2 = CallSession(ctx, _call(ctx, "Elm Estates Ltd"), llm=lambda *a: pytest.fail("no model after an opt-out"))
     s2.opening()
     bye = s2.hear("We never agreed to this, take us off your list.")
-    assert bye == (script.opt_out_close(ctx.limits), True) and "sales@constfix.co.uk" in bye[0] and \
-        "Shelton Street" in bye[0]
+    # BRAIN3 (Ray 17 Dec 15:18 UK: no address unless asked): who we are and our email, said out loud
+    assert bye == (script.opt_out_close(ctx.limits), True) and "sales at constfix dot co dot uk" in bye[0] and \
+        "Shelton Street" not in bye[0] and "We won't call again." in bye[0]
     row = ctx.db.one("SELECT * FROM call_consent WHERE company='Elm Estates Ltd'")
     assert row["state"] == "withdrawn" and row["withdrawn_at"]
     assert ctx.db.is_suppressed("phone", "442079460002") and ctx.db.is_suppressed("phone", "02079460002")

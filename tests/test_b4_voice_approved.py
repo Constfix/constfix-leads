@@ -56,10 +56,16 @@ APPROVED = {
     "goodbye": "Goodbye.",
     "fallback": "The team will confirm that for you.",                     # Ray 14:44: 'say the team will confirm'
     "silence": "Hello? You still there?",                                   # Ray 14:44
+    # BRAIN3 (Ray 17 Dec 15:18 UK, 'no address unless asked', applied to every ending): his opt-out / line-failure
+    # words with the email alone
     "do-not-call close":
+        "Of course. I'm sorry to have troubled you. We won't call again. You can email us at sales at constfix dot co "
+        "dot uk. Goodbye.",
+    "line failure": "Sorry, I'm having trouble on this line. You can email us at sales at constfix dot co dot uk. Goodbye.",
+    "do-not-call close with the address (limits voice.close_with_address)":
         f"Of course. I'm sorry to have troubled you. We won't call again. You can reach us at sales@constfix.co.uk or "
         f"{ADDR}. Goodbye.",
-    "line failure":
+    "line failure with the address (limits voice.close_with_address)":
         f"Sorry, I'm having trouble on this line. You can reach us at sales@constfix.co.uk or {ADDR}. Goodbye.",
     "voicemail, team briefed":
         "Hello, this is Sarah, ConstFix's assistant, calling on behalf of the management team about our repairs and "
@@ -96,6 +102,8 @@ def rendered():
         "close": script.close(LIVE), "goodbye": script.GOODBYE, "fallback": script.FALLBACK,
         "close with the address (limits voice.close_with_address)": script.close(_WithAddress()),
         "address when asked": script.contact_line(LIVE),
+        "do-not-call close with the address (limits voice.close_with_address)": script.opt_out_close(_WithAddress()),
+        "line failure with the address (limits voice.close_with_address)": script.error_close(_WithAddress()),
         "silence": script.STILL_THERE,
         "do-not-call close": script.opt_out_close(LIVE), "line failure": script.error_close(LIVE),
         "voicemail, team briefed": script.voicemail(True, LIVE),
