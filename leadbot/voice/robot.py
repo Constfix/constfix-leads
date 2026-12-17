@@ -384,6 +384,11 @@ class RobotCall:
         self.frames_out = 0
         self._synth_busy = False
         self.json_ctrl = False
+        try:                                             # SARAH-SMALLTALK: this call's small talk, by robot call id
+            seed = robot_params(getattr(ws, "query_params", None) or {}).get("rid")
+        except Exception:                                # noqa: BLE001 - a test double
+            seed = None
+        self.chat = ChatLayer(chat_plan(persona, seed if seed is not None else id(self)))
 
     def command(self, name: str) -> str:
         """A control command in the format Asterisk used for MEDIA_START (plain text, or JSON)."""
@@ -454,6 +459,9 @@ class RobotCall:
             extra["persona_state"] = self.persona_state
         if getattr(self.engine, "tricks_done", None):   # BUG-HUNT: the timing traps the line played
             extra["tricks_done"] = sorted(set(self.engine.tricks_done))
+        chat = getattr(self, "chat", None)
+        if chat is not None and (chat.said["hay"] or chat.said["side"] or chat.said["wish"]):
+            extra["chat"] = chat.said                    # SARAH-SMALLTALK: the small talk it said (for scoring)
         return {**extra, "events": sorted(self.events + bg, key=lambda e: e["t"]), "ended_s": round(self.now(), 2),
                 "hangup_by": self.hangup_by or "sarah", "format": self.codec.name if self.codec else None,
                 "ptime": self.ptime, "echo": bool(self.echo), "noise": bool(self.noise),
@@ -554,7 +562,8 @@ class RobotCall:
     async def _act(self) -> None:
         if self._synth_busy:                             # a line being synthesised (not cached): no new action yet
             return
-        act = self.engine.next_action(self.now())
+        act = self.chat.next_action(self.engine, self.now()) if self.chat.active() else \
+            self.engine.next_action(self.now())
         if not act:
             return
         kind, what = act
@@ -671,6 +680,130 @@ class RobotCall:
             await asyncio.wait_for(self.ws.close(), timeout=SEND_TIMEOUT_S)
         except Exception:                                # noqa: BLE001
             pass
+
+# ---------------------------------------------------------------- SARAH-SMALLTALK 18 Dec (the lead, for QA): small talk
+# Robot callers never said 'how are you?', never wandered off topic and never wished her well after her close (robot
+# calls #266-#316), so the smalltalk lessons could not be measured. Some callers now do what real callers do, at a
+# bumped rate (real calls, AIxBlock home-service, numbers only: a side topic mid-call in 9% of calls, 'how are you?' in
+# the first turns of 8%): 'how are you?' in 1 call in 3, one side topic in 1 in 2 (a second one in 1 in 5), a wish
+# after her close in 1 in 3. Scripted lines, no model: no new spend. The lines said go into the timeline ('chat') for
+# loopback_score.smalltalk_checks. Never on the callers whose test is something else (silent, busy, echo, noise, the
+# talker-over, the AI question, no-thanks, hold, the bug hunter).
+HAY_LINES = ("Hi Sarah, how are you?", "Oh hi Sarah, how's it going?", "Hiya, how are you?")
+HAY_BACK = ("Yeah, good thanks.", "Not bad, thanks.", "Good, thanks.")
+SIDE_TOPICS = (
+    ("weather", "Freezing out there today, isn't it?", "Ha, no, it's grey and miserable out all week."),
+    ("football", "Did you see the football last night?", "Ha, we got thrashed, don't ask."),
+    ("joke", "Ha, can you fix my Monday too?", "Ha, worth a try."),
+    ("you", "Did you have a good weekend?", "Ha, fair enough."),
+    ("christmas", "It's mad here with Christmas coming.", "Honestly, half the office has switched off already."),
+)
+WISHES = ("Thanks, have a lovely Christmas!", "Lovely, thanks, take care!", "Thanks, have a good day!")
+CHAT_RATES = {"hay": 1 / 3, "side": 0.5, "side2": 0.2, "follow": 0.5, "wish": 1 / 3}
+_CHAT_NOT = re.compile(r"(?i)silent|says nothing|busy|can't talk|echo|noisy|talks over|are you an ai|no thanks|hold|bug hunter|"
+                       r"ray-style|receptionist")
+_ASKED_BACK = re.compile(r"(?i)\band you\b|\byou\?|\byourself\b|\bhow are you\b|\bhow about you\b|"
+                         r"\bhow'?s (?:it going|your day)\b")
+_BYE_LINE = re.compile(r"(?i)\bbye\b|\b(?:got|gotta|have|need) (?:to )?go\b|\bspeak (?:to you )?soon\b")
+
+
+def chat_plan(persona: dict | None, seed) -> dict:
+    """This call's small talk (the same for the same robot call id): {'hay': line or None, 'side': [{'topic', 'at',
+    'lines'}], 'wish': line or None}. Empty for the callers whose test is something else."""
+    import random
+    p = persona or {}
+    if p.get("bughunt") or p.get("hold") or p.get("hold_s") or _CHAT_NOT.search(str(p.get("title") or "")):
+        return {"hay": None, "side": [], "wish": None}
+    rng = random.Random(f"smalltalk-{seed}")
+    hay = rng.choice(HAY_LINES) if rng.random() < CHAT_RATES["hay"] else None
+    topics = rng.sample(range(len(SIDE_TOPICS)), 2)
+    side = []
+    if rng.random() < CHAT_RATES["side"]:
+        name, remark, follow = SIDE_TOPICS[topics[0]]
+        side.append({"topic": name, "at": 1, "lines": [remark] + ([follow] if rng.random() < CHAT_RATES["follow"]
+                                                                    else [])})
+        if rng.random() < CHAT_RATES["side2"]:
+            name, remark, follow = SIDE_TOPICS[topics[1]]
+            side.append({"topic": name, "at": 3, "lines": [remark]})
+    wish = rng.choice(WISHES) if rng.random() < CHAT_RATES["wish"] else None
+    return {"hay": hay, "side": side, "wish": wish, "back": rng.choice(HAY_BACK)}
+
+
+class ChatLayer:
+    """Sits between RobotCall and the persona engine: swaps the caller's line for a 'how are you?' / a side remark
+    (the swapped line is said later, once she has answered), and wishes her well after her close before hanging up."""
+
+    def __init__(self, plan: dict):
+        self.plan = plan or {}
+        self.pending: list[dict] = []                    # lines waiting for her answer first
+        self.count = 0                                   # the engine's lines after her first words
+        self.wish_at: float | None = None
+        self.said = {"hay": None, "side": [], "wish": None}
+
+    def active(self) -> bool:
+        return bool(self.plan.get("hay") or self.plan.get("side") or self.plan.get("wish"))
+
+    def next_action(self, eng, t: float):
+        if eng.hung_up or eng.answered_at is None:
+            return eng.next_action(t)
+        if self.wish_at is not None:                     # its wish said: a moment for her answer, then the phone down
+            if t < eng.robot_until or eng.sarah_on:
+                return None
+            answered = eng.sarah_quiet_from is not None and eng.sarah_quiet_from > eng.robot_until
+            if (answered and eng._quiet_for(t) >= 0.6) or t >= eng.robot_until + 3.0:
+                return eng._hang("after Sarah's close")
+            return None
+        if self.pending:
+            if eng.close_at is not None or eng.bye_at is not None:
+                self.pending = []
+            elif t - eng.answered_at >= eng.max_call_s:
+                return eng._hang("max call length")
+            elif t >= eng.robot_until and eng.turns_since_robot >= 1 and not eng.sarah_on and \
+                    eng._quiet_for(t) >= eng.gap:
+                item = self.pending.pop(0)
+                text = item["text"]
+                if item["kind"] == "hay_back" and _ASKED_BACK.search(" ".join(eng.heard_since)):
+                    text = f"{self.plan.get('back') or HAY_BACK[0]} {text}"
+                elif item["kind"] == "follow":
+                    self.said["side"][-1]["lines"].append(text)
+                return ("say", text)
+            else:
+                return None
+        act = eng.next_action(t)
+        if not act:
+            return act
+        kind, what = act
+        wish_ok = bool(self.plan.get("wish")) and self.said["wish"] is None and eng.close_at is not None and \
+            eng.bye_at is None and not (eng.said and _BYE_LINE.search(eng.said[-1]))
+        if kind == "say" and wish_ok and _BYE_LINE.search(what or "") and len(str(what).split()) <= 3:
+            self.said["wish"] = self.plan["wish"]        # its 'Bye.' to her close becomes the wish (then it waits)
+            self.wish_at = t
+            return ("say", self.plan["wish"])
+        if kind == "say":
+            return ("say", self._shape(eng, what))
+        if kind == "hangup" and what == "after Sarah's close" and wish_ok:
+            eng.hung_up = None                           # not yet: a person wishes her well first
+            self.said["wish"] = self.plan["wish"]
+            self.wish_at = t
+            return ("say", self.plan["wish"])
+        return act
+
+    def _shape(self, eng, text: str) -> str:
+        if eng.sarah_turns == 0 or eng.close_at is not None or eng.sarah_on or _BYE_LINE.search(text or "") or \
+                eng.bye_at is not None:
+            return text
+        n, self.count = self.count, self.count + 1
+        if n == 0 and self.plan.get("hay") and self.said["hay"] is None:
+            self.said["hay"] = self.plan["hay"]
+            self.pending = [{"kind": "hay_back", "text": text}]
+            return self.plan["hay"]
+        side = next((x for x in self.plan.get("side") or [] if x["at"] == n), None)
+        if side is not None:
+            self.said["side"].append({"topic": side["topic"], "lines": [side["lines"][0]]})
+            self.pending = [{"kind": "follow", "text": x} for x in side["lines"][1:]] + [{"kind": "orig", "text": text}]
+            return side["lines"][0]
+        return text
+
 
 _RID = re.compile(r"^\d{1,9}$")
 
