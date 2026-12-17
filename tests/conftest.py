@@ -187,6 +187,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "live_rotation: see the live forms.rotation_days value (not the tests' 14)")
     config.addinivalue_line("markers", "style_on: run with limits voice.style on (Sarah's style pass, STYLE 17 Dec)")
     config.addinivalue_line("markers", "social_on: run with limits voice.social on (moods, small talk, persona; HUMAN2)")
+    config.addinivalue_line("markers", "expressive_on: run with limits voice.expressive on (SARAH-VOICE delivery tags)")
     config.addinivalue_line("markers", "live_osm: see the live OpenStreetMap switch (off), not the tests' on")
     config.addinivalue_line("markers", "live_directories: see the live TPO/RICS switches (off), not the tests' on")
     config.addinivalue_line("markers", "live_voice: see the live voice switch (test calls only), not the tests' off")
@@ -451,4 +452,16 @@ def _social_off_in_tests(request, monkeypatch):
     if not request.node.get_closest_marker("social_on"):
         from leadbot.voice import social as _so
         monkeypatch.setattr(_so, "on", lambda cfg: False)
+    yield
+
+
+# SARAH-VOICE 18 Dec: limits voice.expressive (the delivery fits the turn: '[calm]' and no '!' to an annoyed caller,
+# '[warmly]' to a problem, one '[cheerfully]' pitch line) adds tags to her voice text on robot calls / Ray's test phone.
+# Older voice tests pin exact voice text with robot switches on, so in tests it is off unless a test is marked
+# @pytest.mark.expressive_on (tests/test_sarahvoice.py).
+@pytest.fixture(autouse=True)
+def _expressive_off_in_tests(request, monkeypatch):
+    if not request.node.get_closest_marker("expressive_on"):
+        from leadbot.voice import delivery as _dl
+        monkeypatch.setattr(_dl, "on", lambda session: False)
     yield

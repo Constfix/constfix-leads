@@ -31,6 +31,7 @@ CALL14 = {
                      "someone, or something else?",
 }
 MOVE_ON = "Got it, thanks. What's the best email to send our details to?"
+SAID_MOVE_ON = "Okay, thanks. What's the best email to send our details to?"   # SARAH-ACKS 7/: never 'Got it' (Ray #23)
 
 
 def _session(ctx, seen):
@@ -92,7 +93,7 @@ def test_why_should_i_add_you_gets_no_sure_and_no_question_back(ctx):
 def test_call14_checks_run_out_then_the_one_ask_then_the_close(ctx):
     s, out, _ = _replay(ctx)
     replies = dict((said, r) for said, r, _ in out)
-    assert replies["You're wrong."] == MOVE_ON            # no third check: the one ask (an email)
+    assert replies["You're wrong."] == SAID_MOVE_ON       # no third check: the one ask (an email)
     close = replies["We got it all wrong."]               # nothing left to ask: the close, never a dangling line
     # SARAH-STYLE 17 Dec: one reaction a turn - the model's 'I see. Right, thanks.' was two; 'Right, thanks.' goes and
     # the thanks is said once, in Ray's own close ('... Thanks, bye.'), never twice and never a reaction added

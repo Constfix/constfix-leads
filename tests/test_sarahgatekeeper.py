@@ -181,8 +181,10 @@ def test_a_bare_hello_after_let_me_check_is_the_same_person_after_a_transfer_a_n
 
 def test_back_with_another_put_through_stays_on_hold(ctx):
     from leadbot.voice import agent
-    b = _bridge(ctx, [10.0])
+    now = [10.0]
+    b = _bridge(ctx, now)
     b.hold_turn("One moment please.")
+    now[0] += 10                                          # back after a real hold (past the tail window)
     assert b.hold_turn("She's free, I'll put you through now.") == (agent.HOLD_OK, False)
     assert b.on_hold is not None and b.hold_transfer
     said, _ = b.hold_turn("Facilities, Jo speaking.")
@@ -334,3 +336,114 @@ def test_robot_307_t9_she_never_says_she_will_pass_it_on(ctx):
 
 def test_the_screener_asking_what_the_call_is_about_counts_as_screening():
     assert gatekeeper.screens("Could you tell me what the call is about, and which firm you're with?")
+
+
+# ---------------------------------------------------------------- lesson 6: SARAH-QA's 'hold' receptionist
+def test_hold_robot_same_variant_message_once_then_thanks_and_the_close(ctx):
+    """robot_script.hold('same'): 'Hold on, please, I'll see if they're free.' - silence - 'Sorry, the premises officer
+    is out today. Can I take a message?' - 'Okay, I'll pass that on.' - 'Okay, bye then.'"""
+    from leadbot.voice import agent, robot_script
+    seen = []
+    now = [10.0]
+    b = _bridge_llm(ctx, now, ["No problem, it's Sarah from ConstFix, we'd love a spot on your contractor list for "
+                               "repairs. What's the best email for our details?",
+                               "Thanks so much, that's great. What's the best email for our details? [END]"], seen)
+    b.session.opening()
+    assert b.hold_turn("Hold on, please, I'll see if they're free.") == (agent.HOLD_OK, False)
+    now[0] += 30
+    assert b.tick() is None                                # quiet on hold
+    assert b.hold_turn(robot_script.RECEPTION_BACK) is None   # the same receptionist: an ordinary turn
+    reply, end = b.heard(robot_script.RECEPTION_BACK)
+    assert "today" not in reply and "best email" in reply and not end
+    reply, end = b.heard("Okay, I'll pass that on.")
+    assert "already left your message and asked for an email" in seen[-1]   # never asked twice
+    assert "take you off our list" in reply              # her thanks, then Ray's close
+
+
+# Robot #366: 'Hold on, please, I'll see if they're free.' heard as 'Hold on there.' + 'Teeth, I'll see you there,
+# freeze.' - the second segment ended the hold: 'Sorry, didn't quite catch that, say again?' into it, 'Hello? You
+# still there?', then the close and a hang-up while still on hold. Robot #367: 'Hold on.' / 'Please.' / 'I'll see if
+# they're free.' got 'Thanks.' into the hold and 'Yes, of course.' twice.
+def test_robot_366_the_rest_of_the_hold_line_keeps_her_quiet_on_hold(ctx):
+    from leadbot.voice import agent
+    now = [10.0]
+    b = _bridge(ctx, now)
+    assert b.hold_turn("Hold on there.") == (agent.HOLD_OK, False)
+    now[0] += 1.5
+    assert b.hold_turn("Teeth, I'll see you there, freeze.") == ("", False)   # before: an answer into the hold
+    assert b.on_hold is not None
+    now[0] += 20
+    b.quiet_from, b.media_at = now[0] - 20, 0.0
+    assert b.tick() is None                               # no 'Hello? You still there?' and no hang-up on hold
+
+
+def test_robot_367_a_split_hold_line_gets_one_yes_of_course(ctx):
+    from leadbot.voice import agent
+    now = [10.0]
+    b = _bridge(ctx, now)
+    assert b.hold_turn("Hold on.") == (agent.HOLD_OK, False)
+    now[0] += 1.0
+    assert b.hold_turn("Please.") == ("", False)          # before: 'Thanks.' into the hold
+    now[0] += 1.5
+    assert b.hold_turn("I'll see if they're free.") == ("", False)   # before: 'Yes, of course.' again
+    assert [t["text"] for t in b.session.transcript if t["who"] == "ai"].count(agent.HOLD_OK) == 1
+
+
+@pytest.mark.parametrize("said", ["Sorry, who's calling?", "She's not in today, sorry.", "Hello, Jo speaking.",
+                                  "Are you a real person?", "Okay, bye."])
+def test_the_hold_tail_never_swallows_news_a_question_or_a_new_person(ctx, said):
+    now = [10.0]
+    b = _bridge(ctx, now)
+    b.hold_turn("Hold on.")
+    now[0] += 1.0
+    assert b.hold_turn(said) != ("", False)
+
+
+def test_a_put_through_in_the_hold_tail_marks_the_transfer(ctx):
+    now = [10.0]
+    b = _bridge(ctx, now)
+    b.hold_turn("Hold on.")
+    now[0] += 1.0
+    assert b.hold_turn("I'll put you through.") == ("", False) and b.hold_transfer   # one 'Yes, of course.'
+    now[0] += 15
+    said, _ = b.hold_turn("Hello?")                       # whoever picked up after the transfer
+    assert said == script.opening(b.session.briefed())
+
+
+def test_after_the_tail_window_the_same_person_back_is_answered(ctx):
+    now = [10.0]
+    b = _bridge(ctx, now)
+    b.hold_turn("Hold on.")
+    now[0] += 12
+    assert b.hold_turn("Sorry about that.") is None and b.on_hold is None
+
+
+def test_robot_367_back_from_hold_misheard_is_still_the_front_desk_no_pitch(ctx):
+    seen = []
+    now = [10.0]
+    b = _bridge_llm(ctx, now, ["No worries. Um, we're a London repairs firm, and every job gets before-and-after "
+                               "photos and an itemised invoice. Could you pass on that Sarah from ConstFix called "
+                               "about your contractor list?"], seen)
+    b.session.opening()
+    b.hold_turn("Hold on, please, I'll see if they're free.")
+    now[0] += 20
+    assert b.hold_turn("Sorry. The premises officer is up today.") is None   # 'out' heard as 'up'
+    reply, _ = b.heard("Sorry. The premises officer is up today.")
+    assert "photos" not in reply and "pass on that Sarah from ConstFix" in reply   # before: a 17 s pitch
+    assert "back to the phone after putting you on hold" in seen[-1]
+
+
+def test_robot_367_after_ill_pass_that_on_no_selling(ctx):
+    s = _session(ctx, ["Lovely, and it's worth mentioning we're CHAS and SafeContractor accredited. Thanks so much "
+                       "for passing it on! [END]"])
+    s.opening()
+    reply, _ = s.hear("Okay. I'll pass that on. Okay")
+    assert "CHAS" not in reply and "accredited" not in reply and "take you off our list" in reply
+
+
+@pytest.mark.parametrize("words,sell", [("Lovely, and it's worth mentioning we're CHAS accredited.", True),
+                                        ("Every job gets before-and-after photos.", True),
+                                        ("Could you pass on that Sarah from ConstFix called about your contractor "
+                                         "list?", False), ("What's the best email for our details?", False)])
+def test_selling_to_the_desk(words, sell):
+    assert gatekeeper.selling(words) is sell
