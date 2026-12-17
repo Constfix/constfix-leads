@@ -1121,6 +1121,58 @@ def send_notes(said: str | None, address_asked: int = 0, email_done: bool = Fals
     return []
 
 
+# SARAH-OBJECTIONS 18 Dec, lesson 2: one push, then let it go. Real callers (11,407 home-service calls): after an offer
+# is turned down, the other side lets it go about 9 times in 10. When they do try once more, it is one try, tied to
+# the worry the person just gave. After a second no, nobody in the sample tried a third time. Ray's prompt says the
+# same ('Push back gently once at most'). In code nothing remembered her one try: a repeated 'we don't need anyone'
+# brought back the turn note with the backup pitch, and 'unsure' brought back 'our details on file?'. Now a second
+# no after her one try gets a let-go note, any ask / pitch sentence is dropped, and the close follows.
+_SOFT_NO = re.compile(
+    r"(?i)^\W*(?:no|nah|nope)\W*$|"
+    r"^\W*(?:(?:um+|er+|erm|well|look|honestly|sorry|oh|yeah)\W+){0,2}(?:no|nah|nope)\b\W*(?:thanks?\b|thank you\b|"
+    r"sorry\b|really\b|honestly\b|not really\b|we'?re\b|i'?m\b|we don'?t\b|i don'?t\b|we have\b|we'?ve got\b|"
+    r"it'?s fine\b|that'?s fine\b|that'?s okay\b|we'?re good\b|we'?re fine\b|we'?re alright\b)|"
+    r"\bwe'?re (?:fine|good|ok|okay|alright|all right|sorted|covered|all set)\b|"
+    r"\b(?:i|we) (?:really |honestly )?(?:don'?t|do not) (?:really )?need (?:anyone|anybody|anything|another|more|any more|"
+    r"it|that|you|them)\b|"
+    r"\bnot (?:really|at the moment|right now|just now|at this time|looking|adding (?:anyone|anybody|any)|"
+    r"taking (?:on|anyone|anybody))\b|"
+    r"\b(?:i )?don'?t think so\b|\bprobably not\b|\bwe'?ll pass\b|\bno need\b|"
+    r"\bwe(?:'ve| have)(?: got)? (?:enough|plenty|all (?:we need|the (?:contractors|people) we need))\b")
+_PUSH_LINE = re.compile(r"(?i)\bbackup\b|\bback-up\b|\bon file\b|\bon (?:your|the) (?:list|books|panel)\b|\badd(?:ing)? "
+                        r"us\b|\bsend (?:our|you our|over our|you) (?:details|info)\b")
+LET_GO_NOTE = ("That's a second no, after your one try: let it go now. Thank them in a few words, with no reason and no "
+               "question, and add [END].")
+
+
+def soft_no(said: str | None) -> bool:
+    """'No, we're fine, thanks.' / 'We don't need anyone.' / 'Not really.' - a polite no that is not an opt-out (those
+    are OPT_OUT's) and has no question in it (a question gets its answer)."""
+    t = " ".join(str(said or "").split())
+    return bool(t) and bool(_SOFT_NO.search(t)) and not asks_question(t) and not email_go_ahead(t)
+
+
+def pushback(said: str | None) -> bool:
+    """Their line pushes back without a question: a polite no, 'we've already got contractors', 'not sure, maybe'."""
+    t = " ".join(str(said or "").split())
+    if not t or asks_question(t) or wants_out(t):
+        return False
+    contractors = next(rx for name, rx, _f, _r in _CONCERNS if name == "already having contractors")
+    return soft_no(t) or bool(contractors.search(t)) or bool(_UNSURE.search(t))
+
+
+def her_one_try(text: str | None) -> bool:
+    """Her line after their pushback tried once more: an ask, or the backup / on-file pitch with a question."""
+    t = str(text or "")
+    return "?" in t and (made_the_ask(t) or bool(_PUSH_LINE.search(t)))
+
+
+def pushes_again(text: str | None) -> bool:
+    """A sentence that would be a second try after a second no: any question, the ask, the pitch, a promise to send."""
+    t = str(text or "")
+    return "?" in t or made_the_ask(t) or pitches(t) or bool(_PUSH_LINE.search(t)) or promises_to_send(t)
+
+
 def concern_notes(said: str | None, facts: bool = True, most: int = 2) -> list[str]:
     """SARAH-STYLE: the turn's notes for the worries in their words (at most `most`): what answers each, from the
     approved facts only - COMPANY_FACTS' lines when they are on, else RAY_FACTS' (a worry RAY_FACTS can't answer gets

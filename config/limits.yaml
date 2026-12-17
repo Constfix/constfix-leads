@@ -520,7 +520,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # SARAH-OBJECTIONS 18 Dec: what she says after pushback (NOTES-sarahobjections.md). true | robot | false; 'robot'
   # until Ray OKs the new lead-facing words. Lesson 1: 'send me something in writing' -> yes in a word or two, then the
   # address (script.SEND_ADDRESS_ASK is added in code when her turn says we'll send it with nowhere to send it); a
-  # portal / main office / general inbox -> ask once where to find it, then let it go.
+  # portal / main office / general inbox -> ask once where to find it, then let it go. Lesson 2: one try after a
+  # pushback; a second polite no ('No, we're fine, thanks.') gets no more asks or pitch - her thanks, then the close.
   objection_tips: robot
   # COMPANY-FACTS 17 Dec (Ray 16:34 / 16:45 UK: 'all of it' to Sarah): script.COMPANY_FACTS in her prompt after
   # Ray's own prompt and facts. company_facts_items: the keys on, in order (take one out here, no code change);

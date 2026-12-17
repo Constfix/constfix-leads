@@ -972,9 +972,12 @@ class CallSession:
                          "quoted and approved; a 12-month warranty; photos and a report on every job; one firm for most "
                          "repairs), then ONE light question about their situation, like 'What's hardest to get covered "
                          "for you at the moment?' Not the list ask again.")
-        if self._switch("answer_tips", True) and not script.asks_why_us(said):   # SARAH-STYLE: their worry ->
-            notes += script.concern_notes(said, script.facts_on(self.ctx.limits))  # the approved facts that answer it
-        if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last):
+        let_go = self._switch("objection_tips", "robot") and self._second_no(said)   # SARAH-OBJECTIONS 2: one try
+        if let_go:                                       # after a pushback, then a second no is let go - no worry
+            notes.append(script.LET_GO_NOTE)             # note (the backup pitch again), no small step, no pitch
+        if self._switch("answer_tips", True) and not script.asks_why_us(said) and not let_go:   # SARAH-STYLE: their
+            notes += script.concern_notes(said, script.facts_on(self.ctx.limits))  # worry -> the facts that answer it
+        if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last) and not let_go:
             notes += self._pitch_notes(said)             # Ray's call #19: the pitch first, then one question
             step = script.next_step_note(said, self._email_taken())   # SARAH-STYLE: the small step, never a push
             if step:
@@ -1266,6 +1269,19 @@ class CallSession:
                                                                               "email: kept"))
                    for t in self.transcript) or bool(self.call["email_given"] if "email_given" in self.call.keys()
                                                      else None)
+
+    def _second_no(self, said: str | None) -> bool:
+        """SARAH-OBJECTIONS lesson 2: their line is a polite no (no question in it), and earlier on this call she has
+        already had her one try after a pushback (they pushed back, her next line asked again). Then she lets it go."""
+        if not script.soft_no(said) and not script.pushback(said):
+            return False
+        ts = self.transcript[:-1] if self.transcript and self.transcript[-1]["who"] == "them" else self.transcript
+        for i, t in enumerate(ts[:-1]):
+            if t["who"] == "them" and script.pushback(t.get("text")):
+                nxt = next((x for x in ts[i + 1:] if x["who"] == "ai"), None)
+                if nxt is not None and script.her_one_try(nxt.get("text")):
+                    return True
+        return False
 
     def _address_asks(self) -> int:
         """SARAH-OBJECTIONS: how many times she has asked where to send it (an email address) on this call."""
@@ -1654,6 +1670,8 @@ class CallSession:
         # SARAH-FLOW 17 Dec: 'I can't talk now' -> no pitch, no 'I'll be quick' (#175, #203, #212); asked who again
         # straight after her who line -> never that line again (#189, #195); Ray's gas line once a call (#206, #208)
         busy = script.cant_talk(said)
+        # SARAH-OBJECTIONS 2: a second no after her one try - no more asks or pitch; thanks, then the close
+        let_go = self._switch("objection_tips", "robot") and self._second_no(said)
         who_again = script.who_confused(said) and self._who_again()
         gas_seen = self._gas_said()
         gas_aside = script.gas_aside(said)
@@ -1786,6 +1804,11 @@ class CallSession:
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # just goes (never twice)
                                               {"call": self.call_id, "why": "gas line again"})
                         why, gas_dropped = None, True
+                        continue
+                    if let_go and not why and words and script.pushes_again(words):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-OBJECTIONS 2: never a
+                                              {"call": self.call_id, "why": "pushed after a second no"})   # 2nd try
+                        end = True
                         continue
                     if not why and words and ((busy and script.keeps_going(words)) or
                                               (who_again and script.same_line(words, script.BRIEFED_WHO))):
@@ -1953,6 +1976,8 @@ class CallSession:
                     pass
             if hasattr(pieces, "close"):
                 pieces.close()                           # an early stop: the model stops writing (spend recorded)
+        if let_go:
+            end = True                                   # SARAH-OBJECTIONS 2: a second no -> the close follows
         tail = []
         if moved_on and not end and not busy and held is None and \
                 all(x == filler or len(x.split()) <= 3 for x in spoken):

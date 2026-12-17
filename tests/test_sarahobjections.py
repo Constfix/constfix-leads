@@ -166,3 +166,62 @@ def test_an_opt_out_still_wins_over_a_send_request(ctx):
     said = _say(s, "Don't call again, just email if you must.")
     assert script.SEND_ADDRESS_ASK not in said
     assert "won't call again" in said.lower() or "take you off" in said.lower()
+
+
+# ---------------------------------------------------------------- lesson 2: one try, then let a no go
+@pytest.mark.parametrize("said", [
+    "No, we're fine, thanks.", "No.", "Nah, we're good.", "We don't need anyone, honestly.", "Not really.",
+    "Not at the moment.", "I don't think so.", "We've got enough contractors.", "No, really, we're sorted.",
+])
+def test_a_polite_no_is_read_as_one(said):
+    assert script.soft_no(said) and script.pushback(said)
+
+
+@pytest.mark.parametrize("said", [
+    "No, we're fine, but do you do fire doors?",           # a question gets its answer
+    "Yes, go on.", "No worries, go on.", "No, it's me, I look after contractors.",
+    "Just email it.", "Take us off your list.",           # a send request / an opt-out are not a soft no
+])
+def test_not_a_polite_no(said):
+    assert not script.soft_no(said)
+
+
+ONE_TRY = PITCHED + [("them", "We've already got contractors."),
+                     ("ai", "Makes sense, most places do. It's handy having a backup on the list for when your usual "
+                            "lot can't get out. Could we send our details over?")]
+
+
+def test_a_second_no_after_her_one_try_gets_the_let_go_note_not_the_pitch_again(ctx):
+    s = _session(ctx, "x", history=ONE_TRY + [("them", "No, we really don't need anyone.")])
+    notes = s._notes()
+    assert script.LET_GO_NOTE in notes
+    assert not any("already having contractors" in n or "backup" in n for n in notes if n != script.LET_GO_NOTE)
+    s2 = _session(ctx, "x", history=ONE_TRY + [("them", "Not sure, maybe, I'd have to think about it.")])
+    assert not any(n.startswith("They're unsure") for n in s2._notes())
+
+
+def test_the_first_no_still_gets_her_one_try(ctx):
+    s = _session(ctx, "x", history=PITCHED + [("them", "We don't need anyone, honestly.")])
+    notes = s._notes()
+    assert script.LET_GO_NOTE not in notes
+    assert any("already having contractors" in n for n in notes)       # the true reason: a backup
+
+
+def test_after_a_second_no_she_thanks_them_and_closes_never_asks_again(ctx):
+    s = _session(ctx, "No worries at all. Could we just keep your details on file as a backup?", history=ONE_TRY)
+    out = list(s.hear_stream("No, we're fine, thanks."))
+    said = " ".join(p for p, _e in out if p)
+    assert "?" not in said and "on file" not in said
+    assert said.startswith("No worries at all.")
+    assert "take you off our list" in said                # Ray's close: contact + the opt-out offer
+    assert s.closed_at is not None                       # one more turn to hear 'don't call', then goodbye
+
+
+def test_a_question_in_their_no_is_answered_not_closed(ctx):
+    s = _session(ctx, "x", history=ONE_TRY + [("them", "No, we're fine, but do you do fire doors?")])
+    assert script.LET_GO_NOTE not in s._notes()
+
+
+def test_a_second_no_on_a_real_call_is_unchanged_until_ray_says(ctx):
+    s = _session(ctx, "x", history=ONE_TRY + [("them", "No, we really don't need anyone.")], robot=False)
+    assert script.LET_GO_NOTE not in s._notes()
