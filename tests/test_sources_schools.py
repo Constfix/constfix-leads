@@ -65,9 +65,11 @@ def _file(tmp_path) -> Path:
     return p
 
 
-def test_off_by_default_in_limits_and_nothing_is_fetched(ctx):
+def test_on_in_limits_and_off_means_nothing_is_fetched(ctx):
     live = yaml.safe_load(Path("config/limits.yaml").read_text())["finder"]["schools"]
-    assert live["enabled"] is False and live["academies"] is False
+    assert live["enabled"] is True and live["academies"] is True     # SOURCES-ON: Ray 17 Dec 14:26 UK 'switch on'
+    assert S.enabled(ctx) is True
+    ctx.limits = Lim(ctx.limits, {"enabled": False, "academies": False})
     seen = []
     mock(ctx, lambda req: seen.append(str(req.url)) or httpx.Response(404))
     assert S.enabled(ctx) is False and S.run(ctx) == {"enabled": False} and seen == []
@@ -76,7 +78,7 @@ def test_off_by_default_in_limits_and_nothing_is_fetched(ctx):
 
 def test_filters_keep_open_independent_schools_near_london_one_per_website(ctx, tmp_path):
     counts, by_kind = [0] * len(S.STEPS), {}
-    kept = S.read(_file(tmp_path), S.cfg(ctx), counts, by_kind)
+    kept = S.read(_file(tmp_path), {**S.cfg(ctx), "academies": False}, counts, by_kind)   # (limits: academies on)
     assert [k["name"] for k in kept] == ["Group Senior School", "Camden Prep School", "Surrey Hills School"]
     assert [k["domain"] for k in kept] == ["groupschools.co.uk", "camdenprepschool.org.uk", "surreyhillsschool.org.uk"]
     assert by_kind == {"independent": 3} and counts[0] == len(ROWS)
@@ -136,6 +138,7 @@ def test_academies_only_with_their_own_switch(ctx, tmp_path, monkeypatch):
 
 
 def test_the_dry_run_counts_prints_domains_only_and_stores_nothing(ctx, tmp_path):
+    ctx.limits = Lim(ctx.limits, {"enabled": False, "academies": False})     # (the dry run is read before switching on)
     ctx.db.execute("INSERT INTO firms(name, domain, website, source, status) VALUES "
                    "('Camden Prep', 'camdenprepschool.org.uk', 'https://camdenprepschool.org.uk/', 'brave', 'found')")
     lines = []

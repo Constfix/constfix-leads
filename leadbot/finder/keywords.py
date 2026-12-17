@@ -224,6 +224,10 @@ def pick(ctx, source: str, n: int, segments: tuple[str, ...] | None = None, excl
     segs = ctx.tunables.get("segments", default={}) or {}
     seg_w = {k: float((v or {}).get("weight", 0.5)) for k, v in segs.items()}
     rows = [r for r in rows if r["segment"] not in seg_w or seg_w[r["segment"]] > 0]   # a segment at 0 is switched off
+    if any(r["segment"] == "subcontract_partner" for r in rows):    # SOURCES-ON: the subcontract phrases only while
+        from . import kwbank                                         # limits contact_rules.subcontract_lane is on
+        if not kwbank.subcontract_on(getattr(ctx, "limits", None)):
+            rows = [r for r in rows if r["segment"] != "subcontract_partner"]
     age = {}
     if source == "companies_house":
         from .companies_house import allowed_code, slice_age_factor

@@ -13,9 +13,15 @@ firm types x places, all inside the segments the checker accepts today (core, fi
   come from what the live data measured (kw-ev2: claude_ws EICR 0.71, lettings & PM 0.6, asbestos 0.5, estate managers
   0.2, fire risk 0.15, serviced accommodation / housing associations / block managers / RMC 0); new types get the
   family's prior. claude_search.type_scores() replaces a prior with the measured rate as runs come in.
-- NEW_SEGMENT_TYPES: kinds of buyer the checker does NOT accept today (FM firms count as competitors; nurseries, dental
-  groups, gyms, academy trusts, co-working, hotels have no segment). OFF (limits finder.keyword_bank.new_segments):
-  searching for them only makes rejects until Ray says yes and the checker gets a rule. OPEN DECISION.
+- NEW_SEGMENT_TYPES: kinds of buyer the checker does NOT accept today (nurseries, dental groups, gyms, academy trusts,
+  co-working, hotels have no segment). OFF (limits finder.keyword_bank.new_segments): searching for them only makes
+  rejects until Ray says yes and the checker gets a rule. OPEN DECISION.
+- SUBCONTRACT_TYPES / BRAVE_SUBCONTRACT (SOURCES-ON 17 Dec; Ray 14:26 UK 'yes target'): maintenance / FM contractors
+  that SUBCONTRACT, segment 'subcontract_partner', only while limits contact_rules.subcontract_lane is on (not behind
+  new_segments). The checker takes these types in: COMPETITOR_RE names 'facilities management' / 'maintenance company /
+  contractor / services', and checker/subcontract.judge (at the competitor reject, or for a firm the finder already
+  marked 'subcontract_partner') keeps only firms that give work out - never one-man / consumer traders or the big FM /
+  main contractors (BIG_FM).
 - norm_key(): the de-duplication key ('EICR testing in St Albans' == 'EICR testing company St Albans'): a search whose
   key already ran on claude_ws or Brave is never paid for again.
 """
@@ -220,13 +226,19 @@ OLD_PRIORS = {"EICR testing": 0.71, "lettings & PM": 0.6, "asbestos surveys": 0.
               "block managers": 0.05, "RMC/RTM agents": 0.05, "serviced accommodation": 0.0,
               "housing associations": 0.0}
 
+# Contractors that SUBCONTRACT (SOURCES-ON 17 Dec): only while limits contact_rules.subcontract_lane is on. Segment
+# 'subcontract_partner' = checker/subcontract.SEGMENT, so the checker runs the subcontract judge on what they find.
+SUB_SEGMENT = "subcontract_partner"
+SUBCONTRACT_TYPES = [
+    ("FM firms that subcontract", "small and medium facilities management companies that subcontract building repairs "
+     "and maintenance (not the national FM groups)", "facilities management company", SUB_SEGMENT, 0.1),
+    ("maintenance firms that subcontract", "building maintenance contractors with their own commercial and residential "
+     "clients that use subcontractors", "maintenance contractor (subcontracts)", SUB_SEGMENT, 0.1),
+]
+
 # Kinds of buyer the checker does NOT accept today - OFF (limits finder.keyword_bank.new_segments); Ray's OK + a
 # checker rule first. Segment 'new:<kind>' so nothing mixes with the live segments.
 NEW_SEGMENT_TYPES = [
-    ("FM firms that subcontract", "small facilities management companies that subcontract building repairs",
-     "facilities management company", "new:fm", 0.1),
-    ("maintenance firms that subcontract", "building maintenance companies that use subcontractors",
-     "maintenance contractor (subcontracts)", "new:subcontract", 0.1),
     ("nursery groups", "day nursery groups (several nurseries)", "nursery group", "new:nursery", 0.1),
     ("dental groups", "private dental practice groups", "dental group", "new:dental", 0.1),
     ("gym operators", "independent gym and fitness club operators", "gym operator", "new:gym", 0.1),
@@ -237,6 +249,19 @@ NEW_SEGMENT_TYPES = [
     ("restaurant groups", "independent restaurant and bar groups", "restaurant group", "new:hospitality", 0.05),
 ]
 ACCEPTED = ("core", "finders", "operators", "event_driven")
+
+
+def subcontract_on(limits) -> bool:
+    """limits contact_rules.subcontract_lane (the checker keeps contractors that subcontract only while it is on)."""
+    try:
+        return bool(limits.get("contact_rules", "subcontract_lane", default=False)) if limits is not None else False
+    except Exception:                                            # noqa: BLE001
+        return False
+
+
+def accepted(limits) -> tuple[str, ...]:
+    """Segments the checker accepts with these limits: ACCEPTED (+ 'subcontract_partner' while that lane is on)."""
+    return ACCEPTED + ((SUB_SEGMENT,) if subcontract_on(limits) else ())
 
 
 def settings(limits) -> dict:
@@ -253,12 +278,13 @@ def claude_types(limits) -> list[tuple]:
     """Bank rows in claude_search.TYPES shape (key, text, firm_type, segment, tier); tier = 0 (the order comes from
     claude_search.type_scores)."""
     s = settings(limits)
-    rows = list(CLAUDE_TYPES) + (list(NEW_SEGMENT_TYPES) if s["new_segments"] else [])
+    rows = list(CLAUDE_TYPES) + (list(SUBCONTRACT_TYPES) if subcontract_on(limits) else []) + \
+        (list(NEW_SEGMENT_TYPES) if s["new_segments"] else [])
     return [(k, txt, ft, seg, 0) for k, txt, ft, seg, _p in rows]
 
 
 def prior(type_key: str) -> float:
-    for k, _t, _f, _s, p in CLAUDE_TYPES + NEW_SEGMENT_TYPES:
+    for k, _t, _f, _s, p in CLAUDE_TYPES + SUBCONTRACT_TYPES + NEW_SEGMENT_TYPES:
         if k == type_key:
             return p
     return OLD_PRIORS.get(type_key, 0.2)
@@ -331,19 +357,29 @@ BRAVE_SITE_WORDS = [
     ('"maintenance team" "letting agent" {area}', "core", 0.25),
     ('"reactive repairs" "managing agent" {area}', "core", 0.25),
 ]
+# Contractors that subcontract (SOURCES-ON 17 Dec): only while limits contact_rules.subcontract_lane is on; boroughs +
+# towns only (a small share of Brave's free searches until measured - brave_factors() then moves it either way).
+BRAVE_SUBCONTRACT = [
+    ("maintenance contractor subcontractors {area}", SUB_SEGMENT, 0.25),
+    ("facilities management company {area}", SUB_SEGMENT, 0.25),
+]
 BRAVE_MIN_PRIOR = 0.25
 BRAVE_K = 5                 # a template's measured form firms per search, shrunk to 0.3 over 5 searches
 BRAVE_BASE = 0.3
 
 
-def brave_rows(tunables, segs: dict) -> list[tuple]:
+def brave_rows(tunables, segs: dict, subcontract: bool = False) -> list[tuple]:
     """(query, segment, area, weight) for the bank's Brave rows: BRAVE_PHRASES x every place (boroughs, towns,
-    neighbourhoods, extra towns), BRAVE_SITE_WORDS x boroughs + towns."""
+    neighbourhoods, extra towns), BRAVE_SITE_WORDS x boroughs + towns; with subcontract (the lane on)
+    BRAVE_SUBCONTRACT x boroughs + towns."""
     boroughs = list(tunables.get("areas", "boroughs", default=[]) or [])
     towns = list(tunables.get("areas", "towns", default=[]) or [])
     every = boroughs + towns + [p for p, _b in places(tunables)]
     out = []
-    for group, where in ((BRAVE_PHRASES, every), (BRAVE_SITE_WORDS, boroughs + towns)):
+    groups = [(BRAVE_PHRASES, every), (BRAVE_SITE_WORDS, boroughs + towns)]
+    if subcontract:
+        groups.append((BRAVE_SUBCONTRACT, boroughs + towns))
+    for group, where in groups:
         for tpl, seg, pr in group:
             if pr < BRAVE_MIN_PRIOR:
                 continue
@@ -363,7 +399,7 @@ def seed_brave(ctx) -> int:
     import hashlib
     import json
     segs = ctx.tunables.get("segments", default={}) or {}
-    rows = brave_rows(ctx.tunables, segs)
+    rows = brave_rows(ctx.tunables, segs, subcontract_on(getattr(ctx, "limits", None)))
     sig = hashlib.sha256(json.dumps([rows[:1], len(rows), sorted(segs)], sort_keys=True).encode()).hexdigest()
     if ctx.db.kv_get("kwbank_brave_sig") == sig:
         return 0

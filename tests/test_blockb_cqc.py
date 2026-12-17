@@ -90,9 +90,11 @@ def test_filters_keep_companies_with_1_to_9_homes_in_our_area(ctx, file):
     assert "Manager" not in str(kept) and "Nominated" not in str(kept)          # no person data
 
 
-def test_off_by_default_and_nothing_is_fetched(ctx):
+def test_on_in_the_repo_tunables_and_off_means_nothing_is_fetched(ctx):
+    assert Q.enabled(ctx) is True                     # SOURCES-ON 17 Dec (tunables v23): Ray 14:26 UK 'switch on'
     seen = []
     mock(ctx, lambda req: seen.append(str(req.url)) or httpx.Response(404))
+    ctx.tunables.set(["finder", "cqc"], {"enabled": False}, "test")
     assert Q.enabled(ctx) is False and Q.run(ctx) == {"enabled": False} and seen == []
 
 

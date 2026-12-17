@@ -35,13 +35,15 @@ class FakeClient:
 
 
 class BankLim(Lim):
-    def __init__(self, base, over, bank):
+    def __init__(self, base, over, bank, sub=None):
         super().__init__(base, over)
-        self.bank = bank
+        self.bank, self.sub = bank, sub
 
     def get(self, *keys, default=None):
         if keys[:2] == ("finder", "keyword_bank"):
             return self.bank if len(keys) == 2 else self.bank.get(keys[2], default)
+        if keys == ("contact_rules", "subcontract_lane") and self.sub is not None:
+            return self.sub
         return super().get(*keys, default=default)
 
 
@@ -84,7 +86,7 @@ def test_bank_is_far_wider_and_only_in_segments_the_checker_accepts(on):
     types = C.all_types(on.limits)
     ps = C.pairs(on.tunables, on.limits, C.type_scores(on.db, on.limits))
     assert len(types) >= 40 and len(ps) >= 15000                 # was 12 x 77 = 924
-    assert {t[3] for t in types} <= set(kwbank.ACCEPTED)
+    assert {t[3] for t in types} <= set(kwbank.accepted(on.limits))
     places = {a for a, _t in ps}
     assert "Clapham, London" in places and "Harpenden" in places and "Croydon" in places
     assert not any(a.lower() in {"croydon, london", "harrow, london"} for a in places)   # borough names not repeated
@@ -95,7 +97,62 @@ def test_new_segments_only_behind_their_own_switch(on):
     assert not any(t[3].startswith("new:") for t in C.all_types(on.limits))
     on.limits.bank["new_segments"] = True
     got = {t[3] for t in C.all_types(on.limits)}
-    assert "new:fm" in got and "new:nursery" in got
+    assert "new:nursery" in got and "new:academy" in got
+    assert not any(t[3] in ("new:fm", "new:subcontract") for t in kwbank.NEW_SEGMENT_TYPES)   # now the lane's own
+
+
+# ---------------------------------------------------------------- SOURCES-ON: contractors that subcontract
+def test_limits_file_has_the_subcontract_lane_on(ctx):
+    assert kwbank.subcontract_on(ctx.limits) is True                     # Ray 17 Dec 14:26 UK 'yes target'
+    assert "subcontract_partner" in kwbank.accepted(ctx.limits)
+
+
+def test_subcontract_types_follow_the_lane_not_new_segments(on):
+    from leadbot.checker import subcontract
+    on.limits.sub = True
+    got = {t[0]: t[3] for t in C.all_types(on.limits)}
+    assert got["FM firms that subcontract"] == got["maintenance firms that subcontract"] == subcontract.SEGMENT
+    assert not any(v.startswith("new:") for v in got.values())           # new_segments still off
+    assert kwbank.prior("FM firms that subcontract") == 0.1
+    on.limits.sub = False
+    got = {t[0] for t in C.all_types(on.limits)}
+    assert "FM firms that subcontract" not in got and "subcontract_partner" not in kwbank.accepted(on.limits)
+
+
+def test_subcontract_types_are_ones_the_checkers_subcontract_rule_takes_in():
+    # 'facilities management' / 'maintenance company / contractor / services' are competitor words: the checker's
+    # subcontract judge decides them (at the competitor reject); the big FM groups are never leads
+    import re
+    from leadbot.checker import rules, subcontract
+    for text in ("facilities management company", "building maintenance contractor", "maintenance services"):
+        assert re.search(rules.COMPETITOR_RE, text), text
+    assert subcontract.judge("Mitie Property Services", "", "facilities management").lead is False
+
+
+def test_brave_subcontract_phrases_only_with_the_lane_and_only_boroughs_and_towns(on):
+    segs = on.tunables.get("segments")
+    rows = kwbank.brave_rows(on.tunables, segs, subcontract=False)
+    assert not any(seg == "subcontract_partner" for _q, seg, _a, _w in rows)
+    rows = kwbank.brave_rows(on.tunables, segs, subcontract=True)
+    sub = [(q, a, w) for q, seg, a, w in rows if seg == "subcontract_partner"]
+    boroughs, towns = on.tunables.get("areas", "boroughs"), on.tunables.get("areas", "towns")
+    assert len(sub) == 2 * len(boroughs + towns) and {a for _q, a, _w in sub} == set(boroughs + towns)
+    assert "maintenance contractor subcontractors Croydon" in {q for q, _a, _w in sub}
+    assert "facilities management company Croydon" in {q for q, _a, _w in sub}
+    lead = {q.split(" Croydon")[0]: w for q, _s, a, w in rows if a == "Croydon"}
+    assert lead["facilities management company"] < lead["lettings and property management"]   # a small share
+
+
+def test_brave_seeds_and_picks_subcontract_rows_only_while_the_lane_is_on(on):
+    on.limits.bank["brave"] = True
+    on.limits.sub = True
+    kwbank.seed_brave(on)
+    n = on.db.scalar("SELECT COUNT(*) FROM keywords WHERE source='brave' AND segment='subcontract_partner'")
+    assert n > 0
+    picked = keywords.pick(on, "brave", 100000, segments=("subcontract_partner",))
+    assert picked and all(r["segment"] == "subcontract_partner" for r in picked)
+    on.limits.sub = False                                                 # Ray turns the lane off: never searched
+    assert keywords.pick(on, "brave", 100000, segments=("subcontract_partner",)) == []
 
 
 def test_order_follows_measured_yield_and_spreads_types_over_places(on):

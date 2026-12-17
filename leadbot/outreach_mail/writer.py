@@ -69,12 +69,15 @@ FORM_PRO_VARIANTS: dict[str, tuple[str, str]] = {
 PRO_SEASONAL = {"form-pro-1": ((12, 1), (1, 1))}      # label -> (first month/day on, last month/day on), wraps the year
 
 # ---- SUBCONTRACT LANE (segment 'subcontract_partner': repairs / FM contractors that subcontract; checker/subcontract.py).
-# Ray approved the lead type on 16 Dec. THIS IS RAY'S DRAFT - NOT APPROVED - lane off. Nothing in this lane is sent
-# while SUBCONTRACT_WORDING_APPROVED is False or limits contact_rules.subcontract_lane is false (send gate + writer).
-# First messages only; the normal opt-out line follows; subject: the approved neutral FORM_SUBJECT_DEFAULT.
-SUBCONTRACT_WORDING_APPROVED = False          # NOT APPROVED - lane off (only Ray's approval changes this)
-SUBCONTRACT_VARIANT = "sub-draft"
-SUBCONTRACT_DRAFT = (                         # NOT APPROVED - lane off
+# Ray approved the lead type on 16 Dec ('yes target' again 17 Dec 14:26 UK) and APPROVED THIS WORDING AS WRITTEN on
+# 17 Dec 14:28 UK (reply "approve" to the exact text below, relayed by the lead; SOURCES-ON). Nothing in this lane is
+# sent while SUBCONTRACT_WORDING_APPROVED is False, the text no longer matches SUBCONTRACT_APPROVED_SHA (any edit =
+# not approved until Ray reads it again) or limits contact_rules.subcontract_lane is false (send gate + writer).
+# FIRST MESSAGES ONLY (Ray approved one message; rotations / follow-ups need his OK); the normal opt-out line follows;
+# subject: the approved neutral FORM_SUBJECT_DEFAULT.
+SUBCONTRACT_WORDING_APPROVED = True           # APPROVED by Ray 17 Dec 14:28 UK (only Ray's approval changes this)
+SUBCONTRACT_VARIANT = "sub-draft"             # label kept (the stored variant name of this exact text)
+SUBCONTRACT_DRAFT = (                         # APPROVED 17 Dec 14:28 UK - keep byte-for-byte (see the SHA below)
     f"{PRO_INTRO}, a London repairs and maintenance contractor.",
     "We take on subcontract work for maintenance and facilities companies across London and the towns within about "
     "an hour of it: leaks, damp and mould, drainage, doors and locks, electrics, brickwork and general repairs. We're "
@@ -82,6 +85,15 @@ SUBCONTRACT_DRAFT = (                         # NOT APPROVED - lane off
     "holidays, and every job comes with a 12-month warranty. Could we be added to your subcontractor list for "
     "overflow or London jobs?")
 SUBCONTRACT_MAX_WORDS = 110                   # Ray's draft is never trimmed (84 words + the opt-out line)
+# sha256 of "\n".join(SUBCONTRACT_DRAFT) as Ray approved it (17 Dec 14:28 UK): a changed text is NOT approved.
+SUBCONTRACT_APPROVED_SHA = "dd2456be1489e9667533be41e5f3191b190d69f1c0f5f1e6a211db369f87e9a4"
+
+
+def subcontract_text_approved() -> bool:
+    """SUBCONTRACT_WORDING_APPROVED and the text is still byte-for-byte the one Ray approved."""
+    import hashlib
+    return bool(SUBCONTRACT_WORDING_APPROVED) and \
+        hashlib.sha256("\n".join(SUBCONTRACT_DRAFT).encode()).hexdigest() == SUBCONTRACT_APPROVED_SHA
 
 # ---- the Companies House block-count line (Ray, 16 Dec 03:25). A firm with BLOCK_LINE_MIN+ ACTIVE residents' / RTM
 # block companies registered care of it (ch_agents.blocks: counted from ch_bulk, which keeps only CompanyStatus
@@ -967,14 +979,14 @@ def write_message(ctx, firm_id: int, kind: str = "first", channel: str = "email"
         subj = subject or "Sorry for the unwanted email"
         check = check_text(body, "", first_email=False, require_opt_out=False, max_words=None)
     else:
-        if sub:         # LEAD3: Ray's subcontract draft only, never the property wording; blocked until approved
+        if sub:         # LEAD3: Ray's subcontract text only (approved 17 Dec 14:28 UK), never the property wording
             from leadbot.checker.subcontract import sending_allowed
             body = compose(first if channel == "email" else None, list(SUBCONTRACT_DRAFT), channel)
             variant = body_variant = SUBCONTRACT_VARIANT
             subj = subject or FORM_SUBJECT_DEFAULT
             line = None
             if not sending_allowed(ctx):
-                problems.append("subcontract lane is off: Ray's wording is NOT APPROVED")
+                problems.append("subcontract lane is off (switch off, or the wording is not the text Ray approved)")
             if kind != "first":
                 problems.append("subcontract lane: first message only")
         elif kind == "rotation":

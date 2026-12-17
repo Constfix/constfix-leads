@@ -1,5 +1,6 @@
 """CQC care directory: independent care-home operators as a firm source (BLOCKB task 14; research R1 round 5, (1)).
-OFF until the lead has read the --measure numbers and Ray has decided the message angle: tunables finder.cqc.enabled.
+Switch: tunables finder.cqc.enabled - ON since v23 (SOURCES-ON; Ray 17 Dec 14:26 UK 'switch on'); the firms go to
+segment 'operators', whose first forms are Ray's approved 'pro' set.
 
 Care homes own / run buildings and order repairs. The Care Quality Commission publishes its active locations monthly
 ('Care directory with filters', an ODS file) on https://www.cqc.org.uk/about-us/transparency/using-cqc-data.
