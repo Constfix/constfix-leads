@@ -1,0 +1,37 @@
+== diag call8-130500 at 2026-12-17T13:08:26Z (server time UTC) ==
+
+$ sql: SELECT id, test, state, started_at, ended_at, duration_s, outcome, substr(metrics,1,700) FROM voice_calls ORDER BY id DESC LIMIT 3
+id	test	state	started_at	ended_at	duration_s	outcome	substr(metrics,1,700)
+9	1	done	2026-12-17 13:02:55	2026-12-17 13:03:54	None	talked	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "tts_voice": "grace", "turns": 5, "reply_gap_s": 0.74, "max_gap_s": 0.88, "spee
+8	1	done	2026-12-17 11:24:09	2026-12-17 11:24:48	None	talked	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 1, "speech_segments": 2, "transcripts": 2, "stt_dropped_no_speech": 0, "first_word
+7	1	done	2026-12-17 11:14:18	2026-12-17 11:16:44	None	talked	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 6, "turns": 14, "reply_gap_s": 0.72, "max_gap_s": 1.29, "speech_segments": 14, "tr
+(3 row(s))
+
+$ sql: SELECT id, substr(transcript,1,3500) FROM voice_calls ORDER BY id DESC LIMIT 1
+id	substr(transcript,1,3500)
+9	[{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed (Ray): no assistant line; natural opening"}, {"who": "ai", "text": "Hello? You still there?", "note": "silence: still there?"}, {"who": "them", "text": "Hello"}, {"who": "ai", "text": "Hi again, i
+(1 row(s))
+
+$ logs voice-agent --since 12m --tail 120 --grep heard|caller|interrupt|barge|turn|said|stt|scribe|dialogue|gate|vad|rror
+voice-agent-1  | 2026-12-17 12:57:12,246 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 12:57:12,246 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 12:57:12,246 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 12:57:12,246 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 12:57:12,246 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 12:57:12,247 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 12:57:12,247 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 12:57:12,247 INFO leadbot.voice.agent: selftest | hearing: VAD silero (pipecat built-in model) ok; the 'silero-vad' pip package is not needed
+voice-agent-1  | 2026-12-17 12:57:12,247 INFO leadbot.voice.agent: selftest | hearing: VAD speech confidence >= 0.6, loudness >= 0.3 (Pipecat's 0.6 could miss a quiet phone line)
+voice-agent-1  | 2026-12-17 12:57:12,247 INFO leadbot.voice.agent: selftest | hearing: caller noticed after 0.20 s of speech, turn ends after 0.70 s of silence; whisper base.en beam 1, shared by every call, segments kept below no-speech 0.8
+voice-agent-1  | 2026-12-17 12:57:14,076 INFO leadbot.voice.agent: turn detection: smart-turn v3 loaded in 276 ms (one prediction 116 ms, 2 threads)
+voice-agent-1  | 2026-12-17 12:57:14,076 INFO leadbot.voice.agent: turn detection: smart-turn v3 after a 0.25 s pause, 1.5 s of silence at most
+voice-agent-1  | 2026-12-17 13:00:13,718 INFO leadbot.voice.agent: ElevenLabs voice chain (spoken check): grace on eleven_v4_turbo: ok (text-to-dialogue) -> using grace on eleven_v4_turbo
+voice-agent-1  | 2026-12-17 13:02:57,829 INFO leadbot.voice.agent: ElevenLabs voice LZAcK8Cx5QjdQhfBsJQZ on eleven_v4_turbo through Text to Dialogue (Flash, same voice, as the backup)
+voice-agent-1  | 2026-12-17 13:02:57.861 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#0: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 13:03:09,517 INFO leadbot.voice.agent: turn: speech-to-text 413 ms, model first sentence 883 ms, voice first audio 82 ms; caller stopped -> answer 1722 ms
+voice-agent-1  | 2026-12-17 13:03:11,949 INFO leadbot.voice.agent: turn: speech-to-text 444 ms, model first sentence 900 ms, voice first audio 69 ms; caller stopped -> answer 1714 ms
+voice-agent-1  | 2026-12-17 13:03:15,381 INFO leadbot.voice.agent: turn: speech-to-text 1149 ms, model first sentence 602 ms, voice first audio 84 ms; caller stopped -> answer 2186 ms
+voice-agent-1  | 2026-12-17 13:03:21,722 INFO leadbot.voice.agent: turn: speech-to-text 1985 ms, model first sentence 713 ms, voice first audio 83 ms; caller stopped -> answer 3126 ms
+voice-agent-1  | 2026-12-17 13:03:32,986 INFO leadbot.voice.agent: turn: speech-to-text 516 ms, model first sentence 761 ms, voice first audio 70 ms; caller stopped -> answer 1631 ms
+voice-agent-1  | 2026-12-17 13:04:11,521 INFO leadbot.voice.agent: call ended: caller line level p50 -72.2 / p95 -35.7 dBFS; VAD starts 5
+voice-agent-1  | 2026-12-17 13:04:11,521 INFO leadbot.voice.agent: call ended: heard 5 speech segments, 5 transcribed, 0 dropped as no speech; first word 1606 ms after MEDIA_START; caller stopped -> first audio median 1724 ms (2 acknowledgements, 1 holding lines), -> answer audio median 1722 ms (speech-to-text 516 ms, model 761 ms, voice 82 ms; base.en)
