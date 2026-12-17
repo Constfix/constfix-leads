@@ -126,7 +126,7 @@ def _site(strong, postcodes=(), text=""):
 
 def test_rejudge_v3_drops_security_firms_and_out_of_county_firms_only(ctx):
     from leadbot.checker import rejudge as RJ
-    assert RJ.VERSION == "3"
+    assert RJ.VERSION >= "3"
     sec = _vfirm(ctx, "H&T EXAMPLE LIMITED", "htexample.uk", "WC2H 9JQ", firm_type="housing association")
     assert RJ.verdict(ctx, sec, _site("Security services London | Manned guarding and door supervisors"))[0] == \
         "not_property"

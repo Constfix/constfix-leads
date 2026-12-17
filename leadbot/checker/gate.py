@@ -387,9 +387,6 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     why = out_of_area_hold(ctx, firm)              # EMAIL1 17 Dec: never contacted before the re-check reaches it
     if why:
         return False, why
-    why = trade_name_hold(ctx, firm)               # TRADES1 17 Dec: a trade contractor's name, until the re-check
-    if why:
-        return False, why
     from .records import verified_on_sic_only        # BLOCKB R8: never contacted on the SIC 68320 label alone
     if (firm["source"] or "") != "forms_used" and verified_on_sic_only(db, firm_id):
         return False, "verified only on its SIC code (its own site shows no target type): checked again first"
@@ -418,6 +415,9 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     contacts = db.all("SELECT * FROM contacts WHERE firm_id=?", (firm_id,))
     why = _suppression(ctx, firm, contacts)
     if why:
+        return False, why
+    why = trade_name_hold(ctx, firm)               # TRADES1 17 Dec: a trade contractor's name, until the re-check
+    if why:                                        # (after the do-not-contact lists: their reason wins)
         return False, why
     from . import firm_types        # agent 13 (after the suppression lists): a council / NHS / police / Royal Parks firm verified before the rule
     pb = firm_types.early(ctx, firm["name"], {firm["domain"] or norm_domain(firm["website"]) or ""})
