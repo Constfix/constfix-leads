@@ -472,7 +472,8 @@ class CallSession:
                                     character=self._smalltalk_on(),                         # SARAH-SMALLTALK
                                     human_playbook=self._switch("human_playbook", "robot")) + (   # SARAH-TEACH
             "\n" + answer_bank.prompt_block() if self._switch("answer_bank", "robot") else "") + (   # SARAH-OBJECTIONS 9
-            "\n" + answer_bank.sales_method_block() if self._switch("sales_method", "robot") else "")   # LEAD 0310
+            "\n" + answer_bank.sales_method_block() if self._switch("sales_method", "robot") else "") + (   # LEAD 0310
+            "\n" + answer_bank.repair_skills_block() if self._switch("repair_skills", "robot") else "")   # LEAD 0325
 
     _system_base = _system
 

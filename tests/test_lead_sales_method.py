@@ -41,3 +41,18 @@ def test_the_winners_tactics_stay_inside_rays_rules():
     assert "earn the next minute" in m and "check interest" in m and "try us on that one job" in m
     assert not re.search(r"(?i)calendar|audit|free |discount|hours?\b|within|guarantee", m)   # no booking, no time
     assert "Never promise a time, a price or a booking" in m                                  # promise, no offers
+
+
+def test_their_email_first_and_ours_spelled_in_full():
+    m = answer_bank.SALES_METHOD
+    assert "Their email beats ours" in m and "C, O, N, S, T, F, I, X" in m
+    assert script.short_list("sales at ConstFix, that's C, O, N, S, T, F, I, X, dot co dot uk.").count(",") >= 8
+
+
+def test_repair_skills_are_in_her_prompt_on_robot_calls_only(ctx):
+    from tests.test_sarahobjections import PITCHED, _session
+    r = answer_bank.REPAIR_SKILLS
+    assert "stop and let them finish" in r and "Never repeat what you were saying" in r
+    assert not re.search(r"\d|£|@|Ray\b", r) and not script.LIFE_CLAIM.search(r)
+    assert r in _session(ctx, "x", history=PITCHED)._system()
+    assert r not in _session(ctx, "x", history=PITCHED, robot=False)._system()

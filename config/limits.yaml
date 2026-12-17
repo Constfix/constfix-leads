@@ -575,6 +575,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # or argue) and Gong's 300M-call objection study (agree, take the pressure off, sell the small step, never knock the
   # incumbent) - answer_bank.SALES_METHOD, kept inside Ray's rules. true | robot | false.
   sales_method: robot
+  # LEAD 18 Dec 03:25 (Ray: people cut in when they've understood something wrong - learn how people fix it): how
+  # people repair misunderstandings (conversation analysis on repair and overlap) - answer_bank.REPAIR_SKILLS in her
+  # prompt. true | robot | false.
+  repair_skills: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot
   # scorer's line (was 35, release 2131) - every word of the turn counted, the filler too; 35 undoes it.

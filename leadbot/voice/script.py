@@ -3894,6 +3894,9 @@ _INTERJ_SEG = re.compile(r"(?i)^(?:yeah|yes|so|um+|uh+|er+m?|right|okay|ok|oh|ah
                          r"quick version|in short|mostly|mainly)$")
 
 
+_SPELLING = re.compile(r"(?:\b[A-Za-z]\b\s*[,.\-]?\s*){4,}")   # four or more single letters in a row: a spelling
+
+
 def short_list(sentence: str, max_items: int = LIST_MAX_ITEMS, at_least: int = 5) -> str:
     """'Quick version: leaks, damp, roofs, doors and fire doors, locks, glazing, plastering, that sort of thing.' ->
     'Quick version: leaks, damp and roofs, that sort of thing.' A run of `at_least` or more short items (four words at
@@ -3902,6 +3905,8 @@ def short_list(sentence: str, max_items: int = LIST_MAX_ITEMS, at_least: int = 5
     t = " ".join(str(sentence or "").split())
     if t.count(",") < at_least - 2 or len(_PLACES.findall(t)) >= 2:
         return t                                        # SARAH-STYLE (#274): a list of the areas we cover is never cut
+    if _SPELLING.search(t):                             # LEAD 18 Dec (robot #354, #399: 'C, O, N, S, F, I, X' - the T
+        return t                                        # was cut): a word spelled letter by letter is never a list
     end = t[-1] if t and t[-1] in ".?!" else ""
     body = t[:-1] if end else t
     parts = re.split(r"(\s*[,:;]\s*)", body)               # [seg, sep, seg, sep, ...]

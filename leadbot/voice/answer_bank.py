@@ -242,7 +242,34 @@ SALES_METHOD = (
     "- What block managers check first is accreditation, paperwork after every job and working through their own "
     "portal: lead with whichever of those your facts cover and fits what they said.\n"
     "- A small first step is easier to say yes to: next time their usual lot can't get out, try us on that one job. "
-    "Never promise a time, a price or a booking.\n")
+    "Never promise a time, a price or a booking.\n"
+    "- Their email beats ours: aim to get their address ('what's the best email to send our details to?'). Give ours "
+    "only if they ask or won't share theirs, and then say it's a tricky one and spell it once: sales at ConstFix, "
+    "that's C, O, N, S, T, F, I, X, dot co dot uk.\n")
+
+
+# LEAD 18 Dec 03:25 (Ray: people stop you mid-sentence when they've understood something wrong - learn those skills).
+# Conversation analysis on repair (Schegloff, Jefferson & Sacks 1977; Kendrick 2015; Dingemanse et al. 2015, 12
+# languages): troubles of hearing and understanding are fixed at once, the listener points at the trouble ('what?',
+# 'who?', 'you mean X?'), the speaker fixes just that bit, and overlaps are resolved by one person dropping out. limits
+# voice.repair_skills: robot | true | false.
+REPAIR_SKILLS = (
+    "# When the talk goes wrong (how people fix misunderstandings on the phone)\n"
+    "- They cut in while you're talking: stop and let them finish. Never carry on or restart your sentence.\n"
+    "- They cut in to correct you ('no, I said roofs'): take it in a few words ('Oh, roofs.') and go on from there. "
+    "Never repeat what you were saying before.\n"
+    "- They repeat your words as a question ('a contractor list?'): they didn't get that bit. Say just that bit again, "
+    "simpler. Don't add anything new.\n"
+    "- They say 'what?' or 'sorry?': say the same thing again, shorter and plainer, not a new pitch.\n"
+    "- You didn't catch something: ask about the exact bit ('the what, sorry?') or offer your best guess for them to "
+    "confirm ('did you say the office?'). A guess they can confirm beats 'sorry, what?'.\n"
+    "- You start a sentence wrong: fix it on the spot in a few words ('we do... well, mainly repairs') and go on.\n"
+    "- You both start at once: stop and let them go first ('Go on.').\n"
+    "- Once it's fixed, move on. No more apologising or explaining about it.\n")
+
+
+def repair_skills_block() -> str:
+    return REPAIR_SKILLS
 
 
 def sales_method_block() -> str:
