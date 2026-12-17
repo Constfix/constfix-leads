@@ -25,7 +25,9 @@ their own budget line - budget.OWN_LINES) when a call ends."""
 from __future__ import annotations
 
 import logging
+import re
 import time
+from collections import deque
 
 log = logging.getLogger("leadbot.voice.agent")
 
@@ -478,3 +480,302 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram"):
             await super().cleanup()
 
     return HearingSTT()
+
+
+# ---------------------------------------------------------------- PHANTOM 17 Dec: what Sarah 'heard' that nobody said
+# Ray's test call 9 (13:02 UK): 'she keeps talking and doesn't even listen', 'I didn't even say anything'. Pipecat's
+# 'bot stopped speaking' comes when the voice has finished MAKING the audio, not when the phone has finished PLAYING it
+# (pipecat-asterisk hands Asterisk up to ~16 s at once), so while most of Sarah's sentence was still playing the line
+# counted as open: her own voice coming back down the line (echo) and line noise were transcribed ('and up.', 'I feel
+# you're perfect.') and answered, each reply queued behind the last (reply gaps 10.9 s and 15.9 s), so she talked on
+# without a break. What is heard now (limits voice.*, ECHO_DEFAULTS):
+#   - EchoGuard (before the VAD): while her audio is audible at the phone (the playout clock, bridge.audible) the caller's
+#     audio is replaced by silence - the VAD, Smart Turn and speech-to-text (Scribe included) get nothing to hear - unless
+#     it is clearly louder than her echo (barge_margin_db over the echo level measured on this call, never under
+#     barge_floor_dbfs) for barge_in_s: a real barge-in, which stops her; the start of their words is replayed.
+#   - SegmentMeter (after the VAD): each caller segment's voiced time and level.
+#   - screen(): a segment that began while she was audible and was no barge-in is never a turn (echo); words that match
+#     what she just said are echo; a segment under the speech floor (min_speech_s / min_speech_dbfs) is not a turn; the
+#     speech-to-text's stock inventions ('Thank you.', 'you', 'Bye.', 'and up.') from a short, quiet segment are dropped.
+#   - every segment's numbers (never words) -> the call's metrics (hearing_segments), counts echo_dropped /
+#     phantom_dropped / barge_ins, and the echo level, so the next test call shows what happened.
+ECHO_DEFAULTS = {
+    "echo_gate": True,           # False: caller audio is never replaced while Sarah talks (the text checks still run)
+    "barge_margin_db": 8.0,      # caller audio over Sarah counts only this much louder than her echo on this line ...
+    "barge_floor_dbfs": -42.0,   # ... and never quieter than this (Ray's voice on call 9: p95 -35.7 dBFS)
+    "barge_in_s": 0.4,           # ... kept up this long (gaps up to BARGE_GAP_S bridged): then she stops
+    "echo_text_ratio": 0.78,     # words this close to what she just said (0-1) are her echo
+    "min_speech_s": 0.2,         # a segment with less audio at or over min_speech_dbfs than this is not a turn
+    "min_speech_dbfs": -55.0,
+    "phantom_dbfs": -48.0,       # the speech-to-text's stock phrases from a segment quieter than this (90th pct) ...
+    "phantom_max_s": 1.5,        # ... and with no more voiced audio than this are dropped
+}
+BARGE_GAP_S = 0.12               # a dip this short inside a barge-in (between syllables) does not restart it
+BARGE_WARMUP_N = 25              # frames (~0.5 s) of her echo measured before the echo level is trusted
+PREROLL_MAX_S = 1.0              # the start of a barge-in kept and replayed (the first words), at most
+ECHO_AFTER_S = 1.5               # words starting this long after she was last audible can't be her echo
+SEGMENTS_KEPT = 40               # per-segment numbers kept for the call's metrics
+# the speech-to-text's inventions on near-silence (whisper was trained on subtitled video); only from a short, quiet
+# segment, so a caller's real 'Thank you.' at speaking level still counts
+HALLUCINATIONS = frozenset({
+    "you", "thank you", "thanks", "thank you very much", "thank you so much", "thanks a lot", "bye", "bye bye",
+    "goodbye", "and up", "and", "so", "oh", "uh", "um", "hmm", "mm", "i", "the", "a", "and so", "thanks for watching",
+    "thank you for watching", "thank you very much for watching", "please subscribe", "subscribe",
+    "subtitles by the amara org community", "transcribed by", "music", "applause", "laughter", "silence", "inaudible",
+    "foreign", "blank audio", "the end", "see you next time", "i'll see you next time", "you know", "and then",
+})
+
+
+def echo_settings(cfg: dict | None) -> dict:
+    """ECHO_DEFAULTS with limits voice.* overrides, clamped to sane ranges."""
+    c = cfg or {}
+    out = dict(ECHO_DEFAULTS)
+    ranges = {"barge_margin_db": (0.0, 30.0), "barge_floor_dbfs": (-70.0, -10.0), "barge_in_s": (0.15, 1.5),
+              "echo_text_ratio": (0.5, 1.0), "min_speech_s": (0.0, 1.0), "min_speech_dbfs": (-80.0, -20.0),
+              "phantom_dbfs": (-80.0, -20.0), "phantom_max_s": (0.0, 5.0)}
+    for k, (lo, hi) in ranges.items():
+        try:
+            v = c.get(k)
+            out[k] = min(max(float(v), lo), hi) if v not in (None, "") else out[k]
+        except (TypeError, ValueError):
+            pass
+    g = c.get("echo_gate")
+    if g not in (None, ""):
+        out["echo_gate"] = str(g).strip().lower() not in ("0", "false", "no", "off")
+    return out
+
+
+def level_dbfs(pcm: bytes) -> float:
+    """16-bit PCM -> RMS level in dBFS (-96 for silence)."""
+    import math
+    n = len(pcm) // 2
+    if not n:
+        return -96.0
+    try:
+        import numpy as np
+        a = np.frombuffer(pcm[: n * 2], dtype=np.int16).astype(np.float64)
+        ms = float((a * a).mean())
+    except ImportError:                                  # pragma: no cover - numpy is a core dependency
+        from array import array
+        a = array("h")
+        a.frombytes(pcm[: n * 2])
+        ms = sum(x * x for x in a) / n
+    return max(-96.0, 20 * math.log10(math.sqrt(ms) / 32768.0)) if ms > 0 else -96.0
+
+
+def _pct(xs, p: float):
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(len(xs) * p))] if xs else None
+
+
+class EchoGuard:
+    """Between the caller's line and the VAD. While Sarah is audible at the phone (audible(now): the playout clock +
+    its echo tail) the caller's audio is replaced by silence - unless it is a barge-in: louder than her echo on this
+    line by barge_margin_db (never under barge_floor_dbfs), kept up for barge_in_s. Then frame() says so once (the caller
+    stops her) and returns the barge-in's start (up to PREROLL_MAX_S) plus this frame, and the line stays open until her
+    audio is over. If the caller was already talking when her audio started (a short 'Mm.' from her), they keep the
+    floor while they talk. Pure logic: the agent's EchoGuard stage calls frame() for every caller audio frame."""
+
+    def __init__(self, s: dict | None = None, audible=None, caller_talking=None, clock=time.monotonic):
+        self.s = {**ECHO_DEFAULTS, **(s or {})}
+        self.audible = audible or (lambda now: False)
+        self.caller_talking = caller_talking or (lambda: False)
+        self.clock = clock
+        self.levels: deque = deque(maxlen=500)          # the line while she is audible (~10 s): her echo + noise
+        self.pending: list[bytes] = []                   # a loud run that may be a barge-in (replayed if it is)
+        self.pending_s = 0.0
+        self.run_s = 0.0                                 # loud audio in that run
+        self.gap_s = 0.0                                 # quiet since its last loud frame
+        self.was_audible = False
+        self.floor = "sarah"                             # who had the floor when her audio started
+        self.barged = False                              # a barge-in let through: open until her audio is over
+        self.guarded_s = 0.0                             # caller audio replaced by silence (seconds)
+        self.barge_ins = 0
+        self.last_barge_at: float | None = None
+        self.audible_since: float | None = None          # her audio became audible at
+        self.audible_until: float | None = None          # ... and was last audible at
+
+    def echo_dbfs(self) -> float | None:
+        """Her echo's level on this line (75th percentile while audible), once measured."""
+        return _pct(self.levels, 0.75) if len(self.levels) >= BARGE_WARMUP_N else None
+
+    def threshold(self) -> float:
+        est = self.echo_dbfs()
+        floor = float(self.s["barge_floor_dbfs"])
+        return floor if est is None else max(floor, est + float(self.s["barge_margin_db"]))
+
+    def _reset_run(self) -> None:
+        self.pending, self.pending_s, self.run_s, self.gap_s = [], 0.0, 0.0, 0.0
+
+    def frame(self, pcm: bytes, rate: int = 16000) -> tuple[bytes, bool]:
+        """(audio to pass on, barge-in now?) for one frame of the caller's audio."""
+        now = self.clock()
+        rate = int(rate or 16000)
+        dur = len(pcm) / 2.0 / rate
+        aud = bool(self.audible(now))
+        if not aud:
+            out = pcm
+            # her audio just ended and the caller is already talking (a loud run going on): their first syllables
+            if self.was_audible and self.pending and self.gap_s <= BARGE_GAP_S and not self.barged:
+                out = b"".join(self.pending) + pcm
+            self.was_audible, self.barged = False, False
+            self._reset_run()
+            return out, False
+        self.audible_until = now
+        if not self.was_audible:                         # her audio starts reaching the phone
+            self.was_audible, self.barged, self.audible_since = True, False, now
+            self.floor = "caller" if self.caller_talking() else "sarah"
+            self._reset_run()
+        if self.floor == "caller" and not self.caller_talking():
+            self.floor = "sarah"                         # they stopped: her echo from here on is guarded
+        if not self.s.get("echo_gate", True) or self.floor == "caller" or self.barged:
+            return pcm, False
+        lv = level_dbfs(pcm)
+        self.levels.append(lv)
+        thr = self.threshold()
+        if lv >= thr:
+            self.run_s += dur
+            self.gap_s = 0.0
+        else:
+            self.gap_s += dur
+            if self.gap_s > BARGE_GAP_S:
+                self._reset_run()
+        if self.run_s > 0:
+            self.pending.append(pcm)
+            self.pending_s += dur
+            while self.pending_s > PREROLL_MAX_S and len(self.pending) > 1:
+                gone = self.pending.pop(0)
+                self.pending_s -= len(gone) / 2.0 / rate
+        need = float(self.s["barge_in_s"]) * (1.0 if self.echo_dbfs() is not None else 2.0)   # her echo unmeasured yet
+        if self.run_s >= need:
+            out = b"".join(self.pending)
+            self.barged, self.last_barge_at = True, now
+            self.barge_ins += 1
+            self._reset_run()
+            return out, True
+        self.guarded_s += dur
+        return b"\x00" * len(pcm), False
+
+    def metrics(self) -> dict:
+        lv = list(self.levels)
+        out = {"echo_guarded_s": round(self.guarded_s, 1), "echo_barge_ins": self.barge_ins}
+        if lv:
+            out["echo_dbfs_p50"] = round(_pct(lv, 0.5), 1)
+            out["echo_dbfs_p90"] = round(_pct(lv, 0.9), 1)
+        return out
+
+
+class SegmentMeter:
+    """After the VAD (and Smart Turn): each caller segment's length, voiced audio (frames at or over min_speech_dbfs) and
+    level (90th percentile, dBFS), from the VAD's 'started' (minus the speech it needed to notice) to its 'stopped'.
+    Never audio, never words."""
+
+    def __init__(self, s: dict | None = None, clock=time.monotonic):
+        self.s = {**ECHO_DEFAULTS, **(s or {})}
+        self.clock = clock
+        self.pre: deque = deque(maxlen=20)               # (level, seconds) before the VAD noticed them
+        self.cur: dict | None = None
+
+    def audio(self, pcm: bytes, rate: int = 16000) -> None:
+        item = (level_dbfs(pcm), len(pcm) / 2.0 / int(rate or 16000))
+        if self.cur is not None:
+            self.cur["frames"].append(item)
+        else:
+            self.pre.append(item)
+
+    def started(self, start_secs: float = 0.0) -> None:
+        if self.cur is not None:
+            return
+        need = max(0.0, float(start_secs or 0.0))
+        seed, got = [], 0.0
+        for lv, d in reversed(self.pre):                 # the speech the VAD needed before it said 'started'
+            if got >= need:
+                break
+            seed.insert(0, (lv, d))
+            got += d
+        self.cur = {"t0": self.clock() - need, "frames": seed}
+        self.pre.clear()
+
+    def stopped(self) -> dict | None:
+        cur, self.cur = self.cur, None
+        if cur is None:
+            return None
+        fr = cur["frames"]
+        floor = float(self.s["min_speech_dbfs"])
+        lv = [x for x, _ in fr]
+        return {"t0": cur["t0"], "dur_s": round(self.clock() - cur["t0"], 2),
+                "voiced_s": round(sum(d for x, d in fr if x >= floor), 2),
+                "p90_dbfs": round(_pct(lv, 0.9), 1) if lv else -96.0}
+
+
+_WORD = re.compile(r"[a-z0-9']+")
+
+
+def _words(text: str) -> list[str]:
+    return _WORD.findall(str(text or "").lower().replace("’", "'"))
+
+
+def norm_text(text: str) -> str:
+    return " ".join(w.strip("'") for w in _words(text))
+
+
+def echo_similarity(text: str, said: list[str] | tuple) -> float:
+    """0-1: how closely the caller's words match a stretch of what Sarah said (her echo, transcribed). Each run of her
+    words as long as theirs (+-1) is compared letter by letter; the best match counts."""
+    from difflib import SequenceMatcher
+    heard = norm_text(text)
+    hw = heard.split()
+    if not hw:
+        return 0.0
+    best = 0.0
+    for s in said or ():
+        sw = norm_text(s).split()
+        if not sw:
+            continue
+        for n in {max(1, len(hw) - 1), len(hw), len(hw) + 1}:
+            for i in range(0, max(1, len(sw) - n + 1)):
+                r = SequenceMatcher(None, heard, " ".join(sw[i:i + n])).ratio()
+                if r > best:
+                    best = r
+                    if best >= 0.999:
+                        return 1.0
+    return round(best, 3)
+
+
+def is_hallucination(text: str) -> bool:
+    return norm_text(text) in HALLUCINATIONS
+
+
+def screen(text: str, seg: dict | None, s: dict | None = None, over_sarah: bool = False, barge: bool = False,
+           since_sarah_s: float | None = None, said=(), urgent=None) -> dict:
+    """What to do with the caller's words for one segment: {'verdict': None (a turn) | 'echo' | 'phantom', 'why',
+    'similarity'}. seg: the SegmentMeter's numbers (None: not measured); over_sarah: the segment began while Sarah was
+    audible; barge: it was a real barge-in; since_sarah_s: seconds since she was last audible when it began (None: not
+    yet this call); said: what she said lately; urgent(text): words that always count unless they are her own (an
+    opt-out, 'are you a robot?')."""
+    s = {**ECHO_DEFAULTS, **(s or {})}
+    words = norm_text(text).split()
+    out = {"verdict": None, "why": None, "similarity": None}
+    recent = over_sarah or (since_sarah_s is not None and since_sarah_s <= ECHO_AFTER_S)
+    if recent and said:
+        sim = echo_similarity(text, list(said))
+        out["similarity"] = sim
+        if sim >= float(s["echo_text_ratio"]) and (len(words) >= 3 or over_sarah):
+            out.update(verdict="echo", why="her own words")
+            return out
+    if over_sarah and not barge:
+        if urgent is not None and urgent(text):
+            out["why"] = "said over her, kept (opt-out / AI question)"
+            return out
+        out.update(verdict="echo", why="began while she was audible, no barge-in")
+        return out
+    if seg:
+        if float(seg.get("voiced_s") or 0) < float(s["min_speech_s"]) or \
+                float(seg.get("p90_dbfs") if seg.get("p90_dbfs") is not None else -96) < float(s["min_speech_dbfs"]):
+            out.update(verdict="phantom", why="under the speech floor")
+            return out
+        if is_hallucination(text) and float(seg.get("voiced_s") or 0) <= float(s["phantom_max_s"]) and \
+                float(seg.get("p90_dbfs") if seg.get("p90_dbfs") is not None else -96) < float(s["phantom_dbfs"]):
+            out.update(verdict="phantom", why="stock phrase from a short, quiet segment")
+            return out
+    return out
