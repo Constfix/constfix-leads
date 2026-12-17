@@ -562,7 +562,11 @@ class TurnBridge:
             from .naturalness import tts_choice
             ch = tts_choice(self.nat)
             out["tts_provider"] = ch["provider"]
-            out["tts_model"] = str(self.nat.get(f"{ch['provider']}_model") or ch["provider"])
+            used = getattr(self, "voice_used", None) or {}           # VOICE-KEY: what really spoke, not the config
+            out["tts_model"] = used.get("tts_model") or str(self.nat.get(f"{ch['provider']}_model") or ch["provider"])
+            for k in ("tts_voice", "tts_fallback"):
+                if used.get(k):
+                    out[k] = used[k]
         except Exception:                                # noqa: BLE001 - a measurement never breaks a call
             pass
         try:                                             # HUMAN-D3: next to Erica's numbers (after the call, here)
@@ -1367,6 +1371,14 @@ def eleven_error(body) -> str:
     return "validation" if isinstance(d, list) else ""
 
 
+def eleven_missing(body) -> str:
+    """The permission ElevenLabs says the key lacks ('voices_read'), from its 401 message; '' if it names none."""
+    d = body.get("detail") if isinstance(body, dict) else None
+    msg = str(d.get("message") or "") if isinstance(d, dict) else str(d or "")
+    m = re.search(r"permission[s]?\s+'?([a-z_]+)'?", msg)
+    return m.group(1)[:40] if m else ""
+
+
 def _already(body) -> bool:
     d = body.get("detail") if isinstance(body, dict) else None
     words = " ".join(str(d.get(k) or "") for k in ("status", "code", "message")) if isinstance(d, dict) else str(d or "")
@@ -1521,11 +1533,20 @@ def _usable_voice(api, vid: str, ctx=None, spawn=None, now=time.time) -> str | N
             ok = st == 200
             if st in (200, 400, 404):                    # a real answer: remember it (not a timeout / 5xx / 401)
                 _ELEVEN_OK[("voice", cand)] = ok
+            elif st in (401, 403):                       # VOICE-KEY: a speech-only key can't read voices -
+                _mark_scoped(now)                        # the voice is checked by speaking (scoped_pick)
+                miss = eleven_missing(body)
+                _WHY[vid] = f"key can't read voices (HTTP {st}{' - missing ' + miss if miss else ''})"
+                log.info("ElevenLabs: the key can't read voices (HTTP %s %s%s): checking voices by speaking", st,
+                         eleven_error(body), f", missing permission {miss}" if miss else "")
+                return SCOPED
             elif not ok:
+                _WHY[vid] = f"voice check failed (HTTP {st} {eleven_error(body)})".strip()
                 log.warning("ElevenLabs voice check failed (HTTP %s %s): using Lily", st, eleven_error(body))
-                return None                              # no answer / no permission: Lily, nothing added
+                return None                              # no answer: Lily, nothing added
         if ok:
             return cand
+    _WHY[vid] = "voice not in the account yet (being added)"
     log.warning("ElevenLabs voice %s is not in the account yet: Lily for now, adding it", vid)
     return (spawn or _in_background)(lambda: add_library_voice(api, vid, ctx, now))
 
@@ -1544,8 +1565,17 @@ def eleven_pick(cfg: dict, key: str, voice: str, api=None, ctx=None, spawn=None,
     model = str(settings(cfg).get("elevenlabs_model") or ELEVEN_DEFAULT_MODEL).strip()
     if (vid != lily or model != ELEVEN_DEFAULT_MODEL) and api is None:
         api = ElevenAPI(key)
+    if vid == lily and model == ELEVEN_DEFAULT_MODEL:
+        return vid, model
+    if _scoped_now(now):                                 # VOICE-KEY: known speech-only key - the spoken chain;
+        if spawn is None:                                # a call: the key's rights re-checked in the background
+            _recheck_scoped(api, vid, now)               # (Ray may have widened them), never delaying the call
+        return scoped_pick(cfg, key, vid, model, ctx=ctx, spawn=spawn, probe=probe, now=now)
     if vid != lily:
-        vid = _usable_voice(api, vid, ctx, spawn, now) or lily
+        got = _usable_voice(api, vid, ctx, spawn, now)
+        if got is SCOPED:
+            return scoped_pick(cfg, key, vid, model, ctx=ctx, spawn=spawn, probe=probe, now=now)
+        vid = got or lily
     if model != ELEVEN_DEFAULT_MODEL:
         ok = _ELEVEN_OK.get(("model", model, vid))
         if ok is None and ("model", model, vid) not in _MODEL_PENDING:
@@ -1561,6 +1591,207 @@ def eleven_pick(cfg: dict, key: str, voice: str, api=None, ctx=None, spawn=None,
 _MODEL_PENDING: set = set()
 
 
+# ---------------------------------------------------------------- VOICE-KEY 17 Dec (Ray's 11:13 test: robotic)
+# Ray's ElevenLabs key can make speech but not read voices or models (HTTP 401 missing_permissions on GET /v1/voices/<id>
+# and /v1/models): the old check fell back to Lily on Flash, no tags, and Grace was never added. With such a key each
+# (voice, model) is checked by SPEAKING 'Hi there.' on the WebSocket Pipecat streams on (ws_probe), the plain HTTP
+# stream as a second opinion. Best first: the configured voice (Grace) on the configured model (v4 Turbo), then on
+# Flash, then Alice (ElevenLabs' current British female default voice - needs no adding) on each, then Lily on Flash.
+# ElevenLabs docs (Voice Library): library voices can be used "directly without saving them to My Voices" in the app,
+# and "Voice Library voices are not available via the API to free tier users" - so whether Grace speaks through the API
+# without being added depends on the plan: the spoken check finds out.
+SCOPED = object()                                        # _usable_voice: the key can't read voices
+_SCOPED: dict = {}                                       # {'key': True, 'at': t} once a 401 / 403 showed it
+SCOPED_RECHECK_S = 600                                   # a 401 is never final: the key's rights re-read after this
+_WHY: dict = {}                                          # why the call isn't on the wanted voice / model (metrics)
+_RECHECK: dict = {}                                      # {'at': t, 'busy': bool} - the background rights re-check
+
+
+def _mark_scoped(now=time.time) -> None:
+    _SCOPED.update(key=True, at=now())
+
+
+def _scoped_now(now=time.time) -> bool:
+    """A speech-only key seen in the last SCOPED_RECHECK_S; older -> the normal checks run again (Ray may have
+    widened the key: then Grace is added the usual way)."""
+    if not _SCOPED.get("key"):
+        return False
+    if now() - float(_SCOPED.get("at") or 0) >= SCOPED_RECHECK_S:
+        _SCOPED.clear()
+        _RESOLVED.clear()
+        return False
+    return True
+
+
+def _recheck_scoped(api, vid: str, now=time.time, spawn=None, every: float = 60.0) -> None:
+    """At a call's start (at most once a minute, in the background): can the key read voices now? If so the
+    speech-only mode ends and the next call takes the normal path (voice check, Grace added if missing)."""
+    t = now()
+    if _RECHECK.get("busy") or t - float(_RECHECK.get("at") or 0) < every:
+        return
+    _RECHECK.update(at=t, busy=True)
+
+    def run():
+        try:
+            st, body = api.get("/v1/voices/" + vid)
+            if st in (200, 400, 404):
+                log.info("ElevenLabs: the key can read voices now (HTTP %s): normal voice checks again", st)
+                _SCOPED.clear()
+                _RESOLVED.clear()
+                _ELEVEN_OK.pop(("voice", vid), None)
+            elif st in (401, 403):
+                miss = eleven_missing(body)
+                if miss:
+                    log.info("ElevenLabs: key still missing permission %s", miss)
+        finally:
+            _RECHECK["busy"] = False
+    (spawn or _in_background)(run)
+_RESOLVED: dict = {}                                     # (wanted voice, wanted model) -> (voice, model) this process
+_CHAIN_PENDING: set = set()
+KV_RESOLVED = "voice.elevenlabs_resolved"                # json: want, voice, model, how, at
+KV_PERM_ASKED = "voice.elevenlabs_perm_asked"            # the day Ray was last asked to widen the key
+FALLBACK_VOICE = "alice"                                 # naturalness.ELEVENLABS_VOICES: British, current default
+PERMISSION_HELP = ("ElevenLabs key: Sarah can't use Grace because the API key in Settings can only make speech. In "
+                   "ElevenLabs, Developers > API keys, edit that key: set Voices to 'Read + Write' (so the bot can add "
+                   "Grace) and Models to 'Read', then save. Nothing else needs changing.")
+
+
+def http_probe(key: str, vid: str, model: str, vs: dict, timeout: float = 6.0) -> tuple[bool, str]:
+    """('Hi there.' came back as audio over POST /v1/text-to-speech/<voice>/stream?, why not) - the second check."""
+    import httpx
+    try:
+        with httpx.Client(timeout=timeout, headers={"xi-api-key": key}) as c:
+            with c.stream("POST", f"{ELEVEN_API}/v1/text-to-speech/{vid}/stream",
+                          params={"output_format": "pcm_16000"},
+                          json={"text": "Hi there.", "model_id": model, "voice_settings": vs}) as r:
+                if r.status_code != 200:
+                    try:
+                        body = r.read()
+                        import json as _j
+                        why = eleven_error(_j.loads(body or b"{}"))
+                    except Exception:                    # noqa: BLE001
+                        why = ""
+                    return False, f"HTTP {r.status_code} {why}".strip()
+                for chunk in r.iter_bytes():
+                    if chunk:
+                        return True, "audio"
+                return False, "no audio"
+    except Exception as e:                               # noqa: BLE001 - never the key
+        return False, type(e).__name__
+
+
+def _chain(cfg: dict, want: str, model: str) -> list[tuple[str, str]]:
+    from .naturalness import ELEVENLABS_VOICES
+    lily, alt = ELEVENLABS_VOICES["lily"], ELEVENLABS_VOICES[FALLBACK_VOICE]
+    out = []
+    for v in (want, alt):
+        for m in (model, ELEVEN_DEFAULT_MODEL):
+            if (v, m) not in out:
+                out.append((v, m))
+    if (lily, ELEVEN_DEFAULT_MODEL) not in out:
+        out.append((lily, ELEVEN_DEFAULT_MODEL))
+    return out
+
+
+def _kv_resolved(ctx, want: str, model: str):
+    import json
+    raw = _kv_get(ctx, KV_RESOLVED)
+    try:
+        d = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    if isinstance(d, dict) and d.get("want") == f"{want}|{model}" and d.get("voice") and d.get("model"):
+        return str(d["voice"]), str(d["model"])
+    return None
+
+
+def resolve_chain(cfg: dict, key: str, want: str, model: str, ctx=None, probe=None, hprobe=None,
+                  now=time.time) -> tuple[str, str]:
+    """The first (voice, model) of _chain that speaks: remembered for the process and in kv voice.elevenlabs_resolved;
+    every step logged (status / ElevenLabs' reason, never the key). Grace refused on every model -> Ray is told what
+    to change on the key (log + his queue, once a day)."""
+    import json
+
+    from .naturalness import ELEVENLABS_VOICES, elevenlabs_voice_settings
+    vs = elevenlabs_voice_settings(cfg)
+    names = {i: n for n, i in ELEVENLABS_VOICES.items()}
+    tried = []
+    pick = (ELEVENLABS_VOICES["lily"], ELEVEN_DEFAULT_MODEL)
+    for vid, m in _chain(cfg, want, model):
+        ok, why = (probe or ws_probe)(key, vid, m, vs)
+        how = "spoken check (websocket)"
+        if not ok:
+            hok, hwhy = (hprobe or http_probe)(key, vid, m, vs)
+            tried.append(f"{names.get(vid, vid)} on {m}: websocket {why}; http {'ok' if hok else hwhy}")
+            if not hok or "ImportError" not in why:      # the call streams on the websocket: it must work there
+                continue
+            how = "spoken check (http; websocket library missing)"
+        tried.append(f"{names.get(vid, vid)} on {m}: ok")
+        pick = (vid, m)
+        _ELEVEN_OK[("voice", vid)] = True
+        _ELEVEN_OK[("model", m, vid)] = True
+        _kv_set(ctx, KV_RESOLVED, json.dumps({"want": f"{want}|{model}", "voice": vid, "model": m, "how": how,
+                                              "at": int(now())}))
+        break
+    _RESOLVED[(want, model)] = pick
+    _CHAIN_PENDING.discard((want, model))
+    _WHY[(want, model)] = ("speech-only key: " + " | ".join(tried))[:300] if pick != (want, model) else None
+    log.info("ElevenLabs voice chain (speech-only key): %s -> using %s on %s", " | ".join(tried),
+             names.get(pick[0], pick[0]), pick[1])
+    if pick[0] != want:
+        _ask_ray_for_permissions(ctx, now)
+    return pick
+
+
+def _name(pair) -> str:
+    from .naturalness import ELEVENLABS_VOICES
+    names = {i: n for n, i in ELEVENLABS_VOICES.items()}
+    return f"{names.get(pair[0], pair[0])} on {pair[1]}"
+
+
+def pick_reason(want: str, model: str, got: tuple[str, str]) -> str | None:
+    """Why this call isn't on the wanted voice / model (None when it is) - for voice_calls.metrics, never the key."""
+    if got == (want, model):
+        return None
+    return (_WHY.get((want, model)) or _WHY.get(want) or _WHY.get(("model", model, got[0]))
+            or "not checked yet (first call after start)")
+
+
+def _ask_ray_for_permissions(ctx, now=time.time) -> None:
+    import datetime
+    log.warning(PERMISSION_HELP)
+    day = datetime.datetime.fromtimestamp(now(), datetime.timezone.utc).date().isoformat()
+    if _kv_get(ctx, KV_PERM_ASKED) == day:
+        return
+    _kv_set(ctx, KV_PERM_ASKED, day)
+    try:
+        if _db(ctx) is not None:
+            _db(ctx).queue_for_ray("voice_key", "ElevenLabs key: allow Voices and Models", PERMISSION_HELP)
+    except Exception:                                    # noqa: BLE001
+        log.warning("could not queue the ElevenLabs key note for Ray")
+
+
+def scoped_pick(cfg: dict, key: str, want: str, model: str, ctx=None, spawn=None, probe=None, hprobe=None,
+                now=time.time) -> tuple[str, str]:
+    """A speech-only key: the spoken chain's answer. Known (this process, or kv from an earlier start) -> at once; else
+    the chain runs via spawn (start-up: inline; a call: in the background, never delaying it) and this call uses the
+    last good pair from kv for another target, else Lily on Flash."""
+    hit = _RESOLVED.get((want, model)) or _kv_resolved(ctx, want, model)
+    if hit:
+        _RESOLVED[(want, model)] = hit
+        if hit != (want, model):
+            _WHY.setdefault((want, model), "speech-only key: checked by speaking, " + _name(hit))
+        return hit
+    from .naturalness import ELEVENLABS_VOICES
+    fallback = (ELEVENLABS_VOICES["lily"], ELEVEN_DEFAULT_MODEL)
+    _WHY[(want, model)] = "speech-only key: spoken check still running (first call after start)"
+    if (want, model) in _CHAIN_PENDING:
+        return fallback
+    _CHAIN_PENDING.add((want, model))
+    got = (spawn or _in_background)(lambda: resolve_chain(cfg, key, want, model, ctx, probe, hprobe, now))
+    return got if isinstance(got, tuple) else fallback
+
+
 def verify_model(api, key: str, vid: str, model: str, vs: dict | None = None, probe=None) -> bool:
     """HUMAN-B 17 Dec: may this call's voice speak on `model` (e.g. eleven_v4_turbo) through the same WebSocket
     Pipecat uses? GET /v1/models (on the account, can do text to speech), then a 'Hi there.' probe in that voice
@@ -1568,12 +1799,21 @@ def verify_model(api, key: str, vid: str, model: str, vs: dict | None = None, pr
     with the reason logged (HTTP status / ElevenLabs' close reason, never the key)."""
     def done(ok: bool, why: str) -> bool:
         _ELEVEN_OK[("model", model, vid)] = ok
+        if not ok:
+            _WHY[("model", model, vid)] = f"{model} refused: {why}"
         _MODEL_PENDING.discard(("model", model, vid))
         (log.info if ok else log.warning)("ElevenLabs model %s with voice %s: %s%s", model, vid,
                                           "ok" if ok else "refused - using " + ELEVEN_DEFAULT_MODEL + ": ", "" if ok
                                           else why)
         return ok
     st, body = api.get("/v1/models")
+    if st in (401, 403):                                 # VOICE-KEY: a speech-only key can't list models
+        _mark_scoped()
+        _MODEL_PENDING.discard(("model", model, vid))
+        log.info("ElevenLabs: the key can't list models (HTTP %s %s): checking %s by speaking", st,
+                 eleven_error(body), model)
+        ok, why = (probe or ws_probe)(key, vid, model, vs or {})
+        return done(ok, why)
     if st != 200:
         _MODEL_PENDING.discard(("model", model, vid))    # no answer: not remembered, checked again later
         log.warning("ElevenLabs models list: HTTP %s %s - using %s", st, eleven_error(body), ELEVEN_DEFAULT_MODEL)
@@ -1635,6 +1875,7 @@ class VoicePolicy:
         self.can_tag = model_takes_tags(model)
         self.allow = emotion_tags(cfg) if self.can_tag else ()
         self.stats = {"tags_spoken": 0, "tags_dropped": 0}
+        self.voice, self.fallback = None, None           # VOICE-KEY: the voice actually used, why not the wanted one
 
     def turn(self, text: str, budget: list) -> str:
         """A turn's piece for the voice: tags kept per naturalness.voice_tags (counted), all removed on Flash."""
@@ -1645,7 +1886,12 @@ class VoicePolicy:
         return out
 
     def metrics(self) -> dict:
-        return {"tts_model": self.model, **self.stats}
+        out = {"tts_model": self.model, **self.stats}
+        if self.voice:
+            out["tts_voice"] = self.voice
+        if self.fallback:
+            out["tts_fallback"] = self.fallback
+        return out
 
 
 def speak_transforms(model: str | None = None, allow=None) -> list:
@@ -1673,7 +1919,10 @@ def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None
     from .naturalness import elevenlabs_voice_settings
     if cls is None:
         from pipecat.services.elevenlabs.tts import ElevenLabsTTSService as cls
+    from .naturalness import elevenlabs_voice_id, settings as _settings
+    want = (elevenlabs_voice_id(voice), str(_settings(cfg).get("elevenlabs_model") or ELEVEN_DEFAULT_MODEL).strip())
     vid, model = eleven_pick(cfg, key, voice, api=api, ctx=ctx, spawn=spawn, probe=probe)
+    why = pick_reason(want[0], want[1], (vid, model))
     vs = elevenlabs_voice_settings(cfg)
     S = getattr(cls, "Settings", None)
     if S is not None:
@@ -1681,8 +1930,12 @@ def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None
               "settings": S(**_only_known(S, {"voice": vid, "model": model, **vs}))}
     else:
         kw = {"api_key": key, "sample_rate": AUDIO_RATE, "voice_id": vid, "model": model}
-    log.info("ElevenLabs voice %s, model %s", vid, model)
-    return spoken_voice(cls, cfg, tts_model=model, **kw)
+    log.info("ElevenLabs voice %s, model %s%s", vid, model, f" (wanted {_name(want)}: {why})" if why else "")
+    svc = spoken_voice(cls, cfg, tts_model=model, **kw)
+    pol = getattr(svc, "leadbot_voice", None)
+    if isinstance(pol, VoicePolicy):
+        pol.voice, pol.fallback = _name((vid, model)).split(" on ")[0], why
+    return svc
 
 
 def voice_metrics(services: dict | None) -> dict:
@@ -2128,8 +2381,9 @@ def _run() -> int:
         services = await build_services(c, ctx)          # model loading off the loop
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
         from .naturalness import tts_choice
+        bridge.voice_used = voice_metrics(services)     # VOICE-KEY: the voice + model that really speak, and why
         on_lane(bridge.session.add_metrics, {"tts": tts_choice(c)["provider"],     # which voice (never the key)
-                                             **voice_metrics(services)})         # HUMAN-B: model, tags
+                                             **bridge.voice_used})               # HUMAN-B: model, tags
         ready = asyncio.Event()
         bridge.on_media = ready.set
         on_event = getattr(transport, "event_handler", None)
