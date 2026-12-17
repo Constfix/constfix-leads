@@ -57,3 +57,4 @@
 2026-12-17T03:35:06Z {"tag": "release-20261217-0726", "result": "deployed", "title": "Release: morning digest at 09:00 Tbilisi; a form a site took is never marked failed or sent twice; register-firm name proof built OFF"}
 2026-12-17T03:37:38Z {"result": "voice voice up", "tag": "release-20261217-0726"}
 2026-12-17T03:49:09Z {"tag": "release-20261217-0746", "result": "deployed", "title": "Release: a website that fails on its stored address is tried as www / non-www / https; a page that looks sent with no request is never tried twice"}
+2026-12-17T03:51:37Z {"result": "voice voice up", "tag": "release-20261217-0746"}
