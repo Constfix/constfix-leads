@@ -251,6 +251,9 @@ _STACK_EXTRA = re.compile(r"(?i)^\s*(?:thanks|thank you|cheers|ta|hi|hiya|hello|
                           r"^\s*(?:ah|oh|aw)\s*,(?=\s)")
 
 
+_OH = re.compile(r"(?i)^\s*(?:ah|oh|aw)\s*,(?=\s)")
+
+
 def strip_stacked(text: str | None) -> str:
     """'Brilliant, thanks. So, um, quick question: who ...?' -> 'So, um, quick question: who ...?'; 'Hi, no worries.'
     -> ''. Only the reactions / thanks / greetings at the very start go; 'Yes, we do.' and 'No, sorry.' (answers)
@@ -260,7 +263,10 @@ def strip_stacked(text: str | None) -> str:
         m = _REACT.match(t) or _STACK_EXTRA.match(t)
         if not m:
             break
-        t = t[m.end():].lstrip(" ,.!-\u2013\u2014")
+        rest = t[m.end():].lstrip(" ,.!-\u2013\u2014")
+        if _OH.match(t) and not (_REACT.match(rest) or _STACK_EXTRA.match(rest)):
+            break                                        # 'Ah, that's fair, ...' is one reaction: kept (BRAIN4 call 13)
+        t = rest
     return t[:1].upper() + t[1:] if t else ""
 
 
