@@ -1,0 +1,13 @@
+== diag v1650b-130020 at 2026-12-17T13:01:36Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,500) FROM kv WHERE key LIKE 'voice.%'
+key	substr(value,1,500)
+voice.elevenlabs_add_tried	LZAcK8Cx5QjdQhfBsJQZ|1797506658
+voice.elevenlabs_resolved	{"want": "LZAcK8Cx5QjdQhfBsJQZ|eleven_v4_turbo", "voice": "LZAcK8Cx5QjdQhfBsJQZ", "model": "eleven_v4_turbo", "how": "spoken check (text-to-dialogue websocket)", "transport": "dialogue", "at": 1797512413}
+voice.pron_dict	{"id": "01YBd4sJXawMCKSjkBgQ", "version_id": "1bxP0fJnof2WBfMPbkLp", "rules": "05636d4737117405"}
+voice.reresolve	
+(4 row(s))
+
+$ logs voice-agent --since 4m --tail 40 --grep chain|resolv|grace|dialogue|websocket|402|400|rror|re-check
+voice-agent-1  | 2026-12-17 13:00:13,718 INFO leadbot.voice.agent: ElevenLabs voice chain (spoken check): grace on eleven_v4_turbo: ok (text-to-dialogue) -> using grace on eleven_v4_turbo
+voice-agent-1  | 2026-12-17 13:00:13,719 INFO leadbot.voice.agent: ElevenLabs voice re-check: alice on eleven_flash_v2_5 -> grace on eleven_v4_turbo
