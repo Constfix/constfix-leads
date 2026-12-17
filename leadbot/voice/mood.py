@@ -3,9 +3,14 @@ fits them the way a person's does. Pure code: no extra model call, no new spend.
 
   read(callers, her) -> Reading(mood, budget, note)
     callers: the caller's lines so far (oldest first); her: her own lines so far.
-    mood:   'curt' | 'chatty' | None (more moods are added lesson by lesson, see NOTES-sarahmood.md)
+    mood:   'annoyed' | 'curt' | 'chatty' | None (more are added lesson by lesson, see NOTES-sarahmood.md)
     budget: the most words her turn should run this time (session lowers limits voice.turn_max_words to it), or None
     note:   one short line for the model (session._notes), or None
+    again:  annoyed for the second time (or more) on this call: no pitch, offer to leave it (session treats the turn
+            like a wrap-up: one sentence, no pitch, the close if nothing else is left)
+  apology(sentence) / drop_apology(sentence): sorry once a call - a second apology of hers is cut out of the sentence
+    (or the sentence goes); 'sorry, what was that?', 'sorry to hear that', the re-open line and any AI line are never
+    touched or counted.
 
 What real people do (AIxBlock home-service calls, 4,000 sampled, numbers only - nothing copied; see
 NOTES-sarahmood.md): after a one- or two-word answer, the asker's next turn is median 8 words (p75 14); after an
@@ -20,6 +25,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+
+from . import social
 
 CURT_MAX_WORDS = 3            # 'Yeah.' 'Okay.' 'Go on.' 'Block management.'
 CHATTY_MIN_WORDS = 15         # a long, friendly turn
@@ -40,6 +47,66 @@ class Reading:
     mood: str | None = None
     budget: int | None = None
     note: str | None = None
+    again: bool = False
+
+
+# ---------------------------------------------------------------- lesson 2: annoyed (on top of social.mood's words)
+# robot calls: 'I get 10 of these calls a day.' (#270), 'Sarah, you've been all over the place.' (#274), 'you're a robot,
+# that's a bit odd, honestly' (#308), 'What are we talking for?' (#285), 'Look.' (#288) - none read as annoyed before
+_ANNOYED = re.compile(
+    r"(?i)\b(?:i|we) (?:get|have|'ve had|had) (?:\w+ )?(?:of these|calls like (?:this|these))\b|"
+    r"\b(?:another|one of these|more of these) (?:calls?|people|lot)\b|\ball over the place\b|"
+    r"\byou(?:'re| are)(?:n'?t| not) (?:listening|making (?:any )?sense)\b|"
+    r"\byou (?:still )?haven'?t (?:even )?(?:said|told me|answered|explained)\b|\bget on with it\b|\bspit it out\b|"
+    r"\bwhat (?:is (?:it|this)|are we talking|are you (?:calling|ringing)) for\b|\bwhat'?s the point\b|"
+    r"\bwho gave you (?:this|my|our) number\b|\bhow did you get (?:this|my|our) number\b|"
+    r"\b(?:that'?s|this is) (?:a bit |really |very |so )?(?:odd|weird|creepy|rubbish|useless|pointless|"
+    r"a joke)\b(?! (?:that|how|when|the))|\bis this a joke\b|\bgive me a break\b|^\W*(?:oh,? )?come on\W*$|"
+    r"\bfor the (?:second|third|last) time\b|"
+    r"\bi (?:just|already) (?:said|told you)\b|^\W*(?:look|listen)\W*$|^\W*(?:look|listen), ")
+
+
+def annoyed(said: str | None) -> bool:
+    """Their words sound annoyed: social.mood's own list (HUMAN2) or the ones robot callers used that it missed."""
+    t = " ".join(str(said or "").split())
+    return bool(t) and (social.mood(t) == "annoyed" or bool(_ANNOYED.search(t)))
+
+
+# sorry once a call: what counts as an apology of hers (never a 'didn't catch that', a 'sorry to hear', her name/the
+# re-open line or an AI line - those stay exactly as they are)
+_APOLOGY = re.compile(r"(?i)\b(?:sorry|apologi[sz]e|apologies)\b")
+_NOT_APOLOGY = re.compile(
+    r"(?i)\bsorry to hear\b|\bsorry for your loss\b|\b(?:did ?n'?t|did not|could ?n'?t|not sure i|can'?t) (?:quite )?"
+    r"(?:catch|hear|get)\b|\bmissed (?:that|what|the)\b|\bwhat was (?:that|it)\b|\bsay (?:that|it) again\b|"
+    r"\bcome again\b|\bpardon\b|\bbroke up\b|\bit'?s sarah\b|\b(?:ai|a\.i\.|assistant|automated|robot|artificial|"
+    r"not a (?:real )?person)\b")
+_SORRY_LEAD = re.compile(r"(?i)^\W*(?:(?:oh|ah|right|okay|ok|look),?\s+)?(?:i'?m\s+(?:so\s+|really\s+|very\s+)?)?"
+                         r"sorry\b[\s,.!-]*(?:about that|for that|for the (?:bother|trouble))?[\s,.!-]*")
+
+
+def apology(sentence: str | None) -> bool:
+    t = str(sentence or "")
+    return bool(_APOLOGY.search(t)) and not _NOT_APOLOGY.search(t)
+
+
+def drop_apology(sentence: str | None) -> str:
+    """'Sorry, I'll keep it quick.' -> 'I'll keep it quick.'; 'Ah, I get that, sorry to add to the pile.' -> 'Ah, I get
+    that.'; 'I'm sorry to have troubled you.' -> ''. Anything that isn't an apology is returned as it was."""
+    t = " ".join(str(sentence or "").split())
+    if not apology(t):
+        return t
+    rest = _SORRY_LEAD.sub("", t, count=1).strip()
+    if rest != t and rest and not apology(rest) and words(rest) >= 2 and \
+            not re.match(r"(?i)(?:to|for|about|if|that|i)\b", rest):          # 'sorry to bother you' is all apology
+        return rest[:1].upper() + rest[1:]
+    end = t[-1] if t[-1] in ".?!" else "."
+    parts = [x.strip() for x in re.split(r"\s*[,;]\s*|\s+-\s+", t.rstrip(".?!")) if x.strip()]
+    kept = [x for x in parts if not _APOLOGY.search(x)]
+    if kept and len(kept) < len(parts) and words(" ".join(kept)) >= 2 and \
+            not re.search(r"(?i)\b(?:and|so|but|or|to|for|the|a)$", kept[-1]):
+        out = ", ".join(kept) + (end if end != "?" or kept[-1] == parts[-1] else ".")
+        return out[:1].upper() + out[1:]
+    return ""
 
 
 NOTE = {
@@ -48,7 +115,14 @@ NOTE = {
     "chatty": "They're chatty and friendly: be a touch warmer - react to one thing they said, in a few words - then "
               "steer back with one question. No extra length.",
 }
-BUDGET = {"curt": CURT_BUDGET}
+NOTE["annoyed"] = ("They sound annoyed: stay calm and brief, about a dozen words - no cheer, no 'um', no hard sell "
+                   "- and offer to leave it (our details by email, or leave it there).")
+NOTE["annoyed_social"] = "Keep it to about a dozen words, calm."       # social.py's annoyed note says the rest
+SORRY_DONE = " You've already said sorry once on this call: not again."
+SORRY_ONCE = " Say sorry at most once on the whole call."
+AGAIN = ("They're still annoyed: don't pitch. One short, calm sentence offering to leave it there or send our details "
+         "by email - or add [END]. Never argue.")
+BUDGET = {"curt": CURT_BUDGET, "annoyed": CURT_BUDGET}
 
 
 def _curt(last: str, before: str | None) -> bool:
@@ -69,6 +143,12 @@ def read(callers: list[str] | None, her: list[str] | None = None) -> Reading:
     if not lines:
         return Reading()
     last, before = lines[-1], (lines[-2] if len(lines) > 1 else None)
+    if annoyed(last):
+        sorry = any(apology(x) for x in (her or []))
+        if sum(annoyed(x) for x in lines) >= 2:
+            return Reading("annoyed", CURT_BUDGET, AGAIN + (SORRY_DONE if sorry else ""), again=True)
+        base = NOTE["annoyed_social"] if social.mood(last) == "annoyed" else NOTE["annoyed"]
+        return Reading("annoyed", CURT_BUDGET, base + (SORRY_DONE if sorry else SORRY_ONCE))
     m = "curt" if _curt(last, before) else "chatty" if _chatty(last) else None
     if m is None:
         return Reading()

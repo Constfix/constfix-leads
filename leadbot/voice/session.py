@@ -1663,10 +1663,14 @@ class CallSession:
             mw = max(mw, script.answer_max_words(self.ctx.limits))
         # SARAH-MOOD: a curt caller gets a short turn back (real calls: <= 14 words after a one- or two-word answer,
         # 3 times in 4) - a statement before her question is cut at a comma to leave room for the question
-        md = self._mood() if self._switch("mood", "robot") else moodread.Reading()
+        md_on = self._switch("mood", "robot")
+        md = self._mood() if md_on else moodread.Reading()
         room = md.budget - moodread.QUESTION_ROOM if md.budget and not answering else 0
         if room:
             mw = min(mw, md.budget)
+        if md.again and not answering:                   # SARAH-MOOD: annoyed again - like a wrap-up: one sentence,
+            wrap, max_sent = True, 1                     # no pitch, the close if nothing else is left
+        sorry_said = md_on and any(moodread.apology(t.get("text")) for t in self.transcript if t["who"] == "ai")
         callers = self._caller_lines()
         given = script.names_given(callers)
         held = None                                      # BRAIN2: her 'Thanks so much.' - said only if no close follows
@@ -1688,6 +1692,8 @@ class CallSession:
         soc = self._social_on()
         persona = self.persona()
         mood = social.mood(said) if soc else None
+        if soc and mood is None and md.mood == "annoyed":   # SARAH-MOOD: annoyed words social.py's list misses
+            mood = "annoyed"
         sst = self._social_state()
         personal_q = social.personal(said) if soc else None
         persona_left = persona is not None and (personal_q is not None or (
@@ -1811,6 +1817,16 @@ class CallSession:
                     if shape and not why and words:
                         words = script.split_long(script.short_list(words))  # SARAH-STYLE: never a list read
                                                                              # out; short sentences, like people
+                    if md_on and not why and words and moodread.apology(words):   # SARAH-MOOD: sorry once a call
+                        if sorry_said:
+                            cut = moodread.drop_apology(words)
+                            if cut != words:
+                                self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                      {"call": self.call_id, "why": "sorry again"})
+                                words = cut
+                                if not words:
+                                    continue
+                        sorry_said = sorry_said or moodread.apology(words)
                     if not why and words and script.pleasantry(words):   # BRAIN2: 'Thanks for your time, bye for
                         if end:                          # now.' + the close = thanks twice (robot #4/#5/#14): with
                             continue                     # [END] it is dropped; else held until we know

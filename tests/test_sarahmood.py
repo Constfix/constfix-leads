@@ -53,7 +53,8 @@ LONG_PITCH = ("Brilliant, thanks. Um, we do repairs and maintenance across Londo
     (["We use a couple of firms but they're slow, so we've had a rough few months with leaks.", "Yeah."], None),
     (["Oh, we've had a nightmare with the last lot, honestly, nobody turned up to a leak in Camden for a week."],
      "chatty"),
-    (["Right, so you want onto our list, but you haven't said what you do. What trades does ConstFix cover?"], None),
+    (["Right, so you want onto our list, but you haven't said what you do. What trades does ConstFix cover?"],
+     "annoyed"),                                          # lesson 2: pressing, a bit fed up (robot #274)
     (["Yes, we do use outside contractors for most of the repairs."], None),
 ])
 def test_curt_and_chatty_are_read_from_their_turn_lengths(callers, want):
@@ -107,3 +108,78 @@ def test_the_mood_notes_never_push_and_never_touch_the_ai_answer(ctx):
     s = _started(ctx, [LONG_PITCH])
     said, _ = s.hear("Okay. Am I talking to a real person?")
     assert script.AI_TRUTH in said or "AI" in said
+
+
+# ---------------------------------------------------------------- lesson 2: annoyed - shorter, calmer, sorry once, a way out
+@pytest.mark.parametrize("said", [
+    "I get 10 of these calls a day.", "Sarah, you've been all over the place.", "My back day. What are we talking for?",
+    "Right. Also you're a robot, that's a bit odd, honestly.", "Look.", "You still haven't said what you actually do.",
+    "Not another sales call.",                                                       # social.py's own list still counts
+])
+def test_annoyed_callers_are_read_from_the_words_robot_callers_used(said):
+    assert mood.annoyed(said) and mood.read([said]).mood == "annoyed" and mood.read([said]).budget == 14
+
+
+@pytest.mark.parametrize("said", ["Yes, go on.", "Come on then, tell me.", "It's a bit odd that the boiler went.",
+                                  "We use a couple of firms for most things.", "Look, we use a couple of firms."[6:]])
+def test_ordinary_lines_are_not_annoyed(said):
+    assert not mood.annoyed(said)
+
+
+@pytest.mark.parametrize("sentence, want", [
+    ("Sorry, I'll keep it quick.", "I'll keep it quick."),
+    ("Ah, I get that, sorry to add to the pile.", "Ah, I get that."),
+    ("I'm sorry to have troubled you.", ""), ("Okay, sorry to bother you.", ""),
+    ("Sorry to catch you mid-task, is there a better time?", "Is there a better time?"),
+    # never counted, never touched: a check, sympathy, the re-open line, the AI line
+    ("Sorry, what was that?", "Sorry, what was that?"), ("Sorry, I didn't quite catch that.", None),
+    ("Oh, I'm sorry to hear that.", None), ("Hi, sorry, it's Sarah from ConstFix.", None),
+    ("Sorry, I'm ConstFix's automated calling assistant.", None), ("I'm sorry, I'm an AI, not a person.", None),
+])
+def test_a_second_apology_is_cut_and_nothing_else_is(sentence, want):
+    assert mood.drop_apology(sentence) == (sentence if want is None else want)
+    assert mood.apology(sentence) == (want is not None and want != sentence)
+
+
+@pytest.mark.social_on
+def test_an_annoyed_caller_gets_a_short_calm_turn_and_the_model_is_told_sorry_once(ctx):
+    seen = []
+    s = _started(ctx, ["[cheerfully] Oh, I get that. We're a London repairs firm, we do leaks, damp and doors for "
+                       "blocks, and we'd love to get on your list. Who looks after your contractors?"], seen=seen)
+    said, end = s.hear("Ugh, go on then.")
+    note = seen[-1][1]
+    assert "Keep it to about a dozen words" in note and "sorry at most once" in note
+    assert not end and "[cheerfully]" not in said and said.rstrip().endswith("?")
+    assert len(said.split()) <= 18, said                  # was 27
+    seen.clear()
+    s = _started(ctx, ["Ah, I get that, sorry to add to the pile."], seen=seen)
+    said, _ = s.hear("I get 10 of these calls a day.")    # robot #270: missed by social.py's list
+    assert "They sound annoyed" in seen[-1][1] and "offer to leave it" in seen[-1][1]
+
+
+def test_she_says_sorry_once_a_call(ctx):
+    seen = []
+    s = _started(ctx, ["Sorry, I'll keep it short. Who sorts your contractors?"], seen=seen)
+    s._say("them", "Hang on, I'm in the middle of a viewing.")
+    s._say("ai", "Sorry to catch you at a busy moment. Is there a better time?")
+    said, _ = s.hear("Sarah, you've been all over the place.")
+    assert "already said sorry" in seen[-1][1]
+    assert said == "I'll keep it short. Who sorts your contractors?"
+
+
+def test_annoyed_again_gets_no_pitch_and_a_way_out(ctx):
+    seen = []
+    s = _started(ctx, ["Fair enough. We do leaks, damp and doors across London.",
+                       "We do repairs and maintenance across London. Who looks after your contractors?"], seen=seen)
+    s.hear("I get 10 of these calls a day.")
+    said, _ = s.hear("Look, you still haven't said what you actually do.")
+    assert "still annoyed" in seen[-1][1] and "Never argue" in seen[-1][1]
+    assert "Who looks after" not in said and "repairs and maintenance" not in said
+    assert "take you off our list" in said and s.transcript[-1]["note"].startswith("close")   # the close + opt-out
+
+
+def test_an_annoyed_ai_question_still_gets_the_ai_answer(ctx):
+    s = _started(ctx, ["We do repairs across London."])
+    s.hear("I get 10 of these calls a day.")
+    said, _ = s.hear("Honestly, is this a robot? That's a bit odd.")
+    assert "AI" in said
