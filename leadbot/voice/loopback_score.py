@@ -425,7 +425,8 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
               "llm_ttft_ms_median", "llm_cache_hits", "llm_requests", "tts_first_ms_median", "answer_ms_median",
               "answer_ms_p90", "ahead_used", "ahead_missed", "ahead_miss", "first_turn", "reaction_waits", "reaction_wait_ms_total", "short_answer_ends", "smart_timeouts",
               # SARAH-VOICE 18 Dec: her pace and pauses, counted like real people's (liveliness.pace)
-              "pace_wpm", "pauses_per_100w", "pause_ms_median", "sentence_gap_ms_median",
+              "pace_wpm", "pauses_per_100w", "pause_ms_median", "sentence_gap_ms_median", "delivery",
+              "reset_st_median", "join_reset_st_median", "flow_replies",
               # SARAH-TIMING 18 Dec (Opus 5.5 on robot calls): each request's time to first words, replies the model
               # thought before / cut at max_tokens, and turns its backup answered
               "llm_ttft_ms", "llm_thinking", "llm_cut_max_tokens", "llm_backup_turns"):

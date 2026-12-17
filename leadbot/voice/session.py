@@ -38,7 +38,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import acks, consent, gatekeeper, naturalness, script, social, style
+from . import acks, consent, delivery, gatekeeper, naturalness, script, social, style
 from . import mood as moodread
 from . import words as wording
 
@@ -2464,6 +2464,11 @@ class CallSession:
         one_ask = hello and (chat_turn or mood in ("joking", "stressed", "happy", "sad"))   # Teacher's #14 (#288)
         if mood in ("annoyed", "rushed", "sad"):
             sty.um_wanted = False
+        # SARAH-VOICE 18 Dec (Ray: 'give her emotions'): the delivery fits the turn - calm to annoyance, warmth to a
+        # problem of theirs, a bright pitch, an even tune when they're rushed or unsure (limits voice.expressive)
+        exp_on = delivery.on(self)
+        feel = delivery.feeling(social.mood(said), md.mood, acks.heard_kind(said, unclear), pitching) if exp_on \
+            else None
         um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
         # SARAH-STYLE 17 Dec (robot report): one reaction a turn (the filler counts), lists cut to three items, and one
         # word ceiling for the whole turn counted the scorer's way (limits voice.reply_shape, default on)
@@ -2714,6 +2719,9 @@ class CallSession:
                                 sst["laughed"] = True
                             elif tag == "[cheerfully]":
                                 sst["cheered"] = True
+                        if exp_on:                                   # SARAH-VOICE: the delivery fits the turn
+                            tag = delivery.apply(tag, words, feel, was_first, sst,
+                                                 pitching and script.pitches(words))[0]
                         um_free = um_free and not kept and not style.has_um(words)
                     if why == "empty":
                         why = None
@@ -2805,7 +2813,8 @@ class CallSession:
                             self.gaps.append(self.clock() - t0)
                         total += len(words)
                         pending = words
-                        yield (words if why else naturalness.with_tag(tag, words)), False   # never on a fixed line
+                        yield (words if why else naturalness.with_tag(          # never on a fixed line
+                            tag, delivery.voice_words(words, feel) if exp_on else words)), False
                         spoken.append(words)
                         pending = None
                         n_words += len(words.split())

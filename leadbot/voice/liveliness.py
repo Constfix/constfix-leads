@@ -222,6 +222,93 @@ def pace(segments, words: int, marks=None) -> dict:
     return out
 
 
+def by_delivery(segments, labels: dict | None, words: dict | None) -> dict:
+    """SARAH-VOICE: per delivery label (the v4 tag that opened the TTS run - 'calm', 'warmly', 'cheerfully' ... -
+    or 'plain'), how much her pitch moves within a sentence (median p10-p90 semitones, as pitch_spreads) and her pace
+    (words a minute, the words the voice reported over the run's talk time): {label: {'sentences', 'pitch_st',
+    'wpm'}}. Only runs whose words the voice reported count; {} when none (Flash / Piper report no tags: 'plain')."""
+    if _np() is None or not segments or not words:
+        return {}
+    acc: dict = {}
+    for i, seg in enumerate(segments):
+        n = (words or {}).get(i) or 0
+        rate, pcm = seg[0], seg[1]
+        if not n or not pcm:
+            continue
+        x = to_8k(pcm, rate)
+        runs = _loud_runs(x)
+        if not runs:
+            continue
+        talk = runs[-1][1] - runs[0][0] - sum(b[0] - a[1] for a, b in zip(runs, runs[1:]) if b[0] - a[1] >= RUN_GAP_S)
+        a = acc.setdefault((labels or {}).get(i) or "plain", {"n": 0, "words": 0, "talk": 0.0, "st": []})
+        a["n"] += 1
+        a["words"] += n
+        a["talk"] += max(0.0, talk)
+        a["st"] += [sp for sp in (sentence_spread_st(snt) for snt in _split_on_silence(x)) if sp is not None]
+    out = {}
+    for k, a in acc.items():
+        st = sorted(a["st"])
+        mid = len(st) // 2
+        out[k] = {"sentences": a["n"],
+                  "pitch_st": round(st[mid] if len(st) % 2 else (st[mid - 1] + st[mid]) / 2, 1) if st else None,
+                  "wpm": round(60 * a["words"] / a["talk"]) if a["talk"] >= 0.5 else None}
+    return out
+
+
+EDGE_S = 0.3                                             # the stretch of voice either side of a pause
+
+
+def _edge_f0(x, a: float, b: float):
+    """Median F0 (Hz) of x[a s : b s], or None when too little of it is voiced."""
+    np = _np()
+    seg = x[max(0, int(a * RATE)):max(0, int(b * RATE))]
+    v = f0_track(seg)
+    return float(np.median(v)) if len(v) >= 5 else None
+
+
+def pitch_resets(segments, marks) -> dict:
+    """SARAH-VOICE lesson 7: how far her pitch jumps at each pause of a reply - the median F0 of the 0.3 s after the
+    pause over the 0.3 s before it, in semitones. When every sentence is its own utterance, the tune starts afresh
+    after each one (an upward jump, the 'reading' sound); a voice that flows across a turn carries on lower.
+      reset_st_median / resets: every pause of 0.15-2 s inside a reply (inside a TTS run, or between two runs of the
+        same reply); join_reset_st_median / joins: only between two runs of one reply (a sentence a run: the joins).
+    {} when nothing is measurable."""
+    if _np() is None or not segments:
+        return {}
+    xs, stretches = [], []
+    for seg in segments:
+        rate, pcm = seg[0], seg[1]
+        x = to_8k(pcm, rate) if pcm else None
+        xs.append(x)
+        stretches.append(_loud_runs(x) if x is not None and len(x) else [])
+    inside, joins = [], []
+    for i, (x, runs) in enumerate(zip(xs, stretches)):
+        for (a0, a1), (b0, b1) in zip(runs, runs[1:]):
+            if PAUSE_MIN_S <= b0 - a1 < 2.0:
+                f, g = _edge_f0(x, max(a0, a1 - EDGE_S), a1), _edge_f0(x, b0, min(b1, b0 + EDGE_S))
+                if f and g:
+                    inside.append(12 * float(_np().log2(g / f)))
+        if i + 1 < len(xs) and marks and i + 1 < len(marks) and marks[i] is not None and marks[i] == marks[i + 1] \
+                and runs and stretches[i + 1]:
+            (a0, a1), (b0, b1) = runs[-1], stretches[i + 1][0]
+            f = _edge_f0(x, max(a0, a1 - EDGE_S), a1)
+            g = _edge_f0(xs[i + 1], b0, min(b1, b0 + EDGE_S))
+            if f and g:
+                joins.append(12 * float(_np().log2(g / f)))
+    allr = inside + joins
+    if not allr:
+        return {}
+
+    def med(v):
+        v = sorted(v)
+        m = len(v) // 2
+        return round(float(v[m] if len(v) % 2 else (v[m - 1] + v[m]) / 2), 1)
+    out = {"reset_st_median": med(allr), "resets": len(allr)}
+    if joins:
+        out.update({"join_reset_st_median": med(joins), "joins": len(joins)})
+    return out
+
+
 def pace_gaps(m: dict) -> list[str]:
     """Where her pace is off real people's, in a few words ('speaks 231 words a minute vs people 183-206')."""
     out = []
