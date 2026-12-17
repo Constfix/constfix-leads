@@ -1,0 +1,91 @@
+== diag ph-c78-1318 at 2026-12-17T13:26:59Z (server time UTC) ==
+
+$ sql: SELECT id, test, started_at, ended_at, outcome FROM voice_calls WHERE id>=7 ORDER BY id
+id	test	started_at	ended_at	outcome
+7	1	2026-12-17 11:14:18	2026-12-17 11:16:44	talked
+8	1	2026-12-17 11:24:09	2026-12-17 11:24:48	talked
+9	1	2026-12-17 13:02:55	2026-12-17 13:03:54	talked
+(3 row(s))
+
+$ sql: SELECT voice_calls.id, j.key, json_extract(j.value,'$.who'), substr(json_extract(j.value,'$.text'),1,230), substr(json_extract(j.value,'$.note'),1,50) FROM voice_calls, json_each(voice_calls.transcript) j WHERE voice_calls.id IN (7,8) OR voice_calls.id>9
+id	key	json_extract(j.value,'$.who')	substr(json_extract(j.value,'$.text'),1,230)	substr(json_extract(j.value,'$.note'),1,50)
+7	0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural ope
+7	1	them	Hello	None
+7	2	ai	Hi there, it's Sarah, ConstFix's automated calling assistant, calling on behalf of the management team. Is now an okay time for a quick chat?	trimmed (stopped at the question / turn length)
+7	3	them	Hello	None
+7	4	ai	Hi again, thanks for bearing with me. Just to check, can you hear me okay?	trimmed (stopped at the question / turn length)
+7	5	them	Then I can bend.	None
+7	6	ai	Sorry, didn't quite catch that, say again?	trimmed (stopped at the question / turn length)
+7	7	them	Yes, I can hear you.	None
+7	8	ai	Mm, okay. Brilliant, thanks for confirming. So I'm calling to see whether ConstFix could go on your approved contractors list, for repairs and maintenance. Who usually looks after that sort of work for you at the moment?	trimmed (stopped at the question / turn length)
+7	9	them	The work is constricts.	None
+7	10	ai	Sorry, I think the line's breaking up a bit there. Do you mean the work's been done by a contractor, or that you're not sure who looks after it?	trimmed (stopped at the question / turn length)
+7	11	them	No, I'm asking what is conflicts.	None
+7	12	ai	Sorry, I think I've got the line muddled, my mistake. ConstFix is a repairs and maintenance contractor here in London, so we're just asking whether we could be on your list for that kind of work.	None
+7	13	them	What exactly are you guys doing?	None
+7	14	ai	Sure, so, um, we're a London repairs and maintenance contractor. We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.	replaced (gas)
+7	15	them	Thank you.	None
+7	16	ai	Brilliant, thanks. Do you usually have someone already for that kind of repair and maintenance work, or is it more of an ad hoc thing?	trimmed (stopped at the question / turn length)
+7	17	them	Yeah, I like.	None
+7	18	ai	Okay. The line's been a bit patchy, so let me check something simple: do you have someone you usually call for repairs, or is it more as and when?	trimmed (stopped at the question / turn length)
+7	19	them	Yeah, wait there.	None
+7	20	ai	Sorry, the line's been a bit rough, so let me try once more. Do you already have a contractor you call for repairs, or is it more of a case of whoever's free when something crops up?	trimmed (stopped at the question / turn length)
+7	21	them	Yes.	None
+7	22	ai	Okay, so you've got someone you usually call. Which way do you tend to go, the same firm for everything, or different people depending on the job?	trimmed (stopped at the question / turn length)
+7	23	them	Yeah	None
+7	24	ai	Right, okay. Got it. so you've got someone you usually go to. Is it one firm for most things, or do you split it up depending on the job?	trimmed (stopped at the question / turn length)
+7	25	them	Bye.	None
+7	26	ai	Sorry, the line's been really patchy, so I'll leave it there. Thanks for your time, and have a good day. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather w	close: contact details + opt-out offer
+7	27	them	Here we have some on.	None
+7	28	ai	Goodbye.	None
+8	0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural ope
+8	1	them	I'm going to do it.	None
+8	2	ai	Brilliant, thanks. Um, I'll be quick. I'm calling on behalf of the ConstFix management team to see whether you'd like us on your approved contractors list. Who usually handles your repairs at the moment?	trimmed (stopped at the question / turn length)
+8	3	them	And I will.	None
+8	4	ai	Sorry, didn't quite catch that, say again?	trimmed (stopped at the question / turn length)
+(34 row(s))
+
+$ sql: SELECT voice_calls.id, j.key, substr(j.value,1,160) FROM voice_calls, json_each(voice_calls.metrics) j WHERE (voice_calls.id IN (7,8) OR voice_calls.id>9) AND j.key IN ('speech_segments','transcripts','stt_dropped_no_speech','caller_dbfs_p50','caller_dbfs_p95','barge_ins','caller_talk_s','sarah_talk_s','reply_gaps_s','still_there_count','acks','holds','turn_detector','eot_ms_median','stt_ms_median','stt_model','stt_provider','caller_backchannels','first_audio_ms_median','tts_model','gap_answer_audio_ms_median','turns','problems','backchannels')
+id	key	substr(j.value,1,160)
+7	tts_model	eleven_v4_turbo
+7	turns	14
+7	speech_segments	14
+7	transcripts	14
+7	stt_dropped_no_speech	0
+7	caller_dbfs_p50	-72.2
+7	caller_dbfs_p95	-16.6
+7	acks	9
+7	holds	1
+7	gap_answer_audio_ms_median	2140
+7	backchannels	1
+7	first_audio_ms_median	1639
+7	stt_ms_median	496
+7	barge_ins	0
+7	caller_talk_s	23.1
+7	sarah_talk_s	0.5
+7	reply_gaps_s	[1.64,4.51,3.84,1.44,1.39,1.38,2.02,2.54,1.63,6.66,1.25,4.26]
+7	problems	["4 replies after more than 3 s of silence (worst 6.7 s; Erica stays under ~3 s)"]
+8	tts_model	eleven_v4_turbo
+8	speech_segments	2
+8	transcripts	2
+8	stt_dropped_no_speech	0
+8	caller_dbfs_p50	-68.8
+8	caller_dbfs_p95	-8.6
+8	acks	2
+8	holds	0
+8	gap_answer_audio_ms_median	3035
+8	turns	2
+8	first_audio_ms_median	2337
+8	stt_ms_median	1225
+8	barge_ins	0
+8	caller_talk_s	2.2
+8	sarah_talk_s	0.1
+8	reply_gaps_s	[2.34]
+(34 row(s))
+
+$ logs voice-agent --since 25m --tail 80 --grep turn:|call ended|speech-to-text|scribe|barge
+voice-agent-1  | 2026-12-17 13:08:43,390 INFO leadbot.voice.agent: speech-to-text: whisper base.en loaded in 0.6 s (from the local cache, 8 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 13:08:44,259 INFO leadbot.voice.agent: speech-to-text: scribe reachable (session_started) - calls hear the caller with it
+voice-agent-1  | 2026-12-17 13:08:44,816 INFO leadbot.voice.agent: speech-to-text: whisper small.en loaded in 0.9 s (from the local cache, 8 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 13:08:50,389 INFO leadbot.voice.agent: speech-to-text: whisper distil-small.en loaded in 0.4 s (from the local cache, 8 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 13:08:56,737 INFO leadbot.voice.agent: speech-to-text benchmark (~3 s of speech, 8 CPU threads, budget 350 ms): small.en 1186 ms, distil-small.en 1047 ms, base.en 472 ms -> calls use base.en

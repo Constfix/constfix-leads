@@ -1,0 +1,164 @@
+== diag ffun-d3 at 2026-12-17T13:23:27Z (server time UTC) ==
+
+$ leadbot finder.value --report
+Source value (R3 card A) - OFF (finder.value.enabled: false); value = form-ready per unit x sum(kind mix x positives per 100 accepted)
+Positives per 100 accepted, by kind (prior -> with the bot's own 60 days): block 2.5 -> 1.493 (0+/0- of 27), finder 1.2 -> 1.456 (2+/1- of 96), prop_mgmt 0.8 -> 0.543 (1+/1- of 111), housing 0.8 -> 0.508 (0+/0- of 23), letting 0.3 -> 0.047 (1+/2- of 214), other 0.2 -> 0 (0+/2- of 73)
+Budget ch_requests: weight 0.5-2.0 vs the median, 1.0 below 30 form-ready in 30 days; shares with a 10% floor
+  source:agent_relink: form-ready 7d 3 / 30d 3 | 0.5 per firm found | mix block 3 | E 0.487/100 | value 0.2435 | weight x1 | share 22%
+  source:rsh: form-ready 7d 2 / 30d 2 | 0.125 per firm found | mix housing 1, letting 1 | E 0.487/100 | value 0.06087 | weight x1 | share 22%
+  source:companies_house: form-ready 7d 120 / 30d 120 | 0.15 per firm found | mix letting 48, prop_mgmt 41, other 20, finder 5 | E 0.315/100 | value 0.04725 | weight x1 | share 22%
+  source:ico: form-ready 7d 44 / 30d 44 | 0.0179 per unit | mix letting 29, prop_mgmt 8, finder 5, other 1 | E 0.329/100 | value 0.00589 | weight x0.5 | share 11%
+  source:rmc_self: form-ready 7d 1 / 30d 1 | 0.0027 per unit | mix block 1 | E 0.487/100 | value 0.00132 | weight x1 | share 22%
+Budget directory_pages: weight 0.5-2.0 vs the median, 1.0 below 30 form-ready in 30 days; shares with a 10% floor
+  dir:rics: form-ready 7d 3 / 30d 3 | 0.0909 per firm found | mix finder 3 | E 0.353/100 | value 0.03209 | weight x1 | share 14%
+  dir:tpo: form-ready 7d 12 / 30d 12 | 0.0545 per firm found | mix letting 9, prop_mgmt 2, block 1 | E 0.353/100 | value 0.01925 | weight x1 | share 14%
+  dir:fia: form-ready 7d 1 / 30d 1 | 0.0526 per firm found | mix housing 1 | E 0.353/100 | value 0.01858 | weight x1 | share 14%
+  dir:lca: form-ready 7d 5 / 30d 5 | 0.05 per firm found | mix finder 2, housing 2, other 1 | E 0.353/100 | value 0.01765 | weight x1 | share 14%
+  dir:tpi: form-ready 7d 3 / 30d 3 | 0.0417 per firm found | mix prop_mgmt 2, block 1 | E 0.353/100 | value 0.01471 | weight x1 | share 14%
+  dir:safeagent: form-ready 7d 29 / 30d 29 | 0.0871 per firm found | mix letting 23, prop_mgmt 6 | E 0.15/100 | value 0.01306 | weight x1 | share 14%
+  dir:ipla: form-ready 7d 0 / 30d 0 | 0 per firm found | mix - | E 0.353/100 | value 0 | weight x1 | share 14%
+Never split: CH bulk (x1.0, every run), robots, per-host delays, cooldowns, quota.py's low rule, gates.
+Brave templates (x on LEAD3's run weight when on): managing agent x1.025, rtm managing agent x1.025, leasehold management x1.025, residential block management x1.025, rtm company managing agent x1.025, estate management company x1.025, contractor registration form block management x1.025, block of flats insurance broker x1.025, block management service charge x1.025, managing agent residents management company x1.025, report a repair block management x1.025, leasehold property management x1.025
+
+$ sql: SELECT h.source s, h.channel ch, COUNT(DISTINCT f.id) n, MAX(h.contacted_on) last FROM firms f JOIN contact_history h ON h.domain=f.domain WHERE f.status='verified' AND f.channel='form' AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.status='sent') GROUP BY 1,2 ORDER BY 3 DESC
+s	ch	n	last
+forms_used:sent	form	26	2026-12-10
+forms_used:filled_for_ray	form	19	2026-12-10
+ray_sent	email_ray	15	2026-12-14
+forms_used:probably_sent	form	12	2026-12-09
+ray_inbox	email_ray	3	2026-12-10
+dup:674:ch:560	form	1	2026-12-09
+(6 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.to') t, substr(json_extract(e.data,'$.reason'),1,70) r, COUNT(DISTINCT e.firm_id) n FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='channel_changed' AND f.status='verified' AND f.channel IN ('none','email') AND f.form_url IS NOT NULL GROUP BY 1,2 ORDER BY 3 DESC LIMIT 30
+t	r	n
+assist	form has a CAPTCHA (we only use forms without one)	64
+email	form has a CAPTCHA (we only use forms without one)	9
+none	their website says no sales approaches: never contacted	7
+none	form has a CAPTCHA (we only use forms without one)	2
+none	their website blocks bots: never contacted	1
+(5 row(s))
+
+$ sql: SELECT f.channel, substr(COALESCE(json_extract(e.data,'$.no_contact.why'), json_extract(e.data,'$.big_manager'), json_extract(e.data,'$.portal_user'), CASE WHEN json_valid(f.form_notes) AND json_extract(f.form_notes,'$.platform_widget') THEN 'platform widget' END, CASE WHEN json_valid(f.form_notes) THEN json_extract(f.form_notes,'$.form_kind') END, '-'),1,60) why, COUNT(DISTINCT f.id) n FROM firms f LEFT JOIN events e ON e.firm_id=f.id AND e.type='verified' WHERE f.status='verified' AND f.channel IN ('none','email') AND f.form_url IS NOT NULL AND json_valid(f.form_notes) AND NOT COALESCE(json_extract(f.form_notes,'$.captcha'),0) GROUP BY 1,2 ORDER BY 3 DESC LIMIT 30
+channel	why	n
+none	-	173
+email	-	29
+email	general	11
+email	valuation	11
+none	general	11
+email	unknown	9
+email	platform widget	7
+email	careers	5
+email	uses Fixflo (repair portal): email instead of forms	4
+email	booking	1
+email	repair	1
+email	uses Dwellant (repair portal): email instead of forms	1
+none	booking	1
+none	careers	1
+none	their website says no sales approaches: never contacted	1
+(15 row(s))
+
+$ sql: SELECT substr(reject_reason,1,60) r, COUNT(*) n, SUM(website IS NOT NULL OR domain IS NOT NULL) web FROM firms WHERE status='rejected' GROUP BY 1 ORDER BY 2 DESC LIMIT 40
+r	n	web
+not confirmed corporate (PECR)	895	895
+no target segment fit (site doesn't show a target type)	335	335
+site unreachable or blocks bots (blocked)	237	237
+outside area (London and the towns within about an hour of i	148	148
+site unreachable or blocks bots (ConnectError)	99	99
+area unknown	99	99
+no usable form without CAPTCHA, no email	93	93
+no usable form without CAPTCHA, no email (form has a CAPTCHA	88	88
+site unreachable or blocks bots (blocked HTTP 403)	73	73
+site unreachable or blocks bots (ConnectTimeout)	63	63
+repair contractor that competes with us	57	57
+looks inactive: files dormant accounts at Companies House (n	48	48
+segment 'sellers' is switched off	41	41
+not a firm type that hires contractors (property sourcing / 	36	36
+segment check failed (AI error), retry later	32	32
+sole trader / ordinary partnership (PECR)	29	29
+looks inactive: confirmation statement overdue at Companies 	28	28
+council / large housing association: supplier portal only, l	27	27
+not a firm type that hires contractors (inventory clerk / re	26	26
+not a firm type that hires contractors (finance / investment	24	24
+site unreachable or blocks bots (HTTP 202)	23	23
+looks inactive: the website is an unfinished template ('lore	23	23
+fire-protection installer: does the same work as us (competi	19	19
+not a firm type that hires contractors (sales-only estate ag	18	18
+parked or for-sale website	14	14
+looks inactive: accounts overdue at Companies House	13	13
+site isn't in English (its pages are in another language)	12	12
+site unreachable or blocks bots (robots.txt disallows)	11	11
+site unreachable or blocks bots (HTTP 404)	11	11
+looks inactive: Companies House shows a proposal to strike t	11	11
+fire-alarm / sprinkler / security installer: another trade, 	11	11
+first-aid / safety training provider (doesn't hire repair co	9	9
+phone number on do-not-contact / already-messaged list	8	8
+contractor network: registrations only (never a sales lead)	8	8
+site unreachable or blocks bots (blocked challenge page)	6	6
+not a firm that orders repairs (membership / umbrella body, 	6	6
+trade contractor (competitor): not a lead	5	5
+site unreachable or blocks bots (HTTP 500)	5	5
+site isn't in English (mostly Asian script)	5	5
+not a firm type that hires contractors (mortgage broker / co	5	5
+(40 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(form_url IS NOT NULL) has_form, SUM(CASE WHEN json_valid(form_notes) THEN COALESCE(json_extract(form_notes,'$.captcha'),0) ELSE 0 END) cap FROM firms WHERE status='rejected' AND reject_reason LIKE 'not confirmed corporate%'
+n	has_form	cap
+905	2	0
+(1 row(s))
+
+$ sql: SELECT substr(type,1,30) t, COUNT(*) n, MAX(ts) last FROM events WHERE ts >= datetime('now','-24 hours') AND (type LIKE '%_run' OR type LIKE 'ch_%' OR type LIKE 'discovery%' OR type LIKE 'source%' OR type LIKE '%resting%') GROUP BY 1 ORDER BY 2 DESC LIMIT 40
+t	n	last
+discovery_run	631	2026-12-17 13:22:03
+forms_run	258	2026-12-17 13:15:57
+ch_run	145	2026-12-17 08:26:54
+ch_bulk_run	144	2026-12-17 08:26:54
+check_requeued	60	2026-12-17 13:18:39
+channel_changed	41	2026-12-17 08:10:04
+refind_run	30	2026-12-17 06:36:18
+rmc_self_run	24	2026-12-17 12:57:06
+warm_run	19	2026-12-17 13:02:25
+registrations_run	19	2026-12-17 13:02:43
+safeagent_run	11	2026-12-17 11:24:34
+ico_run	10	2026-12-17 11:37:34
+source_error	6	2026-12-17 03:38:11
+rsh_run	4	2026-12-17 06:23:17
+ch_resting	4	2026-12-17 08:26:54
+source_backoff	3	2026-12-17 09:26:39
+relook_run	3	2026-12-17 02:33:43
+legal_relook_run	3	2026-12-17 01:18:24
+ch_relook_run	3	2026-12-17 01:16:13
+rates_run	2	2026-12-17 07:42:04
+contact_names_run	2	2026-12-17 02:50:29
+ch_slice_capped	2	2026-12-16 14:26:54
+agents_run	2	2026-12-16 18:55:53
+agent_relink_run	2	2026-12-17 00:57:24
+agent_link_recheck_run	2	2026-12-16 19:41:34
+tenders_run	1	2026-12-17 07:00:34
+source_health	1	2026-12-17 00:01:31
+hygiene_run	1	2026-12-17 02:30:36
+awards_run	1	2026-12-17 07:40:33
+agent_link_recheck_ch_run	1	2026-12-16 19:41:34
+(30 row(s))
+
+$ sql: SELECT substr(json_extract(data,'$.why'),1,40) why, COUNT(*) n, MAX(ts) last FROM events WHERE type='discovery_rest' AND ts >= '2026-12-15' GROUP BY 1
+why	n	last
+(0 row(s))
+
+$ sql: SELECT key, substr(value,1,200) v FROM kv WHERE key LIKE 'ch_idle%' OR key LIKE 'ch_bulk_snapshot%' OR key LIKE 'brave_%' OR key LIKE 'ico_%' OR key LIKE 'claude_%' LIMIT 30
+key	v
+ch_bulk_snapshot	2026-12-16
+ico_checked_on	2026-12-17
+ico_url	https://ico.org.uk/media2/cfnc5zdf/register-of-data-controllers-2026-12-16.zip
+ico_etag	"1dd8d8cfbe9dd7a"
+ico_last_modified	Wed, 16 Dec 2026 18:41:01 GMT
+ico_last_load	{"on": "2026-12-17", "rows": 1477733, "kept": 6397, "new": 4}
+brave_names_v1	2026-12-16T17:20:02.744458+00:00
+claude_search_skip:block managers	2026-12-17
+claude_search_skip:estate managers	2026-12-17
+ch_idle	{"at": "2026-12-17T08:26:54.200688+00:00", "snapshot": "2026-12-16"}
+claude_search_skip:leak detection	2026-12-17
+claude_search_skip:fire door inspection	2026-12-17
+claude_search_skip:asbestos surveys	2026-12-17
+claude_search_skip:fire risk assessors	2026-12-17
+(14 row(s))
