@@ -660,3 +660,47 @@ https://www.techradar.com/computing/artificial-intelligence/i-tried-the-most-rea
 https://docs.vapi.ai/prompting-guide · [VAPI-SC] https://docs.vapi.ai/customization/speech-configuration · [LK]
 https://livekit.com/blog/prompting-voice-agents-to-sound-more-realistic · [11T] https://elevenlabs.io/blog/what-is-turn-taking ·
 [11CF] https://elevenlabs.io/docs/eleven-agents/customization/conversation-flow
+
+## Research 2.14 - Natural British office English for a friendly 25-35 caller (17 Dec)
+
+**Background**
+- In a YouGov poll, 44% of Britons viewed American English negatively and only 11% positively. Younger Britons use
+  far more Americanisms than over-65s [YG]. In another survey, 52% said Americanisms are unacceptable at work [HRR].
+- "Touch base" came top of a UK poll of most-hated business jargon, ahead of "no-brainer", "outside the box" and
+  "going the extra mile" [PI].
+- On the phone, Britons say "ring" as well as "call", "Can I speak to...?" ("May I...?" sounds stiff), and often end
+  with "cheers" [UE].
+- "Awesome" is one of the most-heard Americanisms in the UK, so it is noticed [PRE].
+- The lists below are our own judgement, built on those sources.
+
+**Do (mix them, never the same one twice in a row)**
+- Acknowledging: "Lovely." / "Brilliant." / "Perfect." / "Fair enough." / "That makes sense." / "Oh right, okay."
+- Reassuring: "No worries." / "No problem at all." / "Not a problem."
+- Interrupted or mishearing: "Sorry, go on." / "Sorry, say that again?" / "Sorry, I didn't quite catch that."
+- Softening: "If that's alright." / "Would it be okay if...?" / "I was just wondering..." / "Mind if I ask...?"
+- Thanks and closing: "Thanks ever so much." (sparingly) / "Cheers." (only once they've been casual) / "I'll let
+  you get on." / "Have a good afternoon." / "Bye for now."
+- Words: ring or call, mobile, flat, block, lift, postcode, rubbish, tap, holiday, autumn, property, "the lads" (no:
+  say "our team" or "one of our engineers").
+
+**Don't (American-sounding or jargon)**
+- "Awesome", "you guys", "reach out", "circle back", "touch base", "no-brainer", "going the extra mile", "for sure",
+  "totally", "super helpful", "my bad", "gotten", "Can I get...", "Have a nice day", "How may I help you?",
+  "May I speak with...?".
+- US words: apartment, elevator, zip code, cell phone, trash, faucet, vacation, fall, real estate, HVAC (say
+  "heating" or "air con").
+- Caricature-British: "jolly good", "splendid", "cheerio", "old chap". These sound like a parody.
+- Endearments with strangers: "love", "darling", "mate", "hun".
+- Over-polished call-centre English: "I completely understand your frustration", "Is there anything else I can help
+  you with today?", or "Absolutely!" on every turn.
+
+**Register**
+- Friendly and relaxed, but still professional.
+- Mild understatement ("that'd be really handy").
+- Contractions always: "we're", "that's", "I'll".
+- Start sentences with "So", "And" or "Right" sometimes.
+
+Sources (summarised): [YG] https://yougov.com/en-gb/articles/51950-zed-or-zee-how-pervasive-are-americanisms-in-britons-use-of-english ·
+[HRR] https://hrreview.co.uk/hr-news/majority-of-brits-find-americanisms-unacceptable/114302 · [PI]
+https://premierinn.com/gb/en/news/2020/business-jargon.html · [UE] https://www.usingenglish.com/articles/british-american-phone-calls.html ·
+[PRE] https://preply.com/en/blog/americanisms-in-the-uk/
