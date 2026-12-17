@@ -398,6 +398,19 @@ class CallSession:
     def _social_on(self) -> bool:
         return social.on(self._voice_cfg())
 
+    def _smalltalk_on(self) -> bool:
+        """SARAH-SMALLTALK: limits voice.smalltalk - true (every call), 'robot' (default: robot calls only, measured
+        before a real caller hears it) or false. Needs voice.social on."""
+        return self._social_on() and self._switch("smalltalk", "robot")
+
+    def _asked_how(self) -> bool:
+        """SARAH-SMALLTALK: she has asked how they are on this call ('And you?')."""
+        return any(t["who"] == "ai" and social.asks_how(t.get("text")) for t in self.transcript)
+
+    def _answering_her_how(self, entry: dict | None) -> bool:
+        """SARAH-SMALLTALK: the caller's `entry` answers her 'and you?' (her line just before it asked)."""
+        return bool(entry and social.asks_how(self._her_last(entry)))
+
     # notes of her lines after which Ray's persona is off for the rest of the call: the AI intro on an unbriefed
     # call, the 'automated calling assistant' line to someone who didn't know us, the AI disclosure
     _AI_SAID_NOTES = ("virtual assistant said", "answerer didn't know", "asked if a person")
@@ -424,6 +437,8 @@ class CallSession:
         stock phrase already said this call, a second small-talk line in one turn."""
         if persona is not None and persona.claims(words) and script.LIFE_CLAIM.search(words) and not persona_left:
             return "persona"
+        if social.own_day(words):                        # SARAH-SMALLTALK: 'busy day here!' - she has no day
+            return "a day of her own"
         if social.changing_fact(words):
             return "a fact that changes (score, forecast, news)"
         if social.opinion(words):
@@ -717,11 +732,13 @@ class CallSession:
                      and script.ASKS_TIME.search(str(t.get("text") or ""))), default=None)
         if asked is None:
             return True
-        for t in self.transcript[asked + 1:]:
+        hello = self._smalltalk_on()                     # SARAH-SMALLTALK: 'Hi Sarah, how are you?' is a hello,
+        for t in self.transcript[asked + 1:]:            # not a yes to 'have you got two minutes?'
             said = str(t.get("text") or "")
             if t["who"] != "them" or t.get("note") == "unsure":
                 continue
-            if script.clear_yes(said) or (said.rstrip().endswith("?") and not script.maybe_misheard(said)):
+            if script.clear_yes(said) or (said.rstrip().endswith("?") and not script.maybe_misheard(said) and
+                                          not (hello and social.greeting_q(said) and not social.real_question(said))):
                 return True
         return False
 
@@ -963,6 +980,9 @@ class CallSession:
             return []
         said = str(last.get("text") or "")
         notes = []
+        hello = self._smalltalk_on()                     # SARAH-SMALLTALK: 'how are you?' answered like people do
+        hay = hello and social.greeting_q(said)
+        hay_wait = hay and not social.real_question(said) and not social.says_how(said) and not self._asked_how()
         if self._seasonal_ok(said):                      # SEASONAL (Ray 16:53 UK): once a call, where it fits
             notes.append("If it fits here, you may say this once on the call, in your own words with the same meaning "
                          f"(no times, no prices): \"{self._seasonal_line()}\"")
@@ -974,7 +994,7 @@ class CallSession:
                          "for you at the moment?' Not the list ask again.")
         if self._switch("answer_tips", True) and not script.asks_why_us(said):   # SARAH-STYLE: their worry ->
             notes += script.concern_notes(said, script.facts_on(self.ctx.limits))  # the approved facts that answer it
-        if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last):
+        if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last) and not hay_wait:
             notes += self._pitch_notes(said)             # Ray's call #19: the pitch first, then one question
             step = script.next_step_note(said, self._email_taken())   # SARAH-STYLE: the small step, never a push
             if step:
@@ -1020,7 +1040,8 @@ class CallSession:
             notes.append("They can't hear you well: fewer, simpler words. Don't spell anything out.")
         if script.greeted_her(said) and self._intro_heard():   # SARAH-FLOW (Ray's test call #18)
             notes.append("They've just greeted you by name, so they know who you are: don't say your name or ConstFix "
-                         "again, and no 'Got it'. A quick 'Hi!', then why you're calling in one line.")
+                         "again, and no 'Got it'." + ("" if hay else " A quick 'Hi!', then why you're calling in one "
+                                                                     "line."))
         if self._firm_answer(last):                      # SARAH-FLOW (Ray's test call #19)
             notes.append("They told you the firm they use: that's their answer. Don't ask them to repeat it, don't say "
                          "the name back and say nothing about that firm. Move on: do they ever need a backup, or how do "
@@ -1040,8 +1061,12 @@ class CallSession:
                          "again, confirm in a few words that we don't do gas or boilers, then answer the rest.")
         if self._social_on():                            # HUMAN2: their mood, small talk, a personal question
             st = self._social_state()
-            notes += social.notes(said, st["small_talk"], st["laughed"], st["cheered"])
-        if not self._time_ok():
+            notes += social.notes(said, st["small_talk"], st["laughed"], st["cheered"], smalltalk=hello)
+            if hay:                                      # SARAH-SMALLTALK: a short answer, asked back once, then stop
+                notes.append(social.greeting_note(said, self._asked_how(), self._time_ok()))
+            elif hello and self._answering_her_how(last):
+                notes.append(social.after_greeting_note(said))
+        if not self._time_ok() and not hay:
             notes.append("They haven't clearly said now's a good time" +
                          (f" ('{said[:40]}' is not a yes)" if script.weak_answer(said) else "") +
                          ". No 'Brilliant' and no pitch yet: answer what they said; at most say in a few words what "
@@ -1053,6 +1078,8 @@ class CallSession:
         thanks' after she has talked (not straight after her opening / 'have you got two minutes?')."""
         if not entry or entry.get("who") != "them" or not script.wrapping_up(entry.get("text")):
             return False
+        if self._smalltalk_on() and self._answering_her_how(entry) and social.says_how(entry.get("text")):
+            return False                                 # SARAH-SMALLTALK: 'Fine, thanks.' answers her 'and you?'
         i = next((i for i in range(len(self.transcript) - 1, -1, -1) if self.transcript[i] is entry), None)
         before = next((t for t in reversed(self.transcript[:i or 0]) if t["who"] == "ai"), None)
         if before is None:
@@ -1677,6 +1704,12 @@ class CallSession:
         her_before = " ".join(str(t.get("text") or "") for t in self.transcript if t["who"] == "ai")
         life_dropped = small_said = False
         chat_turn = soc and bool(social.small_talk(said) or personal_q)   # HUMAN2: one chat line, then business
+        # SARAH-SMALLTALK (limits voice.smalltalk): their 'how are you?' is answered before anything else, and she asks
+        # it back at most once a call, only when they asked her and haven't said how they are or asked something else
+        hello = soc and self._smalltalk_on()
+        hay_open = hello and social.greeting_q(said)
+        no_ask_back = hello and (not social.greeting_q(said) or social.real_question(said) or social.says_how(said)
+                                 or self._asked_how())
         if mood in ("annoyed", "rushed", "sad"):
             sty.um_wanted = False
         um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
@@ -1722,6 +1755,13 @@ class CallSession:
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {"call": self.call_id,
                                                                                      "why": f"social: {soc_drop}"})
                         continue
+                    if no_ask_back and not why and words and social.asks_how(words):   # SARAH-SMALLTALK: never
+                        cut = social.strip_ask_back(words)       # 'how are you?' twice, unasked, or over their news
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                              {"call": self.call_id, "why": "smalltalk: asked how they are"})
+                        if not cut:
+                            continue
+                        words = cut
                     if not why and words and intro_known:    # SARAH-FLOW (#18): 'Hi there, yeah, it's Sarah,
                         cut = script.drop_intro(words)       # calling from ConstFix.' -> 'Hi there!'
                         if cut != words:
@@ -1869,6 +1909,12 @@ class CallSession:
                                                   {"call": self.call_id, "why": why})
                         else:
                             words = ""
+                    if hay_open and words:                   # SARAH-SMALLTALK: 'how are you?' never ignored
+                        if not why and not social.answers_how(words) and not social.only_hello(words):
+                            words = f"{social.GOOD_THANKS} {words}"
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": "smalltalk: answered 'how are you'"})
+                        hay_open = social.only_hello(words)
                     if words and not why and script.said_in(words, spoken + ([held[1]] if held else [])):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-FLOW: never the same
                                               {"call": self.call_id, "why": "said twice in one turn"})   # sentence
@@ -1986,6 +2032,11 @@ class CallSession:
             tail.append(ack)                             # you.' for a name she may not say - 'Got it.' and go on
         if gas_lead and not spoken and not end:         # SARAH-FLOW: Ray's gas line was the turn - nothing to add
             return
+        if hay_open and (not spoken or (filler and len(spoken) == 1)) and not end:
+            hi = social.honest_line(said)                # SARAH-SMALLTALK: nothing usable after 'how are you?' -
+            hi = social.strip_ask_back(hi) if no_ask_back else hi        # the honest how-are-you line, not FALLBACK
+            spoken.append(hi)
+            tail.append(hi)
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)

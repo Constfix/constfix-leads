@@ -2149,7 +2149,9 @@ _NOT_NAMES = {"Sarah", "ConstFix", "Constfix", "London", "CHAS", "RAMS", "Zurich
               "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
               "Thanks", "Thank", "Sorry", "Okay", "Ok", "Right", "Lovely", "Great", "Brilliant", "Perfect", "Sure",
               "Yes", "Yeah", "No", "Oh", "Ah", "Hi", "Hello", "So", "And", "But", "Well", "Um", "Cheers", "Bye",
-              "Goodbye", "Fair", "Got", "Of", "Mm", "Hmm", "Alright", "Fine", "Cool", "Nice", "Course", "Worries"}
+              "Goodbye", "Fair", "Got", "Of", "Mm", "Hmm", "Alright", "Fine", "Cool", "Nice", "Course", "Worries",
+              # SARAH-SMALLTALK: 'Good, thanks.' / 'Not bad, you?' answer 'how are you?' - 'Good' is no name
+              "Good", "Glad", "Not", "Very", "Pretty", "Really", "Doing", "Grand", "Busy", "Ta"}
 
 
 def names_given(caller_lines) -> set[str]:
