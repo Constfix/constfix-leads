@@ -68,7 +68,7 @@ DEFAULTS = {"enabled": True, "per_day": 1000, "auto": True, "parallel": 1, "teln
             "sarah_test_voice": "en_GB-cori-medium", "robot_voice": "en_GB-northern_english_male-medium",
             "max_call_s": 120, "llm_usd_per_day": 10.0, "robot_model": "", "llm_calls_per_call": 6,
             "llm_calls_per_day": 60, "queued_max_min": 15, "keep_days": 14, "robot_stt_model": "tiny.en",
-            "pause_after_failures": 5, "pause_min": 30}
+            "pause_after_failures": 5, "pause_min": 30, "recycle_mb": 2300}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_robot_calls (
   id INTEGER PRIMARY KEY,
@@ -786,7 +786,7 @@ def ari_hangup(channel: str | None, http=None, env=None, ari: str | None = None)
                 auth=("constfix", str(env.get("ASTERISK_ARI_PASSWORD") or "")))
 
 
-def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None) -> int:
+def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None, restart=None) -> int:
     """One round in the voice-agent's dialler (after the real calls): tidy up, score finished robot calls, keep the
     robot scheduler going, and place the next queued robot call if nothing real is queued or on the line. -> robot
     calls placed (0 / 1)."""
@@ -806,6 +806,8 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None) -> int
     if robot_time_why(ctx):
         return 0
     on_line = rdb.scalar("SELECT COUNT(*) FROM voice_robot_calls WHERE state IN ('dialing','in_call')", (), 0)
+    if memory_guard(ctx, c, on_line, False, restart=restart):
+        return 0
     if on_line >= int(c["parallel"]):
         return 0
     if not rdb.one("SELECT 1 FROM voice_robot_calls WHERE state='queued' LIMIT 1"):
@@ -926,7 +928,60 @@ def cpu_now() -> dict:
         out["limit_cores"] = None if q == "max" else round(int(q) / int(per), 2)
     except (OSError, ValueError):
         pass
+    out.update(proc_mem())
     return out
+
+
+def proc_mem() -> dict:
+    """LOOPBACK4: this process's resident memory (MB) and threads (/proc/self/status) - the voice-agent's memory per
+    robot call (1945: still +~40 MB a call)."""
+    out = {}
+    try:
+        for ln in Path("/proc/self/status").read_text().splitlines():
+            k, _, v = ln.partition(":")
+            if k == "VmRSS":
+                out["rss_mb"] = round(int(v.split()[0]) / 1024)
+            elif k == "Threads":
+                out["threads"] = int(v.strip())
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def memory_guard(ctx, c: dict, on_line: int, live_busy: bool, mem=proc_mem, restart=None) -> str | None:
+    """LOOPBACK4 17 Dec: the voice-agent grows with every robot call (Piper, the pipeline; 1945: ~40 MB a call) and its
+    container is killed at 3 GB - a real call on the line would drop with it. Over recycle_mb: no new robot call, and
+    once nothing is on the line (no real call, no robot call) the agent starts itself afresh IN PLACE (exec: same
+    container, no Docker restart, models reloaded in ~20 s). -> why robot calls wait, or None."""
+    m = mem()
+    rss = m.get("rss_mb")
+    lim = float(c.get("recycle_mb") or 0)
+    if not rss or lim <= 0 or rss < lim:
+        return None
+    if on_line or live_busy:
+        return f"voice-agent memory {rss} MB >= {lim:.0f} MB: no new robot call until it restarts"
+    try:
+        n = int(ctx.db.kv_get("voice.robot_recycles") or 0) + 1
+        ctx.db.kv_set("voice.robot_recycles", str(n))
+        ctx.db.log_event("voice_agent_recycled", None, "voice", {"rss_mb": rss, "threads": m.get("threads")})
+    except Exception:                                    # noqa: BLE001
+        pass
+    log.warning("voice-agent memory %s MB (%s threads) over %s MB and the line is free: restarting in place",
+                rss, m.get("threads"), int(lim))
+    (restart or _exec_self)()
+    return "restarting"
+
+
+def _exec_self() -> None:                                # pragma: no cover - replaces the process
+    import sys
+    for h in logging.getLogger().handlers:
+        try:
+            h.flush()
+        except Exception:                                # noqa: BLE001
+            pass
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(sys.executable, [sys.executable, "-m", "leadbot.voice.agent"])
 
 
 def cpu_used(a: dict, b: dict) -> dict:
@@ -941,6 +996,12 @@ def cpu_used(a: dict, b: dict) -> dict:
         out["throttled_periods"] = b.get("nr_throttled", 0) - a.get("nr_throttled", 0)
     if b.get("limit_cores"):
         out["limit_cores"] = b["limit_cores"]
+    if b.get("rss_mb"):                                  # LOOPBACK4: memory after the call and what the call added
+        out["rss_mb"] = b["rss_mb"]
+        if a.get("rss_mb"):
+            out["rss_delta_mb"] = b["rss_mb"] - a["rss_mb"]
+    if b.get("threads"):
+        out["threads"] = b["threads"]
     return out
 
 
@@ -1089,7 +1150,9 @@ def _fmt_call(rdb, r) -> list[str]:
     out.append(f"  cost: model ${usd:.4f}, ElevenLabs characters {el}, Telnyx £{tx:.2f}"
                + (f"; voice-agent CPU {cpu.get('container_cores', cpu.get('agent_cores'))} cores avg"
                   f"{' of ' + str(cpu['limit_cores']) if cpu.get('limit_cores') else ''}, throttled "
-                  f"{cpu.get('throttled_ms', '?')} ms" if cpu else ""))
+                  f"{cpu.get('throttled_ms', '?')} ms" if cpu else "")
+               + (f"; memory {cpu['rss_mb']} MB ({cpu.get('rss_delta_mb', 0):+} this call), {cpu.get('threads')} "
+                  f"threads" if cpu.get("rss_mb") else ""))
     stages = {k: n[f"sarah_{k}"] for k in STAGE_KEYS if n.get(f"sarah_{k}") is not None}
     if stages:                                           # LATENCY: where each reply gap went (ms), never cut short
         out.append(f"  reply stages: {json.dumps(stages)}")
@@ -1156,6 +1219,7 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     examples: dict = defaultdict(list)
     per: dict = defaultdict(lambda: {"calls": 0, "clean": 0, "fails": Counter()})
     first, gaps, phantoms, still_wrong, over, usd, cores, thr = [], [], 0, 0, [], [], [], 0
+    mem_d, mem_last = [], None
     for r in done:
         try:
             sc = json.loads(r["scores"])
@@ -1186,6 +1250,9 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
         if cpu.get("container_cores") or cpu.get("agent_cores"):
             cores.append(float(cpu.get("container_cores") or cpu.get("agent_cores")))
             thr += int(cpu.get("throttled_ms") or 0)
+            if cpu.get("rss_delta_mb") is not None:
+                mem_d.append(int(cpu["rss_delta_mb"]))
+                mem_last = cpu.get("rss_mb")
 
     def q(xs, k):
         return round(sorted(xs)[min(len(xs) - 1, int(len(xs) * k))], 2) if xs else None
@@ -1200,8 +1267,16 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             "talk_over_calls": sum(1 for x in over if x > 0.5),
             "llm_usd": round(sum(usd), 4), "llm_usd_per_call": round(sum(usd) / len(usd), 5) if usd else None,
             "cores_median": round(statistics.median(cores), 2) if cores else None, "cores_max": max(cores) if cores
-            else None, "throttled_ms": thr,
+            else None, "throttled_ms": thr, "throttled_ms_per_call": round(thr / len(cores)) if cores else None,
+            "mem_mb_per_call_median": statistics.median(mem_d) if mem_d else None, "mem_mb_last": mem_last,
             "minutes": round(sum(float((json.loads(r["line"] or "{}") or {}).get("ended_s") or 0) for r in done) / 60, 1)}
+
+
+def call_text(ctx, call_id: int) -> str:
+    """LOOPBACK4: one robot call in full (the report shows only the last 8)."""
+    rdb = robot_db(ctx)
+    r = rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (int(call_id),))
+    return "\n".join(_fmt_call(rdb, r)) if r is not None else f"voice.loopback: no robot call #{int(call_id)}"
 
 
 def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> str:
@@ -1213,6 +1288,9 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
                f"calls where Sarah talked over the caller {s['talk_over_calls']}; {s['minutes']} min on the line")
     out.append(f"cost: model ${s['llm_usd']:.2f} (${s['llm_usd_per_call'] or 0:.4f} a call); voice-agent CPU "
                f"median {s['cores_median']} cores, max {s['cores_max']}, throttled {s['throttled_ms']} ms in all")
+    if s.get("mem_mb_per_call_median") is not None:
+        out.append(f"memory: voice-agent {s['mem_mb_last']} MB after the last call, median {s['mem_mb_per_call_median']:+} MB a "
+                   f"call; throttled {s['throttled_ms_per_call']} ms a call")
     out.append("failure types (most first; example call ids):")
     for t, k, ex in s["types"]:
         out.append(f"  {k:4d}  {t}   e.g. #{', #'.join(str(x) for x in ex)}")
@@ -1297,6 +1375,7 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     ap.add_argument("--summary", action="store_true", help="the day's robot calls: failure types ranked, cost, CPU")
     ap.add_argument("--day", default=None, help="UK day for --summary (YYYY-MM-DD; default today)")
     ap.add_argument("--since-id", type=int, default=None, help="--summary of the robot calls from this id on")
+    ap.add_argument("--call", type=int, default=None, help="print one robot call by id (LOOPBACK4)")
     ap.add_argument("--persona", default=None)
     ap.add_argument("--max-calls", type=int, default=3)
     ap.add_argument("--mode", default="local", choices=("local", "telnyx"))
@@ -1306,6 +1385,9 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     a = ap.parse_args(argv)
     from ..context import build_context
     ctx = build_context()
+    if a.call:
+        print(call_text(ctx, a.call))
+        return 0
     if a.summary:
         print(summary_text(ctx, a.day, a.since_id))
         return 0

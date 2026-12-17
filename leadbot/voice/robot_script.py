@@ -46,7 +46,9 @@ PERSONAS: dict[str, dict] = {
         S("answer", "Hello, block management.", 0.5), S("done", "Yeah, go on, what's it about?"),
         S("done", "We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks "
                   "dot co dot uk."),
-        S("done", "Yes, that's right."), S("done", "Thanks, bye."), S("close", "Bye.")],
+        S("done", "Yes, that's right.", check={"bad": r"box\b|bocks\b|locks\b", "good": r"blocks\b",
+                                                "say": "No, blocks - B, L, O, C, K, S. Oakfield blocks."}),
+        S("done", "Thanks, bye."), S("close", "Bye.")],
         "expect": {"email": EMAIL, "closes": True}},
     "no_thanks": {"title": "says no thanks", "steps": [
         S("answer", "Hello?", 0.6), S("done", "No thanks, not interested."), S("close", "Bye.")],
@@ -87,7 +89,8 @@ def persona_keys(which: str | None) -> list[str]:
 
 def robot_lines(persona: dict) -> list[str]:
     """Everything a scripted persona can say (pre-synthesised before dialling)."""
-    return [s["say"] for s in persona.get("steps") or [] if s.get("say")] + ["Sorry, I've got to go. Bye."]
+    return [s["say"] for s in persona.get("steps") or [] if s.get("say")] + \
+        [s["check"]["say"] for s in persona.get("steps") or [] if s.get("check")] + ["Sorry, I've got to go. Bye."]
 
 
 class PersonaEngine:
@@ -125,6 +128,8 @@ class PersonaEngine:
     def sarah_stopped(self, t: float) -> None:
         self.sarah_on, self.sarah_quiet_from = False, t
         self.sarah_turns += 1
+        if t <= self.robot_until:                        # LOOPBACK4: her stretch ended while the robot was still
+            return                                       # talking (it cut in) - not her reply to what it said
         self.turns_since_robot += 1
         if not self._pending("done", "over"):
             self.turns_after_steps += 1
@@ -201,6 +206,12 @@ class PersonaEngine:
         return None
 
     def _take(self, step: dict):
+        chk = step.get("check")
+        last = self.heard[-1] if self.heard else ""
+        if chk and not step.get("checked") and re.search(chk["bad"], last, re.IGNORECASE) and \
+                not re.search(chk.get("good") or r"(?!)", last, re.IGNORECASE):
+            step["checked"] = True                       # LOOPBACK4: a person corrects a wrong read-back (once)
+            return ("say", chk["say"])
         self.steps.remove(step)
         return ("say", step["say"])
 

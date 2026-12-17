@@ -517,6 +517,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     max_call_s: 120                # the robot hangs up by then
     llm_calls_per_call: 6          # the 'llm' persona's model replies
     llm_calls_per_day: 60
+    recycle_mb: 2300               # LOOPBACK4: the voice-agent grows ~40 MB a robot call (3 GB container limit): over
+                                   # this, no new robot call, and once the line is free it restarts itself in place
     keep_days: 14                  # robot calls kept this long, then deleted (~1,000 a day)
     robot_stt_model: tiny.en       # the robot's own ears (local whisper; ~2-3x less CPU than base.en); Sarah hears robot
                                    # calls with her local whisper too - never Scribe (it costs money)

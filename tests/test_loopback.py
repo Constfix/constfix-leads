@@ -989,3 +989,87 @@ def test_summary_of_one_releases_calls_by_id(ctx):
     assert s["scored"] == 2 and "calls #3 on" in s["day"]
     assert "calls #3 on" in lb.summary_text(ctx, since_id=3)
     assert core.parse_request("leadbot voice.loopback --report --summary --since-id 28\n")
+
+
+# ---------------------------------------------------------------- LOOPBACK4 17 Dec: findings on 1929-2003
+def test_memory_guard_pauses_robots_and_restarts_in_place_only_when_the_line_is_free(ctx):
+    c = {**lb.cfg(ctx), "recycle_mb": 2300}
+    restarted = []
+    low = lambda: {"rss_mb": 1500, "threads": 50}                              # noqa: E731
+    high = lambda: {"rss_mb": 2400, "threads": 80}                             # noqa: E731
+    assert lb.memory_guard(ctx, c, 0, False, mem=low, restart=lambda: restarted.append(1)) is None
+    why = lb.memory_guard(ctx, c, 1, False, mem=high, restart=lambda: restarted.append(1))
+    assert "no new robot call" in why and not restarted                      # a robot call on the line: wait
+    assert "no new robot call" in lb.memory_guard(ctx, c, 0, True, mem=high, restart=lambda: restarted.append(1))
+    assert not restarted                                                       # a real call: never under it
+    assert lb.memory_guard(ctx, c, 0, False, mem=high, restart=lambda: restarted.append(1)) == "restarting"
+    assert restarted == [1] and ctx.db.kv_get("voice.robot_recycles") == "1"
+    assert set(lb.proc_mem()) <= {"rss_mb", "threads"}
+
+
+def test_cpu_reading_carries_memory_per_call():
+    a = {"proc_s": 1.0, "t": 0.0, "rss_mb": 1500}
+    b = {"proc_s": 2.0, "t": 10.0, "rss_mb": 1540, "threads": 60}
+    u = lb.cpu_used(a, b)
+    assert u["rss_mb"] == 1540 and u["rss_delta_mb"] == 40 and u["threads"] == 60
+
+
+def test_her_stretch_that_ends_while_the_robot_cuts_in_is_not_her_reply():
+    """Robot call #26: the robot cut in with 'who did you say you were?' (10.06-12.34) while Sarah's 'So, um.' ended
+    at 11.04 - the robot took that as her answer and said 'Oh right. Okay, thanks. Bye.' at once, over her reply."""
+    e = rs.PersonaEngine(rs.PERSONAS["talks_over"], max_call_s=60)
+    e.answer(0.0)
+    assert e.next_action(0.6) == ("say", "Hello?")
+    e.robot_spoke(0.6, 1.0, "Hello?")
+    e.sarah_started(2.4)
+    e.sarah_stopped(4.9)
+    assert e.next_action(5.82) == ("say", "Yeah?")
+    e.robot_spoke(5.82, 0.9, "Yeah?")
+    e.sarah_started(8.86)
+    act = e.next_action(10.06)
+    assert act == ("say", "Sorry, sorry, who did you say you were?")
+    e.robot_spoke(10.06, 2.28, act[1])
+    e.sarah_stopped(11.04)                                                     # ended under the robot's question
+    assert e.next_action(12.36) is None                                        # waits for her real answer
+    e.sarah_started(14.6)
+    e.sarah_stopped(20.0)
+    assert e.next_action(20.0 + e.gap + 0.01) == ("say", "Oh right. Okay, thanks. Bye.")
+
+
+def test_the_email_persona_corrects_a_wrong_read_back_once():
+    e = rs.PersonaEngine(rs.PERSONAS["interested_email"], max_call_s=120)
+    e.answer(0.0)
+    t = 0.0
+    for _ in range(3):                                                         # hello, 'go on', the email
+        act = e.next_action(t + 1.0)
+        e.robot_spoke(t + 1.0, 1.0, act[1])
+        e.sarah_started(t + 2.5)
+        e.sarah_stopped(t + 4.0)
+        t += 6.0
+    e.sarah_text("So that's maintenance at oakfieldbox dot co dot uk, is that right?", t - 1.0)
+    act = e.next_action(t - 2.0 + 0.0 + e.gap + 0.01)
+    assert act == ("say", "No, blocks - B, L, O, C, K, S. Oakfield blocks.")
+    e.robot_spoke(t, 2.0, act[1])
+    e.sarah_started(t + 3.0)
+    e.sarah_stopped(t + 5.0)
+    e.sarah_text("Sorry, oakfield blocks - got it.", t + 5.1)
+    assert e.next_action(t + 5.0 + e.gap + 0.01) == ("say", "Yes, that's right.")   # corrected once, then confirms
+    assert "No, blocks - B, L, O, C, K, S. Oakfield blocks." in rs.robot_lines(rs.PERSONAS["interested_email"])
+
+
+def test_a_misheard_who_question_counts_as_heard_with_a_warning():
+    """Call #26: whisper heard 'Sorry, sorry if he did you say you were.' for 'Sorry, sorry, who did you say you
+    were?' - the question reached her; she answered it as an AI question."""
+    line = _line([R(10.06, 12.34, "Sorry, sorry, who did you say you were?"), SG(14.6, 31.3, "I'm an automated...")])
+    tr = [{"who": "them", "text": "Sorry, sorry if he did you say you were."},
+          {"who": "ai", "text": "I'm an automated calling assistant from ConstFix, so no, I'm not a person."}]
+    s = ls.score(line, {"transcript": tr}, {"identifies": True})
+    assert not [f for f in s["fails"] if "never reached" in f] and s["n"]["identified"] is True
+    assert any("heard the who-question as" in w for w in s["warns"])
+
+
+def test_diag_channel_allows_one_call_by_id(ctx):
+    import core
+    assert core.parse_request("leadbot voice.loopback --report --call 26\n")[0].args == [
+        "voice.loopback", "--report", "--call", "26"]
+    assert "no robot call #999" in lb.call_text(ctx, 999)
