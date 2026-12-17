@@ -42,15 +42,18 @@ def find_call(ctx, token: str | None):
 # 'MACHINE (INITIALSILENCE)' and Sarah would have left a voicemail and hung up on him. Voicemail greetings talk; a
 # person who picks up and waits is silent - so silence alone never means a machine. Only AMD's greeting-based verdicts
 # (a long greeting, too many words, one word too long) do, and never on Ray's own test calls.
-MACHINE_CAUSES = ("LONGGREETING", "MAXWORDS", "MAXWORDLENGTH")
+# HUMAN-A 17 Dec (Ofcom): if AMD() is ever run again, only a clear machine counts - one unbroken sound over
+# AMD's maximum word length (a tone / fax / music). A long greeting or many words is how receptionists answer
+# business lines: NOTSURE, LONGGREETING, MAXWORDS, TOOLONG and silence are a person, and Sarah speaks.
+MACHINE_CAUSES = ("MAXWORDLENGTH",)
 
 
 def is_machine(amd: str | None, why: str | None = None, test: bool = False) -> bool:
-    """Leave a voicemail and hang up? MACHINE with a greeting-based cause (or no cause given) on a real call only."""
+    """Leave a voicemail and hang up? Only AMD's clear machine (MACHINE_CAUSES) on a real call; anything uncertain
+    (no cause, NOTSURE, a long greeting, many words, silence) is a person and hears Sarah (HUMAN-A 17 Dec, Ofcom)."""
     if test or str(amd or "").upper() != "MACHINE":
         return False
-    cause = str(why or "").upper().split("-")[0]
-    return not cause or cause in MACHINE_CAUSES
+    return str(why or "").upper().split("-")[0] in MACHINE_CAUSES
 
 
 # HUMAN-A 17 Dec (Ray's benchmark, a demo agent that answers ~0.9-1 s after the caller stops and covers longer
@@ -74,6 +77,36 @@ def strip_reaction(text: str) -> str:
     Got it.'). Only that opening reaction: the rest is said as written."""
     rest = _REACTION.sub("", text or "", count=1)
     return rest[:1].upper() + rest[1:] if rest else ""
+
+
+# HUMAN-A 17 Dec (Ofcom: silent / abandoned calls; answering-machine detection must never hang up on a person): the
+# dialplan no longer runs AMD() (it held the line silent up to ~2.5-5 s and called receptionists' long greetings
+# machines). A machine is recognised from what it says - its greeting's words - and only then gets the voicemail.
+VOICEMAIL_WORDS = re.compile(
+    r"(?i)\b(?:leave (?:a|your|me a|us a) (?:brief |short )?message|after the (?:tone|beep)|at the (?:tone|beep)|"
+    r"voice ?mail|mailbox|record your message|(?:can'?t|cannot|unable to) (?:take|answer|get to) (?:your|the|my) "
+    r"(?:call|phone)|(?:the )?(?:person|number) you (?:are|have) (?:calling|called|dialled|dialed)|"
+    r"please (?:leave|record))\b")
+NOT_AVAILABLE = re.compile(r"(?i)\b(?:is|am|are|'?s|'?re|'?m) (?:currently |not |un)?(?:not )?available\b")
+HUMAN_OFFER = re.compile(r"(?i)\b(?:can|could|shall) i (?:take|pass on|help)|who'?s calling|how can i help\b")
+
+# HUMAN-A 17 Dec (hold / put through, SALES-RESEARCH 2.18): 'can you hold?' -> 'Yes, of course.' and silence; hold music
+# and recorded queue messages are never answered; a new person who picks up hears Sarah's opening again (who she is,
+# incl. the assistant line); after ~3 min on hold the call ends ('held_too_long').
+HOLD_ASK = re.compile(
+    r"(?i)\b(?:(?:can|could|would|will) you (?:just )?hold|hold (?:on|the line|please)|bear with me|"
+    r"(?:one|just a|give me a) (?:moment|minute|min|sec|second)|"
+    r"(?:i'?ll|let me|i will|i'?m going to|i'?m just going to) (?:just )?(?:put you through|transfer you|"
+    r"connect you|pass you (?:over|through|on)|see if (?:he|she|they|someone)'?s? (?:is |are )?(?:free|in|around|"
+    r"available))|putting you through|transferring you)\b")
+HOLD_NOISE = re.compile(
+    r"(?i)^\W*$|^\W*[\[(]?(?:music|instrumental|ringing|beep(?:ing)?|silence|hold music)[\])]?\W*$|\u266a|"
+    r"your call is important|please (?:continue to )?hold|calls? (?:may|will|are) (?:be )?recorded|"
+    r"you are (?:now )?(?:number|caller)|in the queue|(?:all )?(?:of )?our (?:agents|advisers|advisors|operators|"
+    r"lines|team) are (?:currently )?(?:busy|helping)|thank you for (?:holding|waiting|your patience)")
+NEW_PERSON = re.compile(r"(?i)\b(?:speaking|how (?:can|may) i help|this is \w+|hello|hiya|hi|good (?:morning|afternoon))\b")
+HOLD_OK = "Yes, of course."
+HOLD_MAX_S = 180
 
 
 # HUMAN-A 17 Dec: how long the caller must keep talking over Sarah (after the VAD's own start delay) before she stops:
@@ -108,6 +141,14 @@ class TurnBridge:
         self.transcripts = 0                             # ... and how many came back as words (log + metrics)
         self.barge_at: float | None = None               # HUMAN-A: the caller began talking over Sarah at
         self.caller_talking = False                      # HUMAN-A: the VAD hears the caller right now
+        self.test = bool(call["test"])
+        self.amd = str(amd or "").upper() or None        # what AMD said, if the dialplan ran it (it no longer does)
+        self.levels: list[float] = []                    # HUMAN-A: the caller's audio level per frame (dBFS)
+        self.machine_by = "amd" if self.machine else None    # HUMAN-A: 'amd' | 'transcript' (its greeting's words)
+        self.human_after_machine = 0                     # words like a person's after a machine decision (false?)
+        self.spoke = False                               # any of Sarah's audio went out on this call
+        self.on_hold: float | None = None                # HUMAN-A: put on hold at (clock)
+        self.held_s = 0.0
         self.backchannels_heard = 0                      # 'mm-hm's over Sarah, not answered
         self._over_sarah = False                         # this speech began while Sarah talked (not a barge-in)
         self.turn: dict | None = None                    # this turn's timings (caller's last sound -> audio)
@@ -245,7 +286,7 @@ class TurnBridge:
         t = self.turn
         if t is None or not t.get("heard") or t.get("no_ack") or t.get("ready") or t.get(kind):
             return None
-        if self.speaking or self.caller_talking or getattr(self.session, "done", False):
+        if self.speaking or self.caller_talking or getattr(self.session, "done", False) or self.on_hold is not None:
             return None
         if kind == "hold":
             phrase = HOLD_PHRASE if t.get("ack") else None
@@ -335,6 +376,7 @@ class TurnBridge:
             self._gap_from = None
         self._sarah_from = now
         self.speaking = True
+        self.spoke = True
         if self.first_word_ms is None and self.media_at is not None:
             self.first_word_ms = round((self.clock() - self.media_at) * 1000)
         t = self.turn
@@ -370,12 +412,73 @@ class TurnBridge:
         self.speaking = False
 
     def backchannel_due(self) -> str | None:
-        """'Mm.' / 'Yeah.' while the caller has been talking a while (not while Sarah speaks)."""
-        return None if self.speaking or self.session.done else self.backchannel.due()
+        """'Mm.' / 'Yeah.' while the caller has been talking a while (not while Sarah speaks, never on hold)."""
+        return None if self.speaking or self.session.done or self.on_hold is not None else self.backchannel.due()
 
     def tick(self) -> tuple[str, bool] | None:
-        """Once a second: the 5-minute cap and 'Goodbye.' after 15 s of silence following the close (session.tick)."""
+        """Once a second: the 5-minute cap and 'Goodbye.' after 15 s of silence following the close (session.tick).
+        On hold: silence (never a line over hold music), and the call ends after HOLD_MAX_S."""
+        if self.on_hold is not None:
+            if self.clock() - self.on_hold < HOLD_MAX_S or self.session.done:
+                return None
+            self.held_s += self.clock() - self.on_hold
+            self.on_hold = None
+            self.session.add_metrics({"held_s": round(self.held_s)})
+            self.session._end("held_too_long")
+            return "", True
         return self.session.tick()
+
+    # ---- HUMAN-A: machines by their words; hold / put through
+    def voicemail_greeting(self, text: str) -> bool:
+        """The caller's words are an answering machine's greeting ('leave a message', 'after the tone'; 'not
+        available' only as the very first thing heard, and never with a person's offer 'can I take a message?')."""
+        if self.machine or self.session.done:
+            return False
+        said = " ".join(str(text or "").split())
+        if HUMAN_OFFER.search(said):
+            return False
+        if VOICEMAIL_WORDS.search(said):
+            return True
+        return self.transcripts <= 1 and bool(NOT_AVAILABLE.search(said)) and len(said.split()) >= 6
+
+    def machine_heard(self) -> str:
+        """A machine answered (its greeting's words): the voicemail (name, reason, how to reach us), then hang up."""
+        self.machine, self.machine_by = True, "transcript"
+        self.on_hold = None
+        return self.session.voicemail()
+
+    def after_machine(self, text: str) -> None:
+        """Words after a machine decision that sound like a person ('Hello?', a short question): counted, so a
+        wrong machine decision shows in the report."""
+        from . import script
+        said = " ".join(str(text or "").split())
+        if self.machine and said and not VOICEMAIL_WORDS.search(said) and (
+                script.just_greeting(said) or len(said.split()) <= 6 or said.endswith("?")):
+            self.human_after_machine += 1
+
+    def hold_turn(self, text: str) -> tuple[str, bool] | None:
+        """Hold / put through (runs on the call's lane: it writes the transcript). (words, end) to say - '' says
+        nothing - or None: an ordinary turn."""
+        from . import script
+        said = " ".join(str(text or "").split())[:600]
+        if self.on_hold is None:
+            if not said or not HOLD_ASK.search(said) or self.session.done or script.wants_out(said):
+                return None
+            self.session._say("them", said)
+            self.session._say("ai", HOLD_OK, note="asked to hold: silent until someone speaks")
+            self.on_hold = self.clock()
+            return HOLD_OK, False
+        if HOLD_NOISE.search(said):                      # music, a recorded queue message: silence
+            return "", False
+        self.held_s += self.clock() - self.on_hold
+        self.on_hold = None
+        words = said.split()
+        if NEW_PERSON.search(said) and len(words) <= 12 and not script.asks_if_human(said):
+            self.session._say("them", said)              # someone new picked up: who she is, again (disclosure)
+            text2 = script.opening(self.session.briefed())
+            self.session._say("ai", text2, note="opening said again after being put through")
+            return text2, False
+        return None                                      # the same person back: an ordinary turn
 
     def heard_stream(self, text: str):
         """The caller's words -> yields (sentence to speak now, end); stops at a barge-in."""
@@ -751,12 +854,28 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 bridge.media_started()
             if isinstance(frame, TranscriptionFrame):
                 bridge.transcripts += 1
+                loop = asyncio.get_running_loop()
+                if bridge.machine:                       # HUMAN-A: the voicemail is being left; words that sound
+                    bridge.after_machine(frame.text)     # like a person are counted (report: false machine rate)
+                    return
+                if bridge.voicemail_greeting(frame.text):    # a machine, by its greeting's words
+                    if bridge.speaking:
+                        await interrupt(self)
+                    words = await loop.run_in_executor(bridge.lane, bridge.machine_heard)
+                    await self.push_frame(TTSSpeakFrame(words))
+                    await self.push_frame(EndFrame())
+                    return
                 if bridge.backchannel_only(frame.text):  # HUMAN-A: 'mm-hm' over her while she talks on: no reply
                     bridge.backchannels_heard += 1
                     return
+                held = await loop.run_in_executor(bridge.lane, bridge.hold_turn, frame.text)
+                if held is not None:                     # hold / put through: 'Yes, of course.', silence, or the
+                    if held[0]:                          # opening again for a new person
+                        await self.push_frame(TTSSpeakFrame(held[0]))
+                    return
                 bridge.turn_heard(frame.text)
                 fill = asyncio.create_task(fill_gap(self, bridge.turn)) if bridge.clips else None
-                loop, q = asyncio.get_running_loop(), asyncio.Queue()
+                q = asyncio.Queue()
 
                 def produce():                           # the model streams in a thread; sentences come back here
                     try:
@@ -795,6 +914,15 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             if tts_stopped is not None:
                 await proc.push_frame(tts_stopped())
 
+    audio_in = getattr(F, "InputAudioRawFrame", None)
+
+    class Ear(FrameProcessor):                           # HUMAN-A: the caller's line level (for the VAD's floor)
+        async def process_frame(self, frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+            if audio_in is not None and isinstance(frame, audio_in) and len(bridge.levels) < 20000:
+                bridge.levels.append(dbfs(frame.audio))
+            await self.push_frame(frame, direction)
+
     class Watch(FrameProcessor):                         # after the voice: when the real answer's audio starts
         async def process_frame(self, frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
@@ -805,7 +933,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     stt = (services or {}).get("stt") or make_stt(ps)
     tts = (services or {}).get("tts") or tts_service(cfg)
     vad = vad_stage(cfg)
-    return Pipeline([transport.input(), *([vad] if vad is not None else []), stt, Bridge(), tts, Watch(), Tap(),
+    return Pipeline([transport.input(), Ear(), *([vad] if vad is not None else []), stt, Bridge(), tts, Watch(), Tap(),
                      transport.output()])
 
 
@@ -1085,6 +1213,17 @@ def call_hearing(bridge) -> dict:
         out["first_word_ms"] = int(bridge.first_word_ms)
     if getattr(bridge, "backchannels_heard", 0):
         out["caller_backchannels"] = int(bridge.backchannels_heard)
+    out["sarah_spoke"] = bool(getattr(bridge, "spoke", False))              # HUMAN-A / Ofcom: never a silent call
+    out["amd_result"] = getattr(bridge, "amd", None) or "off"
+    lv = sorted(getattr(bridge, "levels", None) or [])
+    if lv:                                               # the caller's line level, to tune the VAD's loudness floor
+        out["caller_dbfs_p50"] = round(lv[len(lv) // 2], 1)
+        out["caller_dbfs_p95"] = round(lv[min(len(lv) - 1, len(lv) * 95 // 100)], 1)
+    out["machine_by"] = getattr(bridge, "machine_by", None)                 # 'amd' | 'transcript' | None (a person)
+    if getattr(bridge, "human_after_machine", 0):
+        out["human_after_machine"] = int(bridge.human_after_machine)
+    if getattr(bridge, "held_s", 0):
+        out["held_s"] = round(bridge.held_s)
     summary = getattr(bridge, "turn_summary", None)
     if callable(summary):
         out.update(summary())
@@ -1490,7 +1629,39 @@ def vad_analyzer(cfg: dict):
 
     from .naturalness import pipeline_settings
     ps = pipeline_settings(cfg)
-    return SileroVADAnalyzer(params=VADParams(start_secs=ps["vad_start_s"], stop_secs=ps["vad_stop_s"]))
+    gate = vad_gate(cfg)
+    return SileroVADAnalyzer(params=VADParams(start_secs=ps["vad_start_s"], stop_secs=ps["vad_stop_s"],
+                                              confidence=gate["confidence"], min_volume=gate["min_volume"]))
+
+
+def vad_gate(cfg: dict | None) -> dict:
+    """HUMAN-A 17 Dec: Pipecat's VAD also gates on loudness (min_volume 0.6, about -50 LUFS on its 0-1 scale): a quiet
+    phone line can stay under it, so the caller is never 'heard' (call 5: 0 turns). limits voice.vad_min_volume
+    (default 0.3) / voice.vad_confidence (default 0.6); Silero's speech confidence does the real gating."""
+    c = cfg or {}
+
+    def num(key, default, lo, hi):
+        try:
+            v = float(c.get(key, default))
+        except (TypeError, ValueError):
+            v = default
+        return min(max(v, lo), hi)
+    return {"min_volume": num("vad_min_volume", 0.3, 0.0, 0.9), "confidence": num("vad_confidence", 0.6, 0.3, 0.95)}
+
+
+def dbfs(pcm: bytes) -> float:
+    """16-bit PCM -> RMS level in dBFS (-96 for silence)."""
+    import math
+    try:
+        import numpy as np
+        a = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype=np.int16).astype(np.float64)
+        ms = float((a * a).mean()) if a.size else 0.0
+    except ImportError:
+        from array import array
+        a = array("h")
+        a.frombytes(pcm[: len(pcm) // 2 * 2])
+        ms = sum(x * x for x in a) / len(a) if len(a) else 0.0
+    return max(-96.0, 20 * math.log10(math.sqrt(ms) / 32768.0)) if ms > 0 else -96.0
 
 
 # The Asterisk WebSocket media transport: the community package's module / class name is not known until the package
@@ -1707,6 +1878,9 @@ def _hearing_report(cfg: dict | None = None) -> list[str]:
                    + "; the 'silero-vad' pip package is not needed")
     except Exception as e:                               # noqa: BLE001
         out.append(f"hearing: VAD model check failed ({type(e).__name__})")
+    gate = vad_gate(cfg)
+    out.append(f"hearing: VAD speech confidence >= {gate['confidence']}, loudness >= {gate['min_volume']} "
+               "(Pipecat's 0.6 could miss a quiet phone line)")
     out.append(f"hearing: caller noticed after {ps['vad_start_s']:.2f} s of speech, turn ends after "
                f"{ps['vad_stop_s']:.2f} s of silence; whisper {ps['stt_model']} beam 1, shared by every call, "
                f"segments kept below no-speech {NO_SPEECH_MAX}")
@@ -1822,6 +1996,8 @@ def _run() -> int:
             tick_task.cancel()
             open_task.cancel()
             heard = call_hearing(bridge)                 # HUMAN-A: was the caller heard at all?
+            log.info("call ended: caller line level p50 %s / p95 %s dBFS; VAD starts %d", heard.get("caller_dbfs_p50"),
+                     heard.get("caller_dbfs_p95"), heard["speech_segments"])
             log.info("call ended: heard %d speech segments, %d transcribed, %d dropped as no speech; first word %s ms "
                      "after MEDIA_START; caller stopped -> first audio median %s ms (%d acknowledgements, %d holding "
                      "lines), -> answer audio median %s ms", heard["speech_segments"], heard["transcripts"],

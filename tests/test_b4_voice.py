@@ -416,7 +416,7 @@ def test_agent_dials_queued_calls_and_measures_the_turn_gap(ctx, monkeypatch):
     assert m["turn_gap_s"] == 1.9 and m["turns"] == 1
     ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
                   "(1, 'tokvm', 'sip', 'dialing', datetime('now'))")
-    vm = agent.TurnBridge(ctx, "tokvm", amd="MACHINE")
+    vm = agent.TurnBridge(ctx, "tokvm", amd="MACHINE", amd_why="MAXWORDLENGTH")    # HUMAN-A: only a clear machine
     assert vm.first_words() == (script.VOICEMAIL, True)
     assert ctx.db.scalar("SELECT outcome FROM voice_calls WHERE token='tokvm'") == "voicemail"
 
@@ -565,10 +565,14 @@ def test_silence_alone_never_leaves_a_voicemail_and_test_calls_are_never_machine
     _vcall(ctx, "ttest", test=1)                                        # Ray's own test call: never a machine
     t = agent.TurnBridge(ctx, "ttest", amd="MACHINE", amd_why="LONGGREETING", llm=lambda *a: "Okay.")
     assert t.first_words()[1] is False
-    _vcall(ctx, "tvm")                                                  # a real answering machine's greeting
-    vm = agent.TurnBridge(ctx, "tvm", amd="MACHINE", amd_why="LONGGREETING")
+    _vcall(ctx, "tlong")                     # HUMAN-A 17 Dec (Ofcom): a long greeting is how receptionists answer
+    p = agent.TurnBridge(ctx, "tlong", amd="MACHINE", amd_why="LONGGREETING", llm=lambda *a: "Okay.")
+    assert p.first_words()[1] is False                                  # a person: Sarah speaks
+    _vcall(ctx, "tvm")                                                  # one unbroken tone: a clear machine
+    vm = agent.TurnBridge(ctx, "tvm", amd="MACHINE", amd_why="MAXWORDLENGTH")
     assert vm.first_words() == (script.VOICEMAIL, True)
-    for amd, why, test, want in [("MACHINE", None, False, True), ("MACHINE", "MAXWORDS", False, True),
+    for amd, why, test, want in [("MACHINE", None, False, False), ("MACHINE", "MAXWORDS", False, False),
+                                 ("MACHINE", "LONGGREETING", False, False), ("MACHINE", "MAXWORDLENGTH", False, True),
                                  ("MACHINE", "INITIALSILENCE", False, False), ("NOTSURE", "TOOLONG", False, False),
                                  ("HUMAN", "HUMAN", False, False), ("MACHINE", "MAXWORDLENGTH", True, False)]:
         assert agent.is_machine(amd, why, test=test) is want, (amd, why, test)
