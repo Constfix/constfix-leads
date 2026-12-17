@@ -29,6 +29,8 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             # STT-LATENCY 17 Dec (Ray's call 7: 9 'Mm, okay.' clips in 14 turns sounded canned): the acknowledgement
             # plays only if nothing is ready this long after the caller's last sound, and at most 1 turn in ack_every
             "ack_at_s": 1.2, "ack_every": 3,
+            # SARAH-TIMING 18 Dec: ... at ack_slow_at_s while a slow model (Opus 5.5: ~1.7 s to first words) thinks
+            "ack_slow_at_s": 0.8,
             # DEEPGRAM-STT 17 Dec: hearing the caller - hearing.py. stt_provider auto | scribe | deepgram | whisper
             # (auto: ElevenLabs Scribe v2 Realtime on the ElevenLabs key -> Deepgram only with its own key -> whisper);
             # stt_endpointing 'vad' (the VAD's stop ends the turn); one monthly cap for hosted hearing
