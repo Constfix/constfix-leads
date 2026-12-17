@@ -766,11 +766,12 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 # front stays in front)
                 voice = getattr(tts, "leadbot_voice", None)
 
-                async def say(chunk):
-                    lead = re.match(r"\s*(?:\[(?!END\])[^\[\]]{1,40}\]\s*)?", chunk).group(0)
-                    rest = bridge.answer_chunk(chunk[len(lead):])     # no acknowledgement after this
-                    if rest:
-                        await self.push_frame(TTSSpeakFrame((lead.strip() + " " + rest).strip()))
+                async def say(text):
+                    lead = re.match(r"\s*(?:\[(?!END\])[^\[\]]{1,40}\]\s*)?", text).group(0)
+                    chunk = text[len(lead):]
+                    chunk = bridge.answer_chunk(chunk)   # no acknowledgement after this; no 'Got it. Got it.'
+                    if chunk:
+                        await self.push_frame(TTSSpeakFrame((lead.strip() + " " + chunk).strip()))
                 try:
                     await speak_turn(q, say, lambda: self.push_frame(EndFrame()), cut=lambda: bridge.cut,
                                      voice=voice)
