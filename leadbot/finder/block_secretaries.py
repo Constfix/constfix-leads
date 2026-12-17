@@ -37,7 +37,6 @@ from __future__ import annotations
 
 import argparse
 import collections.abc
-import json
 import re
 import sys
 import time
@@ -190,8 +189,9 @@ LOOK = _look                                            # tests swap this for a 
 
 
 # ---------------------------------------------------------------- probe / lookup (job)
-def offices_queue(ctx, c: dict, n: int, probed: set | None = None) -> list[dict]:
-    """Shared offices not probed yet, most block companies first: [{postcode, office, blocks, company_nos}]."""
+def offices_queue(ctx, c: dict, n: int, probed: set | None = None, spread: bool = False) -> list[dict]:
+    """Shared offices not probed yet, most block companies first: [{postcode, office, blocks, company_nos}].
+    spread: n offices spread evenly from the biggest to the smallest (the dry run's sample)."""
     kinds = [k for k in (c.get("offices") or ["shared"]) if k in ("shared", "other")] or ["shared"]
     q = ",".join("?" * len(kinds))
     rows = ctx.db.all(f"SELECT postcode, office, COUNT(*) AS blocks FROM rmc_self WHERE office IN ({q}) AND "
@@ -199,11 +199,11 @@ def offices_queue(ctx, c: dict, n: int, probed: set | None = None) -> list[dict]
                       "ORDER BY CASE office WHEN 'shared' THEN 0 ELSE 1 END, blocks DESC, postcode", tuple(kinds))
     done = probed if probed is not None else {
         r["postcode"] for r in ctx.db.all("SELECT postcode FROM block_secretary_offices")}
+    rows = [r for r in rows if r["postcode"] not in done]
+    rows = rows[::max(1, len(rows) // max(1, n))][:n] if spread else rows[:n]
     out = []
     per = max(1, min(3, int(c.get("per_office") or 2)))
     for r in rows:
-        if r["postcode"] in done:
-            continue
         # the newest block company first (its agent today), then the oldest (an agent appointed long ago is more
         # often its company secretary; a new RTM company often has only resident directors yet)
         newest = [x["company_no"] for x in ctx.db.all(
@@ -216,10 +216,7 @@ def offices_queue(ctx, c: dict, n: int, probed: set | None = None) -> list[dict]
         for no in [x for pair in zip(newest, oldest) for x in pair] + newest + oldest:
             if no not in nos:
                 nos.append(no)
-        nos = nos[:per]
-        out.append({"postcode": r["postcode"], "office": r["office"], "blocks": r["blocks"], "company_nos": nos})
-        if len(out) >= n:
-            break
+        out.append({"postcode": r["postcode"], "office": r["office"], "blocks": r["blocks"], "company_nos": nos[:per]})
     return out
 
 
@@ -366,9 +363,7 @@ def measure(ctx, out=print, offices: int = 60, sample: int = 20, get=None, look=
     except Exception:                                    # noqa: BLE001 - no rmc_self table
         out("no rmc_self table yet (finder.rmc_self has not scanned): nothing to probe")
         return {"error": "no rmc_self"}
-    queue = offices_queue(ctx, {**c, "offices": ["shared"]}, total or 1, probed=set())
-    step = max(1, len(queue) // max(1, offices))
-    picked = queue[::step][:offices]
+    picked = offices_queue(ctx, {**c, "offices": ["shared"]}, max(1, offices), probed=set(), spread=True)
     out(f"Shared offices (3+ block companies, no agent named): {total:,} ({blocks:,} block companies); probing "
         f"{len(picked)} spread across them (biggest to smallest)")
     calls, named, results, cands = 0, 0, {}, {}
@@ -420,7 +415,8 @@ def report(db) -> str:
     try:
         r = db.one("SELECT COUNT(*) n, SUM(found IS NOT NULL) named, SUM(calls) calls FROM block_secretary_offices")
         lines.append(f"Offices probed: {r['n'] or 0:,}, agent named at {r['named'] or 0:,}, calls {r['calls'] or 0:,}")
-        for x in db.all("SELECT state, result, COUNT(*) n FROM block_secretaries GROUP BY state, result ORDER BY n DESC"):
+        for x in db.all("SELECT state, result, COUNT(*) n FROM block_secretaries GROUP BY state, result "
+                        "ORDER BY n DESC"):
             lines.append(f"  {x['n']:6,}  {x['state']}: {x['result'] or '-'}")
         st = db.all("SELECT status, COUNT(*) n FROM firms WHERE source=? GROUP BY status ORDER BY n DESC", (SOURCE,))
         lines.append("Firms added: " + (" · ".join(f"{x['status']} {x['n']}" for x in st) or "none"))
