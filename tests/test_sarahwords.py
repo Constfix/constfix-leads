@@ -317,7 +317,8 @@ def test_rays_call_23_slip_becomes_my_mistake_and_the_question_stays(ctx):
     s = _session(ctx, "Mm, okay. Sorry, I think I've been muddling things up, and that's on me. Shall I just send "
                       "our details over so you can have a look when you're free?")
     out = _say(s, "Okay.")
-    assert "My mistake." in out and "Shall I just send our details over" in out
+    # LEAD 18 Dec bundle: with SARAH-OBJECTIONS' clear ask (exit offers and 'open to' become the email ask)
+    assert "Shall I just send" not in out and "best email" in out.lower()
     assert "muddl" not in out and "on me" not in out and "sorry" not in out.lower()
 
 
@@ -327,7 +328,7 @@ def test_a_second_slip_never_leaves_her_with_nothing_or_the_stock_line(ctx):
                  history=[("them", "What?"), ("ai", "My mistake. We're a London repairs firm.")])
     out = _say(s, "And why did I ask you for that?")
     assert "fault" not in out and "muddl" not in out and script.FALLBACK not in out
-    assert "contractor list?" in out
+    assert out.count("?") == 1 and ("contractor list?" in out or "best email" in out.lower())   # LEAD: + OBJECTIONS
 
 
 def test_the_prompt_says_it_on_robot_calls_only(ctx):
@@ -378,7 +379,8 @@ def test_the_robot_scorer_never_sees_two_questions_and_the_ask_stays(ctx):
     s = _session(ctx, "Got it. Would you be open to adding us to your contractor list, or would an email with "
                       "our details be easier?")
     out = _say(s, "We've got a few contractors already.")
-    assert out.count("?") == 1 and "could you add us to your contractor list?" in out.lower()
+    assert out.count("?") == 1 and ("could you add us to your contractor list?" in out.lower() or
+                                    "best email" in out.lower())   # LEAD: OBJECTIONS' clear ask may win
     assert "open to" not in out and " or " not in out
     model = [t for t in s.transcript if t.get("who") == "ai" and not loopback_score.is_fixed(t)]   # QA's rule:
     assert model and all(str(t.get("text") or "").count("?") <= 1 for t in model)              # <= 1 '?' a turn

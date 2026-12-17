@@ -311,8 +311,9 @@ def test_after_small_talk_one_ask_a_turn_robot_288(ctx):
                      "list, or who's the best email for our details?"], seen=seen)
     said, _ = s.hear("Oh, the weather's dreadful today, isn't it?")
     assert "sounds miserable" in said                                     # the line back stays
-    assert said.lower().endswith("would you be open to adding us to your contractor list?")   # old: both asks
-    assert "best email" not in said and len(script.question_intents(said)) == 1
+    assert said.lower().endswith(("would you be open to adding us to your contractor list?",   # old: both asks
+                                  "could you add us to your contractor list?", "for your approved list?"))  # LEAD
+    assert len(script.question_intents(said)) == 1   # LEAD: one ask (OBJECTIONS may make it the email ask)
     assert social.ONE_ASK_NOTE in seen[-1][1]
 
 

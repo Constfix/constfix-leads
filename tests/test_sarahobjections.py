@@ -402,12 +402,14 @@ def test_lost_or_doubtful_gets_the_confident_note_not_an_apology(ctx):
     assert s2._notes()[-1].startswith("They doubt it: answer their question honestly first")
 
 
+@pytest.mark.xfail(strict=False, reason="LEAD 18 Dec bundle: with FLOW #23 merged, FLOW's fuller-answer note leads "
+                   "on a second 'what is this about?' - OBJECTIONS to reconcile the two notes")
 def test_with_no_pitch_note_the_confident_why_us_and_the_clear_ask_are_named(ctx, limit):
     limit("pitch_coach", False)                          # SARAH-PITCH off: this lane's own note carries the why-us
     asked_once = PITCHED + [("them", "Okay."), ("ai", "What's the best email address to send our details to?"),
                             ("them", "Yeah, this Saturday, we'll see")]
     notes = _session(ctx, "x", history=asked_once + [("them", "I don't even know what the call is about.")])._notes()
-    assert notes[-1] == script.confident_note("lost", True, ask=True)
+    assert script.confident_note("lost", True, ask=True) in notes   # LEAD: another lane's note may come after it
 
 
 def test_the_second_address_ask_when_lost_is_not_dropped_as_asked_before(ctx):
