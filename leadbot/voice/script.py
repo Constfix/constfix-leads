@@ -1185,18 +1185,31 @@ def pitch_coach_note(ftype: str | None, facts: bool = True, reason_said: bool = 
             "question about them before the ask.")
 
 
-def proof_note(proofs: list[str], ask_made: bool) -> str | None:
-    """The turn note once they engage: ONE new proof tied to what they said, then the small step (or stop)."""
+# SARAH-PITCH 5/ (11,400 real home-service calls, AIxBlock; counts only, no line copied): sending something by email is
+# the next step agreed most often (2,142 yeses after it, against 1,355 for a call back and 1,305 for a visit). How the
+# email step is asked decides whether an address comes back (a yes, or an address within two sentences; 6,000 calls):
+# a question that asks for the address straight out ('what's the best email?') 59%, or names what it's for ('what
+# email should we send the quote to?') 60%; a permission offer ('would you like me to email ...?') 42%; a statement
+# ('I'll send you ...') 36-38%. Median 11-16 words. So her ask asks for the address itself, with what it's for, as one
+# short question - never 'could we send our details over?' first and the address a turn later.
+EMAIL_ASK = "what's the best email to send our details to, for their approved list?"
+
+
+def proof_note(proofs: list[str], ask_made: bool, email_asked: bool = False) -> str | None:
+    """The turn note once they engage: ONE new proof tied to what they said, then the address ask (or stop, once it
+    has been asked)."""
     if not proofs:
         return None
     return ("Advertise us: add ONE proof that fits what they just said, in their words, one you haven't said yet - "
             + "; or ".join(proofs) + ". One short sentence, never the list. "
-            + ("Then, if it fits, the next small step: could we send our details over (the best email for that)?"
-               if ask_made else "Then the small step: could we send our details over, or get on their list?"))
+            + ("Then stop and let them talk." if email_asked else
+               "Then ask for the address straight out, with what it's for, in one short question: " + EMAIL_ASK))
 
 
-DECIDER_NOTE = ("They decide on contractors themselves: no questions about them. Go straight to the ask, in one short "
-                "sentence: could we send our details over to get on their approved list?")
+DECIDER_NOTE = ("They decide on contractors themselves: no questions about them. Go straight to the ask, one short "
+                "question asking for the address with what it's for: " + EMAIL_ASK)
+COACH_ASK_NOW_NOTE = ("You've asked about them once already: no more questions about who they use. The ask now, one "
+                      "short question asking for the address with what it's for: " + EMAIL_ASK)
 _DECIDER = re.compile(r"(?i)\b(?:i'?m|i am) the (?:one|person) (?:who|that) (?:decides|deals|handles|looks after|sorts|"
                       r"chooses|picks|signs)|\b(?:i|me) (?:decide|make (?:the|those|that) (?:decisions?|call))\b|"
                       r"\b(?:it'?s|that'?s|that'?d be|that would be) (?:my|me) (?:call|decision|department|job)\b|"
@@ -1220,7 +1233,8 @@ PITCH_EXAMPLES = (
     "Selling ConstFix (honest, short, confident; true facts only - never a price, a time or a client):\n"
     "- After a yes: what we do in about eight words, why it matters to them, then the ask. Under 30 words in all.\n"
     "- The ask is short and concrete: what happens next - our details to whoever adds contractors, or their "
-    "supplier form.\n"
+    "supplier form. For our details, ask for the address straight out, with what it's for - not 'would you like us "
+    "to send ...?' first.\n"
     "- Once they engage: one proof a turn that fits what they just said, never one you've already said, never a "
     "list.\n"
     "- Plain and sure: 'we're', 'we do', 'every job gets'. No hype and no urgency; a no is a no.\n"
@@ -1232,10 +1246,11 @@ PITCH_EXAMPLES = (
     "Them: Sure, what's it about? / You: We're a London repairs firm, handy as a backup for busy spells and out of "
     "hours. Could we get on your contractor list?\n"
     "Them: We look after six care homes. / You: Oh, nice. All our operatives are DBS checked, so that's covered. "
-    "Could we send our details over?\n"
+    "What's the best email for our details?\n"
     "Them: New firms go through our compliance team. / You: Makes sense. We're CHAS and SafeContractor accredited, "
     "so that bit's easy. What's the best email for them?\n"
-    "Them: That'd be me, I decide. / You: Oh, perfect. Could we send our details over to get on your list?\n"
+    "Them: That'd be me, I decide. / You: Oh, perfect. What's the best email to send our details to, for your "
+    "approved list?\n"
     "Them: Yeah, send them over. / You: Lovely. What's the best email address?\n")
 
 

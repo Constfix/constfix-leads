@@ -3,6 +3,8 @@ of sales is that'): after 'yes / go on' Sarah pitches like a top salesperson - w
 firm type + the ask - goes straight to the ask when they decide themselves, and once they engage adds one new true proof
 a turn. Pushback answers are SARAH-OBJECTIONS' lane. Robot calls only until the switch is flipped (voice.pitch_coach).
 Fake firms and a fake model only: nothing leaves the machine."""
+import re
+
 import pytest
 
 from leadbot.voice import calls, consent, loopback as lb, robot_knowledge as rk, robot_personas as rp, script
@@ -182,7 +184,7 @@ def test_once_they_engage_she_advertises_one_new_proof_that_fits_them(ctx):
     assert len(notes) == 1
     n = notes[0]
     assert "DBS checked" in n and "CHAS" not in n           # the care home's first proof; never one she's said
-    assert "could we send our details over" in n            # then the small step
+    assert script.EMAIL_ASK in n                            # then the ask: the address, with what it's for
     s.transcript += [{"who": "ai", "text": "All our operatives are DBS checked. Could we send our details over?"},
                      {"who": "them", "text": "We'd want your insurance documents first, honestly."}]
     later = " ".join(s._notes())
@@ -332,3 +334,38 @@ def test_the_benefits_we_drew_ourselves_are_flagged_for_ray():
         if inference:
             assert _norm(quote) in _norm(decisions) and _norm(source.split(" (")[0]) in _norm(decisions), name
     assert "safe around vulnerable residents" not in script.PITCH_ANGLES["care_home"][1]   # a claim no fact backs
+
+
+# ---------------------------------------------------------------- 9. 5/: the ask real people use
+def test_her_ask_asks_for_the_address_straight_out_with_what_its_for():
+    # 11,400 real calls: 'what's the best email?' / 'what email should we send it to?' got an address 59-60% of the
+    # time; 'would you like me to email ...?' 42%; 'I'll send you ...' 36-38%
+    ask = script.EMAIL_ASK
+    assert ask.endswith("?") and script.asks_email_address(ask) and "send our details to" in ask
+    assert len(ask.split()) <= 16
+    for note in (script.DECIDER_NOTE, script.COACH_ASK_NOW_NOTE, script.proof_note(["x"], False),
+                 script.proof_note(["x"], True)):
+        assert note.endswith(ask) and "could we send our details over" not in note.lower(), note
+    assert script.proof_note(["x"], True, email_asked=True).endswith("Then stop and let them talk.")
+
+
+def test_the_examples_ask_for_the_address_not_permission():
+    asks = [y for y in _you_lines() if "email" in y.lower() or "details" in y.lower()]
+    assert len(asks) >= 4
+    for you in asks:
+        assert script.asks_email_address(you.rsplit(". ", 1)[-1]), you
+        assert not re.search(r"(?i)\b(?:could|can|shall|should) we send\b|\bwould you like\b", you), you
+    assert "straight out" in script.PITCH_EXAMPLES
+
+
+def test_myself_gets_the_address_ask_and_never_twice(ctx):
+    s = _session(ctx, history=[("them", "Yeah, sure, Sara."),
+                               ("ai", "We're a London repairs firm, CHAS and SafeContractor accredited. Who looks "
+                                      "after contractors at your place?"),
+                               ("them", "Myself")])
+    notes = _coach(s._notes())
+    assert notes == [script.DECIDER_NOTE] and script.EMAIL_ASK in notes[0]
+    s.transcript += [{"who": "ai", "text": "Oh, perfect. What's the best email to send our details to?"},
+                     {"who": "them", "text": "Okay, the home manager signs off new firms."}]
+    later = " ".join(s._notes())
+    assert script.EMAIL_ASK not in later and "Then stop and let them talk." in later   # asked once: never again

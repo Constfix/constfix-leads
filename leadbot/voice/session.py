@@ -1323,11 +1323,12 @@ class CallSession:
             return [step]
         out = []
         if len(re.findall(r"[A-Za-z']+", t)) >= 3 or "?" in t:   # they engaged: advertise, one proof a turn
-            note = script.proof_note(script.next_proofs(ftype, used, facts), ask_made)
+            note = script.proof_note(script.next_proofs(ftype, used, facts), ask_made,
+                                     email_asked=any(script.asks_email_address(q) for q in self._asked_questions()))
             if note:
                 out.append(note)
         if not ask_made and not out and any(script.question_intents(q) & {"who they use"} for q in self._asked_questions()):
-            out.append(script.ASK_NOW_NOTE)
+            out.append(script.COACH_ASK_NOW_NOTE)       # 5/: the address straight out, with what it's for
         return out
 
     def _pitching_turn(self) -> bool:
