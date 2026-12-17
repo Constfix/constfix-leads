@@ -43,3 +43,4 @@
 2026-12-16T21:43:38Z {"result": "voice voice restarted (new keys on the Settings page)", "tag": "release-20261217-0124"}
 2026-12-16T21:53:04Z {"tag": "release-20261217-0151", "result": "rolled back", "why": "the bot container restarted 3x", "rollback": "PROBLEM: the bot container restarted 3x"}
 2026-12-16T22:24:56Z {"tag": "release-20261217-0210", "result": "rolled back", "why": "no 'started' event after 247 s", "rollback": "PROBLEM: no 'started' event after 247 s"}
+2026-12-17T01:40:00Z {"tag": "release-20261217-0535", "result": "deployed", "title": "Release: Sarah opens 'Hi, it's Sarah from ConstFix' for firms with a signed contract and always confirms she's an AI when asked; Ray's contract list now\u2026"}
