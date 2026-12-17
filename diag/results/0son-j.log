@@ -1,0 +1,13 @@
+== diag 0son-j at 2026-12-17T16:21:16Z (server time UTC) ==
+
+$ sql: SELECT source, COUNT(*) n, SUM(reject_reason LIKE '%ConnectError%') ce, SUM(reject_reason LIKE 'outside area%') oa, SUM(status IN ('verified','contacted') AND channel='form') formready FROM firms WHERE checked_at > '2026-12-17 06:00' GROUP BY source ORDER BY n DESC LIMIT 15
+source	n	ce	oa	formready
+ch_bulk	615	1	14	43
+claude_ws	175	5	13	12
+brave	127	7	4	9
+cqc	88	22	10	1
+directory:prs	23	0	0	5
+directory:tpo	3	2	0	0
+osm	2	1	0	0
+companies_house	1	0	0	0
+(8 row(s))
