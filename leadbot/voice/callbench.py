@@ -340,6 +340,13 @@ SCENARIOS: dict[str, Scenario] = {
                                                   delay=1.0)],
         line=Line(noise_dbfs=-60.0), run_s=40.0, replies=[PITCH, SHORT],
         checks=("answers_after_caller", "no_pitch_after_no", "ends_after_no", "no_phantom_them")),
+    "pause_mid_sentence": Scenario(
+        "pause_mid_sentence", "caller pauses 0.8 s mid-answer after '... to be honest.' and carries on (robot call #3)",
+        says=[Say("hello", "Hello?", at=0.8),
+              Say("pause", "We look after about forty blocks in Croydon, to be honest. Send your details to the "
+                           "office and we will have a look.", after_turn=1, delay=1.2)],
+        line=Line(noise_dbfs=-60.0), run_s=22.0, replies=[SHORT, SHORT],
+        checks=("never_over_caller", "one_turn_per_line", "answers_after_caller", "no_phantom_them")),
     # extra line conditions (not in the default set)
     "echo_strong": Scenario(
         "echo_strong", "strong echo (150 ms, -10 dB), callee silent after 'Hello?'",
@@ -1153,6 +1160,13 @@ def _hook(b: Bench, agent, S) -> None:
         b.ev("say", who=who, text=str(text or ""), note=note)
         return say(self, who, text, note=note)
     S.CallSession._say = _say
+    rejoin = getattr(S.CallSession, "rejoin", None)
+    if rejoin is not None:                               # TIMING4: their last turn + her answer taken back (one turn)
+        def _rejoin(self, rest):
+            out = rejoin(self, rest)
+            b.ev("rejoin", text=str(out or ""))
+            return out
+        S.CallSession.rejoin = _rejoin
     init = agent.TurnBridge.__init__
 
     def __init__(self, *a, **k):
@@ -1223,6 +1237,9 @@ def _them(out: dict) -> list[dict]:
     stts = [e for e in out["events"] if e["kind"] == "stt"]
     res = []
     for e in out["events"]:
+        if e["kind"] == "rejoin" and res:                # TIMING4: the last turn was taken back into the next one
+            res.pop()
+            continue
         if e["kind"] == "say" and e["who"] == "them":
             src = next((s["src"] for s in reversed(stts) if s["t"] <= e["t"] + 0.05 and
                         _norm(s["text"]) and _norm(s["text"]) in _norm(e["text"])), None)
@@ -1471,6 +1488,9 @@ def render(out: dict, verbose: bool = True) -> str:
             elif k == "say":
                 rows.append(f"   {t:6.2f}  history {e['who']}: \"{e['text'][:80]}\"" +
                             (f" ({e['note']})" if e.get("note") else ""))
+            elif k == "rejoin":
+                rows.append(f"   {t:6.2f}  history: their last turn + her dropped answer taken back -> one turn "
+                            f"\"{e['text'][:70]}\"")
             elif k == "flush":
                 rows.append(f"   {t:6.2f}  FLUSH_MEDIA (dropped {e['unplayed_s']} s unplayed)")
             elif k == "hangup":
