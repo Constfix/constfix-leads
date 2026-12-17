@@ -75,8 +75,8 @@ def test_the_stream_records_thinking_and_why_it_stopped():
 
 
 def test_a_refused_thinking_off_keeps_the_apis_reason():
-    refused = Resp(400, body=b'{"error": {"message": "thinking.type: disabled is not supported for this model"}}')
-    m = llm("claude-opus-5-5", [refused, plain("Sure.")])
+    refused = Resp(400, body=b'{"error": {"message": "thinking.type.disabled is not supported for this model"}}')
+    m = llm("claude-sonnet-5-5", [refused, plain("Sure.")])                    # a model not known to refuse it
     assert "".join(m.stream("sys", "user", stats={})) == "Sure."
     assert m.thinking_off_ok is False and "not supported" in m.thinking_off_why
     assert "thinking" in m.client.bodies[0] and "thinking" not in m.client.bodies[1]
@@ -136,3 +136,41 @@ def test_robot_calls_can_try_a_model_of_their_own_and_real_calls_keep_theirs():
     assert loopback.sarah_llm(ctx2, 8).llm.model == "claude-haiku-5-5"         # unset: exactly as real calls
     ctx3 = _ctx({"model": "claude-opus-5-5", "model_backup": "off"})
     assert session.make_llm(ctx3).backup is None                                # switched off
+
+
+# ---------------------------------------------------------------- Opus 5.5: thinking always on (Anthropic's docs)
+def test_opus_is_never_asked_for_no_thinking_and_a_phone_reply_gets_low_effort_and_room():
+    m = llm("claude-opus-5-5", [plain("Lovely, who looks after repairs?")])
+    assert m.always_thinks and m.thinking_off_ok is False
+    vm = session.VoiceModel(m, backup=llm("claude-haiku-5-5", []))
+    st = {}
+    assert "".join(vm("sys", "Yes, go on.", stats=st)) == "Lovely, who looks after repairs?"
+    body = m.client.bodies[0]
+    assert "thinking" not in body and body["output_config"] == {"effort": "low"} and body["max_tokens"] == 1024
+    assert st["max_tokens"] == 1024 and st["stop"] == "end_turn" and st.get("ttft_ms") is not None
+
+
+def test_haiku_keeps_no_thinking_and_the_short_reply_cap():
+    h = llm("claude-haiku-5-5", [plain("Sure.")])
+    assert not h.always_thinks
+    "".join(session.VoiceModel(h)("sys", "x"))
+    body = h.client.bodies[0]
+    assert body["thinking"] == {"type": "disabled"} and "output_config" not in body and body["max_tokens"] == 160
+
+
+def test_a_reply_cut_at_max_tokens_with_no_text_switches_the_call_to_the_backup():
+    cut = Resp(200, sse({"type": "message_start", "message": {"usage": {"input_tokens": 900}}},
+                        {"type": "message_delta", "delta": {"stop_reason": "max_tokens"},
+                         "usage": {"output_tokens": 1024}}))
+    vm = session.VoiceModel(llm("claude-opus-5-5", [cut]),
+                            backup=llm("claude-haiku-5-5", [plain("Got it."), plain("Who looks after it?")]))
+    assert "".join(vm("sys", "Hello?")) == "Got it."                          # the backup answers this turn ...
+    assert vm.switched and "".join(vm("sys", "Me.")) == "Who looks after it?"   # ... and the rest of the call
+
+
+def test_the_limits_set_effort_and_room():
+    ctx = _ctx({"model": "claude-opus-5-5", "model_effort": "medium", "model_max_tokens": 2048})
+    vm = session.make_llm(ctx)
+    assert vm.effort == "medium" and vm.think_max_tokens == 2048
+    bad = session.make_llm(_ctx({"model": "claude-opus-5-5", "model_effort": "silly", "model_max_tokens": 5}))
+    assert bad.effort == "low" and bad.think_max_tokens == 160

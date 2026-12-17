@@ -102,6 +102,11 @@ def split_system(system: str, on: bool = True):
     return [system[:i], system[i:]] if i > 0 else system
 
 
+MODEL_BACKUP = "claude-haiku-5-5"                         # SARAH-TIMING: limits voice.model_backup
+MODEL_EFFORT = "low"                                     # ... voice.model_effort (a model that always thinks)
+MODEL_MAX_TOKENS = 1024                                  # ... voice.model_max_tokens (its thinking + the reply)
+
+
 class VoiceModel:
     """LATENCY 17 Dec: the call's model, a callable (system, user) -> text pieces as before, that also pre-warms the
     API's prompt cache (prewarm) and keeps each answer's timings (stats: time to first words, cache reads)."""
@@ -109,7 +114,7 @@ class VoiceModel:
     first_turn_ok = True                                 # LATENCY3: replies may be written in advance
 
     def __init__(self, llm, split: bool = True, purpose: str = "voice_call", spend_provider: str = "llm",
-                 backup=None):
+                 backup=None, effort: str = MODEL_EFFORT, think_max_tokens: int = MODEL_MAX_TOKENS):
         self.llm, self.split, self.purpose = llm, split, purpose
         self.spend_provider = spend_provider              # LOOPBACK-SCALE: robot calls spend as 'llm_robot'
         self.stats: list[dict] = []
@@ -119,6 +124,9 @@ class VoiceModel:
         # rest of the call once a reply is cut at max_tokens after thinking, and answers a turn the model left empty
         self.backup = backup
         self.switched: str | None = None
+        # a model that always thinks first (llm.ALWAYS_THINKS, Opus 5.5): low effort and room for its thinking and the
+        # reply together (voice.model_effort / voice.model_max_tokens); only its text is ever spoken
+        self.effort, self.think_max_tokens = effort, int(think_max_tokens)
 
     def __call__(self, system, user, stats: dict | None = None):
         st = {} if stats is None else stats
@@ -132,8 +140,13 @@ class VoiceModel:
 
     def _stream(self, llm, system, user, st):
         kw = {"spend_provider": self.spend_provider} if self.spend_provider != "llm" else {}
-        return llm.stream(split_system(system, self.split), user, max_tokens=160, purpose=self.purpose,
-                          cache_system=True, stats=st, **kw)
+        if getattr(llm, "always_thinks", False) is True:
+            kw["effort"] = self.effort
+        return llm.stream(split_system(system, self.split), user, max_tokens=self._max_tokens(llm),
+                          purpose=self.purpose, cache_system=True, stats=st, **kw)
+
+    def _max_tokens(self, llm) -> int:
+        return self.think_max_tokens if getattr(llm, "always_thinks", False) is True else 160
 
     def _watch(self, gen, system, user, st):
         """The model's answer as it comes; afterwards: cut at max_tokens after thinking -> the backup from the next
@@ -146,8 +159,8 @@ class VoiceModel:
         finally:
             if hasattr(gen, "close"):
                 gen.close()
-        if st.get("thinking") and st.get("stop") == "max_tokens" and self.switched is None:
-            self.switched = "the model thought before answering and its reply was cut at max_tokens"
+        if st.get("stop") == "max_tokens" and (st.get("thinking") or not got) and self.switched is None:
+            self.switched = "the model's reply was cut at max_tokens (its thinking took the room)"
             log.warning("voice model %s: replies cut by its thinking - %s answers the rest of this call",
                         getattr(self.llm, "model", "?"), getattr(self.backup, "model", "?"))
         if not got:
@@ -162,11 +175,12 @@ class VoiceModel:
     def prewarm(self, system) -> dict | None:
         fn = getattr(self.llm, "prewarm", None)
         kw = {"spend_provider": self.spend_provider} if self.spend_provider != "llm" else {}
+        if getattr(self.llm, "always_thinks", False) is True:
+            kw["effort"] = self.effort                   # SARAH-TIMING: warmed as it will be asked
         return fn(split_system(system, self.split), purpose="voice_prewarm", **kw) if fn else None
 
 
 PREWARMED: dict = {}                                     # call id -> the pre-warm's usage (LATENCY), for its metrics
-MODEL_BACKUP = "claude-haiku-5-5"                         # SARAH-TIMING: limits voice.model_backup
 AHEAD_MAX_AGE_S = 8.0                                    # a model answer started ahead is used within this long
 
 
@@ -330,9 +344,16 @@ def make_llm(ctx, purpose: str = "voice_call", spend_provider: str = "llm", mode
     # SARAH-TIMING: the model that answers at once when the call's model can't (voice.model_backup, '' = none)
     backup = str(_vlimit(ctx, "model_backup", MODEL_BACKUP) or "").strip()
     backup = "" if backup.lower() in ("off", "none", "false", "0", "no") else backup
+    from ..llm import EFFORTS
+    effort = str(_vlimit(ctx, "model_effort", MODEL_EFFORT) or MODEL_EFFORT).strip().lower()
+    try:
+        think_max = min(max(int(_vlimit(ctx, "model_max_tokens", MODEL_MAX_TOKENS)), 160), 4096)
+    except (TypeError, ValueError):
+        think_max = MODEL_MAX_TOKENS
     return VoiceModel(client_for(model), split=_on(_vlimit(ctx, "llm_cache_split", True)), purpose=purpose,
                       spend_provider=spend_provider,
-                      backup=client_for(backup) if backup and backup != model else None)
+                      backup=client_for(backup) if backup and backup != model else None,
+                      effort=effort if effort in EFFORTS else MODEL_EFFORT, think_max_tokens=think_max)
 
 
 # TIMING: the words in front of a question that only made sense the first time ('So, um... who ...?')
