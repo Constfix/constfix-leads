@@ -151,3 +151,19 @@ def test_a_topic_list_whose_first_option_repeats_the_question_and_offers_a_call_
     sel2 = _sel("What would you like to speak about?", opts)          # label wrapping the select: same answer
     assert _question(sel2) == "What would you like to speak about?"
     assert booking_form(_f("Contact us", "Name Email Message", NAME_EMAIL + [sel2])) is None
+
+
+# ---------------------------------------------------------------- ENH-B2 17 Dec: a Subject box's examples aren't a booking
+def test_subject_box_with_booking_examples_in_its_placeholder_is_no_booking_form():
+    # live claughtons.net 17 Dec 00:06: skipped as 'a booking form (it asks 'Subject *')'
+    subj = {**_fld("Subject *", req=True), "ph": "e.g. Property valuation, viewing or general enquiry"}
+    msg = {**_fld("Message *", "textarea", req=True), "ph": "Book a viewing or ask us anything"}
+    form = _f("Get in touch", fields=[_fld("Full Name *", req=True), _fld("Email Address *", "email", req=True),
+                                      subj, msg])
+    assert booking_form(form, "https://example.test/contact") is None, booking_form(form)
+    # a box whose OWN question is a booking one still is
+    when = {**_fld("Preferred viewing date *", req=True), "ph": "dd/mm/yyyy"}
+    assert booking_form(_f("Get in touch", fields=[_fld("Name *", req=True), when]))
+    # and a non-free-text box keeps reading its placeholder
+    addr = {**_fld("Property *", req=True), "ph": "Address of the property to value (valuation)"}
+    assert booking_form(_f("Get in touch", fields=[_fld("Name *", req=True), addr]))

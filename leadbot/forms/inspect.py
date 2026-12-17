@@ -286,6 +286,8 @@ BOOKING_FIELD = re.compile(
 # optional one is simply left empty (optional unknowns are never filled), so sending the form books nothing
 BOOKING_WHEN = re.compile(r"(?:preferred|desired|requested|proposed|choose|select|pick)\s+(?:an?\s+)?(?:[a-z]+\s+)?"
                           r"(?:date|time|day)\b", re.I)
+FREE_TEXT_LABEL = re.compile(r"^\W*(?:your\s+)?(?:subject|message|enquiry|inquiry|comments?|question|details|"
+                             r"how\s+can\s+we\s+help(?:\s+you)?)\W*$", re.I)
 NOT_BOOKING_FIELD = re.compile(r"\b(?:call|calling|contact|ring|reach|speak|respond|reply)\b|date\s+of\s+birth", re.I)
 # a clock time; slot buttons often run together in the form's text ('09:0010:0011:00'), so no word boundaries
 TIME_TOKEN = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?:am|pm))?", re.I)
@@ -420,7 +422,12 @@ def booking_form(form: dict, url: str | None = None) -> str | None:
         # but bookings / client requests (no General / Other / Supplier option the bot would choose instead). Only
         # where the label holds the options (as before): a label of its own keeps reading the question alone.
         q = _question(f) if opts else (f.get("label") or "")
-        key = " ".join(((f.get("group") or "") if box else " ".join((q, f.get("ph") or "", f.get("group") or "")),
+        # ENH-B2 17 Dec (live claughtons.net, 00:06: 'a booking form (it asks 'Subject *')'): a free-text Subject /
+        # Message box is answered with OUR OWN words - the examples in its placeholder ('e.g. valuation, viewing')
+        # never make it a booking question. Its label (and name / id) still count.
+        ph = "" if (not opts and f.get("type") in ("text", "textarea", "") and FREE_TEXT_LABEL.search(q or "")) \
+            else (f.get("ph") or "")
+        key = " ".join(((f.get("group") or "") if box else " ".join((q, ph, f.get("group") or "")),
                         f.get("name") or "", f.get("id") or ""))
         if NOT_BOOKING_FIELD.search(key):
             continue

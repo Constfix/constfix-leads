@@ -737,6 +737,15 @@ def _skip_reason(notes: dict) -> str | None:
 # click() - the same thing a person's tap on the label does (the site's change handlers run)
 CLICK_BOX_JS = ("e => { if (!e.checked) { const l = (e.labels && e.labels[0]) || e.closest('label');"
                 " if (l) l.click(); if (!e.checked) e.click(); } return e.checked; }")
+# ENH-B2 17 Dec (live firm 748 easthomesestates.co.uk, twice: 'tick box could not be ticked' on an OPTIONAL 'I have
+# read and agree to the ... Privacy Policy' box -> the whole form blocked): a box hidden behind a styled look-alike
+# that neither click reaches. Last try: the box set the way their script reads it (checked + input / change events).
+# Only ever for a box the plan already allows us to tick (privacy / consent / our own choice) - never anything else.
+SET_BOX_JS = ("e => { if (!e.checked) { e.checked = true; for (const t of ['input', 'change'])"
+              " e.dispatchEvent(new Event(t, {bubbles: true})); } return e.checked; }")
+# an optional box we planned to tick (Ray 16 Dec 04:33: optional 'I accept the privacy policy') that still can't be
+# ticked is left as it is and the form goes on - it was never needed to send (their own check, if any, says so)
+OPTIONAL_TICK = ("privacy_optional", "consent_optional")
 # (16 Dec, IMP6: Locator.evaluate calls fn(element, arg) - the old '([e, v]) =>' form threw 'object is not
 # iterable' every time, so this fallback never worked)
 # a box Playwright can't type into in time (covered, re-rendered: 'Locator.fill: Timeout', live 15 Dec): the value
@@ -795,8 +804,14 @@ def _check(loc) -> None:
         return
     except Exception:
         pass
-    if not loc.evaluate(CLICK_BOX_JS):
-        raise RuntimeError("tick box could not be ticked")
+    if loc.evaluate(CLICK_BOX_JS):
+        return
+    try:
+        if loc.evaluate(SET_BOX_JS):
+            return
+    except Exception:
+        pass
+    raise RuntimeError("tick box could not be ticked")
 
 
 def _type(loc, value: str) -> None:
@@ -980,7 +995,13 @@ def _fill(page, plan: list[dict], values: dict, tick: bool) -> list[str]:
                 continue
             U.set_select(loc, st["value"], bool(st.get("hidden")))     # BUG2: a choice their page snaps back
         elif st["act"] in TICK_ACTS or (st["act"] == "tick" and tick):
-            _check(loc)
+            try:
+                _check(loc)
+            except RuntimeError:
+                if st.get("auto") not in OPTIONAL_TICK:
+                    raise
+                notes.append(f"an optional tick box ('{(st.get('label') or '')[:50]}') could not be ticked: "
+                             "left as it was (not needed to send)")
             continue
         else:
             continue
