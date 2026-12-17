@@ -108,3 +108,4 @@
 2026-12-17T15:38:14Z {"result": "voice voice up", "tag": "release-20261217-1929"}
 2026-12-17T15:53:21Z {"result": "voice unhealthy", "tag": "release-20261217-1929", "why": "voice-agent crash-looping (status running, exit 0, 1 restarts)"}
 2026-12-17T15:57:47Z {"tag": "release-20261217-1945", "result": "deployed", "title": "Release: robot caller memory leak fixed (Piper voice loaded once), hung robot call watchdog, robot whisper 2 threads"}
+2026-12-17T16:00:12Z {"result": "voice voice up", "tag": "release-20261217-1945"}
