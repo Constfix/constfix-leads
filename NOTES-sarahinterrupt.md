@@ -29,6 +29,13 @@ decide.
 
 Merges of origin/main: 1009811c, e1aadbab, bad3c9d3, 6c7c9e11, f64ff9e8, 9692f042, 3c916d24.
 
+**Proof on release 0208** (diag 0sarahinterrupt-8, 22:34-22:37 UTC; lessons 6-7 live for robots + Ray's phone):
+- `silent` persona, #392 / #393: first Sarah audio **1.54 / 1.44 s** after pick-up (first word 1379 / 1294 ms), was
+  2.07 s (#295) - lesson 6 works as built. Lesson 9 then turns it off by default (the outbound data above).
+- `hello_first`, #395 / #396: she opened **1.24 / 0.96 s** after their "Hello?" (real callers: 0.96 s), never over it,
+  no talk-over in either call. Both calls' other faults are other lanes' ("Yeah, go on." never transcribed on
+  whisper -> "Sorry, didn't quite catch that."; one 2.6 s slow reply).
+
 **Lesson 7, live check** (diag 0sarahinterrupt-6, Ray's #20-#23): his barge-ins fired on the "run" rule after
 0.39-0.50 s (one "window" 0.76 s; TIMING4 carry-ons 0.24-0.32 s), his voice -12 to -27 dBFS against a threshold of
 -42 - every one clears the quick rule's bar (threshold + 6 dB), so on his line each would have stopped her at 0.2 s.
