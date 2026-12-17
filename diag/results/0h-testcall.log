@@ -1,0 +1,176 @@
+== diag 0h-testcall at 2026-12-17T19:50:16Z (server time UTC) ==
+
+$ sql: SELECT id, consent_id, state, outcome, started_at, ended_at, duration_s, email_given, auto_tag FROM voice_calls WHERE test=1 ORDER BY id DESC LIMIT 4
+id	consent_id	state	outcome	started_at	ended_at	duration_s	email_given	auto_tag
+18	3	done	talked	2026-12-17 19:38:44	2026-12-17 19:39:55	None	None	cut_off
+17	3	failed	failed	2026-12-17 19:08:12	2026-12-17 19:08:15	None	None	no_answer
+16	2	done	opted_out	2026-12-17 17:32:39	2026-12-17 17:35:09	None	None	not_interested
+15	1	done	talked	2026-12-17 17:02:27	2026-12-17 17:03:44	None	None	not_interested
+(4 row(s))
+
+$ sql: SELECT j.key, json_extract(j.value,'$.who') AS who, substr(json_extract(j.value,'$.text'),1,300) AS text, json_extract(j.value,'$.note') AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id=(SELECT max(id) FROM voice_calls WHERE test=1) ORDER BY j.key
+key	who	text	note
+0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening; interrupted
+1	ai	Hi, sorry, it's Sarah from ConstFix.	opening said again (the caller greeted over it)
+2	them	Hi. Hi, Sarah.	None
+3	ai	Got it. Hi there, yeah, it's Sarah, calling from ConstFix. Is now alright for a quick chat?	trimmed (stopped at the question / turn length)
+4	them	Yeah, sure. Let's have a talk.	None
+5	ai	Brilliant, thanks for making time. So, um, who looks after contractors on your side at the moment?	trimmed (stopped at the question / turn length)
+6	them	Myself, me	None
+7	ai	Sorry, I didn't quite catch that, did you say it's you who handles contractors?	trimmed (stopped at the question / turn length)
+8	them	Yeah, I did.	None
+9	ai	Okay, thanks, so it's you who looks after contractors.	trimmed (stopped at the question / turn length)
+10	them	Yes, I do.	None
+11	ai	Okay. Thanks, so you're the one who looks after contractors. Quick one then: how does someone usually get set up on your approved list?	trimmed (stopped at the question / turn length)
+(12 row(s))
+
+$ sql: SELECT j.key, substr(j.value,1,220) FROM voice_calls v, json_each(v.metrics) j WHERE v.id=(SELECT max(id) FROM voice_calls WHERE test=1)
+key	substr(j.value,1,220)
+opening_ready	Hi, it's Sarah from ConstFix, have you got two minutes?
+opening_natural	ready
+line_seen	["Down","Ringing","Up"]
+tts	elevenlabs
+tts_model	eleven_v4_turbo
+tags_spoken	1
+tags_dropped	0
+tts_voice	grace
+tts_chars	548
+tts_credits_est	274.0
+speech_segments	7
+transcripts	6
+stt_dropped_no_speech	0
+first_word_ms	1732
+sarah_spoke	1
+amd_result	off
+caller_dbfs_p50	-72.0
+caller_dbfs_p95	-24.0
+gap_turns	5
+acks	1
+holds	0
+gap_first_audio_ack_ms_median	1352
+gap_first_audio_noack_ms_median	1557
+gap_first_audio_ms_median	1527
+gap_first_audio_ms_max	1860
+gap_first_audio_over_700	5
+gap_silence_over_3000	0
+gap_answer_audio_ms_median	1406
+gap_answer_audio_ms_max	2360
+gap_answer_audio_over_1500	2
+stt_ms_median	181
+llm_first_ms_median	867
+tts_first_ms_median	73
+ahead_lead_ms_median	181
+answer_ms_median	1406
+answer_ms_p90	2360
+reaction_waits	[[300,0]]
+reaction_wait_ms_total	300
+stt_model	base.en
+llm_requests	12
+llm_ttft_ms_median	760
+llm_ttft_ms_max	793
+llm_ttft_ms	[548,719,729,731,736,737,760,761,782,787,787,793]
+llm_cache_hits	12
+llm_cache_writes	0
+llm_idle_s	[7.5,7.5,1.8,1.8,5.3,5.5,9.1,9.2,9.9,7.0,7.5,7.6]
+ahead_started	3
+ahead_used	0
+ahead_missed	3
+ahead_miss	{"words_lag":2,"words":1}
+first_turn	{"prepared":4,"missed":"words"}
+echo_dropped	0
+phantom_dropped	0
+echo_gate	on
+echo_guarded_s	40.4
+echo_barge_ins	1
+echo_bursts	1
+echo_dbfs_p50	-72.0
+echo_dbfs_p90	-70.2
+echo_barges	[{"dbfs":-24.2,"threshold":-42.0,"rule":"carry_on","after_s":0.22}]
+hearing_segments	[{"t_s":0.5,"dur_s":1.28,"voiced_s":0.34,"p90_dbfs":-10.9,"over_sarah":false,"barge":false,"verdict":"turn"},{"t_s":10.1,"dur_s":0.97,"voiced_s":0.66,"p90_dbfs":-11.9,"over_sarah":false,"barge":false,"since_sarah_s":1.56
+stt_vocab_terms	52
+out_level_raw_dbfs	-21.21
+out_gain_db	1.21
+turns	5
+reply_gap_s	0.72
+max_gap_s	0.91
+pre_open_heard	1
+turn_detector	smart
+eot_ms_median	331
+eot_ms_max	950
+smart_holds	2
+smart_soft_holds	1
+smart_probs	[0.12,0.8,0.95,0.98,0.9,0.96]
+short_answer_ends	2
+latency_turns	5
+reply_ms_median	863
+reply_ms_max	906
+first_audio_ms_median	1111
+first_audio_ms_max	2078
+first_audio_ms_over_target	4
+stt_ms_max	399
+turn_gap_s	0.92
+turn_gap_max_s	1.31
+connect_to_media_ms	491
+media_to_first_audio_ms	1732
+caller_segments	7
+barge_ins	1
+stt_empty	0
+caller_talk_s	7.9
+sarah_talk_s	38.6
+reply_gaps_s	[2.23,1.26,1.53,1.24,0.75]
+bot_frames_talk_s	26.0
+tts_provider	elevenlabs
+reply_gap_median_s	1.26
+reply_gap_fastest_s	0.75
+reply_gap_max_s	2.23
+gaps_over_3s	0
+pitch_st_median	9.2
+pitch_sentences	15
+words_per_s	2.5
+ums_per_turn	0.14
+problems	["1.7 s of silence before Sarah's first word"]
+sarah_play_s	38.6
+play_runs	8
+flushes	1
+open_reason	callee_spoke
+open_wait_ms	1653
+open_heard_ms	1881
+open_end_heard_ms	8026
+callee_first_sound_ms	261
+callee_line_live_ms	5
+open_after_callee_ms	258
+fillers_after_play_end_ms	[3789]
+fillers_after_caller_ms	[1201]
+timer_start_vs_play_end_ms	[0,0,0,0,0,0,0,0]
+stopped_vs_play_end_ms	[5,3,1,1,0,0,0,2]
+bot_stop_early_ms_median	1174
+bot_stop_early_ms_max	1241
+reopens	1
+carry_ons	1
+carry_yields	1
+stt_provider	scribe
+scribe_s	63.4
+stt_turns_hosted	6
+stt_turns_whisper	0
+stt_commit_ms_median	171
+stt_commit_ms_max	180
+stt_commit_ms	[161,180,171,171,165,179]
+stt_keyterms	52
+stt_second_tried	5
+stt_second_used	1
+stt_second_late	0
+stt_second_ms	[396]
+stt_second_s	6.8
+stt_usd	0.005125
+(136 row(s))
+
+$ sql: SELECT substr(summary,1,800) FROM voice_calls WHERE id=(SELECT max(id) FROM voice_calls WHERE test=1)
+substr(summary,1,800)
+{"who_looks_after_contractors": "", "notes": "Caller confirmed they personally look after contractors. Asked how a new supplier gets onto the approved list; no answer given yet.", "interested": "unclear", "decision_maker": "yes", "agreed_to_add": "unclear", "small_job": "no", "score": {"v": 2, "main
+(1 row(s))
+
+$ logs voice-agent --since 25m --grep TIMING|barge|phantom|replaced|opening|error
+voice-agent-1  | 2026-12-17 19:47:58,088 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 19:48:05,465 INFO leadbot.voice.agent: opening: the callee was still greeting - the queued opening waits for them (said again after)
+voice-agent-1  | 2026-12-17 19:48:05,465 INFO leadbot.voice.agent: barge-in: Asterisk FLUSH_MEDIA via AsteriskCommandFrame
+voice-agent-1  | 2026-12-17 19:48:48,760 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 26.0 s while she was audible (1 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
