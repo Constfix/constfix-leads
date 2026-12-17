@@ -1,0 +1,72 @@
+== diag enha2 at 2026-12-17T01:22:16Z (server time UTC) ==
+
+$ sql: SELECT id, name, domain, segment, firm_type, source, status, channel, round(score,2) sc FROM firms WHERE status IN ('verified','contacted','replied') AND (lower(name) LIKE '%carers%' OR lower(name) LIKE '%care services%' OR lower(name) LIKE '%homecare%' OR lower(name) LIKE '%home care%' OR lower(name) LIKE '%domiciliary%' OR lower(name) LIKE '%healthcare%' OR lower(name) LIKE '%nursing agency%' OR lower(name) LIKE '%security%' OR lower(name) LIKE '%guarding%' OR lower(name) LIKE '%recruitment%' OR lower(name) LIKE '%staffing%' OR lower(name) LIKE '%cleaning%' OR lower(name) LIKE '%logistics%' OR lower(name) LIKE '%travel%' OR lower(name) LIKE '%tutor%' OR lower(name) LIKE '%catering%' OR lower(name) LIKE '%restaurant%' OR lower(name) LIKE '%experts%' OR lower(name) LIKE '%consulting%' OR lower(name) LIKE '%it solutions%' OR lower(name) LIKE '%software%' OR lower(name) LIKE '%marketing%' OR lower(name) LIKE '%media%' OR lower(name) LIKE '%trading%' OR lower(name) LIKE '%import%' OR lower(name) LIKE '%export%' OR lower(name) LIKE '%beauty%' OR lower(name) LIKE '%salon%' OR lower(name) LIKE '%clinic%' OR lower(name) LIKE '%dental%' OR lower(name) LIKE '%pharma%' OR lower(name) LIKE '%motors%' OR lower(name) LIKE '%car hire%' OR lower(name) LIKE '%taxi%' OR lower(name) LIKE '%removals%' OR lower(name) LIKE '%training%' OR lower(name) LIKE '%academy%' OR lower(name) LIKE '%investments%' OR lower(name) LIKE '%capital%' OR lower(name) LIKE '%holdings%') ORDER BY status, segment LIMIT 120
+id	name	domain	segment	firm_type	source	status	channel	sc
+2601	INSPECTION EXPERTS LTD	inspectionexperts.co.uk	core	letting agent that manages property	companies_house	contacted	form	0.82
+1709	H&T EXPERTS LIMITED	htexperts.uk	core	housing association	ch_bulk	contacted	form	0.92
+111	COSYHOME CONSULTING LTD	cosyhomeconsulting.com	event_driven	restoration firm	companies_house	contacted	email	0.18
+3935	Vigar Property Consulting Ltd	vigarconsulting.co.uk	finders	building surveyor	directory:rics	contacted	form	0.46
+2792	CITY CARERS LTD	citycarers.com	operators	care home	ch_bulk	contacted	form	0.13
+799	ICE Cleaning	icecleaning.co.uk	core	property management firm	forms_used	verified	email	0.8
+670	Trading Places	tradingplacesproperty.com	core	letting agent that manages property	forms_used	verified	email	0.8
+1428	METROCAPITAL LETTINGS LIMITED	metrocapitallettings.co.uk	core	letting agent that manages property	ch_bulk	verified	none	0.49
+2226	M-L PROPERTY CONSULTING LTD	mlpropertyconsulting.co.uk	core	letting agent that manages property	ch_bulk	verified	email	0.87
+3165	Grovebourne Trading Limited	firedoorspro.co.uk	core	managing agent	brave	verified	none	0.6
+3837	Shashees Investments Ltd	shashees.co.uk	core	property management firm	directory:safeagent	verified	email	0.6
+3902	Smart Properties & Investments Limited	smartpropertiesandinvestments.com	core	property management firm	directory:safeagent	verified	email	0.93
+3953	IDD Investments Ltd	bryantsestateagents.co.uk	core	letting agent that manages property	directory:safeagent	verified	email	0.67
+4328	INTRA CAPITAL ESTATES LTD	intracapitalestates.co.uk	core	property management firm	ico	verified	none	0.83
+2576	Fulmar Consulting Limited	fulmar.net	event_driven	loss adjuster	directory:ipla	verified	email	0.19
+640	Safety Consulting Partnership	safeconsult.co.uk	finders	fire risk assessor	forms_used	verified	email	0.21
+1742	Assurity Consulting Limited	assurityconsulting.co.uk	finders	fire risk assessor	directory:lca	verified	email	0.45
+2055	BAYFOLD FIRE AND CONSULTING LTD	bayfoldfire.co.uk	finders	fire risk assessor	ch_bulk	verified	email	0.56
+2952	PROCESS RISK CONSULTING LIMITED	processriskconsulting.com	finders	EPC assessor	ch_bulk	verified	email	0.56
+1955	Franks Portlock Consulting Limited	franksportlock.co.uk	finders	asbestos surveyor	directory:lca	verified	email	0.45
+4421	Spycon Security Ltd	spyconsecurity.co.uk	finders	fire risk assessor	claude_ws	verified	none	0.47
+57	Rock One Group Holdings Ltd	nicheservicedapartments.co.uk	operators	serviced accommodation operator	brave	verified	email	0.05
+(22 row(s))
+
+$ sql: SELECT id, name, segment, firm_type, status, round(score,2) sc, substr(fact_text,1,140) fact FROM firms WHERE id IN (1709, 2792, 2771, 1485, 3540, 4277, 4642, 2740)
+id	name	segment	firm_type	status	sc	fact
+1485	HIKMAH STAYS LTD	core	property management firm	contacted	0.61	Hikmah Stays values partnerships that grow year after year
+1709	H&T EXPERTS LIMITED	core	housing association	contacted	0.92	None
+2740	THE ROYAL PARKS LIMITED	event_driven	restoration firm	replied	0.37	The Royal Parks intends to begin publishing responses from the 2026 calendar year
+2771	ARONCORP LIMITED	core	property / block management (SIC 68320)	contacted	0.65	None
+2792	CITY CARERS LTD	operators	care home	contacted	0.13	None
+3540	GEM-F PROPERTY SERVICES LTD	core	property management firm	contacted	0.82	None
+4277	YATTENDON ESTATES LIMITED	core	estate farming and property business (owns and manages rental property and village estate)	contacted	0.48	None
+4642	Ora Asbestos Management Limited	finders	asbestos surveyor	contacted	0.46	None
+(8 row(s))
+
+$ sql: SELECT reject_reason, COUNT(*) n FROM firms WHERE status='rejected' AND reject_reason LIKE 'not a firm type%' GROUP BY reject_reason ORDER BY n DESC LIMIT 20
+reject_reason	n
+not a firm type that hires contractors (property sourcing / investment deals)	32
+not a firm type that hires contractors (inventory clerk / referencing / relocation)	25
+not a firm type that hires contractors (finance / investment / advisory only)	24
+not a firm type that hires contractors (sales-only estate agent)	13
+not a firm type that hires contractors (mortgage broker / conveyancer)	5
+not a firm type that hires contractors (company secretary / registered office service)	5
+not a firm type that hires contractors (developer / housebuilder)	4
+not a firm type that hires contractors (park / garden / museum / visitor attraction)	1
+not a firm type that hires contractors (council / NHS / police / public body (buys through public procurement))	1
+(9 row(s))
+
+$ sql: SELECT segment, firm_type, COUNT(*) n, SUM(status IN ('contacted','replied')) contacted, round(avg(score),2) avg_sc FROM firms WHERE status IN ('verified','contacted','replied') AND segment='operators' GROUP BY segment, firm_type ORDER BY n DESC
+segment	firm_type	n	contacted	avg_sc
+operators	serviced accommodation operator	59	24	0.11
+operators	HMO manager	14	3	0.14
+operators	PBSA operator	7	3	0.15
+operators	care home	6	5	0.14
+operators	co-living operator	2	1	0.15
+operators	furnished room-letting operator (HMO/co-living style)	1	0	0.12
+operators	holiday cottage / serviced accommodation operator	1	0	0.08
+operators	holiday villa rental operator (Languedoc, France)	1	0	0.04
+operators	independent school	1	0	0.1
+operators	residential letting and management company (flexible residential rentals, managed homes)	1	0	0.13
+operators	serviced accommodation operator (boutique hotels)	1	0	0.13
+operators	short-stay accommodation arranger (serviced accommodation)	1	1	0.16
+operators	short-stay serviced accommodation operator	1	1	0.07
+operators	supported accommodation provider for young people	1	1	0.17
+operators	supported and temporary accommodation operator	1	0	0.04
+operators	supported shared housing operator (HMO)	1	0	0.16
+(16 row(s))

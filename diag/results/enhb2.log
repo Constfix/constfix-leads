@@ -1,0 +1,33 @@
+== diag enhb2 at 2026-12-17T01:22:16Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN lower(mailbox) LIKE '%valuation%' OR lower(mailbox) LIKE '%valuat%' THEN 'valuation' WHEN lower(mailbox) LIKE '%quote%' THEN 'quote' WHEN lower(mailbox) LIKE '%sell%' OR lower(mailbox) LIKE '%cash%' OR lower(mailbox) LIKE '%offer%' THEN 'sell/offer' WHEN lower(mailbox) LIKE '%book%' OR lower(mailbox) LIKE '%appoint%' OR lower(mailbox) LIKE '%viewing%' THEN 'booking' WHEN lower(mailbox) LIKE '%jotform%' OR lower(mailbox) LIKE '%typeform%' OR lower(mailbox) LIKE '%google.com/forms%' THEN 'hosted' WHEN lower(mailbox) LIKE '%contact%' THEN 'contact' ELSE 'other' END AS kind, COUNT(*) n, MIN(sent_at), MAX(sent_at) FROM messages WHERE channel='form' AND status IN ('sent','sent_unconfirmed','sending','failed') AND sent_at >= '2026-12-14' GROUP BY kind ORDER BY n DESC
+kind	n	MIN(sent_at)	MAX(sent_at)
+contact	508	2026-12-15 14:34:39	2026-12-17 01:16:40
+contact	83	2026-12-16 15:22:20	2026-12-17 00:08:00
+(2 row(s))
+
+$ sql: SELECT m.id, f.domain, m.status, m.sent_at, m.mailbox FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.status IN ('sent','sent_unconfirmed','sending','failed') AND m.sent_at >= '2026-12-16 12:00' AND (lower(m.mailbox) LIKE '%valuat%' OR lower(m.mailbox) LIKE '%quote%' OR lower(m.mailbox) LIKE '%sell%' OR lower(m.mailbox) LIKE '%cash%' OR lower(m.mailbox) LIKE '%offer%' OR lower(m.mailbox) LIKE '%book%' OR lower(m.mailbox) LIKE '%appoint%' OR lower(m.mailbox) LIKE '%viewing%' OR lower(m.mailbox) LIKE '%jotform%' OR lower(m.mailbox) LIKE '%instruct%' OR lower(m.mailbox) LIKE '%landlord%' OR lower(m.mailbox) LIKE '%apply%' OR lower(m.mailbox) LIKE '%career%' OR lower(m.mailbox) LIKE '%newsletter%') ORDER BY m.id DESC LIMIT 60
+id	domain	status	sent_at	mailbox
+963	hertscompliance.co.uk	sent	2026-12-16 19:49:29	https://hertscompliance.co.uk/quote
+939	allaspectslettingservices.co.uk	sent	2026-12-16 17:36:41	https://www.allaspectslettingservices.co.uk/landlords/
+885	russellcollins.co.uk	sent	2026-12-16 15:23:26	https://www.russellcollins.co.uk/Form/Contact-Us-Form
+(3 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,160) FROM events WHERE type='form_skipped' AND ts >= '2026-12-16' AND data LIKE '%booking%' ORDER BY id DESC LIMIT 15
+ts	type	substr(data,1,160)
+2026-12-17 00:06:37	form_skipped	{"reason": "a booking form (it asks 'Subject *') - the bot never books or requests anything"}
+2026-12-17 00:06:34	form_skipped	{"reason": "a booking form (it asks 'WHAT\u2019S YOUR ENQUIRY ABOUT? Select... Por') - the bot never books or requests anything"}
+2026-12-17 00:02:01	form_skipped	{"reason": "a booking / request form ('Request Free Survey') - the bot never books or requests anything"}
+2026-12-17 00:01:28	form_skipped	{"reason": "a booking form (it asks 'Start date') - the bot never books or requests anything"}
+2026-12-16 19:55:20	form_skipped	{"reason": "a booking form (it asks 'Move-in date') - the bot never books or requests anything"}
+2026-12-16 19:55:20	form_skipped	{"reason": "a booking form (it asks 'Yes') - the bot never books or requests anything"}
+2026-12-16 17:43:57	form_skipped	{"reason": "a booking form (it asks 'SUBJECT General enquiry Property to rent') - the bot never books or requests anything"}
+2026-12-16 16:36:58	form_skipped	{"reason": "a booking / request form ('Book a survey') - the bot never books or requests anything"}
+2026-12-16 15:37:36	form_skipped	{"reason": "a booking / request form ('arrange a viewing') - the bot never books or requests anything"}
+2026-12-16 15:25:29	form_skipped	{"reason": "a booking form (it asks 'Service required Please choose\u2026 Resident') - the bot never books or requests anything"}
+2026-12-16 15:23:26	form_skipped	{"reason": "a booking form (it asks 'Arrange a viewing') - the bot never books or requests anything"}
+2026-12-16 14:58:58	form_skipped	{"reason": "a booking form (it asks 'How can we help? General Enquiry Letting') - the bot never books or requests anything"}
+2026-12-16 14:53:49	form_skipped	{"reason": "a booking / request form ('Landlord Enquiry') - the bot never books or requests anything"}
+2026-12-16 14:20:19	form_skipped	{"reason": "a booking form (it asks 'WHO CAN HELP? General enquiry Sales Lett') - the bot never books or requests anything"}
+2026-12-16 13:17:35	form_skipped	{"reason": "a booking / request form ('Pick a day') - the bot never books or requests anything"}
+(15 row(s))

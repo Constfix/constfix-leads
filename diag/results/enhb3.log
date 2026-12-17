@@ -1,0 +1,18 @@
+== diag enhb3 at 2026-12-17T01:22:16Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.domain, substr(f.form_notes, 560, 1400) FROM firms f WHERE f.domain IN ('noorfire.co.uk','aroncorp.co.uk','citycarers.com')
+id	domain	substr(f.form_notes, 560, 1400)
+2771	aroncorp.co.uk	\u2026 Just looking First-time buyer Currently renting On", "type": "select-one", "role": "time", "required": false}, {"label": "What can we help with? Please choose\u2026 Book a viewing Prices and availability Res", "type": "select-one", "role": "best_time", "required": false}, {"label": "Which hou
+2792	citycarers.com	el": "Last Name", "type": "text", "role": "last_name", "required": true}, {"label": "Email * example@example.com", "type": "email", "role": "email", "required": true}, {"label": "Phone *", "type": "text", "role": "phone", "required": true}, {"label": "Subject *", "type": "text", "role": "subject", "
+1425	noorfire.co.uk	label": "Phone (optional)", "type": "tel", "role": "phone", "required": false}, {"label": "Notes (optional)", "type": "textarea", "role": "message", "required": false}, {"label": "Building type", "type": "radio", "role": "choice", "required": true}, {"label": "Services required", "type": "checkboxes
+(3 row(s))
+
+$ sql: SELECT f.id, f.name, f.domain, f.firm_type, m.id, m.status, m.sent_at, m.mailbox FROM firms f LEFT JOIN messages m ON m.firm_id=f.id AND m.channel='form' WHERE f.domain LIKE '%greaterlondon%' OR f.name LIKE '%greater london%' OR f.domain LIKE '%defire%' OR f.name LIKE '%fire compliance%' OR f.domain LIKE '%gpeers%' OR f.domain LIKE '%gp-prop%' OR f.name LIKE 'G P %' OR f.name LIKE 'GP %'
+id	name	domain	firm_type	id	status	sent_at	mailbox
+33	Greaterlondonproperties.Co.UK Limited	greaterlondonproperties.co.uk	letting agent that manages property	643	sent	2026-12-16 01:35:20	https://www.greaterlondonproperties.co.uk/contact/
+246	Greater London Supported Accommodation (GLSA CIC)	glsa.org.uk	None	None	None	None	None
+1919	COMPLETE FIRE COMPLIANCE LTD	completefirecompliance.uk	fire / H&S / surveying consultancy (SIC 74909)	None	None	None	None
+3053	G PEERS PROPERTY LTD	gpeersproperty.com	probate solicitor	413	sent	2026-12-15 22:52:31	https://gpeersproperty.com/
+3168	DE Site Solutions Ltd	defirecompliance.co.uk	fire risk assessor	627	failed	None	https://defirecompliance.co.uk/
+3168	DE Site Solutions Ltd	defirecompliance.co.uk	fire risk assessor	659	failed	None	https://defirecompliance.co.uk/
+(6 row(s))
