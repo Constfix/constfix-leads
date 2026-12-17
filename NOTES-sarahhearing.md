@@ -186,7 +186,19 @@ Which ones context can fix, and which get her single "Sorry?":
     - the hosted hearing is switched off for the call (whisper hears the rest);
     - event `voice_stt_deaf` is logged at once (call, segments, provider, why; never words);
     - metric `stt_deaf` 1.
-- Root cause: see the report (voice-agent logs in 0lead-ray24c).
+- Root cause: **not found; the logs are gone.**
+  - The container restarted (0246 at ~22:55), and `docker compose logs` only covers the new container.
+  - 0lead-ray24c's 400-line tail started at 22:34; my 0sarahhearing-7 (5,000 lines) only reached the new container.
+  - What is known:
+    - session metrics were written (turns 0), but none of the agent's hearing metrics were. The memory guard
+      exec'd the agent 1 s after the call ended, before the call's end-of-call hearing metrics were merged;
+    - Scribe's start-up check passes about 1.5 s after each restart ("scribe reachable");
+    - every robot call since then has transcribed all its segments.
+  - So the deaf event now carries where the words were lost: audio seconds sent, the VAD 'stopped' events the hearing
+    saw, whether the socket was seen open, hosted / whisper turns, misses, buffered audio. Never words.
+    - The next time it shows which link broke.
+- For the lead (loopback / QA lane, not changed here): the memory guard should wait a few seconds after a call ends
+  before it exec's the agent, so the call's last metrics are written.
 
 ## Tests
 - `tests/test_sarahhearing.py`: 81 tests. Each lesson's tests fail on the old code, except 6 regression guards that

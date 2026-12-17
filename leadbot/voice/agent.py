@@ -1164,6 +1164,7 @@ class TurnBridge:
         self.stt_deaf = True
         col = getattr(self, "hearing", None)
         switched = bool(col is not None and not getattr(col, "dead", True))
+        seen = col.diagnose() if hasattr(col, "diagnose") else {}    # before the switch: where the words were lost
         if switched:
             col.die(f"{self.vad_segments} caller speech segments, no words at all")
         log.warning("speech-to-text: %d caller speech segments and no words at all (provider %s)%s", self.vad_segments,
@@ -1171,7 +1172,8 @@ class TurnBridge:
         try:
             self.session.ctx.db.log_event("voice_stt_deaf", None, "voice", {
                 "call": self.session.call_id, "segments": self.vad_segments, "switched_to_whisper": switched,
-                "provider": getattr(col, "provider", "whisper"), "why": getattr(col, "dead_why", None)})
+                "provider": getattr(col, "provider", "whisper"), "why": getattr(col, "dead_why", None),
+                "hearing": seen})
         except Exception:                                # noqa: BLE001 - a log line never breaks the call
             pass
         return True

@@ -292,6 +292,8 @@ class TurnCollector:
         self.last_heard: tuple | None = None             # ... the last turn let through: (its words, doubt())
         self.heard_sure = self.heard_unsure = 0
         self.heard_used = 0                              # SARAH-HEARING 8/: judgements the call really used
+        self.vad_stops = 0                               # SARAH-HEARING 9/: the VAD's 'stopped' seen by the hearing
+        self.connected: bool | None = None               # ... the hosted socket seen open (None: not checked)
         self.short_conf: list = []                       # ... and each short turn's numbers (never its words)
 
     # -- what the pipeline sees
@@ -320,6 +322,7 @@ class TurnCollector:
     def stopped(self) -> None:
         self.speaking = False
         self.stopped_at = self.clock()
+        self.vad_stops += 1
 
     def final(self, text: str | None, probs=None) -> None:
         t = " ".join(str(text or "").split())
@@ -400,6 +403,14 @@ class TurnCollector:
             if self.misses >= self.miss_limit:
                 self.die(f"no words for {self.misses} turns running")
         return pcm
+
+    def diagnose(self) -> dict:
+        """SARAH-HEARING 9/ (Ray's #24): numbers that say where the words were lost - no audio sent, the VAD's 'stopped'
+        never reached the hearing, the socket never open, or turns that gave nothing. Never words."""
+        return {"provider": self.provider, "dead": self.dead, "why": self.dead_why, "audio_s": round(self.sent_s, 1),
+                "vad_stops": self.vad_stops, "connected": self.connected, "turns_hosted": self.turns_hosted,
+                "turns_whisper": self.turns_whisper, "misses": self.misses, "buffered_s":
+                round(len(self.buf) / 2.0 / max(1, self.rate), 1)}
 
     def metrics(self) -> dict:
         out = {"stt_provider": f"whisper ({self.provider} failed)" if self.dead else self.provider,
@@ -637,9 +648,10 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
                 return
             ws = getattr(self, "_websocket", None)
             if ws is not None and getattr(getattr(ws, "state", None), "name", "OPEN") == "OPEN":
-                self._lb_connected = True
+                self._lb_connected = col.connected = True
                 return
             if col.clock() - self._lb_audio_at >= CONNECT_WAIT_S:
+                col.connected = False
                 col.die(f"{provider} not connected {CONNECT_WAIT_S:g} s after the call's audio began")
 
         async def _leadbot_loop(self):

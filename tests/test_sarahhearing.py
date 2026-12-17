@@ -411,7 +411,7 @@ def test_scribe_not_connected_a_second_after_the_audio_means_whisper_for_the_cal
         await svc.cleanup()
     asyncio.run(go())
     col = svc.leadbot_hearing
-    assert col.dead and "not connected" in col.dead_why
+    assert col.dead and "not connected" in col.dead_why and col.connected is False
     assert col.metrics()["stt_provider"].startswith("whisper") and "not connected" in col.metrics()["stt_fallback"]
 
 
@@ -444,6 +444,7 @@ def test_three_speech_segments_and_no_words_is_flagged_and_switches_to_whisper(c
     assert b.stt_deaf and b.hearing.dead and "no words" in b.hearing.dead_why
     ev = ctx.db.one("SELECT data FROM events WHERE type='voice_stt_deaf' ORDER BY id DESC LIMIT 1")
     assert ev is not None and '"switched_to_whisper": true' in ev["data"]
+    assert '"vad_stops": 0' in ev["data"] and '"audio_s": 0.0' in ev["data"]    # where the words were lost
     assert agent.call_hearing(b)["stt_deaf"] == 1
 
 
