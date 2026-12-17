@@ -1,0 +1,67 @@
+== diag pecr1a at 2026-12-17T02:57:26Z (server time UTC) ==
+
+$ sql: SELECT f.source, json_extract(e.data,'$.ndp') ndp, COUNT(*) n, COUNT(DISTINCT e.firm_id) firms, SUM(f.company_no IS NOT NULL AND f.company_no<>'') with_no FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-3 days') AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%' GROUP BY 1,2 ORDER BY n DESC LIMIT 40
+source	ndp	n	firms	with_no
+forms_used	None	468	281	86
+ch_bulk	None	370	234	368
+companies_house	None	149	110	149
+companies_house	no postcode on the site (no other page to read)	116	80	116
+ch_bulk	no postcode on the site (no other page to read)	98	93	98
+brave	None	85	73	14
+brave	no active company with exactly the website's name	40	37	0
+claude_ws	no active company with exactly the website's name	37	37	0
+ico	no postcode on the site (no other page to read)	37	28	37
+ico	None	35	35	35
+directory:safeagent	no active company with exactly the website's name	32	32	0
+directory:safeagent	no postcode on the site (no other page to read)	32	32	0
+ch_bulk	name matches, but no postcode on the site is its registered office / officer address	28	28	28
+forms_used	no active company with exactly the website's name	27	27	0
+directory:safeagent	name matches, but no postcode on the site is its registered office / officer address	19	19	0
+ch_bulk	no postcode on the site (one more page read)	18	14	18
+companies_house	name matches, but no postcode on the site is its registered office / officer address	18	15	18
+companies_house	no postcode on the site (one more page read)	18	14	18
+ch_bulk	no active company with exactly the website's name	17	17	16
+brave	name matches, but no postcode on the site is its registered office / officer address	13	13	0
+companies_house	no active company with exactly the website's name	13	12	13
+claude_ws	name matches, but no postcode on the site is its registered office / officer address	11	11	0
+ico	name matches, but no postcode on the site is its registered office / officer address	11	11	11
+directory:rics	no active company with exactly the website's name	9	5	0
+directory:tpi	None	9	6	3
+ico	no postcode on the site (one more page read)	9	7	9
+ch_bulk	only a virtual-office postcode on the site (no other page to read)	8	7	8
+forms_used	name matches, but no postcode on the site is its registered office / officer address	8	7	0
+directory:tpo	no active company with exactly the website's name	7	5	0
+osm	None	7	5	2
+directory:ipla	None	6	3	0
+directory:tpo	None	6	4	0
+directory:fia	None	4	3	1
+directory:rics	no postcode on the site (no other page to read)	4	2	0
+ico	no active company with exactly the website's name	4	2	4
+ch_bulk	only a virtual-office postcode on the site (one more page read)	3	3	3
+claude_ws	no postcode on the site (no other page to read)	3	3	0
+companies_house	no postcode on the site (one more page could not be read)	3	2	3
+directory:lca	None	3	2	0
+ico	only a virtual-office postcode on the site (no other page to read)	3	2	3
+(40 row(s))
+
+$ sql: SELECT date(e.ts) d, COUNT(DISTINCT e.firm_id) firms FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-3 days') AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%' AND f.source='companies_house' AND f.company_no IS NOT NULL AND f.company_no<>'' AND json_extract(e.data,'$.ndp') LIKE 'no postcode on the site%' GROUP BY 1
+d	firms
+2026-12-16	78
+2026-12-17	18
+(2 row(s))
+
+$ sql: SELECT f.name, f.domain, f.status FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-3 days') AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%' AND f.source='companies_house' AND f.company_no IS NOT NULL AND f.company_no<>'' AND json_extract(e.data,'$.ndp') LIKE 'no postcode on the site%' GROUP BY f.id ORDER BY e.id DESC LIMIT 12
+name	domain	status
+ARCHMARK ABODES LIMITED	archmarkabodes.co.uk	rejected
+AVALON PRIME LTD	avalonprime.co.uk	rejected
+TONBRIDGE IT LTD	tonbridgeit.co.uk	rejected
+ZORBA SOLUTIONS LTD	zorbasolutions.com	rejected
+KAIROS MANAGEMENT LIMITED	kairosmanagement.com	rejected
+GREEN REACH LTD	greenreach.com	rejected
+MILLIGAN LIMITED	milligan.com	rejected
+LDN PROPERTY MANAGEMENT LIMITED	ldnpropertymanagement.co.uk	rejected
+U4S SOLUTIONS LTD	u4s.co.uk	rejected
+MIXWARD LIMITED	mixward.com	rejected
+NEXT GENERATION MECHANICAL & ELECTRICAL LIMITED	next-gen-electrical.co.uk	rejected
+ALLFIX PROPERTY MAINTENANCE LTD	all-fix.co.uk	rejected
+(12 row(s))

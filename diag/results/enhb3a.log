@@ -1,0 +1,85 @@
+== diag enhb3a at 2026-12-17T02:57:26Z (server time UTC) ==
+
+$ sql: SELECT m.id, m.status, m.created_at, m.sent_at, substr(m.blocked_reason,1,200), m.proof_level, substr(m.proof_text,1,140), substr(m.proof_net,1,300) FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.domain LIKE '%resadore%' ORDER BY m.id
+id	status	created_at	sent_at	substr(m.blocked_reason,1,200)	proof_level	substr(m.proof_text,1,140)	substr(m.proof_net,1,300)
+715	failed	2026-12-16 05:23:58	None	no confirmation and the form is unchanged	failed	None	None
+1001	failed	2026-12-17 00:00:50	None	no confirmation and the form is unchanged	failed	None	None
+(2 row(s))
+
+$ sql: SELECT COUNT(*) firms, SUM(n) sends FROM (SELECT m.firm_id, COUNT(*) n FROM messages m WHERE m.channel='form' AND m.status IN ('sent','sent_unconfirmed') AND m.created_at >= datetime('now','-3 days') GROUP BY m.firm_id HAVING COUNT(*) > 1)
+firms	sends
+0	None
+(1 row(s))
+
+$ sql: SELECT m.firm_id, COUNT(*) n, GROUP_CONCAT(m.status||':'||COALESCE(m.proof_level,'-'), ' | ') FROM messages m WHERE m.channel='form' AND m.created_at >= datetime('now','-3 days') AND m.firm_id IN (SELECT firm_id FROM messages WHERE channel='form' AND created_at >= datetime('now','-3 days') GROUP BY firm_id HAVING SUM(status IN ('sent','sent_unconfirmed'))>=1 AND COUNT(*)>1) GROUP BY m.firm_id ORDER BY n DESC LIMIT 40
+firm_id	n	GROUP_CONCAT(m.status||':'||COALESCE(m.proof_level,'-'), ' | ')
+2139	4	failed:failed | failed:failed | failed:failed | sent:server
+30	3	failed:failed | failed:failed | sent:unconfirmed
+1388	3	failed:- | failed:failed | sent:server
+1477	3	dry_run:- | blocked:- | sent:server
+1482	3	failed:failed | failed:failed | sent:unconfirmed
+1583	3	failed:failed | failed:failed | sent:unconfirmed
+1872	3	failed:- | failed:failed | sent:unconfirmed
+1992	3	blocked:- | failed:failed | sent:page
+2377	3	failed:failed | failed:failed | sent:unconfirmed
+2483	3	failed:failed | failed:failed | sent:page
+58	2	blocked:- | sent:page
+910	2	blocked:- | sent:server
+1117	2	dry_run:- | sent:unconfirmed
+1129	2	dry_run:- | sent:server
+1155	2	dry_run:- | sent:page
+1188	2	dry_run:- | sent:page
+1193	2	dry_run:- | sent:page
+1273	2	dry_run:- | sent:server
+1308	2	dry_run:- | sent:server
+1340	2	dry_run:- | sent:server
+1360	2	blocked:- | sent:unconfirmed
+1404	2	failed:failed | sent:server
+1416	2	blocked:- | sent:unconfirmed
+1425	2	failed:failed | sent:email
+1485	2	failed:failed | sent:email
+1497	2	blocked:- | sent:page
+1554	2	failed:- | sent:server
+1631	2	failed:failed | sent:page
+1642	2	blocked:- | sent:server
+1684	2	blocked:- | sent:server
+1779	2	blocked:- | sent:page
+1782	2	failed:- | sent:unconfirmed
+1787	2	failed:- | sent:server
+1977	2	failed:failed | sent:unconfirmed
+2000	2	failed:failed | sent:unconfirmed
+2019	2	blocked:- | sent:unconfirmed
+2050	2	failed:failed | sent:unconfirmed
+2060	2	blocked:- | sent:server
+2149	2	blocked:- | sent:page
+2173	2	blocked:- | sent:email
+(40 row(s))
+
+$ sql: SELECT substr(m.proof_net,1,220) net, COUNT(*) n FROM messages m WHERE m.channel='form' AND m.status='failed' AND m.created_at >= datetime('now','-3 days') AND (m.proof_net LIKE '%201%' OR m.proof_net LIKE '%200%' OR m.proof_net LIKE '%HTTP 2%') GROUP BY net ORDER BY n DESC LIMIT 30
+net	n
+the page took the form (HTTP 200)	18
+the site took the form (HTTP 200)	4
+WordPress form: HTTP 200	3
+server said OK (HTTP 201); the site took the form (HTTP 308 → /api/contact); nginx 500: their server failed	2
+server said OK (HTTP 200)	2
+(5 row(s))
+
+$ sql: SELECT m.id, f.domain, substr(m.blocked_reason,1,160) FROM messages m JOIN firms f ON f.id=m.firm_id WHERE m.channel='form' AND m.created_at >= datetime('now','-4 days') AND m.blocked_reason LIKE '%Locator.check%' ORDER BY m.id
+id	domain	substr(m.blocked_reason,1,160)
+190	reworkslondon.com	not sent: Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator res
+280	hostedbysleepover.co.uk	not sent: Error: Locator.check: Element is not visible
+Call log:
+  - waiting for locator("[data-lb=\"34\"]")
+    - locator resolved to <i
+332	westwoodleber.co.uk	not sent: Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator("[data-lb=\"13\"]")
+    - locator re
+398	citycarers.com	not sent: Error: Locator.check: Clicking the checkbox did not change its state
+Call log:
+  - waiting for locator("[data-lb=\"16\"]")
+    
+(4 row(s))
