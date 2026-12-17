@@ -60,3 +60,4 @@
 2026-12-17T03:51:37Z {"result": "voice voice up", "tag": "release-20261217-0746"}
 2026-12-17T04:12:31Z {"tag": "release-20261217-0807", "result": "deployed", "title": "Release: answer the bot's decisions with one tap (/decisions); company proof also looks up the company number the finder has; arrears / debt rates files never\u2026"}
 2026-12-17T04:15:04Z {"result": "voice voice up", "tag": "release-20261217-0807"}
+2026-12-17T04:34:50Z {"tag": "release-20261217-0830", "result": "deployed", "title": "Release: no cold send to out-of-area postcodes before the re-check reaches them; one shared Companies House rate limit; a restart no longer fires everything\u2026"}
