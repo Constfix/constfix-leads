@@ -430,3 +430,30 @@ def test_ray_19_nothing_left_but_the_client_name_is_a_plain_got_it(ctx):
     s.hear("Yeah, go on.")
     reply, end = s.hear("Urang.")
     assert reply == "Got it." and not end and not s.done             # never 'The team will confirm that for you.'
+
+
+# ---------------------------------------------------------------- 9. a dead line: 'still there?' once, then the close
+def test_silence_after_still_there_is_the_close_never_still_there_twice_robot_179_218(ctx):
+    clk = Clock()
+    cid = _row(ctx, "+442079460995")
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at) "
+                  "VALUES (?, 'tokD', 'sip', 'c1', 1, 'dialing', datetime('now'))", (cid,))
+    b = agent.TurnBridge(ctx, "tokD", amd="HUMAN", llm=lambda s, u: "Sorry, what was that?", clock=clk,
+                         cfg={"tts_provider": "piper"})
+    b.media_started()
+    b.session.opening()
+    b.session.hear("Yeah. Hello. He's safe.")                        # robot #179: 'Who's this?' misheard
+    clk.t = 2.0
+    b.audio_started()
+    clk.t = 3.0
+    b.audio_stopped()
+    clk.t = 12.0
+    assert b.tick() == (script.STILL_THERE, False)                   # T4
+    clk.t = 12.5
+    b.audio_started()
+    clk.t = 13.5
+    b.audio_stopped()
+    clk.t = 22.0
+    text, end = b.tick()                                             # T5 was 'Hello? You still there?' again
+    assert (text, end) == (SHORT, True) and b.still_there_count == 1
+    assert b.session.transcript[-1]["note"] == "close: no answer after 'still there?'"
