@@ -1266,7 +1266,13 @@ def test_a_game_caller_that_decides_to_go_says_it_then_hangs_up():
     assert e.next_action(4.6 + e.gap) == ("say", "Not interested. Bye.")
     e.robot_spoke(5.0, 1.0, "Not interested. Bye.")
     assert e.next_action(6.5) is None or e.next_action(6.5)[0] != "hangup"
-    assert e.next_action(6.9) == ("hangup", "the caller ended the call")
+    # SARAH-FLOW: a goodbye waits a moment for hers (it used to go 0.8 s after its own words, before her reply)
+    assert e.next_action(6.9) is None
+    e.sarah_started(7.4)                                 # her opt-out close
+    assert e.next_action(9.0) is None                    # never while she talks
+    e.sarah_stopped(12.0)
+    assert e.next_action(12.3) is None
+    assert e.next_action(12.7) == ("hangup", "the caller ended the call")
 
 
 def test_scoring_the_room_rudeness_hard_questions_and_the_sale():
