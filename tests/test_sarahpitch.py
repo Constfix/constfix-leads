@@ -681,7 +681,7 @@ def test_asked_where_or_what_she_gets_the_whole_answer_in_one_clean_sentence(q, 
     n = script.straight_note(q)
     assert n and n.startswith("Answer straight")
     assert (script.AREAS_ANSWER if topic == "areas" else script.TRADES_ANSWER) in n
-    assert "nothing vague and no other fact" in n
+    assert "nothing vague and no list of other facts" in n
 
 
 def test_the_straight_answers_are_complete_and_backed():
@@ -713,10 +713,13 @@ def test_asked_what_trades_the_whole_list_is_said_but_elsewhere_still_three(ctx)
 
 
 def test_a_coach_turn_carries_no_scattered_extra_fact(ctx, limit):
-    s = _session(ctx, history=[("them", "Yeah, go on. What do you do?")])
-    s._month = lambda: 12                                # the winter line exists in December
+    s = _session(ctx, history=[("them", "Yeah, go on."),
+                               ("ai", "We're a London repairs firm. Who looks after contractors there?"),
+                               ("them", "I'm the one who decides, and we've had a lot of leaks lately.")])
+    s._month = lambda: 12                                # the winter line exists in December, and 'leaks' fits it
     notes = s._notes()
-    assert _coach(notes) and not [n for n in notes if n.startswith("If it fits here, you may say this once")]
+    assert [n for n in notes if n.startswith(script.DECIDER_NOTE)]       # a one-focus turn: the ask
+    assert not [n for n in notes if n.startswith("If it fits here, you may say this once")]
     limit("pitch_coach", False)
     assert [n for n in s._notes() if n.startswith("If it fits here, you may say this once")]   # coach off: as before
 
@@ -737,3 +740,141 @@ def test_each_robot_buyers_private_worry_gets_an_honest_proof_she_can_give(ft):
         assert any("Fixflo" in p for p in worries["I'm a person down and can't chase contractors for updates."])
         assert any("itemised invoice" in p for p in
                    worries["Leaseholders query every invoice; I need proof of what was actually done."])
+
+
+# ---------------------------------------------------------------- 14. teach-2: 'What's this about?' gets the reason
+RAY23 = [
+    ("ai", "Hi, it's Sarah from ConstFix, have you got two minutes?",
+     "team briefed (Ray): no assistant line; natural opening; interrupted"),
+    ("ai", "Hi, sorry, it's Sarah from ConstFix.", "opening said again (the caller greeted over it)"),
+    ("them", "Hi, Sarah", None),
+    ("ai", "Sure. Hi. Um, is now alright for a quick two minutes?", "trimmed"),
+    ("them", "Yeah, sure. What is this call about?", None),                                                   # T4
+    ("ai", "Got it. So we're a London repairs and maintenance firm. How does that work on your side?", "trimmed"),
+    ("them", "What do you mean?", None),
+    ("ai", "No worries. Um, we fix things in blocks of flats: leaks, damp, doors, electrics, that kind of thing, for "
+           "managing agents.", "trimmed"),
+    ("them", "Okay.", None),
+    ("ai", "Mm, okay. So I'm calling to see about getting us on your approved contractor list. Who would be the best "
+           "person to look at that?", "trimmed"),
+    ("them", "Me.", None),
+    ("ai", "Great, um, so you're the one who decides. What's the best email address to send our details to?",
+     "trimmed; interrupted"),
+    ("them", "Yeah, this Saturday, we'll see", None),
+    ("ai", "Ah, fair enough, no rush at all. For when your usual lot can't get out?", "trimmed"),
+    ("them", "What did you mean?", None),
+    ("ai", "Sorry, I was rambling there. We're a backup for when your usual lot can't get out. So you've got someone on "
+           "the list when it's needed.", "trimmed"),
+    ("them", "What did he say?", "unsure"),
+    ("ai", "Sorry, what was that you said there?", "trimmed"),
+    ("them", "No, I didn't understand. What did you say?", None),
+    ("ai", "Right, thanks. So, we're CHAS and SafeContractor accredited, and all our operatives are DBS checked. Would "
+           "you be open to adding us to your list?", "trimmed; interrupted"),
+    ("them", "Why did you tank me?", None),
+    ("ai", "Sorry, that came out wrong, I didn't mean to take up your time.", "trimmed"),
+    ("them", "What did you take out my time for?", None),
+    ("ai", "You're the one who decides, so I'll keep it short.", "trimmed"),
+    ("them", "Okay.", None),
+    ("ai", "Mm, okay. Sorry, I think I've been muddling things up, and that's on me. Shall I just send our details over "
+           "so you can have a look when you're free?", "trimmed"),
+    ("them", "I don't even know what the call is about.", None),                                               # T26
+]
+
+
+def _ray23(ctx, monkeypatch, upto, reply="Okay."):
+    monkeypatch.setenv("VOICE_TEST_NUMBER", "020 7946 0999")
+    calls.ensure(ctx.db)
+    consent.ensure(ctx.db)
+    row = ctx.db.one("SELECT id FROM call_consent WHERE number='+442079460999'")
+    cid = row["id"] if row else ctx.db.insert(
+        "INSERT INTO call_consent(number, company, state, test, line, team_briefed, consent_source, imported_at) "
+        "VALUES ('+442079460999', 'Ray (test phone)', 'ok', 1, 'test', 1, 'x', datetime('now'))")
+    _N[0] += 1
+    vid = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at) "
+                        "VALUES (?, ?, 'sip', 'c23', 1, 'dialing', datetime('now'))", (cid, f"tok-ray23-{_N[0]}"))
+    replies = list(reply) if isinstance(reply, (list, tuple)) else [reply]
+    s = CallSession(ctx, vid, llm=lambda system, user: iter([replies.pop(0) if replies else "Okay."]))
+    s._first = {}
+    s.transcript = [{"who": w, "text": t, **({"note": n} if n else {})} for w, t, n in RAY23[:upto + 1]]
+    return s
+
+
+@pytest.mark.parametrize("said", ["What's this about?", "Yeah, sure. What is this call about?", "What's it regarding?",
+                                  "I don't even know what the call is about.", "Why are you calling me?",
+                                  "What are you calling about?", "Hello? What's this about?"])
+def test_the_reason_question_is_spotted(said):
+    assert script.asks_reason(said)
+
+
+@pytest.mark.parametrize("said", ["Sorry, who?", "What about the leak?", "Who looks after contractors?", "What?"])
+def test_other_questions_are_not_the_reason_question(said):
+    assert not script.asks_reason(said)
+
+
+def test_robot_whats_this_about_gets_the_reason_not_her_name_and_two_minutes_again(ctx):
+    # robot calls #272 T3 ... #326 T5 (19 times): 'It's Sarah from ConstFix, ... Have you got two minutes?' again
+    reply = ("I'm calling to get ConstFix, a London repairs and maintenance firm, on your approved contractor list. "
+             "How do you find your current lot on turning up and reporting back?")
+    s = _session(ctx, reply=reply)
+    said, _ = s.hear("What's this about?")
+    assert "approved contractor list" in said and "two minutes" not in said and "It's Sarah" not in said, said
+    assert s.transcript[-1].get("note") != "asked who is calling (briefed): name + ConstFix"
+
+
+def test_a_firm_call_keeps_its_who_line_until_the_switch_is_flipped(ctx, limit):
+    s = _session(ctx, robot=False, reply="I'm calling to get ConstFix on your approved contractor list.")
+    said, _ = s.hear("What's this about?")
+    assert said.startswith("It's Sarah from ConstFix")                     # as released
+    limit("reason_answer", True)
+    s2 = _session(ctx, robot=False, reply="I'm calling to get ConstFix on your approved contractor list.")
+    assert "approved contractor list" in s2.hear("What's this about?")[0]
+
+
+def test_an_unbriefed_answerer_still_hears_what_she_is_first(ctx, limit):
+    limit("reason_answer", True)
+    data = ("Number,What they do,Company,Who to call,consent,Team briefed\n"
+            "020 7946 0777,Block management,Oakfield Unbriefed Ltd,property manager,yes,no\n")
+    consent.import_rows(ctx, consent.rows_from_upload("list.csv", data.encode()))
+    calls.ensure(ctx.db)
+    cid = ctx.db.one("SELECT id FROM call_consent WHERE company='Oakfield Unbriefed Ltd'")["id"]
+    vid = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
+                        "(?,?,?,?,datetime('now'))", (cid, "tok-unbriefed-1", "sip", "dialing"))
+    s = CallSession(ctx, vid, llm=lambda system, user: iter(["I'm calling about your contractor list."]))
+    s.opening()
+    assert not s.briefed()
+    said, _ = s.hear("What's this about?")
+    assert said.startswith(script.unbriefed_line()), said                  # the hard line: what she is, up front
+
+
+@pytest.mark.parametrize("i", [4, 26])
+def test_ray23_what_is_this_call_about_gets_the_reason_first(ctx, monkeypatch, i):
+    notes = _ray23(ctx, monkeypatch, i)._notes()
+    r = [n for n in notes if n.startswith("They asked what this call is about")]
+    assert len(r) == 1, notes
+    assert "FIRST sentence is the reason" in r[0] and "11 to 22 words" in r[0] and "approved contractor list" in r[0]
+    assert "Never your name again" in r[0] and "never ask for two minutes again" in r[0]
+    assert not [n for n in notes if n.startswith(("Now the pitch", "You've said why", "Lead the call"))]  # one focus
+
+
+def test_ray23_t4_her_reply_drops_a_time_ask_and_her_name(ctx, monkeypatch):
+    reply = ("Hi, it's Sarah from ConstFix. Have you got two minutes? I'm calling to get ConstFix on your approved "
+             "contractor list.")
+    s = _ray23(ctx, monkeypatch, 3, reply=reply)
+    said = " ".join(p for p, _end in s.hear_stream(RAY23[4][1]) if p)
+    assert "two minutes" not in said and "approved contractor list" in said and "It's Sarah" not in said, said
+
+
+def test_who_and_what_together_gets_who_then_the_reason():
+    n = script.reason_note("Who's this and what's it about?")
+    assert "'Sarah from ConstFix' in a few words" in n and "Never your name again" not in n
+
+
+def test_rays_seasonal_line_is_still_offered_once_after_the_pitch(ctx):
+    # the lead (0208, test_seasonal): 9/ keeps the pitch / hook / why-us turns to one focus, but Ray's approved seasonal
+    # line must still be offered once - on the next turn where it fits (a straight answer, a tie), as the proof
+    s = _session(ctx, history=PITCHED + [("them", "What sort of work do you do?")])
+    s._month = lambda: 12
+    notes = s._notes()
+    assert [n for n in notes if n.startswith("Answer straight")]
+    assert [n for n in notes if n.startswith("If it fits here, you may say this once")]
+    assert script.SEASONAL_AS_PROOF in notes

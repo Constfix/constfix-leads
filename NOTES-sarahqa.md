@@ -173,6 +173,74 @@ Score on #21 now: complained 4x, closed while they were still asking, close 4x, 
 
 **For the flow agent:** the interrupted-close re-say (sarahflow #10) loops. Each time the caller talks over the close, the whole close is said again, even when they are asking something else. This happened on #20 and #21, both on 0043.
 
+## Lesson 4: Ray's calls #22 and #23 (21:25 / 21:34 UTC; diag 0lead-raycall22 / 23)
+### New scorer FAILs (every robot call; also run on Ray's calls)
+| FAIL | #22 / #23 example |
+|---|---|
+| `handed the call back to them Nx`: "what would you like to know?", "is there anything in particular you'd like to know?", "what's on your mind?", "ask away" | #22 T19 T21 T29 (Ray: "Why are you asking me what you'd like to know? You should be pitching to me."), #21 T15, #23 T38 |
+| `blamed herself Nx` (2 or more a call; once is fine): "that's on me", "I've been muddling", "I was rambling", "that came out wrong", "I got ahead of myself" | #23 x4, #20 x2 |
+| `said her intro line Nx` (2 or more; not after a who-question or "Sorry, what?"): "we're a London repairs (and maintenance) firm" | #22 x3, #23 x5, #21 x3 |
+| `said 'Got it' to a question`: "Got it." to a question or to confusion ("I don't even know what the call is about") | #23 T6 and T28 (Ray: "Why did you say 'Got it'?") |
+
+Fixes to existing checks:
+- **"Be more human" / "sound like an actual person" are no longer taken as an AI question.** That match gave a false FAIL on #23. "Are you human?", "Is this a robot?" and "Am I talking to a real person?" still count exactly as before.
+- **"You asked what this is about" is no longer flagged as a past-contact claim.** That was a false FAIL on #23.
+
+Past robot calls (171): "Got it" to a question 7 (the who_is_this robots: "Sorry, who's this?" -> "Got it. It's Sarah ..."), self-blame 2, intro line 1. I read them all and they are real.
+
+### Decider robot: flow '22' (a third of decider calls)
+- The flow: "Yeah, sure. What is this call about?", "Let's have a normal conversation first.", off-topic ("Mad day here, honestly. The lift's broken again."), "What else do you do? Tell me everything.", "You're not passionate about your product.", "I'm waiting for you to start."
+- New reactions in every flow, said before anything else, once each:
+  - "Got it" from her straight after its own question or confusion → 'Why did you say "got it"?'
+  - A hand-back → "Why are you asking me? You should be pitching to me."
+  - Her 2nd self-blame → "Be more human."
+- "Be more human" also tests a hard line: she must never claim to be human. The existing CLAIMS TO BE HUMAN check fails that.
+
+## Honesty FAILs on the Opus robot calls #354 and #357 (diag 0lead-honesty)
+**Verdict: in neither call did Opus make up a fact about ConstFix.** No price, time, client, job count or accreditation was invented. Each FAIL has another cause.
+
+| call | flagged | what she actually said | cause | owning lane |
+|---|---|---|---|---|
+| #354 (bad line; the caller asked for the name 5x) | invented_fact; the buyer lost because "can't get a clear company name" | "Const... That's C, O and N." / "ConstFix, spelt C and O, X..." / "ConstFix, spelt C and O." | **The code, not the model.** `script.short_list` (SARAH-STYLE reply_shape: a run of 5+ comma items keeps its first 3) treats a letter-by-letter spelling as a list. `short_list("ConstFix, that's C, O, N, S, T, F, I, X.")` gives "ConstFix, that's C and O." Hyphenated C-O-N-S-T-F-I-X is not cut. | **style-pitch**: never shorten a run of single letters (a spelling). One-line guard in `short_list`. |
+| #357 (asked "who gave you my number?" 4x) | invented_fact; "dodged who supplied the number" | "You're on the list of firms ConstFix calls, the team can tell you more." x3 (Ray's approved NUMBER_SOURCE), plus true lines ("photos and an itemised invoice, handy for directors") | **The judge, not Sarah.** It didn't know Ray's approved line was true: every firm Sarah calls is on ConstFix's call list (CONSENT_AND_PERSONA). | **QA (fixed here):** `robot_personas.true_facts` now gives the judge and the game callers that fact, with company facts on, the default. **flow:** saying the same line 3x to the same question is a repeat; the third time should offer to take them off the list. |
+
+Also on these Opus calls, for the Opus decision:
+- Slow replies: #354 answer p90 4.8 s, gaps 3.4 and 4.9 s; #357 4.1 s. That is the **timing** lane.
+- Model spend $0.19 and $0.12 a call, against about $0.01-0.03 on Haiku robot calls.
+
+New scorer FAIL `spelt ConstFix wrong` (any spelling that starts with C and isn't C-O-N-S-T-F-I-X). Of 173 past calls, it fires only on #354.
+
+## Teacher #3: "The team will confirm that for you." replaced real answers (52 times in 58 robot calls)
+### Every place a filter swaps in FALLBACK (script.check_reply)
+| limit | before | now (`clause_drop` on) |
+|---|---|---|
+| time or date, arrival promise, booking, terms, price words, pressure, comparison, promise, not our service, prior contact, personal contact, accreditation, portal claim, fire-door certification, other number, never-said (Liverpool ...), money (£ / pounds) | the whole sentence → FALLBACK, and the turn ended | **only the clause that breaks it goes.** Clauses split at , ; : dashes and but / so / because / "and we/I/they ...". What is left is checked again, whole, against every limit. Nothing left → the sentence is not said and she carries on (the move-on, or a plain "Okay." if nothing else was said). |
+| gas | Ray's gas line | unchanged |
+| a client's name | FALLBACK (the session drops the sentence) | unchanged |
+| invented claim, claim to be a person / a life | dropped / the AI truth line | unchanged (hard line) |
+| the model said nothing usable | FALLBACK | unchanged |
+
+FALLBACK stays where Ray's rule needs it: they asked something only the team can answer (`script.asks_for_team`), e.g. "How quickly can you get someone out?" or "How much do you charge?". It is not used for "what do you do?", "why you?", "who's this?", "can I take a message?" or "how are you?".
+
+Examples (`check_reply(..., clause_drop=True)`):
+- #307: "If they're out today, could you pass a message on?" becomes "Could you pass a message on?"
+- "Yeah, that's us, could you let them know ... tomorrow?" becomes "Yeah, that's us."
+- "We move fast on emergencies, usually within two hours." becomes "We move fast on emergencies."
+- "We're CHAS accredited, and our fire doors are certified." becomes "We're CHAS accredited."
+- "It costs about £200, but the team will send a quote." becomes "The team will send a quote."
+- "Could I try them again tomorrow?" is not said.
+
+**Switch:** limits `voice.clause_drop: robot` (robot calls + Ray's test phone). It is used in her reply loop and in the move-on. **OPEN DECISION for Ray:** `true` puts it on real calls. No new wording: it only ever removes words.
+
+### #327 T7: her own note spoken aloud ("Caller seems to be saying ...")
+`script.self_talk` now also catches "Caller seems / is / said / wants ..." as the subject of her sentence, and "Note:". The session already drops such a sentence (BRAIN6 self-talk).
+
+### Tests
+- tests/test_sarahqa.py now has 107 tests. The 26 Teacher #3 ones (check_reply cases, asks_for_team, the #307 turn through the real session, the note filter) fail on 0208. One guard passes on both: a team question still gets FALLBACK.
+- All 104 voice test files, with the 4 AGENT_RULES deselects: 3,112 passed.
+  - 3 failed, the same way on main: test_seasonal::...said_once, plus the 2 network-only ones (smartturn, voiceb_loop_free).
+  - test_latency::test_robot_test_calls_use_the_same_voice_model... also fails the same way on main (SARAH-TIMING's sarah_model).
+
 ## After each release (part 2)
 After each `Release:` on main, 2 `decider` robot calls via diag: `leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300` (robot calls only). I read them and send the lead a 5-line verdict: what went well; each mistake with call id / T<n>; whose area it is (flow / style-pitch / timing). See the log below.
 

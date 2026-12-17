@@ -197,6 +197,7 @@ CARRY_PENDING_S = 4.0
 CARRY_ON_S = 1.0
 CARRY_BARGE_S = 0.2
 CARRY_RELEASE_S = 2.0
+CARRY_NOWORDS_S = 0.9              # SARAH-TIMING: a carried-on sound with no words this long after it: her answer goes
 # SARAH-INTERRUPT 18 Dec (robot calls #186-#316, the 'talked over' fail: 17 calls where she began while the caller
 # was talking - 8 of them her close, 3 a reply begun mid-sentence - and she never gave way: #260 3.5 s, #264 1.6 s and
 # the whole 8 s close after it): when her reply starts while the caller is already talking, the EchoGuard gives them
@@ -945,6 +946,16 @@ class TurnBridge:
         self.carry = None
         return "again" if c["how"] == "playing" else "go"
 
+    def carry_nowords_s(self) -> float:
+        """SARAH-TIMING 18 Dec (Teacher #11: slow replies the top fail; INTERRUPT: the carry-on rule fires ~40 times in
+        20 minutes and holds replies up to 2 s; call bench: a wordless 'mm' 1.2 s after the caller's answer put her
+        reply at 3.5 s instead of 1.6 s): how long after a carried-on sound ends its words may still come - the hosted
+        speech-to-text answers in ~0.2-0.5 s (CARRY_NOWORDS_S), the whisper backup takes longer (+0.5 s). limits
+        voice.carry_nowords_s."""
+        h = getattr(self, "hearing", None)
+        base = _num((getattr(self, "nat", None) or {}).get("carry_nowords_s"), CARRY_NOWORDS_S, 0.4, CARRY_RELEASE_S)
+        return base if h is not None and not getattr(h, "dead", False) else min(CARRY_RELEASE_S, base + 0.5)
+
     async def hold_for_carry(self, sleep=None) -> float:
         """TIMING4: her answer's first words wait while the caller's carried-on words are still to come (at most
         CARRY_RELEASE_S after they stopped). No wait at all when nobody carried on. Seconds waited."""
@@ -953,9 +964,16 @@ class TurnBridge:
         import asyncio
         sleep = sleep or asyncio.sleep
         t0 = self.clock()
+        nowords = self.carry_nowords_s()
         while True:
             c = self._carry_live()
             if c is None or c["skip"] or self.cut:
+                break
+            if c["stopped_at"] is not None and self.clock() - c["stopped_at"] >= nowords:
+                # SARAH-TIMING 18 Dec: their sound ended and no words came of it (a breath, a cough, an 'mm' the
+                # speech-to-text gave nothing for): her answer goes now; words that come later are a turn of their own
+                self.carry = None
+                self.carry_released = getattr(self, "carry_released", 0) + 1
                 break
             if c["stopped_at"] is not None and self.clock() - c["stopped_at"] >= CARRY_RELEASE_S:
                 break
@@ -1790,6 +1808,7 @@ class TurnBridge:
         extra.update(self.timeline_metrics())            # TIMING: the opening and every silence timer, as heard
         extra.update({k: v for k, v in (("reopens", getattr(self, "reopens", 0) or None),              # TIMING5
                                         ("carry_ons", getattr(self, "carry_ons", 0) or None),          # TIMING4
+                                        ("carry_released", getattr(self, "carry_released", 0) or None),   # no words
                                         ("carry_yields", getattr(self, "carry_yields", 0) or None),
                                         ("over_yields", getattr(self, "over_yields", 0) or None),  # SARAH-INTERRUPT
                                         ("resumes", getattr(self, "resumes", 0) or None),          # SARAH-INTERRUPT
@@ -1798,6 +1817,19 @@ class TurnBridge:
                       if v is not None})
         extra.update(self.hearing_metrics())
         self.session.add_metrics(extra)
+        self.judge_test_call()                           # SARAH-CALIBRATE 7: after everything above is stored
+
+    def judge_test_call(self) -> None:
+        """SARAH-CALIBRATE 7: a call to Ray's test phone scores itself on the robots' naturalness judge, in the
+        background (robot_natural.after_call: switch voice.score_test_calls, its own $1 a day; robots are scored
+        already). Never on the call's path, never raises."""
+        try:
+            s = self.session
+            if s.ray_test_phone():
+                from .robot_natural import after_call_async
+                after_call_async(s.ctx, s.call_id)
+        except Exception as e:                           # noqa: BLE001 - a score never breaks the end of a call
+            log.warning("test-call judge: %s", type(e).__name__)
 
     def turn_metrics(self) -> dict:
         """SMART-TURN: how quickly turns ended (the caller's last sound -> the turn over), and how often Smart Turn
@@ -1810,6 +1842,8 @@ class TurnBridge:
         g = self.turn_gate
         if g is not None:
             out["smart_holds"] = g.holds or None
+            if getattr(g, "open_waits", 0):              # SARAH-INTERRUPT lesson 8: open words waited out
+                out["open_waits"] = g.open_waits
             out["smart_timeouts"] = g.timeouts or None
             for k, v in (("smart_soft_holds", getattr(g, "soft_holds", 0)),      # TIMING4: unsure 'finished' waits
                          ("smart_soft_saves", getattr(g, "soft_saves", 0)),      # ... after which they carried on
@@ -2583,6 +2617,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             gate.greeting = lambda: getattr(bridge, "opened_at", None) is None   # SARAH-TIMING: their 'Hello?'
             gate.greet_s = ts.get("greet_pause_s", 0.0)
             gate.greet_voice_s = ts.get("greet_voice_s", GREET_VOICE_S)
+            try:                                         # SARAH-INTERRUPT lesson 8: wait out 'um' / half sentences
+                gate.open_cap_s = OPEN_CAP_S if bridge.session._switch("wait_out_open_words", "robot") else 0.0
+            except Exception:                            # noqa: BLE001 - as before
+                gate.open_cap_s = 0.0
             gate.bye_on = bye_turn_on(cfg)               # BYE-TURN: a goodbye / opt-out ends the turn at once
             if gate.bye_on and hasattr(stt, "leadbot_reuse"):  # whisper hears this call: its words early, used once
                 prompt = getattr(getattr(stt, "_model", None), "_prompt", None)
@@ -4879,6 +4917,13 @@ class VoicePolicy:
             return
         from .credits import multiplier
         tgt = self.sink if isinstance(self.sink, VoicePolicy) else self
+        try:                                             # SARAH-VOICE lesson 8: the pause cues the voice is given
+            from .naturalness import pause_cues
+            c, w = pause_cues(text)
+            tgt.stats["voice_cues"] = tgt.stats.get("voice_cues", 0) + c
+            tgt.stats["voice_words"] = tgt.stats.get("voice_words", 0) + w
+        except Exception:                                # noqa: BLE001 - a count never costs a word
+            pass
         tgt.stats["tts_chars"] = tgt.stats.get("tts_chars", 0) + n
         tgt.stats["tts_credits_est"] = round(tgt.stats.get("tts_credits_est", 0) + n * multiplier(self.model,
                                                                                                     self.cfg), 1)
@@ -4899,10 +4944,13 @@ class VoicePolicy:
             out["tts_voice"] = self.voice
         if self.fallback:
             out["tts_fallback"] = self.fallback
+        if self.stats.get("voice_words"):                # SARAH-VOICE lesson 8: cues per 100 words, next to pauses
+            out["voice_cues_per_100w"] = round(100 * self.stats.get("voice_cues", 0) / self.stats["voice_words"], 1)
         return out
 
 
-def speak_transforms(model: str | None = None, allow=None, skip: tuple = (), count=None, brand=None) -> list:
+def speak_transforms(model: str | None = None, allow=None, skip: tuple = (), count=None, brand=None,
+                     light: bool = False) -> list:
     """Pipecat's text_transforms: every piece of text goes through naturalness.speak_text on its way to the voice
     (never into the transcript, which keeps the approved wording). The last guard on tags: on a model without tags
     (Flash would read '[laughs]' out) every [tag] is removed; on v4 only allowlisted ones, one a sentence."""
@@ -4912,7 +4960,7 @@ def speak_transforms(model: str | None = None, allow=None, skip: tuple = (), cou
 
     async def spoken(text, text_type=None):
         try:
-            out = speak_text(voice_tags(text, can_tag, None, allow)[0], skip, brand)
+            out = speak_text(voice_tags(text, can_tag, None, allow)[0], skip, brand, light)
         except Exception:                                # noqa: BLE001 - the words as written beat silence
             from .naturalness import strip_tags
             out = strip_tags(text)
@@ -5020,13 +5068,14 @@ def spoken_voice(cls, cfg: dict, tts_model: str | None = None, skip_respell: tup
     """cls(**kw) with the spoken-form text transform (naturalness.speak_text) when limits voice.speak_normalise is
     on; a Pipecat without text_transforms builds the voice without it (the words as written beat no voice). The
     service carries .leadbot_voice (VoicePolicy): the model and whether emotion tags are spoken."""
-    from .naturalness import brand_said, settings
+    from .naturalness import brand_said, lesson_on, settings
     policy = VoicePolicy(tts_model, cfg)
     svc = None
     if settings(cfg).get("speak_normalise", True):
         try:
             svc = cls(**kw, text_transforms=speak_transforms(tts_model, policy.allow, skip_respell,
-                                                             count=policy.spoke, brand=brand_said(cfg)))
+                                                             count=policy.spoke, brand=brand_said(cfg),
+                                                             light=lesson_on(cfg, "light_pauses")))
         except TypeError:
             log.warning("%s takes no text_transforms: words go to the voice as written", getattr(cls, "__name__", "tts"))
     if svc is None:
@@ -5155,6 +5204,11 @@ SMART_TURN_TIMEOUT_S = 0.4                               # a prediction slower t
 # the turn cap like an unfinished sentence.
 SURE_P = 0.8
 SOFT_WAIT_S = 0.35
+# SARAH-INTERRUPT lesson 8: a thinking pause after open words ('Well, I was...', 'Um...', 'as-') is waited out this
+# long (from their last sound) before she answers; other turns keep turn_cap_s (1.5 s). Real calls: pauses between
+# turns are p75 1.3-1.9 s, p90 1.7-2.3 s (11,285 home-service and 4,004 outbound calls) - at 2.5 s, a pause after an
+# open word that long is longer than ~90% of ordinary gaps: they have stopped, not paused.
+OPEN_CAP_S = 2.5
 GREET_VOICE_S = 2.0                                      # SARAH-TIMING: a greeting this short ends on greet_pause_s
 _DANGLING = re.compile(r"(?i)(?:[,\-\u2026]|\.\.\.)\s*$|\b(?:and|but|or|so|because|cos|if|the|a|an|my|our|your|their|"
                        r"um+|uh+|er+|erm|like|with|also|just|basically|honestly|to be honest|you know|i mean)\W*$")
@@ -5267,6 +5321,12 @@ class TurnGate:
         # greet_s of silence, whatever Smart Turn says (words that leave it open - 'Hello, Oakfield and' - still wait)
         self.greeting, self.greet_s, self.greet_voice_s = None, 0.0, GREET_VOICE_S
         self.greet_ends = 0
+        # SARAH-INTERRUPT 18 Dec, lesson 8 (Teacher's #13; Ray #22 T20 'Well, I was...', T24 'Okay Well, as-' - he
+        # then had to say it again: 'I said, "What else do you do?"' - and T30 'Um...', which fired the close; #20
+        # 'I said, um-', 'Okay. What has...'): words that leave the thought open wait out a thinking pause up to
+        # open_cap_s instead of turn_cap_s (0 = off; the pipeline sets OPEN_CAP_S from limits voice.wait_out_open_words)
+        self.open_cap_s = 0.0
+        self.open_waits = 0                              # turns whose open words waited past turn_cap_s
         self.clock = clock
         self.on_end = on_end                             # (speech_end_at, held: bool) -> None, when a turn ends
         self.speaking = False                            # the VAD hears the caller now
@@ -5346,12 +5406,17 @@ class TurnGate:
             self._clear_analyzer()
             self.greet_ends += 1
             return self._release(held=True)
-        if self.hold_at is not None and self.clock() - self.hold_at >= self.cap_s - self.vad_stop_s:
+        cap = self.cap_s
+        if self.open_cap_s > cap and self._open_words():  # SARAH-INTERRUPT lesson 8: 'Well, I was...' / 'Um...'
+            cap = self.open_cap_s
+        if self.hold_at is not None and self.clock() - self.hold_at >= cap - self.vad_stop_s:
             try:
                 self.analyzer.clear()
             except Exception:                            # noqa: BLE001
                 pass
             self.timeouts += 1
+            if cap > self.cap_s:
+                self.open_waits += 1
             return self._release(held=True)
         if self.quick is not None and self.quick_s > 0 and self.hold_at is not None and \
                 self.clock() - self.hold_at >= self.quick_s - self.vad_stop_s:

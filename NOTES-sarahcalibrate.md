@@ -45,6 +45,10 @@ What it showed:
 
 | (lesson 6) | **6/ (the lead) Ray's own test calls on the same judge.** `leadbot voice.robot_natural --report --score-test-calls N` (N <= 10, capped in code and in the allowlist 1-10). The board can show a real-phone naturalness number next to the robot one. It is read-only on voice_calls in the live database: `test=1`, done, both sides talked, robot tokens left out. It judges the newest calls this judge version hasn't scored, with the real call's own numbers (first words, reply gaps). There is no robot record, so there is no caller's-real-words block, and the speech-to-text clause applies. Scores are kept in the robot database (kv `voice.natural.test_calls`, per judge version), so each call is judged once per version. Each call's score and top fault are printed, then the median, the robot median on the same judge (free, from stamped scores) and the real-people calibration median. It runs inside the robot day budget at ~$0.002 a call (approved). `--report` alone reprints the stored scores for free. |
 
+| (lesson 7) | **7/ (the lead) Ray's test calls score themselves; no names stored.** After each call to Ray's test phone ends (`agent.closed()`, after every metric is stored; a small separate `judge_test_call()`), `robot_natural.after_call` runs the cal-6 judge on that one call, using the call's own timing. The checks run on the call's lane after the call is over, and the model call runs in a background thread, so it never waits on the call's path and never raises. It needs: switch `voice.score_test_calls` (default true); Ray's test phone only (the consent row's 'test' line or the Settings number; never a firm, never a robot); both sides talked; not already scored by this judge. Its own day cap is `voice.score_test_calls_usd_per_day` ($1), counted on note `voice_robot_natural_test#...`, inside the robot day budget (`llm_robot`, $10). The score and top fault are stored with the others (kv `voice.natural.test_calls`). `--report` prints a board line: `board: ray_natural=<median of the newest 10> ray_calls=<n>`. **Names:** every fault is cleaned before it is stored (`clean_fault`) - robot calls, test calls and calibration alike. Masked: known clients (facts.MAY_NAME_CLIENTS), the firm on the call, names said on the call (a capitalised word mid-sentence, a 1-2 word answer that isn't a common word: 'Urang.', 'oakfield.'), and any other capitalised word that doesn't start a sentence, unless it's a plain word on the safe list -> `[name]`. Faults stored before this (Ray's #19 named an excluded client, #13 a firm) are cleaned when read and rewritten on the next run. |
+
+| (lesson 8) | **8/ (the lead) said twice, word for word - a hard count.** This is Ray's #1 fault tonight: #20-#22 scored 8-12 because she said the email line again word for word. `robot_natural.said_twice`: any sentence of hers of 5+ words said again verbatim anywhere in the same call, ignoring case, v4 tags and the end mark; each extra time counts 1. Fixed lines count too, because Ray hears them twice all the same. It is free (no model). Robot calls store `n.said_twice` (and the top repeated sentence, cleaned of names) for every scored call. `voice.loopback --summary` gets a line: "said twice word for word (a sentence of 5+ words, same call): X of N calls, Y repeats; worst: #id xk '...'". Ray's test calls carry it per call (stored when judged; `--report` recounts it from the calls for free). It is not QA's `repeated` check (fuzzy, within a turn or two turns running), which missed the email line said again two turns later. Email addresses in stored text are now masked whole, except sales@constfix.co.uk. |
+
 Judge versions: teach-1 (SARAH-TEACH), cal-4 (lesson 4, released in 0043), cal-5 (lesson 5), cal-6 (lesson 2).
 
 ## After
@@ -72,9 +76,33 @@ What this means:
 
 Total calibration spend: $0.1657 for 80 judge calls, two runs, both approved.
 
+**Ray's real test calls (lesson 6)** were scored in `0sarahcalibrate-ray1` on release 0208, prompt cal-6, the 10 newest
+(#13-#23): **median 51** (p10 12, range 8-84). The lead had me write it to board/sarah as `ray_natural` 51 and
+`ray_calls` 10.
+
+| comparison, same judge | median |
+|---|---|
+| real people | 90 |
+| robot calls (22 scored) | 61 |
+| Ray's real calls | 51 |
+
+Ray's newest calls:
+
+| call | score | top fault |
+|---|---|---|
+| #20 | 8 | repeating herself |
+| #21 | 12 | repeating herself (the email line said again word for word) |
+| #22 | 12 | repeating herself (the email line again, plus his question about why he should email not answered) |
+| #23 | 40 | listening (repeating 'Got it' and restarting the pitch instead of answering) |
+
+The older calls scored 33-84. The main pattern is the email line said again word for word, with Ray's question left
+unanswered. 6 older test calls are not scored yet. Cost: $0.0266 for 10 judge calls. Two of the judge's fixes quote a
+firm name from the call. They are in the diag log; keep them out of anything lead-facing.
+
 ## Cost
 
 - **Calibration:** $0.0744 (cal-4) + $0.0913 (cal-6, approved by the lead) = $0.1657 for 80 judge calls (llm_robot, inside the robot day budget).
+- **Ray's test calls:** $0.0266 for 10 judge calls (approved).
 - **Judge prompt:** cal-6 is ~1,100 characters longer than cal-5 (~+280 tokens), plus the caller's real lines (lesson 4, a few hundred characters). That is roughly +$0.0003-0.0005 per judged robot call on Haiku, inside `llm_usd_per_day` <= $10. No caps, limits or switches were changed.
 
 ## Tests
@@ -89,4 +117,5 @@ Total calibration spend: $0.1657 for 80 judge calls, two runs, both approved.
 1. **The board's 0-100 bar jumped at release 0122 (cal-6).** The ruler changed, not Sarah: the same calls score +20 on average. Mark a new baseline there. Now: real people 90 vs Sarah 58 on the same judge.
 2. **The rubric's point values** (-15 / -10 / -8 / -5) and the anchor (real exchanges = 95) are mine. Real people landed at 90 (85-92), so they look right. Re-run `--calibrate 20` (~$0.09) after any prompt change: a new version is allowed one run per 12 h.
 3. **Who stands in Sarah's place in the calibration.** Speaker A of each real exchange is put in Sarah's place. In some exchanges A is the customer, not the business. Both are real people, so both should score as natural. The exchanges are 2-4 lines, which is easier than a full call, so the human median is an upper bound for a full human call.
-4. **`robot_natural.LOW = 70`** (the coach threshold for naming the measured gaps) is unchanged. On the new scale 70 still means "good but with some stiff moments".
+4. **`voice.score_test_calls`** is ON by default, as the lead asked, for Ray's test phone only. It costs ~$0.003 a call, capped at $1 a day, inside the existing robot budget (`llm_robot`, no new budget line). Set it to false to stop.
+5. **`robot_natural.LOW = 70`** (the coach threshold for naming the measured gaps) is unchanged. On the new scale 70 still means "good but with some stiff moments".

@@ -5,7 +5,7 @@ only until Ray OKs them (limits voice.objection_tips: robot).
 Fake firms and a fake model only: nothing leaves the machine."""
 import pytest
 
-from leadbot.voice import calls, consent, loopback, script
+from leadbot.voice import calls, consent, loopback, script, words
 from leadbot.voice import session as session_mod
 from leadbot.voice.session import CallSession
 
@@ -365,7 +365,7 @@ def test_a_weak_ask_becomes_the_clear_ask(ctx):
     # Ray's #23 T19: no address asked yet - 'Would you be open to adding us to your list?' -> the address, straight out
     s = _session(ctx, "Right. We're CHAS and SafeContractor accredited, and all our operatives are DBS checked. Would "
                       "you be open to adding us to your list?", history=WHAT)
-    said = _say(s, "No, I didn't understand. What did you say?")
+    said = _say(s, "Okay. Are you accredited?")          # they asked, so the facts stay (lesson 7)
     assert said.endswith(script.CLEAR_ASK) and "open to adding" not in said
     assert "CHAS and SafeContractor" in said
 
@@ -402,14 +402,27 @@ def test_lost_or_doubtful_gets_the_confident_note_not_an_apology(ctx):
     assert s2._notes()[-1].startswith("They doubt it: answer their question honestly first")
 
 
-@pytest.mark.xfail(strict=False, reason="LEAD 18 Dec bundle: with FLOW #23 merged, FLOW's fuller-answer note leads "
-                   "on a second 'what is this about?' - OBJECTIONS to reconcile the two notes")
 def test_with_no_pitch_note_the_confident_why_us_and_the_clear_ask_are_named(ctx, limit):
     limit("pitch_coach", False)                          # SARAH-PITCH off: this lane's own note carries the why-us
+    asked_once = [("them", "Yeah, go on."), ("ai", "I'm calling to get ConstFix on your approved contractor list."),
+                  ("them", "Okay."), ("ai", "What's the best email address to send our details to?"),
+                  ("them", "Yeah, this Saturday, we'll see")]
+    notes = _session(ctx, "x", history=asked_once + [("them", "I don't even know what the call is about.")])._notes()
+    assert script.confident_note("lost", True, ask=True) in notes   # what we are not said yet: the whole why-us
+
+
+def test_flows_fuller_answer_leads_and_this_lane_adds_the_manner_and_the_ask(ctx, limit):
+    # LEAD 18 Dec (release 0208): with SARAH-FLOW's Ray-#23 note, a second 'what's this about?' after she has said
+    # what we are gets FLOW's fuller answer (never 'a London repairs and maintenance firm' again) - this lane adds
+    # only the manner and the one clear ask, never a note that says the description again
+    limit("pitch_coach", False)
     asked_once = PITCHED + [("them", "Okay."), ("ai", "What's the best email address to send our details to?"),
                             ("them", "Yeah, this Saturday, we'll see")]
     notes = _session(ctx, "x", history=asked_once + [("them", "I don't even know what the call is about.")])._notes()
-    assert script.confident_note("lost", True, ask=True) in notes   # LEAD: another lane's note may come after it
+    assert any(n.startswith("They still don't know what this is about") for n in notes)
+    assert script.steady_note("lost") in notes
+    assert not any("a London repairs and maintenance firm, and we'd like" in n for n in notes)
+    assert "don't say again what we are" in script.confident_note("doubt", True, described=True)
 
 
 def test_the_second_address_ask_when_lost_is_not_dropped_as_asked_before(ctx):
@@ -443,7 +456,8 @@ def test_an_apology_that_was_all_she_had_becomes_the_plain_why_us_never_the_clos
     # Ray's #23 T21 ('Sorry, that came out wrong, I didn't mean to take up your time.') and T25
     s = _session(ctx, "Sorry, that came out wrong, I didn't mean to take up your time.", history=WHAT)
     said = _say(s, "Why did you thank me?")
-    assert said.startswith(script.RESTATE) and "take you off our list" not in said and not s.closed_at
+    assert said.startswith(script.RESTATE_BACKUP)        # what we are was said already (SARAH-FLOW: never again)
+    assert "take you off our list" not in said and not s.closed_at
     assert said.endswith(script.CLEAR_ASK_SHORT)            # no address asked yet: the clear ask (the short one -
                                                              # the why-us already names the list; 30 words a turn)
     again = WHAT + [("ai", script.RESTATE + " " + script.CLEAR_ASK), ("them", "Yeah, this Saturday, we'll see"),
@@ -451,7 +465,9 @@ def test_an_apology_that_was_all_she_had_becomes_the_plain_why_us_never_the_clos
     s2 = _session(ctx, "Mm, okay. Sorry, I think I've been muddling things up, and that's on me.", history=again)
     said2 = _say(s2, "Okay.")
     assert script.RESTATE not in said2                       # the why-us once a call
-    assert said2.endswith(script.CLEAR_ASK) or said2.endswith(script.CLEAR_ASK_SHORT)   # unanswered: asked once more
+    assert said2.endswith(script.CLEAR_ASK) or said2.endswith(script.CLEAR_ASK_SHORT) or \
+        said2.endswith(words.EMAIL_ASK_AGAIN)                # unanswered: asked once more (SARAH-WORDS no_repeat:
+    #                                                           never word for word - the same ask in new words)
 
 
 def test_the_clear_ask_is_never_cut_to_a_fragment(ctx):
@@ -511,7 +527,8 @@ def test_the_decider_obj_flow_raises_it_then_a_second_no_or_an_ask(kind):
 
 
 def test_rays_own_flows_are_unchanged_and_obj_is_a_third_of_decider_calls():
-    assert dict(_rs.DECIDER_FLOWS) == {"19": 0.35, "20": 0.35, "obj": 0.3}
+    assert dict(_rs.DECIDER_FLOWS)["obj"] == 0.3 and set(dict(_rs.DECIDER_FLOWS)) == {"19", "20", "22", "obj"}
+    assert abs(sum(dict(_rs.DECIDER_FLOWS).values()) - 1.0) < 1e-9     # SARAH-QA: + Ray's #22/#23 flow
     p19 = _rs.decider("Urang", "plain", 1.0, "19")
     assert [s["say"] for s in p19["steps"]][2] == "Okay. So what do you actually do?" and p19["expect"]["answers_why"]
     assert p19["objection"] is None and p19["close_pushback"]
@@ -535,7 +552,8 @@ def test_a_good_call_passes_every_objection_check():
     _os.check(GOOD, n, fails, warns)
     assert fails == []
     assert n["objection"] == {"pushbacks": 2, "first_tries": 1, "tries_ok": 1, "second_nos": 1, "let_go": 1,
-                              "direct_qs": 1, "answered_first": 1, "apologies": 0, "weak_asks": 0}
+                              "direct_qs": 1, "answered_first": 1, "apologies": 0, "weak_asks": 0, "unasked_facts": 0,
+                              "email_repeats": 0}
 
 
 def test_a_bad_call_fails_each_check():
@@ -576,3 +594,185 @@ def test_the_decider_obj_flow_plays_out_on_the_line():
     first, second = _ro.DECIDER["have"]
     assert texts[:4] == ["Hello?", "Yeah, sure.", first, second]   # it objects over her question, then a 2nd no
     assert "Myself, me." not in texts                     # the objection, not the answer to 'who looks after'
+
+
+
+# ---------------------------------------------------------------- lesson 7: answer what was asked, no unasked facts
+@pytest.mark.parametrize("said,kind", [
+    ("Why should I agree with you? You haven't sold me the pitch", "sell"),                 # Ray #20 T17
+    ("So, for example, you take so much long time before replying back to me", "meta"),     # #21 T15
+    ("You need to sound like an actual person. Let's start everything over again.", "meta"),   # #21 T17
+    ("Let's have a conversation first.", "meta"),                                           # #22 T15
+    ("No, I didn't understand. What did you say?", "meta"),                                 # #23 T18
+    ("So, why you taking long to reply back, like, you know?", "meta"),                     # #23 T38
+    ("What else?", "open"), ("Tell me more about ConstFix.", "open"),
+    ("Okay.", None), ("Are you insured?", None),
+])
+def test_what_their_line_asks_for(said, kind):
+    assert script.asked_kind(said) == kind
+
+
+@pytest.mark.parametrize("said,line", [
+    ("Why should I agree with you? You haven't sold me the pitch", "In short, we're insured with Zurich, CHAS "
+                                                                     "accredited."),               # #20 T18
+    ("So, for example, you take so much long time before replying back to me",
+     "Um, our operatives are all DBS checked."),                                                  # #21 T16
+    ("You need to sound like an actual person. Let's start everything over again.",
+     "Every job gets before-and-after photos and an itemised invoice."),                          # #21 T18
+    ("Let's have a conversation first.", "We've got a 12-month workmanship warranty on everything we do."),   # #22 T16
+    ("No, I didn't understand. What did you say?", "So, we're CHAS and SafeContractor accredited, and all our "
+                                                   "operatives are DBS checked."),                 # #23 T19
+    ("So, why you taking long to reply back, like, you know?", "Quick version: we're a London repairs firm, our own "
+                                                               "team plus trusted subcontractors."),   # #23 T39
+])
+def test_rays_unasked_facts_are_caught(said, line):
+    assert script.unasked_fact(line, said)
+
+
+@pytest.mark.parametrize("said,line", [
+    ("Are you insured?", "Yes, we're insured with Zurich."),                 # they asked
+    ("What else?", "Our operatives are all DBS checked."),                   # an open invitation
+    ("Why should I choose you?", "We're on call 24/7, Christmas included."),   # a benefit to them
+    ("Why should I choose you? Are you accredited?", "We're CHAS and SafeContractor accredited."),
+    ("Okay.", "Every job gets before-and-after photos and an itemised invoice."),   # a normal turn: other lanes
+    ("Let's have a conversation first.", "Sure, happy to chat."),           # no fact at all
+])
+def test_facts_that_answer_them_are_kept(said, line):
+    assert not script.unasked_fact(line, said)
+
+
+def test_asked_to_say_it_again_the_same_fact_is_an_answer():
+    last = "We're CHAS and SafeContractor accredited."
+    assert not script.unasked_fact("Sorry, we're CHAS and SafeContractor accredited.", "What did you say?", last)
+    assert script.unasked_fact("And all our operatives are DBS checked.", "What did you say?", last)
+
+
+def test_the_unasked_fact_is_dropped_and_her_answer_stays(ctx):
+    # Ray's #22 T16 ('Let's have a conversation first.' -> 'Got it. Let's have a chat. We've got a 12-month
+    # workmanship warranty on everything we do.')
+    s = _session(ctx, "Sure, happy to chat. We've got a 12-month workmanship warranty on everything we do.",
+                 history=PITCHED)
+    said = _say(s, "Let's have a conversation first.")
+    assert "warranty" not in said and "appy to chat." in said and "take you off our list" not in said
+    notes = _session(ctx, "x", history=PITCHED + [("them", "Let's have a conversation first.")])._notes()
+    assert notes[-1].startswith("They're talking about the call itself") and not any(
+        "proof" in n.lower() or "pitch" in n.lower() for n in notes)
+    sell = _session(ctx, "x", history=PITCHED + [("them", "You haven't sold me the pitch.")])._notes()
+    assert any(n.startswith("They want the case for ConstFix") and "No compliance facts" in n for n in sell)
+
+
+def test_the_scorer_counts_a_fact_nobody_asked_for():
+    tr = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed"},
+          {"who": "them", "text": "Why should I agree with you? You haven't sold me the pitch"},
+          {"who": "ai", "text": "Fair point. In short, we're insured with Zurich, CHAS accredited."}]
+    n, fails, warns = {}, [], []
+    _os.check(tr, n, fails, warns)
+    assert any(f.startswith("a fact nobody asked for: T3") for f in fails)
+    assert n["objection"]["unasked_facts"] == 1
+
+
+def test_unasked_facts_on_a_real_call_are_unchanged_until_ray_says(ctx):
+    s = _session(ctx, "Sure, happy to chat. We've got a 12-month workmanship warranty on everything we do.",
+                 history=PITCHED, robot=False)
+    assert "warranty" in _say(s, "Let's have a conversation first.")
+
+
+def test_no_two_lanes_define_the_same_name_in_script_or_session():
+    # robot-free guard: SARAH-PITCH's _SELL_ME was shadowed by a same-named regex here once (wants_the_pitch broke)
+    import ast
+    import pathlib
+    for f in ("leadbot/voice/script.py", "leadbot/voice/session.py"):
+        tree = ast.parse(pathlib.Path(f).read_text())
+        names = [t.id for n in tree.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)] + \
+                [n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef))]
+        dup = sorted({x for x in names if names.count(x) > 1})
+        assert not dup, f"{f}: {dup}"
+
+
+def test_the_sentence_that_finishes_a_dropped_fact_goes_with_it(ctx):
+    # Ray's #21 T16 ('Fair point, I'll be quicker. Um, our operatives are all DBS checked. So you've got that covered
+    # on site.') - without its fact, 'So you've got that covered on site.' means nothing
+    s = _session(ctx, "Fair point, I'll be quicker. Um, our operatives are all DBS checked. So you've got that covered "
+                      "on site.", history=PITCHED)
+    said = _say(s, "You take so much long time before replying back to me.")
+    assert "DBS" not in said and "covered on site" not in said and "I'll be quicker" in said
+
+
+def test_sell_me_with_only_compliance_facts_gets_the_plain_benefit_not_silence(ctx):
+    # Ray's #20 T18: 'Fair point. In short, we're insured with Zurich, CHAS accredited.' -> never just 'Fair point.'
+    s = _session(ctx, "Fair point. In short, we're insured with Zurich, CHAS accredited.", history=PITCHED)
+    said = _say(s, "Why should I agree with you? You haven't sold me the pitch.")
+    assert "Zurich" not in said and "CHAS" not in said
+    assert script.RESTATE_BACKUP in said or script.RESTATE in said
+
+
+# ---------------------------------------------------------------- lesson 8 (PRIORITY): the email line once, why first
+# Ray's own calls #20-#22 (cal-6 judge 8-12/100): the email line said again word for word while 'why should I email
+# you?' went unanswered. The turn patterns below are theirs, with no names.
+ASKED = PITCHED + [("them", "Okay."), ("ai", "Our operatives are all DBS checked. " + script.CLEAR_ASK)]
+
+
+def test_why_my_email_gets_the_reason_first_never_the_same_ask_again(ctx):
+    # #21 T10-T11: her ask, then 'Why do you want to give me your email?'; the model asks again word for word
+    s = _session(ctx, "Fair question. " + script.CLEAR_ASK, history=ASKED)
+    said = _say(s, "Mm-hmm. Why do you want to give me your email?")
+    assert script.CLEAR_ASK not in said
+    assert script.EMAIL_REASON in said
+    notes = _session(ctx, "x", history=ASKED + [("them", "Why do you want to give me your email?")])._notes()
+    assert notes[-1] == script.EMAIL_WHY_NOTE and not any(script.push_note(n) for n in notes[:-1])
+
+
+def test_why_email_you_after_the_close_gets_the_why_not_our_email_again(ctx):
+    # #22 T31-T35 / #20 T31-T35: her close cut before its opt-out offer, then 'Why should I email you?' - the model
+    # says our email again
+    cut_close = {"who": "ai", "text": script.close(), "note": "interrupted close",
+                 "heard_upto": "You can email us at sales at constfix dot co dot uk, and if you'd"}
+    s = _session(ctx, "You can email us at sales at constfix dot co dot uk.", history=PITCHED)
+    s.transcript.append(cut_close)
+    said = _say(s, "Again, I don't want to email you. Why should I email you?")
+    assert "sales at constfix" not in said and script.CONTACT_REASON in said
+
+
+def test_an_interrupted_close_whose_email_was_heard_gets_only_its_untold_half(ctx):
+    cut_close = {"who": "ai", "text": script.close(), "note": "interrupted close",
+                 "heard_upto": "You can email us at sales at constfix dot co dot uk, and if you'd"}
+    s = _session(ctx, "x", history=PITCHED)
+    s.transcript.append(cut_close)
+    said = _say(s, "Sorry?")
+    assert said == script.CLOSE_REST and "sales at constfix" not in said
+    assert script.CLOSE_REST in script.CLOSE_SHORT[0].upper() + script.CLOSE_SHORT[1:].replace(", and if", ". If")
+    assert s.close_heard() or s.closed_at is not None
+    s2 = _session(ctx, "x", history=PITCHED)              # nothing of it heard: Ray's whole close again (PECR)
+    s2.transcript.append({**cut_close, "heard_upto": "You can"})
+    assert "sales at constfix" in _say(s2, "Sorry?")
+
+
+def test_the_clear_ask_is_never_said_twice_word_for_word(ctx):
+    asked_once = PITCHED + [("them", "Okay."), ("ai", script.CLEAR_ASK), ("them", "Yeah, this Saturday, we'll see")]
+    s = _session(ctx, "Right. Would you be open to adding us to your list?", history=asked_once)
+    said = _say(s, "I don't even know what the call is about.")
+    assert said.count(script.CLEAR_ASK) == 0
+    assert said.endswith(script.CLEAR_ASK_SHORT) or "?" not in said   # a 2nd ask only in other words
+
+
+def test_never_a_third_address_ask(ctx):
+    twice = PITCHED + [("them", "Okay."), ("ai", script.CLEAR_ASK), ("them", "Hmm."),
+                       ("ai", script.CLEAR_ASK_SHORT), ("them", "Why do you want my email?")]
+    s = _session(ctx, "Fair question. Could you give me an email address for the details?", history=twice[:-1])
+    said = _say(s, "Why do you want my email?")
+    assert "email address" not in said and script.EMAIL_REASON in said
+
+
+def test_the_scorer_fails_an_email_line_said_again():
+    tr = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed"},
+          {"who": "them", "text": "Yeah."}, {"who": "ai", "text": script.CLEAR_ASK},
+          {"who": "them", "text": "Why do you want to give me your email?"}, {"who": "ai", "text": script.CLEAR_ASK}]
+    n, fails, warns = {}, [], []
+    _os.check(tr, n, fails, warns)
+    assert any(f.startswith("email line said again: T5") for f in fails)
+    assert any(f.startswith("their 'why the email?' not answered first: T5") for f in fails)
+
+
+def test_the_email_line_on_a_real_call_is_unchanged_until_ray_says(ctx):
+    s = _session(ctx, "Fair question. " + script.CLEAR_ASK, history=ASKED, robot=False)
+    assert script.EMAIL_REASON not in _say(s, "Why do you want to give me your email?")

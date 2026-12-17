@@ -80,7 +80,8 @@ def test_before_she_waited_until_they_said_hello():
     assert agent.OPEN_WAIT_S >= 1.7                      # the old wait, still the default on real calls
 
 
-def test_robot_only_by_default_and_off_keeps_the_old_wait(ctx, switch):
+def test_robot_only_with_robot_and_off_keeps_the_old_wait(ctx, switch):
+    switch("robot")                                      # lesson 9: the live file has it off; 'robot' still works
     clk = Clock()
     real = _bridge(ctx, clk)                             # a firm's call: 'robot' = robot calls + Ray's test phone
     assert abs(_opens_at(real, clk) - agent.OPEN_WAIT_S) <= 0.06
@@ -118,4 +119,15 @@ def test_the_setting_is_bounded_and_the_live_setting_is_robot_only(ctx, switch):
     b2 = _bridge(ctx, clk2, cfg={"open_early_s": 3.0})
     assert b2.open_wait_s == agent.OPEN_WAIT_S           # never later than the old wait (Ofcom: ~2 s)
     v = yaml.safe_load(open("config/limits.yaml"))["voice"]
-    assert v["open_early"] == "robot" and v["open_early_s"] == agent.OPEN_EARLY_S
+    assert v["open_early"] is False and v["open_early_s"] == agent.OPEN_EARLY_S    # lesson 9: off (real hellos)
+
+
+def test_lesson_9_real_callees_say_hello_first_so_the_live_wait_stays_17_s():
+    """4,004 real outbound calls (insurance_outbound.zip; aix_hello.py): the callee's short hello starts median
+    1.04 s after pick-up (p75 1.36, p90 2.48). A hello that starts after her decision and before her voice reaches
+    them (+0.2 s to react) collides: 9.3% at a 1.1 s wait, 3.1% at 1.7 s. The default stays the 1.7 s wait."""
+    media, tts, line, react = 0.27, 0.10, 0.15, 0.2
+    windows = {w: (media + w, media + w + tts + line + react) for w in (agent.OPEN_EARLY_S, agent.OPEN_WAIT_S)}
+    assert windows[agent.OPEN_WAIT_S][0] > 1.36 + 0.5    # the 1.7 s wait decides after 75% of hellos have begun
+    assert windows[agent.OPEN_EARLY_S][0] <= 1.4         # 1.1 s decides when a quarter of them haven't begun
+    assert yaml.safe_load(open("config/limits.yaml"))["voice"]["open_early"] is False

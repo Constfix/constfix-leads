@@ -410,12 +410,20 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # background voice, her echo, a lone 'okay' / 'yeah') -> she picks up her cut line
                                    # from the start of its sentence (her own words) instead of going silent until
                                    # 'still there?' or answering 'Okay.' afresh. robot = robot calls only | true | false
-  open_early: robot                # SARAH-INTERRUPT 18 Dec (Ray's #20 / #23: he says 'Hello?' ~1.8-2.0 s after pick-up,
-                                   # just as she opened into the silence): a silent line gets the opening after
-  open_early_s: 1.1                # open_early_s instead of open_wait_s (1.7). robot = robot calls + Ray's test phone | true | false
+  open_early: false                # SARAH-INTERRUPT lesson 9 (Teacher's #4, 4,004 real outbound calls): OFF. The person
+                                   # called says hello first in 83% (a short hello, median 1.04 s after pick-up, p75 1.36,
+                                   # p90 2.48 s). Opening on 1.1 s of silence (lesson 6, for Ray's ~1.8-2.0 s 'Hello?')
+                                   # would land on 9.3% of their hellos and pre-empt 15.5%; the 1.7 s wait: 3.1% / 10.0%.
+  open_early_s: 1.1                # (only with open_early) robot = robot calls + Ray's test phone | true | false
   quick_yield_clear_line: robot    # SARAH-INTERRUPT 18 Dec (Ray's #20-#23: talked over her 29 times, his line has no
                                    # echo of her, -70 dBFS): on such a line 0.2 s of clear speech stops her (0.4 s
                                    # elsewhere). robot = robot calls + Ray's test phone | true | false
+  wait_out_open_words: robot       # SARAH-INTERRUPT 18 Dec (Ray #22: 'Well, I was...', 'Okay Well, as-', 'Um...'): words
+                                   # that leave the thought open wait out a thinking pause up to 2.5 s (OPEN_CAP_S), not
+                                   # the 1.5 s turn cap. robot = robot calls + Ray's test phone | true | false
+  fresh_opening_if_unheard: robot  # SARAH-INTERRUPT 18 Dec (robot #275-#306: 'Hello, [pause] Oakfield.' - her opening
+                                   # withdrawn before a word was heard, then 'Hi, sorry, it's Sarah...' first): an opening
+                                   # nobody heard is said as it was, not the 'sorry' re-open. robot = robots + Ray's phone
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
@@ -480,6 +488,11 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   first_audio_target_ms: 800       # caller stops -> Sarah's first audio; test calls log each turn against it
   test_only: true                  # lead 16 Dec: ONLY the numbers marked 'test' (Ray's own phone, Settings) can be
                                    # called - even with enabled + a cap - until the lead sets this false for firms
+  score_test_calls: true           # SARAH-CALIBRATE 7 (lead 18 Dec): after each call to Ray's test phone ends, the
+                                   # robots' naturalness judge scores that one call (robot model, spend provider
+                                   # llm_robot inside loopback.llm_usd_per_day, note voice_test_natural#<id>; ~$0.003);
+                                   # Ray's test phone only - firms' calls never; false = off
+  score_test_calls_usd_per_day: 1  # ... its own cap a day (on top of the robot day budget)
   tts_provider: auto               # auto = a hosted natural voice whose key Ray saved (Cartesia, ElevenLabs, Deepgram,
                                    # in that order), else Piper; 'piper' = never a hosted voice
   cartesia_voice: 79a125e8-cd45-4c13-8a67-188112f4dd22   # Cartesia 'British Lady' (check in their voice library)
@@ -545,6 +558,13 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # Lesson 5 (Ray's #22 / #23): after pushback, doubt or 'what's this about?' - no apology for herself, no exit offer
   # ('Shall I just send our details over ...?'), a weak ask becomes the clear address ask; an apology that was all she
   # had becomes script.RESTATE (once a call) + the clear ask. 'robot' includes Ray's test phone (release 0143).
+  # Lesson 7 (teacher's #6, Ray's #20-#23): answer what was asked - on a line about the call itself (a complaint,
+  # 'start again', 'let's chat', 'what did you say?') no fact about us; on 'sell me' benefits, not compliance facts
+  # nobody asked about; a dropped fact takes its 'So you're covered ...' with it.
+  # Lesson 8 (PRIORITY, Ray's #20-#22 on the cal-6 judge): an email line (the address ask / our email) at most once a
+  # call word for word; 'why my email?' / 'why should I email you?' gets the why first (script.EMAIL_REASON /
+  # CONTACT_REASON), then at most one more ask in other words, never a third; an interrupted close whose email was
+  # heard gets only its untold half (script.CLOSE_REST, Ray's own words).
   objection_tips: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot
@@ -575,6 +595,21 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # Never a fixed line, the AI truth / disclosure, the opt-out or the email.
   # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
   words_tidy: robot
+  # SARAH-QA 18 Dec (Teacher #3: 'The team will confirm that for you.' replaced real answers 52 times in 58 robot
+  # calls - #307 'If they're out today, could you pass a message on?' tripped the time ban, Ray's #20 T20 the fire-door
+  # ban): a limit (time / booking / price / terms / fire-door certification / promise / pressure / ...) drops only the
+  # clause that breaks it, and what is left is checked again whole; a sentence with nothing left is not said and she
+  # goes on. FALLBACK stays for a question only the team can answer. Gas (Ray's line), a client's name, an invented
+  # claim and a claim to be a person are handled as before. Never a fixed line. robot = robot calls + Ray's test phone
+  # (an OPEN DECISION for Ray: true puts it on real calls).
+  clause_drop: robot
+  # SARAH-WORDS / the lead 18 Dec (Ray's calls #16, #20-#23 fail on a line said again word for word): a model sentence
+  # of 5+ words (fillers aside) she already said on this call - or one made only of her earlier clauses - is not said
+  # again; all of it a repeat -> the model once more ('you already said ...'), then a short stand-by line
+  # (words.NO_REPEAT_FALLBACKS, each once). Never the AI truth, the opt-out / do-not-call words or a goodbye; lines the
+  # code says on purpose never pass here. Counted per call: metrics repeat_dropped / repeat_fallback (--call shows them).
+  # robot = robot calls + Ray's test phone (an OPEN DECISION for Ray: true puts it on firms' calls).
+  no_repeat: robot
   persuade_tips: true                    # honest persuasion from real callers (NOTES-sarahstyle.md sources):
                                          # script.PERSUADE_TIPS (reason first, one good question, one true fact tied
                                          # to it, agree-ask-answer on an objection, a small step: details by email /
@@ -586,6 +621,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # Ray's own test phone only (no lead hears it) until Ray / the lead sees the before/after (NOTES-sarahpitch.md);
   # robot = robot calls only; true = every call.
   pitch_coach: test
+  # SARAH-PITCH teach-2 (the teacher's lesson #2: 'What's this about?' got her name + 'two minutes?' again 19 times;
+  # Ray's #23 asked three times): on a briefed call it gets the reason first (11-22 words) from the model, never the
+  # who line, her name or the time again. robot = robot calls + Ray's test phone; true = every call (Ray decides)
+  reason_answer: robot
   # COMPANY-FACTS 17 Dec (Ray 16:34 / 16:45 UK: 'all of it' to Sarah): script.COMPANY_FACTS in her prompt after
   # Ray's own prompt and facts. company_facts_items: the keys on, in order (take one out here, no code change);
   # company_facts_extra: more lines as Ray answers open questions (each a short fact, said the same way)
@@ -710,6 +749,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # theirs, one '[cheerfully]' pitch line a call, an even tune when rushed /
                                          # unsure (delivery.py). robot = robot calls + Ray's own test phone | true =
                                          # every call (OPEN DECISION for Ray) | false
+  light_pauses: robot                    # SARAH-VOICE 18 Dec (Teacher #12, Ray 'mumbling, bumbling'): no comma pause
+                                         # around a filler ('So, um, who' -> 'So um who') or after an opening marker
+                                         # ('Yeah, so, basically,'), a mid-sentence '...' -> ',' - the voice's text
+                                         # only. robot = robot calls + Ray's test phone | true (OPEN DECISION) | false
   voice_flow: robot                      # SARAH-VOICE 18 Dec: a reply's sentences go to v4 as ONE utterance (one
                                          # Text to Dialogue context, each sentence flushed the moment it's ready),
                                          # so her tone flows across the turn instead of starting afresh at every

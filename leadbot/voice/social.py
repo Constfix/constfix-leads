@@ -154,10 +154,12 @@ _MOOD_NOTE = {
 
 
 def notes(said: str | None, small_talk_turns: int = 0, laughed: bool = False, cheered: bool = False,
-          smalltalk: bool = False) -> list[str]:
+          smalltalk: bool = False, side_stage: int = 0) -> list[str]:
     """The notes for the model on this turn (session._notes). smalltalk (limits voice.smalltalk): a plain 'how are
-    you?' gets session's greeting note (greeting_note) instead of the personal-question one."""
+    you?' gets session's greeting note (greeting_note) instead of the personal-question one, and an off-topic turn
+    gets side_note(side_stage) - chat a turn, then back to ConstFix - instead of 'one line, then why you called'."""
     out = []
+    chat_now = smalltalk and side_stage == 1             # SARAH-SMALLTALK lesson 6: this turn they may chat
     m = mood(said)
     if m:
         n = _MOOD_NOTE[m]
@@ -165,6 +167,8 @@ def notes(said: str | None, small_talk_turns: int = 0, laughed: bool = False, ch
             n = "They're joking again: a light line back, no laugh tag this time (one a call), then why you called."
         if m == "happy" and cheered:
             n = n.replace("a touch brighter back", "friendly back (no [cheerfully] again)")
+        if chat_now and m in ("joking", "happy"):
+            n = re.sub(r",? then why you called\.?$", ".", n)
         out.append(n)
     p = personal(said)
     if p == "how_are_you" and smalltalk and greeting_q(said):
@@ -173,10 +177,12 @@ def notes(said: str | None, small_talk_turns: int = 0, laughed: bool = False, ch
         out.append("They asked about you personally: answer warmly and honestly - you're an AI, so no " +
                    (_THING.get(p, "life") if p != "how_are_you" else "life") + " of your own"
                    + (" (for 'how are you', 'I'm good, thanks' is fine)" if p == "how_are_you" else "")
-                   + " - never invent one; then turn it back to them, and why you called.")
+                   + " - never invent one; then turn it back to them" + ("." if chat_now else ", and why you called."))
     if sensitive(said):
         out.append("Politics or religion came up: no opinion at all - one neutral, friendly line ('Ha, I'll stay out "
                    "of that one.') and back to why you called.")
+    elif smalltalk and side_stage:
+        out.append(side_note(side_topic(said) or "that", side_stage))
     elif small_talk(said) and not personal(said):
         if small_talk_turns >= 2:
             out.append("More small talk: just a word back this time, then why you called.")
@@ -419,8 +425,15 @@ def greeting_note(said: str | None, asked_before: bool, time_ok: bool) -> str:
                    "and no other question this turn.")
 
 
-def after_greeting_note(said: str | None) -> str:
-    """The note for their answer to her 'and you?' (session._notes, voice.smalltalk on)."""
+def after_greeting_note(said: str | None) -> str | None:
+    """The note for their answer to her 'and you?' (session._notes, voice.smalltalk on); None when it isn't one.
+    Teacher's #14 (Ray's call #21 T3: 'That's good. What do you want me to do?' after her ask-back): they skipped it and
+    asked what she wants - a straight answer, no 'Good stuff'."""
+    if not says_how(said):
+        if "?" in str(said or ""):
+            return ("They went straight past the 'how are you?' and asked what you want: answer it straight - why you "
+                    "rang, in a sentence - with no 'Good stuff' or 'Glad to hear it'.")
+        return None
     bad = re.search(r"(?i)\bnot (?:great|so good|too good|brilliant)\b|\bcould be better\b|\bbeen better\b|"
                     r"\b(?:awful|terrible|rough|rubbish|shattered)\b", str(said or ""))
     return ("They've answered your 'how are you?'. " +
@@ -509,6 +522,71 @@ def one_ask(text: str | None) -> str:
     if len(first.split()) < 3 or "?" in first or not script.question_intents(first + "?"):
         return t
     return first + "?"
+
+
+# ---------------------------------------------------------------- SARAH-SMALLTALK lesson 6 (Ray 18 Dec 01:40): off topic
+# Ray: "if the call goes off topic, let her carry on talking like a human, but always bring it back to ConstFix - use
+# those skills for sales". Real calls (3,953 read, numbers only): a side topic comes up mid-call in 9% of calls and runs
+# a median 2 speaker turns (p75 4, p90 7; 4 sentences, 27 words) before business is back; a question is asked inside
+# it 36% of the time; 65% of the time the way back goes straight in, with no 'anyway' / 'so' in front (that sentence
+# median 12 words). HUMAN2 had her give one line and pitch in the same breath, every time. Now: the first off-topic
+# turn is chat (a real reaction and a short follow-up, no pitch); the second brings it back to ConstFix with a link
+# made of their own words and one ask; past that, a word back and straight on - and if a reply still has nothing about
+# why she rang, code adds BRIDGE.
+BRIDGE = "Anyway, I'd better tell you why I rang."
+
+
+def side_topic(said: str | None) -> str | None:
+    """What took the call off topic this turn ('weather', 'football', 'a joke', 'a question about you' ...), or None.
+    Never a plain 'how are you?' (lesson 1), politics (no chat: back at once) or anything about the job."""
+    if not str(said or "").strip() or sensitive(said):
+        return None
+    p = personal(said)
+    if p and p != "how_are_you":
+        return "a question about you"
+    t = small_talk(said)
+    if t:
+        return t
+    return "a joke" if mood(said) == "joking" else None
+
+
+def side_note(topic: str, stage: int) -> str:
+    """The note for an off-topic turn: stage 1 chat, stage 2 back to ConstFix, past that straight back."""
+    if stage <= 1:
+        return (f"They've gone off topic ({topic}). Chat like a person for this turn: react for real to what they "
+                "said - a feeling about it is fine ('Oh, that's brilliant', 'Ah no, that's a pain') - and add one "
+                "short, light follow-up about it (a question about them, or a line that keeps it going). No pitch "
+                "this turn. Nothing that changes stated as fact (scores, forecasts, news), and nothing you did, have "
+                "or felt in a life of your own.")
+    if stage == 2:
+        return (f"You've chatted a turn about {topic}: now bring it back to ConstFix. A warm word on what they just "
+                "said, then a natural link built from their own words (like 'Ha, well, speaking of things breaking at "
+                "the worst time, that's actually why I rang...'), then one ask. Most people go straight back in - "
+                "no 'anyway' needed.")
+    return "Still off topic: just a word back, then straight back to why you rang, with one ask."
+
+
+def on_business(text: str | None) -> bool:
+    """Her sentence is about why she rang (our work, their contractors, the list, an email ...)."""
+    from . import script
+    t = str(text or "")
+    return bool(_BUSINESS.search(t) or script.question_intents(t) or script.pitches(t))
+
+
+# ---------------------------------------------------------------- SARAH-SMALLTALK lesson 7 (Ray 01:42): her character
+# Ray: "a life, feelings, a brain of her own"; the lead agreed personality and emotion, never an invented human life.
+# Real calls (3,984 read, numbers only): 'sorry' comes 1.1 times per 100 sentences (both sides), mostly sympathy or
+# 'sorry, what was that?'; a softener ('sorry to bother you', 'sorry, I'll be quick') 0.02 per 100. Sarah on robot
+# calls #266-#308: 14.5 per 100 of her own sentences, 11.4 without Ray's re-open line - about ten times the people's
+# rate, a third of them softeners. A confident caller doesn't apologise for ringing. In the call's own prompt tail
+# (robot calls, Ray's test phone) - the shared, cached part is the same for every call.
+CHARACTER = ("Your character, the same on every call: warm and upbeat, genuinely interested in them and their "
+             "buildings, a bit of dry British humour when it fits, and confident - you're glad to be ringing, so never "
+             "apologise for calling or for their time ('sorry' only when you missed what they said, when something's "
+             "gone wrong for them, or once if they're annoyed at the call). Show how you feel about the conversation "
+             "itself, the way people do: 'Oh, that's brilliant', 'Ah no, that's a pain', 'Ha, fair enough'. Feelings "
+             "about the call only - never a life, body, family, home or weekend of your own; asked if you're an AI, "
+             "say so plainly.\n")
 
 
 def on(cfg) -> bool:

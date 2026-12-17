@@ -21,7 +21,26 @@ decide.
 
 | 30eda9c4 | **7. On a line with no echo of her, she stops 0.2 s into the caller's words** (lead: Ray talked over her 7 / 9 / 5 / 9 times in #20-#23 - where and why; analysis below). His line carries almost none of her echo ("line under Sarah p90" -70 / -69 dBFS), yet she needed 0.4 s of loud audio (or 0.4 s within 0.8 s) to stop: his short-word interruptions ran on under her. Once her echo on a line is measured at or under -60 dBFS, 0.2 s of clear speech (BARGE_SURE_DB over the threshold; speech by the speech model where it scores the line) stops her. Bench, her echo -54 dB (line ~-70 like Ray's): "Sorry, can I just stop you there?" 0.68 -> 0.18 s; "Sorry, sorry - ..." 0.74 -> 0.18 s; "Hello? Hello?" 0.38 -> 0.22 s; Ray-rhythm "No, no, no, no." 0.56 -> 0.20 s, "Stop, stop, stop." 0.60 -> 0.20 s. No change where her echo is measurable (-40 / -30 / -15 dB lines). No false stop with no caller or a cough-like burst. Cost: a 0.26 s "mm" now stops her (real "okay"s, 0.68 s median, already did at 0.4 s; lesson 4 picks her line up after it). Metric: rule "quick" in echo_barges. | `quick_yield_clear_line: robot` |
 
+| 573e585f | **8. She waits out "um" and half-finished sentences** (Teacher's #13). Ray #22: T20 "Well, I was..." got "Did you want to ask about something in particular?"; T24 "Okay Well, as-" got "Did you want to say something about it?" and he had to say it again ("I said, 'What else do you do?'"); T30 "Um..." fired the close. #20: "I said, um-", "Okay. What has...". Each turn ended on the 1.5 s turn cap during a thinking pause. Now words that leave the thought open (TIMING4's `leaves_open`) wait up to `OPEN_CAP_S` 2.5 s from their last sound; finished words keep 1.5 s, and the short-answer / goodbye fast paths are unchanged. Real calls: pauses between turns p75 1.3-1.9 s, p90 1.7-2.3 s (11,285 home-service + 4,004 outbound): 2.5 s is longer than ~90% of ordinary gaps. Cost: a caller who really stops on "so..." waits 1 s more. Metric `open_waits`. | `wait_out_open_words: robot` |
+
+| fe06e637 | **9. Let them say hello first: lesson 6's early opening is OFF** (Teacher's #4). Lesson 6 opened on 1.1 s of silence to get ahead of Ray's late "Hello?" (~1.8-2.0 s). The real outbound calls say that is wrong for real callees: in 4,004 calls (`insurance_outbound.zip`, script `aix_hello.py`, numbers only) the person called says a short hello first in 83%, starting median 1.04 s after pick-up (p25 0.72, p75 1.36, p90 2.48 s), and the caller starts 0.96 s after it (p75 1.36). A hello that begins after her decision and before her voice reaches them (+0.2 s to react) collides: **9.3% of hellos at a 1.1 s wait vs 3.1% at the 1.7 s wait**, and 1.1 s would pre-empt 15.5% of hellos (10.0% at 1.7 s). So `voice.open_early` is now `false` everywhere (robots and Ray's phone included); the code stays for a later A/B. After their hello she already starts ~1 s later (robot after-hello median ~1.0 s vs real 0.96 s); the opening's own wording ("a short hello back") is Ray's choice. | `open_early: false` |
+
+| b61d4f77 | **10. An opening nobody heard is said as it was - not "Hi, sorry, ..."** (Teacher's #4: "she was talked over and re-opened 20 times"). I read 8 of those robot calls in full (#275, #280, #282, #287, #294, #298, #299, #306): none was talked over on the line. The robot said "Hello, Oakfield." / "Hello, block management." with a pause after "Hello,"; her opening was queued in that pause and withdrawn before any of it reached them (SARAH-TIMING aa904b91), so the first thing they heard was "Hi, sorry, it's Sarah from ConstFix." - sorry for nothing, and no question; in 6 of 8 the busy robot then said it was busy. Now an opening nobody heard any of is simply said; one they heard part of ("Hi, it's" - Ray #20 / #23) still gets the short re-open; a firm not briefed hears its whole assistant opening either way. No new wording. Timing note for SARAH-TIMING / the lead: the pause after "Hello," was over `greet_pause_s` (0.5 s); real callers start 0.96 s after the hello (p75 1.36) - a greet pause nearer 0.75 s would queue her opening in fewer of these pauses (their setting: not changed). | `fresh_opening_if_unheard: robot` |
+
 Merges of origin/main: 1009811c, e1aadbab, bad3c9d3, 6c7c9e11, f64ff9e8, 9692f042, 3c916d24.
+
+**Proof on release 0208** (diag 0sarahinterrupt-8, 22:34-22:37 UTC; lessons 6-7 live for robots + Ray's phone):
+- `silent` persona, #392 / #393: first Sarah audio **1.54 / 1.44 s** after pick-up (first word 1379 / 1294 ms), was
+  2.07 s (#295) - lesson 6 works as built. Lesson 9 then turns it off by default (the outbound data above).
+- `hello_first`, #395 / #396: she opened **1.24 / 0.96 s** after their "Hello?" (real callers: 0.96 s), never over it,
+  no talk-over in either call. Both calls' other faults are other lanes' ("Yeah, go on." never transcribed on
+  whisper -> "Sorry, didn't quite catch that."; one 2.6 s slow reply).
+
+**Lesson 7, live check** (diag 0sarahinterrupt-6, Ray's #20-#23): his barge-ins fired on the "run" rule after
+0.39-0.50 s (one "window" 0.76 s; TIMING4 carry-ons 0.24-0.32 s), his voice -12 to -27 dBFS against a threshold of
+-42 - every one clears the quick rule's bar (threshold + 6 dB), so on his line each would have stopped her at 0.2 s.
+Where he cut in (heard_upto): #23 T11 just after her check "...so you're the one who decides." (the handover point);
+#21 T14 and #21 T30 before a word of the line had reached him.
 
 ## Ray's test calls #20-#23: where and why he talked over her (lesson 7's analysis)
 
@@ -105,9 +124,12 @@ Run green with them: `tests/test_b4_voice_briefed.py`, `tests/test_loopback.py`,
    turns from the phone and goes on 12+ dB quieter can't stop her (opt-outs / "are you a robot?" are still heard
    once she finishes: the segment screen keeps them).
 3. `echo_ignores_caller_words` (robot): their short words are never learned as her echo. For real calls: true.
+8. `fresh_opening_if_unheard` (robot): for real calls once robot numbers hold (no new wording).
+7. `wait_out_open_words` (robot): for real calls once robot / Ray numbers hold (watch reply gaps: TIMING's).
 6. `quick_yield_clear_line` (robot): she stops after 0.2 s of clear speech on lines with no echo of her. For real
    calls: true once robot / Ray numbers hold. Risk: the shortest "mm"s stop her too (lesson 4 resumes after them).
-5. `open_early` / `open_early_s` 1.1 (robot): proof still to come - after a release, run
+5. `open_early`: now **false** (lesson 9) - do not turn it on for real calls; the outbound data says it triples
+   opening collisions. Its proof run is moot; the earlier plan was to run
    `leadbot voice.loopback --report --persona silent --max-calls 2` (and `hello_first`, which must not get worse:
    its "opened after the hello" / "spoke over the hello" checks) and compare "first Sarah audio ... after pick-up"
    with #295's 2.07 s (target ~1.45 s). Then Ray's next test call: no collision at the start.

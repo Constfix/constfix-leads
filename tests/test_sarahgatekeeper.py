@@ -68,7 +68,8 @@ def test_robot_307_a_message_not_the_fallback_and_no_push_past_the_desk(ctx):
     assert script.FALLBACK not in reply                    # before: 'The team will confirm that for you.'
     assert "today" not in reply and "Who looks after" not in reply
     assert "Could you pass on that Sarah from ConstFix rang about your contractor list?" in reply and not end
-    assert "front desk" in seen[-1][1] and "best email" in seen[-1][1]   # the model was told
+    assert reply.endswith("take you off our list. Thanks, bye.")   # lesson 7: our email + thanks (Ray's close)
+    assert "front desk" in seen[-1][1] and "our email and the thanks follow" in seen[-1][1]   # the model was told
     assert "anyone's name" in seen[-1][1]                  # Ray's NDA rule: never a name
 
 
@@ -329,9 +330,36 @@ def test_robot_307_t9_she_never_says_she_will_pass_it_on(ctx):
     s.opening()
     reply, end = s.hear("Could you tell me what the call is about? and what you're with. I'll pass it on.")
     assert "pass it on" not in reply                       # before: 'Sure, um, I can pass it on.' said first
-    assert reply.startswith("It's Sarah from ConstFix") and reply.endswith("best email for our details?")
+    assert reply.startswith("It's Sarah from ConstFix") and "best email" not in reply   # lesson 7: no ask
     note = seen[-1][1]
-    assert "ONE sentence" in note and "never say you'll pass it on" in note
+    assert "ONE statement" in note and "never say you'll pass it on" in note
+
+
+# ---------------------------------------------------------------- lesson 7 (SARAH-TEACH #15): who, what, the email,
+# then thanks. Reception offers to take a message (886 of 11,285 home-service calls; outbound gatekeepers 45 of 4,004):
+# one statement from her (who she is, what we do), then Ray's approved close in code - our email, the opt-out, 'Thanks,
+# bye.' - never an ask for their email, never a question back.
+def test_a_message_offer_gets_who_and_what_then_our_email_and_thanks(ctx):
+    seen = []
+    s = _session(ctx, ["No problem at all. It's Sarah from ConstFix, a London repairs and maintenance firm, hoping to "
+                       "get onto your approved contractor list. What's the best email for our details?"], seen)
+    s.opening()
+    reply, end = s.hear("Sorry, the premises officer is out today. Can I take a message?")
+    assert "It's Sarah from ConstFix, a London repairs and maintenance firm" in reply      # who + what
+    assert "best email" not in reply                                                      # before: asked theirs
+    assert reply.endswith("You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call "
+                          "again, just say and we'll take you off our list. Thanks, bye.")   # our email, then thanks
+    assert s.transcript[-1]["note"].startswith("close")
+    assert "our email and the thanks follow in code" in seen[-1][1] and "not a question" in seen[-1][1]
+
+
+def test_she_is_out_without_a_message_offer_still_asks_for_the_best_email(ctx):
+    seen = []
+    s = _session(ctx, ["No worries. What's the best email for our details?"], seen)
+    s.opening()
+    reply, end = s.hear("She's out on inspections all day.")
+    assert reply.endswith("What's the best email for our details?") and not end
+    assert "ask for the best email" in seen[-1][1]
 
 
 def test_the_screener_asking_what_the_call_is_about_counts_as_screening():
@@ -346,18 +374,22 @@ def test_hold_robot_same_variant_message_once_then_thanks_and_the_close(ctx):
     seen = []
     now = [10.0]
     b = _bridge_llm(ctx, now, ["No problem, it's Sarah from ConstFix, we'd love a spot on your contractor list for "
-                               "repairs. What's the best email for our details?",
-                               "Thanks so much, that's great. What's the best email for our details? [END]"], seen)
+                               "repairs. What's the best email for our details?"], seen)
     b.session.opening()
     assert b.hold_turn("Hold on, please, I'll see if they're free.") == (agent.HOLD_OK, False)
     now[0] += 30
     assert b.tick() is None                                # quiet on hold
     assert b.hold_turn(robot_script.RECEPTION_BACK) is None   # the same receptionist: an ordinary turn
     reply, end = b.heard(robot_script.RECEPTION_BACK)
-    assert "today" not in reply and "best email" in reply and not end
-    reply, end = b.heard("Okay, I'll pass that on.")
-    assert "already left your message and asked for an email" in seen[-1]   # never asked twice
-    assert "take you off our list" in reply              # her thanks, then Ray's close
+    assert "today" not in reply and "best email" not in reply and not end   # lesson 7: who + what, then
+    assert "it's Sarah from ConstFix" in reply and reply.endswith("Thanks, bye.")   # our email and thanks (close)
+    reply, end = b.heard("Okay, I'll pass that on.")      # after the close: the line goes down, nothing twice
+    assert end and "best email" not in reply
+
+
+def test_the_email_ask_is_never_made_twice_to_a_desk():
+    note = gatekeeper.desk_note("She's out on site all day.", email_asked=True)
+    assert "already left your message and asked for an email" in note and "[END]" in note
 
 
 # Robot #366: 'Hold on, please, I'll see if they're free.' heard as 'Hold on there.' + 'Teeth, I'll see you there,

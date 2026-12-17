@@ -104,6 +104,12 @@ PUSH = re.compile(
 DROP_ON_DESK = ("time or date", "booking", "asks for a name", "arrival promise")
 
 
+def asks_email(words: str | None) -> bool:
+    """Her sentence asks them for an email address (lesson 7: on a message turn our email is given instead)."""
+    t = " ".join(str(words or "").split())
+    return "?" in t and bool(re.search(r"(?i)\b(?:e-?mail|inbox|address)\b", t))
+
+
 def pushes(words: str | None) -> bool:
     """A sentence of hers that pushes past the desk."""
     return bool(PUSH.search(" ".join(str(words or "").split())))
@@ -139,7 +145,13 @@ def desk_note(said: str, email_taken: bool = False, email_asked: bool = False) -
     if email_taken:
         return (head + ", and you already have an email for our details. Thank them in a few words and add [END]. "
                 "No pitch, no new question.")
-    if email_asked and offers_message(said) and not away(said):
+    if offers_message(said):                             # lesson 7 (SARAH-TEACH #15): who, what, our email, thanks
+        return (head + ". They pass it on, not you: never say you'll pass it on, take a message or let them know. "
+                "Give the message as ONE statement of about 15 words, your own words, not a question: Sarah from "
+                "ConstFix, London repairs and maintenance, hoping to get on their approved contractor list. Nothing "
+                "else - no pitch, no question, don't ask for an email: our email and the thanks follow in code. Never "
+                "a day or a time, and never anyone's name.")
+    if email_asked:                                      # lesson 6: never the email ask twice
         return (head + ", and you've already left your message and asked for an email. Don't ask again and don't "
                 "repeat the message: thank them in a few words and add [END]; the close (our email and the opt-out) "
                 "follows. Never say you'll pass anything on yourself.")
