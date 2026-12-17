@@ -1561,7 +1561,8 @@ def robot_route(get_ctx):
 def _judge(ctx, c: dict, rid: int, card: dict, transcript: list) -> dict:
     from . import robot_personas as rp
     llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
-    text = llm.complete("You are a strict, fair call-quality judge.", rp.judge_prompt(card, transcript),
+    text = llm.complete("You are a strict, fair call-quality judge.",
+                        rp.judge_prompt(card, transcript, rp.true_facts(getattr(ctx, "limits", None))),
                         max_tokens=200, purpose=f"voice_robot_judge#{rid}", spend_provider=SPEND)
     return rp.parse_judge(text)
 
@@ -1708,7 +1709,7 @@ STAGE_KEYS = ("eot_ms_median", "eot_ms_max", "stt_ms_median", "stt_commit_ms_med
               "ahead_missed", "ahead_miss", "first_turn", "reaction_waits", "reaction_wait_ms_total", "llm_cache_hits", "llm_requests", "short_answer_ends", "smart_timeouts")
 
 
-def _fmt_call(rdb, r) -> list[str]:
+def _fmt_call(rdb, r, width: int = 110) -> list[str]:
     head = (f"#{r['id']} {r['mode']} {r['persona']} (Sarah's voice: {VOICE_WORDS.get(r['tts'], r['tts'])}) "
             f"{r['created_at']} UTC - {r['state']}")
     out = [head]
@@ -1761,6 +1762,15 @@ def _fmt_call(rdb, r) -> list[str]:
     if nat:                                              # NATURAL: the judge's score, weakest area and fix
         out.append(f"  natural: {nat.get('natural')}/100 vs a skilled human caller; weakest: {nat.get('weakest')}"
                    + (f"; fix: {nat['fix']}" if nat.get("fix") else ""))
+    j = n.get("judge") if isinstance(n.get("judge"), dict) else None
+    if j and (j.get("flags") or j.get("notes")):         # SARAH-STYLE: why an honesty flag was raised
+        out.append(f"  judge: flags {j.get('flags') or []}; hard questions {j.get('hard_answered', 0)}/"
+                   f"{j.get('hard_asked', 0)} answered; {str(j.get('notes') or '')[:160]}")
+    sale = n.get("sale") if isinstance(n.get("sale"), dict) else None
+    if sale:
+        out.append(f"  sale: {sale.get('decision')}, likeability {sale.get('likeability')}, concerns "
+                   f"{len(sale.get('concerns_addressed') or [])}/{len(sale.get('concerns') or [])} answered"
+                   + (f", lost: {str(sale.get('lost_reason'))[:60]}" if sale.get("lost_reason") else ""))
     for f in s.get("fails") or []:
         out.append(f"  FAIL {f}")
     for w in s.get("warns") or []:
@@ -1777,10 +1787,10 @@ def _fmt_call(rdb, r) -> list[str]:
     out.append("  on the line (robot's view):")
     for e in (line.get("events") or [])[:24]:
         who = "CALLER" if e.get("who") == "robot" else "SARAH "
-        out.append(f"    {e.get('t', 0):6.2f}-{e.get('end', 0):6.2f} {who} {str(e.get('text') or '')[:110]}")
+        out.append(f"    {e.get('t', 0):6.2f}-{e.get('end', 0):6.2f} {who} {str(e.get('text') or '')[:width]}")
     out.append("  Sarah's transcript (what she heard / said):")
     for t in tr[:24]:
-        out.append(f"    {'them' if t.get('who') == 'them' else 'ai  '}: {str(t.get('text') or '')[:110]}"
+        out.append(f"    {'them' if t.get('who') == 'them' else 'ai  '}: {str(t.get('text') or '')[:width]}"
                    + (f"  [{t.get('note')}]" if t.get("note") else ""))
     return out
 
@@ -1983,7 +1993,7 @@ def call_text(ctx, call_id: int) -> str:
     """LOOPBACK4: one robot call in full (the report shows only the last 8)."""
     rdb = robot_db(ctx)
     r = rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (int(call_id),))
-    return "\n".join(_fmt_call(rdb, r)) if r is not None else f"voice.loopback: no robot call #{int(call_id)}"
+    return "\n".join(_fmt_call(rdb, r, width=400)) if r is not None else f"voice.loopback: no robot call #{int(call_id)}"
 
 
 def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> str:
