@@ -2380,8 +2380,9 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                                caller_floor=bridge.caller_floor)   # SARAH-INTERRUPT: not a background voice
     try:                                                 # SARAH-INTERRUPT: their short words never learned as her echo
         guard.clean_echo = bool(bridge.session._switch("echo_ignores_caller_words", "robot"))
+        guard.quick_yield = bool(bridge.session._switch("quick_yield_clear_line", "robot"))   # lesson 7
     except Exception:                                    # noqa: BLE001 - as before
-        guard.clean_echo = False
+        guard.clean_echo = guard.quick_yield = False
     bridge.guard = guard
     meter = _hearing.SegmentMeter(getattr(bridge, "echo", None), clock=getattr(bridge, "clock", time.monotonic))
 

@@ -732,6 +732,10 @@ CARRY_BARGE_S = 0.2              # this much of their voice ...
 CARRY_WINDOW_S = 0.4             # ... within this long ...
 CARRY_DB = 3.0                   # ... this much over the expected echo (or within this of the barge-in threshold) ...
 CARRY_FLOOR_DB = 6.0             # ... and never quieter than barge_floor_dbfs minus this
+# SARAH-INTERRUPT lesson 7: on a line that carries (almost) none of her echo, clear speech stops her sooner
+QUIET_ECHO_DBFS = -60.0          # her echo's level (75th percentile) at or under this: a line with no echo of her
+QUICK_BARGE_S = 0.2              # ... this much clear speech ...
+QUICK_WINDOW_S = 0.3             # ... within this long stops her
 BARGE_WARMUP_N = 25              # frames (~0.5 s) of her echo measured before the echo level is trusted
 PREROLL_MAX_S = 1.0              # the start of a barge-in kept and replayed (the first words), at most
 FLUSH_MAX_S = 0.3                # ... and of words begun just as her echo tail ended
@@ -816,6 +820,7 @@ class EchoGuard:
         self.s = {**ECHO_DEFAULTS, **(s or {})}
         self.caller_floor = caller_floor                 # SARAH-INTERRUPT: () -> dBFS the caller's own voice reaches
         self.clean_echo = False                          # SARAH-INTERRUPT: never learn their short words as her echo
+        self.quick_yield = False                         # SARAH-INTERRUPT lesson 7: stop sooner on a line with no echo
         self.words_not_echo = 0                          # ... runs kept out of her echo level
         self.audible = audible or (lambda now: False)
         self.caller_talking = caller_talking or (lambda: False)
@@ -873,6 +878,24 @@ class EchoGuard:
         if cf is None or not levels or _pct(levels, 0.9) >= float(cf):
             return False
         self.background_held = getattr(self, "background_held", 0) + 1
+        return True
+
+    def _quick(self, now: float, thr: float) -> bool:
+        """SARAH-INTERRUPT 18 Dec, lesson 7 (Ray's test calls #20-#23: he talked over her 29 times; his line carries
+        almost none of her echo - 'line under Sarah p90' -70 / -69 dBFS): on a line where her echo, once measured, sits
+        at or under QUIET_ECHO_DBFS, nothing loud on it can be her - so clear speech (BARGE_SURE_DB over the threshold,
+        and speech by the speech model where it scores the line) stops her after QUICK_BARGE_S, not barge_in_s (0.4 s).
+        Real calls: a lone 'okay' / 'yeah' lasts 0.68 s (median) - nearly all already longer than 0.4 s, so this adds
+        almost no stops for a backchannel (lesson 4 picks her line up after one), and takes ~0.2 s off every real one."""
+        est = self.echo_dbfs()
+        if est is None or est > QUIET_ECHO_DBFS:
+            return False
+        sure = thr + BARGE_SURE_DB
+        got = sum(w[2] for w in self.win if now - w[3] <= QUICK_WINDOW_S and w[1] >= sure)
+        if got + 1e-9 < QUICK_BARGE_S:
+            return False
+        if self.confidence is not None and self.confs:   # speech somewhere in it (not a bang or a cough)
+            return max(c for _, c in self.confs) >= BARGE_CONF
         return True
 
     def _learn_run(self, thr: float) -> bool:
@@ -1050,6 +1073,8 @@ class EchoGuard:
                 "window" if self._clear_speech(now, thr) else None
         if rule is None and over and self._over_echo(now):
             rule = "expected_echo"                       # TIMING3: clearly over the echo her own audio makes now
+        if rule is None and self.quick_yield and self._quick(now, thr):
+            rule = "quick"                               # SARAH-INTERRUPT lesson 7: a line with no echo of her
         if rule is None and self.relaxed is not None and self.echo_dbfs() is not None:
             try:
                 soft = bool(self.relaxed(now))
