@@ -1,0 +1,28 @@
+== diag live3-1115 at 2026-12-17T11:17:16Z (server time UTC) ==
+
+$ logs voice-agent --since 25m --tail 80 --grep whisper|leven|added|v4|flash|clips|rror|Traceback|listen
+voice-agent-1  | 2026-12-17 11:06:13,408 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | hearing: caller noticed after 0.20 s of speech, turn ends after 0.70 s of silence; whisper base.en beam 1, shared by every call, segments kept below no-speech 0.8
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | hearing: whisper base.en cached on disk (loaded offline at start)
+voice-agent-1  | 2026-12-17 11:06:13,946 WARNING leadbot.voice.agent: ElevenLabs voice check failed (HTTP 401 missing_permissions): using Lily
+voice-agent-1  | 2026-12-17 11:06:14,085 WARNING leadbot.voice.agent: ElevenLabs models list: HTTP 401 missing_permissions - using eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:06:20,697 INFO leadbot.voice.agent: speech-to-text: whisper base.en loaded in 7.0 s (from the local cache, shared by every call)
+voice-agent-1  | 2026-12-17 11:06:23,975 WARNING leadbot.voice.agent: ElevenLabs voice check failed (HTTP 401 missing_permissions): using Lily
+voice-agent-1  | 2026-12-17 11:06:24,101 WARNING leadbot.voice.agent: ElevenLabs models list: HTTP 401 missing_permissions - using eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:06:25,159 INFO leadbot.voice.agent: acknowledgements: 5 clips ready (5 made now, 0 from disk)
+voice-agent-1  | 2026-12-17 11:13:11,879 WARNING leadbot.voice.agent: ElevenLabs voice check failed (HTTP 401 missing_permissions): using Lily
+voice-agent-1  | 2026-12-17 11:13:11,879 INFO leadbot.voice.agent: ElevenLabs voice pFZP5JQG7iQjIQuC4Bku, model eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:13:11.914 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#0: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 11:13:12,003 WARNING leadbot.voice.agent: ElevenLabs models list: HTTP 401 missing_permissions - using eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:14:29,340 WARNING leadbot.voice.agent: ElevenLabs voice check failed (HTTP 401 missing_permissions): using Lily
+voice-agent-1  | 2026-12-17 11:14:29,341 INFO leadbot.voice.agent: ElevenLabs voice pFZP5JQG7iQjIQuC4Bku, model eleven_flash_v2_5
+voice-agent-1  | 2026-12-17 11:14:29.369 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#1: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 11:14:29,486 WARNING leadbot.voice.agent: ElevenLabs models list: HTTP 401 missing_permissions - using eleven_flash_v2_5
+
+$ sql: SELECT ts, type, data FROM events WHERE type IN ('voice_added') ORDER BY ts DESC LIMIT 5
+ts	type	data
+(0 row(s))
