@@ -1044,6 +1044,83 @@ def next_step_note(said: str | None, email_done: bool = False) -> str | None:
     return None
 
 
+# SARAH-OBJECTIONS 18 Dec, lesson 1. 'Send me something in writing' / 'just email it' was the pushback the robots used
+# most (10 times in 7 logged calls). She asked where to send it only 3 times out of 10. Three times she said it was on
+# its way with no address to send it to (#223 'Sure, I'll get that sent over.', #250 'I'll get the team to send it to
+# the main office', #258 'Yes, we'll send it over.'). Once she gave up without asking where their portal is (#226).
+# Real callers say yes in a word or two and get on with it (11,407 real home-service calls: after 'send me ...' the
+# reply's first sentence has a median of 4 words). For a cold caller, getting on with it means asking for the address.
+# Turn notes plus one code check, all under limits voice.objection_tips (true / robot / false; default 'robot').
+_SEND_IT = re.compile(
+    r"(?i)\b(?:send|e-?mail|pop|drop|forward) (?:me|us|it|that|them|something|some ?thing|some info|(?:the |your |some )?"
+    r"(?:details|info(?:rmation)?|brochure|bits)|(?:it |something |that )?over)\b|\bin writing\b|"
+    r"\be-?mail(?:'s| is| would be| would do) (?:fine|best|easier|better|great|good)\b|\bjust e-?mail\b|"
+    r"\b(?:put|stick) it in (?:an )?e-?mail\b")
+_THEY_SEND = re.compile(r"(?i)\b(?:i'?ll|we'?ll|i will|we will|let me|i can|we can|i'?m going to|we'?re going to) "
+                        r"(?:just )?(?:send|e-?mail|forward|drop|pop)\b")
+_ELSEWHERE = re.compile(
+    r"(?i)\bnot (?:giving|handing) (?:you |out )?(?:a |an |my |our |the |any )?(?:direct |personal |procurement )?"
+    r"(?:e-?mail|address)|\b(?:main|head|general|central) (?:office|inbox|e-?mail|address|enquiries)\b|"
+    r"\b(?:supplier|registration|procurement|contractor|vendor|onboarding) (?:portal|form|page)\b|\bportal\b|"
+    r"\bgeneral enquiries\b")
+_PLACE_GIVEN = re.compile(r"(?i)\b(?:it'?s|they'?re|that'?s|all|everything'?s|details are) on (?:our|the) (?:web ?site|site)\b|"
+                          r"\bon our web ?site\b|\binfo ?@|\binfo at\b")
+_PROMISE_SEND = re.compile(
+    r"(?i)\b(?:we'?ll|we will|the team(?:'ll| will)|i'?ll (?:get|have|ask) (?:the team|someone|one of the team))"
+    r"(?: to)? (?:get (?:it|that|them|something|those|our details) )?(?:send|sent|e-?mail|pop|get (?:it|that|them) over)|"
+    r"\b(?:i'?ll|we'?ll) get (?:it|that|them|something|those) (?:sent|over|off)\b|\bon (?:its|it's) way\b")
+_SEND_NOT = re.compile(r"(?i)\b(?:don'?t|do not|never|no need to|rather not|won'?t|not going to)\b[^.?!]{0,20}\b(?:e-?mail|"
+                       r"send)|\bno e-?mails?\b|\bnot by e-?mail\b|\bnot (?:giving|handing)\b")
+SEND_ADDRESS_ASK = "What's the best email address for that?"   # robot calls only until Ray says (OPEN DECISIONS)
+
+
+def asks_us_to_send(said: str | None) -> bool:
+    """Their words ask us to send / email something ('send me something in writing', 'just email it', 'email's
+    best') - not a no ('don't email me'), not an opt-out, not them sending to us ('I'll email you our form')."""
+    t = " ".join(str(said or "").split())
+    return bool(_SEND_IT.search(t)) and not _SEND_NOT.search(t) and not wants_out(t) and not _THEY_SEND.search(t)
+
+
+def points_elsewhere(said: str | None) -> bool:
+    """They won't give a direct address and point somewhere else: a portal, the main office, a general inbox."""
+    t = " ".join(str(said or "").split())
+    return bool(_ELSEWHERE.search(t)) and not _PLACE_GIVEN.search(t) and not _THEY_SEND.search(t)
+
+
+def place_given(said: str | None) -> bool:
+    """They said where it can go without saying an address: 'it's on our website', 'info@ on the site'."""
+    return bool(_PLACE_GIVEN.search(" ".join(str(said or "").split())))
+
+
+def promises_to_send(text: str | None) -> bool:
+    """Her sentence says we'll send it / it's on its way ('Course, I'll get the team to send it over.')."""
+    return bool(_PROMISE_SEND.search(str(text or "")))
+
+
+SEND_NOTE = ("They want it by email: say yes in a word or two, then ask for the best email address for it, in one "
+             "short question. Don't say it's on its way, or that the team will send it, until you have an address.")
+SEND_AGAIN_NOTE = ("They still want it sent, but you have no address yet: say we'll gladly send it, we just need an "
+                   "address for it, and ask for it once more in a few words. If they won't give one, thank them and add "
+                   "[END] (the close gives them our email).")
+ELSEWHERE_NOTE = ("They won't give a direct address and point you somewhere else (a portal, the main office, a general "
+                  "inbox): that's fine. Ask once, in a few words, where to find it, like whether it's on their website. "
+                  "If they still won't say, thank them and add [END]. Never say we'll send it somewhere you don't have.")
+
+
+def send_notes(said: str | None, address_asked: int = 0, email_done: bool = False) -> list[str]:
+    """SARAH-OBJECTIONS lesson 1: the turn's note when they ask us to send something / point us elsewhere.
+    address_asked: how many times she has asked for an address on this call. None once we have an address, when
+    their words hold one, after a no, or once she has asked twice."""
+    t = " ".join(str(said or "").split())
+    if not t or email_done or email_in(t) or wants_out(t) or place_given(t) or address_asked >= 2:
+        return []
+    if points_elsewhere(t):
+        return [ELSEWHERE_NOTE]
+    if asks_us_to_send(t):
+        return [SEND_AGAIN_NOTE if address_asked else SEND_NOTE]
+    return []
+
+
 def concern_notes(said: str | None, facts: bool = True, most: int = 2) -> list[str]:
     """SARAH-STYLE: the turn's notes for the worries in their words (at most `most`): what answers each, from the
     approved facts only - COMPANY_FACTS' lines when they are on, else RAY_FACTS' (a worry RAY_FACTS can't answer gets

@@ -990,6 +990,11 @@ class CallSession:
         if self._email_follow_through(said):             # SARAH-STYLE (robot #178 T9): she offered an email, they
             asked = [i for i in asked if i != "an email"]    # said yes - the address is the next question, not a repeat
             notes.append("They've said yes to an email: ask, in a few words, for the best address to send it to.")
+        elif self._switch("objection_tips", "robot"):    # SARAH-OBJECTIONS 1: 'send me something in writing' -> yes,
+            send = script.send_notes(said, self._address_asks(), self._email_taken())   # then the address, never a
+            if script.SEND_AGAIN_NOTE in send:           # promise with nowhere to send it; they ask again with no
+                asked = [i for i in asked if i != "an email"]   # address given -> once more, with the reason
+            notes += send
         if asked:
             notes.append("Already asked on this call (never ask again): " + ", ".join(asked) + ".")
         if self._clarified_recently():                   # BRAIN4 (call 13: she asked four times running)
@@ -1261,6 +1266,21 @@ class CallSession:
                                                                               "email: kept"))
                    for t in self.transcript) or bool(self.call["email_given"] if "email_given" in self.call.keys()
                                                      else None)
+
+    def _address_asks(self) -> int:
+        """SARAH-OBJECTIONS: how many times she has asked where to send it (an email address) on this call."""
+        return sum(1 for t in self.transcript if t["who"] == "ai" and script.asks_email_address(t.get("text")))
+
+    def _send_ask_due(self, spoken: list[str], said: str) -> bool:
+        """SARAH-OBJECTIONS lesson 1 (robot #223 #250 #258: 'Sure, I'll get that sent over.' with no address): her turn
+        says we'll send it, but there is nowhere to send it yet - no address on the call, none in their words, no
+        place they named (their website), they didn't point elsewhere (a portal: the note asks where), she has never
+        asked for one, and her turn has no question. Then the address question ends her turn."""
+        if not any(script.promises_to_send(x) for x in spoken) or any("?" in x for x in spoken):
+            return False
+        if self._email_taken() or self._address_asks() or script.email_in(said) or script.points_elsewhere(said):
+            return False
+        return not any(t["who"] == "them" and script.place_given(t.get("text")) for t in self.transcript)
 
     def _email_follow_through(self, said: str | None, asked=None) -> bool:
         """SARAH-STYLE (robot call #178 T9): she offered an email ('would an email with our details be easier?'), they
@@ -1992,6 +2012,11 @@ class CallSession:
             tail.append(ack)                             # you.' for a name she may not say - 'Got it.' and go on
         if gas_lead and not spoken and not end:         # SARAH-FLOW: Ray's gas line was the turn - nothing to add
             return
+        if not end and not busy and spoken and self._switch("objection_tips", "robot") and \
+                self._send_ask_due(spoken, said) and (not ceiling or sum(script.spoken_count(x) for x in spoken) +
+                                                      script.spoken_count(script.SEND_ADDRESS_ASK) <= ceiling):
+            spoken.append(script.SEND_ADDRESS_ASK)       # SARAH-OBJECTIONS 1: 'we'll send it over' -> where to
+            tail.append(script.SEND_ADDRESS_ASK)         # (robot calls only until Ray says - OPEN DECISIONS)
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)
