@@ -125,6 +125,15 @@ class TurnBridge:
         # carries the audio. `defer` (set by the agent) queues a write there; unset (tests), it runs at once.
         self.defer = None
         self._lane = None
+        # HUMAN-D 17 Dec: how human the call sounded, measured (numbers only, never audio or words) -> metrics
+        self.q = {"t0": self.session.t_start, "media_at": None, "first_audio_at": None, "segments": 0, "barge_ins": 0,
+                  "stt_empty": 0, "transcripts": 0, "caller_talk": 0.0, "sarah_talk": 0.0, "reply_gaps": []}
+        self._caller_from: float | None = None
+        self._sarah_from: float | None = None
+        self._gap_from: float | None = None              # when the caller stopped, for the reply now being spoken
+        # HUMAN-D3 17 Dec: a copy of Sarah's own TTS audio ([rate, bytes] per TTS run), measured after the call
+        self.tts_segments: list = []
+        self._tts_bytes = 0
 
     @property
     def lane(self):
@@ -144,7 +153,11 @@ class TurnBridge:
         on it, and audio written before is dropped, so the opening waits for this."""
         if not self.media_on:
             self.media_on = True
-            self.media_at = getattr(self, "clock", time.monotonic)()
+            now = getattr(self, "clock", time.monotonic)()
+            self.media_at = now
+            q = getattr(self, "q", None)                 # a bare bridge (tests) has no quality numbers
+            if q is not None:
+                q["media_at"] = now
             if self.on_media:
                 self.on_media()
 
@@ -293,7 +306,13 @@ class TurnBridge:
         """The VAD hears the caller. While Sarah speaks this is a barge-in: Pipecat cuts her audio (interruptions on,
         VAD start <= 0.2 s -> within ~300 ms) and the rest of the reply is dropped here."""
         self.backchannel.caller_started()
+        self.q["segments"] += 1
+        self._caller_from = self.clock()
         if self.speaking:
+            self.q["barge_ins"] += 1
+            if self._sarah_from is not None:             # her audio is cut here
+                self.q["sarah_talk"] += max(0.0, self._caller_from - self._sarah_from)
+                self._sarah_from = None
             self.cut = True                              # at once: the reply being written stops at its next chunk
             self.speaking = False
             (self.defer or (lambda fn: fn()))(self.session.interrupted)    # the transcript note: off the loop
@@ -301,10 +320,20 @@ class TurnBridge:
     def caller_stopped(self) -> None:
         """The voice-activity detector says the caller finished speaking (the gap is measured from here)."""
         self.heard_at = self.clock()
+        if self._caller_from is not None:
+            self.q["caller_talk"] += max(0.0, self.heard_at - self._caller_from)
+            self._caller_from = None
         self.backchannel.caller_stopped()
         self.latency.stopped()
 
     def audio_started(self) -> None:
+        now = self.clock()
+        if self.q["first_audio_at"] is None:
+            self.q["first_audio_at"] = now
+        if self._gap_from is not None:                   # caller stopped -> Sarah's first audio of the reply
+            self.q["reply_gaps"].append(round(now - self._gap_from, 2))
+            self._gap_from = None
+        self._sarah_from = now
         self.speaking = True
         if self.first_word_ms is None and self.media_at is not None:
             self.first_word_ms = round((self.clock() - self.media_at) * 1000)
@@ -313,7 +342,31 @@ class TurnBridge:
             t["first_at"] = self.clock()
         self.latency.first_audio()
 
+    def tts_sentence(self) -> None:
+        """A new TTS run (one sentence) starts: its audio is kept apart (pitch per sentence, after the call)."""
+        segs = getattr(self, "tts_segments", None)
+        if segs is not None and (not segs or segs[-1][1]):
+            segs.append([0, bytearray()])
+
+    def tts_audio_in(self, audio: bytes, rate: int) -> None:
+        """Sarah's TTS audio as it goes out: copied only (no work on the live loop), up to MAX_AUDIO_S."""
+        segs = getattr(self, "tts_segments", None)
+        if segs is None or not audio:
+            return
+        from .liveliness import MAX_AUDIO_S
+        rate = int(rate or 16000)
+        if self._tts_bytes + len(audio) > MAX_AUDIO_S * rate * 2:
+            return
+        if not segs or (segs[-1][0] and segs[-1][0] != rate):
+            segs.append([rate, bytearray()])
+        segs[-1][0] = rate
+        segs[-1][1] += audio
+        self._tts_bytes += len(audio)
+
     def audio_stopped(self) -> None:
+        if self._sarah_from is not None:
+            self.q["sarah_talk"] += max(0.0, self.clock() - self._sarah_from)
+            self._sarah_from = None
         self.speaking = False
 
     def backchannel_due(self) -> str | None:
@@ -327,6 +380,10 @@ class TurnBridge:
     def heard_stream(self, text: str):
         """The caller's words -> yields (sentence to speak now, end); stops at a barge-in."""
         self.cut = False
+        if not str(text or "").strip():
+            self.q["stt_empty"] += 1                     # speech-to-text gave nothing back for what it heard
+            return
+        self.q["transcripts"] += 1
         self.latency.heard()
         gen = self.session.hear_stream(text, filler=self.fillers.pick(self.session.turns + 1))
         first = True
@@ -339,6 +396,7 @@ class TurnBridge:
                 self.latency.first_words()
                 if self.heard_at is not None:
                     self.gaps.append(self.clock() - self.heard_at)
+                    self._gap_from = self.heard_at
                     self.heard_at = None
             yield chunk, end
 
@@ -359,7 +417,78 @@ class TurnBridge:
         if self.gaps:
             extra.update({"turn_gap_s": round(sum(self.gaps) / len(self.gaps), 2),
                           "turn_gap_max_s": round(max(self.gaps), 2)})
+        extra.update(self.quality())
         self.session.add_metrics(extra)
+
+    def quality(self) -> dict:
+        """HUMAN-D 17 Dec: how the call sounded, in numbers (voice.quality --report): connection -> MEDIA_START,
+        MEDIA_START -> Sarah's first audio, the caller's speech segments, each reply gap (caller stopped -> Sarah's
+        first audio), barge-ins, empty speech-to-text results, talk time each side, the voice used, and what went
+        wrong ('problems'). Never audio, never words."""
+        now, q = self.clock(), self.q
+        if self._sarah_from is not None:                 # still speaking at hang-up
+            q["sarah_talk"] += max(0.0, now - self._sarah_from)
+            self._sarah_from = None
+        if self._caller_from is not None:
+            q["caller_talk"] += max(0.0, now - self._caller_from)
+            self._caller_from = None
+        ms = lambda a, b: round((b - a) * 1000) if a is not None and b is not None else None   # noqa: E731
+        out = {"connect_to_media_ms": ms(q["t0"], q["media_at"]),
+               "media_to_first_audio_ms": ms(q["media_at"], q["first_audio_at"]),
+               "caller_segments": q["segments"], "barge_ins": q["barge_ins"], "stt_empty": q["stt_empty"],
+               "caller_talk_s": round(q["caller_talk"], 1), "sarah_talk_s": round(q["sarah_talk"], 1),
+               "reply_gaps_s": q["reply_gaps"][:30] or None}
+        try:
+            from .naturalness import tts_choice
+            ch = tts_choice(self.nat)
+            out["tts_provider"] = ch["provider"]
+            out["tts_model"] = str(self.nat.get(f"{ch['provider']}_model") or ch["provider"])
+        except Exception:                                # noqa: BLE001 - a measurement never breaks a call
+            pass
+        try:                                             # HUMAN-D3: next to Erica's numbers (after the call, here)
+            from .liveliness import benchmarks
+            ai = [str(t.get("text") or "") for t in self.session.transcript if t.get("who") == "ai"]
+            out.update(benchmarks(q["reply_gaps"], ai, q["sarah_talk"], getattr(self, "tts_segments", None)))
+        except Exception:                                # noqa: BLE001 - a measurement never breaks a call
+            pass
+        self.tts_segments = []                           # the audio copy is dropped: never stored
+        out["problems"] = quality_problems(out, machine=self.machine) or None
+        return out
+
+
+
+def quality_problems(m: dict, machine: bool = False) -> list[str]:
+    """What made a call sound less than human, from its quality numbers (HUMAN-D)."""
+    p = []
+    c2m, m2a = m.get("connect_to_media_ms"), m.get("media_to_first_audio_ms")
+    if c2m is None:
+        p.append("no MEDIA_START from Asterisk (audio never started)")
+    elif c2m > 3000:
+        p.append(f"audio took {c2m / 1000:.1f} s to start after the line connected")
+    if c2m is not None and m2a is None and not machine:
+        p.append("Sarah never spoke (no audio out after the line opened)")
+    elif m2a is not None and m2a > 1500:
+        p.append(f"{m2a / 1000:.1f} s of silence before Sarah's first word")
+    gaps = [g for g in (m.get("reply_gaps_s") or []) if isinstance(g, (int, float))]
+    slow = [g for g in gaps if g > 3.0]                  # HUMAN-D3: Erica never leaves more than ~3 s
+    if slow:
+        p.append(f"{len(slow)} repl{'y' if len(slow) == 1 else 'ies'} after more than 3 s of silence (worst "
+                 f"{max(slow):.1f} s; Erica stays under ~3 s)")
+    med = m.get("reply_gap_median_s")
+    if isinstance(med, (int, float)) and med > 2.5:
+        p.append(f"replies are slow: median {med:.1f} s (Erica ~2 s)")
+    pst = m.get("pitch_st_median")
+    if isinstance(pst, (int, float)) and pst < 4.0:
+        p.append(f"flat voice: pitch moves {pst:.1f} semitones within a sentence (Erica 5-8; under 4 sounds flat)")
+    if (m.get("caller_segments") or 0) and not gaps and not machine:
+        p.append("the caller spoke but Sarah never answered")
+    if (m.get("stt_empty") or 0) >= 2:
+        p.append(f"speech-to-text came back empty {m['stt_empty']} times")
+    if (m.get("barge_ins") or 0) >= 3:
+        p.append(f"the caller talked over Sarah {m['barge_ins']} times")
+    if m.get("tts_provider") == "piper":
+        p.append("local Piper voice (robotic): no hosted voice key saved")
+    return p
 
 
 # ---------------------------------------------------------------- dialling (voice-agent container, next to Asterisk)
@@ -581,6 +710,18 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     tts_stopped = getattr(F, "TTSStoppedFrame", None)
     clip_cls = type("AckAudio", (tts_audio,), {}) if tts_audio is not None else getattr(F, "OutputAudioRawFrame")
 
+    tts_started = getattr(F, "TTSStartedFrame", None)     # HUMAN-D3 (tts_audio is above)
+
+    class Tap(FrameProcessor):
+        """HUMAN-D3: keeps a copy of Sarah's own TTS audio (bytes appended, nothing measured here: after the call)."""
+        async def process_frame(self, frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+            if tts_started and isinstance(frame, tts_started):
+                bridge.tts_sentence()
+            elif tts_audio and isinstance(frame, tts_audio):
+                bridge.tts_audio_in(getattr(frame, "audio", b""), getattr(frame, "sample_rate", 0))
+            await self.push_frame(frame, direction)
+
     class Bridge(FrameProcessor):
         async def process_frame(self, frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
@@ -654,7 +795,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     stt = (services or {}).get("stt") or make_stt(ps)
     tts = (services or {}).get("tts") or tts_service(cfg)
     vad = vad_stage(cfg)
-    return Pipeline([transport.input(), *([vad] if vad is not None else []), stt, Bridge(), tts, Watch(),
+    return Pipeline([transport.input(), *([vad] if vad is not None else []), stt, Bridge(), tts, Watch(), Tap(),
                      transport.output()])
 
 

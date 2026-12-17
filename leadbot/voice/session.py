@@ -87,8 +87,15 @@ class CallSession:
         self.done, self.outcome = True, outcome
         metrics = {"turns": self.turns, "reply_gap_s": round(sum(self.gaps) / len(self.gaps), 2) if self.gaps else None,
                    "max_gap_s": round(max(self.gaps), 2) if self.gaps else None}
+        # HUMAN-D 17 Dec: merged into what the call already recorded (voice, AMD, line state) - it used to replace it
+        r = self.ctx.db.one("SELECT metrics FROM voice_calls WHERE id=?", (self.call_id,))
+        try:
+            merged = json.loads((r["metrics"] if r else None) or "{}") or {}
+        except ValueError:
+            merged = {}
+        merged.update(metrics)
         self.ctx.db.execute("UPDATE voice_calls SET outcome=COALESCE(outcome, ?), state='done', ended_at=?, "
-                            "metrics=? WHERE id=?", (outcome, _now(), json.dumps(metrics), self.call_id))
+                            "metrics=? WHERE id=?", (outcome, _now(), json.dumps(merged), self.call_id))
         self.ctx.db.execute("UPDATE call_consent SET last_outcome=? WHERE id=?", (outcome, self.call["consent_id"]))
 
     # ---------------------------------------------------------------- the conversation
@@ -96,7 +103,15 @@ class CallSession:
         """Ray's word that the firm's whole team knows the caller is an automated assistant (consent.team_briefed:
         his list's group-poll column or his tick; never inferred). Missing / false -> 'virtual assistant'."""
         r = self.row
+        if self.ray_test_phone():                        # HUMAN-D 17 Dec: limits voice.test_opening (default
+            from .calls import cfg                       # 'briefed': Ray / Sulkhan hear what signed firms hear;
+            return str(cfg(self.ctx).get("test_opening") or "briefed").lower() != "unbriefed"   # both know)
         return bool(r is not None and "team_briefed" in r.keys() and r["team_briefed"])
+
+    def ray_test_phone(self) -> bool:
+        """A test call to Ray's own test phone (the 'test' line row), never a firm's row."""
+        r = self.row
+        return bool(self.call["test"] and r is not None and "line" in r.keys() and r["line"] == "test")
 
     def _who(self) -> str | None:
         """The role to ask for (consent.who_role): never a person's name (Ray 17 Dec: names under NDA)."""

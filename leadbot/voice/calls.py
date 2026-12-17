@@ -52,12 +52,16 @@ CREATE TABLE IF NOT EXISTS voice_calls (
   est_gbp REAL NOT NULL DEFAULT 0,
   handed_off INTEGER NOT NULL DEFAULT 0,
   email_given TEXT,                 -- the contractors' address the caller gave (company / role, or a named one held)
-  email_kind TEXT                   -- role | person (the email lane's director check decides at hand-off)
+  email_kind TEXT,                  -- role | person (the email lane's director check decides at hand-off)
+  ray_list_at TEXT,                 -- HUMAN-D2: Ray tapped 'on their list' (never inferred)
+  ray_job_at TEXT                   -- HUMAN-D2: Ray tapped 'first job' (never inferred)
 );
 """
 DEFAULTS = {"enabled": False, "transport": "sip", "monthly_cap_gbp": 0, "est_gbp_per_call": 0.05,
             "window": {"days": [0, 1, 2, 3, 4], "start": "09:30", "end": "17:00"}, "max_attempts": 2,
-            "per_day": 30, "consent_max_days": 183, "stale_minutes": 15, "test_only": True}
+            "per_day": 30, "consent_max_days": 183, "stale_minutes": 15, "test_only": True,
+            # HUMAN-D 17 Dec: what Ray's own test phone hears - 'briefed' (what signed firms hear) | 'unbriefed'
+            "test_opening": "briefed"}
 # England & Wales bank holidays (gov.uk) 2026-2027; 24 Dec - 1 Jan is always closed (BLACKOUT)
 BANK_HOLIDAYS = {"2026-01-01", "2026-04-03", "2026-04-06", "2026-05-04", "2026-05-25", "2026-08-31", "2026-12-25",
                  "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30",
@@ -69,7 +73,8 @@ def ensure(db) -> None:
     consent.ensure(db)
     db.executescript(SCHEMA)
     have = {r[1] for r in db.all("PRAGMA table_info(voice_calls)")}
-    for col in ("email_given", "email_kind"):            # Ray 23:19: the contractors' address (added to old tables)
+    # Ray 23:19: the contractors' address; HUMAN-D2: Ray's taps 'on their list' / 'first job' (added to old tables)
+    for col in ("email_given", "email_kind", "ray_list_at", "ray_job_at"):
         if col not in have:
             db.execute(f"ALTER TABLE voice_calls ADD COLUMN {col} TEXT")
 

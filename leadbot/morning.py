@@ -150,6 +150,9 @@ def numbers(ctx) -> dict:
             calls["placed"] += r["n"]
             calls["test"] += r["n"] if r["test"] else 0
             calls["outcomes"][r["o"]] = calls["outcomes"].get(r["o"], 0) + r["n"]
+        if calls["placed"]:                              # HUMAN-D2: the conversion funnel, counts only
+            from .voice.quality import summary_line
+            calls["funnel"] = summary_line(ctx, a, b)
     except Exception:                                    # noqa: BLE001 - no voice_calls table yet: no calls
         pass
     return {"day": start, "forms_done": done, "forms_rotation": rotation, "forms_new": done - rotation,
@@ -196,6 +199,8 @@ def render(ctx, n: dict | None = None) -> str:
             c["outcomes"].items(), key=lambda kv: (-kv[1], order.index(kv[0]) if kv[0] in order else 99)))
         lines.append(f"📞 AI calls: {c['placed']} placed" + (f" ({c['test']} test)" if c["test"] else "")
                      + (f": {outs}" if outs else ""))
+        if c.get("funnel"):
+            lines.append(f"🎯 Sarah's conversion: {c['funnel']}")
     else:
         lines.append("📞 AI calls: none placed")
     from .decisions import open_decisions

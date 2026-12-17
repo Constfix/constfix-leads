@@ -11,8 +11,16 @@ from . import consent, script
 
 # Ray 23:19: the call asks whether they'd add ConstFix to their contractors list
 FIELDS = ("who_looks_after_contractors", "notes")
+# HUMAN-D2 17 Dec: the same call also gives the outcome score (quality.score) - no second model call
+SCORE_KEYS = ("decision_maker", "agreed_to_add", "small_job", "callback_when", "referred_role")
 SUMMARY_SYSTEM = ("From this phone call transcript, take ONLY what the caller said (never guess). Keys: "
-                  + ", ".join(FIELDS) + ", interested (yes/no/unclear). Empty string when not said.")
+                  + ", ".join(FIELDS) + ", interested (yes/no/unclear), decision_maker (yes/no/unclear: the person "
+                  "on the phone looks after contractors or suppliers, or decides who is added), agreed_to_add "
+                  "(yes/no/unclear: yes only if they agreed to add ConstFix to their contractors / suppliers list or "
+                  "portal, or to send their supplier or onboarding form), small_job (yes/no: they offered or asked "
+                  "about a specific job), callback_when (when they asked us to call back, in time words only such as "
+                  "'tomorrow morning'; 'yes' if no time was said), referred_role (the role or department they said to "
+                  "contact, such as 'procurement team'; NEVER a person's name). Empty string when not said.")
 OUTCOME_WORDS = {"talked": "talked", "opted_out": "asked not to be called (do-not-call set)", "voicemail":
                  "voicemail left", "no_answer": "no answer", "no_conversation": "hung up before talking",
                  "error": "ended on a line / AI problem", "failed": "call not placed"}
@@ -30,7 +38,17 @@ def summarise(ctx, transcript: list[dict], llm=None) -> dict:
             m = str(ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
             obj = LLM(ctx.settings.llm_provider, ctx.settings.llm_key, m, db=ctx.db).json(
                 SUMMARY_SYSTEM, text, 300, purpose="voice_summary")
-        return {k: str(obj.get(k) or "")[:200] for k in (*FIELDS, "interested")} if isinstance(obj, dict) else {}
+        if not isinstance(obj, dict):
+            return {}
+        out = {k: str(obj.get(k) or "")[:200] for k in (*FIELDS, "interested")}
+        from .quality import (  # role words / time words only: never a name
+            role_only,
+            when_words,
+        )
+        yn = {k: str(obj.get(k) or "").strip().lower() for k in SCORE_KEYS[:3]}
+        extra = {**{k: v for k, v in yn.items() if v in ("yes", "no", "unclear")},
+                 "callback_when": when_words(obj.get("callback_when")), "referred_role": role_only(obj.get("referred_role"))}
+        return {**out, **{k: v for k, v in extra.items() if v}}
     except Exception as e:                               # noqa: BLE001 - the transcript is sent anyway
         ctx.db.log_event("voice_error", None, "voice", {"summary": type(e).__name__})
         return {}
@@ -119,12 +137,22 @@ def hand_off(ctx, call_id: int, llm=None, send=None) -> dict:
             ctx.db.log_event("voice_error", None, "voice", {"call": call_id, "mail": type(e).__name__})
             return {"sent": False, "error": type(e).__name__}
         company = (row["company"] if row else None) or "a consented firm"
+        from .quality import mark_buttons
+        talked = any(t.get("who") == "them" for t in json.loads(call["transcript"] or "[]"))
+        btn = mark_buttons(call_id) if talked else None   # HUMAN-D2: Ray's taps, the only way these are set
         ctx.notifier.alert(f"📞 AI call{' (test)' if call['test'] else ''}: {company} - "
-                           f"{OUTCOME_WORDS.get(call['outcome'], call['outcome'])}. Summary and transcript in sales@.")
+                           f"{OUTCOME_WORDS.get(call['outcome'], call['outcome'])}. Summary and transcript in sales@."
+                           + (" Tap when they've added us to their list or given us a first job." if btn else ""),
+                           **({"buttons": btn, "quick": btn[0]} if btn else {}))
     firm = _link_firm(ctx, row)
     if firm and call["outcome"] == "talked" and not call["test"]:
         ctx.db.execute("UPDATE firms SET status='replied', updated_at=datetime('now') WHERE id=? AND status IN "
                        "('found','checking','verified','contacted')", (firm,))
+    from .quality import score
+    try:                                                 # HUMAN-D2: what the call got us, kept with the summary
+        summary = {**summary, "score": score(call, summary)}
+    except Exception as e:                               # noqa: BLE001 - the hand-off never fails on the score
+        ctx.db.log_event("voice_error", None, "voice", {"call": call_id, "score": type(e).__name__})
     ctx.db.execute("UPDATE voice_calls SET handed_off=1, summary=? WHERE id=?", (json.dumps(summary), call_id))
     ctx.db.log_event("voice_call_done", firm, "voice", {"call": call_id, "outcome": call["outcome"], "mailed": sent})
     return {"sent": sent, "summary": summary}

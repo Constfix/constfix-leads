@@ -808,6 +808,10 @@ class TelegramBot:
         if data == "dec_list":                             # DECIDE1: the digest's 'Answer decisions' button
             self.n.send(self.send_decisions())
             return
+        if data.startswith(("vcall_list:", "vcall_job:")):    # HUMAN-D2: Ray's taps on an AI-call alert
+            from .voice.quality import mark
+            self.n.send(mark(ctx, data))
+            return
         if data.startswith("warm_"):                       # warm-lead buttons (leadbot/warm.py)
             from .warm import handle_callback as warm_cb
             self.n.send(warm_cb(ctx, data))

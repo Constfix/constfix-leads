@@ -11,8 +11,10 @@ to a lead, and /replies and /calls only read.
   counts and firm names. Never an email address or a person's name (a reply with no firm shows its web domain, or
   'a free-mail sender').
 - /calls: the AI-call consent list in numbers (total, signed / briefed, callable, mobiles waiting for the company-line
-  tick, withdrawn, last upload), why a real call can't go out right now, and the last 5 calls (company, masked number,
-  outcome). Never a phone number (consent.mask) or a person's name.
+  tick, withdrawn, last upload), why a real call can't go out right now, the last 7 days' conversion funnel (counts
+  only, voice.quality), the last measured call next to the benchmark agent Erica (reply gaps, pitch, pace, ums),
+  and the last 5 calls (company, masked number, outcome). Never a phone number (consent.mask) or
+  a person's name.
 """
 from __future__ import annotations
 
@@ -186,6 +188,20 @@ def calls_text(ctx) -> str:
     except Exception as e:                               # noqa: BLE001 - a read-only summary never fails on this
         why = f"couldn't check ({type(e).__name__})"
     lines.append("A real call could go out now." if why is None else f"Real calls now: no - {why}.")
+    try:                                                 # HUMAN-D2: did Sarah get us onto their lists? counts only
+        from datetime import datetime, timedelta, timezone
+        from .voice.quality import summary_line
+        since = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+        lines.append(f"🎯 Last 7 days: {summary_line(ctx, since)}")
+    except Exception as e:                               # noqa: BLE001 - a read-only summary never fails on this
+        lines.append(f"🎯 Last 7 days: couldn't count ({type(e).__name__})")
+    try:                                                 # HUMAN-D3: how the last call sounded next to Erica
+        from .voice.quality import last_call_vs_erica
+        erica = last_call_vs_erica(ctx)
+        if erica:
+            lines.append(f"🎙 Last measured {erica}")
+    except Exception:                                    # noqa: BLE001 - a read-only summary never fails on this
+        pass
     rows = db.all("SELECT v.started_at, v.outcome, v.state, v.test, c.company, c.number FROM voice_calls v "
                   "LEFT JOIN call_consent c ON c.id=v.consent_id ORDER BY v.id DESC LIMIT 5")
     if rows:
