@@ -1,0 +1,177 @@
+== diag kw-ev1 at 2026-12-17T13:44:13Z (server time UTC) ==
+
+$ sql: WITH c AS (SELECT firm_id, MIN(channel) ch FROM messages WHERE status='sent' AND kind IN ('first','followup','prospect') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','approved')) pos, MAX(category IN ('stop','complaint','declined')) neg, MAX(category NOT IN ('bounce','ooo','autoack','newsletter')) anyr FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id), o AS (SELECT firm_id, MAX(outcome IN ('interested','added_to_list','job')) good, MAX(outcome='job') job FROM outcomes GROUP BY firm_id), lo AS (SELECT firm_id, MAX(kind IN ('job','approved','positive')) good, MAX(kind IN ('job','approved')) jobapp, MAX(kind IN ('stop','complaint')) bad FROM lead_outcomes WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT COALESCE(f.segment,'-') seg, COUNT(*) contacted, SUM(c.ch='form') by_form, SUM(COALESCE(r.anyr,0)) replied, SUM(COALESCE(r.pos,0)) pos_reply, SUM(COALESCE(r.neg,0)) stop_decl, SUM(COALESCE(o.good,0)) ray_tag, SUM(COALESCE(lo.good,0)) lo_good, SUM(COALESCE(lo.jobapp,0)) lo_job_appr, SUM(COALESCE(lo.bad,0)) lo_bad FROM firms f JOIN c ON c.firm_id=f.id LEFT JOIN r ON r.firm_id=f.id LEFT JOIN o ON o.firm_id=f.id LEFT JOIN lo ON lo.firm_id=f.id GROUP BY 1 ORDER BY 2 DESC
+seg	contacted	by_form	replied	pos_reply	stop_decl	ray_tag	lo_good	lo_job_appr	lo_bad
+core	464	398	8	2	5	0	2	0	5
+finders	99	93	3	3	0	0	1	1	0
+operators	38	38	0	0	0	0	0	0	0
+event_driven	10	7	1	0	1	0	0	0	0
+(4 row(s))
+
+$ sql: WITH c AS (SELECT firm_id, MIN(channel) ch FROM messages WHERE status='sent' AND kind IN ('first','followup','prospect') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','approved')) pos, MAX(category IN ('stop','complaint','declined')) neg, MAX(category NOT IN ('bounce','ooo','autoack','newsletter')) anyr FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id), lo AS (SELECT firm_id, MAX(kind IN ('job','approved','positive')) good, MAX(kind IN ('stop','complaint')) bad FROM lead_outcomes WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT COALESCE(f.segment,'-') seg, lower(substr(COALESCE(f.firm_type,'-'),1,40)) ftype, COUNT(*) contacted, SUM(COALESCE(r.anyr,0)) replied, SUM(COALESCE(r.pos,0)) pos_reply, SUM(COALESCE(r.neg,0)) stop_decl, SUM(COALESCE(lo.good,0)) lo_good, SUM(COALESCE(lo.bad,0)) lo_bad FROM firms f JOIN c ON c.firm_id=f.id LEFT JOIN r ON r.firm_id=f.id LEFT JOIN lo ON lo.firm_id=f.id GROUP BY 1,2 HAVING COUNT(*)>=3 OR SUM(COALESCE(r.pos,0))>0 ORDER BY 3 DESC LIMIT 80
+seg	ftype	contacted	replied	pos_reply	stop_decl	lo_good	lo_bad
+core	letting agent that manages property	229	4	1	3	1	3
+core	property management firm	147	3	1	1	1	1
+finders	building surveyor	33	1	1	0	0	0
+core	property / block management (sic 68320)	32	0	0	0	0	0
+operators	serviced accommodation operator	24	0	0	0	0	0
+core	block manager	22	0	0	0	0	0
+finders	eicr testing firm	18	0	0	0	0	0
+finders	fire risk assessor	17	0	0	0	0	0
+core	housing association	16	0	0	0	0	0
+finders	damp and leak detection firm	8	0	0	0	0	0
+finders	asbestos surveyor	7	1	1	0	0	0
+operators	care home	5	0	0	0	0	0
+core	supported / social housing provider	4	0	0	0	0	0
+event_driven	restoration firm	4	1	0	1	0	0
+finders	epc assessor	4	0	0	0	0	0
+finders	health and safety consultant	4	0	0	0	0	0
+core	managing agent	3	0	0	0	0	0
+event_driven	probate solicitor	3	0	0	0	0	0
+operators	hmo manager	3	0	0	0	0	0
+operators	pbsa operator	3	0	0	0	0	0
+finders	damp and mould surveyor	2	1	1	0	1	0
+(21 row(s))
+
+$ sql: WITH c AS (SELECT firm_id FROM messages WHERE status='sent' AND kind IN ('first','followup','prospect') GROUP BY firm_id), r AS (SELECT firm_id, MAX(category IN ('interested','job','price','certs','call','keep_on_file','question','approved')) pos, MAX(category IN ('stop','complaint','declined')) neg, MAX(category NOT IN ('bounce','ooo','autoack','newsletter')) anyr FROM replies WHERE firm_id IS NOT NULL GROUP BY firm_id) SELECT CASE WHEN instr(f.source,':')>0 THEN substr(f.source,1,instr(f.source,':')-1) ELSE f.source END src, COUNT(*) contacted, SUM(COALESCE(r.anyr,0)) replied, SUM(COALESCE(r.pos,0)) pos_reply, SUM(COALESCE(r.neg,0)) stop_decl FROM firms f JOIN c ON c.firm_id=f.id LEFT JOIN r ON r.firm_id=f.id GROUP BY 1 ORDER BY 2 DESC LIMIT 40
+src	contacted	replied	pos_reply	stop_decl
+ch_bulk	283	5	2	3
+companies_house	136	2	0	1
+directory	71	2	1	1
+ico	44	1	0	1
+brave	32	1	1	0
+claude_ws	23	1	1	0
+forms_used	16	0	0	0
+agent_relink	3	0	0	0
+rsh	1	0	0	0
+rmc_self	1	0	0	0
+member_list	1	0	0	0
+(11 row(s))
+
+$ sql: SELECT lo.source, lo.kind, lo.first_touch, COUNT(*) n, COUNT(lo.firm_id) with_firm FROM lead_outcomes lo GROUP BY 1,2,3 ORDER BY 1,4 DESC
+source	kind	first_touch	n	with_firm
+bot_reply	stop	bot_form	4	4
+bot_reply	positive	bot_form	3	3
+bot_reply	neutral	bot_email	2	2
+bot_reply	neutral	bot_form	2	2
+bot_reply	job	bot_form	1	1
+bot_reply	stop	bot_email	1	1
+bot_reply	stop	ray_form_dec	1	1
+ray_inbox	positive	ray_email	31	10
+ray_inbox	positive	ray_form_dec	29	29
+ray_inbox	neutral	ray_form_dec	28	28
+ray_inbox	neutral	ray_email	20	6
+ray_inbox	job	ray_form_dec	16	16
+ray_inbox	job	ray_email	11	0
+ray_inbox	complaint	ray_form_dec	5	5
+ray_inbox	stop	ray_email	3	0
+ray_inbox	neutral	bot_form	2	2
+ray_inbox	positive	bot_form	2	2
+ray_inbox	stop	bot_form	2	2
+ray_inbox	stop	ray_form_dec	1	1
+(19 row(s))
+
+$ sql: SELECT lo.source, lo.kind, COALESCE(f.segment,'-') seg, lower(substr(COALESCE(f.firm_type,'-'),1,40)) ftype, COUNT(*) n FROM lead_outcomes lo LEFT JOIN firms f ON f.id=lo.firm_id OR (lo.firm_id IS NULL AND f.domain=lo.domain) WHERE lo.kind IN ('job','approved','positive') GROUP BY 1,2,3,4 ORDER BY 5 DESC LIMIT 80
+source	kind	seg	ftype	n
+ray_inbox	positive	-	-	56
+ray_inbox	job	-	-	20
+ray_inbox	job	core	property management firm	6
+ray_inbox	positive	core	property management firm	2
+bot_reply	job	finders	damp and mould surveyor	1
+bot_reply	positive	core	letting agent that manages property	1
+bot_reply	positive	core	property management firm	1
+bot_reply	positive	finders	damp and mould surveyor	1
+ray_inbox	job	core	letting agent that manages property	1
+ray_inbox	positive	core	block manager	1
+ray_inbox	positive	core	letting agent that manages property	1
+ray_inbox	positive	finders	damp and mould surveyor	1
+ray_inbox	positive	finders	fire risk assessor	1
+(13 row(s))
+
+$ sql: SELECT lo.source, lo.kind, lo.domain, COALESCE(f.segment,'-') seg, substr(COALESCE(f.firm_type,'-'),1,40) ftype, f.area FROM lead_outcomes lo LEFT JOIN firms f ON f.domain=lo.domain WHERE lo.kind IN ('job','approved') ORDER BY 1,2 LIMIT 120
+source	kind	domain	seg	ftype	area
+bot_reply	job	dampmouldsolutions.co.uk	finders	damp and mould surveyor	Woking
+ray_inbox	job	gppmgroup.co.uk	core	property management firm	None
+ray_inbox	job	barosa.co.uk	-	-	None
+ray_inbox	job	barosa.co.uk	-	-	None
+ray_inbox	job	northwooduk.com	-	-	None
+ray_inbox	job	mayfords.com	-	-	None
+ray_inbox	job	urang.co.uk	-	-	None
+ray_inbox	job	elmgroup.org.uk	-	-	None
+ray_inbox	job	arrowlm.co.uk	-	-	None
+ray_inbox	job	fullergilbert.co.uk	core	letting agent that manages property	Wandsworth
+ray_inbox	job	gppmgroup.co.uk	core	property management firm	None
+ray_inbox	job	synergyllp.co.uk	-	-	None
+ray_inbox	job	lysshomes.co.uk	-	-	None
+ray_inbox	job	gppmgroup.co.uk	core	property management firm	None
+ray_inbox	job	xl-property.co.uk	-	-	None
+ray_inbox	job	gppmgroup.co.uk	core	property management firm	None
+ray_inbox	job	gppmgroup.co.uk	core	property management firm	None
+ray_inbox	job	reactikservicesltd.com	-	-	None
+ray_inbox	job	awjconstruction.co.uk	-	-	None
+ray_inbox	job	londonfireriskanddoors.co.uk	-	-	None
+ray_inbox	job	hazardfreesafety.co.uk	-	-	None
+ray_inbox	job	stpancrasalmshouses.org	-	-	None
+ray_inbox	job	stpancrasalmshouses.org	-	-	None
+ray_inbox	job	xl-property.co.uk	-	-	None
+ray_inbox	job	xl-property.co.uk	-	-	None
+ray_inbox	job	fiscouk.com	-	-	None
+ray_inbox	job	gppmgroup.co.uk	core	property management firm	None
+ray_inbox	job	instantmaintenanceservices.com	-	-	None
+(28 row(s))
+
+$ sql: SELECT category, COUNT(*) n, COUNT(firm_id) with_firm FROM replies GROUP BY 1 ORDER BY 2 DESC
+category	n	with_firm
+autoack	44	44
+stop	6	6
+bounce	5	5
+keep_on_file	2	2
+question	1	1
+price	1	1
+other	1	1
+ooo	1	1
+job	1	1
+interested	1	1
+declined	1	1
+(11 row(s))
+
+$ sql: SELECT outcome, COUNT(*) n FROM outcomes GROUP BY 1
+outcome	n
+(0 row(s))
+
+$ sql: SELECT COUNT(*) calls, SUM(ray_list_at IS NOT NULL) on_list, SUM(ray_job_at IS NOT NULL) first_job, SUM(test) tests FROM voice_calls
+calls	on_list	first_job	tests
+9	0	0	9
+(1 row(s))
+
+$ sql: SELECT lower(substr(COALESCE(what_they_do,'-'),1,60)) what, state, COUNT(*) n FROM call_consent GROUP BY 1,2 ORDER BY 3 DESC LIMIT 60
+what	state	n
+test calls	ok	2
+(1 row(s))
+
+$ sql: SELECT r.kind, r.status, COALESCE(f.segment,'-') seg, COUNT(*) n FROM registrations r LEFT JOIN firms f ON f.id=r.firm_id GROUP BY 1,2,3 ORDER BY 4 DESC LIMIT 60
+kind	status	seg	n
+info	found	-	6
+info	found	portals	5
+info	found	core	3
+document	found	core	2
+portal	waiting_ray	portals	2
+document	prepared	core	1
+form	skipped	-	1
+form	skipped	portals	1
+form	waiting_ray	event_driven	1
+form	waiting_ray	portals	1
+portal	found	core	1
+(11 row(s))
+
+$ sql: SELECT kind, status, COUNT(*) n FROM ray_queue GROUP BY 1,2 ORDER BY 3 DESC LIMIT 30
+kind	status	n
+portal	open	33
+form_by_hand	dismissed	29
+form_by_hand	done	12
+registration	open	5
+tender	open	4
+captcha_form	dismissed	1
+prospect	done	1
+prospect	open	1
+(8 row(s))

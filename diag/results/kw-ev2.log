@@ -1,0 +1,240 @@
+== diag kw-ev2 at 2026-12-17T13:44:13Z (server time UTC) ==
+
+$ sql: SELECT source, segment, COUNT(*) kws, SUM(runs>0) ran, SUM(retired) retired, SUM(weight<=0) w0, SUM(runs) runs, SUM(found) found, SUM(verified) form_ok, SUM(positive) pos, SUM(runs>0 AND (last_run IS NULL OR last_run < datetime('now','-14 days'))) cool_ok FROM keywords WHERE source IN ('brave','places','claude_ws') GROUP BY 1,2 ORDER BY 1,2
+source	segment	kws	ran	retired	w0	runs	found	form_ok	pos	cool_ok
+brave	core	3239	67	0	671	67	217	17	0	0
+brave	event_driven	627	2	0	0	2	11	0	0	0
+brave	finders	1401	14	0	77	14	152	13	1	0
+brave	operators	342	1	0	0	1	15	0	0	0
+brave	portals	4	0	0	0	0	0	0	0	0
+brave	sellers	231	3	0	176	3	27	0	0	0
+claude_ws	core	33	33	0	0	33	59	2	0	0
+claude_ws	finders	48	48	0	0	48	224	22	1	0
+claude_ws	operators	13	13	0	0	13	47	0	0	0
+places	core	2838	0	0	671	0	0	0	0	0
+places	event_driven	627	0	0	0	0	0	0	0	0
+places	finders	1397	0	0	77	0	0	0	0	0
+places	operators	341	0	0	0	0	0	0	0	0
+places	sellers	231	0	0	176	0	0	0	0	0
+(14 row(s))
+
+$ sql: SELECT ftype, COUNT(*) runs, SUM(ok) ok, SUM(returned) ret, SUM(in_results) inres, SUM(added) added, ROUND(SUM(cost_usd),2) usd FROM claude_ws_runs GROUP BY 1 ORDER BY 2 DESC
+ftype	runs	ok	ret	inres	added	usd
+EICR testing	14	14	180	179	104	0.92
+serviced accommodation	13	13	88	86	47	0.64
+housing associations	13	13	34	28	15	0.81
+fire risk assessors	13	13	157	157	34	0.72
+asbestos surveys	12	12	121	121	55	0.65
+lettings & PM	5	5	61	60	25	0.29
+fire door inspection	5	5	48	47	12	0.26
+estate managers	5	5	69	68	11	0.29
+block managers	5	5	33	30	5	0.26
+RMC/RTM agents	5	5	30	30	3	0.28
+leak detection	4	4	49	49	19	0.21
+(11 row(s))
+
+$ sql: SELECT k.query, k.segment, k.runs, k.found, k.verified, k.positive FROM keywords k WHERE k.source IN ('brave','claude_ws') AND k.runs>0 ORDER BY k.verified DESC, k.found DESC LIMIT 60
+query	segment	runs	found	verified	positive
+leak detection company Woking	finders	1	17	4	1
+EICR testing company Beaconsfield	finders	1	16	2	0
+EICR testing in St Albans	finders	1	11	2	0
+EICR testing in Maidstone	finders	1	10	2	0
+EICR testing in Southend	finders	1	9	2	0
+lettings and property management SW3	core	1	8	2	0
+residential property management NW10	core	1	7	2	0
+asbestos surveys in Basildon	finders	1	7	2	0
+fire risk assessors in Stevenage	finders	1	6	2	0
+asbestos surveys in Stevenage	finders	1	5	2	0
+leasehold management SW7	core	1	2	2	0
+fire door inspection Watford	finders	1	15	1	0
+fire risk assessment company Leatherhead	finders	1	13	1	0
+EICR testing in Stevenage	finders	1	13	1	0
+asbestos survey company Reigate	finders	1	12	1	0
+fire safety consultants Richmond upon Thames	finders	1	11	1	0
+EICR testing company Crawley	finders	1	10	1	0
+EICR testing in Luton	finders	1	9	1	0
+EICR testing in Watford	finders	1	9	1	0
+lettings and property management St Albans	core	1	8	1	0
+property management company Welwyn Garden City	core	1	7	1	0
+lettings & PM in Luton	core	1	7	1	0
+asbestos surveys in Chelmsford	finders	1	7	1	0
+EICR testing company Basildon	finders	1	6	1	0
+asbestos surveys in Hemel Hempstead	finders	1	6	1	0
+EICR testing in Dartford	finders	1	6	1	0
+property management company Redbridge	core	1	5	1	0
+leak detection company Bishop's Stortford	finders	1	5	1	0
+fire door inspection in Stevenage	finders	1	5	1	0
+asbestos surveys in Watford	finders	1	5	1	1
+lettings and property management NW2	core	1	4	1	0
+residential property management SE8	core	1	4	1	0
+block managers in Luton	core	1	4	1	0
+EICR testing in Crawley	finders	1	4	1	0
+lettings and property management Waltham Forest	core	1	3	1	0
+lettings and property management EC2	core	1	3	1	0
+residential block management SW19	core	1	3	1	0
+leasehold management SW17	core	1	2	1	0
+RTM company managing agent Staines	core	1	2	1	0
+leak detection in Watford	finders	1	2	1	0
+lettings and property management SE1	core	1	1	1	0
+bathroom supplier Redbridge	sellers	1	18	0	0
+legionella risk assessment Slough	finders	1	17	0	0
+serviced accommodation management Brentwood	operators	1	15	0	0
+chartered building surveyors Barnet	finders	1	13	0	0
+almshouse charity Lewisham	core	1	10	0	0
+fully managed lettings Guildford	core	1	10	0	0
+leak detection in Luton	finders	1	10	0	0
+block management company EC2	core	1	9	0	0
+fire door inspection Grays	finders	1	9	0	0
+asbestos surveys in Luton	finders	1	8	0	0
+serviced accommodation in St Albans	operators	1	8	0	0
+lettings & PM in Barnet	core	1	7	0	0
+EICR testing in Hemel Hempstead	finders	1	7	0	0
+EICR testing in Chelmsford	finders	1	7	0	0
+managing agent SE23	core	1	6	0	0
+residential property management N22	core	1	6	0	0
+loss adjuster Sutton	event_driven	1	6	0	0
+leasehold management company Southwark	core	1	6	0	0
+leasehold management company W4	core	1	6	0	0
+(60 row(s))
+
+$ sql: SELECT f.source, f.segment, lower(substr(COALESCE(f.firm_type,'-'),1,36)) ftype, COUNT(*) found, SUM(f.status IN ('verified','contacted','replied')) good, SUM(f.status IN ('verified','contacted','replied') AND (f.channel='form' OR EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.channel='form' AND m.status='sent')) AND COALESCE(f.form_notes,'') NOT LIKE '%"captcha": true%') form_ok, SUM(f.status='rejected') rej, SUM(f.status IN ('found','checking')) waiting FROM firms f WHERE f.source IN ('brave','claude_ws') GROUP BY 1,2,3 HAVING COUNT(*)>=3 ORDER BY 1, 6 DESC LIMIT 120
+source	segment	ftype	found	good	form_ok	rej	waiting
+brave	core	letting agent that manages property	34	33	14	0	0
+brave	finders	damp and leak detection firm	8	7	5	1	0
+brave	finders	fire risk assessor	7	7	3	0	0
+brave	core	property management firm	6	6	2	0	0
+brave	finders	eicr testing firm	10	9	2	0	0
+brave	finders	asbestos surveyor	4	4	1	0	0
+brave	core	almshouse charity	14	0	0	14	0
+brave	core	block management company	14	0	0	14	0
+brave	core	fully managed lettings	8	0	0	8	0
+brave	core	leasehold management	11	0	0	11	0
+brave	core	leasehold management company	15	0	0	15	0
+brave	core	lettings and property management	18	0	0	18	0
+brave	core	managing agent	17	3	0	14	0
+brave	core	managing agents for flats	11	0	0	11	0
+brave	core	property management company	9	0	0	9	0
+brave	core	residential block management	10	0	0	10	0
+brave	core	residential property management	23	0	0	23	0
+brave	core	rtm company managing agent	3	0	0	3	0
+brave	core	rtm managing agent	6	0	0	6	0
+brave	core	tenant management organisation	8	0	0	8	0
+brave	event_driven	independent loss adjusters	5	0	0	5	0
+brave	event_driven	loss adjuster	6	1	0	5	0
+brave	finders	asbestos survey company	7	0	0	7	0
+brave	finders	building surveyor	5	5	0	0	0
+brave	finders	chartered building surveyors	9	0	0	9	0
+brave	finders	eicr testing company	21	0	0	21	0
+brave	finders	fire door inspection	20	0	0	20	0
+brave	finders	fire risk assessment company	12	0	0	12	0
+brave	finders	fire safety consultants	9	0	0	9	0
+brave	finders	leak detection company	21	0	0	21	0
+brave	finders	legionella risk assessment	16	0	0	16	0
+brave	operators	serviced accommodation management	10	0	0	10	0
+brave	operators	serviced accommodation operator	6	5	0	0	0
+brave	sellers	bathroom supplier	26	0	0	26	0
+claude_ws	finders	eicr testing firm	20	20	10	0	0
+claude_ws	finders	asbestos surveyor	10	10	6	0	0
+claude_ws	core	letting agent that manages property	13	12	3	0	0
+claude_ws	finders	fire risk assessor	5	4	2	1	0
+claude_ws	core	property management firm	5	5	1	0	0
+claude_ws	core	block management company	3	0	0	3	0
+claude_ws	core	estate / property management company	6	0	0	6	0
+claude_ws	core	lettings and property management	19	0	0	19	0
+claude_ws	core	small housing association / almshous	14	0	0	14	0
+claude_ws	finders	asbestos surveyors	43	0	0	43	0
+claude_ws	finders	eicr testing company	82	0	0	82	0
+claude_ws	finders	fire door inspection company	10	0	0	10	0
+claude_ws	finders	fire risk assessors	30	0	0	30	0
+claude_ws	finders	leak detection specialists	17	0	0	17	0
+claude_ws	operators	serviced accommodation operator	46	3	0	43	0
+(49 row(s))
+
+$ sql: SELECT f.source, substr(f.reject_reason,1,60) why, COUNT(*) n FROM firms f WHERE f.source IN ('brave','claude_ws') AND f.status='rejected' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 50
+source	why	n
+claude_ws	not confirmed corporate (PECR)	83
+brave	not confirmed corporate (PECR)	71
+brave	site unreachable or blocks bots (blocked)	50
+claude_ws	area unknown	48
+brave	area unknown	32
+brave	outside area (London and the towns within about an hour of i	27
+brave	segment 'sellers' is switched off	26
+brave	no target segment fit (site doesn't show a target type)	23
+claude_ws	outside area (London and the towns within about an hour of i	20
+claude_ws	site unreachable or blocks bots (blocked HTTP 403)	18
+claude_ws	site unreachable or blocks bots (HTTP 202)	12
+claude_ws	no usable form without CAPTCHA, no email (form has a CAPTCHA	10
+brave	site unreachable or blocks bots (ConnectTimeout)	9
+brave	site unreachable or blocks bots (blocked HTTP 403)	9
+brave	fire-protection installer: does the same work as us (competi	8
+brave	no usable form without CAPTCHA, no email (form has a CAPTCHA	7
+claude_ws	site unreachable or blocks bots (ConnectError)	7
+claude_ws	site unreachable or blocks bots (ConnectTimeout)	7
+brave	site unreachable or blocks bots (ConnectError)	6
+claude_ws	fire-alarm / sprinkler / security installer: another trade, 	6
+brave	council / large housing association: supplier portal only, l	5
+brave	repair contractor that competes with us	5
+claude_ws	sole trader / ordinary partnership (PECR)	5
+brave	fire-alarm / sprinkler / security installer: another trade, 	4
+brave	not a firm that orders repairs (membership / umbrella body, 	4
+claude_ws	repair contractor that competes with us	4
+claude_ws	trade contractor (competitor): not a lead	4
+brave	first-aid / safety training provider (doesn't hire repair co	3
+brave	looks inactive: confirmation statement overdue at Companies 	3
+brave	looks inactive: files dormant accounts at Companies House (n	3
+brave	site unreachable or blocks bots (blocked challenge page)	3
+brave	sole trader / ordinary partnership (PECR)	3
+claude_ws	fire-protection installer: does the same work as us (competi	3
+claude_ws	first-aid / safety training provider (doesn't hire repair co	3
+claude_ws	group-owned ('part of the VCO Group')	3
+claude_ws	looks inactive: confirmation statement overdue at Companies 	3
+claude_ws	name looks like a page title, no registered or site name to 	3
+brave	no usable form without CAPTCHA, no email	2
+brave	not a firm type that hires contractors (mortgage broker / co	2
+brave	site unreachable or blocks bots (HTTP 404)	2
+brave	site unreachable or blocks bots (HTTP 503)	2
+claude_ws	looks inactive: files dormant accounts at Companies House (n	2
+claude_ws	no usable form without CAPTCHA, no email	2
+claude_ws	not confirmed corporate (PECR): company number on site is no	2
+claude_ws	site unreachable or blocks bots (HTTP 404)	2
+claude_ws	site unreachable or blocks bots (HTTP 503)	2
+claude_ws	site unreachable or blocks bots (blocked challenge page)	2
+claude_ws	site unreachable or blocks bots (robots.txt disallows)	2
+brave	big chain ('2211 Offices')	1
+brave	big chain ('377 branches')	1
+(50 row(s))
+
+$ sql: SELECT substr(ts,1,10) d, provider, COUNT(*) calls, SUM(units) units, ROUND(SUM(cost_usd),2) usd FROM spend WHERE provider IN ('brave','anthropic_ws') AND ts >= datetime('now','-6 days') GROUP BY 1,2 ORDER BY 1,2
+d	provider	calls	units	usd
+2026-12-15	brave	60	60	0.0
+2026-12-16	anthropic_ws	60	147	3.38
+2026-12-16	brave	58	58	0.0
+2026-12-17	anthropic_ws	34	85	1.94
+2026-12-17	brave	39	39	0.0
+(5 row(s))
+
+$ sql: SELECT substr(ts,1,10) d, note, COUNT(*) n FROM spend WHERE provider='brave' AND ts >= datetime('now','-3 days') GROUP BY 1,2 ORDER BY 1,3 DESC LIMIT 40
+d	note	n
+2026-12-15	website_lookup	50
+2026-12-15	search	10
+2026-12-16	search	50
+2026-12-16	website_lookup	8
+2026-12-17	search	27
+2026-12-17	agent_lookup	10
+2026-12-17	portal_users	2
+(7 row(s))
+
+$ sql: SELECT key, substr(value,1,250) v FROM kv WHERE key LIKE 'claude_search%' OR key LIKE 'keyword_trial%' OR key LIKE 'budget%' OR key LIKE 'brave%' LIMIT 40
+key	v
+brave_names_v1	2026-12-16T17:20:02.744458+00:00
+claude_search_skip:block managers	2026-12-17
+claude_search_skip:estate managers	2026-12-17
+claude_search_skip:leak detection	2026-12-17
+claude_search_skip:fire door inspection	2026-12-17
+claude_search_skip:asbestos surveys	2026-12-17
+claude_search_skip:fire risk assessors	2026-12-17
+(7 row(s))
+
+$ sql: SELECT key, substr(value,1,280) v FROM tunables WHERE key LIKE '%keyword%' OR key LIKE 'segments%' OR key LIKE 'version%' OR key LIKE 'finder%' LIMIT 40
+key	v
+(0 row(s))

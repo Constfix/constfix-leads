@@ -1,0 +1,143 @@
+== diag src-inv1 at 2026-12-17T13:44:14Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN source LIKE 'directory:%' THEN source ELSE substr(source,1,instr(source||':',':')-1) END AS s, COUNT(*) n, SUM(status IN ('verified','contacted','replied')) good, SUM(status IN ('verified','contacted','replied') AND (channel='form' OR EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=firms.id AND m.channel='form' AND m.status='sent')) AND COALESCE(form_notes,'') NOT LIKE '%"captcha": true%') forms, SUM(status='rejected') rej, SUM(status IN ('found','checking')) waiting, substr(MIN(created_at),1,10) first, substr(MAX(created_at),1,16) last FROM firms GROUP BY s ORDER BY n DESC LIMIT 80
+s	n	good	forms	rej	waiting	first	last
+ch_bulk	1174	575	251	588	0	2026-12-15	2026-12-17 08:24
+forms_used	1081	515	145	554	0	2026-12-15	2026-12-15 12:38
+companies_house	800	303	125	488	0	2026-12-15	2026-12-16 13:00
+brave	422	89	30	329	0	2026-12-15	2026-12-17 12:16
+directory:safeagent	333	131	29	199	0	2026-12-16	2026-12-16 14:52
+claude_ws	330	58	24	271	0	2026-12-16	2026-12-17 13:14
+ico	281	133	44	147	0	2026-12-15	2026-12-17 05:38
+directory:tpo	220	102	13	114	0	2026-12-15	2026-12-16 14:50
+directory:lca	100	14	5	86	0	2026-12-15	2026-12-15 18:35
+directory:tpi	72	15	3	53	0	2026-12-15	2026-12-15 14:13
+directory:rics	33	8	3	25	0	2026-12-15	2026-12-16 14:51
+osm	22	1	0	20	0	2026-12-15	2026-12-16 02:15
+directory:fia	19	5	1	14	0	2026-12-15	2026-12-15 18:50
+rsh	16	7	2	9	0	2026-12-16	2026-12-16 18:21
+rmc_self	13	6	1	7	0	2026-12-16	2026-12-17 00:55
+network	8	0	0	8	0	2026-12-15	2026-12-16 20:57
+award	8	0	0	8	0	2026-12-15	2026-12-15 20:17
+member_list	7	2	1	5	0	2026-12-15	2026-12-15 20:51
+agent_relink	6	4	3	2	0	2026-12-16	2026-12-17 00:57
+rmc_agent	4	2	1	2	0	2026-12-16	2026-12-16 19:54
+directory:ipla	4	1	0	3	0	2026-12-15	2026-12-15 19:14
+rates	3	0	0	3	0	2026-12-16	2026-12-16 19:43
+(22 row(s))
+
+$ sql: SELECT CASE WHEN source LIKE 'directory:%' THEN source ELSE substr(source,1,instr(source||':',':')-1) END AS s, COUNT(*) n, SUM(status IN ('verified','contacted','replied')) good, SUM(status IN ('verified','contacted','replied') AND (channel='form' OR EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=firms.id AND m.channel='form' AND m.status='sent')) AND COALESCE(form_notes,'') NOT LIKE '%"captcha": true%') forms, SUM(status='rejected') rej FROM firms WHERE created_at >= datetime('now','-3 days') GROUP BY s ORDER BY n DESC LIMIT 60
+s	n	good	forms	rej
+ch_bulk	1174	575	251	588
+forms_used	1081	515	145	554
+companies_house	800	303	125	488
+brave	422	89	30	329
+directory:safeagent	333	131	29	199
+claude_ws	330	58	24	271
+ico	281	133	44	147
+directory:tpo	220	102	13	114
+directory:lca	100	14	5	86
+directory:tpi	72	15	3	53
+directory:rics	33	8	3	25
+osm	22	1	0	20
+directory:fia	19	5	1	14
+rsh	16	7	2	9
+rmc_self	13	6	1	7
+network	8	0	0	8
+award	8	0	0	8
+member_list	7	2	1	5
+agent_relink	6	4	3	2
+rmc_agent	4	2	1	2
+directory:ipla	4	1	0	3
+rates	3	0	0	3
+(22 row(s))
+
+$ sql: SELECT substr(json_extract(value,'$.sources'),1,600) src, json_extract(value,'$.version') v FROM tunables WHERE key='all'
+src	v
+{"ch_bulk":1.5,"companies_house":0.3,"osm":0.3,"places":1.0,"brave":1.0,"directories":0.8,"case_studies":0.3,"hunter":0.5}	21
+(1 row(s))
+
+$ sql: SELECT k, substr(v,1,160) FROM (SELECT key k, value v FROM json_each((SELECT json_extract(value,'$.finder') FROM tunables WHERE key='all'))) ORDER BY k
+k	substr(v,1,160)
+agent_fold	{"enabled":true}
+brave_fallback_per_day	8
+bulk_load_seconds_per_run	240
+bulk_minutes_per_run	5
+cc_files	{"enabled":false,"max_requests":80}
+ch_requests_per_day	8000
+ch_requests_per_run	300
+ctlog	{"enabled":false,"add_per_run":60,"blocklist":[]}
+directory_pages_per_day	1800
+gap_fill	{"enabled":true,"gap_rows":50,"agent_brave_per_day":10,"agent_min_blocks":5,"backfill_days":21,"new_blocks_every_days":1}
+guess_workers	16
+guess_workers_topup	24
+ico	1
+ico_ch_requests_backlog	900
+ico_minutes_backlog	20
+ico_minutes_per_run	8
+portal_repair_pages	{"enabled":true,"per_run":40}
+portal_search_first	1
+rewatch	{"on":true,"per_day":300,"per_run":50,"spacing_days":60}
+rmc_self	{"enabled":true,"lookups_per_day":200,"minutes_per_run":4,"scan_requests_per_run":40,"rescan_days":30}
+rsh	1
+rsh_every_days	28
+rsh_minutes_per_run	6
+safeagent	1
+safeagent_calls_per_run	30
+second_chance_blocked	0
+topup_hours	00:00-24:00
+topup_queue	300
+yield_quota	{"enabled":true,"days":7,"remeasure_days":7,"min_checked":50,"min_yield":0.05,"metric":"form","low_factor":0.25,"low_every_hours":6}
+(29 row(s))
+
+$ sql: SELECT type, COUNT(*) n, substr(MAX(ts),1,16) last FROM events WHERE ts >= datetime('now','-2 days') AND (type LIKE '%_run' OR type LIKE 'source_%' OR type LIKE '%measure%') GROUP BY type ORDER BY n DESC LIMIT 60
+type	n	last
+discovery_run	909	2026-12-17 13:43
+forms_run	559	2026-12-17 13:15
+ch_bulk_run	413	2026-12-17 08:26
+ch_run	377	2026-12-17 08:26
+source_error	128	2026-12-17 03:38
+ctlog_run	40	2026-12-16 11:21
+warm_run	38	2026-12-17 13:32
+refind_run	34	2026-12-17 06:36
+registrations_run	31	2026-12-17 13:33
+rmc_self_run	24	2026-12-17 12:57
+relook_run	23	2026-12-17 02:33
+ico_run	13	2026-12-17 11:37
+safeagent_run	13	2026-12-17 11:24
+form_dry_run	12	2026-12-15 14:33
+agents_run	8	2026-12-16 18:55
+rsh_run	7	2026-12-17 06:23
+source_backoff	6	2026-12-17 09:26
+awards_run	3	2026-12-17 07:40
+ch_relook_run	3	2026-12-17 01:16
+legal_relook_run	3	2026-12-17 01:18
+refact_run	3	2026-12-15 20:00
+source_health	3	2026-12-17 00:01
+agent_link_recheck_run	2	2026-12-16 19:41
+agent_relink_run	2	2026-12-17 00:57
+contact_names_run	2	2026-12-17 02:50
+hygiene_run	2	2026-12-17 02:30
+rates_run	2	2026-12-17 07:42
+tenders_run	2	2026-12-17 07:00
+agent_link_recheck_ch_run	1	2026-12-16 19:41
+portals_run	1	2026-12-15 14:18
+(30 row(s))
+
+$ sql: SELECT source, COUNT(*) n, substr(group_concat(DISTINCT substr(json_extract(data,'$.error'),1,40)),1,200) errs FROM events WHERE type='source_error' AND ts >= datetime('now','-2 days') GROUP BY source ORDER BY n DESC LIMIT 40
+source	n	errs
+companies_house	105	InvalidURL
+osm	15	# 502 Gateway Timeout
+
+This Overpass API,runtime error: open64: 2 No such file or,runtime error: open64: 0 Success /osm3s_
+ctlog	6	None
+safeagent	1	HTTP 0
+ch_bulk	1	InvalidURL
+(5 row(s))
+
+$ sql: SELECT key, substr(value,1,300) FROM kv WHERE key LIKE 'source_runs:2026-12-1%' ORDER BY key DESC LIMIT 3
+key	substr(value,1,300)
+source_runs:2026-12-17	{"directories": {"runs": 378, "errors": 0, "seconds": 0.0, "new": 0}, "osm": {"runs": 378, "errors": 0, "seconds": 0.0, "new": 0}, "brave": {"runs": 40, "errors": 0, "seconds": 226.4, "new": 75}, "ch_bulk": {"runs": 8, "errors": 0, "seconds": 230.6, "new": 40}, "companies_house": {"runs": 8, "errors
+source_runs:2026-12-16	{"companies_house": {"runs": 357, "errors": 83, "seconds": 18373.7, "new": 209}, "ch_bulk": {"runs": 356, "errors": 0, "seconds": 620.9, "new": 53}, "directories": {"runs": 482, "errors": 0, "seconds": 4475.5, "new": 202}, "osm": {"runs": 478, "errors": 6, "seconds": 242.6, "new": 3}, "brave": {"run
+source_runs:2026-12-15	{"ch_bulk": {"runs": 48, "errors": 1, "seconds": 7558.9, "new": 972}, "directories": {"runs": 45, "errors": 0, "seconds": 1564.8, "new": 174}, "osm": {"runs": 45, "errors": 0, "seconds": 249.5, "new": 5}, "companies_house": {"runs": 44, "errors": 19, "seconds": 19685.8, "new": 360}, "brave": {"runs"
+(3 row(s))
