@@ -410,12 +410,17 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # background voice, her echo, a lone 'okay' / 'yeah') -> she picks up her cut line
                                    # from the start of its sentence (her own words) instead of going silent until
                                    # 'still there?' or answering 'Okay.' afresh. robot = robot calls only | true | false
-  open_early: robot                # SARAH-INTERRUPT 18 Dec (Ray's #20 / #23: he says 'Hello?' ~1.8-2.0 s after pick-up,
-                                   # just as she opened into the silence): a silent line gets the opening after
-  open_early_s: 1.1                # open_early_s instead of open_wait_s (1.7). robot = robot calls + Ray's test phone | true | false
+  open_early: false                # SARAH-INTERRUPT lesson 9 (Teacher's #4, 4,004 real outbound calls): OFF. The person
+                                   # called says hello first in 83% (a short hello, median 1.04 s after pick-up, p75 1.36,
+                                   # p90 2.48 s). Opening on 1.1 s of silence (lesson 6, for Ray's ~1.8-2.0 s 'Hello?')
+                                   # would land on 9.3% of their hellos and pre-empt 15.5%; the 1.7 s wait: 3.1% / 10.0%.
+  open_early_s: 1.1                # (only with open_early) robot = robot calls + Ray's test phone | true | false
   quick_yield_clear_line: robot    # SARAH-INTERRUPT 18 Dec (Ray's #20-#23: talked over her 29 times, his line has no
                                    # echo of her, -70 dBFS): on such a line 0.2 s of clear speech stops her (0.4 s
                                    # elsewhere). robot = robot calls + Ray's test phone | true | false
+  wait_out_open_words: robot       # SARAH-INTERRUPT 18 Dec (Ray #22: 'Well, I was...', 'Okay Well, as-', 'Um...'): words
+                                   # that leave the thought open wait out a thinking pause up to 2.5 s (OPEN_CAP_S), not
+                                   # the 1.5 s turn cap. robot = robot calls + Ray's test phone | true | false
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
