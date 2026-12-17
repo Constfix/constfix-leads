@@ -1,0 +1,70 @@
+== diag 0son-k at 2026-12-17T16:42:36Z (server time UTC) ==
+
+$ sql: SELECT source, status, COALESCE(channel,'-') ch, COUNT(*) n FROM firms WHERE source IN ('cqc','schools','directory:prs') OR segment='subcontract_partner' GROUP BY source, status, ch ORDER BY source, n DESC
+source	status	ch	n
+ch_bulk	rejected	-	201
+ch_bulk	verified	email	5
+ch_bulk	contacted	form	2
+ch_bulk	found	-	1
+cqc	rejected	-	114
+cqc	verified	email	28
+cqc	verified	none	5
+cqc	contacted	form	3
+directory:prs	verified	email	13
+directory:prs	rejected	-	12
+directory:prs	contacted	form	6
+directory:prs	verified	form	4
+directory:prs	verified	none	4
+schools	found	-	74
+schools	rejected	-	56
+schools	verified	email	15
+schools	checking	-	3
+schools	verified	none	2
+(18 row(s))
+
+$ sql: SELECT source, substr(reject_reason,1,60) why, COUNT(*) n FROM firms WHERE source='schools' AND status='rejected' GROUP BY why ORDER BY n DESC LIMIT 15
+source	why	n
+schools	not confirmed corporate (PECR)	27
+schools	site unreachable or blocks bots (blocked HTTP 403)	8
+schools	no usable form without CAPTCHA, no email	4
+schools	site unreachable or blocks bots (blocked challenge page)	3
+schools	site unreachable or blocks bots (ConnectError)	3
+schools	area unknown	3
+schools	no usable form without CAPTCHA, no email (form has a CAPTCHA	2
+schools	site unreachable or blocks bots (HTTP 404)	1
+schools	site unreachable or blocks bots (ConnectTimeout)	1
+schools	site isn't in English (mostly Asian script)	1
+schools	site isn't in English (its pages are in another language)	1
+schools	no usable form without CAPTCHA, no email (only a careers for	1
+schools	group-owned ('part of the Cavendish Education Group')	1
+(13 row(s))
+
+$ sql: SELECT f.source, f.segment, m.kind, m.variant, m.status, COUNT(*) n FROM messages m JOIN firms f ON f.id=m.firm_id WHERE (f.segment='subcontract_partner' OR f.source IN ('cqc','schools','directory:prs')) AND m.created_at > '2026-12-17 14:50' GROUP BY f.source, f.segment, m.kind, m.variant, m.status
+source	segment	kind	variant	status	n
+ch_bulk	subcontract_partner	first	sub-draft	sent	2
+cqc	operators	first	form-pro-1	blocked	1
+cqc	operators	first	form-pro-1	sent	2
+cqc	operators	first	form-pro-2	sent	1
+cqc	operators	first	form-pro-3	failed	1
+directory:prs	core	first	form-pro-1	blocked	1
+directory:prs	core	first	form-pro-1	sent	2
+directory:prs	core	first	form-pro-2	failed	2
+directory:prs	core	first	form-pro-2	sent	1
+directory:prs	core	first	form-pro-3	failed	1
+directory:prs	core	first	form-pro-3	sent	2
+directory:prs	operators	first	form-pro-1	sent	1
+directory:prs	operators	first	form-pro-3	blocked	1
+(13 row(s))
+
+$ sql: SELECT register, COUNT(*) n, SUM(done) d, SUM(kept) k FROM member_search_terms GROUP BY register
+register	n	d	k
+prs	614	76	904
+(1 row(s))
+
+$ sql: SELECT key, substr(value,1,250) v FROM kv WHERE key IN ('cqc_rules','job_last:cqc','job_last:schools','job_last:member_search')
+key	v
+cqc_rules	2
+job_last:cqc	2026-12-17T15:14:52.400085+00:00
+job_last:member_search	2026-12-17T16:27:01.879491+00:00
+job_last:schools	2026-12-17T16:02:55.934603+00:00
+(4 row(s))
