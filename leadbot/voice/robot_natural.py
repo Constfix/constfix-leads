@@ -21,6 +21,7 @@ import json
 import re
 
 AREAS = ("timing", "wording", "listening", "warmth", "repetition", "ending", "other")
+LOW = 70           # SARAH-TEACH: a median under this ('good but with some stiff moments') -> the coach names the gaps
 AREA_WORDS = {"timing": "timing (gaps, talking over)", "wording": "wording (long, scripted, salesy)",
               "listening": "listening (missed what they said)", "warmth": "warmth (flat, cold, no reaction)",
               "repetition": "repeating herself", "ending": "the ending", "other": "other"}

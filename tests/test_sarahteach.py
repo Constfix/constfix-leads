@@ -240,3 +240,88 @@ def test_the_robot_call_id_picks_the_callers_examples(ctx):
     assert set(_shown(lb.game_mind(ctx, c, other, lib).system)) != want
     # outside a call the card picks them, and the same card always gets the same ones
     assert lb.GameMind(lib, lambda s, u: "").system == lb.GameMind(lib, lambda s, u: "").system
+
+
+# ---------------------------------------------------------------- 4. the coach names the gap against real people
+LONG = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?"},
+        {"who": "them", "text": "Yeah, go on."},
+        {"who": "ai", "text": "We're a London repairs and maintenance firm and we work with a lot of block managers on "
+                              "leaks, damp and communal repairs across the city. Who looks after your contractors?"},
+        {"who": "them", "text": "Me. We're fine though."},
+        {"who": "ai", "text": "That makes sense, and lots of firms keep us on file as a backup for when their usual "
+                              "team can't get out quickly enough."},
+        {"who": "ai", "text": "You can email us at sales@constfix.co.uk, and if you'd rather we didn't call again, just "
+                              "say and we'll take you off our list. Thanks, bye."}]
+
+
+def test_each_scored_robot_call_stores_her_sentence_numbers(ctx):
+    from leadbot.voice import calls, loopback as lb
+    rdb = lb.robot_db(ctx)
+    calls.ensure(rdb)
+    sid = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at, transcript, "
+                     "outcome) VALUES (1, 'rb-teach1', 'sip', 1, 'done', datetime('now'), ?, 'talked')",
+                     (json.dumps(LONG),))
+    line = {"events": [{"who": "robot", "t": 0.5, "end": 1.0, "text": "Hello?"}], "ended_s": 30}
+    rid = rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, line, spec, "
+                     "sarah_call_id) VALUES (datetime('now'), ?, 'local', 'no_thanks', 'piper', 'scoring', ?, '{}', ?)",
+                     (ctx.now().date().isoformat(), json.dumps(line), sid))
+    res = lb.score_row(ctx, rdb, rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid,)), natural=False,
+                       bug_judge=False)
+    # the opening and Ray's close are fixed lines: only her own 3 sentences count (25, 5 and 24 words)
+    assert res["n"]["talk"] == {"sentences": 3, "sent_median": 24, "over10_pct": 67, "sent_p90": 25}
+    stored = json.loads(rdb.one("SELECT scores FROM voice_robot_calls WHERE id=?", (rid,))["scores"])
+    assert stored["n"]["talk"]["sent_median"] == 24
+
+
+def _day(ctx, rows):
+    from datetime import timedelta
+
+    from leadbot.voice import loopback as lb
+    day = (ctx.now().date() - timedelta(days=1)).isoformat()
+    rdb = lb.robot_db(ctx)
+    for nat, talk, gaps in rows:
+        sc = {"n": {k: v for k, v in (("natural", nat), ("talk", talk), ("gaps_s", gaps)) if v}, "fails": []}
+        rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, scores, spec) "
+                   "VALUES (datetime('now'), ?, 'local', 'no_thanks', 'piper', 'done', ?, '{}')", (day, json.dumps(sc)))
+    return day
+
+
+T14 = {"sentences": 8, "sent_median": 14, "over10_pct": 62, "sent_p90": 22}
+T12 = {"sentences": 6, "sent_median": 12, "over10_pct": 55, "sent_p90": 19}
+
+
+def test_the_summary_shows_her_numbers_next_to_real_peoples(ctx):
+    from leadbot.voice import loopback as lb
+    day = _day(ctx, [({"natural": 48, "weakest": "wording", "fix": "Shorter."}, T14, [2.0, 2.2]),
+                     ({"natural": 55, "weakest": "wording", "fix": "Shorter."}, T12, [2.1]), (None, None, None)])
+    s = lb.summary(ctx, day)
+    assert s["talk"] == {"calls": 2, "sent_median": 13.0, "over10_pct": 58.5, "sent_p90": 20.5, "gap_median_s": 2.1}
+    assert ("vs real people on the phone (2 calls measured; her own sentences, fixed lines not counted): her sentences "
+            "13 words vs humans 5 (median); 58.5% of hers over 10 words vs humans 25%; her replies 2.1 s after they "
+            "stop vs humans' pauses 1.24 s") in lb.summary_text(ctx, day)
+
+
+def test_low_naturalness_the_coach_names_the_gap_against_the_human_numbers(ctx):
+    from leadbot.voice import loopback as lb
+    _day(ctx, [({"natural": 48, "weakest": "wording", "fix": "Shorter sentences."}, T14, [2.0, 2.2]),
+               ({"natural": 52, "weakest": "wording", "fix": "Shorter sentences."}, T14, [2.1])])
+    line = [x for x in lb.coach(ctx)["lines"] if x.startswith("Naturalness")][0]
+    assert line.startswith("Naturalness: median 50/100 vs a skilled human caller (goal 100, 2 calls judged); "
+                           "holding her back most: wording (long, scripted, salesy) x2")
+    assert line.endswith("; vs real people on the phone: her sentences 14 words vs humans 5 (median), 62% of hers "
+                         "over 10 words vs humans 25%, her replies 2.1 s after they stop vs humans' pauses 1.24 s")
+
+
+def test_good_naturalness_or_human_like_numbers_no_gap_named(ctx):
+    from leadbot.voice import loopback as lb
+    _day(ctx, [({"natural": 82, "weakest": "timing", "fix": "x"}, T14, [2.0])])
+    line = [x for x in lb.coach(ctx)["lines"] if x.startswith("Naturalness")][0]
+    assert "vs real people" not in line                                       # 82 is not low
+
+
+def test_low_naturalness_with_human_like_numbers_names_nothing_made_up(ctx):
+    from leadbot.voice import loopback as lb
+    near = {"sentences": 9, "sent_median": 6, "over10_pct": 28, "sent_p90": 15}
+    _day(ctx, [({"natural": 45, "weakest": "listening", "fix": "Answer what they asked."}, near, [1.3])])
+    line = [x for x in lb.coach(ctx)["lines"] if x.startswith("Naturalness")][0]
+    assert "vs real people" not in line and "listening" in line
