@@ -308,16 +308,21 @@ def sync_test_phone(ctx) -> int | None:
     ensure(ctx.db)
     r = ctx.db.one("SELECT * FROM call_consent WHERE number=?", (num,))
     if r is None:
-        return ctx.db.insert(
+        rid = ctx.db.insert(
             "INSERT INTO call_consent(number, company, what_they_do, who, consent_source, consent_date, line, test, "
             "state, imported_at, imported_by) VALUES (?,?,?,?,?,?,?,?,?,datetime('now'),?)",
-            (num, "Ray (test phone)", "test calls", "Ray", "Ray's own phone (Settings: test calls only)",
+            (num, consent.TEST_PHONE_NAME, "test calls", "Ray", "Ray's own phone (Settings: test calls only)",
              date.today().isoformat(), "test", 1, "ok", "Settings"))
-    if r["state"] != "withdrawn" and (not r["test"] or r["line"] != "test"):
-        # OPENING-FIX 17 Dec: Ray's own test phone is the 'test' line (briefed opening, never the normal dialler),
-        # also for a row that held this number before it was set on the Settings page
-        ctx.db.execute("UPDATE call_consent SET test=1, line='test' WHERE id=?", (r["id"],))
-    return r["id"]
+    else:
+        rid = r["id"]
+        if r["state"] != "withdrawn" and (not r["test"] or r["line"] != "test"):
+            # OPENING-FIX 17 Dec: Ray's own test phone is the 'test' line (briefed opening, never the normal dialler),
+            # also for a row that held this number before it was set on the Settings page
+            ctx.db.execute("UPDATE call_consent SET test=1, line='test' WHERE id=?", (rid,))
+    row = ctx.db.one("SELECT * FROM call_consent WHERE id=?", (rid,))
+    if row["line"] == "test":                             # TESTPHONE: his own phone is never blocked by a test call
+        consent.lift_test_phone_blocks(ctx, row)
+    return rid
 
 
 def test_call_now(ctx, transport=None) -> dict:
