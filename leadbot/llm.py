@@ -46,6 +46,7 @@ class LLM:
         # the budget (no text block). Every call now asks for no thinking; an API that refuses the setting (HTTP 400
         # that stays after the prefill is dropped) is asked without it from then on (event llm_thinking_refused).
         self.thinking_off_ok = True
+        self.thinking_off_why: str | None = None      # SARAH-TIMING: the API's reason when it can't be switched off
         self.last_blocks: list[str] = []
         self.prewarm_zero_ok = True       # LATENCY: max_tokens 0 cache pre-warm (else 1 token, if the API refuses 0)
         self.last_used: float | None = None   # LATENCY: monotonic time this client last finished a request
@@ -238,6 +239,11 @@ class LLM:
                             text = r.read().decode("utf-8", "replace")
                             if "thinking" in text.lower():
                                 self.thinking_off_ok = False
+                                # SARAH-TIMING 18 Dec: why (the API's own words, cut short) - with thinking left on
+                                # a 160-token phone reply can be eaten by the model's thinking (robot #310 #312)
+                                self.thinking_off_why = " ".join(text.split())[:200]
+                                self._note("llm_thinking_not_off", {"model": self.model,
+                                                                    "why": self.thinking_off_why})
                                 body.pop("thinking")
                                 continue
                         if r.status_code != 200:
@@ -250,6 +256,13 @@ class LLM:
                             except ValueError:
                                 continue
                             kind = ev.get("type")
+                            if kind == "content_block_start" and str((ev.get("content_block") or {}).get(
+                                    "type") or "").endswith("thinking"):
+                                st["thinking"] = st.get("thinking", 0) + 1      # SARAH-TIMING: thinking blocks
+                            elif kind == "content_block_delta" and (ev.get("delta") or {}).get("type") == \
+                                    "thinking_delta":
+                                st["thinking_chars"] = st.get("thinking_chars", 0) + len(
+                                    (ev.get("delta") or {}).get("thinking") or "")
                             if kind == "message_start":
                                 u = (ev.get("message") or {}).get("usage") or {}
                                 # cache writes cost 1.25x, cache reads 0.1x of an input token (spend in input units)
@@ -267,6 +280,7 @@ class LLM:
                             elif kind == "message_delta":
                                 tout = (ev.get("usage") or {}).get("output_tokens", tout)
                                 self.last_stop = (ev.get("delta") or {}).get("stop_reason")
+                                st["stop"] = self.last_stop             # SARAH-TIMING: per answer
                     break
             elif self.provider == "openai":
                 body = {"model": self.model, "max_completion_tokens": max_tokens, "stream": True,
@@ -298,6 +312,7 @@ class LLM:
                 raise LLMError(f"unknown provider {self.provider}")
         finally:
             self.last_used = _t.monotonic()
+            st["text_chars"] = chars                     # SARAH-TIMING: words actually written
             if self.db is not None and (tin or chars):
                 pin, pout = prices(self.provider, self.model)
                 tout = tout or chars // 4                # closed early: the words written so far

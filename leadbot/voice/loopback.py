@@ -384,7 +384,11 @@ def sarah_llm(ctx, rid: int | None = None):
     connection, the shared prompt cache, the per-answer timings) - only the spend differs: provider llm_robot, purpose
     voice_robot_sarah#<robot call id>, so robot calls never use (nor get blocked by) the monthly AI cap."""
     from .session import make_llm
-    return make_llm(ctx, purpose=f"voice_robot_sarah#{rid}" if rid else "voice_robot_sarah", spend_provider=SPEND)
+    # SARAH-TIMING 18 Dec: limits voice.loopback.sarah_model - a model for Sarah on robot calls only (e.g. to prove a
+    # new one before real calls get it); empty = voice.model, exactly as real calls
+    model = str(cfg(ctx).get("sarah_model") or "").strip() or None
+    return make_llm(ctx, purpose=f"voice_robot_sarah#{rid}" if rid else "voice_robot_sarah", spend_provider=SPEND,
+                    model=model)
 
 
 def _day_start_utc(ctx) -> str:
