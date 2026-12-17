@@ -31,6 +31,8 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             "ack_at_s": 1.2, "ack_every": 3,
             # SARAH-TIMING 18 Dec: ... at ack_slow_at_s while a slow model (Opus 5.5: ~1.7 s to first words) thinks
             "ack_slow_at_s": 0.8,
+            # SARAH-TIMING 18 Dec: a carried-on sound whose words never come holds her answer this long at most
+            "carry_nowords_s": 0.9,
             # DEEPGRAM-STT 17 Dec: hearing the caller - hearing.py. stt_provider auto | scribe | deepgram | whisper
             # (auto: ElevenLabs Scribe v2 Realtime on the ElevenLabs key -> Deepgram only with its own key -> whisper);
             # stt_endpointing 'vad' (the VAD's stop ends the turn); one monthly cap for hosted hearing

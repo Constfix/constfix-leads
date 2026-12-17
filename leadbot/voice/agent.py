@@ -197,6 +197,7 @@ CARRY_PENDING_S = 4.0
 CARRY_ON_S = 1.0
 CARRY_BARGE_S = 0.2
 CARRY_RELEASE_S = 2.0
+CARRY_NOWORDS_S = 0.9              # SARAH-TIMING: a carried-on sound with no words this long after it: her answer goes
 # SARAH-INTERRUPT 18 Dec (robot calls #186-#316, the 'talked over' fail: 17 calls where she began while the caller
 # was talking - 8 of them her close, 3 a reply begun mid-sentence - and she never gave way: #260 3.5 s, #264 1.6 s and
 # the whole 8 s close after it): when her reply starts while the caller is already talking, the EchoGuard gives them
@@ -945,6 +946,16 @@ class TurnBridge:
         self.carry = None
         return "again" if c["how"] == "playing" else "go"
 
+    def carry_nowords_s(self) -> float:
+        """SARAH-TIMING 18 Dec (Teacher #11: slow replies the top fail; INTERRUPT: the carry-on rule fires ~40 times in
+        20 minutes and holds replies up to 2 s; call bench: a wordless 'mm' 1.2 s after the caller's answer put her
+        reply at 3.5 s instead of 1.6 s): how long after a carried-on sound ends its words may still come - the hosted
+        speech-to-text answers in ~0.2-0.5 s (CARRY_NOWORDS_S), the whisper backup takes longer (+0.5 s). limits
+        voice.carry_nowords_s."""
+        h = getattr(self, "hearing", None)
+        base = _num((getattr(self, "nat", None) or {}).get("carry_nowords_s"), CARRY_NOWORDS_S, 0.4, CARRY_RELEASE_S)
+        return base if h is not None and not getattr(h, "dead", False) else min(CARRY_RELEASE_S, base + 0.5)
+
     async def hold_for_carry(self, sleep=None) -> float:
         """TIMING4: her answer's first words wait while the caller's carried-on words are still to come (at most
         CARRY_RELEASE_S after they stopped). No wait at all when nobody carried on. Seconds waited."""
@@ -953,9 +964,16 @@ class TurnBridge:
         import asyncio
         sleep = sleep or asyncio.sleep
         t0 = self.clock()
+        nowords = self.carry_nowords_s()
         while True:
             c = self._carry_live()
             if c is None or c["skip"] or self.cut:
+                break
+            if c["stopped_at"] is not None and self.clock() - c["stopped_at"] >= nowords:
+                # SARAH-TIMING 18 Dec: their sound ended and no words came of it (a breath, a cough, an 'mm' the
+                # speech-to-text gave nothing for): her answer goes now; words that come later are a turn of their own
+                self.carry = None
+                self.carry_released = getattr(self, "carry_released", 0) + 1
                 break
             if c["stopped_at"] is not None and self.clock() - c["stopped_at"] >= CARRY_RELEASE_S:
                 break
@@ -1790,6 +1808,7 @@ class TurnBridge:
         extra.update(self.timeline_metrics())            # TIMING: the opening and every silence timer, as heard
         extra.update({k: v for k, v in (("reopens", getattr(self, "reopens", 0) or None),              # TIMING5
                                         ("carry_ons", getattr(self, "carry_ons", 0) or None),          # TIMING4
+                                        ("carry_released", getattr(self, "carry_released", 0) or None),   # no words
                                         ("carry_yields", getattr(self, "carry_yields", 0) or None),
                                         ("over_yields", getattr(self, "over_yields", 0) or None),  # SARAH-INTERRUPT
                                         ("resumes", getattr(self, "resumes", 0) or None),          # SARAH-INTERRUPT
