@@ -491,7 +491,8 @@ MODULES: dict[str, dict] = {
         "no_thanks", "talks_over", "echo", "noise", "llm", "game", "bughunt", "decider", "hold"),
         "--mode": _choice("local", "telnyx"),
         "--v4": None, "--wait": _int(0, 540), "--grace": None, "--summary": None, "--day": DATE,
-        "--since-id": _int(1, 9_999_999), "--call": _int(1, 9_999_999), "--bugs": None}},   # BUG-HUNT: --bugs table          # LOOPBACK4: one call by id                                        # LOOPBACK3: one release's calls   # SCALE: --summary [--day]
+        "--since-id": _int(1, 9_999_999), "--call": _int(1, 9_999_999), "--bugs": None,
+        "--archive": None}},   # SARAH-TEACH: --archive [--since-id N] - every robot call + Ray's test calls, compact   # BUG-HUNT: --bugs table          # LOOPBACK4: one call by id                                        # LOOPBACK3: one release's calls   # SCALE: --summary [--day]
     # SARAH-CALIBRATE 18 Dec: the naturalness judge's scale - --calibrate N runs the judge (robot model, inside the robot
     # day budget) on N real exchanges + N re-scores of recent robot calls (N <= 20, ~$0.002 a judge call, one run per
     # judge version per 12 h); --report alone prints the last result for free
