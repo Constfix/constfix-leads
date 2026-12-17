@@ -157,7 +157,7 @@ def test_barge_in_broadcasts_an_interruption():
     assert got == ["broadcast", "old"]
     pipe = inspect.getsource(agent.build_pipeline)
     assert "if bridge.vad_started(wait=speaking is not None):" in pipe and "if bridge.vad_speaking():" in pipe
-    assert pipe.count("await interrupt(self)") >= 2
+    assert pipe.count("await interrupt(self, bridge)") >= 2
 
 
 def test_the_turn_ends_after_a_natural_pause():
@@ -284,7 +284,8 @@ def test_an_acknowledgement_plays_when_the_reply_is_late(ctx):
     assert b.due_in(agent.ACK_AT_S) == pytest.approx(agent.ACK_AT_S - 0.7)    # measured from their last sound
     phrase = b.gap_filler("ack")
     assert phrase in agent.ACK_PHRASES and b.gap_filler("ack") is None        # once per turn
-    assert b.gap_filler("hold") == agent.HOLD_PHRASE and b.gap_filler("hold") is None   # one holding line, once
+    # TIMING 17 Dec (call 9): one filler a turn - never 'Mm, okay.' and then 'Bear with me one sec.' as well
+    assert b.gap_filler("hold") is None
     assert b.answer_chunk("Got it. And how many of those are in London?") == "And how many of those are in London?"
     assert b.answer_chunk("Okay, and when?") == "Okay, and when?"            # only the reply's first piece
     assert b.gap_filler("ack") is None
@@ -335,15 +336,27 @@ def test_acknowledgements_rotate_never_the_same_twice_running(ctx):
     played = [x for x in seen if x]
     assert seen[0] and len(played) == 4 and all(x != y for x, y in zip(played, played[1:]))
     assert all(not (a and b) for a, b in zip(seen, seen[1:]))
-    b.ack_every = 1                                      # limits voice.ack_every 1: every turn may get one again
-    more = []
+    b.ack_every = 1                                      # limits voice.ack_every 1: more often, but TIMING 17 Dec
+    more = []                                            # (call 9): still never two turns running
     for _ in range(4):
         more.append(b.gap_filler("ack"))
         b.vad_started()
         now[0] += 1
         b.vad_stopped()
         b.turn_heard("We look after about forty blocks.")
-    assert all(more) and all(x != y for x, y in zip(more, more[1:]))
+    assert [bool(x) for x in more] == [True, False, True, False] and more[0] != more[2]
+
+
+def test_the_holding_line_alone_still_covers_a_slow_reply_but_never_two_turns_running(ctx):
+    now = [10.0]
+    b = _turn(ctx, now)
+    b.turns_since_ack = 0                                # no acknowledgement due this turn
+    assert b.gap_filler("ack") is None and b.gap_filler("hold") == agent.HOLD_PHRASE
+    b.vad_started()
+    now[0] += 1
+    b.vad_stopped()
+    b.turn_heard("About ten of them.")
+    assert b.gap_filler("hold") is None and b.gap_filler("ack") is None     # the very next turn: nothing
 
 
 def test_gap_metrics_with_and_without_an_acknowledgement(ctx):
@@ -426,7 +439,7 @@ def test_a_failed_clip_is_skipped_never_the_call(tmp_path):
 
 def test_the_pipeline_plays_clips_and_times_the_answer():
     pipe = inspect.getsource(agent.build_pipeline)
-    for must in ("bridge.answer_chunk(chunk)", "fill_gap(self, bridge.turn)", "fill.cancel()", "Watch(),",
+    for must in ("bridge.answer_chunk(chunk)", "fill_gap(proc, bridge.turn)", "fill.cancel()", "Watch(),",
                  "bridge.answer_audio()", "type(\"AckAudio\", (tts_audio,), {})", "tts_stopped()", "bridge.backchannel_only(frame.text)"):
         assert must in pipe, must
     assert "_ACKS.update(ack_clips(cfg))" in inspect.getsource(agent.warm_models)
@@ -576,13 +589,13 @@ def test_the_pipeline_checks_machines_and_hold_before_answering():
 
 # ---------------------------------------------------------------- 6) a quiet phone line is still heard
 def test_the_vad_gate_suits_a_phone_line():
-    assert agent.vad_gate({}) == {"min_volume": 0.3, "confidence": 0.6}
-    assert agent.vad_gate({"vad_min_volume": 0.5, "vad_confidence": 0.7}) == {"min_volume": 0.5, "confidence": 0.7}
-    assert agent.vad_gate({"vad_min_volume": "x", "vad_confidence": 2}) == {"min_volume": 0.3, "confidence": 0.95}
+    assert agent.vad_gate({}) == {"min_volume": 0.5, "confidence": 0.6}          # PHANTOM: -60 LUFS, a real floor
+    assert agent.vad_gate({"vad_min_volume": 0.4, "vad_confidence": 0.7}) == {"min_volume": 0.4, "confidence": 0.7}
+    assert agent.vad_gate({"vad_min_volume": "x", "vad_confidence": 2}) == {"min_volume": 0.5, "confidence": 0.95}
     import yaml
     with open("config/limits.yaml") as f:
         voice = yaml.safe_load(f)["voice"]
-    assert agent.vad_gate(voice) == {"min_volume": 0.3, "confidence": 0.6}
+    assert agent.vad_gate(voice) == {"min_volume": 0.5, "confidence": 0.6}
 
 
 def test_the_callers_line_level_is_measured_and_logged():

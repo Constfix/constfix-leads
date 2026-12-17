@@ -33,11 +33,14 @@ Voice agent up (test calls only, £5 cap); Ray's first test call and his consent
 | VALUE1 | wip/value1 3242ac0 | READY, not released (tunables v22 ICO 900->400; waits for Ray) |
 
 ## OPEN DECISIONS
-Ray (the 7 in leadbot/morning.py OPEN_DECISIONS; answers recorded by /decisions in kv 'decision:<id>' - read with
+Ray (the 9 in leadbot/morning.py OPEN_DECISIONS; answers recorded by /decisions in kv 'decision:<id>' - read with
 `sql: SELECT key, value FROM kv WHERE key LIKE 'decision:%'`, apply in a release, retire the line):
 - surveyors (drop_surveyors OFF); register-firm proof (REGISTER_NAME_PROOF OFF); email pace (80 a weekday?);
   quote-only forms (QUOTE_REQUESTS_ARE_REQUESTS True = skip); PRS member list (wip/prs1); rotation auto-pause (not built);
-  ICO searches 900 -> 400 (wip/value1).
+  ICO searches 900 -> 400 (wip/value1); independent schools source (wip/sources, finder.schools, ~700 new firms /
+  ~100 form-capable, academies a 2nd switch); block managers named as company secretary (wip/sources,
+  finder.block_secretaries, ~100 firms / ~10-15 form-capable). CQC care homes: reader fixed on wip/sources (live
+  measure read 0 columns) - re-measure 'leadbot finder.cqc --measure' after release, then Ray's call.
 Also Ray: huntpropertyservices (optional booking Yes/No radio); Chelmsford rates (https copies of no_relief / empties?);
 the 7 firms tried twice by form -> email lane?; contractor lane; Mojeek; AI opening line; 7 vs 14-day rotation (only on alert).
 Lead: nothing blocking.

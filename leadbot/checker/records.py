@@ -10,6 +10,8 @@ are often thin, but some firms are a target type on an official record:
 - a member of The Property Ombudsman (directory:tpo) whose listing name says management / lettings / block -> core
   (TPO also lists sales-only estate agents, so the listing must say it);
 - a Fire Industry Association member (directory:fia) -> finders.
+- a school on the Department for Education's register (source 'schools', finder/schools.py: an open independent
+  school, or an academy when that switch is on, whose website the register itself gives) -> operators.
 record_segment() is used only when the site itself says nothing; every other check still runs after it (firm types
 that never hire contractors such as sales-only agents, competitor, chain / group, large landlord, area, PECR,
 do-not-contact, CAPTCHA).
@@ -76,6 +78,9 @@ def record_segment(ctx, firm) -> tuple[str, str, str] | None:
         return "core", "block / estate manager (TPI member)", "member of The Property Institute"
     if source == "directory:fia":
         return "finders", "fire risk assessment company (FIA member)", "member of the Fire Industry Association"
+    if source == "schools":                  # SOURCES 17 Dec: the register's own website for an open school
+        ft = _get(firm, "firm_type") or "independent school (DfE register)"
+        return "operators", ft, "on the Department for Education's register of schools (Get Information about Schools)"
     if source == "directory:tpo" and (TPO_WORDS.search(name) or TPO_WORDS.search(_get(firm, "keyword") or "")):
         return "core", "letting / managing agent (TPO member)", "Property Ombudsman member with a management name"
     distinct = Store.norm_name(name) is not None          # plain names ('J Smith Ltd') are shared by many firms

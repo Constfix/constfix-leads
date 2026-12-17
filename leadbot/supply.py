@@ -240,6 +240,94 @@ def accept_rate(ctx, accepted: int, done: int) -> tuple[float, str]:
     return DEFAULT_ACCEPT_RATE, "default"
 
 
+POOL_DAYS = 7                 # FORMS-FUNNEL: rotation due shown for today + the next 6 days
+
+
+def _click_accept_rate(ctx, days: int = 7) -> tuple[float, str]:
+    """Share of the bot's own Send clicks the sites accepted over the last `days` (forms/clicks.py + the cap's own
+    accepted rule), else DEFAULT_ACCEPT_RATE before there are MIN_DONE_FOR_RATE clicks."""
+    try:
+        from .forms import clicks as K
+        from .forms.submit import _ACCEPTED
+        now = ctx.now().astimezone(timezone.utc)
+        lo = (now - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        hi = (now + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S")
+        clicks = int(ctx.db.scalar(f"SELECT COUNT(*) FROM messages WHERE {K.WHERE}", (lo, hi, lo, hi), 0) or 0)
+        acc = int(ctx.db.scalar(f"SELECT COUNT(*) FROM messages WHERE {_ACCEPTED} AND sent_at >= ? AND sent_at < ?",
+                                (lo, hi), 0) or 0)
+        if clicks >= MIN_DONE_FOR_RATE:
+            return round(min(1.0, acc / clicks), 3), f"{days} d"
+    except Exception:                                    # noqa: BLE001 - a report line only
+        pass
+    return DEFAULT_ACCEPT_RATE, "default"
+
+
+def form_pool(ctx, cap: int | None = None, days: int = POOL_DAYS) -> dict:
+    """FORMS-FUNNEL (17 Dec, Ray's 1,000 accepted a day): the forms lane's structural ceiling, read-only.
+
+    pool        firms that can take a form at all: verified / contacted, channel 'form', a form address, no real
+                reply on record (a reply is Ray's conversation, so cold forms stop). An estimate: the lane's own
+                pickers (submit.pick_firms / rotation_due) and send_gate still decide each firm.
+    never       those with no touch yet (new firms).
+    due         the others by the day their next form falls due (last touch + forms.rotation_days; overdue = today),
+                for today and the next days-1 days.
+    rate        accepted share of the bot's Send clicks over the last 7 days.
+    ceiling     accepted forms a day this pool can give at the current rotation: pool x rate / rotation_days.
+    needed      firms the pool needs for `cap` accepted a day: cap x rotation_days / rate."""
+    rot = max(1, int(ctx.limits.get("forms", "rotation_days", default=14) or 14))
+    today = ctx.now().date()
+    replies_dom = any(r["name"] == "from_domain" for r in ctx.db.all("PRAGMA table_info(replies)"))
+    rr = "(rr.firm_id=f.id OR rr.from_domain=f.domain)" if replies_dom else "rr.firm_id=f.id"
+    rows = ctx.db.all(
+        "SELECT f.id, MAX("
+        " COALESCE((SELECT MAX(substr(m.sent_at,1,10)) FROM messages m WHERE m.firm_id=f.id AND (m.status='sent' OR "
+        "  (m.channel='form' AND m.status IN ('failed','sending') AND m.sent_at IS NOT NULL))),''),"
+        " COALESCE((SELECT MAX(h.contacted_on) FROM contact_history h WHERE h.domain=f.domain "
+        "           AND h.source!='forms_used:worked_not_sent'),'')) AS last_touch "
+        "FROM firms f WHERE f.status IN ('verified','contacted') AND f.channel='form' AND f.form_url IS NOT NULL "
+        "AND NOT EXISTS (SELECT 1 FROM contact_history hr WHERE hr.domain=f.domain AND hr.replied=1) "
+        f"AND NOT EXISTS (SELECT 1 FROM replies rr WHERE {rr} "
+        "    AND COALESCE(rr.category,'') NOT IN ('bounce','ooo','autoack','newsletter'))")
+    due = [0] * days
+    never = 0
+    for r in rows:
+        last = str(r["last_touch"] or "")[:10]
+        if not last:
+            never += 1
+            continue
+        try:
+            when = datetime.fromisoformat(last).date() + timedelta(days=rot)
+        except ValueError:
+            continue
+        k = max(0, (when - today).days)
+        if k < days:
+            due[k] += 1
+    rate, rate_from = _click_accept_rate(ctx)
+    pool = len(rows)
+    out = {"pool": pool, "never": never, "due": due, "rotation_days": rot, "rate": rate, "rate_from": rate_from,
+           "ceiling": int(round(pool * rate / rot))}
+    if cap:
+        out["cap"] = int(cap)
+        out["needed"] = int(math.ceil(cap * rot / rate)) if rate > 0 else None
+    return out
+
+
+def pool_lines(ctx, p: dict) -> list[str]:
+    """The two report lines for form_pool()."""
+    today = ctx.now().date()
+    days = " · ".join(f"{(today + timedelta(days=i)).strftime('%a')} {n}" for i, n in enumerate(p["due"]))
+    lines = [f"Pool: {p['pool']} firms can take a form ({p['never']} never sent one) · rotation every "
+             f"{p['rotation_days']} d, due: {days}"]
+    tail = ""
+    if p.get("needed"):
+        times = p["needed"] / p["pool"] if p["pool"] else 0
+        tail = (f" · {p['cap']} a day needs ~{p['needed']:,} firms in the pool"
+                + (f" ({times:.0f}x today)" if p["pool"] and times >= 1.5 else ""))
+    lines.append(f"Ceiling: ~{p['ceiling']} accepted a day from this pool ({p['rate']:.0%} of Send clicks accepted, "
+                 f"{p['rate_from']})" + tail)
+    return lines
+
+
 def _today_counts(ctx) -> dict:
     from .forms.caps import forms_cap_today
     from .forms.submit import _attempt_key, done_today
@@ -711,8 +799,12 @@ def report(ctx) -> str:
     lines = [f"Supply report {at_txt} (UK)",
              f"Today: {m['done']}/{m['cap']} forms · firms tried {m['tried']} · real sends per firm tried "
              f"{m['send_yield']:g}",
-             f"Ready now: {m['new']} new + {m['rotation']} rotation due · {m['deferred']} rotation pushed to later days",
-             f"Lane: top pace {m['pace']:g}/h ({_workers(ctx)} workers) · actual {m['actual']:g}/h (last 3 h) · "
+             f"Ready now: {m['new']} new + {m['rotation']} rotation due · {m['deferred']} rotation pushed to later days"]
+    try:                                   # FORMS-FUNNEL 17 Dec: the pool behind the cap (read-only)
+        lines += pool_lines(ctx, form_pool(ctx, cap=m["cap"]))
+    except Exception as e:                 # noqa: BLE001 - a report line only
+        lines.append(f"Pool: unknown ({type(e).__name__})")
+    lines += [f"Lane: top pace {m['pace']:g}/h ({_workers(ctx)} workers) · actual {m['actual']:g}/h (last 3 h) · "
              f"{m['hours_left']:g} h of window left",
              f"Checker: {m['in_check']} waiting (limit {m['backlog_limit']}) · {m['checked_per_h']:g} checked/h · "
              f"+{m['inflow']:g} form-ready/h · form-ready rate {m['form_rate']:.1%}",

@@ -227,10 +227,10 @@ def test_script_filter_and_opt_out(ctx):
     assert s.hear("What do you charge?") == (script.FALLBACK, False)       # Ray 14:44: no price at all now
     # Ray 17 Dec 00:32: the approved call-out may be said; any other amount is still replaced (the £90 above)
     close = s.hear("Maybe, let me think about it.")
-    assert close == ("Thank you, that's all from me. Thanks for your time. You can reach us at sales@constfix.co.uk or "
-                     "71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and "
-                     "we'll take you off our list.", False)                 # PECR reg 24 + opt-out before hanging up
-    assert s.hear("No, that's fine.") == ("Goodbye.", True)
+    # PECR reg 24 + opt-out before hanging up; BRAIN2: her own 'Thank you, that's all from me.' is not said before
+    # Ray's close (it ends 'Thanks, bye.' - never thanks twice), and no second goodbye after it
+    assert close == (script.close(ctx.limits), False)
+    assert s.hear("No, that's fine.") == ("", True)
     assert s.outcome == "talked" and s.done
     assert not any("7946" in a + b for a, b in asked)                    # never a number in a prompt
     t = json.loads(ctx.db.scalar("SELECT transcript FROM voice_calls WHERE id=?", (s.call_id,)))

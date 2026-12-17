@@ -28,7 +28,8 @@ def test_barge_in_flags_are_immediate_and_the_note_is_deferred(ctx):
     b.audio_started()
     b.caller_started()                                   # barge-in
     assert b.cut is True and b.speaking is False         # the reply stops at once
-    assert queued == [b.session.interrupted]             # the database note waits for the lane
+    assert len(queued) == 1 and callable(queued[0])      # the database note waits for the lane (BRAIN: with an
+                                                         # estimate of how much of her line they heard)
     tr = json.loads(ctx.db.scalar("SELECT transcript FROM voice_calls WHERE token='tokB'"))
     assert "interrupted" not in json.dumps(tr)           # nothing written on the loop
     queued[0]()

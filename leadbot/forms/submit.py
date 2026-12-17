@@ -1312,6 +1312,20 @@ def _judge(page, before: dict) -> tuple[str, str] | None:
             return refused
         _proof(before, "page", None, net)
         return "sent", "success message seen"
+    if not st["form_present"] and _left_browser(before):
+        # FORMS-SPEED 17 Dec (live #1097 Netlify 'Thank you! Your form submission has been received.' -> 'not sure';
+        # #1093 their PHP shown as text -> 'not sure'): Send replaced the page - read the NEW page on its own terms
+        said = P.new_page_says(page, before, before.get("ours") or "")
+        if said and said[0] == "broken":
+            _proof(before, "failed", said[1], net)
+            before["error_words"] = "their form's program showed as text instead of running"
+            return "failed", f"{SOURCE_SHOWN_PREFIX} instead of running ('{said[1][:60]}') - nothing was sent"[:300]
+        if said:
+            refused = _thanks_refused(before, net, said[1])
+            if refused:
+                return refused
+            _proof(before, "page", said[1], net)
+            return "sent", f"their new page says '{said[1]}'"[:200]
     words = _send_says_thanks(page, before)     # CONV1: their Send button itself now says thank you (Framer-style)
     if words and _carried_and_taken(before):
         _proof(before, "page", words, net)
@@ -1745,6 +1759,10 @@ def _submit(page, form: dict, wait_s: float = 20.0, state: dict | None = None,
         before = {"frame": form["frame"], "index": form["index"], "fields": fields or [], "url": page.url,
                   "texts": P.texts(page), "invalid": _invalid(page), "ours": st.get("ours") or "",
                   "targets": P.success_targets(page, form), "send_text": send.get("text") or ""}
+        try:                                   # FORMS-SPEED: the frame we pressed Send in (P.new_page_says)
+            before["form_frame"] = page.frames[form["frame"]]
+        except Exception:
+            before["form_frame"] = None
         before["state"] = B.judge_state(page, before["frame"], before["index"], before["fields"])
         st["before"] = before
         before["net"] = P.NetLog(page)          # what the site's server answers (summaries only, never bodies)
@@ -2061,6 +2079,7 @@ def _refresh_stale_mx(ctx, fid: int) -> None:
 
 # a thank-you on their page with no request leaving the browser (see _after_failure: never tried again)
 NOT_CONNECTED_PREFIX = "nothing was sent: their page showed a thank-you"
+SOURCE_SHOWN_PREFIX = "their website is broken: its form program showed as text"    # FORMS-SPEED (_judge)
 LANE = {"hand": "put on your 'send by hand' list", "none": "their form is marked broken",
         "email": "moved to the email lane (their address passed the checks; normal email limits)",
         "rotation": "taken out of the bot's form rotation",
@@ -2097,6 +2116,14 @@ def _after_failure(ctx, firm, notes: dict, page, state: dict, detail: str, rotat
         to = _reroute(ctx, firm, notes, rotation, "their form shows a thank-you but sends nothing", False, url=url,
                       mid=mid)                      # nothing for Ray to do by hand
         _note_blockers(ctx, fid, ["not_connected"], stats)
+        return (f"{detail} – not tried again; {LANE[to]}")[:300]
+    if (detail or "").startswith(SOURCE_SHOWN_PREFIX):
+        # FORMS-SPEED 17 Dec (live #1093 askestates): their server showed its form program as plain text instead of
+        # running it - nothing was delivered, and another day gives the same page. Their side; never tried again.
+        url = (notes or {}).get("form_url") or firm["form_url"] or ""
+        to = _reroute(ctx, firm, notes, rotation, "their form's program shows as text (broken)", False, url=url,
+                      mid=mid)
+        _note_blockers(ctx, fid, ["server_error"], stats)
         return (f"{detail} – not tried again; {LANE[to]}")[:300]
     try:
         net = before["net"].evaluate() if before.get("net") else P.empty_net()
@@ -2577,15 +2604,23 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
         fired = bool((wd and wd.fired) or (wd2 and wd2.fired) or (wd3 and wd3.fired))
         reason = "time limit hit (site hung)" if fired else f"{type(e).__name__}: {str(e)[:120]}"
         log.warning("form for firm %s failed: %s", fid, reason)
-        ctx.db.log_event("form_error", fid, "forms", {"error": reason, "after_click": state["clicked"]})
+        # FORMS-SPEED 17 Dec (live 15-17 Dec: 43 'time limit hit', 29 before Send on ~14 sites that hang every day,
+        # 14 after Send logged 'result unknown' with no proof at all): which step hung, after how long, and - after
+        # Send - what their servers had already answered (read from what the log holds; the killed browser is never
+        # asked again). Evidence only: the outcome below is unchanged.
+        hang = _hang_evidence(state, wd, wd2, wd3, t0)
+        ctx.db.log_event("form_error", fid, "forms", {"error": reason, "after_click": state["clicked"], **hang})
         if state["clicked"]:          # it may have gone: count it as probably sent, never retry (no double sends)
             if mid:
                 ctx.db.execute("UPDATE messages SET status='sent', sent_at=COALESCE(sent_at, ?), blocked_reason=?, "
-                               "proof_level='unconfirmed' WHERE id=? AND status IN ('drafted','sending')",
-                               (_utc(ctx), f"{UNCONFIRMED}: result unknown ({reason})"[:300], mid))
+                               "proof_level='unconfirmed', proof_net=COALESCE(proof_net, ?) "
+                               "WHERE id=? AND status IN ('drafted','sending')",
+                               (_utc(ctx), f"{UNCONFIRMED}: result unknown ({reason})"[:300],
+                                hang.get("net") or None, mid))
             ctx.db.kv_set(pace_key(worker), str(time.time()))
             ctx.db.execute("UPDATE firms SET status='contacted', updated_at=datetime('now') WHERE id=?", (fid,))
-            ctx.db.log_event("form_sent_unconfirmed", fid, "forms", {"message_id": mid, "detail": f"result unknown: {reason}"})
+            ctx.db.log_event("form_sent_unconfirmed", fid, "forms", {"message_id": mid, "detail": f"result unknown: {reason}",
+                                                                     **hang})
             return UNCONFIRMED
         if mid:     # never clicked: whatever was written down before the click is undone
             ctx.db.execute("UPDATE messages SET status='blocked', sent_at=NULL, clicked_at=NULL, blocked_reason=? "
@@ -2594,6 +2629,29 @@ def _process(ctx, session, browser, firm, sleep, stats: dict | None = None, work
     finally:
         if page is not None:
             B.close_page(page)
+
+
+def _hang_evidence(state: dict, wd, wd2, wd3, t0: float) -> dict:
+    """FORMS-SPEED: {'phase': load_fill | token_wait | send | other, 'secs': since the page opened, 'net': what their
+    servers had answered by then (after Send only), 'net_after_send': hosts / kinds / statuses}. Never raises."""
+    out: dict = {}
+    try:
+        out["phase"] = ("load_fill" if (wd and wd.fired) else "token_wait" if (wd3 and wd3.fired)
+                        else "send" if (wd2 and wd2.fired) else "other")
+        out["secs"] = round(time.monotonic() - t0, 1)
+        nl = (state.get("before") or {}).get("net") if state.get("clicked") else None
+        if nl is not None and hasattr(nl, "evaluate"):
+            # what carried our details and the status it got are kept as they arrive (no browser needed); answers
+            # not read yet stay unread (the browser is gone)
+            c = nl.carrier() if hasattr(nl, "carrier") else None
+            net = nl.evaluate()
+            out["net"] = "; ".join(x for x in (P.carrier_note(c) if c else "", net.get("summary") or "") if x)[:200]
+            out["server_said_yes"] = bool(net.get("accepted")) and not net.get("rejected")
+            if hasattr(nl, "tail"):
+                out["net_after_send"] = net_words(nl.tail())
+    except Exception:
+        pass
+    return out
 
 
 def recover_unfinished(ctx, older_than_min: int = 10) -> int:
@@ -2638,6 +2696,9 @@ def rotation_due(ctx, limit: int) -> list:
         " FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 "
         "   AND (? OR NOT COALESCE(json_extract(f.form_notes, '$.tickbox'), 0)) "
         f"   AND {_NOT_PARKED} "                                                # CONV1: retry held back (retry_gate)
+        # SOURCES-ON 17 Dec: the subcontract lane is FIRST MESSAGE ONLY (Ray approved one message; the send gate
+        # refuses its rotations) - never picked here, so it never takes a rotation slot
+        "   AND COALESCE(f.segment, '') != 'subcontract_partner' "
         "   AND NOT EXISTS (SELECT 1 FROM kv d WHERE d.key='rot_defer:'||f.id AND d.value > ?) "   # spread (hygiene)
         # BLOCKB P2: a firm with any reply on record (Ray's conversations included) never gets a rotation form - left
         # out here, so the limit*3 window is never spent on firms touches() would skip anyway

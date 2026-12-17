@@ -185,6 +185,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "by_hand_off: run with the live setting forms.by_hand_list false (no list)")
     config.addinivalue_line("markers", "captcha_queue_off: run with the live setting forms.captcha_queue false")
     config.addinivalue_line("markers", "live_rotation: see the live forms.rotation_days value (not the tests' 14)")
+    config.addinivalue_line("markers", "style_on: run with limits voice.style on (Sarah's style pass, STYLE 17 Dec)")
     config.addinivalue_line("markers", "live_osm: see the live OpenStreetMap switch (off), not the tests' on")
     config.addinivalue_line("markers", "live_directories: see the live TPO/RICS switches (off), not the tests' on")
     config.addinivalue_line("markers", "live_voice: see the live voice switch (test calls only), not the tests' off")
@@ -425,4 +426,17 @@ def _terms_off_directories_on_in_tests(request, monkeypatch):
             if _c.get("name") in ("tpo", "rics"):
                 monkeypatch.setitem(_c, "enabled", True)
         monkeypatch.setattr(_dirs, "TERMS_OFF", frozenset())
+    yield
+
+
+# STYLE 17 Dec: limits voice.style (fresh reactions, an 'um' after the reaction on about half her turns, contractions,
+# plain words, a light reaction tag) changes Sarah's model words on purpose. The older voice tests check other logic
+# against exact model words, so in tests the style pass is off unless a test is marked @pytest.mark.style_on
+# (tests/test_style_voice.py, which also replays the BRAIN / TIMING calls with it on).
+@pytest.fixture(autouse=True)
+def _style_off_in_tests(request, monkeypatch):
+    if not request.node.get_closest_marker("style_on"):
+        from leadbot.voice import style as _st
+        _real = _st.settings
+        monkeypatch.setattr(_st, "settings", lambda cfg: {**_real(cfg), "style": False})
     yield

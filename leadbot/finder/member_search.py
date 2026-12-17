@@ -34,8 +34,19 @@ Switch one on with tunables (version bump; nothing is on by default):
         # post: {url: "https://<host>/<path>", json: {"postcode": "{q}"}}   (a POST the page itself makes)
         calls_per_run: 30                              # searches per run (polite fetcher pacing per request)
         max_pages: 1                                   # pages per place when the template has {page}
+        page_size: 10                                  # optional: an answer with fewer items is a place's last page
+        places: postcode_districts                     # optional: every postcode district of guess.OUR_AREAS
 Places = London boroughs + towns (tunables areas) + inner London postcode districts, each searched once per sweep
-(28 days); a {lat}/{lng} template walks SafeAgent's grid of London + ~1 h instead. Each member -> its listing website,
+(28 days); a {lat}/{lng} template walks SafeAgent's grid of London + ~1 h instead; places 'postcode_districts' = every
+outward code in our postcode areas (postcode_districts()), for a search whose box filters on the postcode. A place cut
+off by the run's call limit goes on from its next page in the next run (member_search_terms.pages).
+SOURCES-ON 17 Dec (Ray 14:26 UK 'switch on'): PRS is ON with its agent-finder page's own member API (tunables v23):
+  GET https://www.portal.propertyredress.co.uk/propertyagent/GetMemberByAPI?companyName=&postcode={q}%20&status=
+      &page={page}   - 10 members a page; 'postcode' matches anywhere in the member's postcode, so the district is
+      sent with a trailing space ('SE1 ' = SE1 only, not SE10-SE19; checked 17 Dec). The answer has no website field:
+      each member's site comes from the free website finder, with the member's Companies House number (fdRegisteredCoNo,
+      about half of them) as proof when it is there. A record whose company name IS the person's own name (a sole
+      trader) is skipped; person fields are only compared, never stored. Each member -> its listing website,
 else the free website finder (same proof rules) -> Store.add(source='directory:<register>') -> the normal checker
 (PECR, area, do-not-contact, CAPTCHA ...). Job 'member_search' (find lane, every 6 h; every 30 min while a switched-on
 register still has places to search or members waiting for a lookup).
@@ -73,6 +84,7 @@ REGISTERS: dict[str, dict] = {
                     "firm_type": "letting / managing agent (Money Shield member)"},
 }
 PROBE_TERMS = ("Croydon", "SE1")          # one town, one inner-London district
+PROBE_DISTRICTS = ("SE1", "CR0")          # places 'postcode_districts': one inner, one outer London district
 SEARCH_LINK = re.compile(r"(?i)agent ?finder|find (?:a|an|your) (?:member|agent|business|firm|company)|check (?:a|an|"
                          r"your) (?:member|agent|business|firm|company)|member(?:ship)? (?:search|check|directory|"
                          r"finder|look-?up)|search (?:our |for )?(?:a )?members?|members? directory|is your agent|"
@@ -95,7 +107,26 @@ JSON_MAX = 400_000
 NOT_NAME = re.compile(r"(?i)^(?:view|more|details|website|visit|email|call|tel|phone|show on map|member since|"
                       r"membership|address|distance|\d+(?:\.\d+)? ?(?:miles?|km))\b")
 TOKEN_FIELD = re.compile(r"(?i)captcha|turnstile|g-recaptcha|h-captcha|cf-chl")
-DEFAULTS = {"enabled": False, "search": None, "post": None, "calls_per_run": 30, "max_pages": 1, "sweep_days": 28}
+DEFAULTS = {"enabled": False, "search": None, "post": None, "calls_per_run": 30, "max_pages": 1, "sweep_days": 28,
+            "page_size": 0, "places": "names"}
+CO_KEY = re.compile(r"(?i)^(?:registered_?co(?:mpany)?_?(?:no|number)|company_?(?:no|number)|"
+                    r"company_?reg(?:istration)?_?(?:no|number)|crn)$")
+# Postcode districts of guess.OUR_AREAS (places 'postcode_districts'): area -> numbers (a district that does not exist
+# costs one empty answer per sweep), + central London's lettered districts (W1A, SW1A, EC1A ... - no plain 'W1').
+DISTRICT_NUMBERS = {
+    "E": [*range(1, 19), 20], "N": range(1, 23), "NW": range(1, 12), "SE": range(1, 29), "SW": range(2, 21),
+    "W": range(2, 15), "BR": range(1, 9), "CR": range(0, 10), "DA": range(1, 19), "EN": range(1, 12),
+    "HA": range(0, 10), "IG": range(1, 12), "KT": range(1, 25), "RM": range(1, 21), "SM": range(1, 8),
+    "TW": range(1, 21), "UB": range(1, 12), "WD": [*range(3, 8), *range(17, 26)], "AL": range(1, 11),
+    "CM": range(0, 25), "SS": range(0, 18), "ME": range(1, 21), "TN": range(1, 41), "GU": [*range(1, 36),
+                                                                                           *range(46, 53)],
+    "RH": range(1, 21), "SL": range(0, 10), "HP": range(1, 28), "LU": range(1, 8), "SG": range(1, 20),
+    "RG": [*range(1, 32), *range(40, 46)]}
+LETTERED_DISTRICTS = (
+    "E1W N1C N1P NW1W SE1P "
+    "W1A W1B W1C W1D W1F W1G W1H W1J W1K W1S W1T W1U W1W SW1A SW1E SW1H SW1P SW1V SW1W SW1X SW1Y "
+    "EC1A EC1M EC1N EC1R EC1V EC1Y EC2A EC2M EC2N EC2R EC2V EC2Y EC3A EC3M EC3N EC3R EC3V "
+    "EC4A EC4M EC4N EC4R EC4V EC4Y WC1A WC1B WC1E WC1H WC1N WC1R WC1V WC1X WC2A WC2B WC2E WC2H WC2N WC2R").split()
 BLOCK_DAYS = 30
 BATCH = 24
 EMPTY_ALARM = 8                    # this many searches in one run, no member in any: the answer's shape changed?
@@ -109,6 +140,7 @@ CREATE TABLE IF NOT EXISTS member_search_members (
   postcode TEXT,
   area TEXT,
   url TEXT,
+  company_no TEXT,                   -- the member's Companies House number when the register gives it
   first_seen TEXT,
   last_seen TEXT,
   state TEXT NOT NULL DEFAULT 'new',  -- new | done
@@ -170,9 +202,40 @@ def _flat(d: dict, depth: int = 0) -> list[tuple[str, object]]:
     return out
 
 
+# PRS1 17 Dec: the Property Redress Scheme's own member API (www.portal.propertyredress.co.uk/propertyagent/
+# GetMemberByAPI, the call its agent-finder page makes) names every field with an 'fd' prefix (fdCompanyName,
+# fdPostCode, fdId ...): the prefix is dropped before the name / postcode / website / id keys are matched. Its person
+# fields (fdTitle, fdFirstName, fdLastName) and address lines are never read (no key test matches them).
+_KEY_PREFIX = re.compile(r"^fd(?=[A-Z])")
+PERSON_KEY = re.compile(r"(?i)^(?:first_?name|last_?name|sur_?name|fore_?names?|given_?name|family_?name)$")
+
+
+def _key(k: str) -> str:
+    return _KEY_PREFIX.sub("", k.split(".")[-1])
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9']+", (text or "").lower())
+
+
+def persons_own_name(name: str, flat: list[tuple[str, object]]) -> bool:
+    """SOURCES-ON 17 Dec: the firm name IS the record's person (a sole trader trading as 'Jane Smith' / 'Mrs J Smith'):
+    every word of the name is a title / initial / the person's first or last name. The person fields are only
+    compared here, never returned or stored (the record is then skipped altogether)."""
+    person = {w for k, v in flat if PERSON_KEY.match(k) and isinstance(v, str) for w in _words(v)}
+    words = _words(name)
+    if not person or not words:
+        return False
+    titles = {"mr", "mrs", "ms", "miss", "dr", "mx", "sir", "and", "&"}
+    return any(w in person for w in words) and all(w in person or w in titles or len(w) == 1 for w in words)
+
+
 def _record(d: dict, own_hosts: tuple[str, ...]) -> dict | None:
-    flat = _flat(d)
+    flat = [(_key(k), v) for k, v in _flat(d)]
     names = [(k, str(v)) for k, v in flat if NAME_KEY.match(k.split(".")[-1]) and isinstance(v, str) and v.strip()]
+    if any(PERSON_KEY.match(k) for k, _ in flat):        # a record with a person's name: 'title' is Mr / Mrs, never
+        names = [(k, v) for k, v in names if k.lower() != "title"]          # the firm (the person is never read)
+        names = [(k, v) for k, v in names if not persons_own_name(v, flat)]  # nor the person's own name
     if not names:
         return None
     pc = next((norm_pc(str(v)) for k, v in flat if PC_KEY.search(k.split(".")[-1]) and norm_pc(str(v))), None)
@@ -187,9 +250,32 @@ def _record(d: dict, own_hosts: tuple[str, ...]) -> dict | None:
     name = " ".join((trading or [v for _, v in names])[0].split())[:200]
     site = next((s for k, v in flat if WEB_KEY.search(k.split(".")[-1]) and (s := website_of(v, own_hosts))), None)
     rid = next((str(v) for k, v in flat if ID_KEY.match(k.split(".")[-1]) and str(v).strip()), None)
+    co = next((n for k, v in flat if CO_KEY.match(k.split(".")[-1]) and (n := _company_no(v))), None)
     return {"mid": (rid or f"{name.lower()}|{pc}")[:80], "name": name,
             "legal_name": " ".join(legal[0].split())[:200] if legal and legal[0] != name else None,
-            "postcode": pc, "url": site}
+            "postcode": pc, "url": site, "company_no": co}
+
+
+def _company_no(v) -> str | None:
+    """A Companies House number ('8994516' / 'SC123456' / 'OC301234') -> its normal form; anything else None."""
+    from .store import norm_company_no
+    s = str(v or "").strip()
+    if not re.fullmatch(r"(?i)(?:[A-Z]{2}\s?)?\d{5,8}", s):
+        return None
+    return norm_company_no(s)
+
+
+def items_in(text: str) -> int | None:
+    """How many items a JSON answer's list holds (top level, else its first list); None for anything else."""
+    try:
+        data = json.loads(text or "")
+    except ValueError:
+        return None
+    if isinstance(data, list):
+        return len(data)
+    if isinstance(data, dict):
+        return next((len(v) for v in data.values() if isinstance(v, list)), None)
+    return None
 
 
 def records_from_json(data, own_hosts: tuple[str, ...] = ()) -> list[dict]:
@@ -254,7 +340,7 @@ def records_from_html(html: str, base: str, own_hosts: tuple[str, ...] = ()) -> 
             if urlparse(u).scheme in ("http", "https") and (site := website_of(u, own)):
                 break
         out.append({"mid": f"{name.lower()}|{pc}"[:80], "name": name[:200], "legal_name": None, "postcode": pc,
-                    "url": site})
+                    "url": site, "company_no": None})
     return out
 
 
@@ -368,6 +454,9 @@ def template_of(url: str, post: str | None, term: str) -> tuple[str | None, str 
 # ---------------------------------------------------------------- switches
 def ensure_tables(ctx) -> None:
     ctx.db.executescript(SCHEMA)
+    cols = {r["name"] for r in ctx.db.all("PRAGMA table_info(member_search_members)")}
+    if "company_no" not in cols:                         # SOURCES-ON: a table made before the column
+        ctx.db.execute("ALTER TABLE member_search_members ADD COLUMN company_no TEXT")
 
 
 def cfg(ctx, name: str) -> dict:
@@ -399,7 +488,16 @@ def _geo(c: dict) -> bool:
     return "{lat}" in json.dumps({"s": c.get("search"), "p": c.get("post")}, default=str)
 
 
+def postcode_districts() -> list[str]:
+    """Every postcode district (outward code) of guess.OUR_AREAS: 'AL1' ... 'WC2R'."""
+    out = [f"{a}{n}" for a in sorted(guess.OUR_AREAS) for n in DISTRICT_NUMBERS.get(a, ())]
+    out += [d for d in LETTERED_DISTRICTS if re.match(r"^[A-Z]+", d).group(0) in guess.OUR_AREAS]
+    return list(dict.fromkeys(out))
+
+
 def places(ctx, c: dict) -> list[str]:
+    if str(c.get("places") or "names") == "postcode_districts":
+        return postcode_districts()
     if _geo(c):
         from .safeagent import grid
         return [f"{lat},{lng}" for lat, lng in grid()]
@@ -499,9 +597,13 @@ def crawl(ctx, name: str, calls: int | None = None) -> dict:
                        "LIMIT 1", (name, sweep))
         if t is None:
             break
-        found = kept = pages = 0
+        start = int(t["pages"] or 0) if paged else 0   # pages read in an earlier run (cut off by its call limit)
+        found0, kept0 = int(t["found"] or 0), int(t["kept"] or 0)
+        found, kept, pages = found0, kept0, start
         mids: set = set()
-        for page_no in range(1, max_pages + 1):
+        finished = False
+        page_size = int(c.get("page_size") or 0)
+        for page_no in range(start + 1, max_pages + 1):
             if stats["calls"] >= calls:
                 break
             pg = search(ctx, c, t["term"], page_no)
@@ -535,18 +637,29 @@ def crawl(ctx, name: str, calls: int | None = None) -> dict:
                         stats["new"] += 1
                     ctx.db.execute(
                         "INSERT INTO member_search_members(register, mid, name, legal_name, postcode, area, url, "
-                        "first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(register, mid) DO UPDATE SET "
-                        "name=excluded.name, legal_name=excluded.legal_name, postcode=excluded.postcode, "
-                        "area=excluded.area, url=COALESCE(excluded.url, url), last_seen=excluded.last_seen",
-                        (name, r["mid"], r["name"], r["legal_name"], r["postcode"], a, r["url"], stamp, stamp))
+                        "company_no, first_seen, last_seen) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(register, mid) "
+                        "DO UPDATE SET name=excluded.name, legal_name=excluded.legal_name, postcode=excluded.postcode, "
+                        "area=excluded.area, url=COALESCE(excluded.url, url), "
+                        "company_no=COALESCE(excluded.company_no, company_no), last_seen=excluded.last_seen",
+                        (name, r["mid"], r["name"], r["legal_name"], r["postcode"], a, r["url"],
+                         r.get("company_no"), stamp, stamp))
             if not fresh:
+                finished = True
                 break                                    # an empty / repeated page: this place is done
+            n_items = items_in(pg.text) if page_size else None
+            if n_items is not None and n_items < page_size:
+                finished = True
+                break                                    # a short page is the last one (no empty call after it)
+        else:
+            finished = True                              # max_pages read
         if "stopped" in stats:
             break
-        ctx.db.execute("UPDATE member_search_terms SET done=1, pages=?, found=?, kept=?, at=datetime('now') "
-                       "WHERE register=? AND term=?", (pages, found, kept, name, t["term"]))
-        stats["found"] += found
-        stats["kept"] += kept
+        ctx.db.execute("UPDATE member_search_terms SET done=?, pages=?, found=?, kept=?, at=datetime('now') "
+                       "WHERE register=? AND term=?", (1 if finished else 0, pages, found, kept, name, t["term"]))
+        stats["found"] += found - found0
+        stats["kept"] += kept - kept0
+        if not finished:
+            break                                        # the run's calls are used up: this place goes on next run
     if stats["calls"] >= EMPTY_ALARM and not stats["found"]:
         ctx.db.log_event("source_error", source=f"member_search:{name}",
                          data={"error": f"no member in {stats['calls']} answers - has the search call changed? "
@@ -587,7 +700,7 @@ def discover(ctx, name: str, store: Store, max_new: int, budget_s: float = 300.0
             if site:
                 stats["listing_site"] += 1
             todo.append((r, site))
-        need = [(r["legal_name"] or r["name"], None, r["postcode"], [r["name"]] if r["legal_name"] else [])
+        need = [(r["legal_name"] or r["name"], r["company_no"], r["postcode"], [r["name"]] if r["legal_name"] else [])
                 for r, site in todo if not site]
         guesses = iter(guess.guess_many(ctx, need, workers=workers)) if need else iter(())
         for r, site in todo:
@@ -606,6 +719,7 @@ def discover(ctx, name: str, store: Store, max_new: int, budget_s: float = 300.0
             kw_id = keywords.ensure(ctx, kw, reg["source"], "core", r["area"])
             fid = store.add(name=r["legal_name"] or r["name"], website=site, source=reg["source"], keyword=kw,
                             segment="core", firm_type=reg["firm_type"], postcode=r["postcode"],
+                            company_no=r["company_no"],
                             evidence={"listing": reg["label"], "how": how, "proof": proof})
             if fid:
                 ids.append(fid)
@@ -896,6 +1010,8 @@ def probe(name: str, term: str | None = None, browser: bool = True, out=print, f
     if not search_pages:
         out("  no member-search page found among the home page's links / the usual addresses")
     cfg = _live_cfg(db, name)
+    if not term and str(cfg.get("places") or "") == "postcode_districts":
+        terms = list(PROBE_DISTRICTS)                    # SOURCES-ON: a postcode search is tried with districts
     for t in terms:
         out(f"test search {t!r}:")
         if cfg.get("search"):
@@ -988,7 +1104,10 @@ def main(argv: list[str] | None = None) -> int:
     from ..config import load_settings
     db = RODB(load_settings().db_path)
     if a.probe:
-        return probe(a.register, a.term.title() if a.term else None, browser=not a.no_browser, db=db)
+        t = a.term.strip() if a.term else None
+        if t:                                            # 'se1' -> 'SE1' (a postcode district), 'croydon' -> 'Croydon'
+            t = t.upper() if re.fullmatch(r"(?i)[a-z]{1,2}\d[a-z\d]?", t) else t.title()
+        return probe(a.register, t, browser=not a.no_browser, db=db)
     print(report(db))
     return 0
 

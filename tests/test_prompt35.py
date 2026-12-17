@@ -15,7 +15,9 @@ def test_tips_sit_after_rays_text_and_before_emotion_and_rays_text_is_verbatim()
                  "never in a fact, a number or an email, or when they're busy or annoyed",
                  "'Sorry, it's a bit of a bad line, could you spell that for me?'", "never '!!!'"):
         assert want in script.SPOKEN_TIPS, want
-    assert len(p.split()) <= 2050                                                     # about 2,000 words at most
+    # about 2,000 words at most; BRAIN 17 Dec: + ~190 for the listening rules (Ray's call 9: 'dont even listen');
+    # STYLE 17 Dec: + ~35 (a short reaction then one point in 8-18 words; the tag goes on the reaction)
+    assert len(p.split()) <= 2260          # BRAIN2 17 Dec: + ~20 for wrap-ups and names (robot calls)
     assert script.wording_approved()                                                  # no approved text changed
 
 

@@ -1,0 +1,4 @@
+sql: SELECT id, test, outcome, started_at, json_array_length(transcript) AS n FROM voice_calls ORDER BY id DESC LIMIT 8
+sql: SELECT c.id, j.key, substr(CAST(j.value AS TEXT),1,160) AS v FROM voice_calls c, json_each(c.metrics) j WHERE c.id >= (SELECT MAX(id)-3 FROM voice_calls) AND j.key IN ('stt_ms_median','llm_first_ms_median','tts_first_ms_median','gap_first_audio_ms_median','gap_answer_audio_ms_median','gap_answer_audio_ms_max','reply_gaps_s','reply_gap_s','eot_ms','eot_ms_median','turn_detector','stt_provider','stt_model','stt_turns_hosted','stt_turns_whisper','acks','holds','gap_turns','first_word_ms','line_delay_s','tts_model','voice_model','smart_turn','turn_stages','stages') ORDER BY c.id, j.key
+sql: SELECT c.id, group_concat(j.key, ' ') AS keys FROM voice_calls c, json_each(c.metrics) j WHERE c.id >= (SELECT MAX(id)-3 FROM voice_calls) GROUP BY c.id
+logs voice-agent --since 24h --tail 200 --grep turn: speech-to-text

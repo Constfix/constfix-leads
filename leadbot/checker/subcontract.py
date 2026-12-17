@@ -1,6 +1,7 @@
 """CONTRACTOR LEAD TYPE: repairs / maintenance / FM firms that SUBCONTRACT (LEAD3 16 Dec; research R1 card A1).
 
-Ray approved the lead type on 16 Dec. His MESSAGE WORDING IS NOT APPROVED YET, so the whole lane is built OFF.
+Ray approved the lead type on 16 Dec ('yes target' 17 Dec 14:26 UK: contact_rules.subcontract_lane on) and his
+message wording (writer.SUBCONTRACT_DRAFT, exactly as written) on 17 Dec 14:28 UK. First messages only.
 
 Today the checker drops every site it reads as a 'repair contractor that competes with us' (live: 47 in the last
 7 days). Some of them give work out: maintenance / facilities companies with their own clients that take
@@ -23,9 +24,11 @@ House accounts type (one profile call the corporate check then reuses):
 Switch: limits contact_rules.subcontract_lane (false). While it is off nothing changes anywhere: the competitor reject
 stays and no firm gets segment 'subcontract_partner'. On: a firm that passes becomes segment 'subcontract_partner'
 (firm_type FIRM_TYPE) and goes through every other check as usual (area, PECR, still alive, contact form).
-Sending to the lane needs the switch AND outreach_mail.writer.SUBCONTRACT_WORDING_APPROVED (Ray's draft is in
-writer.SUBCONTRACT_DRAFT, marked NOT APPROVED - lane off); first messages only; only a general contact form - never
-their subcontractor APPLICATION / supply-chain registration form (checker, send gate and registrations lane).
+Sending to the lane needs the switch AND outreach_mail.writer.SUBCONTRACT_WORDING_APPROVED with the text unchanged
+(writer.SUBCONTRACT_APPROVED_SHA; approved by Ray 17 Dec 14:28 UK); first messages only (rotations / follow-ups need
+Ray's OK); only a general contact form - never their subcontractor APPLICATION / supply-chain registration form
+(checker, send gate and registrations lane). Every other rule is the normal one (PECR corporate only, area,
+do-not-contact, caps, opt-out line, CAPTCHA never solved).
 Read-only dry run (allowlisted): python -m leadbot.checker.subcontract --report [--days 7] [--ch-max 0..60]
 """
 from __future__ import annotations
@@ -63,6 +66,10 @@ SUB_TEXT = re.compile(
     r"work\s+with\s+(?:a\s+)?(?:trusted\s+|approved\s+|vetted\s+)?(?:specialist\s+)?sub-?contractors)\b")
 SUB_LINK = re.compile(r"(?i)sub-?contract|supply[\s_-]?chain|supplier|trade[\s_-]?partner|work[\s_-]?with[\s_-]?us|"
                       r"partner[\s_-]?with[\s_-]?us|\bpqq\b|pre-?qualif")
+# SOURCES-ON2 17 Dec (live dry run after release 1849): a 'Supplier Code of Conduct' link counted as a subcontractor
+# page (a law firm and an FM firm had one). A policy page about the firm's own suppliers is no invitation to work.
+POLICY_LINK = re.compile(r"(?i)code[\s_-]?of[\s_-]?conduct|polic(?:y|ies)|\bterms\b|conditions|modern[\s_-]?slavery|"
+                         r"statement|charter|privacy|cookies?|sustainab|anti-?bribery|ethic")
 CLIENTS = [("our clients include", r"our clients include"), ("managing agents", r"managing agents"),
            ("housing associations", r"housing associations?"), ("local authorities", r"local authorit(?:y|ies)|councils"),
            ("commercial clients", r"commercial (?:clients|customers|property owners)"),
@@ -127,8 +134,10 @@ def lane_on(ctx) -> bool:
 
 
 def sending_allowed(ctx) -> bool:
-    from leadbot.outreach_mail.writer import SUBCONTRACT_WORDING_APPROVED
-    return lane_on(ctx) and bool(SUBCONTRACT_WORDING_APPROVED)
+    """The lane is on AND Ray's wording is approved, byte-for-byte (writer.subcontract_text_approved: Ray approved
+    SUBCONTRACT_DRAFT as written on 17 Dec 14:28 UK; an edited text is not approved until he reads it again)."""
+    from leadbot.outreach_mail.writer import subcontract_text_approved
+    return lane_on(ctx) and subcontract_text_approved()
 
 
 def application_form(url: str | None) -> bool:
@@ -171,7 +180,8 @@ def _reg_links(htmls) -> list[tuple[str, str]]:
     for url, html in htmls:
         try:
             out += [(u, t) for u, t in find_reg_links(html, url)
-                    if SUB_LINK.search(t) or SUB_LINK.search(urlparse(u).path)]
+                    if (SUB_LINK.search(t) or SUB_LINK.search(urlparse(u).path))
+                    and not POLICY_LINK.search(t + " " + urlparse(u).path)]
         except Exception:                # noqa: BLE001 - a page we can't parse just adds nothing
             continue
     return out
@@ -304,7 +314,7 @@ def at_check(ctx, firm, site, text: str) -> Verdict | None:
 def gate_block(ctx, firm, channel: str, kind: str) -> str | None:
     """send_gate for segment 'subcontract_partner' firms. -> why it may not be sent, or None."""
     if not sending_allowed(ctx):
-        return "subcontract lane is off (Ray's wording not approved)"
+        return "subcontract lane is off (switch off, or the wording is not the text Ray approved)"
     if kind != "first":
         return "subcontract lane: first message only"
     if channel == "form" and application_form(firm["form_url"]):

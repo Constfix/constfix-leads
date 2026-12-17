@@ -28,7 +28,8 @@ PACE_BLOCKS = {"brave": 6}         # LEAD3: free share spread over the day (see 
 # must never stop Brave's free share while budget.default_monthly_usd is 0). Used by spent_usd and the dashboard.
 # DEEPGRAM-STT 17 Dec: the AI calls' hosted hearing (ElevenLabs Scribe / Deepgram) has its own monthly cap (limits
 # voice.stt_monthly_cap_gbp), so it never eats the paid-data budget
-OWN_LINES = ("anthropic_ws", "anthropic_lines", "anthropic_ws_sites", "deepgram", "scribe")
+OWN_LINES = ("anthropic_ws", "anthropic_lines", "anthropic_ws_sites", "deepgram", "scribe",
+             "llm_robot")                        # LOOPBACK-SCALE: robot test calls' model spend (own daily cap)
 
 
 class Budget:

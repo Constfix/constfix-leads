@@ -30,6 +30,12 @@ from . import captcha as CAP
 
 REJECT_LIKE = "no usable form without CAPTCHA, no email (form has a CAPTCHA%"
 LIVE_ONLY = ("global:", "script:", "iframe:", "field:")      # signals only the browser saw (late loads, question boxes)
+# SUPPLY-RECHECK 17 Dec: the live page's own per-form verdict (inspect.captcha_signals: 'form:' = in / bound to our
+# form, 'page:' = on the page and no other form explains it), the live DOM's CAPTCHA nodes / inline calls, and a
+# refusal after Send were judged on the LIVE page, which holds everything the cached HTML holds plus what JavaScript
+# added. A cached copy that looks clean never overrules them (it would have marked a CAPTCHA form 'false flag').
+LIVE_VERDICT = ("form:", "page:", "node:", "inline:", "refused")
+LIVE_KINDS = {"human check"}                                  # prefilter / Wix / 'confirm you're human' after Send
 TARGET = 250
 
 
@@ -118,6 +124,10 @@ def verdict(notes: dict, res: dict) -> str:
     sig = [str(s) for s in (notes.get("captcha_signals") or [])]
     if any(s.startswith(LIVE_ONLY) for s in sig):
         return "live_only"
+    kinds = {str(k) for k in (notes.get("captcha_kind") or [])}
+    if any(s.startswith(LIVE_VERDICT) for s in sig) or kinds & LIVE_KINDS or notes.get("human_check") \
+            or notes.get("captcha_refused") or ("browser" in kinds and not sig):
+        return "live_only"                 # the live page saw it (see LIVE_VERDICT): a cached copy never clears it
     if not res.get("elsewhere"):
         return "live_only"
     return "false_flag"

@@ -151,7 +151,7 @@ def alert_ray(ctx, name: str, why: str, now=time.time) -> bool:
     try:
         n = getattr(ctx, "notifier", None)
         if n is not None and callable(getattr(n, "send", None)):
-            n.send(text)
+            n.send(text, kind="alert")                  # TG-TIDY: calls stopped = urgent, never app-only
     except Exception:                                    # noqa: BLE001
         log.warning("could not send the voice note to Ray")
     log.warning(text)

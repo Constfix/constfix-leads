@@ -37,7 +37,7 @@ def test_json_answer_keeps_only_name_postcode_website_and_never_the_registers_ow
         {"id": 15, "name": "No Postcode Lets"}]}
     recs = MS.records_from_json(data, ("propertyredress.co.uk",))
     assert recs[0] == {"mid": "12", "name": "Acme Lettings", "legal_name": "Acme Lettings Ltd", "postcode": "SE1 1AA",
-                       "url": "https://www.acmelettings.co.uk/"}
+                       "url": "https://www.acmelettings.co.uk/", "company_no": None}
     assert [r["name"] for r in recs] == ["Acme Lettings", "Far Lets", "Own Page"]
     assert recs[2]["url"] is None                          # a link back to the register is not the firm's site
     assert "jo@" not in json.dumps(recs) and "020 7000" not in json.dumps(recs) and "Bloggs" not in json.dumps(recs)
@@ -170,6 +170,7 @@ class FakeRenderer:
 
 def test_prs_probe_shows_robots_terms_forms_and_the_search_call(prs_web, ctx):
     f, calls = prs_web
+    ctx.tunables.set(["finder", "member_search"], {}, "test")     # no search call configured yet (v23 has PRS's)
     lines = []
     assert MS.probe("prs", term="Croydon", out=lines.append, fetcher=f, db=ctx.db,
                     renderer_factory=FakeRenderer) == 0
@@ -190,6 +191,7 @@ def test_prs_probe_shows_robots_terms_forms_and_the_search_call(prs_web, ctx):
 
 def test_a_search_call_that_needs_a_captcha_token_is_flagged(prs_web, ctx, monkeypatch):
     f, _ = prs_web
+    ctx.tunables.set(["finder", "member_search"], {}, "test")     # no search call configured yet (v23 has PRS's)
     orig = FakeBrowserPage._press
 
     def press(self, key):

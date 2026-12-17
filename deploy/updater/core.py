@@ -407,6 +407,9 @@ MODULES: dict[str, dict] = {
                                                 "--sample": _int(0, 60)}},
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
     "forms.refind": {"pos": set(), "flags": {"--report": None}},        # FIND1: one more look at 'no form' firms (read-only)
+    # SUPPLY-RECHECK 17 Dec: parked firms by recorded reason + today's static detection on the CACHED pages (no web
+    # request); --sample N: a read-only browser look at N 'recheck' firms (nothing stored). No --apply / --undo here.
+    "forms.parked": {"pos": set(), "flags": {"--report": None, "--no-cache-scan": None, "--sample": _int(1, 30)}},
     "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
     # IMP6 16 Dec: registered providers of social housing - report, or fetch the gov.uk list to a temp file and count
     # (nothing stored; --ch = up to N exact-name Companies House searches, 1 per second)
@@ -421,6 +424,8 @@ MODULES: dict[str, dict] = {
     "finder.coops": {"pos": set(), "flags": {"--report": None, "--measure": None}},
     # BLOCKB 16 Dec: CQC care directory - report, or the read-only measure (the ODS to a temp folder, counts)
     "finder.cqc": {"pos": set(), "flags": {"--report": None, "--measure": None}},
+    "finder.schools": {"pos": set(), "flags": {"--report": None, "--measure": None}},   # SOURCES: dry run only
+    "finder.block_secretaries": {"pos": set(), "flags": {"--report": None, "--offices": _int(1, 150)}},  # SOURCES
     # BLOCKB P3 16 Dec: automatic outcomes (lead_outcomes) - read-only report
     "lead_outcomes": {"pos": set(), "flags": {"--report": None, "--days": _int(1, 365)}},
     # IMP6 16 Dec: SafeAgent - report, or the read-only probe (robots, the terms' lines on automated use, one search)
@@ -459,11 +464,27 @@ MODULES: dict[str, dict] = {
     "voice.quality": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 50)}},   # HUMAN-D: how human calls sound
     # V4-TTD 17 Dec: sets kv voice.reresolve only (the voice-agent re-checks Sarah's ElevenLabs voice) + prints it
     "voice.reresolve": {"pos": set(), "flags": {"--report": None}},
+    # PHONE-AUDIO 17 Dec: Grace's voice presets rendered (cached; at most --max-credits ElevenLabs credits a run),
+    # put through a G.711 phone line and measured (LUFS, level, peak, clipping, hiss) - numbers only, never a key
+    "voice.phonecheck": {"pos": set(), "flags": {"--report": None, "--max-credits": _int(100, 5000)}},
     # SIM 17 Dec: Sarah's words against scripted callers - text only, a throwaway database with one made-up row, never
     # dials or emails; model spend on the live database (cap), at most 120 model calls and one run per 15 min
     "voice.simulate": {"pos": set(), "flags": {"--report": None, "--max-calls": _int(1, 120), "--persona": _choice(
         "all", "tests", "managers", "test1", "test2", "test3", "test4", "test5", "test6", "test7", "receptionist",
-        "friendly", "fixflo", "procurement", "notinterested")}},
+        "friendly", "fixflo", "procurement", "notinterested", "listen", "call9", "garbled", "confused", "busy",
+        "silent")}},
+    # LATENCY 17 Dec: how fast the model / voice answer (made-up firm and call; ~$0.01 a round on the AI cap, at most
+    # 5 rounds, one run per 10 min; a few hundred ElevenLabs characters); prints numbers only, never a key or number
+    "voice.latency": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 5)}},
+    # LOOPBACK 17 Dec: Sarah rings the robot test caller (never a real number: Local/<id>@constfix-robot or, when Ray
+    # turns it on, our own number back in), on its own database (never leads / attempts), capped per day in limits
+    # voice.loopback (calls, ElevenLabs characters, Telnyx £); waits up to --wait s and prints the scores + credits.
+    # --max-calls 0 = the stored results only
+    "voice.loopback": {"pos": set(), "flags": {"--report": None, "--max-calls": _int(0, 10), "--persona": _choice(
+        "all", "core", "quick", "silent", "hello_first", "busy", "who_is_this", "are_you_ai", "interested_email",
+        "no_thanks", "talks_over", "echo", "noise", "llm"), "--mode": _choice("local", "telnyx"), "--v4": None,
+        "--wait": _int(0, 540), "--grace": None, "--summary": None, "--day": DATE,
+        "--since-id": _int(1, 9_999_999)}},                                        # LOOPBACK3: one release's calls   # SCALE: --summary [--day]
     # B4 16 Dec: rotation watch (rules W1-W3 over the 7-day rotation forms) - read-only numbers + which rule holds
     "rotation_watch": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)

@@ -124,7 +124,7 @@ def test_an_interrupted_close_is_said_again(ctx):
     s.interrupted("Thanks for your time. You can")
     assert s.transcript[-1]["note"] == "interrupted close"
     assert s.hear("Sorry, what was that?") == (script.close(ctx.limits), False)
-    assert s.hear("OK, bye.") == ("Goodbye.", True)
+    assert s.hear("OK, bye.") == ("", True)                   # BRAIN2: the close said 'Thanks, bye.' already
 
 
 def _frame(obj) -> bytes:

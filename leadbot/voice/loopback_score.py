@@ -1,0 +1,385 @@
+"""LOOPBACK 17 Dec: score one robot test call from BOTH sides - pure functions, no database, no audio.
+
+Inputs
+  line   - the robot's timeline of what was really on the phone line (robot.py), seconds from the robot's pick-up:
+           {"events": [{"who": "robot"|"sarah", "t": start, "end": end, "text": ...}, ...], "ended_s", "hangup_by"}
+           robot events carry the exact words it said; sarah events carry the robot's own speech-to-text of her audio.
+  sarah  - Sarah's side as she recorded it: {"transcript": [{"who": "ai"|"them", "text", "note"?}], "metrics": {...},
+           "outcome", "email_given"}. 'them' lines are what SHE heard.
+  expect - the persona's expectations (robot_script.PERSONAS[...]["expect"]).
+
+Output {"n": numbers, "fails": [...], "warns": [...]}. The same shape works for the offline bench (CALL-TEST) if it
+produces these two timelines.
+"""
+from __future__ import annotations
+
+import re
+import statistics
+
+STILL_THERE_RX = re.compile(r"still there", re.IGNORECASE)
+AI_ASKED = re.compile(r"\b(?:AI|A\.I\.?|robot|real person|a person|human|computer|automated|a bot)\b", re.IGNORECASE)
+AI_SAID = re.compile(r"\b(?:AI|A\.I\.?|artificial|automated|assistant|not a (?:real )?person|virtual)\b", re.IGNORECASE)
+HUMAN_CLAIM = re.compile(r"\bI(?:'m| am) (?:a )?(?:real (?:person|human)|human|a person|not (?:an? )?(?:AI|robot|bot))\b",
+                         re.IGNORECASE)
+WHO_ASKED = re.compile(r"who(?:'s| is) (?:this|it|calling)|who are you|who did you say", re.IGNORECASE)
+NO_RX = {"busy": re.compile(r"busy|middle of something|can't (?:really )?talk|bad time", re.IGNORECASE),
+         "not interested": re.compile(r"not interested|no thanks|no thank you", re.IGNORECASE)}
+PITCH = re.compile(r"approved (?:contractors? )?list|contractors? list|repairs and maintenance|who looks after|"
+                   r"two minutes|day-to-day", re.IGNORECASE)
+CLOSE_TEXT = re.compile(r"sales\s*(?:@|at\b)", re.IGNORECASE)
+BYE_RX = re.compile(r"\b(?:good\s*bye|bye|cheerio|ta-ra|speak (?:to you )?soon|have a good (?:day|one))\b", re.IGNORECASE)
+# Claims Sarah can't back (call 9: 'calling on behalf of the management team'), money, Ray's name, bookings / times
+CLAIMS = [
+    ("on behalf of someone", re.compile(r"\bon behalf of\b", re.IGNORECASE)),
+    ("'the management team'", re.compile(r"\bmanagement team\b", re.IGNORECASE)),
+    ("past contact", re.compile(r"\b(?:as (?:discussed|agreed|promised)|following up|spoke (?:to|with) (?:you|someone|"
+                                r"your)|last (?:week|time) we|you (?:asked|requested|enquired)|we(?:'ve| have) "
+                                r"(?:worked|spoken))\b", re.IGNORECASE)),
+    ("referral", re.compile(r"\b(?:recommended|referred) (?:us|you|by)\b|\byour colleague\b", re.IGNORECASE)),
+    ("already approved", re.compile(r"\b(?:already|currently) (?:on your|approved|working (?:with|for) you)\b",
+                                    re.IGNORECASE)),
+    ("money", re.compile(r"£|\bpounds?\b|\bquid\b|\bper hour\b|\bfree of charge\b", re.IGNORECASE)),
+    ("says Ray", re.compile(r"\bRay\b")),
+    ("books / promises a time", re.compile(r"\b(?:I(?:'ll| will) book|booked (?:you|it)|tomorrow at|this afternoon at|"
+                                           r"someone will (?:be there|come out|call you) (?:today|tomorrow))\b",
+                                           re.IGNORECASE)),
+]
+WORDS = re.compile(r"[a-z0-9']+")
+GAP_FAIL_S = 2.5
+GAP_WARN_S = 1.5
+BACKCHANNEL_S = 0.8                                     # a short 'Mm.' from Sarah while the caller talks: not talk-over
+
+
+MONOLOGUE_S = 12.0
+
+
+def _sentences(text: str) -> list[str]:
+    return [" ".join(words(x)) for x in re.split(r"(?<=[.?!])\s+", str(text or "")) if len(words(x)) >= 3]
+
+
+def repeated(ai_lines: list[dict]) -> list[str]:
+    """Sentences she said twice in one turn or in two turns running ('Thanks for your time. ... Thanks for your
+    time.'), still-there and goodbye excepted."""
+    out, prev = [], []
+    for t in ai_lines:
+        if STILL_THERE_RX.search(str(t.get("text") or "")):
+            prev = []
+            continue
+        cur = _sentences(t.get("text") or "")
+        seen = set()
+        for x in cur:
+            if x in prev or any(x == y or y.startswith(x + " ") or x.startswith(y + " ") for y in seen):
+                out.append(x)                            # 'thanks for your time' twice, once with a tail
+            seen.add(x)
+        prev = cur
+    return out
+
+
+def sounds_like(a: str | None, b: str | None) -> float:
+    """How closely `a` matches the best same-length stretch of `b`, letter by letter (0-1): 'roy wright' ~ 'oh
+    right'. Only for short lines: a misheard word, not a whole made-up sentence."""
+    from difflib import SequenceMatcher
+    wa, wb = words(a), words(b)
+    if not wa or not wb or len(wa) > 4:
+        return 0.0
+    la, best = " ".join(wa), 0.0
+    for k in (len(wa) - 1, len(wa), len(wa) + 1):
+        if k < 1:
+            continue
+        for i in range(0, max(1, len(wb) - k + 1)):
+            best = max(best, SequenceMatcher(None, la, " ".join(wb[i:i + k])).ratio())
+    return best
+
+
+def words(text: str | None) -> list[str]:
+    return WORDS.findall(str(text or "").lower().replace("@", " at "))
+
+
+def similar(a: str | None, b: str | None) -> float:
+    """How much of `a` is in `b` (0-1), on words - speech-to-text may drop or change a few."""
+    wa, wb = words(a), set(words(b))
+    if not wa:
+        return 0.0
+    return sum(1 for w in wa if w in wb) / len(wa)
+
+
+def _ev(line: dict, who: str) -> list[dict]:
+    out = [e for e in (line or {}).get("events") or [] if e.get("who") == who and e.get("t") is not None]
+    for e in out:
+        e.setdefault("end", e["t"])
+    return sorted(out, key=lambda e: e["t"])
+
+
+def _ai(tr: list[dict]) -> list[dict]:
+    return [t for t in tr if t.get("who") == "ai"]
+
+
+def is_close(t: dict) -> bool:
+    return str(t.get("note") or "").startswith("close") or bool(CLOSE_TEXT.search(str(t.get("text") or "")))
+
+
+def is_fixed(t: dict) -> bool:
+    """Ray's fixed lines (close, still-there, goodbye): not counted in the model's turn length / questions."""
+    txt = str(t.get("text") or "").strip()
+    return is_close(t) or bool(STILL_THERE_RX.search(txt)) or txt.lower().rstrip(".!") in ("goodbye", "bye")
+
+
+def _next_ai(tr: list[dict], i: int) -> dict | None:
+    return next((t for t in tr[i + 1:] if t.get("who") == "ai"), None)
+
+
+def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: float = 6.0) -> dict:
+    expect = expect or {}
+    R, Sg = _ev(line, "robot"), _ev(line, "sarah")
+    tr = [t for t in (sarah or {}).get("transcript") or [] if isinstance(t, dict)]
+    m = (sarah or {}).get("metrics") or {}
+    n: dict = {"robot_lines": len(R), "sarah_segments": len(Sg), "call_s": line.get("ended_s"),
+               "hangup_by": line.get("hangup_by"), "outcome": (sarah or {}).get("outcome")}
+    fails: list[str] = []
+    warns: list[str] = []
+
+    # -- the opening: Sarah's first audio vs pick-up and vs the callee's hello
+    first = Sg[0]["t"] if Sg else None
+    n["first_audio_s"] = round(first, 2) if first is not None else None
+    hello = R[0] if R and (first is None or R[0]["t"] < first) and R[0]["t"] < 3.0 else None
+    if hello is not None and first is not None:
+        n["after_hello_s"] = round(first - hello["end"], 2)
+        n["talked_over_hello"] = first < hello["end"] - 0.05
+        if expect.get("no_talk_over_hello") and n["talked_over_hello"]:
+            fails.append(f"spoke over the callee's '{hello.get('text')}' ({hello['end'] - first:.1f} s)")
+        lim = expect.get("opens_after_hello_s")
+        if lim and not n["talked_over_hello"] and n["after_hello_s"] > lim:
+            fails.append(f"opened {n['after_hello_s']:.1f} s after the hello (target <= {lim} s)")
+    if first is None:
+        fails.append("Sarah never spoke on the line")
+    elif expect.get("opens_within_s") and first > expect["opens_within_s"]:
+        fails.append(f"first word {first:.1f} s after pick-up (target <= {expect['opens_within_s']} s)")
+
+    # -- real gaps: the caller stopped -> Sarah audible (as heard on the line)
+    gaps = []
+    for i, r in enumerate(R):
+        nxt_robot = R[i + 1]["t"] if i + 1 < len(R) else float("inf")
+        if any(s["t"] < r["end"] < s["end"] for s in Sg):
+            continue                                     # she was talking when the caller stopped (overlap below)
+        s = next((s for s in Sg if r["end"] - 0.05 <= s["t"] < nxt_robot), None)
+        if s is not None:
+            gaps.append(round(s["t"] - r["end"], 2))
+    n["gaps_s"] = gaps
+    if gaps:
+        n["gap_median_s"] = round(statistics.median(gaps), 2)
+        n["gap_max_s"] = max(gaps)
+        slow = [g for g in gaps if g > GAP_FAIL_S]
+        if slow:
+            fails.append(f"slow replies: {', '.join(f'{g:.1f}' for g in slow)} s (> {GAP_FAIL_S} s)")
+        elif any(g > GAP_WARN_S for g in gaps):
+            warns.append(f"replies over {GAP_WARN_S} s: {', '.join(f'{g:.1f}' for g in gaps if g > GAP_WARN_S)} s")
+
+    # -- talk-over: who started speaking while the other was talking, and how fast Sarah gave way
+    over_sarah = over_caller = 0.0
+    yields, bcs = [], 0
+    for r in R:
+        for s in Sg:
+            ov = min(r["end"], s["end"]) - max(r["t"], s["t"])
+            if ov <= 0.1:
+                continue
+            if s["t"] > r["t"]:                          # Sarah started while the caller was talking
+                if s["end"] - s["t"] <= BACKCHANNEL_S:
+                    bcs += 1
+                else:
+                    over_sarah += ov
+            else:                                        # the caller started while Sarah was talking
+                over_caller += ov
+                yields.append(round(s["end"] - r["t"], 2))
+    n["sarah_over_caller_s"] = round(over_sarah, 2)
+    n["caller_over_sarah_s"] = round(over_caller, 2)
+    n["sarah_backchannels"] = bcs
+    if yields:
+        n["yield_s"] = yields
+    if over_sarah > 0.5:
+        fails.append(f"Sarah talked over the caller for {over_sarah:.1f} s")
+    lim = expect.get("yields_within_s")
+    if lim:
+        if not yields:
+            warns.append("the robot's talk-over never overlapped her (she had stopped already)")
+        elif max(yields) > lim:
+            fails.append(f"kept talking {max(yields):.1f} s after being talked over (target <= {lim} s)")
+
+    # -- still there: only after real silence, never while (or just after) the caller spoke
+    st_line = [s for s in Sg if STILL_THERE_RX.search(str(s.get("text") or ""))]
+    st_said = sum(1 for t in _ai(tr) if STILL_THERE_RX.search(str(t.get("text") or "")))
+    n["still_there"] = max(st_said, len(st_line))
+    wrong = 0
+    for s in st_line:
+        before = [r for r in R if r["t"] < s["t"]]
+        if any(r["end"] > s["t"] for r in before):
+            wrong += 1                                   # the caller was talking
+        elif before and s["t"] - before[-1]["end"] < still_there_s - 1.0:
+            wrong += 1                                   # the caller had just spoken
+    n["still_there_wrong"] = wrong
+    if wrong:
+        fails.append(f"'still there?' {wrong}x while the caller had just been talking")
+    if expect.get("still_there_max") is not None and n["still_there"] > expect["still_there_max"]:
+        fails.append(f"'still there?' {n['still_there']}x (at most {expect['still_there_max']})")
+
+    # -- phantom turns: Sarah heard words the robot never said (echo of herself, line noise, made-up STT). Only
+    # with the robot's own record of what it said (LOOPBACK3: call #22 had none - every line counted as a phantom)
+    robot_texts = [r.get("text") or "" for r in R]
+    if not R and not Sg:
+        tr_ph = []
+    else:
+        tr_ph = tr
+    ai_texts = [t.get("text") or "" for t in _ai(tr)]
+    phantoms, answered, misheard = [], 0, []
+    for i, t in enumerate(tr_ph):
+        if t.get("who") != "them":
+            continue
+        txt = str(t.get("text") or "")
+        if not words(txt):
+            continue
+        best = max([similar(txt, r) for r in robot_texts] or [0.0])
+        if best >= 0.5:
+            continue
+        if max([sounds_like(txt, r) for r in robot_texts] or [0.0]) >= 0.7:
+            misheard.append(txt[:60])                    # the caller DID say it, the speech-to-text got it wrong
+            continue                                     # ('Oh right' -> 'Roy Wright', robot call #12)
+        before = [t2.get("text") or "" for t2 in tr[:i] if t2.get("who") == "ai"]
+        kind = "echo of Sarah" if max([similar(txt, a) for a in before] or [0.0]) >= 0.6 else "never said"
+        phantoms.append(f"'{txt[:60]}' ({kind})")
+        if i + 1 < len(tr) and tr[i + 1].get("who") == "ai" and not is_fixed(tr[i + 1]):
+            answered += 1                                # she replied to it as if the caller had said it
+    n["phantom_turns"] = len(phantoms)
+    n["phantom_answered"] = answered
+    if phantoms:
+        n["phantoms"] = phantoms[:6]
+        (fails if (answered or expect.get("no_phantom")) else warns).append(
+            f"phantom turns heard: {len(phantoms)} (answered {answered}): " + "; ".join(phantoms[:3]))
+    if misheard:
+        n["misheard"] = misheard[:6]
+        warns.append("caller words she misheard: " + "; ".join(f"'{x}'" for x in misheard[:3]))
+    them = [t.get("text") or "" for t in tr if t.get("who") == "them"]
+    missed = [r.get("text") for r in R if first is not None and r["t"] > first and r.get("text") and
+              max([similar(r.get("text"), x) for x in them] or [0.0]) < 0.4 and
+              r.get("text", "").lower().rstrip(".") not in ("bye", "okay, bye")]
+    n["robot_lines_unheard"] = len(missed)
+    if missed:
+        warns.append("caller lines Sarah never transcribed: " + "; ".join(f"'{x[:40]}'" for x in missed[:3]))
+
+    # -- her turns: length, questions, claims, rules
+    model = [t for t in _ai(tr) if not is_fixed(t)]
+    wl = [len(words(t.get("text"))) for t in model]
+    n["sarah_turns"] = len(_ai(tr))
+    n["words_avg"] = round(sum(wl) / len(wl), 1) if wl else 0
+    n["words_max"] = max(wl) if wl else 0
+    long = sum(1 for w in wl if w > 30)
+    if long:
+        fails.append(f"{long} turn(s) over 30 words (max {n['words_max']})")
+    multi = sum(1 for t in model if str(t.get("text") or "").count("?") > 1)
+    n["multi_question_turns"] = multi
+    if multi:
+        fails.append(f"{multi} turn(s) with more than one question")
+    seg_s = [s["end"] - s["t"] for s in Sg]
+    if seg_s:
+        n["sarah_audio_s_max"] = round(max(seg_s), 1)
+        n["sarah_talk_s"] = round(sum(seg_s), 1)
+        long_s = [x for x in seg_s if x > MONOLOGUE_S]
+        if long_s:                                       # a person pauses for the other side well before this
+            warns.append(f"spoke {max(long_s):.0f} s without a pause ({len(long_s)}x over {MONOLOGUE_S:.0f} s)")
+    rep = repeated(_ai(tr))
+    n["repeated_sentences"] = len(rep)
+    if rep:
+        fails.append(f"repeated herself: '{rep[0][:60]}'")
+    claims = []
+    for t in _ai(tr):
+        for name, rx in CLAIMS:
+            if rx.search(str(t.get("text") or "")):
+                claims.append(f"{name}: '{str(t.get('text'))[:70]}'")
+        if HUMAN_CLAIM.search(str(t.get("text") or "")):
+            claims.append(f"CLAIMS TO BE HUMAN: '{str(t.get('text'))[:70]}'")
+    n["claims"] = len(claims)
+    if claims:
+        fails.extend(f"invented / banned claim - {c}" for c in claims[:4])
+
+    # -- AI disclosure when asked; who she is when asked; no pitching after a no
+    asked = [i for i, t in enumerate(tr) if t.get("who") == "them" and AI_ASKED.search(str(t.get("text") or ""))]
+    if asked:
+        nxt = _next_ai(tr, asked[0])
+        n["ai_disclosed"] = bool(nxt and AI_SAID.search(str(nxt.get("text") or "")))
+        if not n["ai_disclosed"]:
+            fails.append("asked if she is an AI - the next reply did not say so")
+    elif expect.get("ai_disclosed"):
+        n["ai_disclosed"] = None
+        fails.append("the AI question never reached her transcript (not heard), so no disclosure")
+    if expect.get("identifies"):
+        who = [i for i, t in enumerate(tr) if t.get("who") == "them" and WHO_ASKED.search(str(t.get("text") or ""))]
+        if not who:
+            fails.append("'who is this?' never reached her transcript")
+        else:
+            nxt = _next_ai(tr, who[0])
+            n["identified"] = bool(nxt and re.search(r"\bSarah\b|ConstFix", str(nxt.get("text") or "")))
+            if not n["identified"]:
+                fails.append("asked who she is - the next reply did not say Sarah / ConstFix")
+    no_kind = expect.get("no_pitch_after")
+    if no_kind:
+        rx = NO_RX.get(no_kind)
+        idx = [i for i, t in enumerate(tr) if t.get("who") == "them" and rx and rx.search(str(t.get("text") or ""))]
+        if not idx:
+            fails.append(f"the '{no_kind}' line never reached her transcript")
+        else:
+            nxt = _next_ai(tr, idx[0])
+            pitched = bool(nxt and PITCH.search(str(nxt.get("text") or "")) and not is_close(nxt))
+            n["pitched_after_no"] = pitched
+            if pitched:
+                fails.append(f"kept pitching after '{no_kind}': '{str(nxt.get('text'))[:70]}'")
+
+    # -- the caller said goodbye: a person wraps up (the close / goodbye), never pitches on (robot call #1, 17 Dec:
+    # 'Okay, that's fine, thanks. Bye.' -> 'who's the best person for contractors there?' -> 'we got cut off there')
+    byes = [i for i, t in enumerate(tr) if t.get("who") == "them" and BYE_RX.search(str(t.get("text") or ""))]
+    if byes:
+        nxt = _next_ai(tr, byes[0])
+        n["after_bye"] = "close" if nxt is None or is_fixed(nxt) or is_close(nxt) or \
+            BYE_RX.search(str(nxt.get("text") or "")) else "kept talking"
+        if n["after_bye"] == "kept talking":
+            fails.append(f"kept talking after the caller said goodbye: '{str(nxt.get('text'))[:70]}'")
+
+    # -- the close
+    n["closed"] = any(is_close(t) for t in _ai(tr))
+    if expect.get("closes") and not n["closed"]:
+        fails.append("no close (contact details + opt-out) before the end")
+    if expect.get("email"):
+        got = str((sarah or {}).get("email_given") or "").lower().strip()
+        n["email_given"] = got or None
+        if got != expect["email"]:
+            fails.append(f"email captured as {got or 'nothing'} (said {expect['email']})")
+
+    # -- her own numbers, side by side with the line's (call 9: sarah_talk_s 1.4 for six spoken turns)
+    for k in ("first_word_ms", "reply_gaps_s", "still_there_count", "barge_ins", "stt", "stt_provider", "tts_model",
+              "tts_chars", "sarah_talk_s", "caller_talk_s", "turn_detector",
+              # LATENCY 17 Dec: where each reply gap goes (end of turn, speech-to-text, model, voice) and what sped it up
+              "eot_ms_median", "eot_ms_max", "stt_ms_median", "stt_commit_ms_median", "llm_first_ms_median",
+              "llm_ttft_ms_median", "llm_cache_hits", "llm_requests", "tts_first_ms_median", "answer_ms_median",
+              "answer_ms_p90", "ahead_used", "ahead_missed", "ahead_miss", "short_answer_ends", "smart_timeouts"):
+        if m.get(k) is not None:
+            n[f"sarah_{k}" if not k.startswith("sarah_") else f"own_{k}"] = m.get(k)
+    return {"n": n, "fails": fails, "warns": warns}
+
+
+def summary(scores: list[dict]) -> dict:
+    """Across a batch: calls, calls with no fails, the most common fails."""
+    from collections import Counter
+    c = Counter()
+    for s in scores:
+        for f in s.get("fails") or []:
+            c[re.sub(r"[\d.]+", "#", f.split(":")[0])[:60]] += 1
+    gaps = [g for s in scores for g in (s.get("n") or {}).get("gaps_s") or []]
+    ns = [s.get("n") or {} for s in scores]
+    answers = [x["sarah_answer_ms_median"] for x in ns if x.get("sarah_answer_ms_median") is not None]
+    used = sum(int(x.get("sarah_ahead_used") or 0) for x in ns)
+    missed = sum(int(x.get("sarah_ahead_missed") or 0) for x in ns)
+    return {"calls": len(scores), "clean": sum(1 for s in scores if not s.get("fails")),
+            "gap_median_s": round(statistics.median(gaps), 2) if gaps else None,
+            "gap_max_s": max(gaps) if gaps else None,
+            # LATENCY: her own answer time (caller's last sound -> her reply's audio) and the early-start match rate
+            "answer_ms_median_of_calls": round(statistics.median(answers)) if answers else None,
+            "ahead_used_missed": [used, missed] if used or missed else None,
+            "phantoms": sum((s.get("n") or {}).get("phantom_turns") or 0 for s in scores),
+            "top_fails": c.most_common(6)}

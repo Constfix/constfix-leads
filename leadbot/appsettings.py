@@ -104,6 +104,16 @@ NOTIFY_KINDS: dict[str, tuple[str, str, str]] = {      # kind: (label, default m
 }
 
 
+# TG-TIDY 17 Dec (Ray found the app and the chat hard going): Settings -> Chat. 'Calm' (default): the chat only gets
+# what Ray must act on or must know at once (replies, complaints, stops and pauses, problems that stop work, voice
+# down, credits / AI spend, CAPTCHA, the morning digest); routine notices (pulse, reports, the failure report, supply,
+# 'everything else') go to the app only - Messages, Home, the Live feed - and the same message twice within an hour
+# reaches the chat once. A kind Ray set himself under Notifications always keeps his choice. 'Everything' = as before.
+CHAT_MODES = (("calm", "Calm"), ("everything", "Everything"))
+CALM_APP_ONLY = frozenset({"pulse", "report", "failures", "supply", "info"})
+MERGE_WINDOW_S = 3600
+
+
 def _s(*a, **k) -> Setting:
     return Setting(*a, **k)
 
@@ -180,6 +190,11 @@ REGISTRY: dict[str, Setting] = {s.id: s for s in [
     # ---- AI
     _s("ai_cap", "AI monthly cap", "AI", "money", paths=(("llm", "monthly_cap_usd"),), lo=0, hi=300, unit="$ a month",
        help="All AI checks stop for the month when this is reached."),
+    # ---- chat (TG-TIDY)
+    _s("chat_mode", "Chat messages", "Chat", "choice", choices=CHAT_MODES, default="calm",
+       help="Calm: the chat only gets what you must act on or know at once (replies, complaints, stops, problems that "
+            "stop work, voice down, credits); pulses, reports and routine notices stay in the app (Messages, Home, "
+            "Live), and the same message twice within an hour comes once. Everything: every message, as before."),
 ] + [Setting(f"notify.{k}", v[0], "Notifications", "choice", choices=MODES, default=v[1], urgent=v[1] == "ping")
      for k, v in NOTIFY_KINDS.items()]}
 
@@ -431,6 +446,8 @@ def current(db, s: Setting, base_get) -> Any:
     if s.store == "kv":
         return raw
     if raw is None:
+        if s.id.startswith("notify."):          # TG-TIDY: what the kind really does now (Calm: routine ones app-only)
+            return notify_default(db, s.id[len("notify."):])
         return base_value(s, base_get)
     try:
         return validate(s, raw)
@@ -438,8 +455,25 @@ def current(db, s: Setting, base_get) -> Any:
         return base_value(s, base_get)
 
 
+def calm(db) -> bool:
+    """Settings -> Chat is 'Calm' (the default)."""
+    try:
+        ensure(db)
+        raw = _raw_now(db, REGISTRY["chat_mode"])
+    except Exception:
+        raw = None
+    return raw != "everything"
+
+
+def notify_default(db, kind: str) -> str:
+    """The mode a kind gets when Ray hasn't chosen one: Calm sends routine kinds to the app only."""
+    kind = kind if kind in NOTIFY_KINDS else "info"
+    d = REGISTRY[f"notify.{kind}"].default
+    return "app" if kind in CALM_APP_ONLY and calm(db) else d
+
+
 def notify_mode(db, kind: str) -> str:
-    """'ping' | 'silent' | 'app' for a kind of Telegram message."""
+    """'ping' | 'silent' | 'app' for a kind of Telegram message. Ray's own choice for the kind always wins."""
     kind = kind if kind in NOTIFY_KINDS else "info"
     s = REGISTRY[f"notify.{kind}"]
     try:
@@ -447,7 +481,7 @@ def notify_mode(db, kind: str) -> str:
         raw = _raw_now(db, s)
     except Exception:
         raw = None
-    return raw if raw in [m[0] for m in MODES] else s.default
+    return raw if raw in [m[0] for m in MODES] else notify_default(db, kind)
 
 
 def text(s: Setting | None, v: Any) -> str:
@@ -615,6 +649,7 @@ WHERE = {
     "dwellant_to_email": "Used from the next firm checked.",
     "block_count_line": "Used in the next messages written.", "quotes_on": "Used in the next messages written.",
     "ai_cap": "Reports, AI spend shows it; every AI check uses it now.",
+    "chat_mode": "Used for the next message the bot sends.",
 }
 
 
@@ -718,6 +753,8 @@ def undo(ctx, log_id: Any, by: str) -> dict:
 # ------------------------------------------------------------------ the page
 def _item(db, s: Setting, base_get) -> dict:
     v, d = current(db, s, base_get), base_value(s, base_get)
+    if s.id.startswith("notify."):              # TG-TIDY: 'back to ...' names what Calm / Everything really does
+        d = notify_default(db, s.id[len("notify."):])
     out = {"id": s.id, "label": s.label, "help": s.help, "kind": s.kind, "value": v, "text": text(s, v),
            "default": d, "default_text": text(s, d), "overridden": s.store != "kv" and _raw_now(db, s) is not None,
            "unit": s.unit, "where": where(s)}
@@ -763,8 +800,8 @@ def snapshot(ctx, log_n: int = 30) -> dict:
         log.append({"id": r["id"], "ts": r["ts"], "key": r["key"], "label": s.label if s else r["key"],
                     "old": text(s, old), "new": text(s, new), "by": r["by"] or "", "note": r["note"] or "",
                     "undone": bool(r["undone_by"]), "can_undo": can})
-    order = ["Sending", "Forms", "Email", "Wording", "Leads", "AI", "Notifications"]
+    order = ["Sending", "Forms", "Email", "Wording", "Leads", "AI", "Chat", "Notifications"]
     return {"groups": [{"name": g, "items": groups[g]} for g in order if g in groups],
             "locked": locked, "log": log,
             "secrets": "Passwords, API keys and mailbox logins stay on the separate settings page (the AI-calls line "
-                       "and voice keys can also be saved above, in 'AI calls: phone line and voice keys')."}
+                       "and voice keys can also be saved on the Calls tab, in 'AI calls: phone line and voice keys')."}

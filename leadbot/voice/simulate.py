@@ -22,12 +22,18 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import style
+
 MAX_MODEL_CALLS = 120
 EVERY_S = 15 * 60
 KV_LAST = "voice.simulate_last"
 SIM_NUMBER = "+440000000000"                             # not a real number: the throwaway row only
 SIM_COMPANY = "Simulation Test Ltd"
 CUT = "(cut) "                                           # the caller talked over Sarah's previous reply
+# BRAIN 17 Dec: the caller says nothing (the agent's 'Hello? You still there?' timer, then the close), and a line a
+# person on a bad phone line would not be understood saying (speech-to-text's mishearing: Sarah should check it)
+SILENCE = "(silence)"
+GARBLED = "(garbled) "
 
 # Ray's 17 Dec test script (13 moments, split into short calls so each starts fresh) + 5 property-manager calls.
 # 'pre': what the callee says on picking up, before Sarah's opening (OPENING-FIX: she waits for it).
@@ -67,9 +73,24 @@ PERSONAS: dict[str, dict] = {
                               "I can't give you a name, but the email is procurement at harbour estates dot co dot uk.",
                               "Yes."]},
     "notinterested": {"title": "not interested", "pre": "Yes?", "turns": ["Not interested, thanks.", "No."]},
+    # BRAIN 17 Dec (Ray after test call 9: 'she keeps talking and dont even listen she decides everything herself')
+    "call9": {"title": "Ray's call 9 replayed: silence, hello, okay, then misheard words",
+              "turns": [SILENCE, "Hello", "Okay.", GARBLED + "So what am I talking about?", GARBLED + "and up.",
+                        GARBLED + "I feel you're perfect.", SILENCE, SILENCE]},
+    "garbled": {"title": "garbled / noisy line (call 7's mishearings)", "pre": "Hello?",
+                "turns": [GARBLED + "Then I can bend.", "Yes, I can hear you.", GARBLED + "The work is constricts.",
+                          GARBLED + "Yeah, I like."]},
+    "confused": {"title": "confused: who are you, what do you want", "pre": "Hello?",
+                 "turns": ["Sorry, who?", "Okay.", "Sorry, I don't understand what you want from me.",
+                           "Oh, right. We don't really deal with that here."]},
+    "busy": {"title": "busy, says call back", "pre": "Yeah, hello?",
+             "turns": ["I'm driving, can you call back later?", "Later this afternoon, I suppose.", "Yeah, bye."]},
+    "silent": {"title": "says nothing after picking up", "pre": "", "turns": [SILENCE, SILENCE, SILENCE]},
 }
 GROUPS = {"all": list(PERSONAS), "tests": [k for k in PERSONAS if k.startswith("test")],
-          "managers": [k for k in PERSONAS if not k.startswith("test")]}
+          "managers": [k for k in PERSONAS if not k.startswith("test") and k not in
+                       ("call9", "garbled", "confused", "busy", "silent")],
+          "listen": ["call9", "garbled", "confused", "busy", "silent"]}
 
 
 class _Budget(BaseException):                           # not an Exception: the session's error close must not catch it
@@ -120,7 +141,9 @@ def _path_of(entry: dict | None) -> str:
 
 
 def run_persona(ctx, sim_ctx, db, cid: int, key: str, llm) -> dict:
-    """One scripted call. Returns {'key', 'title', 'lines': [...], 'sarah': [(text, path)], 'outcome', 'stopped'}."""
+    """One scripted call. Returns {'key', 'title', 'lines': [...], 'sarah': [(text, path, turn)], 'outcome',
+    'stopped'}."""
+    from . import script
     from .session import CallSession
     p = PERSONAS[key]
     call_id = db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) "
@@ -134,22 +157,33 @@ def run_persona(ctx, sim_ctx, db, cid: int, key: str, llm) -> dict:
         first = s.opening()
         how = "opening, natural" if "natural opening" in _path_of(s.transcript[-1]) else "opening, classic"
         out["lines"].append(f"  SARAH [{how}]: {first}")
-        out["sarah"].append((first, how))
+        out["sarah"].append((first, how, None))
         for line in p["turns"]:
             if s.done:
                 break
+            if line == SILENCE:                          # the agent's still-there timer, as on a real call
+                out["lines"].append("  THEM: (says nothing)")
+                reply, end, path = _silence(s)
+                out["lines"].append(f"  SARAH [{path}]: {reply}" + ("   (call ends)" if end else ""))
+                out["sarah"].append((reply, path, None))
+                if end:
+                    break
+                continue
+            garbled = line.startswith(GARBLED)
+            line = line[len(GARBLED):] if garbled else line
             cut = line.startswith(CUT)
             said = line[len(CUT):] if cut else line
             if cut:
                 last = next((t["text"] for t in reversed(s.transcript) if t["who"] == "ai"), "")
                 s.interrupted(" ".join(last.split()[:5]))
                 out["lines"].append("  (they talk over her)")
-            out["lines"].append(f"  THEM: {said}")
+            time_ok = s._time_ok() or script.clear_yes(said) or said.rstrip().endswith("?") and not garbled
+            out["lines"].append(f"  THEM: {said}" + ("   (garbled: a mishearing)" if garbled else ""))
             reply, end = s.hear(said)
             last_ai = next((t for t in reversed(s.transcript) if t["who"] == "ai"), None)
             path = _path_of(last_ai)
             out["lines"].append(f"  SARAH [{path}]: {reply}" + ("   (call ends)" if end else ""))
-            out["sarah"].append((reply, path))
+            out["sarah"].append((reply, path, {"said": said, "garbled": garbled, "time_ok": time_ok}))
             if end:
                 break
     except _Budget:
@@ -160,20 +194,65 @@ def run_persona(ctx, sim_ctx, db, cid: int, key: str, llm) -> dict:
     return out
 
 
-def score(sarah: list[tuple[str, str]]) -> dict:
-    """Plain counts over Sarah's MODEL turns (fixed lines are Ray's words): words a turn, questions a turn, the rules."""
+def _silence(s) -> tuple[str, bool, str]:
+    """The caller says nothing: what the agent's timer does (agent.TurnBridge.still_there) - 'Hello? You still
+    there?' at most twice a call, then the close and goodbye."""
+    from . import script
+    n = sum(1 for t in s.transcript if t["who"] == "ai" and str(t.get("note") or "").startswith("silence: still"))
+    if n < 2:
+        s._say("ai", script.STILL_THERE, note="silence: still there?")
+        return script.STILL_THERE, False, "silence: still there?"
+    text = f"{script.close(s.ctx.limits)} {script.GOODBYE}"
+    s._say("ai", text, note="close: no answer after 'still there?'")
+    s._end("talked" if s.turns else "no_conversation")
+    return text, True, "close: no answer after 'still there?'"
+
+
+# BRAIN 17 Dec: what Ray called 'she decides everything herself', counted on Sarah's model turns
+_CHECKS = r"(?i)\bsorry\b.*\b(?:what|catch|say|again|line|mean|repeat)\b|\bwhat was that\b|\bcome again\b|" \
+          r"\bdid you say\b|\bdo you mean\b|\bbad line\b|\bbreaking up\b|\bsay (?:that )?again\b|\bpardon\b|" \
+          r"\bjust to check\b|\bis that (?:right|what you (?:said|meant))\b|\bnot sure i (?:caught|got)\b"
+_PITCH = r"(?i)\b(?:contractors?'? list|approved (?:contractors? )?list|your list|on file|repairs and maintenance|" \
+         r"day-to-day repairs|who looks after (?:your )?contractors|backup)\b"
+_EAGER = r"(?i)^\W*(?:oh,?\s+)?(?:brilliant|lovely|perfect|great|fantastic|amazing|wonderful|excellent)\b"
+
+
+def score(sarah: list[tuple]) -> dict:
+    """Plain counts over Sarah's MODEL turns (fixed lines are Ray's words): words a turn, questions a turn, the rules,
+    and (BRAIN) the listening counts: invented (a claim like 'on behalf of the management team'), assumed (a
+    celebration or the pitch after a bare 'okay' / before they said now's okay), stacked (more than one question, or
+    more than two sentences), ignored (a garbled line answered without checking what they said)."""
     import re
-    model = [t for t, p in sarah if p in ("model", "trimmed (stopped at the question / turn length)")
+
+    from . import script
+    rows = [(r[0], r[1], r[2] if len(r) > 2 else None) for r in sarah]
+    model = [(t, p, ctx) for t, p, ctx in rows if p in ("model", "trimmed (stopped at the question / turn length)")
              or p.startswith(("replaced", "opening, natural"))]
-    words = [len(t.split()) for t in model if t]
+    words = [len(t.split()) for t, _, _ in model if t]
+
+    def assumed(t, ctx):
+        if not ctx or not t:
+            return False
+        said = ctx.get("said") or ""
+        eager = re.search(_EAGER, t) and not script.clear_yes(said)
+        pitch = (not ctx.get("time_ok") and not ctx.get("garbled") and re.search(_PITCH, t) and not re.search(_CHECKS, t)
+                 and not script.ASKS_TIME.search(t))
+        return bool(eager or pitch)
     return {"model_turns": len(model), "words_avg": round(sum(words) / len(words), 1) if words else 0,
             "words_max": max(words) if words else 0,
             "over_25_words": sum(1 for w in words if w > 25),
-            "more_than_one_question": sum(1 for t in model if t.count("?") > 1),
-            "says_ray": sum(1 for t, _ in sarah if re.search(r"\bRay\b", t)),
-            "money": sum(1 for t, _ in sarah if re.search(r"£|\bpounds?\b|\bquid\b", t, re.I)),
-            "replaced": sum(1 for _, p in sarah if p.startswith("replaced")),
-            "trimmed": sum(1 for _, p in sarah if p.startswith("trimmed"))}
+            "more_than_one_question": sum(1 for t, _, _ in model if t.count("?") > 1),
+            "says_ray": sum(1 for t, _, _ in rows if re.search(r"\bRay\b", t)),
+            "money": sum(1 for t, _, _ in rows if re.search(r"£|\bpounds?\b|\bquid\b", t, re.I)),
+            "replaced": sum(1 for _, p, _ in rows if p.startswith("replaced")),
+            "trimmed": sum(1 for _, p, _ in rows if p.startswith("trimmed")),
+            "invented": sum(1 for t, _, _ in model if re.search(r"(?i)\bon behalf of\b(?! constfix\b)", t)
+                            or script.INVENTED.search(t)),
+            "assumed": sum(1 for t, _, ctx in model if assumed(t, ctx)),
+            "stacked": sum(1 for t, _, _ in model if t.count("?") > 1 or
+                           len([x for x in re.split(r"(?<=[.!?])\s+", t) if len(x.split()) > 3]) > 2),
+            "ignored_unclear": sum(1 for t, _, ctx in model if ctx and ctx.get("garbled")
+                                   and not re.search(_CHECKS, t))}
 
 
 def report(ctx, which: str = "all", cap: int = MAX_MODEL_CALLS, now: float | None = None, llm=None) -> str:
@@ -196,6 +275,7 @@ def report(ctx, which: str = "all", cap: int = MAX_MODEL_CALLS, now: float | Non
         db, cid = _sim_db(Path(d) / "sim.sqlite")
         sim_ctx = dataclasses.replace(ctx, db=db) if dataclasses.is_dataclass(ctx) else _shadow(ctx, db)
         totals: dict = {}
+        styled: list = []                                # STYLE 17 Dec: her model turns per call, for style counts
         for k in keys:
             if counter["n"] >= cap:
                 out.append(f"\n-- {k}: skipped (model-call cap {cap} reached)")
@@ -208,12 +288,29 @@ def report(ctx, which: str = "all", cap: int = MAX_MODEL_CALLS, now: float | Non
             out.append(f"\n-- {k}: {r['title']}  (outcome {r['outcome']}{'; ' + r['stopped'] if r['stopped'] else ''})")
             out.extend(r["lines"])
             out.append(f"  counts: {json.dumps(sc)}")
+            mine = style_turns(r["sarah"])
+            styled.append(mine)
+            out.append(f"  style: {json.dumps(_style_short(style.score(mine)))}")
         try:
             db.close()
         except Exception:                                # noqa: BLE001
             pass
     out.append(f"\nTOTAL: model calls {counter['n']} (cap {cap}); " + json.dumps(totals))
+    out.append("STYLE: " + json.dumps(style.score_calls(styled)))
     return "\n".join(out)
+
+
+def style_turns(sarah: list[tuple]) -> list[str]:
+    """STYLE 17 Dec: the turns the model wrote and the style pass shaped (not Ray's fixed lines, the opening, a
+    replaced reply or the opt-out close), as said (tags included)."""
+    from . import script
+    return [r[0] for r in sarah if r[0] and r[1] in ("model", "trimmed (stopped at the question / turn length)")
+            and not r[0].startswith(script.OPT_OUT_CLOSE[:30])]
+
+
+def _style_short(sc: dict) -> dict:
+    return {k: sc[k] for k in ("words_per_turn", "reactions_per_turn", "repeated_reactions", "ums_per_turn",
+                               "um_turns_in_a_row_max", "questions_per_turn", "salesy", "exclaims", "uncontracted")}
 
 
 class _shadow:                                           # a non-dataclass context (tests): same object, another db

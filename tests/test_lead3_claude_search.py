@@ -53,6 +53,8 @@ class Lim:
     def get(self, *keys, default=None):
         if keys[:2] == ("finder", "claude_search"):
             return self.over if len(keys) == 2 else self.over.get(keys[2], default)
+        if keys[:2] == ("finder", "keyword_bank") and type(self) is Lim:   # KEYWORDS: these tests pin the original
+            return {} if len(keys) == 2 else default                    # 12 x 77 pairs (bank off)
         return self.base.get(*keys, default=default)
 
 
@@ -71,8 +73,9 @@ def on(ctx):
 
 def test_limits_file_has_the_approved_stage_gate(ctx):
     s = C.settings(ctx.limits)
-    assert s["enabled"] is True and s["monthly_cap_usd"] == 17 and s["pilot_runs"] == 150
-    assert s["pilot_min_form_capable_per_run"] == 0.3
+    # Ray 17 Dec 13:34 UK: $17 -> $600 a month; lead: gate 0.3 -> 0.15 (measured 0.255), 350 runs a day
+    assert s["enabled"] is True and s["monthly_cap_usd"] == 600 and s["pilot_runs"] == 150
+    assert s["pilot_min_form_capable_per_run"] == 0.15 and s["runs_per_day"] == 350
 
 
 def test_request_asks_only_for_names_and_homepages(on):
@@ -244,10 +247,8 @@ def _pilot(on, runs, fc):
 def test_pilot_gate_goes_on_at_the_threshold(on):
     on.limits.over["pilot_runs"] = 10
     _pilot(on, 10, 3)
-    on.now = lambda: datetime(2026, 12, 15, 20, 0, tzinfo=UK)                # 14 h after: wait
-    assert C.stage(on, C.settings(on.limits)) == "wait"
-    on.now = lambda: datetime(2026, 12, 16, 12, 0, tzinfo=UK)
-    assert C.stage(on, C.settings(on.limits)) == "go"
+    on.now = lambda: datetime(2026, 12, 15, 20, 0, tzinfo=UK)                # 14 h after: already at the
+    assert C.stage(on, C.settings(on.limits)) == "go"                       # threshold -> go at once (KEYWORDS)
     gate = json.loads(on.db.kv_get("claude_search_gate"))
     assert gate["decision"] == "go" and gate["per_run"] == 0.3
     api = FakeAPI()

@@ -47,7 +47,11 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             # SMART-TURN 17 Dec: the end of the caller's turn - 'smart' = Pipecat's Smart Turn v3 (a small local model
             # that hears whether a sentence is finished) decides once the VAD hears a short pause (smart_vad_stop_s);
             # a turn never waits more than turn_cap_s of silence. 'vad' = the plain 0.7 s pause (vad_stop_s).
-            "turn_detector": "smart", "smart_vad_stop_s": 0.25, "turn_cap_s": 1.5}
+            "turn_detector": "smart", "smart_vad_stop_s": 0.25, "turn_cap_s": 1.5,
+            # LATENCY 17 Dec: Scribe's words go on the moment they arrive after the turn's end; a bare reaction first
+            # ('Right.') waits at most reaction_join_s for the sentence after it (said in one breath)
+            "stt_flush_at_once": True, "reaction_join_s": 0.3, "short_answer_s": 0.6, "short_nowords_s": 0.9,
+            "short_voice_s": 0.8, "stt_trim": True}
 # HUMAN-B 17 Dec: British female ElevenLabs voices Ray can pick by name (limits voice.elevenlabs_voice: a name below or
 # a voice id). Grace is the default since 17 Dec (Ray: 'the most humanly'): casual, calm, clear and one of the most
 # used British conversational voices in the Voice Library. Lily / Alice are ElevenLabs 'default' voices (ElevenLabs:
@@ -316,7 +320,36 @@ def turn_settings(cfg: dict | None) -> dict:
         cap = min(max(float(c.get("turn_cap_s") or 1.5), 0.8), 2.0)
     except (TypeError, ValueError):
         cap = 1.5
-    return {"detector": det if det in ("smart", "vad") else "vad", "vad_stop_s": stop, "cap_s": max(cap, stop + 0.3)}
+    cap = max(cap, stop + 0.3)
+    try:                                                 # LATENCY: 0 = off; else within [the pause + 0.1 s, the cap]
+        short = float(c.get("short_answer_s") if c.get("short_answer_s") not in (None, "") else 0.6)
+    except (TypeError, ValueError):
+        short = 0.6
+    short = 0.0 if short <= 0 else min(max(short, stop + 0.1, 0.3), cap)
+    try:                                                 # LATENCY: no words to go by (whisper) - a short voice after
+        nowords = float(c.get("short_nowords_s") if c.get("short_nowords_s") not in (None, "") else 0.9)
+        voice = float(c.get("short_voice_s") if c.get("short_voice_s") not in (None, "") else 0.8)
+    except (TypeError, ValueError):                      # her question ends the turn after short_nowords_s
+        nowords, voice = 0.9, 0.8
+    nowords = 0.0 if nowords <= 0 else min(max(nowords, stop + 0.1, 0.3), cap)
+    return {"detector": det if det in ("smart", "vad") else "vad", "vad_stop_s": stop, "cap_s": cap,
+            "short_answer_s": short, "short_nowords_s": nowords, "short_voice_s": min(max(voice, 0.2), 2.0)}
+
+
+# LATENCY 17 Dec: a whole short answer - 'Yes.', 'Not really.', 'Yeah, go on.', 'No, not at the moment.' - is a finished
+# turn after short_answer_s of silence even when Smart Turn hears it as unfinished (it waited the full turn_cap_s for
+# 'Yes.' on the bench). Only these words, at most 6 of them; anything else ('Yes, but', 'Well', 'So the') waits as before.
+_SHORT_ANSWER = re.compile(
+    r"(?i)^\W*(?:(?:yes|yeah|yep|yup|yes please|no|nope|nah|not really|not at the moment|not right now|not now|"
+    r"not at all|sure|okay|ok|alright|all right|fine|go on|go ahead|carry on|that's right|that's me|speaking|"
+    r"correct|right|of course|definitely|absolutely|we do|we don't|i do|i don't|we have|we haven't|it is|it's not|"
+    r"no thanks|no thank you|thanks|thank you|cheers|i think so|i don't think so|not sure|i'm not sure|"
+    r"hello|hi|sorry|pardon)\W*){1,3}$")
+
+
+def short_answer(text: str | None) -> bool:
+    t = " ".join(str(text or "").split())
+    return bool(t) and len(t.split()) <= 6 and bool(_SHORT_ANSWER.match(t))
 
 
 # HUMAN-B 17 Dec: never cut a sentence after an abbreviation ('9 a.m. tomorrow', 'e.g. a lock') or before a

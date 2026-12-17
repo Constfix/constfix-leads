@@ -112,11 +112,12 @@ contact_rules:
   block_count_line_rotation: false # BLOCKLINE (16 Dec): the same line in the 2-week ROTATION forms too (same rules: the
                                    # switch above, 3+ block companies, firm link or strict match, within 105 words).
                                    # OFF: whether rotations carry it is Ray's call (research R1 round 8 (3))
-  subcontract_lane: false          # LEAD3 (16 Dec): contractors that SUBCONTRACT as leads (checker/subcontract.py). Ray
-                                   # approved the lead type; his wording is NOT approved: OFF. false = the checker drops
-                                   # them as competitors as before. true = they become segment 'subcontract_partner';
-                                   # sending also needs writer.SUBCONTRACT_WORDING_APPROVED. Dry run first:
-                                   # 'leadbot checker.subcontract --report'.
+  subcontract_lane: true           # LEAD3 (16 Dec): contractors that SUBCONTRACT as leads (checker/subcontract.py).
+                                   # ON: Ray 17 Dec 14:26 UK 'yes target' (SOURCES-ON); his wording (writer.
+                                   # SUBCONTRACT_DRAFT) approved as written 17 Dec 14:28 UK - first messages only.
+                                   # false = the checker drops them as competitors as before. true = they become segment
+                                   # 'subcontract_partner'; sending also needs writer.SUBCONTRACT_WORDING_APPROVED + the
+                                   # unchanged text. Dry run: 'leadbot checker.subcontract --report'.
   hold_for_ray:                    # BUG2 email pre-flight (16 Dec, coordinator): firms no cold message goes to until Ray
                                    # decides (held, never deleted); send_gate says the reason. Remove a line to release.
     britishland.com: "held for Ray: FTSE-100 landlord"
@@ -213,6 +214,16 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
     per_run: 8                     # (firewall / bot check), broken and wrong-purpose forms never. Job every 30 min.
     email_per_day: 80              # BLOCKB task 12: + email-lane firms whose check found no form (never Ray's big
     email_per_run: 6               # managers / Fixflo users); the same one look each, a usable form -> 'form'.
+  parked_recheck:                  # SUPPLY-RECHECK 17 Dec (forms/parked.py): parked firms whose record says detection
+    enabled: false                 # may have been wrong (rejected ONLY for 'no channel' with no form seen; CAPTCHA
+    per_run: 8                     # labels with no evidence on the form; sites that didn't load) get ONE look with
+    per_day: 200                   # today's finder (robots.txt, honest identity, nothing typed / sent). A usable form
+    budget_s: 240                  # with no person-check anywhere -> forms pool (rejected -> back to the checker,
+    max_waiting: 20                # every rule again). OFF: read 'leadbot forms.parked --report' / '--sample 20' first.
+  follow_hosted_forms: false       # SUPPLY-RECHECK 17 Dec (forms/hosted.py): no form on the firm's own pages but a
+                                   # 'Contact us' link to ITS form on a form-builder host (HubSpot / Jotform / Typeform
+                                   # / Google / Microsoft / Zoho / Tally ... share pages) -> that form is looked at and
+                                   # may be used. New place for a send: OFF until Ray says yes.
 
 budget:
   default_monthly_usd: 0           # Ray (15 Dec): free only. Free allowances (Brave's $5 credit) still work.
@@ -249,14 +260,26 @@ finder:
     per_hour: 30                   # never the AI cap / paid-data budget. Read 'leadbot finder.claude_sites --measure'.
   claude_search:                   # LEAD3 (16 Dec): Claude API web search as a lead finder (finder/claude_search.py,
     enabled: true                  # research R1 round 10). Ray approved the spend 16 Dec 15:52-15:58 UK ("go ahead",
-    monthly_cap_usd: 17            # "use it all up"). Own spend line (provider 'anthropic_ws'), a hard stop at this
+    monthly_cap_usd: 600           # "use it all up"). Own spend line (provider 'anthropic_ws'), a hard stop at this
+                                   # Ray 17 Dec 13:34 UK: 'raise it from $17 to $600 a month' (was 17)
                                    # cap, separate from llm.monthly_cap_usd (the checker AI keeps ~$2 of the balance)
     pilot_runs: 150                # stage gate: these runs first; 24 h after the last one, go on to the cap only if
-    pilot_min_form_capable_per_run: 0.3   # the checker made >= this many form-capable firms per run, else stop
-    runs_per_day: 60               # paced evenly over the UK day (commuter towns first, measured winner types first)
+    pilot_min_form_capable_per_run: 0.15  # the checker made >= this many form-capable firms per run, else stop
+                                   # (lead 17 Dec: measured 0.255 over 94 runs; 0.3 would stop Ray's $600 - 0.15 = waste floor)
+    runs_per_day: 350              # paced evenly over the UK day (commuter towns first, measured winner types first)
+                                   # lead 17 Dec: 60 -> 350 (~$0.057 a run -> ~$20 a day = Ray's $600 a month)
+  keyword_bank:                    # KEYWORDS 17 Dec (Ray 13:34 UK: 'find new keywords'): finder/kwbank.py - firm types x
+    claude: true                   # places for the AI firm search (claude: ~45 types x ~450 places instead of 12 x 77,
+    brave: true                    # ordered by measured form-capable firms per run) and Brave (brave: the same types'
+                                   # phrases x places as keyword rows). Only segments the checker accepts today.
+    new_segments: false            # OPEN DECISION (Ray): nursery and dental groups, gyms, academy trusts, co-working,
+                                   # hotels, restaurant groups - the checker rejects them today, so searching for them
+                                   # only makes rejects until Ray says yes. (FM / maintenance contractors that
+                                   # SUBCONTRACT follow contact_rules.subcontract_lane instead - SOURCES-ON 17 Dec.)
   relook:                          # LEAD3 16 Dec: rows the website finder looked up before without a site, looked up once
     enabled: true                  # more with today's finder (wide shapes, existing proofs, no remembered dead domains;
-    rows_per_day: 300              # finder/relook.py). ON at 300 rows a day (lead, 16 Dec): with release 7's hardened
+    rows_per_day: 1500             # finder/relook.py). ON at 300 rows a day (lead, 16 Dec): with release 7's hardened
+                                   # lead 17 Dec 13:35 (FORMS-FUNNEL: 21 firms from 600 tried, supply dry): 300 -> 1,500
     rows_per_run: 150              # proofs 8 of 200 sampled rows got a site, all UK property / compliance firms (6 by
                                    # company number or registered postcode); pool ~30,000 rows.
   legal_relook:                    # LEAD3 16 Dec (R2 round 9 card A): the core pool of Companies House agents with no
@@ -293,6 +316,20 @@ finder:
     plan: ""                       # NOT signed up and the bot never signs up. Only 'business' (the plan whose terms
     results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables
                                    # sources.mojeek > 0. Never 'startup' (1-hour cache only).
+  schools:                         # SOURCES 17 Dec: DfE schools register (GIAS) as republished by planning.data.gov.uk
+    enabled: true                  # (OGL v3.0; GIAS's own download is robots-disallowed, so never read there) ->
+    academies: true                # independent schools (+ academies only with academies: true) within max_km of
+    max_km: 60                     # London, the register's own website -> the checker (finder/schools.py). ON: Ray 17
+    adds_per_run: 150              # Dec 14:26 UK 'switch on' (independent schools AND academies; SOURCES-ON). Segment
+                                   # 'operators' -> Ray's approved 'pro' form set. Dry run: 'leadbot finder.schools
+                                   # --report' (expected new firms, 20 example domains, nothing stored). Job every
+                                   # 12 h (every 2 h while rows wait).
+  block_secretaries:               # SOURCES 17 Dec: the managing agent at the 1,552 SHARED block-company offices (17,710
+    enabled: false                 # RMC / RTM companies, no agent named), from Companies House corporate secretaries /
+    calls_per_day: 400             # directors (companies only, never a person) -> its own website -> the checker
+    calls_per_run: 40              # (finder/block_secretaries.py). Calls come out of finder.ch_requests_per_day. OFF
+    lookups_per_run: 20            # until Ray says yes. Dry run (~120 calls, nothing stored):
+    per_office: 2                  # 'leadbot finder.block_secretaries --report'. Job hourly, find lane.
 
 llm:
   monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
@@ -353,11 +390,36 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # back to the plain vad_stop_s pause if the model can't load. 'vad' = the plain pause
   smart_vad_stop_s: 0.25
   turn_cap_s: 1.5
+  # LATENCY 17 Dec (caller stops -> Sarah heard: ~1.7 s median on call 9; target <= 1.2 s, p90 <= 1.6 s):
+  model_ahead: true                # at the end of the caller's turn the model starts on Scribe's partial words at once;
+                                   # its answer is used only if the final words ask it the same thing (else dropped:
+                                   # one extra cheap model request)
+  stt_flush_at_once: true          # Scribe's words for the turn go on the moment they arrive (was: 50 ms settle + poll)
+  llm_prewarm: true                # while the phone rings: the call's prompt into the model's cache, connection opened
+  llm_cache_split: true            # the prompt as 2 cached blocks: the ~2,200 shared words are cached across calls
+  llm_keepalive_s: 60              # the model's HTTPS connection stays open this long between turns (was 5 s)
+  reaction_join_s: 0.3             # a bare 'Right.' first waits at most this for the next sentence (one breath)
+  short_answer_s: 0.6              # a whole short answer ('Yes.', 'Not really.', 'Yeah, go on.') ends the turn after
+                                   # this much silence even when Smart Turn says 'not finished' (it waited the full
+                                   # turn_cap_s for them on the bench); 0 = off
+  short_nowords_s: 0.9             # no words to go by (whisper fallback: no partials): a segment with at most
+  short_voice_s: 0.8               # short_voice_s of voice right after her question ends the turn after this silence
+  stt_trim: true                   # whisper gets the turn's voice only (+0.2 s before / 0.3 s after), not the held silence
   leave_voicemail: false           # Ray 17 Dec ~10:40: OFF - an answering machine (known by its greeting's words) gets
                                    # no message: Sarah hangs up at once (outcome 'voicemail'). true = his approved
                                    # voicemail (name, reason, how to reach us) before hanging up
-  vad_min_volume: 0.3              # the VAD's loudness floor (Pipecat's 0.6 can miss a quiet phone line: HUMAN-A);
-                                   # each call logs the caller's level p50/p95 dBFS to tune it
+  vad_min_volume: 0.5              # the VAD's loudness floor, 0-1 = -110..-10 LUFS (PHANTOM 17 Dec: 0.3 = -80 LUFS was
+                                   # no floor - hiss and echo started 'turns'; 0.5 = -60 LUFS, ~24 dB under Ray's voice;
+                                   # Pipecat's 0.6 can miss a quiet line: HUMAN-A). Each call logs the caller's level
+                                   # p50/p95 dBFS and every segment's level (hearing_segments) to tune it
+  echo_gate: true                  # PHANTOM 17 Dec: while Sarah's audio plays at the phone her echo is not heard; the
+  barge_margin_db: 8               # caller cuts in only barge_margin_db louder than her echo on the line (never under
+  barge_floor_dbfs: -42            # barge_floor_dbfs), kept up barge_in_s. A segment under min_speech_s of audio at
+  barge_in_s: 0.4                  # min_speech_dbfs is not a turn; the speech-to-text's stock phrases ('Thank you.',
+  min_speech_s: 0.2                # 'and up.') from a segment quieter than phantom_dbfs are dropped; words that match
+  min_speech_dbfs: -55             # what she just said (echo_text_ratio) are her echo
+  phantom_dbfs: -48
+  echo_text_ratio: 0.78
   vad_confidence: 0.6              # Silero speech confidence to count as the caller talking (Pipecat's 0.7)
   fillers: 0.25                    # share of model turns with a short 'Right.' / 'Okay.' first (never twice running)
   backchannels: true               # 'Mm.' / 'Yeah.' while the caller talks a while (SIP line only)
@@ -385,6 +447,26 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   eleven_cheap_at_pct: 98                # CREDITS 17 Dec: from this % of the month's ElevenLabs credits a call
                                          # starts on Flash in the SAME voice; Ray told at 80% and 95% (Telegram)
   emotion: true                          # false: no emotion tags at all
+  style: true                            # STYLE 17 Dec (closer to Ray's benchmark 'Erica'): her MODEL sentences only
+                                         # (never Ray's fixed lines, the opening, the AI line or the close) - a
+                                         # reaction never twice in a call, contractions, plain words (no 'solutions',
+                                         # 'absolutely', "I'd be happy to"), '!' -> '.', a question always ends '?',
+                                         # no fake familiarity / urgency. false: all of it off (as before 17 Dec)
+  style_um_rate: 0.6                     # share of her model turns with an 'um' right after the reaction ('Fair
+                                         # enough. Um, how ...?'); Erica: 7 turns in 9. 0 = never added by code
+  style_um_run: 1                        # 'um' turns in a row at most (1 = never two running; Ray: 'not every line')
+  style_tag_rate: 0.34                   # a light tag on her reaction ('[warmly] Oh, lovely.') on about 1 turn in 3
+                                         # when the model gave none (v4 only; Flash never hears a tag)
+  style_exclaim: 1                       # '!' kept on at most this many short happy reactions a call
+  turn_max_words: 20                     # a turn stops at the sentence end after this many words (a turn with no
+                                         # question yet then says only its question - TIMING); 25 before. BRAIN2 17
+                                         # Dec (robot calls: 18-25 words a turn, up to 40): style on or off, and one
+                                         # sentence that alone runs past it is cut at a comma
+  close_with_address: false              # BRAIN2 17 Dec: false = Ray's short close (approved 15:10 UK): 'You can email
+                                         # us at sales@..., and if you'd rather we didn't call again, just say and
+                                         # we'll take you off our list. Thanks, bye.' - the address only when asked.
+                                         # Ray 15:18 UK: "Lawyer says the short version is fine: no address unless
+                                         # asked." true = the earlier approved close with the postal address
   emotion_tags: [warmly, cheerfully, laughs softly, chuckles, sympathetic, apologetically, curious, relieved,
                  thoughtful]             # take one out here if it sounds wrong on a test call (no code change)
   elevenlabs_stability: 0.4              # 0-1: lower = more expressive / varied (ElevenLabs default 0.5)
@@ -392,6 +474,48 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   elevenlabs_style: 0.0                  # style exaggeration: 0 keeps the latency down
   elevenlabs_speaker_boost: true
   elevenlabs_speed: 1.0                  # 0.7-1.2
+  elevenlabs_v4_similarity:              # PHONE-AUDIO 17 Dec: v4 Text to Dialogue 'similarity' (0-1, v4 only;
+                                         # unset = ElevenLabs' default 0.75, not sent). Speed / style / speaker
+                                         # boost don't exist on Text to Dialogue (Flash only)
+  out_level: true                        # PHONE-AUDIO: Sarah's level held at out_level_dbfs, as steady as a
+                                         # normal caller's (gain moves between sentences only; clips match it)
+  out_level_dbfs: -20                    # active speech level, dBFS (the scale of the calls' caller_dbfs_*)
+  out_level_max_db: 6                    # never more than this up or down
+  out_peak_dbfs: -1                      # peaks kept under this: the A-law / mu-law codec never clips
+  loopback:                        # LOOPBACK 17 Dec (Ray 13:21 'keep testing grace yourself ... without me testing it',
+                                   # 13:24 'do both'; SCALE 14:17 'robot tests do 1000 calls a day to sarah so it keeps
+                                   # improving, rapidly'): Sarah rings a ROBOT test caller through Asterisk and her whole
+                                   # pipeline, scored automatically (voice/loopback.py; diag 'leadbot voice.loopback
+                                   # --report' / '--summary'). Robot calls never dial anything but the loopback target
+                                   # and live in their own database (data-run/voice-robot.sqlite: never leads/attempts)
+    enabled: true                  # local mode: Asterisk Local channel <-> robot on G.711 a-law (free, no Telnyx)
+    auto: true                     # the robot scheduler: robot calls back to back (never while a real call is queued or
+                                   # on the line - a real call hangs robot calls up - nor in Ray's real-call window once
+                                   # real calls are on, nor while the bot is paused)
+    per_day: 1000                  # robot calls a UK day (local)
+    parallel: 1                    # robot calls at a time (1-2): 2 doubles the voice-agent's CPU bursts (see report)
+    sarah_test_voice: en_GB-cori-medium   # Sarah's voice on behaviour runs: local Piper, British female (free)
+    grace_per_day: 3               # lead 17 Dec: 10 a day = ~75% of the Creator plan a month; 3 = ~23% (LOOPBACK)
+                                   # ... her real Grace voice (Flash, same voice) only for this many sound checks a day
+    el_chars_per_day: 8000         # ElevenLabs characters those sound checks may use a day
+    el_chars_reserve: 900          # held per Grace robot call in progress against that cap
+    v4_per_day: 3                  # Grace on v4 ('--v4') a day, inside grace_per_day (never another voice)
+    llm_usd_per_day: 10            # Sarah's + the robot's model spend on robot calls a day (spend provider llm_robot,
+                                   # its own line: never counted in - nor blocked by - the checker / calls' AI cap)
+    robot_model: ""                # the 'llm' persona's model ('' = voice.model, the cheapest in use)
+    robot_voice: en_GB-northern_english_male-medium   # the robot's own local Piper voice (never ElevenLabs)
+    max_call_s: 120                # the robot hangs up by then
+    llm_calls_per_call: 6          # the 'llm' persona's model replies
+    llm_calls_per_day: 60
+    keep_days: 14                  # robot calls kept this long, then deleted (~1,000 a day)
+    robot_stt_model: tiny.en       # the robot's own ears (local whisper; ~2-3x less CPU than base.en); Sarah hears robot
+                                   # calls with her local whisper too - never Scribe (it costs money)
+    telnyx_enabled: false          # OFF: Sarah -> our own Telnyx number -> back in to the robot (real network). Needs
+                                   # the number's inbound routed to this line + Settings 'AI calls: robot test calls
+                                   # ring back in' = yes (OPEN DECISION for Ray), then true here
+    telnyx_per_day: 3
+    telnyx_gbp_per_day: 0.5        # estimate: both legs, each rounded up to the minute, at telnyx_gbp_per_leg_min
+    telnyx_gbp_per_leg_min: 0.02
   speak_normalise: true                  # '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '31st' ->
                                          # 'thirty-first', 020 numbers digit by digit (the voice only; the
                                          # transcript and approved wording stay as written)

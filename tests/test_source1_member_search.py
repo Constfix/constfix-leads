@@ -49,7 +49,10 @@ def switch_on(ctx, **kw):
 
 
 def test_off_by_default_and_never_on_without_a_search_call(ctx, web, monkeypatch):
-    assert not any(MS.enabled(ctx, n) for n in MS.REGISTERS)              # the repo's tunables switch nothing on
+    # SOURCES-ON 17 Dec (tunables v23, Ray 14:26 UK 'switch on'): the repo's tunables switch PRS on, nothing else
+    assert [n for n in MS.REGISTERS if MS.enabled(ctx, n)] == ["prs"]
+    ctx.tunables.set(["finder", "member_search"], {}, "test")             # none configured: nothing on
+    assert not any(MS.enabled(ctx, n) for n in MS.REGISTERS)
     assert MS.run(ctx) == {} and web["calls"] == [] and MS.pending(ctx) is False
     ctx.tunables.set(["finder", "member_search"], {"prs": {"enabled": True}}, "test")
     assert MS.enabled(ctx, "prs") is False                                 # on, but no search call: still off
@@ -154,6 +157,7 @@ def test_job_wired_urgent_only_while_work_is_left(ctx, web):
     import leadbot.main as m
     j = next(j for j in m.jobs() if j.name == "member_search")
     assert j.lane == "find" and j.urgent is not None
+    ctx.tunables.set(["finder", "member_search"], {}, "test")
     assert m._member_search_urgent(ctx) is False                           # off: never urgent
     switch_on(ctx)
     assert m._member_search_urgent(ctx) is True                            # on, never searched

@@ -33,12 +33,21 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 import time
 from datetime import datetime, timezone
 
-from . import consent, naturalness, script
+from . import consent, naturalness, script, style
 
 MAX_TURNS = 14
+# TIMING 17 Dec: a turn over length without a question says only the question that follows (at most this many
+# words, looked for in the next TRIM_Q_LOOKAHEAD sentences), so every long turn still ends by handing over
+TRIM_Q_MAX_WORDS = 16
+TRIM_Q_LOOKAHEAD = 3                                     # BRAIN2: 3 (was 2) - with 20 words a turn the 'one idea'
+                                                         # rule starts looking one statement earlier
+# STYLE 17 Dec (one idea a turn): once this many words are said, a further statement that would take the turn past
+# limits voice.turn_max_words is not said - only the question after it (TIMING's rule above)
+STYLE_IDEA_WORDS = 10
 # lead 16 Dec: a call lasts at most 5 minutes (Twilio TimeLimit too); the close starts by CLOSE_AT_S so it and the wait
 # after it fit inside; after the close, CLOSE_SILENCE_S of silence -> 'Goodbye.' and hang up (tick(), every second)
 MAX_CALL_S = 300
@@ -47,25 +56,197 @@ CLOSE_SILENCE_S = 15
 
 
 _LLMS: dict = {}                                         # STT-LATENCY: one client per process (its connection stays warm)
+# LATENCY 17 Dec: the system prompt is ~2,200 words, all the same for every call up to here; only what follows (the
+# firm's name, the person to ask for) is the call's own. Sent as two cached blocks, a new call reads the shared part
+# from the API's cache and writes only its tail (limits voice.llm_cache_split).
+CACHE_SPLIT_AT = "Why you called:"
+LLM_KEEPALIVE_S = 60.0                                   # the model's HTTPS connection is kept this long between turns
 
 
-def make_llm(ctx):
+def _vlimit(ctx, key: str, default):
+    try:
+        v = ctx.limits.get("voice", key, default=default)
+    except Exception:                                    # noqa: BLE001 - a bare test context
+        return default
+    return default if v is None or v == "" else v
+
+
+def _on(v) -> bool:
+    return v is True or str(v).strip().lower() in ("1", "true", "on", "yes")
+
+
+def split_system(system: str, on: bool = True):
+    """The system prompt as [shared part, the call's own tail] (one string when off or no split point)."""
+    i = system.find(CACHE_SPLIT_AT) if on and isinstance(system, str) else -1
+    return [system[:i], system[i:]] if i > 0 else system
+
+
+class VoiceModel:
+    """LATENCY 17 Dec: the call's model, a callable (system, user) -> text pieces as before, that also pre-warms the
+    API's prompt cache (prewarm) and keeps each answer's timings (stats: time to first words, cache reads)."""
+
+    def __init__(self, llm, split: bool = True, purpose: str = "voice_call", spend_provider: str = "llm"):
+        self.llm, self.split, self.purpose = llm, split, purpose
+        self.spend_provider = spend_provider              # LOOPBACK-SCALE: robot calls spend as 'llm_robot'
+        self.stats: list[dict] = []
+
+    def __call__(self, system, user, stats: dict | None = None):
+        st = {} if stats is None else stats
+        if len(self.stats) < 60:
+            self.stats.append(st)
+        kw = {"spend_provider": self.spend_provider} if self.spend_provider != "llm" else {}
+        return self.llm.stream(split_system(system, self.split), user, max_tokens=160, purpose=self.purpose,
+                               cache_system=True, stats=st, **kw)
+
+    def prewarm(self, system) -> dict | None:
+        fn = getattr(self.llm, "prewarm", None)
+        kw = {"spend_provider": self.spend_provider} if self.spend_provider != "llm" else {}
+        return fn(split_system(system, self.split), purpose="voice_prewarm", **kw) if fn else None
+
+
+PREWARMED: dict = {}                                     # call id -> the pre-warm's usage (LATENCY), for its metrics
+AHEAD_MAX_AGE_S = 8.0                                    # a model answer started ahead is used within this long
+
+
+_QWORDS = frozenset("what who whom whose where when why how which is are am was were do does did can could would will "
+                    "shall should have has had may might isn't aren't don't doesn't didn't won't can't couldn't "
+                    "wouldn't shouldn't haven't hasn't sorry pardon".split())
+
+
+def guess_final(text: str) -> str:
+    """LATENCY live (release 1849: 1 of 7 early answers used): partial words come without their final punctuation,
+    and a '?' changes what the model is told (a question means they're happy to talk now). The likely ending is
+    added: '?' after a question word first ('what sort of work do you do'), else '.'. Punctuated words are kept."""
+    t = " ".join(str(text or "").split())
+    if not t or t[-1] in ".?!\u2026":
+        return t
+    first = t.split()[0].lower().strip(",.")
+    return t + ("?" if first in _QWORDS else ".")
+
+
+def prompt_key(system, prompt: str) -> str:
+    """What the model is asked, with case and punctuation ignored: an answer started on the speech-to-text's partial
+    words is used only when the final words ask the model the very same thing ('okay' vs 'Okay.' is the same; a
+    question mark that changes a note, or a word more, is not)."""
+    text = ("".join(system) if isinstance(system, (list, tuple)) else str(system or "")) + "\n" + str(prompt or "")
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", text.lower()).split())
+
+
+class Ahead:
+    """LATENCY 17 Dec: a model answer started before the caller's words were final (the speech-to-text's partial
+    words at the end of their turn), written into a queue by its own thread. pieces() hands it over once; cancel()
+    (or closing pieces early) stops the model at its next piece - the model's own generator is closed in the thread
+    that reads it, so its spend is recorded as usual."""
+
+    def __init__(self, key: str, start, clock=time.monotonic):
+        import queue
+        import threading
+        self.key, self.at, self.clock = key, clock(), clock
+        self.q = queue.Queue()
+        self.stop = threading.Event()
+        self.got = 0
+        self.error: BaseException | None = None
+        self.thread = threading.Thread(target=self._run, args=(start,), name="model-ahead", daemon=True)
+        self.thread.start()
+
+    def _run(self, start) -> None:
+        out = None
+        try:
+            out = start()
+            for piece in (iter([out]) if isinstance(out, str) else out):
+                if self.stop.is_set():
+                    break
+                self.got += 1
+                self.q.put(("piece", piece))
+        except BaseException as e:                       # noqa: BLE001 - handed to whoever reads the answer
+            self.error = e
+            self.q.put(("error", e))
+        finally:
+            if hasattr(out, "close"):
+                try:
+                    out.close()
+                except Exception:                        # noqa: BLE001
+                    pass
+            self.q.put(("end", None))
+
+    def fresh(self) -> bool:
+        return self.clock() - self.at <= AHEAD_MAX_AGE_S and not (self.error is not None and not self.got)
+
+    def cancel(self) -> None:
+        self.stop.set()
+
+    def pieces(self, again=None):
+        """The answer's pieces as the model writes them. A model error before its first piece: again() (a fresh
+        request) instead, when given."""
+        given = 0
+        try:
+            while True:
+                kind, v = self.q.get()
+                if kind == "piece":
+                    given += 1
+                    yield v
+                elif kind == "error":
+                    if given or again is None:
+                        raise v
+                    out = again()
+                    try:
+                        yield from (iter([out]) if isinstance(out, str) else out)
+                    finally:
+                        if hasattr(out, "close"):
+                            out.close()
+                    return
+                else:
+                    return
+        finally:
+            self.stop.set()
+
+
+def make_llm(ctx, purpose: str = "voice_call", spend_provider: str = "llm"):
     """A separate client on the cheap model (limits voice.model, default Claude Haiku), same key / AI spend cap. It
     STREAMS (yields text pieces): the first sentence is spoken while the rest is being written (latency target).
     STT-LATENCY 17 Dec: the client is kept for the process (no new TLS connection on a call's first turn) and the
-    call's system prompt is cached by the API after the first turn (the opening, written while it rings)."""
+    call's system prompt is cached by the API after the first turn (the opening, written while it rings).
+    LATENCY 17 Dec: its connection is kept open voice.llm_keepalive_s between requests (httpx's default closes it
+    after 5 s idle - nearly every turn of a call paid a new TLS handshake); the prompt is sent as a shared + a per-call
+    cached block (voice.llm_cache_split)."""
+    import httpx
+
     from ..llm import LLM
     base = getattr(ctx, "llm", None)
     model = str(ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
     provider = getattr(base, "provider", None) or ctx.settings.llm_provider
     key = getattr(base, "key", None) or ctx.settings.llm_key
-    k = (provider, model, id(ctx.db), hash(key or ""))
+    try:
+        keep = min(max(float(_vlimit(ctx, "llm_keepalive_s", LLM_KEEPALIVE_S)), 5.0), 300.0)
+    except (TypeError, ValueError):
+        keep = LLM_KEEPALIVE_S
+    k = (provider, model, id(ctx.db), hash(key or ""), keep)
     llm = _LLMS.get(k)
     if llm is None:
-        llm = _LLMS[k] = LLM(provider, key, model, db=ctx.db)
+        client = httpx.Client(timeout=60.0, limits=httpx.Limits(max_keepalive_connections=4, keepalive_expiry=keep))
+        llm = _LLMS[k] = LLM(provider, key, model, db=ctx.db, client=client)
     if base is not None and getattr(base, "cap_fn", None):
         llm.cap_fn = base.cap_fn
-    return lambda system, user: llm.stream(system, user, max_tokens=160, purpose="voice_call", cache_system=True)
+    return VoiceModel(llm, split=_on(_vlimit(ctx, "llm_cache_split", True)), purpose=purpose,
+                      spend_provider=spend_provider)
+
+
+# TIMING: the words in front of a question that only made sense the first time ('So, um... who ...?')
+_LEAD_FILLER = re.compile(r"(?i)^(?:\s*(?:so|and|um+|uh+|er+|erm|well|right|okay|ok|oh|anyway)\b[\s,.\u2026-]*)+")
+
+
+def join_words(first: str, rest: str) -> str:
+    """TIMING4: one sentence from two pieces of speech-to-text - the words both hold (the end of the first, the start
+    of the rest: '... to be honest. Send your' + 'Send your details ...') said once."""
+    a, b = str(first or "").split(), str(rest or "").split()
+    norm = [re.sub(r"[^a-z0-9']", "", w.lower()) for w in a]
+    normb = [re.sub(r"[^a-z0-9']", "", w.lower()) for w in b]
+    for k in range(min(len(a), len(b), 8), 0, -1):
+        if norm[-k:] == normb[:k]:
+            return " ".join(a + b[k:]).strip()
+    if normb and len(normb) <= len(norm) and norm[-len(normb):] == normb:
+        return " ".join(a).strip()
+    return " ".join(a + b).strip()
 
 
 def _now() -> str:
@@ -89,6 +270,9 @@ class CallSession:
         self.unsent = False
         self.closed_at: float | None = None
         self.opening_text: str | None = None             # what she actually said first (natural or classic)
+        self._ahead: Ahead | None = None                 # LATENCY: a model answer started on partial words
+        self.ahead_counts = {"started": 0, "used": 0, "missed": 0}
+        self.ahead_miss: dict = {}                       # LATENCY: why an early answer was not used (counts)
 
     # ---------------------------------------------------------------- transcript
     def _say(self, who: str, text: str, note: str | None = None) -> None:
@@ -97,6 +281,7 @@ class CallSession:
                             "ELSE state END WHERE id=?", (json.dumps(self.transcript), self.call_id))
 
     def _end(self, outcome: str) -> None:
+        self.cancel_ahead()
         self.done, self.outcome = True, outcome
         metrics = {"turns": self.turns, "reply_gap_s": round(sum(self.gaps) / len(self.gaps), 2) if self.gaps else None,
                    "max_gap_s": round(max(self.gaps), 2) if self.gaps else None}
@@ -133,6 +318,94 @@ class CallSession:
         from .calls import _settings_phone
         num = _settings_phone()
         return bool(num and "number" in r.keys() and r["number"] == num)
+
+    def _system(self) -> str:
+        return script.system_prompt(self.row["company"] if self.row else None, self._who(), self.briefed())
+
+    # ---------------------------------------------------------------- LATENCY 17 Dec: the model, sooner
+    def prewarm(self) -> dict | None:
+        """While the phone rings: this call's system prompt into the API's prompt cache and the model's connection
+        open (VoiceModel.prewarm, max_tokens 0 - no answer written). Noted in voice_calls.metrics (llm_prewarm)."""
+        if self.llm is None:
+            self.llm = make_llm(self.ctx)
+        fn = getattr(self.llm, "prewarm", None)
+        if fn is None:
+            return None
+        out = fn(self._system())
+        if len(PREWARMED) > 50:                          # kept in memory (the dialler's thread; the call reads it)
+            PREWARMED.pop(next(iter(PREWARMED)))
+        PREWARMED[self.call_id] = out or {"failed": 1}
+        return out
+
+    def ahead(self, text: str, unsure: bool = False) -> bool:
+        """The caller's turn is over and the speech-to-text's partial words are `text`: start the model now, as
+        hear_stream would ask it if these were the final words (nothing written: the transcript is untouched). The
+        answer is used by hear_stream only if the final words ask the model the same thing (prompt_key); else it is
+        dropped. One at a time: a new one cancels the last."""
+        said = guess_final(" ".join((text or "").split())[:600])
+        self.cancel_ahead("replaced")
+        if self.done or not said:
+            return False
+        entry = {"who": "them", "text": said, **({"note": "unsure"} if unsure else {})}
+        self.transcript.append(entry)
+        try:
+            system, prompt = self._system(), self._prompt()
+        finally:
+            if self.transcript and self.transcript[-1] is entry:
+                self.transcript.pop()
+        if self.llm is None:
+            self.llm = make_llm(self.ctx)
+        llm = self.llm
+        self._ahead = Ahead(prompt_key(system, prompt), lambda: llm(system, prompt), clock=self.clock)
+        self._ahead.words = prompt_key("", said)
+        self.ahead_counts["started"] += 1
+        return True
+
+    def cancel_ahead(self, why: str = "dropped") -> None:
+        a, self._ahead = self._ahead, None
+        if a is not None:
+            a.cancel()
+            self._missed(why)
+
+    def _missed(self, why: str) -> None:
+        self.ahead_counts["missed"] += 1
+        self.ahead_miss[why] = self.ahead_miss.get(why, 0) + 1
+
+    def _model(self, system, prompt):
+        """The model's answer: the one started ahead when it asked exactly this (LATENCY), else a new request. A miss
+        is counted by why (numbers only): stale, words_lag (the partial words were the start of the final ones),
+        words (other words), prompt (the same words, but something else in the request differed)."""
+        a, self._ahead = self._ahead, None
+        if a is not None:
+            if a.key == prompt_key(system, prompt) and a.fresh():
+                self.ahead_counts["used"] += 1
+                return a.pieces(again=lambda: self.llm(system, prompt))
+            a.cancel()
+            final = prompt_key("", str((self._last_said() or {}).get("text") or ""))
+            early = getattr(a, "words", "")
+            self._missed("stale" if not a.fresh() else "prompt" if early == final else
+                         "words_lag" if early and final.startswith(early) else "words")
+        return self.llm(system, prompt)
+
+    def model_metrics(self) -> dict:
+        """Numbers only: the model's time to first words (median / worst), turns that read the prompt from the
+        API's cache, the connection's idle time before each request, and answers started ahead (used / missed)."""
+        st = [x for x in (getattr(self.llm, "stats", None) or []) if isinstance(x, dict)]
+        ttft = sorted(x["ttft_ms"] for x in st if x.get("ttft_ms") is not None)
+        out = {"llm_requests": len(st) or None,
+               "llm_ttft_ms_median": ttft[len(ttft) // 2] if ttft else None, "llm_ttft_ms_max": ttft[-1] if ttft else None,
+               "llm_ttft_ms": ttft[:20] or None,
+               "llm_cache_hits": sum(1 for x in st if (x.get("cache_read") or 0) > 0) if st else None,
+               "llm_cache_writes": sum(1 for x in st if (x.get("cache_write") or 0) > 0) if st else None,
+               "llm_idle_s": [x.get("idle_s") for x in st][:20] or None}
+        if self.ahead_counts["started"]:
+            out.update({f"ahead_{k}": v for k, v in self.ahead_counts.items()})
+            if self.ahead_miss:
+                out["ahead_miss"] = dict(self.ahead_miss)
+        warm = PREWARMED.pop(self.call_id, None)
+        if warm:
+            out["llm_prewarm"] = warm
+        return {k: v for k, v in out.items() if v is not None}
 
     def _who(self) -> str | None:
         """The role to ask for (consent.who_role): never a person's name (Ray 17 Dec: names under NDA)."""
@@ -212,12 +485,125 @@ class CallSession:
         self._end("voicemail")
         return text
 
+    @staticmethod
+    def _line(t: dict) -> str | None:
+        """One transcript entry as the model sees it: only what the caller really heard. A reply they talked over
+        shows the part they heard (heard_upto: the transport's estimate) and is marked cut off."""
+        text = str(t.get("text") or "").strip()
+        if not text:
+            return None                                  # nothing said (a machine hang-up note)
+        if t["who"] != "ai":
+            return f"Caller: {text}"
+        if "interrupted" not in str(t.get("note") or ""):
+            return f"Assistant: {text}"
+        if "heard_upto" in t:
+            heard = str(t["heard_upto"] or "").strip()
+            return ("Assistant (cut off - they spoke over you; they heard only this much): " + heard + " ..." if heard
+                    else "Assistant (cut off - they spoke over you before hearing any of it)")
+        return f"Assistant (cut off - they spoke over you): {text}"
+
+    def _time_ok(self) -> bool:
+        """BRAIN 17 Dec: have they said now's okay since she last asked ('have you got two minutes?', 'still
+        there?')? A clear yes or a real question counts; a bare 'okay' / 'hello' / misheard words do not."""
+        asked = max((i for i, t in enumerate(self.transcript)
+                     if t["who"] == "ai" and "?" in str(t.get("text") or "")
+                     and script.ASKS_TIME.search(str(t.get("text") or ""))), default=None)
+        if asked is None:
+            return True
+        for t in self.transcript[asked + 1:]:
+            said = str(t.get("text") or "")
+            if t["who"] != "them" or t.get("note") == "unsure":
+                continue
+            if script.clear_yes(said) or (said.rstrip().endswith("?") and not script.maybe_misheard(said)):
+                return True
+        return False
+
+    def _last_said(self) -> dict | None:
+        return next((t for t in reversed(self.transcript) if t["who"] == "them"), None)
+
+    def _her_last(self, entry: dict | None) -> str | None:
+        """What she said just before the caller's `entry`."""
+        try:
+            i = next(i for i in range(len(self.transcript) - 1, -1, -1) if self.transcript[i] is entry)
+        except StopIteration:
+            return None
+        return next((str(t.get("text") or "") for t in reversed(self.transcript[:i]) if t["who"] == "ai"), None)
+
+    def _unclear(self, entry: dict | None) -> bool:
+        """The caller's line may be misheard: the hearing said so ('unsure'), or script.maybe_misheard (a soft flag:
+        the model is asked to check the words fit)."""
+        return bool(entry and (entry.get("note") == "unsure" or
+                               script.maybe_misheard(entry.get("text"), self._her_last(entry))))
+
+    _ASKED_REPEAT = re.compile(r"(?i)\b(?:catch|say (?:that |it )?again|what was that|come again|bad line|breaking "
+                               r"up|spell (?:that|it))\b")
+
+    def _asked_to_repeat(self) -> bool:
+        """Her last line before the caller's last words asked them to say it again."""
+        last = max((i for i, t in enumerate(self.transcript) if t["who"] == "them"), default=None)
+        prev = next((t for t in reversed(self.transcript[:last]) if t["who"] == "ai"), None) if last else None
+        return bool(prev and self._ASKED_REPEAT.search(str(prev.get("text") or "")))
+
+    def _surely_misheard(self, entry: dict | None) -> bool:
+        """For the hard guards: the hearing said 'unsure', or script.surely_misheard."""
+        return bool(entry and (entry.get("note") == "unsure" or
+                               script.surely_misheard(entry.get("text"), self._asked_to_repeat(),
+                                                      self._her_last(entry))))
+
+    def _notes(self) -> list[str]:
+        """BRAIN 17 Dec (Ray: 'she decides everything herself'): what the code knows about the caller's last words,
+        told to the model plainly - so she checks instead of guessing, and never takes a yes nobody gave."""
+        last = self._last_said()
+        if last is None:
+            return []
+        said = str(last.get("text") or "")
+        notes = []
+        asked_again = self._asked_to_repeat()
+        if self._unclear(last):
+            notes.append(f"Their last words (\"{said[:80]}\") may be misheard on the phone line or don't fit what you "
+                         "said. If they don't clearly answer what you just said, don't guess and don't carry on: ask "
+                         "what they said, briefly." + (" You already asked once: don't ask the same way again - say "
+                                                       "plainly what you think they meant and check, or offer to try "
+                                                       "them another time." if asked_again else ""))
+        if self._wrap_up(last):
+            notes.append(f"They may be wrapping up (\"{said[:60]}\"). Don't pitch and don't ask about contractors: "
+                         "at most check in a few words whether to leave it there, or add [END] if they're done.")
+        if not self._time_ok():
+            notes.append("They haven't clearly said now's a good time" +
+                         (f" ('{said[:40]}' is not a yes)" if script.weak_answer(said) else "") +
+                         ". No 'Brilliant' and no pitch yet: answer what they said; at most say in a few words what "
+                         "it's about, and check now's alright.")
+        return notes
+
+    def _wrap_up(self, entry: dict | None) -> bool:
+        """BRAIN2 (robot calls #12, #15, #16: 'Okay, that's fine. Thanks.' got more pitch): their line is only 'okay,
+        thanks' after she has talked (not straight after her opening / 'have you got two minutes?')."""
+        if not entry or entry.get("who") != "them" or not script.wrapping_up(entry.get("text")):
+            return False
+        i = next((i for i in range(len(self.transcript) - 1, -1, -1) if self.transcript[i] is entry), None)
+        before = next((t for t in reversed(self.transcript[:i or 0]) if t["who"] == "ai"), None)
+        if before is None:
+            return False
+        return not str(before.get("note") or "").startswith(("team briefed", "virtual assistant", "opening"))
+
+    def wrapped_up(self) -> bool:
+        """The caller's last words were a wrap-up and she has answered them (her check): silence now means they've
+        gone - the close, not 'still there?' (agent.still_there)."""
+        last = self._last_said()
+        if last is None or self.transcript[-1] is last or self.transcript[-1].get("who") != "ai":
+            return False
+        return self._wrap_up(last)
+
+    def _caller_lines(self) -> list[str]:
+        return [str(t.get("text") or "") for t in self.transcript if t["who"] == "them"]
+
     def _prompt(self) -> str:
-        lines = [f"{'Assistant' if t['who'] == 'ai' else 'Caller'}"
-                 f"{' (cut off - they spoke over you)' if t.get('note') == 'interrupted' else ''}: {t['text']}"
-                 for t in self.transcript[-20:]]
-        return ("The call so far:\n" + "\n".join(lines) +
-                "\n\nWrite the assistant's next words only (one or two short sentences).")
+        lines = [x for x in (self._line(t) for t in self.transcript[-20:]) if x]
+        notes = self._notes()
+        return ("The call so far:\n" + "\n".join(lines) + "\n\n" +
+                ("".join(f"Note: {n}\n" for n in notes)) +
+                "Write the assistant's next words only: answer what they actually said, in one short sentence and at "
+                "most one question.")
 
     def _noted(self, prefix: str) -> bool:
         return any(t["who"] == "ai" and str(t.get("note") or "").startswith(prefix) for t in self.transcript)
@@ -230,10 +616,17 @@ class CallSession:
     def _close(self, before: str = "") -> tuple[str, bool]:
         """PECR reg 24: before hanging up - also on 'not interested' - who we are, how to reach us, the opt-out offer;
         then one more turn to hear 'don't call' (-> do-not-call) or anything else (-> goodbye)."""
-        text = " ".join(x for x in (before, script.close(self.ctx.limits)) if x)
+        close = script.close(self.ctx.limits, thanked=script.thanks_in(before))   # BRAIN2: never thanks twice
+        text = " ".join(x for x in (before, close) if x)
         self._say("ai", text, note="close: contact details + opt-out offer")
         self.closed_at = self.clock()
         return text, False
+
+    def _close_said_bye(self) -> bool:
+        last = next((t for t in reversed(self.transcript) if t["who"] == "ai"
+                     and str(t.get("note") or "").startswith(("close", "interrupted close"))
+                     and t.get("note") != "close: they asked for our address"), None)
+        return bool(last and script.says_bye_already(last.get("text")))
 
     def tick(self) -> tuple[str, bool] | None:
         """Called about once a second by the transport while the line is open: the call-length cap (the close by
@@ -245,13 +638,17 @@ class CallSession:
         if self._closing():
             if self.closed_at is None:
                 self.closed_at = now
+            bye_said = self._close_said_bye()            # BRAIN2: 'Thanks, bye.' said - the line goes down silently
             if now - self.closed_at >= CLOSE_SILENCE_S or now - self.t_start >= MAX_CALL_S + CLOSE_SILENCE_S:
+                if bye_said:
+                    self._end("talked" if self.turns else "no_conversation")
+                    return "", True
                 self._say("ai", script.GOODBYE, note="silence after the close: hung up")
                 self._end("talked" if self.turns else "no_conversation")
                 return script.GOODBYE, True
             return None
         if now - self.t_start >= MAX_CALL_S:             # never reached in practice (the close comes at CLOSE_AT_S)
-            text = f"{script.close(self.ctx.limits)} {script.GOODBYE}"
+            text = script.close_and_bye(self.ctx.limits)
             self._say("ai", text, note="call length cap: close + goodbye")
             self._end("talked" if self.turns else "no_conversation")
             return text, True
@@ -305,10 +702,10 @@ class CallSession:
                 return self._read_back(r["email_given"])  # they won't give a team one: theirs, read back
         return None
 
-    def hear(self, text: str) -> tuple[str, bool]:
+    def hear(self, text: str, unsure: bool = False) -> tuple[str, bool]:
         """The caller said `text` -> (what the assistant says, whether the call ends after it): hear_stream joined."""
         parts, end = [], False
-        for chunk, stop in self.hear_stream(text):
+        for chunk, stop in self.hear_stream(text, unsure=unsure):
             if chunk:
                 parts.append(chunk)
             end = end or stop
@@ -324,9 +721,11 @@ class CallSession:
         if r is not None and r["test"]:
             self.ctx.db.log_event("voice_test_latency", None, "voice", {"call": self.call_id, **extra})
 
-    def interrupted(self, heard_upto: str | None = None) -> None:
+    def interrupted(self, heard_upto: str | None = None, heard_words: int | None = None) -> None:
         """Barge-in: the caller spoke over Sarah and her speech was cut. Noted on the turn; an interrupted close is
-        said again on the next turn (PECR reg 24: who we are and how to reach us, before hanging up)."""
+        said again on the next turn (PECR reg 24: who we are and how to reach us, before hanging up).
+        heard_words (BRAIN 17 Dec): about how many of her words went out before the cut (the transport's estimate
+        from her audio time) - the model then sees only those, not the whole reply as if it had been heard."""
         last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
         if last is None or self.done:
             return
@@ -335,8 +734,34 @@ class CallSession:
             last["note"] = "interrupted close"
         elif "interrupted" not in note:
             last["note"] = (note + "; " if note else "") + "interrupted"
-        if heard_upto:
+        if heard_upto is None and heard_words is not None:
+            words = str(last.get("text") or "").split()
+            if 0 <= heard_words < len(words):
+                heard_upto = " ".join(words[:heard_words])
+        if heard_upto is not None and (heard_upto or heard_words is not None):
             last["heard_upto"] = str(heard_upto)[:300]
+        self.ctx.db.execute("UPDATE voice_calls SET transcript=? WHERE id=?", (json.dumps(self.transcript),
+                                                                              self.call_id))
+
+    def clip_said(self, phrase: str, strip=None) -> None:
+        """BRAIN 17 Dec: an acknowledgement / holding clip ('Mm, okay.', 'Bear with me one sec.') played before this
+        turn's reply (agent.fill_gap). The caller heard it, so the transcript - and the model's history - has it, in
+        front of the reply; strip: what the transport did to the reply's first words after an acknowledgement (its
+        own leading 'Got it.' was not said)."""
+        phrase = " ".join(str(phrase or "").split())
+        if not phrase or self.done:
+            return
+        them = max((i for i, t in enumerate(self.transcript) if t["who"] == "them"), default=None)
+        if them is None or them == len(self.transcript) - 1 or self.transcript[them + 1]["who"] != "ai":
+            return                                       # no reply written for this turn: nothing to put it in front of
+        entry = self.transcript[them + 1]
+        text = str(entry.get("text") or "")
+        if strip is not None:
+            try:
+                text = strip(text)
+            except Exception:                            # noqa: BLE001 - the reply as written
+                pass
+        entry["text"] = f"{phrase} {text}".strip()[:600]
         self.ctx.db.execute("UPDATE voice_calls SET transcript=? WHERE id=?", (json.dumps(self.transcript),
                                                                               self.call_id))
 
@@ -352,16 +777,38 @@ class CallSession:
         if last is not None and last.get("note") == "interrupted close":
             return self._close()                         # they talked over the close: say it again
         if self._closing():                              # after the close: goodbye
-            self._say("ai", script.GOODBYE)
+            if script.asks_address(said) and not script.says_goodbye(said):   # BRAIN2: the address when asked
+                text = script.contact_line(self.ctx.limits)
+                self._say("ai", text, note="close: they asked for our address")
+                self.closed_at = self.clock()
+                return text, False
+            if script.asks_repeat(said) and not script.says_goodbye(said):
+                return self._close()                     # 'Sorry, what was the email?': the close again
+            bye = "" if self._close_said_bye() else script.GOODBYE   # BRAIN2: 'Thanks, bye.' was said: no second
+            if bye:
+                self._say("ai", bye)
             self._end("talked")
-            return script.GOODBYE, True
+            return bye, True
+        if script.ends_call(said):                       # BRAIN2 (robot calls #1-#16): 'Okay, thanks. Bye.' / 'Not
+            text = script.close_and_bye(self.ctx.limits)             # today.' -> the close now (PECR: contact + opt-
+            if script.asks_if_human(said):                           # out), never more pitch; the call ends
+                text = f"{script.disclosure_for(said)} {text}"
+            self._say("ai", text, note="close: the caller said goodbye")
+            self._end("talked")
+            return text, True
         if last is not None and str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
-                script.just_greeting(said):              # VOICE-A: 'Hello?' over the opening -> the opening again
+                script.didnt_hear_opening(said):         # VOICE-A: 'Hello?' over the opening -> the opening again
+            # (lead 17 Dec: a bare 'Yes.' / 'Yeah.' answers 'have you got two minutes?' - never the opening again)
             # TALK-FIX + OPENING-FIX 17 Dec (Ray's test #7): a bare 'Hello?' right after the opening means they didn't
             # hear it - interrupted or not; said again once in code (the repeat's note stops a third time)
             text = self.opening_text or script.opening(self.briefed())
             self._say("ai", text, note="opening said again (the caller greeted over it)")
             return text, False
+        if last is not None and str(last.get("note") or "").startswith("silence: still there") and \
+                script.just_greeting(said):
+            back = self._back_after_still_there()        # TIMING 17 Dec (call 9): never the model's 'Hi again ...'
+            if back is not None:
+                return back
         if script.asks_recorded(said) or script.asks_noted(said):   # Ray 17 Dec ~10:40 UK: the truth, in code
             text = " ".join(x for x in ((script.RECORDING_NO if script.asks_recorded(said) else ""),
                                         (script.NOTES_KEPT if script.asks_noted(said) else "")) if x)
@@ -381,6 +828,10 @@ class CallSession:
                 self._say("ai", line, note="asked who is calling (briefed): name + ConstFix")
                 return line, False
             # a briefed firm asking 'is this a sales call?' / 'what arrangement?': the model answers, honestly
+        if script.asks_address(said):                    # BRAIN2 (Ray 15:10 UK: the address only when asked)
+            text = script.contact_line(self.ctx.limits)
+            self._say("ai", text, note="asked for our address")
+            return text, False
         if script.asks_about_gas(said):                  # Ray 17 Dec ~14:25: his gas line, word for word
             self._say("ai", script.GAS_LINE, note="gas / boilers: Ray's line")
             return script.GAS_LINE, False
@@ -391,11 +842,73 @@ class CallSession:
             return self._close()                         # turns / call-length cap: the close now
         return None
 
-    def hear_stream(self, text: str, filler: str | None = None):
+    def rejoin(self, rest: str) -> str:
+        """TIMING4: the caller carried on after a pause (robot call #3: '... to be honest.' then 'Send your details
+        ...'): their last turn and her answer to it (dropped - cut off or never said) come out of the history; their
+        whole sentence is answered as one turn. The joined words (rest alone if there is nothing to join)."""
+        rest = " ".join(str(rest or "").split())
+        i = max((k for k, t in enumerate(self.transcript) if t["who"] == "them"), default=None)
+        if i is None or self.done:
+            return rest
+        first = str(self.transcript[i].get("text") or "")
+        del self.transcript[i:]
+        self.turns = max(0, self.turns - 1)
+        self.ctx.db.execute("UPDATE voice_calls SET transcript=? WHERE id=?", (json.dumps(self.transcript),
+                                                                              self.call_id))
+        return join_words(first, rest)
+
+    def engaged(self, lines=None) -> bool:
+        """TIMING2 17 Dec: the caller has said something beyond a bare greeting ('Hello?', 'Yes?', 'Speaking.') on
+        this call - only then is it a conversation for the 'still there?' rule (once before that, then the close)."""
+        return any(t["who"] == "them" and not script.just_greeting(t.get("text")) for t in
+                   (self.transcript if lines is None else lines))
+
+    def _back_after_still_there(self) -> tuple[str, bool] | None:
+        """TIMING 17 Dec (call 9): 'Hello? You still there?' -> 'Hello' got the model's 'Hi again, it's Sarah from
+        ConstFix, calling on behalf of the management team. Have you got two minutes?' - the whole opening again,
+        with a claim nobody wrote. In code instead: if they had not said a word before, who she is in Ray's own short
+        line (OPENING_BRIEFED; a firm not briefed hears its opening again - it must say she's an assistant); if they
+        had, her own last question again, word for word. None (no question to repeat): the model answers."""
+        if not self.engaged(self.transcript[:-1]):       # TIMING2: only greetings so far - who she is again
+            text = script.OPENING_BRIEFED if self.briefed() else (self.opening_text or script.opening(False))
+            self._say("ai", text, note="after 'still there?' they said hello: who she is, short (Ray's line)")
+            return text, False
+        q = self._last_question()
+        if not q:
+            return None
+        self._say("ai", q, note="after 'still there?' they're back: her last question again")
+        return q, False
+
+    def _style(self, said: str, unclear: bool) -> style.TurnStyle:
+        """STYLE 17 Dec: this model turn's style (limits voice.style*), from the call's transcript so far."""
+        try:
+            cfg = dict(self.ctx.limits.get("voice", default={}) or {})
+        except Exception:                                # noqa: BLE001 - a context without limits: the defaults
+            cfg = {}
+        return style.TurnStyle(cfg, self.transcript[:-1], said, unclear, naturalness.emotion_tags(cfg))
+
+    def _last_question(self) -> str | None:
+        """The question Sarah last asked (her own words), from her last turn before 'still there?'."""
+        for t in reversed(self.transcript):
+            note = str(t.get("note") or "")
+            if t["who"] != "ai" or note.startswith("silence: still there"):
+                continue
+            from . import naturalness
+            sentences = [x.strip() for x in naturalness.split_sentences(naturalness.strip_tags(t["text"]) + " \n")[0]
+                         if x.strip()]
+            asked = [x for x in sentences if x.endswith("?")]
+            if not asked:
+                return None
+            q = _LEAD_FILLER.sub("", asked[-1]).strip()  # 'So, um... who looks after ...?' -> 'Who looks after ...?'
+            return (q[:1].upper() + q[1:]) if len(q.split()) >= 2 else None
+        return None
+
+    def hear_stream(self, text: str, filler: str | None = None, unsure: bool = False):
         """The caller said `text` -> yields (words to speak now, whether the call ends after them). In-code answers
         come as one piece; a model reply comes sentence by sentence as it is written, each sentence checked by
         script.check_reply before it is yielded (a sentence that breaks a rule is replaced and the rest dropped).
-        filler: an occasional 'Right.' said at once on a model turn (naturalness.FillerPolicy, the transport's)."""
+        filler: an occasional 'Right.' said at once on a model turn (naturalness.FillerPolicy, the transport's).
+        unsure: the hearing doubts these words (BRAIN: noted on the turn; the model is told to check, not guess)."""
         if self.done:
             yield "", True
             return
@@ -405,9 +918,10 @@ class CallSession:
             yield "", False
             return
         self.turns += 1
-        self._say("them", said)
+        self._say("them", said, note="unsure" if unsure else None)
         fixed = self._fixed(said)
         if fixed is not None:
+            self.cancel_ahead("fixed")                   # LATENCY: an in-code answer - no model this turn
             self.gaps.append(self.clock() - t0)
             yield fixed
             return
@@ -421,15 +935,28 @@ class CallSession:
         end, why, total, pieces = False, None, 0, None
         n_words = n_said = 0                             # HUMAN-C: a turn stops at its question / ~2 sentences
         trimmed = False
+        want_q, skipped = False, 0                       # TIMING: long enough but no question yet -> its question only
         last_ai = next((t["text"] for t in reversed(self.transcript) if t["who"] == "ai"), None)
         last_reaction = script.reaction_of(filler) or script.reaction_of(last_ai)   # never the same twice running
-        um_free = True                                   # one 'um' a turn at most
         first = True
+        # BRAIN 17 Dec: words that may be misheard get one sentence back (a check, not a pitch), never a 'thank you'
+        # for a compliment nobody paid; a bare 'okay' never gets 'Brilliant'
+        unclear = self._surely_misheard(self.transcript[-1])
+        # BRAIN2 17 Dec (robot calls): 'Okay, thanks.' after she has talked -> a check in one sentence, never more pitch
+        wrap = self._wrap_up(self.transcript[-1])
+        max_sent = 1 if unclear or wrap else None
+        mw = script.turn_max_words(self.ctx.limits)      # BRAIN2: limits voice.turn_max_words, style on or off
+        callers = self._caller_lines()
+        given = script.names_given(callers)
+        held = None                                      # BRAIN2: her 'Thanks so much.' - said only if no close follows
+        # STYLE 17 Dec: fresh reactions, an 'um' after the reaction on about half her turns (never two running),
+        # contractions, plain words, a light tag on a reaction now and then - per sentence, as it streams
+        sty = self._style(said, self._unclear(self.transcript[-1]))
+        um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
-            out = self.llm(script.system_prompt(self.row["company"] if self.row else None, self._who(),
-                                                self.briefed()), self._prompt())
+            out = self._model(self._system(), self._prompt())       # LATENCY: maybe started ahead
             pieces = iter([out]) if isinstance(out, str) else out
             buf = ""
             for piece in itertools.chain(pieces, [None]):
@@ -442,22 +969,75 @@ class CallSession:
                     if script.ends(snt):
                         end = True
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None)
+                    if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
+                        words = script.drop_unclear_name(words, callers, given)
+                    if why == "invented" or (not why and unclear and script.takes_compliment(words)) or \
+                            (not why and sty.on and style.fake(words)) or (not why and wrap and script.pitches(words)):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
+                            "call": self.call_id, "why": why or ("fake familiarity / urgency" if style.fake(words)
+                                                                 else "pitch after a wrap-up" if wrap and
+                                                                 script.pitches(words) else
+                                                                 "compliment on unclear words")})
+                        why = None                       # BRAIN: that sentence is not said; her next one may be
+                        continue
+                    if not why and words and script.pleasantry(words):   # BRAIN2: 'Thanks for your time, bye for
+                        if end:                          # now.' + the close = thanks twice (robot #4/#5/#14): with
+                            continue                     # [END] it is dropped; else held until we know
+                        if held is None and not want_q:
+                            held = (tag, words)
+                            continue
                     if not why and words:
                         if first:
                             words = script.vary_reaction(words, last_reaction)
+                            words = script.calm_reaction(words, said, unclear or wrap)   # BRAIN: no 'Brilliant'
+                            if not words:
+                                continue
                             words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice
                         first = False
                         words, kept = script.tidy_um(words, um_free)
-                        um_free = um_free and not kept
+                        words, tag = sty.sentence(words, tag)        # STYLE (fixed lines never come here)
+                        um_free = um_free and not kept and not style.has_um(words)
                     if why == "empty":
                         why = None
                         continue
+                    if not want_q and not why and words:     # BRAIN2: one sentence that alone runs past the turn's
+                        n = len(words.split())               # words is cut at a comma (a question keeps its last
+                        if n > mw and not script.turn_done(words, 0, 0):            # clause)
+                            words = script.shorten(words, max(mw - n_words, 12))
+                        elif script.turn_done(words, 0, 0) and n_words + n > mw + 8:
+                            words = script.shorten(words, max(mw - n_words, TRIM_Q_MAX_WORDS))
+                    if mw and not want_q and not why and words and not end and n_words >= STYLE_IDEA_WORDS \
+                            and n_words + len(words.split()) > mw and not script.turn_done(words, 0, 0):
+                        want_q = True                    # STYLE: one idea a turn - a 2nd statement that would run past
+                    if want_q:                           # TIMING 17 Dec (call 9: her turn stopped after two long
+                        is_q = not why and words and script.turn_done(words, 0, 0) and \
+                            len(words.split()) <= TRIM_Q_MAX_WORDS   # statements, its question cut - the caller
+                        if not is_q:                     # had no idea it was their turn): statements are skipped,
+                            if why:                      # the question that follows is said, and she stops there
+                                self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                      {"call": self.call_id, "why": why})
+                            why, skipped = None, skipped + 1
+                            if skipped >= TRIM_Q_LOOKAHEAD:
+                                trimmed = True
+                                break
+                            continue
                     if why or total + len(words) > 400:
                         if why:
                             self.ctx.db.log_event("voice_reply_filtered", None, "voice",
                                                   {"call": self.call_id, "why": why})
                         else:
                             words = ""
+                    if words and held is not None:       # BRAIN2: more follows - the held thanks is said first
+                        h_tag, h_words = held
+                        held = None
+                        if not spoken or (filler and len(spoken) == 1):
+                            self.gaps.append(self.clock() - t0)
+                        total += len(h_words)
+                        pending = h_words
+                        yield naturalness.with_tag(h_tag, h_words), False
+                        spoken.append(h_words)
+                        pending = None
+                        n_words += len(h_words.split())
                     if words:
                         if len(spoken) == (1 if filler else 0) and not total:
                             self.gaps.append(self.clock() - t0)
@@ -468,7 +1048,11 @@ class CallSession:
                         pending = None
                         n_words += len(words.split())
                         n_said += len(words.split()) > 3          # 'Oh, lovely.' / 'Sure.' don't count
-                        trimmed = script.turn_done(words, n_words, n_said)
+                        trimmed = script.turn_done(words, n_words, n_said, max_sent, mw)
+                        if want_q:
+                            trimmed = True               # the question: her turn ends here
+                        elif trimmed and not end and not script.turn_done(words, 0, 0):
+                            want_q, trimmed = True, False    # over length, no question: only its question now
                     if why or not words or trimmed:
                         break
                 else:
@@ -497,22 +1081,36 @@ class CallSession:
             if hasattr(pieces, "close"):
                 pieces.close()                           # an early stop: the model stops writing (spend recorded)
         tail = []
+        if held is not None and not end:                 # BRAIN2: no close follows - her thanks is said after all
+            spoken.append(held[1])
+            tail.append(naturalness.with_tag(held[0], held[1]))
+        if wrap and not end and all(x == filler or script.pleasantry(x) for x in spoken):
+            # BRAIN2: after 'okay, thanks' she had only pitch (dropped) or a thanks -> the close (it offers the opt-out
+            # and says goodbye), never FALLBACK and never more pitch
+            before = " ".join(spoken)
+            self._close(before)
+            for t in tail + [script.close(self.ctx.limits, thanked=script.thanks_in(before))]:
+                yield t, False
+            return
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)
             why = why or "empty"
         if end:                                          # done / not interested / bad time: the close first
-            self._close(" ".join(spoken) if why in (None, "empty") else "")
+            said_before = " ".join(spoken)
+            thanked = script.thanks_in(said_before)      # BRAIN2: her own thanks already said -> not again
+            self._close(said_before if why in (None, "empty") else "")
             if why not in (None, "empty"):               # the replaced reply was already said: keep it in the log
-                self.transcript[-1]["text"] = " ".join(spoken + [script.close(self.ctx.limits)])[:600]
-            tail.append(script.close(self.ctx.limits))
+                self.transcript[-1]["text"] = " ".join(spoken + [script.close(self.ctx.limits, thanked)])[:600]
+            tail.append(script.close(self.ctx.limits, thanked))
         else:
             self._say("ai", " ".join(spoken), note=f"replaced ({why})" if why and why != "empty" else
-                      "trimmed (stopped at the question / turn length)" if trimmed else None)
+                      "trimmed (stopped at the question / turn length)" if trimmed or skipped else None)
         for t in tail:                                   # the transcript is written first: a barge-in loses nothing
             yield t, False
 
     def hung_up(self) -> None:
         """The line closed (either side) before the conversation ended."""
+        self.cancel_ahead()
         if not self.done:
             self._end("talked" if self.turns else "no_conversation")

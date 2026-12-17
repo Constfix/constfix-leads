@@ -3,22 +3,24 @@ Joined into the dashboard's JS by page.py (one /app.js). Data comes from /api/ap
 /app/* API). No inline handlers (the page's CSP blocks them): one delegated click listener on [data-app]."""
 
 CSS = """
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.chips button{border:0;border-radius:16px;padding:0 12px;
-min-height:36px;background:rgba(127,127,127,.15);color:var(--fg);font-size:13px}.chips button.on{background:var(--btn);color:var(--btnt)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.chips button{border:1px solid var(--line);border-radius:18px;padding:0 13px;
+min-height:38px;background:var(--surface2);color:var(--fg);font-size:14px;font-weight:600}.chips button.on{background:var(--btn);border-color:var(--btn);color:var(--btnt)}
 .set{padding:9px 0;border-bottom:1px solid rgba(127,127,127,.15)}.set:last-child{border:0}
 .set .top{display:flex;justify-content:space-between;align-items:center;gap:8px}.set .top b{font-weight:600}
 .set .val{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-.set input{min-height:38px;border-radius:10px;border:1px solid rgba(127,127,127,.35);background:var(--bg);color:var(--fg);
-font-size:16px;padding:0 10px;width:110px}.set .edit{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.set input{min-height:42px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--fg);
+font-size:16px;padding:0 10px;width:120px}.set .edit{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap}
 .set .bad{color:var(--bad);font-weight:600;font-size:14px;margin-top:6px;border-left:4px solid var(--bad);padding:4px 8px;
 background:rgba(214,69,69,.10);border-radius:6px}.set .ok{color:var(--good);font-weight:600;font-size:13px;margin-top:6px}
-.set .draft{color:var(--warn);font-weight:600;font-size:13px}.set input.err{border:2px solid var(--bad)}
+.set .draft{color:var(--warn);font-weight:600;font-size:13px}
+.set .top .pbtn.failed{background:transparent;color:var(--red-ink);border:1.5px solid var(--red);min-width:96px}
+.set .pbtn.failed{background:transparent;color:var(--red-ink);border:1.5px solid var(--red);min-width:96px}.set input.err{border:2px solid var(--bad)}
 .lock{display:flex;gap:8px;padding:7px 0;border-bottom:1px solid rgba(127,127,127,.15)}.lock:last-child{border:0}
 .qf input{width:100%;min-height:40px;margin:4px 0;border-radius:10px;border:1px solid rgba(127,127,127,.35);
 background:var(--bg);color:var(--fg);font-size:16px;padding:0 10px}
 .msg summary{padding:6px 0}.msg summary b{font-weight:600}
 .set input.kin{width:100%;flex:1 1 220px}
-#toast{position:fixed;left:10px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:8;display:none;
+#toast{position:fixed;left:10px;right:10px;bottom:calc(var(--tab-h, 0px) + var(--safe-b, 0px) + 14px);z-index:8;display:none;
 background:var(--fg);color:var(--bg);border-radius:12px;padding:10px 12px;font-size:14px;align-items:center;gap:10px;
 justify-content:space-between;box-shadow:0 4px 14px rgba(0,0,0,.25)}#toast button{border:0;border-radius:8px;
 min-height:34px;padding:0 12px;background:var(--btn);color:var(--btnt);font-weight:700}
@@ -26,7 +28,7 @@ min-height:34px;padding:0 12px;background:var(--btn);color:var(--btnt);font-weig
 
 JS = r"""
 // ---------------------------------------------------------------- IMP5: the app's own pages
-const APP_TABS = new Set(["inbox", "reports", "quotes", "kit", "settings"]);
+const APP_TABS = new Set(["inbox", "reports", "quotes", "kit", "settings", "calls", "decisions"]);
 const A = {};                                  // last answer per API op
 let rsub = "failures", openMsg = 0, scrollMsg = false, toastT = null;
 const DAYSEL = {};                              // days being edited, per setting id
@@ -56,13 +58,13 @@ async function appCall(method, op, body) {
 async function appLoad(op, q) {
   if (!tg || !tg.initData) return;
   try { A[op] = await appCall("GET", op + (q ? "?" + q : "")); } catch (e) { A[op] = {error: e.message}; }
-  if (APP_TABS.has(tab)) render();
+  if (APP_TABS.has(tab) || tab === "home") render(); else tabsBar();
 }
 
 function loadTab(t) {
   if (t === "reports") return appLoad("report/" + rsub);
   if (t === "inbox") return appLoad("inbox", openMsg ? "m=" + openMsg : "");
-  if (t === "settings") appLoad("voice");
+  if (t === "calls") return appLoad("voice");             // DESIGNER: AI calls have their own tab now
   return appLoad(t);
 }
 
@@ -70,7 +72,7 @@ function toast(text, undoId) {
   let t = document.getElementById("toast");
   if (!t) { t = document.createElement("div"); t.id = "toast"; document.body.appendChild(t); }
   t.innerHTML = `<span>${esc(text)}</span>` + (undoId ? `<button data-app="undo" data-l="${+undoId}">Undo</button>` : "");
-  t.style.display = "flex";
+  t.style.display = "flex"; hap("success");
   clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = "none"; }, undoId ? 9000 : 4000);
 }
 
@@ -153,6 +155,42 @@ function vKit() {
     card("Suggested answers (from your company facts)", ans) + (rec ? card("Recent kits", rec) : "");
 }
 
+// ---------------- AI calls (DESIGNER 17 Dec: its own tab - the test call first, then today, the line, the list)
+const OUTCOME = {talked: "Talked", opted_out: "Asked not to be called", voicemail: "Voicemail", no_answer: "No answer",
+  no_conversation: "No conversation", error: "Error", failed: "Failed", dialing: "Ringing", in_call: "On the call"};
+function vCalls() {
+  const V = A.voice, head = `<h1 class="pt">AI calls</h1>`;
+  if (!V) return head + card("AI calls", `<div class="sub">Loading…</div>`);
+  if (V.error) return head + card("AI calls", `<span class="err">${esc(V.error)}</span>`);
+  const C = V.calls || {}, n = V.counts || {};
+  let h = head + `<div class="card callhero"><h2>Test call</h2><div class="sub">${esc(V.why_off ? "Calls: " + V.why_off + "." : "Calls can run.")}</div>
+    <button class="pbtn" data-app="vtest">${svg("calls")}<span>Call my test number</span></button>
+    <div class="sub">Rings the number you marked 'Test number' (any time; needs calls switched on and the line).</div></div>`;
+  h += `<div class="stats"><button data-go="calls"><b>${C.today == null ? "–" : +C.today}</b><span>calls today</span></button>
+    <button data-go="calls"><b>${C.today_talked == null ? "–" : +C.today_talked}</b><span>talked</span></button>
+    <button data-go="calls"><b>${+(n.ok || 0)}</b><span>on your list${n.held ? `, ${+n.held} held` : ""}</span></button></div>`;
+  const rec = (C.recent || []).map(r => `<div class="fl"><span class="t">${esc(r.when)}</span><span class="n"><b>${esc(r.company || "?")}</b>
+    <span class="sub">${r.test ? "Test call · " : ""}${esc(r.words || OUTCOME[r.outcome] || r.outcome)}${r.duration_s ? ` · ${Math.floor(r.duration_s / 60)}:${String(r.duration_s % 60).padStart(2, "0")}` : ""}</span></span></div>`).join("");
+  h += card("Latest calls", rec || `<div class="sub">No calls yet. Tap 'Call my test number' to hear Sarah.</div>`);
+  return h + vKeys() + vVoice();
+}
+
+// ---------------- Decisions (DESIGNER 17 Dec: answer them here too; a tap only records the answer)
+function decisionsOpen() { const X = A.decisions; return X && !X.error ? +(X.open || 0) : 0; }
+function vDecisions() {
+  const X = A.decisions;
+  if (!X) return card("Decisions", `<div class="sub">Loading…</div>`);
+  if (X.error) return card("Decisions", `<span class="err">${esc(X.error)}</span>`);
+  const items = X.items || [], open = items.filter(x => !x.answer || x.answer === "later"), done = items.filter(x => x.answer && x.answer !== "later");
+  const WORD = {yes: "✅ Yes", no: "❌ No", later: "⏸ Later"};
+  const one = x => `<div class="dec" id="dec-${esc(x.id)}"><p>${esc(x.text)}</p>${x.answer === "later" ? `<div class="sub" style="margin:-4px 0 8px">You said Later${x.at ? " (" + esc(when(x.at.replace("T", " ").replace("Z", ""))) + ")" : ""}.</div>` : ""}
+    <div class="ans">${["yes", "no", "later"].map(a => `<button data-app="dec" data-id="${esc(x.id)}" data-a="${a}" class="${x.answer === a ? "on" : ""}">${WORD[a]}</button>`).join("")}</div></div>`;
+  let h = card(open.length ? `Waiting for you (${open.length})` : "Nothing waiting for you",
+    `<div class="sub" style="margin-bottom:4px">A tap only records your answer; nothing changes until Claude's next update.</div>` + open.map(one).join(""));
+  if (done.length) h += card(`Answered (${done.length})`, `<details><summary>Show</summary>${done.map(x => `<div class="lead"><b>${WORD[x.answer]}</b><p>${esc(x.text)}</p></div>`).join("")}</details>`);
+  return h;
+}
+
 // ---------------- Settings
 function setRow(it) {
   const id = it.id, v = it.value;
@@ -187,6 +225,13 @@ function vSettings() {
   if (!S) return card("Settings", `<div class="sub">Loading…</div>`);
   if (S.error) return card("Settings", `<span class="err">${esc(S.error)}</span>`);
   let h = "";
+  const look = lookPref();                // DESIGNER: the app's look, on this phone only (not a bot setting)
+  h += card("Look", `<div class="seg" role="radiogroup" aria-label="Look">${[["dark", "Dark"], ["light", "Light"], ["auto", "Auto"]].map(([k, l]) =>
+    `<button data-look="${k}" role="radio" aria-checked="${k === look}" class="${k === look ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="sub">Auto follows Telegram's light or dark mode. Kept on this phone only.</div>
+    <div class="set"><div class="top"><b>Open full screen</b></div><div class="seg" role="radiogroup" aria-label="Open full screen">${[["on", "On"], ["off", "Off"]].map(([k, l]) =>
+    `<button data-fs="${k}" role="radio" aria-checked="${(k === "on") === fsPref()}" class="${(k === "on") === fsPref() ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="sub">On: the app fills the phone, like an app. Off: it opens as Telegram's half sheet you pull up. Phones with Telegram 8.0 or newer; kept on this phone only.</div></div>`);
   const pend = unsaved();
   if (pend.length) h += `<div class="banner stopb" role="alert">⚠️ Not saved yet: ${pend.map(([it, v]) => `${esc(it.label)} ${esc(v)}`).join(", ")}.
     <div style="margin-top:6px"><button class="pbtn" data-app="saveall">Save ${pend.length > 1 ? "them" : "it"} now</button></div></div>`;
@@ -204,8 +249,8 @@ function vSettings() {
       <span class="sub">${esc(when(l.ts))} · ${esc(l.by)}${l.note ? " · " + esc(l.note) : ""}${l.undone ? " · undone" : ""}</span></span>
       ${l.can_undo ? `<button class="pbtn" data-app="undo" data-l="${+l.id}">Undo</button>` : ""}</div>`).join("");
   h += card("Changes (who, when)", log || `<div class="sub">No changes yet.</div>`);
-  h += vKeys();
-  h += vVoice();
+  h += card("AI calls", `<div class="sub">The phone line, voice keys, consent list and 'Call my test number' are on the Calls tab.</div>
+    <div class="edit"><button class="pbtn" data-go="calls">Open AI calls</button></div>`);
   h += `<div class="sub" style="margin:4px 2px 12px">${esc(S.secrets || "")}</div>`;
   return h;
 }
@@ -243,7 +288,6 @@ function vVoice() {               // B4: AI calls - Ray's consent list (numbers 
     ${r.state !== "withdrawn" ? `<button data-app="vmark" data-id="${+r.id}" data-w="team_briefed" data-v="${r.team_briefed ? 0 : 1}" class="${r.team_briefed ? "on" : ""}" title="Everyone there who may answer knows Sarah is an automated assistant">Team briefed${r.team_briefed && r.team_briefed_date ? " " + esc(r.team_briefed_date) : ""}</button>` : ""}</div></div>`).join("");
   return card("AI calls (consent list)", `<div class="sub">Upload your list (xlsx or csv: Number, What they do, Company, Who to call, consent, Internal agreement: do not mention AI during calls). Only rows with consent (or 'Agreed internally') are kept. 'Agreed internally' marks the firm team briefed (group poll): Sarah's opening doesn't say she's an assistant; every other firm hears 'ConstFix's virtual assistant'. Whoever answers, she never claims to be a person or a member of staff and always tells the truth if asked. Mobiles wait until you tap 'Company line' (or the list says so). Tap 'Team briefed' only when everyone there who may answer knows Sarah is an automated assistant. ${esc(V.why_off ? "Calls: " + V.why_off + "." : "Calls can run.")}</div>
     <div class="edit"><input type="file" id="vfile" accept=".xlsx,.csv"><button class="pbtn" data-app="vupload">Upload</button></div>
-    <div class="edit"><button class="pbtn" data-app="vtest">Call my test number</button><span class="sub"> rings the number you marked 'Test number' (any time; needs calls switched on and the line)</span></div>
     <div class="sub">${Object.entries(c).map(([k, n]) => esc(k) + " " + (+n)).join(" · ") || "No list yet."}</div>${rows}`);
 }
 
@@ -333,7 +377,13 @@ document.addEventListener("click", async e => {
   const b = e.target.closest("[data-app]"); if (!b) return;
   const what = b.getAttribute("data-app"), id = b.getAttribute("data-id");
   if (b.tagName === "A") e.preventDefault();
+  hap(what === "rsub" || what === "day" || what === "vkchoice" ? "sel" : "light");
   try {
+    if (what === "dec") {                 // DESIGNER: Yes / No / Later, recorded like the chat's buttons
+      b.disabled = true;
+      const r = await appCall("POST", "decisions/answer", {id, answer: b.getAttribute("data-a")});
+      toast(r.text || "Noted."); return appLoad("decisions");
+    }
     if (what === "rsub") { rsub = b.getAttribute("data-s"); render(); return appLoad("report/" + rsub); }
     if (what === "set") {
       const it = itemOf(id), raw = b.getAttribute("data-v");
@@ -385,6 +435,7 @@ document.addEventListener("click", async e => {
       toast(r.text || "Saved."); return render();
     }
     if (what === "vtest") {
+      if (b.getAttribute("data-ask") && !(await askYes("Ring your test number now?"))) return;
       b.disabled = true; const r = await appCall("POST", "voice/test_call", {}); b.disabled = false;
       toast(r.text || r.error || "Done."); return appLoad("voice");
     }
@@ -433,6 +484,7 @@ function deepLink() {      // ?p=tab&s=sub&m=message (Open buttons), or Telegram
   const known = new Set(tabsList().map(t => t[0]));
   if (p && known.has(p)) { tab = p; picked = true; }
   if (s && ["failures", "ai", "supply"].includes(s)) rsub = s;
+  if (s && ["warm", "replies", "regs", "tenders"].includes(s)) lsub = s;
   if (m && /^\d{1,9}$/.test(m)) { openMsg = +m; scrollMsg = true; }
   if (APP_TABS.has(tab)) loadTab(tab);
 }

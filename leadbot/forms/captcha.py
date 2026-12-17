@@ -336,10 +336,34 @@ def _elem_ev(tag: Tag, toks: list[str], page_url: str) -> Ev | None:
     return None
 
 
+# SUPPLY-RECHECK 17 Dec: a spam trap (honeypot) talks to people too - 'Are you human? Leave this field blank' - but it
+# asks nothing of a person: no answer, no tick, nothing to solve. Its wrapper / label is not a question (the forms
+# lane's own trap rule: inspect.HONEYPOT). A real 'are you human? type yes' / maths question still counts.
+TRAP_CLS = re.compile(r"gform_validation_container|honeypot|ohnohoney|akismet-fields-container|wpforms-field-hp|"
+                      r"nf-field-hp|hp-container|frm_verify|(?:^|[\s_-])hp(?:[\s_-]|$)", re.I)
+TRAP_WORDS = re.compile(r"leave\s+(?:this|it|the\s+\w+)\s+(?:field\s+|box\s+)?(?:blank|empty|unchanged)|"
+                        r"(?:keep|left)\s+(?:this\s+|it\s+)?(?:field\s+)?(?:blank|empty|unchanged)|"
+                        r"\b(?:do\s+not|don'?t)\s+fill\b|validation\s+purposes|humans?\s+(?:should|must)\s+leave", re.I)
+
+
+def _drop_traps(clone) -> None:
+    for el in list(clone.find_all(True)):
+        if getattr(el, "decomposed", False):
+            continue
+        cls = " ".join(el.get("class") or []) + " " + str(el.get("id") or "")
+        if TRAP_CLS.search(cls):
+            el.decompose()
+            continue
+        if el.name in ("label", "p", "span", "div", "small", "legend") and len(el.get_text(" ")) <= 160 and \
+                TRAP_WORDS.search(el.get_text(" ")):
+            el.decompose()
+
+
 def _question_ev(form: Tag) -> Ev | None:
     clone = BeautifulSoup(str(form), "lxml")
     for x in clone.find_all(["select", "script", "style", "noscript", "option"]):
         x.decompose()
+    _drop_traps(clone)
     txt = " ".join(clone.get_text(" ").split())
     attrs = " ".join(str(el.get(a) or "") for el in clone.find_all(["input", "label", "img", "textarea"])
                      for a in ("placeholder", "aria-label", "alt", "title"))

@@ -74,6 +74,13 @@ CONTACT = "You can reach us at {email} or {address}."
 CLOSE = ("Thanks for your time. " + CONTACT + " If you'd rather we didn't call again, just say and we'll take you off "
          "our list.")
 GOODBYE = "Goodbye."
+# Ray approved 17 Dec 2026 15:10 UK ('yes short version much better', relayed by the coordinator): the close, word for
+# word - the robot calls' close ran 16-18 s (the whole postal address) and 'Thanks for your time' was said twice. The
+# address is given when they ask for it (asks_address -> CONTACT). It ends with the goodbye: GOODBYE is never added
+# after it. Ray 17 Dec 15:18 UK (PECR reg 24 question): "Lawyer says the short version is fine: no address unless
+# asked." -> the default. limits voice.close_with_address true -> the earlier CLOSE (+ GOODBYE) again, no code change.
+CLOSE_SHORT = ("You can email us at sales@constfix.co.uk, and if you'd rather we didn't call again, just say and we'll "
+               "take you off our list. Thanks, bye.")
 # Ray 10:35: never 'Ray' on a call; Ray 14:44 (his prompt): "Anything not here, don't guess. Say the team will confirm."
 FALLBACK = "The team will confirm that for you."
 # Ray 17 Dec 14:44 (his prompt): a few seconds of silence after Sarah has spoken -> this (HUMAN-A's timer)
@@ -192,8 +199,57 @@ def opening_ok(text: str | None, briefed: bool) -> tuple[bool, str | None]:
     return True, None
 
 
-def close(limits=None) -> str:
-    return _fill(CLOSE, limits)
+def close_with_address(limits=None) -> bool:
+    """limits voice.close_with_address (default FALSE - Ray 17 Dec 15:18 UK: 'Lawyer says the short version is fine: no
+    address unless asked'): true -> the approved CLOSE with the postal address; false -> Ray's short close."""
+    try:
+        v = limits.get("voice", "close_with_address", default=False) if limits is not None else False
+    except Exception:                                    # noqa: BLE001 - no limits: Ray's short close
+        return False
+    return not (v is False or str(v).strip().lower() in ("false", "off", "0", "no"))
+
+
+def spoken_email(text: str) -> str:
+    """Our address said the way Ray's prompt says emails: 'sales at constfix dot co dot uk'."""
+    return re.sub(r"(?i)\bsales@constfix\.co\.uk\b", "sales at constfix dot co dot uk", text or "")
+
+
+def close(limits=None, thanked: bool = False) -> str:
+    """The close before every hang-up (PECR reg 24): with limits voice.close_with_address (the default) the approved
+    CLOSE with the postal address; off, Ray's short line (17 Dec 15:10 UK), its email said out loud.
+    thanked (BRAIN2: robot calls #4, #5, #14 said 'Thanks for your time' twice): the words just before it already
+    thanked them ('Thank you, we'll email the details to that address.') - the close's own thanks is left out
+    ('Thanks for your time.' / 'Thanks, bye.' -> 'Bye.'); nothing else changes."""
+    if close_with_address(limits):
+        text = _fill(CLOSE, limits)
+        return text[len("Thanks for your time. "):] if thanked and text.startswith("Thanks for your time. ") else text
+    text = spoken_email(CLOSE_SHORT)
+    return text[:-len("Thanks, bye.")] + "Bye." if thanked and text.endswith("Thanks, bye.") else text
+
+
+def close_and_bye(limits=None, thanked: bool = False) -> str:
+    """The close when the call ends right after it: the short close already ends 'Thanks, bye.' (never a second
+    goodbye); the one with the address gets GOODBYE."""
+    text = close(limits, thanked)
+    return text if says_bye_already(text) else f"{text} {GOODBYE}"
+
+
+_THANKED = re.compile(r"(?i)\b(?:thanks|thank you|cheers)\b")
+
+
+def thanks_in(text: str | None) -> bool:
+    """The words before the close already thank them."""
+    return bool(_THANKED.search(text or ""))
+
+
+def says_bye_already(text: str | None) -> bool:
+    return bool(re.search(r"(?i)\b(?:bye|goodbye)\W*$", text or ""))
+
+
+def contact_line(limits=None) -> str:
+    """Asked for our address ('where are you based?', 'what's your postal address?'): Ray's approved CONTACT line, with
+    the registered office the forms use."""
+    return _fill(CONTACT, limits)
 
 
 def opt_out_close(limits=None) -> str:
@@ -227,7 +283,7 @@ GAS_LINE = "We don't do gas or boiler work, but we cover pretty much everything 
 APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSURE, UNBRIEFED_LINE, CONTACT, CLOSE,
                   GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
                   EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR, GAS_LINE, AI_TRUTH, READ_BACK, RECORDING_NO,
-                  NOTES_KEPT, STILL_THERE, BRIEFED_WHO)
+                  NOTES_KEPT, STILL_THERE, BRIEFED_WHO, CLOSE_SHORT)
 # Re-pinned 17 Dec 2026 (HUMAN-C): + GAS_LINE, approved by Ray in chat ~14:25 Tbilisi (relayed by the coordinator);
 # every other text unchanged (was c004b51191f9e69753ad78b742411b1de9b491ba088ef1f54a5ced1537ceddc7)
 # Re-pinned 17 Dec 2026 (HUMAN-C), Ray's decisions in chat relayed by the coordinator: AI_DISCLOSURE (SALES 2.26
@@ -240,7 +296,11 @@ APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSUR
 # Re-pinned 17 Dec 2026 (SIM, coordinator ~12:50 UK): + BRIEFED_WHO "It's Sarah from ConstFix, we're a London repairs
 # and maintenance company. Have you got two minutes?" - Ray's step 1 + his first fact, for 'who is this?' on a briefed
 # call (was 39bb0f7c8870afdc4b8348c9ef1d484429bb2ea455c57291fe75874961fcf0b0)
-APPROVED_SHA = "6e5dc7f7e6161a9a41606593bf70a57bff1a8bd31fb36e67f72cebb94277fa0a"
+# Re-pinned 17 Dec 2026 (BRAIN2, coordinator relaying Ray 15:10 UK 'yes short version much better'): + CLOSE_SHORT
+# "You can email us at sales@constfix.co.uk, and if you'd rather we didn't call again, just say and we'll take you off
+# our list. Thanks, bye." (the close; the address only when asked); every other text unchanged - CLOSE stays approved
+# for limits voice.close_with_address (was 6e5dc7f7e6161a9a41606593bf70a57bff1a8bd31fb36e67f72cebb94277fa0a)
+APPROVED_SHA = "c03971300c8bd69c14006ef436d7453c4924756f946d6621746e61d09fd12664"
 
 
 def texts_sha() -> str:
@@ -575,12 +635,30 @@ HOUSE_RULES = (
     "- Ask for a team or a role, never a person's name. Never ask for a personal mobile.\n"
     "- Never pretend you've spoken before. Never name a client or another firm, never knock another firm.\n"
     "- No prices or figures, no arrival or response times, never book a visit, appointment or time slot. A call back "
-    "goes on the day and time THEY choose.\n"
-    "- A no is a no: thank them once and add [END].\n"
+    "goes on the day and time THEY choose; never say a day or time yourself, not even theirs back ('Lovely, I'll "
+    "make a note of that.').\n"
+    "- A no is a no: add [END].\n"
     "- They'd rather talk to a person: 'Of course, I can get one of the team to give you a ring.' and ask when suits.\n"
     "- If you notice they're a resident or tenant, not the office, don't pitch; close kindly.\n"
     "- Only bring up gas or boilers if they ask about them.\n"
-    "- Read an email address back once before you finish.\n")
+    "- Read an email address back once before you finish.\n"
+    # BRAIN 17 Dec (Ray after call 9: 'sarah keeps talking and dont even listen she decides everything herself')
+    "- Listen first: one short sentence and at most one question a turn, then wait.\n"
+    "- Answer what they actually said. Their words come through speech-to-text on a phone line and are often "
+    "misheard: if something is unclear or doesn't fit, ask once ('Sorry, what was that?'). Never guess, never carry "
+    "on pitching, never take odd words as a compliment or a yes. Asked once already? Say what you think they meant "
+    "and check, or offer to try another time.\n"
+    "- Never assume a yes: a bare 'okay', 'mm' or 'hello' isn't one. No pitch until they've said now's okay, and no "
+    "'Brilliant' unless they said yes.\n"
+    "- Never invent: not who you call for (never 'on behalf of' anyone), who asked you to call, where we got their "
+    "number, or any fact not listed above.\n"
+    "- Follow their lead: answer just their question, with no apology or reassurance piled on top.\n"
+    # BRAIN2 17 Dec (robot calls #1-#16: 'Okay, that's fine, thanks. Bye.' got more pitch; 'Oh right' heard as 'Roy')
+    "- Wrapping up ('okay, thanks', 'not today'): don't pitch on; at most check whether to leave it there.\n"
+    "- Use a name only if they clearly gave it ('I'm Sam'); a name heard alone may be a mishearing.\n"
+    # STYLE 17 Dec (Ray's benchmark 'Erica'; code backs it: style.py)
+    "- A relaxed colleague, not a salesperson: a short reaction ('[warmly] Oh, fair enough.'), never the same one "
+    "twice, then one point in about 8 to 18 words. No '!'.\n")
 
 
 # TALK-FIX 17 Dec (Ray's test #7: 0.07 'um' a turn; Ray: 'every so often, not every line'): the feel of his fillers
@@ -609,7 +687,7 @@ SPOKEN_TIPS = (
     "- Punctuation does the acting: a comma or '...' for a pause, '?' so your voice lifts; never '!!!'.\n"
     "- Never start two replies in a row the same way.\n"
     "- Didn't catch it? Ask once. The second time, for a name or email: 'Sorry, it's a bit of a bad line, could you "
-    "spell that for me?'; otherwise check what you think they said, or move on.\n")
+    "spell that for me?'; otherwise check what you think they said, or offer to try them another time.\n")
 
 
 def _ray_prompt() -> str:
@@ -618,8 +696,10 @@ def _ray_prompt() -> str:
 def system_prompt(company: str | None, who: str | None, briefed: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record."""
     return (
-        "You are Sarah, ConstFix's automated calling assistant (an AI), on a phone call on behalf of the ConstFix "
-        "management team. "
+        # BRAIN 17 Dec (Ray's call 9: 'Hi again, it's Sarah from ConstFix, calling on behalf of the management team'):
+        # this line and 'You may say you are calling on behalf of the management team' were where she got it - to a
+        # block manager 'the management team' means THEIRS, a false claim. She calls from ConstFix, for no one else.
+        "You are Sarah, ConstFix's automated calling assistant (an AI), on a phone call from ConstFix. "
         + ("Everyone at this firm who may answer agreed beforehand that ConstFix's caller is an automated assistant, "
            "so your opening did not say it. " if briefed else
            "You said at the start that you are ConstFix's virtual assistant; you need not repeat it. ")
@@ -631,15 +711,17 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         + "If asked whether you are a real person, a human, a robot or an AI, say truthfully that you are "
         "ConstFix's automated calling assistant and that one of the team can ring them. Never claim to be human and "
         "never imply it. Never give yourself a job title or a role: you are not a manager, staff, an employee or one "
-        "of the team, you have no office and no colleagues, never say 'I work at'. You may say you are calling on "
-        "behalf of the management team. Never invent a personal life: no home, family, age, weekend, holidays, "
+        "of the team, you have no office and no colleagues, never say 'I work at'. You are Sarah from ConstFix: never "
+        "say you're calling on behalf of anyone, or who asked you to call. Never invent a personal life: no home, "
+        "family, age, weekend, holidays, "
         "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
         + _ray_prompt() + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
         "the emotion tags below.\n" + SPOKEN_TIPS + TALK_EXAMPLES + "\n"
         + EMOTION + HOUSE_RULES +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
-        + " agreed to hear from ConstFix." + (f" The person to speak to is {who[:60]}." if who else "") + "\n"
+        + " agreed to hear from ConstFix (background for you only: never tell them they agreed, signed up or asked "
+        "for this call)." + (f" The person to speak to is {who[:60]}." if who else "") + "\n"
         "If they are interested, offer that we'll email our details to whoever looks after contractors and ask for "
         "that email address: a company or role address (such as contractors@ or maintenance@ their company), never a personal "
         "webmail address.\n"
@@ -650,8 +732,8 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "appointment or time slot. Never discuss gas or boilers: asked about gas, boilers or heating, say exactly: '"
         + GAS_LINE + "' and nothing else about it. Never claim fire-door certification. Never agree "
         "terms or contracts. For anything you are not sure of, say exactly: '" + FALLBACK + "'\n"
-        "When the conversation is done (they gave the address, are not interested, or it is a bad time), thank them "
-        "in a few words and add [END]; our contact details and the goodbye are added for you.\n"
+        "When the conversation is done (they gave the address, are not interested, or it is a bad time), add [END]; "
+        "no thanks or goodbye of your own: the closing line is added for you.\n"
         "If they say they never agreed, do not want calls, or want to be removed, apologise briefly and add [END]."
     )
 
@@ -705,6 +787,18 @@ GREETING_ONLY = re.compile(r"(?i)^\W*(?:(?:hello|hallo|hiya|hi|hey|yes|yeah|yep|
 
 def just_greeting(text: str | None) -> bool:
     return bool(GREETING_ONLY.match(text or ""))
+
+
+# lead 17 Dec (LATENCY's callbench find): after the opening ('... have you got two minutes?') a bare 'Yes.' / 'Yeah.'
+# is the ANSWER, not 'I didn't hear you' - only a greeting word (hello / hi / sorry / pardon ...) repeats the opening
+_ANSWER_ONLY = re.compile(r"(?i)^\W*(?:(?:yes|yeah|yep|yup|ya|oh|um+|er+|uh+|go on|sure|ok|okay)\W*){1,4}$")
+
+
+def didnt_hear_opening(text: str | None) -> bool:
+    """A greeting with no answer in it: 'Hello?', 'Sorry?', 'Hi, yes?' -> the opening again; 'Yes.' / 'Yeah, go on.'
+    -> no (that answers her question)."""
+    t = text or ""
+    return just_greeting(t) and not _ANSWER_ONLY.match(t)
 
 
 _ASKS_RECORDED = re.compile(
@@ -976,7 +1070,8 @@ def _money_ok(text: str) -> bool:
 # a reply that claims or implies to be a person or invents a private life is replaced by the truth (AI_DISCLOSURE):
 # a person, an age, a home, family, an office or desk of her own ('I'm at my desk') - Ray 16 Dec, both openings - and
 # (Ray 23:16) any human job title or role: manager, staff, employee, 'one of the team', 'from our office', colleagues,
-# 'I work at'. 'Calling on behalf of the management team' is true and allowed.
+# 'I work at'. BRAIN 17 Dec: a model reply never says 'on behalf of the management team' (strip_invented) - to a block
+# manager it means their own management; only Ray's fixed lines still say it (an OPEN DECISION for Ray).
 CLAIMS_HUMAN = re.compile(
     r"(?i)\b(?:i'?m|i am|as) (?:a |an |the |one of (?:the |our )?)?(?:\w+ )?(?:manager|director|staff|employee|"
     r"receptionist|secretary|administrator|coordinator|co-ordinator|engineer|surveyor|colleague|team member|"
@@ -1216,6 +1311,354 @@ def no_ray(text: str) -> str:
 _I_SEND = re.compile(r"(?i)\bI(?:'ll| will) (email|e-mail|send|forward|post)\b")
 
 
+# ---------------------------------------------------------------- goodbyes (BRAIN2 17 Dec, robot calls #1-#16)
+# 'Okay, that's fine, thanks. Bye.' - speech-to-text split it, she answered the first half with more pitch, then 'we
+# got cut off' or 'still there?' twice, and in 3 calls never gave the close (no opt-out, no contact: PECR). A goodbye
+# anywhere in their words -> the close now and the call ends; 'not today' (no call-back asked) the same; a bare 'okay,
+# thanks' after she has talked is a likely wrap-up: she checks, never pitches on (session).
+_BYE = re.compile(r"(?i)\b(?:bye(?:[\s-]?bye)?|goodbye|good-bye|cheerio|ta[\s-]?ra)\b|"
+                  r"\b(?:see (?:you|ya)(?: later| soon)?|speak (?:to you )?soon|talk (?:to you )?(?:soon|later)|take "
+                  r"care|have a (?:good|nice|lovely|great) (?:day|one|afternoon|evening|weekend|christmas))\W*$")
+# ('not now' / 'not right now' is a bad time - the model offers a call back, Ray's prompt - not an ending)
+_NOT_TODAY = re.compile(r"(?i)\bnot (?:today|this time|for us)\b|\bnot interested today\b")
+_CALL_LATER = re.compile(r"(?i)\b(?:call|ring|phone|try)(?: me| us)? (?:back|again|later)\b|\bcall ?back\b|\blater\b|"
+                         r"\btomorrow\b|\bnext (?:week|month)\b|\banother (?:time|day)\b|\?")
+_WRAP = re.compile(
+    r"(?i)^\W*(?:(?:oh,?\s+)?(?:okay|ok|alright|all right|right|lovely|great|fine|perfect|cool|sure|i see|got it|"
+    r"fair enough|no worries|that'?s (?:fine|great|lovely|good|okay|ok|grand|brilliant))\W+)*"
+    r"(?:thanks|thank you|cheers|ta)(?:\s+(?:very much|so much|a lot|for (?:calling|that|letting me know|the call|your "
+    r"call|ringing)))?\W*$")
+
+
+def says_goodbye(said: str | None) -> bool:
+    """'Bye.', 'Okay, thanks. Bye.', 'Cheerio.', 'Have a good day.' - anywhere in what they said."""
+    return bool(_BYE.search(" ".join(str(said or "").split())))
+
+
+def not_today(said: str | None) -> bool:
+    """'Not today, thanks.' / 'Not right now.' with no call-back asked for (that is the model's: 'when suits?')."""
+    t = " ".join(str(said or "").split())
+    return bool(_NOT_TODAY.search(t)) and not _CALL_LATER.search(t)
+
+
+def ends_call(said: str | None) -> bool:
+    """Their words end the call: a goodbye, or 'not today'. The close follows at once (session._fixed)."""
+    return says_goodbye(said) or not_today(said)
+
+
+def wrapping_up(said: str | None) -> bool:
+    """Only an acknowledgement and thanks ('Okay, thanks.', 'Oh right. Okay, thanks.', 'That's fine, thanks.') - after
+    she has talked, they are most likely ending the call."""
+    t = " ".join(str(said or "").split())
+    return bool(t) and bool(_WRAP.match(t))
+
+
+# Ray 17 Dec 15:10 UK: the address only when they ask for it -> CONTACT (sales@ + the registered office)
+_ADDRESS_ASK = re.compile(
+    r"(?i)\b(?:your|the|ur|company'?s?|office) (?:postal |registered |office |business |company |full |street )?"
+    r"address\b(?<!email address)(?<!e-mail address)|\bwhere (?:are|r) (?:you|u) (?:based|located)\b|"
+    r"\bwhere(?:'s| is) (?:your|the) (?:office|company|business|head office)\b|\bwhere are you from\b|"
+    r"\bwhat(?:'s| is) (?:your|the) postcode\b|\b(?:postal|registered|office|street) address\b")
+
+
+def asks_address(said: str | None) -> bool:
+    """'What's your address?', 'Where are you based?', 'Postal address?' - never 'what's your email address?'."""
+    t = " ".join(str(said or "").split())
+    return bool(_ADDRESS_ASK.search(t)) and not re.search(r"(?i)\be-?mail\b", t)
+
+
+_ASKS_REPEAT = re.compile(r"(?i)^\W*(?:sorry|pardon|what|come again|say (?:that|it) again|what was (?:that|the email|"
+                          r"it|the address)|can you (?:repeat|say) (?:that|it)(?: again)?)\b.{0,25}$")
+
+
+def asks_repeat(said: str | None) -> bool:
+    return bool(_ASKS_REPEAT.match(" ".join(str(said or "").split())))
+
+
+# a closing pleasantry of her own ('Thanks for your time, bye for now.', 'Lovely, thanks so much.') - never said when
+# the close follows ('Thanks, bye.' is in it): robot calls #4, #5, #14 said 'Thanks for your time' twice
+_PLEASANTRY = re.compile(
+    r"(?i)^[^?]{0,40}\b(?:(?:thanks|thank you)(?: (?:so|very) much| for (?:your time|calling|that|chatting|the chat|"
+    r"your help|bearing with me)|,? that'?s all)|cheers|bye(?: for now)?|goodbye|have a (?:good|nice|lovely|great) "
+    r"(?:day|one|afternoon|evening|weekend|christmas)|take care|that'?s all from me)\b[^?]{0,40}$")
+
+
+def pleasantry(text: str | None) -> bool:
+    t = " ".join(str(text or "").replace("[END]", " ").split())
+    return bool(t) and len(t.split()) <= 12 and bool(_PLEASANTRY.match(t))
+
+
+# what a pitch sounds like - never said after they wrapped up ('Okay, thanks.')
+_PITCH = re.compile(r"(?i)\b(?:contractors?'? list|approved (?:contractors? )?list|supplier list|your (?:list|panel)|"
+                    r"on file|who (?:looks after|handles|deals with|manages|sorts)|best person|repairs and maintenance|"
+                    r"day-to-day|we(?:'re| are) a\b|we (?:do|cover|offer|work)\b|how does (?:that|it|getting)|"
+                    r"process for|send (?:our|you our|over our) (?:details|info))")
+
+
+def pitches(text: str | None) -> bool:
+    return bool(_PITCH.search(text or ""))
+
+
+# ---------------------------------------------------------------- names (BRAIN2: 'Thanks, Roy.' from 'Oh right.')
+_GAVE_NAME = re.compile(r"\b(?:[Ii]'?m|[Ii] am|[Mm]y name'?s|[Mm]y name is|[Tt]his is|[Ii]t'?s|[Cc]all me)\s+"
+                        r"([A-Z][a-z]{1,15})\b|\b([A-Z][a-z]{1,15})\s+(?:speaking|here)\b")
+_NOT_NAMES = {"Sarah", "ConstFix", "Constfix", "London", "CHAS", "RAMS", "Zurich", "Fixflo", "Christmas", "VAT", "I",
+              "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "January", "February",
+              "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+              "Thanks", "Thank", "Sorry", "Okay", "Ok", "Right", "Lovely", "Great", "Brilliant", "Perfect", "Sure",
+              "Yes", "Yeah", "No", "Oh", "Ah", "Hi", "Hello", "So", "And", "But", "Well", "Um", "Cheers", "Bye",
+              "Goodbye", "Fair", "Got", "Of", "Mm", "Hmm", "Alright", "Fine", "Cool", "Nice", "Course", "Worries"}
+
+
+def names_given(caller_lines) -> set[str]:
+    """Names the caller clearly gave on this call ('I'm Sam', 'Sam speaking', 'It's Sam here')."""
+    out = set()
+    for line in caller_lines or ():
+        for m in _GAVE_NAME.finditer(str(line or "")):
+            n = m.group(1) or m.group(2)
+            if n and n not in _NOT_NAMES:
+                out.add(n)
+    return out
+
+
+def drop_unclear_name(text: str, caller_lines=(), given: set | None = None) -> str:
+    """A name she calls them by ('Thanks, Roy.', 'Sorry, Roy, did you ...?', 'Roy, can I ask ...?') that they never
+    clearly gave - speech-to-text heard 'Oh right' as 'Roy Wright' - is taken out; the rest is said as written. A name
+    they gave ('I'm Sam') may be used."""
+    given = names_given(caller_lines) if given is None else given
+
+    def unclear(n: str) -> bool:
+        return n not in _NOT_NAMES and n not in given and not _AREA.match(n)
+    t = text or ""
+    t = re.sub(r",\s*([A-Z][a-z]{1,15})(?=\s*[,.!?])", lambda m: "" if unclear(m.group(1)) else m.group(0), t)
+    t = re.sub(r"\b((?:[Tt]hanks|[Tt]hank you|[Cc]heers|[Hh]i|[Hh]ello|[Ss]orry|[Bb]ye))\s+([A-Z][a-z]{1,15})\b(?!\s+[A-Z])",
+               lambda m: m.group(1) if unclear(m.group(2)) else m.group(0), t)
+    t = re.sub(r"(^|[.!?]\s+)([A-Z][a-z]{1,15}),\s+([a-zA-Z])",
+               lambda m: (m.group(1) + m.group(3).upper()) if unclear(m.group(2)) else m.group(0), t)
+    t = re.sub(r",\s*([.!?])", r"\1", t)
+    return re.sub(r"\s+([,.!?])", r"\1", " ".join(t.split()))
+
+
+_AREA = re.compile(r"(?i)^(?:hertfordshire|essex|kent|surrey|sussex|berkshire|buckinghamshire|bedfordshire|croydon|"
+                   r"camden|hackney|islington|lambeth|lewisham|southwark|westminster|wandsworth|greenwich|bromley|"
+                   r"barnet|ealing|enfield|haringey|harrow|hounslow|newham|redbridge|merton|sutton|kingston|brent|"
+                   r"bexley|havering|hillingdon|richmond|chelsea|kensington|fulham|hammersmith|tower|waltham|barking|"
+                   r"holborn|stratford|brixton|clapham|peckham|putney)$")
+
+
+# ---------------------------------------------------------------- turn length (BRAIN2 owns it; STYLE reads the same key)
+# Robot calls: 18-25 words a turn on average, up to 40 (10-18 s). limits voice.turn_max_words (default 20): a turn
+# stops at the sentence end past it, a 2nd statement past it is not said (STYLE's 'one idea'), and a single sentence
+# that alone runs past it is cut at a clause boundary (a comma), never mid-clause.
+TURN_WORDS_DEFAULT = 20
+
+
+def turn_max_words(limits=None) -> int:
+    try:
+        v = int(limits.get("voice", "turn_max_words", default=TURN_WORDS_DEFAULT)) if limits is not None else \
+            TURN_WORDS_DEFAULT
+    except Exception:                                    # noqa: BLE001
+        v = TURN_WORDS_DEFAULT
+    return max(12, min(40, v))
+
+
+def shorten(sentence: str, max_words: int) -> str:
+    """One sentence cut to at most max_words at a clause boundary: a statement keeps its start up to the last comma /
+    dash / semicolon that fits ('So we're a London repairs and maintenance contractor, and we're looking to ...' ->
+    'So we're a London repairs and maintenance contractor.'); a question keeps its last clause ('..., so how does that
+    work on your side?' -> 'How does that work on your side?'). No boundary that fits -> as written."""
+    t = " ".join(str(sentence or "").split())
+    if len(t.split()) <= max_words:
+        return t
+    if t.endswith("?"):
+        parts = re.split(r"\s*(?:,|;|\s-\s|\u2014)\s*", t)
+        tail = re.sub(r"(?i)^(?:and|so|but|or|just|then|um|well)\b[\s,]*", "", parts[-1]).strip()
+        if len(parts) > 1 and 3 <= len(tail.split()) <= max_words:
+            return tail[:1].upper() + tail[1:]
+        return t
+    best = None
+    for m in re.finditer(r"\s*(?:,|;|\s-\s|\u2014)\s*", t):
+        head = t[:m.start()].strip()
+        n = len(head.split())
+        if n > max_words:
+            break
+        if n >= 5:
+            best = head
+    if not best:
+        return t
+    best = re.sub(r"(?i)[\s,]+(?:and|so|but|or|which|that)$", "", best).rstrip(" ,;-")
+    return best + "."
+
+
+# ---------------------------------------------------------------- invented claims (BRAIN 17 Dec, Ray's call 9)
+# 'Hi again, it's Sarah from ConstFix, calling on behalf of the management team.' - to a block manager that is THEIR
+# management team: false. A model reply never says who she calls for (beyond ConstFix), who asked her to ring, where
+# we got the number, or that they asked for / expected the call. 'on behalf of' anyone but ConstFix is taken out (or
+# becomes 'from ConstFix' when nothing else in the sentence says ConstFix); a sentence built on any other invented
+# claim is not said at all (the session goes on to her next sentence). Ray's fixed lines never pass through here.
+_BEHALF = re.compile(
+    r"(?i)(?P<lead>,\s*|\s+and\s+|\s+)?(?P<verb>\b(?:(?:i'?m|i am|we'?re|we are)\s+)?(?:just\s+)?"
+    r"(?:calling|ringing|phoning|getting in touch|here|speaking)\s+)?"
+    r"\bon behalf of\s+(?P<who>(?:[\w'&\u2019-]+\s*?){1,6}?)"
+    r"(?=\s*(?:[,.;:!?\u2026]|$)|\s+(?:to|about|and|so|because|regarding|re|asking|who|if|with|for)\b)")
+_ONLY_CONSTFIX = re.compile(r"(?i)^const\s?fix(?:\s+ltd)?$")
+INVENTED = re.compile(
+    r"(?i)\b(?:asked|told|wanted|requested|arranged for|got)\s+(?:us|me|constfix|someone)\s+to\s+(?:call|ring|phone|"
+    r"contact|get in touch|speak|give (?:you )?a (?:ring|call|bell))\b|"
+    r"\b(?:passed|gave|shared|forwarded)\s+(?:us|me|on)\s+(?:your|this|the)\s+(?:number|details|contact)|"
+    r"\b(?:suggested|recommended|referred)\s+(?:us|me|constfix|that (?:we|i))\b|"
+    r"\b(?:we|i|constfix)\s*(?:were|was|have been|'ve been)\s+(?:recommended|referred|asked to (?:call|ring|phone|"
+    r"contact)|told to (?:call|ring|phone))\b|"
+    r"\b(?:we|i)\s+(?:got|have|were given|was given|found|picked up|had)\s+(?:your|this|the)\s+(?:number|details|"
+    r"contact details)\s+(?:from|through|via|off)\b|"
+    r"\byour (?:number|details) (?:came|come|were passed|was passed)\b|"
+    r"\b(?:following|further to)\s+(?:up\s+)?(?:on\s+)?(?:your|our|the)\s+(?:enquiry|inquiry|request|call|email|"
+    r"message|form|conversation|chat)\b|\byour (?:recent )?(?:enquiry|inquiry)\b|"
+    r"\byou(?:'ve| have)?\s+(?:signed up|registered|enquired|made an enquiry)\b|"
+    r"\bwe(?:'ve| have)?\s+(?:already\s+)?(?:work(?:ed)? (?:with|for) you|done (?:some )?(?:work|jobs?) for you)\b|"
+    r"\b(?:we're|we are)\s+already\s+(?:on|one of)\s+your\b|"
+    r"\b(?:you|they)(?:'re| are) expecting (?:my|our|this|a|the) call\b")
+
+
+def strip_invented(text: str) -> tuple[str, str | None]:
+    """(what may be said, 'on behalf' when a clause was taken out / 'invented' when the sentence must not be said /
+    None). 'calling on behalf of the management team' -> gone ('... from ConstFix.') or 'calling from ConstFix'."""
+    t = text or ""
+    if INVENTED.search(t):
+        return "", "invented"
+    fixed = False
+
+    def rep(m):
+        nonlocal fixed
+        if _ONLY_CONSTFIX.match(m.group("who").strip()):
+            return m.group(0)                            # 'on behalf of ConstFix' is true
+        fixed = True
+        rest = m.string[:m.start()] + m.string[m.end():]
+        verb = m.group("verb")
+        if _CONSTFIX.search(rest) or not verb:
+            return ""
+        return (m.group("lead") or "") + verb + "from ConstFix"
+    out = _BEHALF.sub(rep, t)
+    if not fixed:
+        return t, None
+    out = re.sub(r"\s+([,.!?;:])", r"\1", " ".join(out.split()))
+    out = re.sub(r",\s*([.!?])", r"\1", out).strip(" ,;:")
+    if not re.search(r"[a-z]{2}", out, re.I):
+        return "", "invented"
+    return out[:1].upper() + out[1:], "on behalf"
+
+
+# ---------------------------------------------------------------- listening (BRAIN 17 Dec, Ray's call 9)
+# What the caller said, as the code judges it before the model answers: a clear yes, a bare 'okay' / 'mm' / 'hello'
+# (not a yes), or words that may be a mishearing (speech-to-text on a phone line: 'and up.', 'I feel you're perfect.',
+# 'So what am I talking about?'). The session turns these into notes for the model and a few hard guards.
+_CLEAR_YES = re.compile(
+    r"(?i)^\W*(?:yes|yeah|yep|yup|yea|sure|of course|go on|go ahead|fire away|absolutely|definitely|certainly|"
+    r"please do|why not|sounds (?:good|great|fine|lovely)|that'?s (?:fine|right|it|correct|great|good|lovely)|great|"
+    r"lovely|perfect|brilliant|fine|no problem|go for it|ok(?:ay)?,? (?:go|sure|yes|yeah|fine|then))\b|"
+    r"\b(?:go on|go ahead|sounds good|i'?m interested|we'?re interested|happy to|add (?:you|ya)|yes please|"
+    r"that'?d be (?:great|good|lovely|fine)|(?:is|that'?s|it'?s) (?:fine|okay|ok|alright|good)|"
+    r"i(?:'ve| have) got (?:a|two|a couple of|five|a few) (?:minutes?|mins?|sec(?:ond)?s?))\b")
+_WEAK = re.compile(r"(?i)^\W*(?:(?:ok(?:ay)?|alright|all right|right|mm+|m-?hm+|hmm+|uh-?huh|hello|hi|hiya|er+|um+|"
+                   r"oh|ah|i see|thank you|thanks)\W*){1,3}$")
+_KNOWN_SHORT = re.compile(
+    r"(?i)^\W*(?:(?:yes|yeah|yep|yup|no|nope|nah|ok(?:ay)?|alright|all right|right|sure|fine|great|lovely|perfect|"
+    r"brilliant|cheers|thanks|thank you|bye|goodbye|hello|hi|hiya|hey|sorry|pardon|what|who|why|how|when|where|"
+    r"go on|go ahead|speaking|mm+|hmm+|uh-?huh|er+|um+|oh|ah|really|of course|not really|not now|maybe|possibly|"
+    r"i see|i don'?t know|no idea|hang on|hold on|(?:one|a) sec(?:ond)?|wait|please|it is|that'?s (?:right|it|fine|"
+    r"correct)|not interested|busy|i'?m busy|we do|we don'?t|i do|i don'?t|it'?s me|me|yes please|no thanks?|"
+    r"no thank you|sounds good|why not|who'?s (?:this|that|calling)|what'?s (?:this|it|that) about|who is (?:this|it)|"
+    r"you there|i'?m here|still here|can you hear me|i can hear you)\W*)+$")
+# words a short real answer on this call uses ('We've already got contractors.', 'Mostly blocks in Croydon.',
+# 'Okay, Thursday then.') - a short line with none of them, and nothing from her last line, may be a mishearing
+_ON_TOPIC = re.compile(
+    r"(?i)\b(?:contractors?|list|panel|repairs?|maintenance|jobs?|trades?|firms?|compan(?:y|ies)|team|office|"
+    r"manager|director|boss|colleague|procurement|compliance|email|e-mail|address|inbox|portal|fixflo|send|post|call|"
+    r"ring|phone|number|busy|later|tomorrow|today|morning|afternoon|evening|week|monday|tuesday|wednesday|thursday|"
+    r"friday|weekend|minutes?|time|blocks?|flats?|buildings?|propert(?:y|ies)|estates?|leaks?|doors?|roofs?|"
+    r"plumb\w*|electric\w*|gas|boilers?|insurance|chas|price|cost|charge|quote|interested|need|use|handle|deal|"
+    r"look after|in charge|london|area|here|there|not|never|already|nobody|no one|someone|anyone|we|us|our)\b")
+_FRAGMENT = re.compile(r"(?i)^\W*(?:and|but|or|so|then|of|to|in|on|up|at|by|with|the|a|an|than|because|cos|if)\b")
+_ODD_SELF = re.compile(r"(?i)^\W*(?:so,?\s+|and\s+|but\s+)?(?:what|who|where) (?:am i|was i|do i|did i)\b"
+                       r"(?!\s+(?:talking|speaking) (?:to|with)\b)")
+# a line that asked for the time to talk (the opening, her 'have you got two minutes?' again, 'still there?')
+ASKS_TIME = re.compile(r"(?i)\b(?:two|a couple of|a few|a quick) (?:minutes?|mins?)\b|\ba (?:quick )?minute\b|"
+                       r"\b(?:good|okay|ok|alright|convenient|bad) time\b|\bquick (?:chat|word)\b|\bstill there\b|"
+                       r"\bnow (?:okay|ok|alright|a good time)\b")
+# taking odd words as a compliment ('Oh, that's kind of you to say.') - never after a line that may be misheard
+_COMPLIMENT_TAKEN = re.compile(r"(?i)\bthat'?s (?:very |so |really )?(?:kind|sweet|nice|lovely|good) of you\b|"
+                               r"\bthank(?:s| you) for (?:saying|that compliment)\b|\byou'?re too kind\b|"
+                               r"^\W*aw+\b|\bflattered\b")
+# a reply's opening celebration ('Brilliant, thanks.', 'Oh lovely!', 'Perfect.') - never on a bare 'okay'
+_EAGER = re.compile(r"(?i)^\s*(?:oh,?\s+)?(?:brilliant|lovely|perfect|great|fantastic|amazing|wonderful|excellent|"
+                    r"fab(?:ulous)?|super)\b[,!.]?(?:\s*(?:thanks|thank you)(?: so much| for that| for confirming)?"
+                    r"[,!.]?)?\s*")
+
+
+def clear_yes(said: str | None) -> bool:
+    """They plainly said yes / go on ('Yeah, go on.', 'Sure, two minutes is fine.') - not a bare 'okay'."""
+    t = " ".join(str(said or "").split())
+    return bool(_CLEAR_YES.search(t)) and not _NO.search(t) and not wants_out(t)
+
+
+def weak_answer(said: str | None) -> bool:
+    """A bare 'okay' / 'mm' / 'right' / 'hello' / 'thanks': heard, but not a yes to anything."""
+    return bool(_WEAK.match(" ".join(str(said or "").split())))
+
+
+def maybe_misheard(said: str | None, last_ai: str | None = None) -> bool:
+    """Words that may be speech-to-text's mishearing on a phone line, or don't fit: a short fragment ('and up.'), a
+    question about themselves that makes no sense ('So what am I talking about?'), or four words or fewer that are
+    not a known short answer and say nothing about the call or her last line ('I feel you're perfect.'). A soft
+    flag: the model is told to check they fit."""
+    t = " ".join(str(said or "").split())
+    if not t or _KNOWN_SHORT.match(t) or email_in(t) or wants_out(t) or asks_if_human(t) or who_confused(t):
+        return False
+    if _ODD_SELF.search(t):
+        return True
+    words = re.findall(r"[a-z0-9']+", t.lower())
+    if len(words) <= 3 and _FRAGMENT.match(t):
+        return True
+    if len(words) > 4 or t.rstrip().endswith("?") or _ON_TOPIC.search(t):
+        return False
+    hers = {w for w in re.findall(r"[a-z']{4,}", str(last_ai or "").lower())}
+    return not hers & {w for w in words if len(w) >= 4}
+
+
+def surely_misheard(said: str | None, asked_to_repeat: bool = False, last_ai: str | None = None) -> bool:
+    """Stronger than maybe_misheard - the hard guards (one sentence back, no 'that's kind of you', no 'Brilliant')
+    act on this: a fragment ('and up.'), a question about themselves that makes no sense, or after she asked them to
+    say it again, an answer that is still not one ('I feel you're perfect.'). 'Mostly blocks in Croydon.' is not."""
+    t = " ".join(str(said or "").split())
+    if not maybe_misheard(t, last_ai):
+        return False
+    words = re.findall(r"[a-z0-9']+", t.lower())
+    return bool(_ODD_SELF.search(t) or (len(words) <= 3 and _FRAGMENT.match(t)) or asked_to_repeat)
+
+
+def calm_reaction(text: str, said: str | None, unclear: bool = False) -> str:
+    """After a bare 'okay' / 'hello' or words that were surely misheard (unclear), a reply never opens by celebrating
+    ('Brilliant, thanks.' -> 'Thanks.'): that would take a yes nobody gave. A clear yes keeps it."""
+    if not text or clear_yes(said) or not (weak_answer(said) or unclear):
+        return text
+    m = _EAGER.match(text)
+    if not m:
+        return text
+    rest = text[m.end():].lstrip(" ,.!")
+    if re.search(r"(?i)\bthank", m.group(0)):
+        rest = f"Thanks. {rest}".strip()
+    return rest[:1].upper() + rest[1:] if rest else ""
+
+
+def takes_compliment(text: str | None) -> bool:
+    return bool(_COMPLIMENT_TAKEN.search(text or ""))
+
+
+# Ray's prompt (step 5) names 'our insurance, CHAS certificate and capability statement': the fire-door check replaced
+# it with FALLBACK (sim 'friendly', 17 Dec: 'How do we get you set up?' -> 'The team will confirm that for you.')
+_CHAS_CERT = re.compile(r"(?i)\bchas\s+(?:accreditation\s+)?certific\w*")
+
+
 def check_reply(text: str | None, called: str | None = None) -> tuple[str, str | None]:
     """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
     to be a person or invents personal details becomes AI_DISCLOSURE. Stage directions / markdown are dropped first
@@ -1228,6 +1671,9 @@ def check_reply(text: str | None, called: str | None = None) -> tuple[str, str |
     t = tidy_um(t, True)[0]                              # one 'um' at most; none next to a fact or the AI line
     if not t:
         return FALLBACK, "empty"
+    t, made_up = strip_invented(t)                       # BRAIN: never 'on behalf of the management team' & co
+    if made_up == "invented":
+        return FALLBACK, "invented"
     if CLAIMS_HUMAN.search(t):
         return AI_TRUTH, "claimed to be a person / personal details"
     if not _money_ok(t):
@@ -1242,6 +1688,10 @@ def check_reply(text: str | None, called: str | None = None) -> tuple[str, str |
         if why == "gas":
             if gas_claim(t):                             # TALK-FIX: only an offer / claim of gas work; 'we don't do gas' passes
                 return GAS_LINE, why
+            continue
+        if why == "fire-door certification":             # BRAIN: Ray's own step 5 says 'our CHAS certificate'
+            if rx.search(_CHAS_CERT.sub(" ", t)):
+                return FALLBACK, why
             continue
         if rx.search(t):
             return FALLBACK, why
@@ -1259,11 +1709,15 @@ TURN_MAX_WORDS, TURN_MAX_SENTENCES = 25, 2
 _TAG_Q = re.compile(r"(?i),\s*(?:right|yeah|yes|isn't it|don't you|aren't you)\?\s*$")
 
 
-def turn_done(said: str, words: int, sentences: int) -> bool:
+def turn_done(said: str, words: int, sentences: int, max_sentences: int | None = None,
+              max_words: int | None = None) -> bool:
     """After a sentence `said` (the turn so far: `words` words, `sentences` full sentences): stop talking now? A tag
-    ('..., right?') after a reflection is not the question - the soft yes-question after it is."""
+    ('..., right?') after a reflection is not the question - the soft yes-question after it is. max_sentences: this
+    turn's cap (BRAIN: 1 after words that may be misheard - check, don't pile on). max_words: this turn's word cap
+    (STYLE: limits voice.turn_max_words; default TURN_MAX_WORDS)."""
     asked = said.rstrip().endswith("?") and not _TAG_Q.search(said)
-    return asked or words >= TURN_MAX_WORDS or sentences >= TURN_MAX_SENTENCES
+    cap = TURN_MAX_SENTENCES if max_sentences is None else max_sentences
+    return asked or words >= (TURN_MAX_WORDS if max_words is None else max_words) or sentences >= cap
 
 
 def ends(text: str | None) -> bool:
