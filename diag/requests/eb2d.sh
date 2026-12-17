@@ -1,0 +1,3 @@
+sql: SELECT id, firm_id, status, substr(mailbox,1,80), created_at, substr(blocked_reason,1,120) FROM messages WHERE firm_id IN (722, 4336, 748, 3560) AND channel='form' ORDER BY id DESC LIMIT 12
+sql: SELECT e.ts, e.firm_id, json_extract(e.data,'$.message_id') mid, json_extract(e.data,'$.proof') proof, substr(json_extract(e.data,'$.net'),1,200) net, substr(json_extract(e.data,'$.detail'),1,120) d FROM events e WHERE e.type IN ('form_sent','form_sent_unconfirmed') AND e.ts >= datetime('now','-2 days') AND json_extract(e.data,'$.net') LIKE '%framer%' ORDER BY e.id DESC LIMIT 8
+sql: SELECT json_extract(e.data,'$.proof') proof, COUNT(*) n FROM events e WHERE e.type='form_sent' AND e.ts >= datetime('now','-2 days') GROUP BY proof
