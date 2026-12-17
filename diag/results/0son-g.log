@@ -1,0 +1,47 @@
+== diag 0son-g at 2026-12-17T16:02:26Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,300) v FROM kv WHERE key IN ('job_last:cqc','job_last:schools','job_last:member_search','schools_loaded_on','schools_last_load')
+key	v
+job_last:cqc	2026-12-17T15:14:52.400085+00:00
+job_last:member_search	2026-12-17T15:57:00.152229+00:00
+job_last:schools	2026-12-17T13:59:28.129532+00:00
+(3 row(s))
+
+$ sql: SELECT f.source, f.segment, m.kind, m.channel, m.variant, m.status, COUNT(*) n FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.segment='subcontract_partner' OR f.source IN ('cqc','schools','directory:prs') GROUP BY f.source, f.segment, m.kind, m.channel, m.variant, m.status
+source	segment	kind	channel	variant	status	n
+ch_bulk	subcontract_partner	first	form	sub-draft	sent	2
+directory:prs	core	first	form	form-pro-1	blocked	1
+directory:prs	core	first	form	form-pro-1	sent	1
+directory:prs	core	first	form	form-pro-2	failed	1
+directory:prs	core	first	form	form-pro-2	sent	1
+directory:prs	core	first	form	form-pro-3	sent	1
+directory:prs	operators	first	form	form-pro-3	blocked	1
+(7 row(s))
+
+$ sql: SELECT source, status, COALESCE(channel,'-') ch, COUNT(*) n FROM firms WHERE source IN ('cqc','schools','directory:prs') OR segment='subcontract_partner' GROUP BY source, status, ch ORDER BY source, n DESC
+source	status	ch	n
+ch_bulk	rejected	-	201
+ch_bulk	verified	email	5
+ch_bulk	contacted	form	2
+ch_bulk	found	-	1
+cqc	found	-	148
+cqc	rejected	-	2
+directory:prs	verified	email	7
+directory:prs	rejected	-	6
+directory:prs	contacted	form	3
+directory:prs	found	-	3
+directory:prs	verified	form	2
+directory:prs	verified	none	2
+(12 row(s))
+
+$ sql: SELECT source, COUNT(*) n FROM firms WHERE status='found' GROUP BY source ORDER BY n DESC LIMIT 12
+source	n
+cqc	148
+ch_bulk	14
+directory:prs	3
+(3 row(s))
+
+$ sql: SELECT COUNT(*) n, MIN(checked_at) a, MAX(checked_at) b FROM firms WHERE checked_at > '2026-12-17 15:00'
+n	a	b
+648	2026-12-17 15:00:14	2026-12-17 16:01:57
+(1 row(s))
