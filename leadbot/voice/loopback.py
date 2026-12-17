@@ -611,7 +611,7 @@ def queue(ctx, personas: list[str], mode: str = "local", voice="piper", n: int =
         if p not in PERSONAS:
             why = f"unknown persona {p!r}"
             break
-        spec = spec_fn(p) if spec_fn else (make_spec(ctx, p) if p in ("game", "bughunt", "decider") else None)
+        spec = spec_fn(p) if spec_fn else (make_spec(ctx, p) if p in ("game", "bughunt", "decider", "hold") else None)
         ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, batch, state, token, "
                               "spec) VALUES (?,?,?,?,?,?,?,?,?)",
                               (_utc(), _today(ctx), mode, p, voice, batch, "queued",
@@ -866,7 +866,15 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
                               k=1)[0]
         return {"accent": accent, "mood": rng.choice(("neutral", "neutral", "cheerful")), "background": "none",
                 "seed": rng.randint(1, 10 ** 6), "client": rng.choice(rs.DECIDER_CLIENTS), "variant": variant,
-                "gap": rs.decider_gap(rng)}
+                "gap": rs.decider_gap(rng),
+                "flow": rng.choices([f for f, _ in rs.DECIDER_FLOWS], weights=[w for _, w in rs.DECIDER_FLOWS], k=1)[0]}
+    if persona == "hold":                                # SARAH-QA: a receptionist, 5-50 s on hold, then back or
+        from . import robot_script as rs                 # through to a second (different) English voice
+        eng = [a[0] for a in rv.ACCENTS if not a[6]]
+        accent = rv.pick(rng, dim_weights(rdb, "accent", eng), eng)
+        return {"accent": accent, "accent2": rng.choice([a for a in eng if a != accent]), "mood": "neutral",
+                "background": "none", "seed": rng.randint(1, 10 ** 6), "variant": rng.choice(("same", "through")),
+                "hold_s": round(rng.uniform(5.0, 50.0), 1), "client": rng.choice(rs.DECIDER_CLIENTS)}
     if persona == "bughunt":                             # BUG-HUNT: 2-3 traps, the least-used ones more often
         from . import robot_bugs as rbug
         card = rbug.bug_card(rng, accent, weights=trap_weights(rdb))
@@ -1100,6 +1108,12 @@ def prepare_call(ctx, rdb, row, c: dict, persona: dict, hear=None) -> dict:
             else None
         bg.prepare(others)
     out = {"voice": voice, "background": bg, "spec": spec}
+    if persona.get("voice2_lines"):                      # SARAH-QA: the person she is put through to
+        from .robot_script import GOT_TO_GO
+        v2 = rv.MoodVoice(spec.get("accent2") or "london_m", "neutral", seed + 7, vb)
+        for line in list(persona["voice2_lines"]) + ["Bye.", "Bye now.", GOT_TO_GO]:
+            v2.synth(line)
+        out["voice2"] = v2
     _PREPARED[int(row["id"])] = out
     while len(_PREPARED) > 8:                            # never grows: only the next few calls are kept
         _PREPARED.pop(next(iter(_PREPARED)))
@@ -1114,10 +1128,16 @@ def persona_for(row, spec: dict) -> dict:
     mood = MOODS.get(spec.get("mood") or "neutral") or MOODS["neutral"]
     if spec:
         base["gap"] = mood["gap"]
+    if row["persona"] == "hold" and spec:                # SARAH-QA: same voice back or put through, hold length
+        from .robot_script import hold
+        base2 = hold(str(spec.get("variant") or "same"), float(spec.get("hold_s") or 12.0),
+                     str(spec.get("client") or "Urang"))
+        base2["gap"] = mood["gap"]
+        return base2
     if row["persona"] == "decider" and spec:             # SARAH-QA: this call's client, variant and pace
         from .robot_script import decider
         return decider(str(spec.get("client") or "Urang"), str(spec.get("variant") or "plain"),
-                       spec.get("gap") or mood["gap"])
+                       spec.get("gap") or mood["gap"], str(spec.get("flow") or "19"))
     if row["persona"] == "bughunt" and spec.get("card"):  # BUG-HUNT: its hello, its card, the line's timing trap
         from . import robot_bugs as rbug
         card = spec["card"]
@@ -1571,7 +1591,7 @@ async def handle_ws(websocket, ctx) -> None:
                      think=(bug_mind(ctx, c, int(row["id"]), persona["card"]) if (persona.get("card") or {}).get(
                          "bughunt") else game_mind(ctx, c, int(row["id"]), persona["card"]) if persona.get("card") else
                             _thinker(ctx, c, int(row["id"])) if persona.get("llm") else None),
-                     background=prep.get("background"), max_call_s=float(c["max_call_s"]),
+                     background=prep.get("background"), max_call_s=float(c["max_call_s"]), voice2=prep.get("voice2"),
                      llm_cap=int(c.get("game_turns") or 12) if persona.get("card") else int(c["llm_calls_per_call"]))
     why = None
     cpu0 = cpu_now()

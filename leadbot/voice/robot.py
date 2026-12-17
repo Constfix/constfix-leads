@@ -354,9 +354,12 @@ class RobotCall:
     WebSocket (or a test double with receive / send_bytes / send_text / close)."""
 
     def __init__(self, ws, persona: dict, voice: RobotVoice | None = None, hear=whisper_hear, think=None,
-                 max_call_s: float = 120.0, clock=time.time, llm_cap: int = 6, background=None):
+                 max_call_s: float = 120.0, clock=time.time, llm_cap: int = 6, background=None, voice2=None):
         from .robot_script import PersonaEngine
         self.ws, self.persona, self.voice, self.hear, self.think = ws, persona, voice, hear, think
+        self.voice2 = voice2                             # SARAH-QA: the person she is put through to (hold persona)
+        self.voice2_lines = set(persona.get("voice2_lines") or [])
+        self.through = False                             # a voice2 line has been said: the rest are theirs
         self.clock = clock
         self.engine = PersonaEngine(persona, max_call_s=max_call_s, llm_cap=llm_cap)
         self.codec: Codec | None = None
@@ -587,30 +590,39 @@ class RobotCall:
                 log.warning("robot model reply: %s", type(e).__name__)
         self.engine.llm_reply(text or "Sorry, go on.")
 
+    def _voice_for(self, text: str):
+        """SARAH-QA: once put through, the second voice says its lines (the receptionist never comes back)."""
+        if self.voice2 is not None and (text in self.voice2_lines or self.through):
+            self.through = True
+            return self.voice2, 2
+        return self.voice, 1
+
     async def say(self, text: str) -> None:
         """Start saying `text`: at once when its audio is ready (scripted lines are made before dialling); a line
         that still has to be synthesised (a model reply) is made off the audio loop, then started."""
         if self.voice is None:
             return
-        cached = getattr(self.voice, "_cache", {}).get(text)
+        voice, k = self._voice_for(text)
+        cached = getattr(voice, "_cache", {}).get(text)
         if cached is not None:
-            self._start(text, cached)
+            self._start(text, cached, k)
             return
         self._synth_busy = True
-        self._spawn(self._synth_then_say(text))
+        self._spawn(self._synth_then_say(text, voice, k))
 
-    async def _synth_then_say(self, text: str) -> None:
+    async def _synth_then_say(self, text: str, voice=None, k: int = 1) -> None:
+        voice = voice or self.voice
         try:
-            pcm = await asyncio.to_thread(self.voice.synth, text)
+            pcm = await asyncio.to_thread(voice.synth, text)
         except Exception as e:                           # noqa: BLE001
             log.warning("robot voice: %s", type(e).__name__)
             pcm = None
         finally:
             self._synth_busy = False
         if pcm is not None and not self.closed:
-            self._start(text, pcm)
+            self._start(text, pcm, k)
 
-    def _start(self, text: str, pcm) -> None:
+    def _start(self, text: str, pcm, k: int = 1) -> None:
         np = _np()
         n = int(RATE * self.ptime / 1000)
         pad = (-len(pcm)) % n
@@ -619,6 +631,8 @@ class RobotCall:
         t = self.now()
         dur = len(pcm) / RATE
         self.cur = {"who": "robot", "t": round(t, 3), "text": text, "planned_end": round(t + dur, 3)}
+        if k == 2:
+            self.cur["voice"] = 2                        # SARAH-QA: a new person on the line (put through)
         self.engine.robot_spoke(t, dur, text)
 
     def next_frame(self, n: int):

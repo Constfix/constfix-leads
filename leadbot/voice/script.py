@@ -3568,7 +3568,11 @@ def takes_compliment(text: str | None) -> bool:
 
 # Ray's prompt (step 5) names 'our insurance, CHAS certificate and capability statement': the fire-door check replaced
 # it with FALLBACK (sim 'friendly', 17 Dec: 'How do we get you set up?' -> 'The team will confirm that for you.')
-_CHAS_CERT = re.compile(r"(?i)\bchas\s+(?:accreditation\s+)?certific\w*")
+# SARAH-QA 18 Dec (Ray's call #20 T20, 'replaced (fire-door certification)'): 'the insurance certificate' too - the
+# insurance answer note (_CONCERNS) and COMPANY_FACTS both say 'the team can email the insurance certificate', so the
+# model said it and the fire-door check swapped it for FALLBACK. Only those two documents: any other 'certified' /
+# 'certificate' (fire doors, fitters, FIRAS ...) is still blocked.
+_CHAS_CERT = re.compile(r"(?i)\b(?:chas|insurance)\s+(?:accreditation\s+)?certific\w*")
 
 
 # COMPANY-FACTS 17 Dec (coordinator from FACTS-FINDER + Ray 16:45 UK): never on a call, facts on or off
