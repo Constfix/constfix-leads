@@ -71,7 +71,7 @@ DEFAULTS = {"enabled": True, "per_day": 1000, "auto": True, "parallel": 1, "teln
             "pause_after_failures": 5, "pause_min": 30, "recycle_mb": 2300,
             "llm_share": 0.2, "bughunt_share": 0.3, "natural_judge": True, "background_share": 0.5, "accents": True, "persona_gen_per_day": 8, "voices_loaded": 3,
             "voices_disk_mb": 1200, "focus_share": 0.4, "opening_test": True, "scribe_share": 0.2,
-            "scribe_s_per_day": 1800}
+            "scribe_s_per_day": 1800, "decider_share": 0.15}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_robot_calls (
   id INTEGER PRIMARY KEY,
@@ -263,6 +263,7 @@ def call_cfg(c: dict, rctx, token: str | None) -> dict:
     except Exception:                                    # noqa: BLE001
         row = None
     out = {**c} if robot_scribe(c, rctx, token) else {**c, "stt_provider": "whisper"}
+    out["robot_call"] = True                             # SARAH-VOICE: 'robot' switches (voice.brand_respell) read this
     tts = (row["tts"] if row is not None else None) or "piper"
     if tts == "flash":
         out["flash_reason"] = "robot test call: Flash, same voice (limits voice.loopback.grace_per_day)"
@@ -606,7 +607,7 @@ def queue(ctx, personas: list[str], mode: str = "local", voice="piper", n: int =
         if p not in PERSONAS:
             why = f"unknown persona {p!r}"
             break
-        spec = spec_fn(p) if spec_fn else (make_spec(ctx, p) if p in ("game", "bughunt") else None)
+        spec = spec_fn(p) if spec_fn else (make_spec(ctx, p) if p in ("game", "bughunt", "decider") else None)
         ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, batch, state, token, "
                               "spec) VALUES (?,?,?,?,?,?,?,?,?)",
                               (_utc(), _today(ctx), mode, p, voice, batch, "queued",
@@ -667,15 +668,36 @@ def voice_ready(v, name: str, files_only: bool = False) -> tuple[bool, str | Non
     return ok, st["err"]
 
 
-def _consent_row(rdb) -> int:
+def robot_firm(spec: dict | None) -> dict | None:
+    """SARAH-PITCH 18 Dec: the (invented, 'Example ...') firm a ROBOT-KNOWLEDGE game persona works at - its name and
+    firm type - so Sarah's call row says what a real call-list row says ('what they do'), and her firm-type pitch angle
+    is tested on every game call. None for the other personas (they keep robot_script.FIRM)."""
+    card = (spec or {}).get("card") or {}
+    if not card.get("rk"):
+        return None
+    try:
+        from . import robot_personas as rp
+        s = rp.rk_sample(card["rk"])
+    except Exception:                                    # noqa: BLE001 - ROBOT-KNOWLEDGE unreadable: the old row
+        return None
+    return {"company": str(s.get("firm_name") or "")[:80] or None, "what_they_do": str(s.get("label") or "")[:120],
+            "who": str(s.get("role") or "manager")[:60], "firm_type": s.get("firm_type")}
+
+
+def _consent_row(rdb, spec: dict | None = None) -> int:
     from .robot_script import FIRM
-    r = rdb.one("SELECT id FROM call_consent WHERE number='robot-loopback'")
+    firm, number = robot_firm(spec), "robot-loopback"
+    if firm:                                             # one row per invented firm (7 types x 3 names at most)
+        number = f"robot-loopback:{firm['firm_type']}:{re.sub(r'[^a-z0-9]+', '-', str(firm['company']).lower())[:40]}"
+    else:
+        firm = FIRM
+    r = rdb.one("SELECT id FROM call_consent WHERE number=?", (number,))
     if r is not None:
         return int(r["id"])
     return rdb.insert("INSERT INTO call_consent(number, company, what_they_do, who, consent_source, consent_date, line, "
                       "test, state, imported_at, imported_by, team_briefed, team_briefed_source) "
                       "VALUES (?,?,?,?,?,date('now'),?,?,?,datetime('now'),?,?,?)",
-                      ("robot-loopback", FIRM["company"], FIRM["what_they_do"], FIRM["who"],
+                      (number, firm["company"], firm["what_they_do"], firm["who"],
                        "robot test caller (no real firm)", "robot", 1, "ok", "loopback", 1, "robot test"))
 
 
@@ -832,6 +854,15 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
     accents = [a[0] for a in rv.ACCENTS if not a[6] or accent_ok(ctx, a[0], rdb) is not False]
     accent = rv.pick(rng, dim_weights(rdb, "accent", accents), accents)
     spec: dict = {"accent": accent}
+    if persona == "decider":                             # SARAH-QA: Ray's test calls - his clean line, an English
+        from . import robot_script as rs                 # voice, Sarah's real opening (no A/B line), the client named
+        eng = [a[0] for a in rv.ACCENTS if not a[6]]
+        accent = rv.pick(rng, dim_weights(rdb, "accent", eng), eng)
+        variant = rng.choices([v for v, _ in rs.DECIDER_VARIANTS], weights=[w for _, w in rs.DECIDER_VARIANTS],
+                              k=1)[0]
+        return {"accent": accent, "mood": rng.choice(("neutral", "neutral", "cheerful")), "background": "none",
+                "seed": rng.randint(1, 10 ** 6), "client": rng.choice(rs.DECIDER_CLIENTS), "variant": variant,
+                "gap": rs.decider_gap(rng)}
     if persona == "bughunt":                             # BUG-HUNT: 2-3 traps, the least-used ones more often
         from . import robot_bugs as rbug
         card = rbug.bug_card(rng, accent, weights=trap_weights(rdb))
@@ -1052,7 +1083,8 @@ def prepare_call(ctx, rdb, row, c: dict, persona: dict, hear=None) -> dict:
             rdb.execute("UPDATE voice_robot_calls SET spec=? WHERE id=?", (json.dumps(spec), row["id"]))
     seed = int(spec.get("seed") or 1)
     voice = rv.MoodVoice(spec["accent"], spec.get("mood") or "neutral", seed, vb)
-    for line in [s2["say"] for s2 in persona.get("steps") or []] + list(persona.get("trick_lines") or []):
+    for line in [s2["say"] for s2 in persona.get("steps") or []] + list(persona.get("trick_lines") or []) + \
+            list(persona.get("react_lines") or []):
         voice.synth(line)
     bg = None
     kind = spec.get("background") or "none"
@@ -1078,6 +1110,10 @@ def persona_for(row, spec: dict) -> dict:
     mood = MOODS.get(spec.get("mood") or "neutral") or MOODS["neutral"]
     if spec:
         base["gap"] = mood["gap"]
+    if row["persona"] == "decider" and spec:             # SARAH-QA: this call's client, variant and pace
+        from .robot_script import decider
+        return decider(str(spec.get("client") or "Urang"), str(spec.get("variant") or "plain"),
+                       spec.get("gap") or mood["gap"])
     if row["persona"] == "bughunt" and spec.get("card"):  # BUG-HUNT: its hello, its card, the line's timing trap
         from . import robot_bugs as rbug
         card = spec["card"]
@@ -1123,10 +1159,14 @@ def auto_queue(ctx, rdb, c: dict, rng=None) -> int | None:
         u["llm_usd"] < float(c["llm_usd_per_day"]) * 0.9
     r = rng.random() if game_ok else 1.0
     bug = float(c.get("bughunt_share") or 0)
+    llm = float(c.get("llm_share") or 0)
+    dec = float(c.get("decider_share") or 0)
     if r < bug:                                          # BUG-HUNT: a caller trying to catch her out
         persona = "bughunt"
-    elif r < bug + float(c.get("llm_share") or 0):       # ROBOT-PLUS: a model-played caller
+    elif r < bug + llm:                                  # ROBOT-PLUS: a model-played caller
         persona = "game"
+    elif (r < bug + llm + dec) if game_ok else rng.random() < dec:
+        persona = "decider"                              # SARAH-QA: Ray's own test calls (scripted: no robot model)
     else:
         w = persona_weights(rdb, keys)
         for k in focus_today(ctx, rdb).get("personas") or []:   # WEAK-SPOT: the day's worst fail type, 3x
@@ -1258,7 +1298,7 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None, restar
             rdb.execute("UPDATE voice_robot_calls SET state='failed', why=? WHERE id=?",
                         (f"robot voice (Piper) could not speak: {type(e).__name__}: {str(e)[:80]}", row["id"]))
             return 0
-    cid = _consent_row(rdb)
+    cid = _consent_row(rdb, spec)                       # SARAH-PITCH: a game persona's own (invented) firm
     sarah = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at, "
                        "est_gbp) VALUES (?,?,?,?,?,?,?,?)", (cid, row["token"], "sip", "robot", 1, "dialing", _utc(),
                                                              0))
@@ -1573,15 +1613,15 @@ def _natural(ctx, c: dict, rid: int, transcript: list, n: dict) -> dict | None:
     SARAH-TEACH: the call id picks the 3 real exchanges the judge compares her with."""
     from . import robot_natural as rn
     llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
-    text = llm.complete("You judge how natural a phone caller sounds: strict, fair, specific.",
-                        rn.prompt(transcript, n, seed=rid), max_tokens=160, purpose=f"voice_robot_natural#{rid}",
-                        spend_provider=SPEND)
+    text = llm.complete(rn.SYSTEM, rn.prompt(transcript, n, seed=rid), max_tokens=160,
+                        purpose=f"voice_robot_natural#{rid}", spend_provider=SPEND)
     return rn.parse(text)
 
 
-def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None) -> None:
+def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None, line=None) -> None:
     """NATURAL (Ray 23:02): every robot call where both sides talked gets the naturalness judge - inside the day's
-    robot model budget (llm_usd_per_day / llm_calls_per_day), switch voice.loopback.natural_judge."""
+    robot model budget (llm_usd_per_day / llm_calls_per_day), switch voice.loopback.natural_judge.
+    SARAH-CALIBRATE: line = the robot's record; the judge also gets what the caller actually said (not stored)."""
     from . import robot_natural as rn
     tr = [t for t in (sarah or {}).get("transcript") or [] if isinstance(t, dict)]
     if natural is False or not c.get("natural_judge") or not rn.judged(tr):
@@ -1591,12 +1631,12 @@ def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None) 
         res["n"]["natural_skipped"] = "the day's robot model budget is used"
         return
     try:
-        got = (natural or _natural)(ctx, c, rid, tr, res.get("n") or {})
+        got = (natural or _natural)(ctx, c, rid, tr, {**(res.get("n") or {}), "caller_said": rn.caller_said(line)})
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         res["n"]["natural_skipped"] = f"failed: {type(e).__name__}"
         return
     if got:
-        res["n"]["natural"] = got
+        res["n"]["natural"] = {**got, "v": rn.JUDGE_VERSION}   # SARAH-CALIBRATE: which prompt scored it (re-score drift)
 
 
 def talk_measure(sarah: dict, res: dict) -> None:
@@ -1694,7 +1734,7 @@ def score_row(ctx, rdb, row, judge=None, bug_judge=None, natural=None) -> dict:
         res["n"]["bugs"] = find_bugs(ctx, c, row, res, sarah, card if bughunt else None, line, bug_judge)
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         log.warning("robot bugs: %s", type(e).__name__)
-    natural_score(ctx, c, int(row["id"]), sarah, res, natural)
+    natural_score(ctx, c, int(row["id"]), sarah, res, natural, line)
     talk_measure(sarah, res)
     if spec.get("opening"):
         res["n"]["opening"] = spec["opening"]
@@ -1752,7 +1792,8 @@ def _fmt_call(rdb, r, width: int = 110) -> list[str]:
                f">1 question {n.get('multi_question_turns')}, claims {n.get('claims')}, AI disclosed "
                f"{n.get('ai_disclosed', 'n/a')}, closed {n.get('closed')}; on the line {n.get('sarah_talk_s')} s")
     own = {k: v for k, v in n.items() if k.startswith(("sarah_first", "sarah_reply", "sarah_still", "sarah_stt",
-                                                         "sarah_tts", "sarah_barge", "sarah_turn_det", "own_"))}
+                                                         "sarah_tts", "sarah_barge", "sarah_turn_det", "own_",
+                                                         "sarah_pace", "sarah_pause"))}
     if own:
         out.append(f"  her own metrics: {json.dumps(own)[:300]}")
     cpu = {}
@@ -2205,16 +2246,10 @@ def coach(ctx, day: str | None = None, rdb=None) -> dict:
             lines.append(f"Top issue: {cached['top_fail'][0]} x{cached['top_fail'][1]}")
         nat = cached.get("natural") or {}
         if nat.get("n"):                                 # NATURAL (Ray 23:02): vs a skilled human caller, goal 100
-            from .robot_natural import AREA_WORDS
-            area = (nat.get("areas") or [[None, 0]])[0]
-            fix = (nat.get("fixes") or [[None, 0]])[0][0]
-            from .human_reference import gaps as human_gaps
-            from .robot_natural import LOW
-            gap = human_gaps(cached.get("talk") or {}) if nat["median"] < LOW else []   # SARAH-TEACH: where she's off
-            lines.append(f"Naturalness: median {nat['median']}/100 vs a skilled human caller (goal 100, {nat['n']} "
-                         f"calls judged)" + (f"; holding her back most: {AREA_WORDS.get(area[0], area[0])} x{area[1]}"
-                                             if area[0] else "") + (f"; robots' top fix: '{fix}'" if fix else "")
-                         + (f"; vs real people on the phone: {', '.join(gap)}" if gap else ""))
+            from .robot_natural import coach_line, last_calibration
+            # SARAH-CALIBRATE: her median against real people's on the same judge, and in plain words what separates
+            # her from them in the top 2 areas (SARAH-TEACH's measured gaps kept)
+            lines.append(coach_line(nat, cached.get("talk") or {}, last_calibration(rdb)))
     f_bits = []
     if cached.get("weakest"):
         w = cached["weakest"]

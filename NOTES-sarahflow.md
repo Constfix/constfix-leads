@@ -111,6 +111,12 @@ The call's notes came from the live DB read-only: no turn was marked `unsure`; t
 
 Lesson 3 (busy "can't talk" twice means the close at once) has been in since 4c0cfcd2 (`_busy_again`).
 
+### No stock line on a loop (18 Dec, robots #310 #312 #316)
+
+**12i.** After the model switch, three bug-hunt calls (20:21-20:24 UTC) answered every caller turn with "The team will confirm that for you." 6-8 times in a row; naturalness 2-4/100.
+- There was no filter note, so the model gave nothing usable at all. The cause is outside flow: the BRAIN agent's Opus switch (d0795469).
+- Flow guard: with nothing usable twice in a row, she says "I'll let you go." + Ray's close. She never says the stock line twice running.
+
 ### ab830047: robot hearing (robot only)
 
 **13.** The robot no longer takes a lone "Bye." heard from Sarah before her close as her close. In #196 its whisper heard her 0.3 s "Mm." as "Bye.", and it hung up.
@@ -124,9 +130,9 @@ Lesson 3 (busy "can't talk" twice means the close at once) has been in since 4c0
 - `leadbot/voice/robot_bugs.py`: the judge's close rule.
 
 ## Tests
-- `tests/test_sarahflow.py` (59) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
+- `tests/test_sarahflow.py` (61) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
 - `tests/test_loopback.py::test_a_game_caller_that_decides_to_go_says_it_then_hangs_up` was updated: the robot now waits for her close after "Not interested. Bye."
-- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2004 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
+- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2006 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
   - 2 tests fail the same way on main, both network-only (huggingface blocked here): test_smartturn.py::test_the_session_loader_records_why_and_never_raises and test_voiceb_loop_free.py::test_models_load_in_a_worker_thread_and_fall_back_to_the_loop.
 - `script.wording_approved()` is still True: no approved text changed, and no new fixed wording. Sarah only uses LET_GO, CLOSE_SHORT, BRIEFED_WHO, GAS_LINE, GOODBYE; the rest is the model's own words under notes.
 
