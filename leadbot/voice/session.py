@@ -950,6 +950,7 @@ class CallSession:
         if self._switch("answer_tips", True) and not script.asks_why_us(said):   # SARAH-STYLE: their worry ->
             notes += script.concern_notes(said, script.facts_on(self.ctx.limits))  # the approved facts that answer it
         if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last):
+            notes += self._pitch_notes(said)             # Ray's call #19: the pitch first, then one question
             step = script.next_step_note(said, self._email_taken())   # SARAH-STYLE: the small step, never a push
             if step:
                 notes.append(step)
@@ -1210,6 +1211,20 @@ class CallSession:
             except (KeyError, IndexError, TypeError):
                 return False
         return _on(v)
+
+    def _pitch_notes(self, said: str) -> list[str]:
+        """Ray's call #19 (17 Dec 19:59 UTC): after his 'Yeah, sure' she asked who looks after contractors, then who he
+        uses, then the firm's name again, and never said why she was calling. Now: the short pitch first (once, when
+        no line of hers has said why she's calling yet); 'myself' -> the ask; one question about them before the ask."""
+        mine = [str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"]
+        if not any(script.pitches(x) and re.search(r"(?i)\blist\b|\bpanel\b|\bon file\b", x) for x in mine):
+            return [script.PITCH_NOTE]
+        if any(script.made_the_ask(x) for x in mine):
+            return []
+        if script.does_it_myself(said):
+            return [script.ASK_NOTE]
+        found = [q for q in self._asked_questions() if script.question_intents(q) & {"who they use"}]
+        return [script.ASK_NOW_NOTE] if found else []
 
     def _email_taken(self) -> bool:
         """An address was given on this call (read back / kept) - no more asks for one."""
@@ -1721,15 +1736,17 @@ class CallSession:
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
                             "call": self.call_id, "why": "kept going after 'can't talk'" if busy else "who line again"})
                         continue
-                    if why in ("invented", "human life") or (not why and unclear and script.takes_compliment(words)) or \
+                    if why in ("invented", "human life", "client named") or \
+                            (not why and unclear and script.takes_compliment(words)) or \
                             (not why and sty.on and style.fake(words)) or (not why and wrap and script.pitches(words)):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
                             "call": self.call_id, "why": why or ("fake familiarity / urgency" if style.fake(words)
                                                                  else "pitch after a wrap-up" if wrap and
                                                                  script.pitches(words) else
                                                                  "compliment on unclear words")})
+                        moved_on = moved_on or why == "client named"   # Ray's #19: never 'The team will confirm
                         why = None                       # BRAIN: that sentence is not said; her next one may be
-                        continue
+                        continue                         # that for you.' for a name - she moves on (_move_on)
                     if shape and not why and words and not n_said:
                         if reacted and style.opens_with_reaction(words):     # SARAH-STYLE: 'Got it. Brilliant,
                             rest = style.strip_stacked(words)                # thanks. So, um, ...' -> 'Got it. So, ...'

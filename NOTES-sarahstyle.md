@@ -22,7 +22,16 @@ lines never pass through it.
 
 | de15cd9 (7/), held | **Robot buyers judge like real buyers.** `BUYER_TASTE` goes in both buyer prompts. **Taken back out of the branch** (the lead: on hold about 2 hours, so the style releases get a clean before/after on today's buyers). Re-apply on its own with `git revert <the revert commit>`. Each warm or cool point comes from an outside source (see the table below). | - |
 
+| 33f837d (8/) | **Ray's number line** (approved 23:42): "You're on the list of firms ConstFix calls, the team can tell you more." Said in code as `script.NUMBER_SOURCE`. An opt-out comes first, and an AI question in the same turn still gets the AI answer. 'How did you get this / my / our number' is still an opt-out (`OPT_OUT`, a hard line; see the open decisions). | - |
+| b97cd81 (9/) | **Areas and trades, plainly** (#274's honesty fail was 'all of London, plus Hertfordshire and Essex': part of the list sounded like all of it). A list of places is never cut. 'Where do you cover?' gets London plus all eight counties in one short sentence. 'What trade(s)' gets one plain sentence: everything except gas and boilers, plus two or three examples. | - |
+| e7b303b (10/) | **No apologies for herself.** #274 had three: 'I've been a bit vague there', 'I've mangled that', 'my line's been patchy'. | - |
+| 4d0ea42 (11/) | **Ray's call #19** ('why is she questioning me instead of selling me a pitch'). After a yes she gives the short pitch first: why she's calling plus ONE true fact that fits (`PITCH_NOTE`), then one question. 'Myself' goes straight to the ask (`ASK_NOTE`). At most one question about them before the ask (`ASK_NOW_NOTE`). 'What was that name again?' counts as pressing for a firm's name. A client's name is dropped, not replaced with 'The team will confirm that for you.' | under `persuade_tips` |
+
 All switches take true, false or robot (`session._switch`).
+
+**BUYER_TASTE (7/) is held.** Its re-apply is ready on the local branch `local-buyertaste` (commit 1ea1ac85, not pushed). When the lead says go: `git -C /home/claude/sarahstyle cherry-pick 1ea1ac85`, run the robot tests, then push.
+
+**'Concerns answered 0.0' after 2321.** On #274 the buyer had one worry, and its lost reason was 'no proof of quality yet'. She never offered proof, so this is real, not the scorer (the ids now match as ints, '1.' or the worry's own text).
 
 ## Before and after: the turns I read
 
