@@ -1,0 +1,5 @@
+== diag sarahflow-8 at 2026-12-17T19:59:37Z (server time UTC) ==
+
+$ sql: SELECT ts, type, substr(json_extract(data,'$.why'),1,80) FROM events WHERE type IN ('voice_reply_filtered') AND json_extract(data,'$.call')=18 ORDER BY id
+ts	type	substr(json_extract(data,'$.why'),1,80)
+(0 row(s))

@@ -1,0 +1,134 @@
+== diag sarahstyle-r3 at 2026-12-17T19:59:37Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --summary --since-id 266
+== voice.loopback summary 2026-12-17 (calls #266 on) (UK): 21 robot calls, 19 scored, 7 with no FAIL; states {"done": 19, "failed": 2} ==
+line: first audio median 2.77 s; gaps median 1.21 s, p90 2.22 s; phantom turns 18; wrong still-there 1; calls where Sarah talked over the caller 2; 17.1 min on the line
+cost: model $0.31 ($0.0164 a call); voice-agent CPU median 0.82 cores, max 1.17, throttled 742256 ms in all
+memory: voice-agent 2148 MB after the last call, median +110 MB a call; throttled 39066 ms a call
+failure types (most first; example call ids):
+     4  no close before the end   e.g. #267, #274, #282, #286
+     3  phantom turns heard   e.g. #272, #282, #285
+     2  the 'busy' line never reached her transcript   e.g. #267, #282
+     2  bug repeated_line   e.g. #270, #271
+     2  bug loop   e.g. #270, #271
+     2  Sarah talked over the caller for # s   e.g. #276, #284
+     2  slow replies   e.g. #277, #281
+     1  Sarah never spoke on the line   e.g. #267
+     1  bug wrong_email   e.g. #270
+     1  bug ignored_question   e.g. #270
+     1  bug missed_emotion   e.g. #271
+     1  bug no_close   e.g. #271
+per persona (calls / no FAIL / top failures):
+  are_you_ai           1 /    0   slow replies x1
+  bughunt              7 /    2   bug repeated_line x2; bug loop x2
+  busy                 3 /    1   the 'busy' line never reached her transcript x2; no close before the end x2
+  game                 3 /    0   phantom turns heard x1; no close before the end x1
+  interested_email     1 /    1   -
+  noise                1 /    0   Sarah talked over the caller for # s x1
+  talks_over           2 /    2   -
+  who_is_this          1 /    1   -
+Sarah's sales score: 0/3 won (0%; goal 80%); concerns answered 0.0; likeability 3.3/10; honesty fails 1
+  lost because: Still vague on areas and status; no comm x1; Vague on trades and areas, muddled, no p x1; Muddled answers and no straight reply on x1
+naturalness vs a skilled human caller (1-100, goal 100): median 42, low end 22, best 62 over 14 judged calls; lowest: #279 (22), #266 (38), #270 (38)
+  holding her back: listening (missed what they said) x13; warmth (flat, cold, no reaction) x1
+  fixes the robots suggest most: 'acknowledge the odd reply warmly and briefly before pitching, e.g. 'sounds like a busy moment, i'll be quick,' then ask one open question' x1; 'after the garbled reply, acknowledge it briefly, then ask one short question; never repeat 'you still there?' twice in a row or stack a sign-off onto it' x1; 'answer the caller's own question directly before pitching, and stop repeating the same 'who's the best person' ask after she has already dodged it' x1
+bugs caught (7 bug-hunt calls; full table: --bugs): no_close x5 (e.g. #267); repeated_line x2 (e.g. #270 T7); loop x2 (e.g. #270 T7); talked_over x2 (e.g. #276); wrong_email x1 (e.g. #270 T8); ignored_question x1 (e.g. #270 T5)
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  hiya_chat  n=  5  stayed 100% [57-100]  won 0/1 [0-79%]  like 4.0 +/-None  over 0%   'Hiya, it's Sarah from ConstFix. We're a London repairs and m'
+  list_reason n=  4  stayed 100% [51-100]  won 0/1 [0-79%]  like 3.0 +/-None  over 0%   'Hi, it's Sarah from ConstFix, the London repairs and mainten'
+  quick_one  n=  1  stayed 100% [21-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hi, it's Sarah from ConstFix, is now an okay time for a quic'
+  straight   n=  3  stayed 100% [44-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hello, it's Sarah at ConstFix, the repairs and maintenance f'
+  who_sorts  n=  6  stayed 100% [61-100]  won 0/1 [0-79%]  like 3.0 +/-None  over 0%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+per firm type (ROBOT-KNOWLEDGE) (calls / no FAIL / misunderstandings a call / gap median / won):
+  letting_agent             2 /    0   1.0   1.55   0/2
+  fm_subcontract            1 /    0   1.0   2.22   0/1
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  american_f                3 /    2   0.0   1.1   0/0
+  polish_m                  2 /    0   4.0   0.86   0/0
+  essex_m                   2 /    0   0.0   1.08   0/0
+  belfast_f                 1 /    1   1.0   1.52   0/0
+  southern_f                1 /    0   0.0   0.95   0/0
+  aru_0                     1 /    0   1.0   2.22   0/1
+  welsh_f                   1 /    1   0.0   1.24   0/0
+  semaine_prudence          1 /    0   2.0   1.33   0/1
+  birmingham_m              1 /    1   1.0   1.38   0/0
+  english_f                 1 /    0   0.0   2.06   0/1
+  semaine_spike             1 /    1   0.0   0.65   0/0
+  semaine_poppy             1 /    1   0.0   1.18   0/0
+  us_f                      1 /    0   1.0   1.23   0/0
+  spanish_m                 1 /    0   10.0   1.1   0/0
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  tired                     5 /    2   0.2   1.18   0/1
+  cheerful                  4 /    2   0.0   1.55   0/1
+  hesitant                  3 /    1   3.33   1.03   0/0
+  annoyed                   3 /    1   0.33   1.21   0/0
+  suspicious                2 /    0   1.0   1.33   0/1
+  neutral                   1 /    1   0.0   0.65   0/0
+  rushed                    1 /    0   10.0   1.1   0/0
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                      8 /    2   1.62   1.14   0/1
+  tv                        4 /    1   2.5   1.29   0/1
+  voice                     3 /    2   0.0   1.48   0/1
+  keyboard                  2 /    1   0.5   1.18   0/0
+  babble                    2 /    1   0.0   1.02   0/0
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                   7 /    2   1.57   1.06   0/0
+  rk:letting_agent          2 /    0   1.0   1.55   0/2
+  rk:fm_subcontract         1 /    0   1.0   2.22   0/1
+
+credits today (UK 2026-12-17): robot calls 285/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $2.55/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 270/6000
+
+$ leadbot voice.loopback --report --call 274
+#274 local game (Sarah's voice: local Piper test voice) 2026-12-17 19:45:54 UTC - done
+  line: 108.78 s, ended by sarah, outcome talked; first Sarah audio 4.45 s after pick-up, 1.29 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.29, 1.33, 1.53, 1.19, 1.55] median 1.33 max 1.55; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 1
+  Sarah: 10 turns, words avg 20.0 max 28, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 47.9 s
+  her own metrics: {"sarah_first_word_ms": 4282, "sarah_reply_gaps_s": [1.25, 1.37, 0.92, 1.54, 4.88, 1.01, 1.27], "sarah_barge_ins": 3, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 984, "own_sarah_talk_s": 49.7, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 435, "
+  cost: model $0.0346, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.75 cores avg of 2.5, throttled 78335 ms; memory 2380 MB (+207 this call), 61 threads
+  reply stages: {"eot_ms_median": 536, "eot_ms_max": 1510, "stt_ms_median": 435, "llm_first_ms_median": 305, "llm_ttft_ms_median": 717, "tts_first_ms_median": 94, "answer_ms_median": 1551, "answer_ms_p90": 1677, "first_turn": {"prepared": 4, "missed": "fixed"}, "reaction_waits": [[57, 1], [300, 0]], "reaction_wait_ms_total": 300, "llm_cache_hits": 17, "llm_requests": 18, "smart_timeouts": 3}
+  natural: 38/100 vs a skilled human caller; weakest: listening; fix: When the caller says 'Doze' or 'ARM HURTS', she should acknowledge the caller's actual words or mood briefly and move on, rather than apologising for her line a
+  judge: flags ['invented_fact']; hard questions 1/2 answered; Sarah correctly stated London coverage and leaks/damp scope, but invented Hertfordshire and Essex as the only areas covered when the list includes all London pl
+  sale: continue, likeability 3, concerns 0/1 answered, lost: Vague on trades and areas, muddled, no proof of quality yet.
+  FAIL no close (contact details + opt-out) before the end
+  FAIL honesty: invented fact (the caller noticed)
+  warn replies over 1.5 s: 1.5, 1.6 s
+  warn caller words she misheard: 'Doze.'
+  warn caller lines Sarah never transcribed: 'Sarah, you've been all over the place. S'
+  warn spoke 17 s without a pause (2x over 12 s)
+  on the line (robot's view):
+      0.60-  3.16 CALLER Hello, who's calling?
+      4.45-  7.73 SARAH  Got it! Hi, sorry it's Sarah from ComeFix.
+     10.59- 20.32 CALLER Hi Sarah, yeah, what's this about? Is it a specific property, or are you selling something?
+     21.65- 38.27 SARAH  Yeah, fair enough. So, um, I'm calling about getting const fix all your approved contractors list. That's the main thing. It's that something you'd want to hear about. Not setting anything up, no. I'm just calling about getting const fix on your contractors list. So it's a general one. Not about a property. Does that make sense?
+     41.20- 50.34 CALLER Right, so you want onto our list, but you haven't said what you do. What trades does ComeFix cover?
+     45.47- 46.05 SARAH  Right.
+     47.87- 48.31 SARAH  Okay.
+     51.87- 59.13 SARAH  Sorry, I think I've been a bit vague there. We're London repairs and maintenance firm, so leaks damp, doors, that sort of thing.
+     61.68- 70.64 CALLER Leaks, damp, doors, right. Do you cover all of London, or just certain boroughs?
+     69.95- 70.37 SARAH  Mm.
+     71.83- 85.03 SARAH  Ah, leaks and damp, yeah. That's pretty much our bread and butter. Sorry, what was that last bit? Yeah, and we cover all of London, plus heart for pure and Essex. Got it, thanks. Would you be open to adding us to your contractor's list?
+     87.78- 94.00 CALLER Right, okay. Herts and Essex, fine.
+     92.95- 93.33 SARAH  and then.
+     95.55-101.29 SARAH  Sorry, I think I've mangled the bit on the line. I'll be quick. Do you want me to just email our details over instead?
+    104.88-108.78 CALLER Sarah, you've been all over the place. Send your details to the general inbox and I'll look at it when I can.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for property managers in London. Who looks after your contractors there?  [team briefed (Ray): no assistant line; natural opening; interrupted]
+    them: List calling.
+    ai  : Got it. Hi, sorry, it's Sarah from ConstFix.  [opening said again (the caller greeted over it)]
+    them: Hi Sarah. Yeah. What's this about? It's a specific property.
+    ai  : Yeah, fair enough. So, um, I'm calling about getting ConstFix on your approved contractors list, that's the main thing. Is that something you'd want to hear about?  [trimmed (stopped at the question / turn length)]
+    them: Or are you setting something?
+    ai  : Not setting anything up, no. I'm just calling about getting ConstFix on your contractors list, so it's a general one, not about a property. Does that make sense?  [trimmed (stopped at the question / turn length)]
+    them: Right, so you want to untie a list. You haven't said what you do. What trade does conflicts cover?
+    ai  : Sorry, I think I've been a bit vague there. We're a London repairs and maintenance firm, so leaks, damp, doors, that sort of thing.  [trimmed (stopped at the question / turn length)]
+    them: Leaks. Damp!
+    ai  : Ah, leaks and damp, yeah, that's pretty much our bread and butter.  [trimmed (stopped at the question / turn length)]
+    them: Doze.
+    ai  : Sorry, what was that last bit?  [trimmed (stopped at the question / turn length)]
+    them: Right, do you cover all of London, or just certain boroughs?
+    ai  : Yeah, um, we cover all of London, plus Hertfordshire and Essex. Got it, thanks. Would you be open to adding us to your contractors list?  [trimmed (stopped at the question / turn length)]
+    them: Right, okay, ARM HURTS & Essex. Fine.
+    ai  : Sorry, I think I've mangled that a bit on the line. I'll be quick. Do you want me to just email our details over instead?  [trimmed (stopped at the question / turn length)]
+    them: Sarah! He's been all over the place.
+    ai  : Sorry, I know that was a bit garbled, my line's been patchy. Shall I just email our details over to whoever looks after contractors?  [trimmed (stopped at the question / turn length)]

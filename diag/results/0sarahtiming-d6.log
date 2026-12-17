@@ -1,0 +1,2 @@
+== diag 0sarahtiming-d6 at 2026-12-17T19:59:37Z (server time UTC) ==
+REJECTED (nothing ran): logs: bad --tail '6000' (1-5000)
