@@ -35,7 +35,7 @@ def test_the_prompt_carries_the_call_flow_and_keeps_every_rule():
                  "the easiest way for their team to send us a job", "no free first job", "try us on a small job", "Never say anything bad",
                  "Never say we're already on it", "'I'll pass that to Ray.'", "Ray sends everything",
                  "Never pretend you've spoken before", "A no is a no", "one clear next step", "Read back",
-                 "Never suggest one yourself", "Ray can give them a ring himself", "Pick up one detail",
+                 "never suggest a day or time yourself", "Ray can give them a ring himself", "Pick up one detail",
                  "only after they've used them",
                  # what was there stays
                  "Never claim to be human", "Never promise an arrival or response time", "Never discuss gas",
@@ -51,7 +51,7 @@ def test_every_example_line_obeys_the_limits_and_ends_where_a_turn_would():
         said, why = script.check_reply(line)
         assert why is None and said == line, line
         assert len(line.split()) <= script.TURN_MAX_WORDS, line
-        assert line.endswith("?") and line.count("?") == 1, line                    # one question, then listen
+        assert line.endswith("?") and line.count("?") - line.count(", right?") == 1, line   # one real question
 
 
 # ---------------------------------------------------------------- code backs it

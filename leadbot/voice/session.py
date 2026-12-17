@@ -178,7 +178,9 @@ class CallSession:
         return text
 
     def _prompt(self) -> str:
-        lines = [f"{'Assistant' if t['who'] == 'ai' else 'Caller'}: {t['text']}" for t in self.transcript[-20:]]
+        lines = [f"{'Assistant' if t['who'] == 'ai' else 'Caller'}"
+                 f"{' (cut off - they spoke over you)' if t.get('note') == 'interrupted' else ''}: {t['text']}"
+                 for t in self.transcript[-20:]]
         return ("The call so far:\n" + "\n".join(lines) +
                 "\n\nWrite the assistant's next words only (one or two short sentences).")
 
@@ -310,6 +312,9 @@ class CallSession:
             line = script.unbriefed_line()
             self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
             return line, False
+        if script.asks_about_gas(said):                  # Ray 17 Dec ~14:25: his gas line, word for word
+            self._say("ai", script.GAS_LINE, note="gas / boilers: Ray's line")
+            return script.GAS_LINE, False
         got = self._email(said)
         if got is not None:
             return got
@@ -347,6 +352,10 @@ class CallSession:
         end, why, total, pieces = False, None, 0, None
         n_words = n_said = 0                             # HUMAN-C: a turn stops at its question / ~2 sentences
         trimmed = False
+        last_ai = next((t["text"] for t in reversed(self.transcript) if t["who"] == "ai"), None)
+        last_reaction = script.reaction_of(filler) or script.reaction_of(last_ai)   # never the same twice running
+        um_free = True                                   # one 'um' a turn at most
+        first = True
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
@@ -364,6 +373,12 @@ class CallSession:
                     if script.ends(snt):
                         end = True
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None)
+                    if not why and words:
+                        if first:
+                            words = script.vary_reaction(words, last_reaction)
+                        first = False
+                        words, kept = script.tidy_um(words, um_free)
+                        um_free = um_free and not kept
                     if why == "empty":
                         why = None
                         continue

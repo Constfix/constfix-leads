@@ -222,8 +222,8 @@ def test_script_filter_and_opt_out(ctx):
                      "to add us to your contractors list. We work right through Christmas, including the 31st. Would "
                      "that be of interest?")
     assert "record" not in first.lower()                                    # recording is OFF and never mentioned
-    for _ in range(5):
-        assert s.hear("When can you come?") == (script.FALLBACK, False)
+    for i in range(5):                     # Ray 17 Dec ~14:25: gas gets his gas line, not the fallback
+        assert s.hear("When can you come?") == (script.GAS_LINE if i == 3 else script.FALLBACK, False)
     assert s.hear("What do you charge?") == ("Our call-out is £120 + VAT to attend, investigate and quote.", False)
     # Ray 17 Dec 00:32: the approved call-out may be said; any other amount is still replaced (the £90 above)
     close = s.hear("Maybe, let me think about it.")
