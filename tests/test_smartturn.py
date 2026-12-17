@@ -184,7 +184,7 @@ def test_services_carry_the_calls_analyzer_only_when_there_is_one(monkeypatch):
 def test_the_pipeline_puts_the_gate_between_the_vad_and_speech_to_text():
     src = inspect.getsource(agent.build_pipeline)
     for must in ("TurnGate(analyzer", "vad_stage(cfg, stop_s=ts[\"vad_stop_s\"])", "class Gate(FrameProcessor)",
-                 "*vad_and_gate, stt, Bridge()", "bridge.turn_end_hint = speech_end", "FrameDirection.DOWNSTREAM"):
+                 "*vad_and_gate, stt, bp", "bridge.turn_end_hint = speech_end", "FrameDirection.DOWNSTREAM"):
         assert must in src, must
     assert "smart_turn_session(cfg)" in inspect.getsource(agent.warm_models)
     assert "\"turn_detector\": self.turn_detector" in inspect.getsource(agent.TurnBridge.closed)
