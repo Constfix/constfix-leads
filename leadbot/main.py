@@ -761,6 +761,21 @@ def _schools_urgent(ctx) -> bool:
     return pending(ctx)
 
 
+def job_block_secretaries(ctx):
+    """SOURCES 17 Dec: block companies at shared offices -> their corporate company secretary (a managing agent,
+    companies only) -> its own website -> the checker. OFF until Ray says yes: limits finder.block_secretaries."""
+    from .finder.block_secretaries import run
+    run(ctx)
+
+
+def _block_secretaries_on(ctx) -> bool:
+    try:
+        from .finder.block_secretaries import enabled
+        return enabled(ctx)
+    except Exception:          # noqa: BLE001
+        return False
+
+
 def job_form_predict(ctx):
     """Agent 10 (Ray 16 Dec 02:11): nightly - learn real form delivery rates per tool / builder / human check, filter
     firms whose forms proved broken, and re-order the forms queue by predicted success x score."""
@@ -1016,6 +1031,8 @@ def jobs(ctx=None) -> list[Job]:
             urgent_every=timedelta(hours=2)),                                    # BLOCKB: off until switched on
         Job("schools", job_schools, every=timedelta(hours=12), lane="find", urgent=_schools_urgent,
             urgent_every=timedelta(hours=2)),                                    # SOURCES: off until switched on
+        Job("block_secretaries", job_block_secretaries, every=timedelta(hours=1), lane="find",
+            when=_block_secretaries_on),                                         # SOURCES: off until switched on
         Job("claude_sites", job_claude_sites, every=timedelta(minutes=10), lane="find",
             when=_claude_sites_on),                                              # BLOCKB: off (cap 0) until Ray's budget
         Job("safeagent", job_safeagent, every=timedelta(hours=6), lane="find", urgent=_safeagent_urgent,

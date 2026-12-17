@@ -303,6 +303,12 @@ finder:
     max_km: 60                     # London, the register's own website -> the checker (finder/schools.py). OFF until
     adds_per_run: 150              # Ray says yes. Dry run: 'leadbot finder.schools --report' (expected new firms,
                                    # 20 example domains, nothing stored). Job every 12 h (every 2 h while rows wait).
+  block_secretaries:               # SOURCES 17 Dec: the managing agent at the 1,552 SHARED block-company offices (17,710
+    enabled: false                 # RMC / RTM companies, no agent named), from Companies House corporate secretaries /
+    calls_per_day: 400             # directors (companies only, never a person) -> its own website -> the checker
+    calls_per_run: 40              # (finder/block_secretaries.py). Calls come out of finder.ch_requests_per_day. OFF
+    lookups_per_run: 20            # until Ray says yes. Dry run (~120 calls, nothing stored):
+    per_office: 2                  # 'leadbot finder.block_secretaries --report'. Job hourly, find lane.
 
 llm:
   monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
