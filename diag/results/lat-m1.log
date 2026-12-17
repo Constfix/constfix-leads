@@ -1,0 +1,77 @@
+== diag lat-m1 at 2026-12-17T14:02:24Z (server time UTC) ==
+
+$ sql: SELECT id, test, outcome, started_at, json_array_length(transcript) AS n FROM voice_calls ORDER BY id DESC LIMIT 8
+id	test	outcome	started_at	n
+9	1	talked	2026-12-17 13:02:55	14
+8	1	talked	2026-12-17 11:24:09	5
+7	1	talked	2026-12-17 11:14:18	29
+6	1	talked	2026-12-17 11:13:09	11
+5	1	no_conversation	2026-12-17 09:41:08	1
+4	1	no_conversation	2026-12-17 08:56:15	None
+3	1	no_conversation	2026-12-17 08:54:27	None
+2	1	failed	2026-12-17 08:32:04	None
+(8 row(s))
+
+$ sql: SELECT c.id, j.key, substr(CAST(j.value AS TEXT),1,160) AS v FROM voice_calls c, json_each(c.metrics) j WHERE c.id >= (SELECT MAX(id)-3 FROM voice_calls) AND j.key IN ('stt_ms_median','llm_first_ms_median','tts_first_ms_median','gap_first_audio_ms_median','gap_answer_audio_ms_median','gap_answer_audio_ms_max','reply_gaps_s','reply_gap_s','eot_ms','eot_ms_median','turn_detector','stt_provider','stt_model','stt_turns_hosted','stt_turns_whisper','acks','holds','gap_turns','first_word_ms','line_delay_s','tts_model','voice_model','smart_turn','turn_stages','stages') ORDER BY c.id, j.key
+id	key	v
+6	acks	1
+6	first_word_ms	183
+6	gap_answer_audio_ms_max	2207
+6	gap_answer_audio_ms_median	2105
+6	gap_first_audio_ms_median	2109
+6	gap_turns	8
+6	holds	0
+6	reply_gap_s	0.62
+6	reply_gaps_s	[1.41,4.1,3.81]
+6	stt_ms_median	514
+6	tts_model	eleven_v4_turbo
+7	acks	9
+7	first_word_ms	189
+7	gap_answer_audio_ms_max	3283
+7	gap_answer_audio_ms_median	2140
+7	gap_first_audio_ms_median	1948
+7	gap_turns	14
+7	holds	1
+7	reply_gap_s	0.72
+7	reply_gaps_s	[1.64,4.51,3.84,1.44,1.39,1.38,2.02,2.54,1.63,6.66,1.25,4.26]
+7	stt_ms_median	496
+7	tts_model	eleven_v4_turbo
+8	acks	2
+8	first_word_ms	436
+8	gap_answer_audio_ms_max	3035
+8	gap_answer_audio_ms_median	3035
+8	gap_first_audio_ms_median	1924
+8	gap_turns	2
+8	holds	0
+8	reply_gap_s	0.8
+8	reply_gaps_s	[2.34]
+8	stt_ms_median	1225
+8	tts_model	eleven_v4_turbo
+9	acks	2
+9	eot_ms_median	344
+9	first_word_ms	1606
+9	gap_answer_audio_ms_max	3126
+9	gap_answer_audio_ms_median	1722
+9	gap_first_audio_ms_median	1724
+9	gap_turns	5
+9	holds	1
+9	llm_first_ms_median	761
+9	reply_gap_s	0.74
+9	reply_gaps_s	[1.38,4.22,1.84,10.85,15.9]
+9	stt_model	base.en
+9	stt_ms_median	1149
+9	tts_first_ms_median	82
+9	tts_model	eleven_v4_turbo
+9	turn_detector	smart
+(49 row(s))
+
+$ sql: SELECT c.id, group_concat(j.key, ' ') AS keys FROM voice_calls c, json_each(c.metrics) j WHERE c.id >= (SELECT MAX(id)-3 FROM voice_calls) GROUP BY c.id
+id	keys
+6	opening_ready opening_natural line_seen tts tts_model tags_spoken tags_dropped turns reply_gap_s max_gap_s speech_segments transcripts stt_dropped_no_speech first_word_ms sarah_spoke amd_result caller_dbfs_p50 caller_dbfs_p95 gap_turns acks holds gap_first_audio_ack_ms_median gap_first_audio_noack_m
+7	opening_ready opening_natural line_seen tts tts_model tags_spoken tags_dropped turns reply_gap_s max_gap_s speech_segments transcripts stt_dropped_no_speech first_word_ms sarah_spoke amd_result caller_dbfs_p50 caller_dbfs_p95 gap_turns acks holds gap_first_audio_ack_ms_median gap_first_audio_noack_m
+8	opening_ready opening_natural line_seen tts tts_model tags_spoken tags_dropped speech_segments transcripts stt_dropped_no_speech first_word_ms sarah_spoke amd_result caller_dbfs_p50 caller_dbfs_p95 gap_turns acks holds gap_first_audio_ack_ms_median gap_first_audio_ms_median gap_first_audio_ms_max ga
+9	opening_ready opening_natural line_seen tts tts_model tags_spoken tags_dropped tts_voice turns reply_gap_s max_gap_s speech_segments transcripts stt_dropped_no_speech first_word_ms sarah_spoke amd_result caller_dbfs_p50 caller_dbfs_p95 gap_turns acks holds gap_first_audio_ack_ms_median gap_first_aud
+(4 row(s))
+
+$ logs voice-agent --since 24h --tail 200 --grep turn: speech-to-text
+

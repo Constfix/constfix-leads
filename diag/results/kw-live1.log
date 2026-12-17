@@ -1,0 +1,42 @@
+== diag kw-live1 at 2026-12-17T14:02:24Z (server time UTC) ==
+
+$ leadbot finder.claude_search --report
+Claude web-search finder (LEAD3): enabled=True, cap $600.00/month, pilot 150 runs, gate 0.15 form-capable/run, 350 runs/day.
+Spent this month (provider anthropic_ws): $5.56
+Runs 98 (ok 98), searches 243, $5.56; firms returned 911, website in the results 896, dropped (not in results) 15, new firms added 352.
+Keyword bank on: 46 types; form-capable per run (measured or prior), best first: EICR testing 0.73, asbestos surveys 0.56, landlord safety certificates 0.50, electrical testing 0.50, letting agents with management 0.50, lettings & PM 0.40, damp surveyors 0.40, asbestos management 0.40, damp and mould 0.40, estate and letting agents 0.40, trace and access 0.35, EPC assessors 0.35, residential property managers 0.35, building surveyors 0.30, fire safety consultants 0.30
+Pilot so far: 98 runs, 352 firms, verified 63, form-capable 26 (0.265 per run), waiting for the checker 0.
+Gate: not decided yet
+  2026-12-17 13:55:09 serviced accommodation Guildford              returned 15 in-results 15 added 8 $0.067
+  2026-12-17 13:55:04 EICR testing           Guildford              returned 15 in-results 15 added 6 $0.070
+  2026-12-17 13:55:01 housing associations   Crawley                returned 3 in-results 3 added 2 $0.061
+  2026-12-17 13:54:58 serviced accommodation Crawley                returned 8 in-results 8 added 6 $0.047
+  2026-12-17 13:14:34 EICR testing           Crawley                returned 14 in-results 14 added 4 $0.070
+  2026-12-17 12:54:33 housing associations   Dartford               returned 3 in-results 3 added 1 $0.066
+  2026-12-17 12:33:24 serviced accommodation Dartford               returned 6 in-results 6 added 3 $0.043
+  2026-12-17 12:12:56 fire risk assessors    Dartford               returned 14 in-results 14 added 1 $0.052
+  2026-12-17 11:52:35 EICR testing           Dartford               returned 12 in-results 12 added 6 $0.068
+  2026-12-17 11:12:29 housing associations   Sevenoaks              returned 3 in-results 3 added 1 $0.063
+
+$ sql: SELECT substr(ts,1,16) t, type, substr(data,1,220) d FROM events WHERE type IN ('claude_search_gate','claude_search_dedup','claude_search_error','claude_search_skip') AND ts >= datetime('now','-40 minutes') ORDER BY id DESC LIMIT 15
+t	type	d
+(0 row(s))
+
+$ sql: SELECT ts, ftype, area, stage, ok, in_results, added, round(cost_usd,3) c FROM claude_ws_runs ORDER BY id DESC LIMIT 12
+ts	ftype	area	stage	ok	in_results	added	c
+2026-12-17 13:55:09	serviced accommodation	Guildford	pilot	1	15	8	0.067
+2026-12-17 13:55:04	EICR testing	Guildford	pilot	1	15	6	0.07
+2026-12-17 13:55:01	housing associations	Crawley	pilot	1	3	2	0.061
+2026-12-17 13:54:58	serviced accommodation	Crawley	pilot	1	8	6	0.047
+2026-12-17 13:14:34	EICR testing	Crawley	pilot	1	14	4	0.07
+2026-12-17 12:54:33	housing associations	Dartford	pilot	1	3	1	0.066
+2026-12-17 12:33:24	serviced accommodation	Dartford	pilot	1	6	3	0.043
+2026-12-17 12:12:56	fire risk assessors	Dartford	pilot	1	14	1	0.052
+2026-12-17 11:52:35	EICR testing	Dartford	pilot	1	12	6	0.068
+2026-12-17 11:12:29	housing associations	Sevenoaks	pilot	1	3	1	0.063
+2026-12-17 10:52:25	serviced accommodation	Sevenoaks	pilot	1	6	0	0.047
+2026-12-17 10:32:20	asbestos surveys	Sevenoaks	pilot	1	9	1	0.05
+(12 row(s))
+
+$ logs leadbot --since 20m --tail 30 --grep claude search|claude_search|Traceback|kwbank
+
