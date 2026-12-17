@@ -94,7 +94,10 @@ def test_call14_checks_run_out_then_the_one_ask_then_the_close(ctx):
     replies = dict((said, r) for said, r, _ in out)
     assert replies["You're wrong."] == MOVE_ON            # no third check: the one ask (an email)
     close = replies["We got it all wrong."]               # nothing left to ask: the close, never a dangling line
-    assert script.close(ctx.limits, thanked=True) in close and close.startswith("I see. Right, thanks. You can")
+    # SARAH-STYLE 17 Dec: one reaction a turn - the model's 'I see. Right, thanks.' was two; 'Right, thanks.' goes and
+    # the thanks is said once, in Ray's own close ('... Thanks, bye.'), never twice and never a reaction added
+    assert close == "I see. " + script.close(ctx.limits, thanked=False)
+    assert close.lower().count("thank") == 1
     assert not any(script.blames_line(t["text"]) for t in _ai(s))
 
 

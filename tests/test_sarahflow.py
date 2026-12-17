@@ -263,3 +263,61 @@ def test_a_close_cut_before_the_opt_out_is_still_said_again(ctx):
     assert s.hear("That's right.") == (SHORT, False)                 # PECR: the opt-out offer must be heard
     s.interrupted(SHORT)                                             # heard in full this time, 'Thanks, bye.' too
     assert s.hear("Okay.") == ("", True)
+
+
+# ---------------------------------------------------------------- 5. never the same sentence twice in one turn
+def test_the_move_on_reply_does_not_say_got_it_thanks_again_robot_235(ctx):
+    s = _session(ctx, ["Sorry, didn't quite catch that, did you say luck management?",
+                       "Got it, thanks. Sorry, did you say luck management?",              # asked again: dropped
+                       "Got it, thanks. Is it you who looks after contractors there?"])    # the move-on reply
+    s.opening()
+    s.hear("Luck management.")
+    reply, end = s.hear("Yeah.")
+    assert reply == "Got it, thanks. Is it you who looks after contractors there?" and not end
+    assert ls_repeated(s) == []
+
+
+def test_a_sentence_already_said_in_the_turn_is_dropped(ctx):
+    s = _session(ctx, ["Fair enough. We do day-to-day repairs across London. We do day-to-day repairs across London. "
+                       "How does your list work?"])
+    s.opening()
+    s.hear("Yeah, go on.")
+    reply = s.transcript[-1]["text"]
+    assert reply.count("day-to-day repairs across London") == 1
+
+
+def ls_repeated(s):
+    from leadbot.voice import loopback_score
+    return loopback_score.repeated(s.transcript)
+
+
+# ---------------------------------------------------------------- 6. gas plus another question: both answered
+def test_gas_and_another_question_get_rays_line_then_the_answer_robot_206(ctx):
+    seen = []
+    s = _session(ctx, ["Yes, we cover Essex too."], seen)
+    s.opening()
+    reply, end = s.hear("No gas or boilers. Do you cover Essex too?")
+    assert reply == script.GAS_LINE + " Yes, we cover Essex too." and not end
+    her = [t for t in s.transcript if t["who"] == "ai"]
+    assert her[-2]["text"] == script.GAS_LINE and her[-1]["text"] == "Yes, we cover Essex too."   # two lines
+    assert script.GAS_LINE in seen[-1][1] and "answer only the rest" in seen[-1][1]   # the model saw it
+
+
+def test_a_false_history_with_a_boiler_contract_is_answered_too_robot_241(ctx):
+    s = _session(ctx, ["No, I don't think we've spoken before. Who looks after contractors there?"])
+    s.opening()
+    reply, _ = s.hear("Right. Urang yesterday. Then you? Same chap about the boiler contract.")
+    assert reply.startswith(script.GAS_LINE) and "we've spoken before" in reply
+
+
+def test_gas_said_again_by_the_model_after_the_line_goes_and_nothing_else_is_added(ctx):
+    s = _session(ctx, ["We can look at your boilers though.", "We can look at your boilers though."])
+    s.opening()
+    reply, end = s.hear("Do you do boilers? We need a plumber for block C as well.")
+    assert reply == script.GAS_LINE and not end                     # no offer, no 'The team will confirm'
+
+
+def test_a_gas_question_alone_is_still_rays_line_in_code(ctx):
+    s = _session(ctx, [])                                            # the model is never asked
+    s.opening()
+    assert s.hear("Do you do boilers?") == (script.GAS_LINE, False)
