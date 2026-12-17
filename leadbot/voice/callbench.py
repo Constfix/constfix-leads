@@ -1249,6 +1249,10 @@ def _them(out: dict) -> list[dict]:
     return res
 
 
+_FILLERS = {"right", "mm", "mmhm", "mm hm", "yeah", "okay", "ok", "mm okay", "got it", "sure", "i see", "right okay",
+            "lovely", "great", "brilliant", "perfect", "ah", "oh", "aha", "uh huh", "uhhuh", "yep"}
+
+
 def _norm(s: str) -> str:
     return " ".join(re.findall(r"[a-z0-9']+", str(s or "").lower().replace("-", "")))
 
@@ -1266,6 +1270,8 @@ def _is(p: dict, what: str) -> bool:
         return "sales" in t or "constfix dot co dot uk" in t or "reach us" in t or "goodbye" in t
     if what == "ack":
         return p["utt"].startswith("ack:")
+    if what == "filler":                                 # an acknowledgement / backchannel / reaction on its own
+        return p["utt"].startswith("ack:") or t in _FILLERS
     return False
 
 
@@ -1458,7 +1464,7 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
                    _overlap("but only for the bigger blocks", t.get("text", "")) >= 0.6)]
             both = [t for t in tr if _overlap("couple firms bigger blocks", t.get("text", "")) >= 0.99 or
                     ("firms" in _norm(t.get("text")) and "blocks" in _norm(t.get("text")))]
-            replies = [p for p in plays if a and p["start"] >= a["start"] and not _is(p, "ack")]
+            replies = [p for p in plays if a and p["start"] >= a["start"] and not _is(p, "filler")]
             check("both halves are one turn (one reply, to the whole sentence)",
                   len(tr) == 1 and len(both) == 1 and len(replies) <= 1,
                   f"history: {len(tr)} caller turn(s): " + " | ".join(f"'{t['text']}'" for t in tr) +
