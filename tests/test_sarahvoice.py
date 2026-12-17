@@ -114,3 +114,37 @@ def test_ordinary_sentences_and_the_read_back_are_untouched():
         assert N.speak_text(plain) == plain
     rb = S.read_back("maintenance@harbour-estates.co.uk")          # the read-back is already chunked by commas
     assert N.speak_text(rb) == rb.replace("  ", " ")
+
+
+# ---------------------------------------------------------------- lesson 3: prosody through punctuation
+@pytest.mark.parametrize("text, spoken", [
+    # a question the model closed with a full stop was read with a statement's falling tune
+    ("Could you just tell me the one you use most often.", "Could you just tell me the one you use most often?"),
+    ("Right, so who looks after your contractors at the moment.",
+     "Right, so who looks after your contractors at the moment?"),
+    ("Brilliant. Have you got two minutes.", "Brilliant. Have you got two minutes?"),
+    ("So that's the office, is that right.", "So that's the office, is that right?"),
+    ("Which company do you use for repairs.", "Which company do you use for repairs?"),
+    ("Thanks. [warmly] Would that help.", "Thanks. [warmly] Would that help?"),
+    # lists said, not read off a page
+    ("We do leaks; doors; roofing.", "We do leaks, doors, roofing."),
+    ("We cover:\n- leaks\n- doors\n- roofing", "We cover: leaks, doors, roofing"),
+    ("Any doors/windows work?", "Any doors or windows work?"),
+    ("We have eight vans (all London based), so we move fast.", "We have eight vans, all London based, so we move fast."),
+])
+def test_questions_rise_and_lists_are_said(text, spoken):
+    assert N.speak_text(text) == spoken
+
+
+@pytest.mark.parametrize("text", [
+    "What we do is repairs and maintenance.", "What that means is we move fast.", "Do you know what, I'll send it over.",
+    "Can I just say, we're fully insured.", "I was wondering who handles that.", "That's fine.", "Okay.",
+    "So, um... who looks after it...", "Is that okay?", "We cover leaks, doors and roofing.",
+])
+def test_statements_keep_their_full_stop(text):
+    assert N.speak_text(text) == text
+
+
+def test_no_approved_line_changes_its_tune():
+    for t in S.APPROVED_TEXTS:
+        assert N.question_tune(t) == t and N.list_tune(t) == t

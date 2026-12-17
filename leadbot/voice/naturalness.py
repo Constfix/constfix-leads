@@ -280,6 +280,51 @@ def _aliases(skip: tuple) -> list[tuple[str, str]]:
     return [(w, a) for w, a in RULES if w not in ("ConstFix", "Constfix", "VAT") and w not in skip]
 
 
+# SARAH-VOICE lesson 3: a question the model ended with a full stop ('Could you tell me the one you use most often.')
+# is read with a falling, statement tune - the voice only rises on '?'. A sentence that opens (after a reaction:
+# 'Right, so ...') with a yes/no question ('could you', 'is that', 'have you') or a who/what/which/how question, or
+# ends with a tag ('..., is that right.'), gets its '?' back. Rhetorical openers ('do you know what, ...', 'can I just
+# say ...') and trailing-off '...' stay as they are. Only the voice gets this.
+_Q_LEAD = (r"(?:\[[a-z ]{2,30}\]\s*)*(?:(?:right|okay|ok|so|and|but|sorry|great|lovely|brilliant|perfect|sure|yeah|"
+           r"yes|no|oh|ah|well|um|uh|erm|then|just|quick one|got it|thanks|thank you|fair enough)\W+)*")
+_AUX = (r"(?:could|would|can|do|does|did|is|are|was|were|have|has|will|shall|may|should|isn't|aren't|don't|doesn't|"
+        r"didn't|haven't|hasn't|won't|wouldn't|couldn't|can't|shouldn't)")
+_SUBJ = r"(?:you|we|i|it|that|this|there|they|he|she|your|the|someone|anyone|anybody|somebody|everyone)"
+_RHETORIC = r"(?:just say|say|tell you|believe|know what|imagine|see what i mean)"
+_YESNO = re.compile(r"(?i)^\W*" + _Q_LEAD + _AUX + r"\s+" + _SUBJ + r"\b(?!\s+" + _RHETORIC + r"\b)")
+_WHQ = re.compile(r"(?i)^\W*" + _Q_LEAD + r"(?:(?:who|what|where|when|which|how|why)(?:'s|'re|\s+(?:is|are|was|were|"
+                  r"do|does|did|can|could|would|will|should|has|have)\b)|(?:which|what)\s+(?!(?:we|i|you|they|he|she|it|that|"
+                  r"this)\b)\w+\s+(?:is|are|do|does|did|"
+                  r"would|should|can|could|will)\b|who\s+(?:\w+s|else)\b|how\s+(?:about|many|much|long|often)\b)")
+_TAGQ = re.compile(r"(?i),\s*(?:is that right|is that okay|is that alright|isn't it|is it|right|yeah|okay|alright|"
+                   r"does that work|does that sound okay|does that make sense|don't you|aren't you|haven't you|do you)"
+                   r"\s*\.$")
+_SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[\[A-Z\"'])")
+
+
+def question_tune(text: str) -> str:
+    """Each sentence that is plainly a question but ends with '.' -> '?' (the words never change)."""
+    out = []
+    for s in _SENT_SPLIT.split(text):
+        st = s.rstrip()
+        if st.endswith(".") and not st.endswith("..") and (_YESNO.match(st) or _WHQ.match(st) or _TAGQ.search(st)):
+            s = st[:-1] + "?" + s[len(st):]
+        out.append(s)
+    return " ".join(out)
+
+
+def list_tune(text: str) -> str:
+    """Lists the way they are said, not read off a page: bullet lines and semicolons become commas (each item gets its
+    own rise), a slash between two words is said 'or' ('doors/windows'), brackets become a comma-break aside."""
+    t = re.sub(r"\s*\n\s*(?:[-*\u2022]|\d+[.)])\s+", ", ", text)
+    t = re.sub(r"\s*\n+\s*", " ", t)
+    t = re.sub(r"\s*;\s+", ", ", t)
+    t = re.sub(r"\b([A-Za-z]{3,})/([A-Za-z]{3,})\b", r"\1 or \2", t)
+    t = re.sub(r"\s*\(([^()]{1,80})\)", r", \1,", t)
+    t = re.sub(r":\s*,\s*", ": ", t)
+    return re.sub(r",\s*([,.?!])(?!\.)", r"\1", t)
+
+
 def speak_addresses(text: str) -> str:
     """Emails, web addresses and postcodes as a person reads them out (only the voice gets this)."""
     t = _EMAIL.sub(_email_spoken, text)
@@ -323,6 +368,8 @@ def speak_text(text: str, skip: tuple = ()) -> str:
     t = re.sub(r"\b(\d+)\s?mins?\b(\.(?=\s+[a-z]))?", lambda m: m.group(1) + (" minute" if m.group(1) == "1" else " minutes"), t)
     t = re.sub(r"\s&\s", " and ", t)
     t = re.sub(r"\s+[-\u2013\u2014]\s+", ", ", t)
+    t = list_tune(t)                                     # SARAH-VOICE: lists said, not read off a page
+    t = question_tune(t)                                 # SARAH-VOICE: a question ends with '?' so the tune rises
     return re.sub(r"[ \t]{2,}", " ", t)
 # lead 16 Dec (Ray's test calls): the built-in Piper voice may sound robotic. A natural British voice from a hosted
 # text-to-speech service is used when Ray has saved its key on the Settings page (he signs up himself); the first key
