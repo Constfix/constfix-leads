@@ -335,3 +335,51 @@ https://link.springer.com/article/10.1007/s00146-023-01818-7
 Sources (summarised): [COG26] https://cognism.com/reports/cold-calling-report-2026 · [BEL]
 https://belkins.io/blog/cold-calling-benchmarks · [CLOSE] https://close.com/blog/cold-calling-conversion-funnel-analytics ·
 [CIR] https://www.cirrusinsight.com/blog/sales-conversion-rate-benchmarks
+
+## Research 2.7 - How top reps talk, turned into numbers Sarah can hit (17 Dec)
+
+The figures below come from call-recording vendors (Gong, Chorus) and are about human sellers. Nothing here is AI
+call data, so treat the numbers as starting targets, not laws.
+
+**What the data says**
+- Talk share:
+  - On successful cold calls, the rep talked about 55% of the time [GCC]. Chorus puts it at about 44% for cold calls
+    that moved forward [CHO].
+  - On longer calls, won deals averaged 57% rep talk and lost deals 62% [GTL]. Top performers sit nearer 46% [GEL].
+- Call length: successful cold calls run about twice as long as failed ones, roughly 6 minutes in Gong's data. The
+  extra time is mostly the prospect talking [GCC][CHO].
+- Rep monologues:
+  - On successful cold calls, the rep's turns averaged about 53 seconds, against about 25 seconds on failed ones.
+    Giving the reason for the call clearly matters, and doing so doubled success [GCC].
+  - Reps who kept every turn under about 25 seconds booked fewer meetings [GST].
+- Pace: reps who sped up after an objection (about 188 words a minute) sounded panicky. Top reps held a steady pace,
+  and prospects drifted towards it [GST]. Typical English speech is about 4 syllables a second; BBC news reads at
+  about 168 words a minute [TEMPO].
+- Questions:
+  - Won deals had fewer questions than lost ones: about 15-16 against about 20 on calls of 10 minutes or more
+    [GTL].
+  - Top reps spread their questions through the call instead of firing them off at the start [GST].
+  - Good cold calls get the prospect asking 2-3 questions of their own [CHO].
+- Gaps between turns: in natural conversation the gap is usually near zero, with a median of about 0-300ms across
+  languages [TURN]. Long silences before replying sound machine-like. After an objection, though, Gong advises a
+  calm beat rather than rushing [GTL].
+- Language: successful cold calls used "we" noticeably more [GCC]. Opening with "did I catch you at a bad time?" cut
+  bookings [GCC].
+
+**Targets for Sarah (adjustable, for ~3-6 minute calls)**
+- Talk share 45-55%. Above 65% is a red flag, which HUMAN-D can measure from transcripts.
+- Normal turns: 1-2 sentences, at most about 25 words a sentence, roughly 5-12 seconds of speech.
+- One "why we're calling and what we do" turn per call may run to about 30-35 seconds. It ends with a question.
+- Pace about 150-165 words a minute. Hold it steady, and don't speed up after a no or an objection.
+- At most one question per turn. About 3-5 questions per call, spread out, each one following on from their answer.
+- Reply quickly. If processing needs time, open with a short real acknowledgement ("Right." / "Okay, that makes
+  sense.") rather than silence. Never use fake typing or thinking noises.
+- React before moving on: repeat back one detail they gave, then ask a related follow-up rather than the next
+  scripted question. Invite their questions ("anything you'd want to know about us?").
+- Use "we" and "us" for ConstFix. Don't open with "is this a bad time?". Give the reason for the call first, then
+  offer a callback if they're busy (see 2.12).
+
+Sources (summarised): [GCC] https://www.gong.io/blog/cold-call-stats · [GTL] https://www.gong.io/blog/talk-to-listen-conversion-ratio ·
+[GEL] https://www.gong.io/blog/elements-of-effective-sales-conversations · [GST] https://www.gong.io/blog/sales-call-tips ·
+[CHO] https://speechtechmag.com/Articles/News/Speech-Technology-News/Chorus.ais-State-of-Conversation-Intelligence-Shows-What-a-Good-Sales-Call-Looks-Like-134668.aspx ·
+[TEMPO] https://en.wikipedia.org/wiki/Speech_tempo · [TURN] https://pmc.ncbi.nlm.nih.gov/articles/PMC2705608
