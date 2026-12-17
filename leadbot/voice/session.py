@@ -1065,6 +1065,9 @@ class CallSession:
             earlier = [str(t.get("text") or "") for t in self.transcript[:-1] if t["who"] == "them"]   # Arthur?' x4,
             notes = script.question_notes(said, script.facts_on(self.ctx.limits), earlier,   # #272 'CIS registered?'):
                                           answered=any(str(n).startswith("They raised ") for n in notes)) + notes
+        send = [n for n in notes if n in (script.SEND_NOTE, script.SEND_AGAIN_NOTE, script.ELSEWHERE_NOTE)]
+        if send:                                         # SARAH-OBJECTIONS 1: 'send it' / 'not giving a direct email'
+            notes = [n for n in notes if n in send or not script.push_note(n)]   # is not a moment to pitch
         if self._switch("objection_tips", "robot") and self._second_no(said):   # SARAH-OBJECTIONS 2: one try after a
             notes = [script.LET_GO_NOTE] + [n for n in notes if not script.push_note(n)]   # pushback, then a second
         elif self._switch("objection_tips", "robot") and script.soft_no(said) and self._time_ok() and \

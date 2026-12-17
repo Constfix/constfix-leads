@@ -318,3 +318,11 @@ def test_after_her_one_try_the_next_no_is_let_go_not_tried_again(ctx):
 def test_the_first_no_on_a_real_call_is_unchanged_until_ray_says(ctx):
     s = _session(ctx, "x", history=PITCHED + [("them", "No, we're fine, thanks.")], robot=False)
     assert script.first_no_note(True) not in s._notes()
+
+
+def test_a_send_request_or_a_deflection_is_not_a_moment_to_pitch(ctx):
+    for said, note in (("I'm not giving out a direct email. Send it to the main office.", script.ELSEWHERE_NOTE),
+                       ("Send me something in writing and I'll look at it.", script.SEND_NOTE)):
+        notes = _session(ctx, "x", history=PITCHED + [("them", said)])._notes()
+        assert note in notes
+        assert not any("pitch now" in n.lower() for n in notes)
