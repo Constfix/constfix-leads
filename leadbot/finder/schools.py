@@ -323,9 +323,13 @@ def discover(ctx, store: Store, max_new: int) -> tuple[list[int], dict]:
 
 
 def pending(ctx) -> bool:
+    """Switched on and (the file is due - never loaded / refresh_days old - or schools wait). SOURCES-ON2 17 Dec: 'due'
+    counts too - a job that last ran while the source was OFF otherwise waited its full 12 hours after the switch."""
     if not enabled(ctx):
         return False
     try:
+        if _due(ctx, cfg(ctx)):
+            return True
         allowed = sorted(set(kinds(cfg(ctx)).values()))
         q = ",".join("?" * len(allowed))
         return bool(ctx.db.scalar(f"SELECT COUNT(*) FROM schools_register WHERE state='new' AND kind IN ({q})",

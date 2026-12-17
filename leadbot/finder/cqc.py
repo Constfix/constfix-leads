@@ -69,6 +69,12 @@ PERSON = re.compile(r"(?i)manager|nominated|individual name|contact name|person|
 PUBLIC = re.compile(r"(?i)\bnhs\b|council|borough|county|local authority|city of|royal borough|trust\b(?!.*(?:ltd|limited))")
 NOT_SECTOR = re.compile(r"(?i)nhs|local authority")
 GROUP_MAX = 9
+# SOURCES-ON2 17 Dec (live --measure after release 1849): 'groups of 10+' was counted per PROVIDER and only over its
+# homes in our area, so national chains split into several provider companies passed (Bupa, Signature, Bondcare,
+# Porthaven, Avery, Minster ...: 4-9 homes per company here). A group is now counted over ALL its care homes in England
+# - by provider, by CQC Brand ID and by the group's website domain (several provider companies, one site).
+RULES_VERSION = "2"                 # a change reads the current file once more (rows no longer kept are closed)
+NO_BRAND = {"", "-", "BD000", "N/A", "NA"}
 DEFAULTS = {"enabled": False, "max_mb": 40, "refresh_days": 28, "adds_per_run": 150, "file": None, "columns": COLUMNS}
 STEPS = ("care-home locations", "not NHS / council", "ownership Organisation", "Companies House number",
          "in our area", "providers (one firm each)", "1-9 care homes", "with a website (not a listing)")
@@ -207,11 +213,20 @@ def read(path: Path, c: dict, counts: list[int] | None = None, skipped: dict | N
     header = next(it, [])
     cols = rf.columns(header, c["columns"], REQUIRED)
     provs: dict[str, dict] = {}
+    from ..db import norm_domain
+    from .store import homepage
+    size: dict[tuple[str, str], int] = {}           # ('p' | 'b' | 'w', key) -> care homes in England (the group's size)
     for row in it:
         get = lambda k: rf.cell(row, cols, k)  # noqa: E731
         if get("care_home").strip().upper() not in ("Y", "YES"):
             continue
         counts[0] += 1
+        brand = get("brand_id").strip().upper()
+        web = rf.website(get("provider_web")) or rf.website(get("loc_web"))
+        dom = norm_domain(homepage(web) or "") if web else ""
+        for key in (("p", get("provider_id")), ("b", "" if brand in NO_BRAND else brand), ("w", dom or "")):
+            if key[1]:
+                size[key] = size.get(key, 0) + 1
         if NOT_SECTOR.search(get("provider_sector")) or PUBLIC.search(get("provider_name")):
             continue
         counts[1] += 1
@@ -233,25 +248,35 @@ def read(path: Path, c: dict, counts: list[int] | None = None, skipped: dict | N
         pid = get("provider_id")
         p = provs.setdefault(pid, {"provider_id": pid, "name": " ".join(get("provider_name").split()),
                                    "company_no": no.zfill(8) if no.isdigit() else no, "area": area, "homes": 0,
-                                   "beds": 0, "web": None})
+                                   "beds": 0, "web": None, "brands": set(), "doms": set()})
         p["homes"] += 1
+        if brand not in NO_BRAND:
+            p["brands"].add(brand)
+        if dom:
+            p["doms"].add(dom)
         try:
             p["beds"] += int(float(get("beds") or 0))
         except ValueError:
             pass
         p["web"] = p["web"] or rf.website(get("provider_web")) or rf.website(get("loc_web"))
     counts[5] = len(provs)
-    small = [p for p in provs.values() if p["homes"] <= GROUP_MAX]
+
+    def group(p: dict) -> int:
+        return max([size.get(("p", p["provider_id"]), 0)] + [size.get(("b", b), 0) for b in p["brands"]]
+                   + [size.get(("w", d), 0) for d in p["doms"]])
+    small = [p for p in provs.values() if group(p) <= GROUP_MAX]
     skipped["groups of 10+ care homes"] = len(provs) - len(small)
+    by_brand_or_site = sum(1 for p in provs.values() if size.get(("p", p["provider_id"]), 0) <= GROUP_MAX < group(p))
+    if by_brand_or_site:
+        skipped["of which a brand / website group of several providers"] = by_brand_or_site
     counts[6] = len(small)
-    from ..db import norm_domain
-    from .store import homepage
     out = []
     for p in small:
         dom = norm_domain(homepage(p["web"]) or "") if p["web"] else ""
         if not dom or site_blocked(dom) or re.search(r"(?i)cqc\.org\.uk|carehome\.co\.uk|autumna|carehomes", dom):
             continue
-        out.append({**p, "domain": dom})
+        out.append({k: v for k, v in p.items() if k not in ("brands", "doms")} | {"domain": dom,
+                                                                                   "group_homes": group(p)})
     counts[7] = len(out)
     return out
 
@@ -270,6 +295,8 @@ def file_url(ctx, c: dict) -> tuple[str | None, str]:
 
 def _due(ctx, c: dict) -> bool:
     from datetime import timedelta
+    if ctx.db.kv_get("cqc_rules") != RULES_VERSION:      # new rules: the current file is read once more
+        return True
     last = ctx.db.kv_get("cqc_loaded_on") or ""
     return not last or last <= (ctx.now().date() - timedelta(days=int(c.get("refresh_days") or 28))).isoformat()
 
@@ -283,21 +310,31 @@ def load(ctx, force: bool = False) -> dict | None:
     if not url:
         ctx.db.log_event("source_error", source=SOURCE, data={"error": why})
         return {"error": why}
+    rules_changed = ctx.db.kv_get("cqc_rules") != RULES_VERSION
     path, why = rf.download(ctx, url, Path(ctx.settings.data_dir) / SOURCE / "locations.ods", SOURCE,
-                            int(c.get("max_mb") or 40) * 1_000_000, kv_prefix=f"{SOURCE}:file", force=force)
+                            int(c.get("max_mb") or 40) * 1_000_000, kv_prefix=f"{SOURCE}:file",
+                            force=force or rules_changed)
     ctx.db.kv_set("cqc_loaded_on", ctx.now().date().isoformat())
     if path is None:
         return {"unchanged": True} if why == "unchanged" else {"error": why}
     counts, skipped = [0] * len(STEPS), {}
     stamp = ctx.now().date().isoformat()
     try:
-        for p in read(path, c, counts, skipped):
+        kept = read(path, c, counts, skipped)
+        for p in kept:
             ctx.db.execute(
                 "INSERT INTO cqc_providers(provider_id, name, company_no, area, web, homes, beds, last_seen) "
                 "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(provider_id) DO UPDATE SET name=excluded.name, "
                 "company_no=excluded.company_no, area=excluded.area, web=excluded.web, homes=excluded.homes, "
                 "beds=excluded.beds, last_seen=excluded.last_seen",
                 (p["provider_id"], p["name"], p["company_no"], p["area"], p["web"], p["homes"], p["beds"], stamp))
+        # SOURCES-ON2: a provider waiting from an earlier load that the current rules no longer keep (a chain counted
+        # by brand / website, gone from the register ...) is closed, never deleted and never added
+        ids = [p["provider_id"] for p in kept]
+        ctx.db.execute(f"UPDATE cqc_providers SET state='done', result='not kept by the current rules (group of 10+ "
+                       f"care homes, or no longer on the register)' WHERE state='new' AND provider_id NOT IN "
+                       f"({','.join('?' * len(ids)) or 'NULL'})", ids)
+        ctx.db.kv_set("cqc_rules", RULES_VERSION)
     except (ValueError, OSError, zipfile.BadZipFile, ET.ParseError) as e:
         ctx.db.log_event("source_error", source=SOURCE, data={"error": type(e).__name__, "msg": str(e)[:200]})
         return {"error": str(e)[:200]}
@@ -343,9 +380,14 @@ def discover(ctx, store: Store, max_new: int) -> tuple[list[int], dict]:
 
 
 def pending(ctx) -> bool:
+    """Switched on and (the file is due - never loaded, refresh_days old, new rules - or providers wait). SOURCES-ON2
+    17 Dec: 'due' counts too - a job that last ran while the source was OFF otherwise waited its full 12 hours after
+    the switch went on (live release 1849: no load an hour after the release)."""
     if not enabled(ctx):
         return False
     try:
+        if _due(ctx, cfg(ctx)):
+            return True
         return bool(ctx.db.scalar("SELECT COUNT(*) FROM cqc_providers WHERE state='new'", default=0))
     except Exception:                                    # noqa: BLE001
         return False

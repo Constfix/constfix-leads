@@ -66,6 +66,10 @@ SUB_TEXT = re.compile(
     r"work\s+with\s+(?:a\s+)?(?:trusted\s+|approved\s+|vetted\s+)?(?:specialist\s+)?sub-?contractors)\b")
 SUB_LINK = re.compile(r"(?i)sub-?contract|supply[\s_-]?chain|supplier|trade[\s_-]?partner|work[\s_-]?with[\s_-]?us|"
                       r"partner[\s_-]?with[\s_-]?us|\bpqq\b|pre-?qualif")
+# SOURCES-ON2 17 Dec (live dry run after release 1849): a 'Supplier Code of Conduct' link counted as a subcontractor
+# page (a law firm and an FM firm had one). A policy page about the firm's own suppliers is no invitation to work.
+POLICY_LINK = re.compile(r"(?i)code[\s_-]?of[\s_-]?conduct|polic(?:y|ies)|\bterms\b|conditions|modern[\s_-]?slavery|"
+                         r"statement|charter|privacy|cookies?|sustainab|anti-?bribery|ethic")
 CLIENTS = [("our clients include", r"our clients include"), ("managing agents", r"managing agents"),
            ("housing associations", r"housing associations?"), ("local authorities", r"local authorit(?:y|ies)|councils"),
            ("commercial clients", r"commercial (?:clients|customers|property owners)"),
@@ -176,7 +180,8 @@ def _reg_links(htmls) -> list[tuple[str, str]]:
     for url, html in htmls:
         try:
             out += [(u, t) for u, t in find_reg_links(html, url)
-                    if SUB_LINK.search(t) or SUB_LINK.search(urlparse(u).path)]
+                    if (SUB_LINK.search(t) or SUB_LINK.search(urlparse(u).path))
+                    and not POLICY_LINK.search(t + " " + urlparse(u).path)]
         except Exception:                # noqa: BLE001 - a page we can't parse just adds nothing
             continue
     return out
