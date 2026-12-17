@@ -27,7 +27,7 @@ def test_stage_directions_markdown_and_labels_are_never_spoken():
 
 
 def test_check_reply_still_blocks_after_cleaning():
-    assert script.check_reply("*smiles* I'm a real person from the office.")[0] == script.AI_DISCLOSURE
+    assert script.check_reply("*smiles* I'm a real person from the office.")[0] == script.AI_TRUTH
     assert script.check_reply("Sarah: It'd be £50 an hour.")[0] == script.FALLBACK
     assert script.check_reply("We'll be there within the hour.")[1] is not None
     assert script.check_reply("(laughs)")[1] == "empty"

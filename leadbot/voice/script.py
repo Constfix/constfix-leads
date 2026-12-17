@@ -54,8 +54,13 @@ OPT_OUT_OFFER = "If you'd rather we didn't call, just say so and we won't call a
 OPT_OUT_IN_OPENING = False
 # asked 'is this a real person?' and an answerer who plainly doesn't know ConstFix / Sarah (not briefed):
 # 'I'm ConstFix's automated calling assistant' - said in code, never left to the model
-AI_DISCLOSURE = ("I'm ConstFix's automated calling assistant, not a person. If you'd prefer, Ray can call you back "
-                 "himself.")
+# Ray 17 Dec 2026 (~10:30 UK, SALES 2.26 option A; 10:35 'dont say ray say ur self'): asked whether she is an AI /
+# a robot / automated -> AI_DISCLOSURE, in code. Asked whether she is a PERSON / human / real ('Yes, I am' would sound
+# like 'yes, a person') -> AI_TRUTH, which says 'not a person' first. A model reply claiming to be a person -> AI_TRUTH.
+AI_DISCLOSURE = ("Yes, I am. I'm ConstFix's AI assistant, calling about getting us onto your contractor list. Happy to "
+                 "carry on, or I can get one of the team to ring you if you'd rather?")
+AI_TRUTH = ("I'm ConstFix's automated calling assistant, not a person. If you'd prefer, I can get one of the team to "
+            "ring you.")
 UNBRIEFED_LINE = ("I'm ConstFix's automated calling assistant, not a person. ConstFix is a London repairs and "
                   "maintenance company, and I'm calling on behalf of the management team to ask whether you'd like to "
                   "add us to your contractors list. If you'd rather we didn't call, just say so.")
@@ -64,16 +69,16 @@ CONTACT = "You can reach us at {email} or {address}."
 CLOSE = ("Thanks for your time. " + CONTACT + " If you'd rather we didn't call again, just say and we'll take you off "
          "our list.")
 GOODBYE = "Goodbye."
-FALLBACK = "Ray will email you about that."
+FALLBACK = "We'll email you about that."            # Ray 10:35: never 'Ray' on a call
 OPT_OUT_CLOSE = "Of course. I'm sorry to have troubled you. We won't call again. " + CONTACT + " Goodbye."
 ERROR_CLOSE = "Sorry, I'm having trouble on this line. " + CONTACT + " Goodbye."
 # Ray 16 Dec: voicemail 'Sarah, ConstFix's assistant' (name + reason + how to reach us); a firm whose team was not
 # briefed hears 'virtual assistant', as in its opening. The address is there for PECR reg 24 (our number is not free).
 VOICEMAIL_BRIEFED = ("Hello, this is Sarah, ConstFix's assistant, calling on behalf of the management team about our "
-                     f"repairs and maintenance services. Please call Ray on {CALLBACK}, or write to us at {{address}}. "
+                     f"repairs and maintenance services. Please call us on {CALLBACK}, or write to us at {{address}}. "
                      "Thank you.")
 VOICEMAIL_UNBRIEFED = ("Hello, this is Sarah, ConstFix's virtual assistant, calling on behalf of the management team "
-                       f"about our repairs and maintenance services. Please call Ray on {CALLBACK}, or write to us at "
+                       f"about our repairs and maintenance services. Please call us on {CALLBACK}, or write to us at "
                        "{address}. Thank you.")
 # the contractors' email (Ray 23:19): a company / role address only; free-mail never; a named person's address -> one
 # ask for a role address, then kept for the email lane's director check before anyone emails it
@@ -83,6 +88,13 @@ EMAIL_ROLE_ASK = ("Thank you. Is there a general company address for contractors
 EMAIL_FREEMAIL = ("Sorry, we can only send it to a company email address, such as contractors@ or maintenance@ your "
                   "company. Is there one?")
 EMAIL_UNCLEAR = "Sorry, I didn't catch that address. Could you say it again, slowly?"
+# Ray 17 Dec ~10:27 UK ('yes take it'): an address is read back once before we keep it (SALES 2.23); a personal WORK
+# address is taken when they won't give a team one (kept as email_kind 'person': the director check still applies)
+READ_BACK = "So that's {address}. Is that right?"
+# Ray 17 Dec ~10:40 UK: asked whether the call is recorded (no audio is kept anywhere - true); asked whether what
+# they say is written down / kept, the truth, never denied. 'we', not 'Ray' (his 10:35 rule).
+RECORDING_NO = "No, the call isn't being recorded."
+NOTES_KEPT = "Our system keeps a written note of what we say, so we can follow up properly."
 
 
 def office_address(limits=None) -> str:
@@ -197,10 +209,14 @@ GAS_LINE = "We don't do gas or boiler work, but we cover pretty much everything 
 
 APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSURE, UNBRIEFED_LINE, CONTACT, CLOSE,
                   GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
-                  EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR, GAS_LINE)
+                  EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR, GAS_LINE, AI_TRUTH, READ_BACK, RECORDING_NO,
+                  NOTES_KEPT)
 # Re-pinned 17 Dec 2026 (HUMAN-C): + GAS_LINE, approved by Ray in chat ~14:25 Tbilisi (relayed by the coordinator);
 # every other text unchanged (was c004b51191f9e69753ad78b742411b1de9b491ba088ef1f54a5ced1537ceddc7)
-APPROVED_SHA = "9460c6e676e708ac2c249088c658d59cf4142c2424a7080baf0ca1984f77537f"
+# Re-pinned 17 Dec 2026 (HUMAN-C), Ray's decisions in chat relayed by the coordinator: AI_DISCLOSURE (SALES 2.26
+# option A, ~10:30 UK) and 'dont say ray say ur self' (10:35 UK: FALLBACK, voicemails, AI_TRUTH say 'we' / 'one of the
+# team'); + AI_TRUTH, READ_BACK (personal work emails 'yes take it', 10:27 UK), RECORDING_NO + NOTES_KEPT (~10:40 UK)
+APPROVED_SHA = "2fe69c8dc173b9a435c7d77542a09a8f1349c3b336636e5f7fdc50c0e8805c98"
 
 
 def texts_sha() -> str:
@@ -277,8 +293,8 @@ def _facts() -> str:
         "- we work right through Christmas, including the 31st",
         # Ray confirmed 17 Dec 2026 (~14:25 Tbilisi, in chat): these four, word for word in spirit; Ray sends any document
         "- insurer: the insurance above is with Zurich (Ray confirmed 17 Dec 2026)",
-        "- CHAS accredited; Ray can send our capability statement (Ray confirmed 17 Dec 2026)",
-        "- RAMS (risk assessments and method statements) available on request; Ray sends them (Ray confirmed 17 Dec "
+        "- CHAS accredited; we can send our capability statement (Ray confirmed 17 Dec 2026)",
+        "- RAMS (risk assessments and method statements) available on request; we send them (Ray confirmed 17 Dec "
         "2026)",
         "- before-and-after photos and an itemised invoice after every job (Ray confirmed 17 Dec 2026)",
         "- company: ConstFix Ltd, registered in England and Wales, company no. 12550743; office 71-75 Shelton Street, "
@@ -302,7 +318,7 @@ PERSONA = ("You are warm, friendly and easy to talk to, with a light, gentle sen
 # HUMAN-C 17 Dec (Ray: 'really robotic ... act as humanly as possible'): how a person talks on the phone. Style only -
 # every rule below the persona (the AI disclosure, facts, prices, no times) is unchanged and always wins.
 SPOKEN_STYLE = (
-    "How you talk (this is a phone call, every word is spoken aloud - Ray wants a friendly British office voice, aged "
+    "How you talk (this is a phone call, every word is spoken aloud - we want a friendly British office voice, aged "
     "about 25 to 35, that sounds like a real person):\n"
     "- First react to what they just said, in a word or two: 'Got it.', 'Ah, right.', 'That makes sense.', 'Fair "
     "enough.', 'No worries.', 'Oh, lovely.', 'Brilliant.', 'Perfect.', 'Oh right, okay.' Never the same one as your "
@@ -357,28 +373,30 @@ CALL_FLOW = (
     "- 'Send it to procurement / compliance' or 'just send some info': 'Of course.' Ask for that email address and "
     "what would make it useful to them (which trades, which blocks). Don't push for a meeting.\n"
     "- 'Just email our general inbox': 'Of course, happy to.' Never argue a call is better. Ask once if there's a "
-    "separate address for contractors or maintenance, and once which team Ray should mark it for ('the maintenance "
+    "separate address for contractors or maintenance, and once which team we should mark it for ('the maintenance "
     "team, or block management?'). Don't push past that.\n"
     "- 'We use Fixflo' or another portal: good news - ask if they'd be happy to add us as a contractor on there. "
     "Never say we're already on it.\n"
-    "- Insurance, accreditations, RAMS, the capability statement: only what's in the facts; Ray sends any document "
-    "('Ray can send that over'). Never name any other scheme.\n"
+    "- Insurance, accreditations, RAMS, the capability statement: only what's in the facts; we send any document "
+    "('we'll send that over'). Never name any other scheme.\n"
     "- Once, ask what tends to go wrong with contractors for them, and answer with the ONE fact that fits (quoted "
     "before any work starts; before-and-after photos and an itemised invoice; 12-month warranty; 24/7 emergency "
     "cover - availability only; CHAS and SafeContractor, insured with Zurich). Never read the list out, never "
     "criticise their contractor, never promise 'always on time'.\n"
     "- They've added us, or will: ask one practical thing - the easiest way for their team to send us a job (their "
     "portal, email or a call).\n"
-    "- They mention a job that needs doing: Ray can quote it, from the call-out (word for word). No times, no "
+    "- They mention a job that needs doing: we can quote it, from the call-out (word for word). No times, no "
     "discounts, no free first job, never priority or speed.\n"
-    "- A fee to join their list: don't agree or argue: 'I'll pass that to Ray.'\n"
+    "- A fee to join their list: don't agree or argue: 'I'll pass that on.'\n"
     "- A board or the residents decide: ask the best way to get our details in front of them.\n"
     "- Not adding anyone right now: ask whether we could send our details to keep on file, and when that might "
     "change.\n"
     "- Busy or want a call back: 'No worries at all. When would suit you better?' Ask it openly; never suggest a "
     "day or time yourself and never promise when. Then 'Lovely, I'll make a note of that.'\n"
     "- 'Is this a sales call?': yes, honestly, and why you're calling in one sentence.\n"
-    "- Never say 'I'll email you' or 'I'll send it': Ray sends everything ('Ray will send that over').\n"
+    "- You never send anything yourself, so never 'I'll email you' or 'I'll send it': the team does ('we'll send "
+    "that over'). What you do yourself: 'I'll make a note', 'I'll pass that on'. Never say Ray or any staff name - "
+    "speak for yourself ('I') and the company ('we').\n"
     "- Never pretend you've spoken before ('returning a call', 'they're expecting me'). Never ask for a personal "
     "mobile or a personal email.\n"
     "- Pick up one detail they just gave ('So it's mainly the blocks in Lewisham?') before your next question; each "
@@ -386,17 +404,18 @@ CALL_FLOW = (
     "to know about us.\n"
     "- Plain words: 'day-to-day repairs', 'planned maintenance'. Trade terms (PPM, reactive, section 20, RTM, panel, "
     "SSIP) only after they've used them.\n"
-    "- Something not in the facts (other schemes, checks, documents): say Ray will email them about that.\n"
+    "- Something not in the facts (other schemes, checks, documents): say we'll email them about that.\n"
 
     "- Got something wrong or misheard? Own it in a few words ('Sorry, my mistake.') and carry on.\n"
-    "- Before wrapping up, make sure there's one clear next step (who Ray sends our details to, adding us on their "
-    "portal, a call back on the day they chose) or a clear no. Still vague? Offer the smallest step: shall Ray send "
+    "- Before wrapping up, make sure there's one clear next step (who we send our details to, adding us on their "
+    "portal, a call back on the day they chose) or a clear no. Still vague? Offer the smallest step: shall we send "
     "our insurance and accreditations over?\n"
     "- Read back what matters once before you finish (the email address, the day they chose).\n"
     "- A no is a no: thank them once and add [END]. Never try a second time.\n"
-    "- They'd rather talk to a person: Ray can give them a ring himself.\n"
+    "- They'd rather talk to a person: 'Of course. I can get one of the team to give you a ring.' Then ask when "
+    "suits them. Never resist or bargain.\n"
     "- Busy ('make it quick', 'I'm in the middle of something', one-word answers): the reason in about ten words, "
-    "then 'Shall I try you another time, or would an email from Ray be easier?' Drop every other question.\n"
+    "then 'Shall I try you another time, or would an email from us be easier?' Drop every other question.\n"
     "- Irritated (they repeat a correction, ask 'who is this?' again, swear): 'Sorry, I got that wrong.' once, then "
     "offer to let them get on. Stay calm and steady; never defensive, never mirror it.\n"
     "- Confused ('sorry, who?'): simpler words, and the reason for the call plainly.\n"
@@ -411,10 +430,10 @@ CALL_FLOW = (
     "would it help to have us on file as a backup?\n"
     "Them: Just email us. / You: Of course, happy to. What's the best address for that?\n"
     "Them: How much do you charge? / You: The call-out's a hundred and twenty pounds plus VAT, and everything else "
-    "is quoted first. Would it help if Ray sent our details over?\n"
+    "is quoted first. Would it help if we sent our details over?\n"
     "Them: Sorry, one sec. Yeah, put it on my desk. Sorry, go on. / You: No worries. Um, so, I was just asking "
     "which team looks after contractors there?\n"
-    "Them: She's out on site all day. / You: Ah, no worries. Is there an email address Ray could send our details "
+    "Them: She's out on site all day. / You: Ah, no worries. Is there an email address we could send our details "
     "to?\n")
 
 
@@ -428,7 +447,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
            "You said at the start that you are ConstFix's virtual assistant; you need not repeat it. ")
         + "If the person does not seem to know ConstFix or Sarah, say first that you are ConstFix's automated calling "
         "assistant. If asked whether you are a real person, a human, a robot or an AI, say truthfully that you are "
-        "ConstFix's automated calling assistant and that Ray can call them back himself. Never claim to be human and "
+        "ConstFix's automated calling assistant and that one of the team can ring them. Never claim to be human and "
         "never imply it. Never give yourself a job title or a role: you are not a manager, staff, an employee or one "
         "of the team, you have no office and no colleagues, never say 'I work at'. You may say you are calling on "
         "behalf of the management team. Never invent a personal life: no home, family, age, weekend, holidays, "
@@ -437,7 +456,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
         + " agreed to hear from ConstFix." + (f" The person to speak to is {who[:60]}." if who else "") + "\n"
-        "If they are interested, offer that Ray will email our details to whoever looks after contractors and ask for "
+        "If they are interested, offer that we'll email our details to whoever looks after contractors and ask for "
         "that email address: a company or role address (such as contractors@ or maintenance@ their company), never a personal "
         "webmail address.\n"
         "Use ONLY these facts:\n" + FACTS + "\n"
@@ -447,7 +466,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "Never promise an arrival or response time, a date or a day. Never book, schedule or hold a visit, "
         "appointment or time slot. Never discuss gas or boilers: asked about gas, boilers or heating, say exactly: '"
         + GAS_LINE + "' and nothing else about it. Never claim fire-door certification. Never agree "
-        "terms or contracts. For anything you are not sure of, say exactly: 'Ray will email you about that.'\n"
+        "terms or contracts. For anything you are not sure of, say exactly: '" + FALLBACK + "'\n"
         "When the conversation is done (they gave the address, are not interested, or it is a bad time), thank them "
         "in a few words and add [END]; our contact details and the goodbye are added for you.\n"
         "If they say they never agreed, do not want calls, or want to be removed, apologise briefly and add [END]."
@@ -503,6 +522,76 @@ GREETING_ONLY = re.compile(r"(?i)^\W*(?:(?:hello|hallo|hiya|hi|hey|yes|yeah|yep|
 
 def just_greeting(text: str | None) -> bool:
     return bool(GREETING_ONLY.match(text or ""))
+
+
+_ASKS_RECORDED = re.compile(
+    r"(?i)\b(?:is|are|was) (?:this|the|our|my) (?:call |conversation |line )?(?:being )?record(?:ed|ing)\b|"
+    r"\bare you recording\b|\b(?:is|are) (?:this|it|you) being recorded\b|\brecording (?:this|the|our|me)\b|"
+    r"\bis this recorded\b|\bcall recording\b")
+_ASKS_NOTED = re.compile(
+    r"(?i)\b(?:written down|writ(?:e|ing) (?:this|it|that|everything|me|what i say) down|transcri\w+|"
+    r"keep(?:ing)? (?:a )?(?:note|record|copy|log)s?|taking (?:notes|a note)|not(?:e|ing) (?:this|it|that|everything) "
+    r"down|(?:stored|saved|kept|logged) (?:anywhere|somewhere)|(?:is|are|will) (?:this|it|that|what i say|my answers?)"
+    r" (?:be |being )?(?:stored|saved|kept|logged|noted|written))\b")
+_ASKS_PERSON = re.compile(r"(?i)\b(?:real|actual|live|human|person|someone real|human being|for real)\b")
+
+
+def asks_recorded(text: str | None) -> bool:
+    return bool(_ASKS_RECORDED.search(text or ""))
+
+
+def asks_noted(text: str | None) -> bool:
+    return bool(_ASKS_NOTED.search(text or ""))
+
+
+_ASKS_AI = re.compile(r"(?i)\b(?:ai|a\.i\.|robot|bot|chat ?bot|machine|computer|automated|virtual|artificial|"
+                      r"synthetic|chat ?gpt)\b")
+
+
+def disclosure_for(text: str | None) -> str:
+    """Ray's AI_DISCLOSURE ('Yes, I am. I'm ConstFix's AI assistant ...') only where 'Yes, I am' answers the question
+    ('are you an AI / a robot / a bot?'); asked about a person / human / real, 'who am I speaking to?', 'is this a
+    recording?' -> AI_TRUTH ('... not a person' first). Both are Ray-approved and both say she is an AI."""
+    t = text or ""
+    if _ASKS_AI.search(t) and not _ASKS_PERSON.search(t) and not re.search(r"(?i)\bwho\b|\brecording\b", t):
+        return AI_DISCLOSURE
+    return AI_TRUTH
+
+
+def say_email(email: str) -> str:
+    """An address as said back (SALES 2.23): 'maintenance, at, harbour dash estates, dot co dot uk'."""
+    local, _, domain = (email or "").partition("@")
+    words = {".": " dot ", "_": " underscore ", "-": " dash "}
+    local = "".join(words.get(c, c) for c in local)
+    labels = domain.split(".")
+    first = "".join(words.get(c, c) for c in labels[0]) if labels else ""
+    rest = " dot ".join(labels[1:])
+    return " ".join(f"{local}, at, {first}, dot {rest}".split())
+
+
+def read_back(email: str) -> str:
+    return READ_BACK.format(address=say_email(email))
+
+
+_YES = re.compile(r"(?i)^\W*(?:yes|yeah|yep|yup|correct|that'?s (?:right|it|correct)|right|spot on|perfect|exactly|"
+                  r"that'?s the one|sure|ok(?:ay)?|lovely|great)\b")
+_NO = re.compile(r"(?i)^\W*(?:no|nope|nah|not quite|wrong|that'?s wrong|not right)\b")
+_TAKE_MINE = re.compile(r"(?i)\b(?:no(?:pe)?,? there (?:isn'?t|is not)|there'?s no|we don'?t have|just (?:use|send it to) "
+                        r"(?:that|mine|this|the one)|use (?:that|mine|my) (?:one|address)?|that one'?s fine|"
+                        r"that'?s (?:the|our) (?:best|only) one|send it to me|that'?ll do|that'?s fine|no,? just that)\b")
+
+
+def confirms(said: str | None) -> bool:
+    return bool(_YES.search(said or "")) and not _NO.search(said or "")
+
+
+def denies(said: str | None) -> bool:
+    return bool(_NO.search(said or ""))
+
+
+def keeps_personal(said: str | None) -> bool:
+    """After the one ask for a team address: they won't give one -> their personal work address is taken."""
+    return bool(_TAKE_MINE.search(said or "") or _NO.search(said or ""))
 
 
 def asks_if_human(text: str | None) -> bool:
@@ -682,7 +771,7 @@ CLAIMS_HUMAN = re.compile(
     r"receptionist|secretary|administrator|coordinator|co-ordinator|engineer|surveyor|colleague|team member|"
     r"member of (?:staff|the team)|staff member)s?\b|"
     r"\b(?:a|an|the) (?:\w+ )?(?:manager|employee|member of staff|staff member) (?:at|for|with|from) constfix\b|"
-    r"\bone of the team\b|\bone of (?:us|our (?:team|staff))\b|\bfrom (?:our|the) office\b|\bcolleagues?\b|"
+    r"(?<!get )(?<!ask )(?<!have )(?<!to )(?<!with )\bone of the team\b(?! (?:will|can|could|would|to) )|\bone of (?:us|our (?:team|staff))\b|\bfrom (?:our|the) office\b|\bcolleagues?\b|"
     r"\bi work (?:at|for|with|in|on)\b|\bi(?:'ve| have) worked\b|"
     r"\b(?:i'?m|i am) (?:working|employed) (?:at|for|by|with)\b|"
     r"\bmy (?:job|role|manager|boss|team|position)\b|"
@@ -832,6 +921,32 @@ def asks_about_gas(said: str | None) -> bool:
     return bool(_ASKS_GAS.search(said or ""))
 
 
+# Ray 17 Dec 10:35 'dont say ray say ur self': a model reply never names Ray - the company is 'we', a person calling
+# back is 'one of the team', what Sarah does herself is 'I'
+_NO_RAY = tuple((re.compile(rx, re.I), rp) for rx, rp in (
+    (r"\bRay(?:,? our manager,?)? (?:can|could|will|'ll|would) (?:give you a (?:ring|call)|ring you|call you)"
+     r"(?: back)?(?: himself| personally)?", "I can get one of the team to give you a ring"),
+    (r"\bI(?:'ll| will) (?:call|ring|phone) you(?: back)?(?: myself)?\b", "we'll give you a ring"),
+    (r"\b(pass|passing|send|give|mention) (that|it|this|them) (?:on )?to Ray\b", r"\1 \2 on"),
+    (r"\b(speak|talk|chat)(?:ing)? (?:to|with) Ray\b", r"\1 to one of the team"),
+    (r"\bRay(?:,? our manager,?)? will\b|\bRay'll\b", "we'll"),
+    (r"\bRay(?:,? our manager,?)? (can|could|would|should|might|may)\b", r"we \1"),
+    (r"\b(shall|should|could|can|would|will) Ray\b", r"\1 we"),
+    (r"\bRay's\b", "our"),
+    (r"\bRay (send|email|ring|call|quote|follow|get|look|pop)s\b", r"we \1"),
+    (r"\bRay (sent|emailed|rang|called|quoted)\b", r"we \1"),
+    (r"\b(?:to|for|from|with|by) Ray\b", "to the team"),
+    (r"\bRay\b", "the team"),
+))
+
+
+def no_ray(text: str) -> str:
+    t = text
+    for rx, rp in _NO_RAY:
+        t = rx.sub(lambda m, rp=rp: _cased(m.expand(rp))(m), t)
+    return t
+
+
 _I_SEND = re.compile(r"(?i)\bI(?:'ll| will) (email|e-mail|send|forward|post)\b")
 
 
@@ -842,13 +957,13 @@ def check_reply(text: str | None, called: str | None = None) -> tuple[str, str |
     t = " ".join(spoken((text or "").replace("[END]", " ")).split())
     if not t:
         return FALLBACK, "empty"
-    t = _I_SEND.sub(r"Ray will \1", t)                   # Sarah never sends anything herself: Ray does
+    t = no_ray(_I_SEND.sub(lambda m: _cased("we'll " + m.group(1))(m), t))             # she never sends anything herself, never says 'Ray'
     t = british(t)                                       # topic 14: British office words, no call-centre polish
     t = tidy_um(t, True)[0]                              # one 'um' at most; none next to a fact or the AI line
     if not t:
         return FALLBACK, "empty"
     if CLAIMS_HUMAN.search(t):
-        return AI_DISCLOSURE, "claimed to be a person / personal details"
+        return AI_TRUTH, "claimed to be a person / personal details"
     if not _money_ok(t):
         return FALLBACK, "price"
     if not clients_ok(t, called):

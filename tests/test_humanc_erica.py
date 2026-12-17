@@ -68,8 +68,10 @@ def test_at_most_one_um_and_never_next_to_a_fact_or_the_ai_line(raw, want):
 
 
 def test_the_disclosure_never_gets_an_um():
-    assert "um" not in script.AI_DISCLOSURE.lower().split()
-    assert script.check_reply("Um, I'm a real person, honestly.")[0] == script.AI_DISCLOSURE   # the truth, as is
+    for line in (script.AI_DISCLOSURE, script.AI_TRUTH):
+        assert "um" not in line.lower().split() and script.check_reply(line) == (line, None)
+        assert script.spoken(line) == line                                         # word for word
+    assert script.check_reply("Um, I'm a real person, honestly.")[0] == script.AI_TRUTH       # the truth, as is
 
 
 def test_one_um_per_turn_across_sentences(ctx):
@@ -147,8 +149,9 @@ def test_rays_gas_line_is_approved_and_said_in_code(ctx):
     assert script.GAS_LINE == ("We don't do gas or boiler work, but we cover pretty much everything else in "
                                "maintenance and repairs.")
     assert script.GAS_LINE in script.APPROVED_TEXTS and script.wording_approved()
-    assert script.AI_DISCLOSURE == ("I'm ConstFix's automated calling assistant, not a person. If you'd prefer, Ray "
-                                    "can call you back himself.")                    # unchanged
+    assert script.AI_DISCLOSURE == ("Yes, I am. I'm ConstFix's AI assistant, calling about getting us onto your "
+                                    "contractor list. Happy to carry on, or I can get one of the team to ring you if "
+                                    "you'd rather?")                                    # Ray 17 Dec
     s = session(ctx, "We can look at your boiler.")
     for q in ("Do you do boilers?", "Can you service our gas heating?", "The central heating's playing up."):
         assert s.hear(q) == (script.GAS_LINE, False)
@@ -161,10 +164,10 @@ def test_the_facts_ray_confirmed_and_ray_sends_every_document():
     for want in ("Zurich", "capability statement", "RAMS", "before-and-after photos and an itemised invoice"):
         assert want in f, want
     assert f.count("Ray confirmed 17 Dec 2026") == 4
-    for said in ("We're insured with Zurich.", "Ray can send our RAMS over.",
+    for said in ("We're insured with Zurich.", "We can send our RAMS over.",
                  "You get before and after photos and an itemised invoice after every job."):
         assert script.check_reply(said) == (said, None)
-    assert script.check_reply("I'll send you our RAMS.")[0] == "Ray will send you our RAMS."
+    assert script.check_reply("I'll send you our RAMS.")[0] == "We'll send you our RAMS."
 
 
 @pytest.mark.parametrize("reply", ["We already work with managing agents like Urang.", "Urang have used us for years.",

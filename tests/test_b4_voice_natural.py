@@ -91,13 +91,13 @@ def test_a_sentence_that_breaks_a_rule_is_replaced_and_the_model_stopped(ctx):
     st2 = Stream(["Sure! ", "I'm at my desk now. ", "Go on."])
     s2 = CallSession(ctx, _call(ctx, transport="sip"), llm=st2)
     s2.opening()
-    assert list(s2.hear_stream("Have you got a pen?")) == [("Sure!", False), (script.AI_DISCLOSURE, False)]
+    assert list(s2.hear_stream("Have you got a pen?")) == [("Sure!", False), (script.AI_TRUTH, False)]
 
 
 def test_fixed_lines_never_get_a_filler_and_stay_word_for_word(ctx):
     s = CallSession(ctx, _call(ctx), llm=lambda *a: pytest.fail("the truth never comes from the model"))
     s.opening()
-    assert list(s.hear_stream("Am I talking to a real person?", filler="Right.")) == [(script.AI_DISCLOSURE, False)]
+    assert list(s.hear_stream("Am I talking to a real person?", filler="Right.")) == [(script.AI_TRUTH, False)]
     s2 = CallSession(ctx, _call(ctx, transport="sip"), llm=Stream(["No problem. [END]"]))
     s2.opening()
     out = list(s2.hear_stream("We're busy, sorry.", filler="Okay."))
