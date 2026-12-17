@@ -57,16 +57,41 @@ Cost per hour of caller audio:
 - second listens (batch $0.25/h) on ~40-50% of the audio: ~+$0.10-0.13, so the chosen setup is ~$0.37-0.40
 - batch on every turn: $0.52
 
-## What's next (HEARING-11)
+## HEARING-11 (wip/hearing11, not released yet)
 
-1. Run `leadbot voice.hearbench --rescore --detail email`, then `--detail short`. This needs no new audio and costs
-   nothing (needs the release with 0d97f77b; it is in 2664c0ca).
-2. Fix the spelled-letter emails from the per-line output. Candidates: letter names said as words ("bee, el, oh,
-   see, kay, ess"), "dot co dot uk" variants, Scribe formatting. Re-score, and report before/after email accuracy.
-3. Short answers: realtime missed 15% (batch 0%). Check with `--detail short` whether the misses are empties (already
-   rescued by batch) or wrong words. If they are wrong words, consider a confidence signal (Scribe timestamps
-   logprob) before holding any short answer.
-4. Re-run the full bench after changes: `leadbot voice.hearbench --run --set full --wait 540`, then `--report`.
+- Findings from the per-line detail (`--rescore --detail email` / `--detail short`, 17:55 UTC):
+  - Short answers: realtime's misses were the room's words added after the answer ("No, thanks. Bye.",
+    "Sorry. Hang up.", "Okay. Not there."), all with office babble behind the caller. Batch never added them.
+  - Emails: mostly misheard domains ("oakblock" -> "allblock"/"oplot") and Scribe's own formatting:
+    "k-l-mlettings", "Group Co UK", "A-E-M-I-N, well@westgate.london".
+- Done:
+  - `script.email_in`: Scribe's hyphenated spellings glued to the next word; "co uk" / "com" said without "dot";
+    fillers before at/@ ("well@"); a spelling of the word just said that has one letter wrong; a full stop between
+    sentences is not taken for a domain dot.
+  - Short answers that end in a goodbye-like sentence of their own wait for the batch words (`hearing._TAIL_END`;
+    they could end the call). Every other short answer still goes out at once.
+  - Address turns (after Sarah asked for an email) wait up to `voice.stt_second_budget_email_ms` 1200 ms.
+    Spelled addresses took 0.7-1.0 s on batch.
+  - `voice.stt_filter_background` (Scribe's background filter): a setting, off. Bench option `rt_v2_fb` is now in
+    the quick / hosted / full sets.
+- Before / after, from bench run 1's heard words (re-parsed; no new audio):
+
+| email accuracy | v0 parser | HEARING-10 parser | HEARING-11 parser |
+|---|---|---|---|
+| Scribe batch v2 | 45% | 45% | 60% |
+| Scribe v2 Realtime | 30% | 25% | 40% |
+| live two-pass rt v2 + batch v2 @800 ms | 45% | - | 55% |
+| ... with the 1,200 ms address budget | - | - | 60% |
+
+  Short answers (rt v2 + the goodbye-tail guard): 85% -> 100% on the bench's 20 short answers. The three misses are
+  the room-words tails; batch heard all three right within 0.4-0.5 s.
+- Next:
+  1. Release, then `leadbot voice.hearbench --run --set quick --wait 540` (whisper base, rt v2, rt v2 + background
+     filter, batch v2; ~$0.10). If `rt_v2_fb` cuts the babble tails without losing words, set
+     `voice.stt_filter_background: true`.
+  2. Emails are still capped by misheard domains. Sarah's read-back + "say it again, slowly" covers it. A further
+     step could ask callers to spell the domain when the read-back is denied.
+  3. Deepgram Nova-3 is untested (no key). Save DEEPGRAM_API_KEY to add it to the bench.
 
 ## How to run the bench (diag channel)
 
