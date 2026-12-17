@@ -1960,6 +1960,9 @@ def dial_queued(ctx, originate=None) -> int:
             ctx.db.execute("UPDATE call_consent SET attempts=MAX(attempts-1, 0) WHERE id=?", (c["consent_id"],))
             ctx.db.log_event("voice_call_skipped", None, "voice", {"call": c["id"], "why": down[:160]})
             continue
+        from . import brain                              # BRAIN 18 Dec: Opus writes the firm's brief first (in the
+        if brain.hold(ctx, c):                           # background; the dial waits at most voice.brain.hold_s)
+            continue
         try:
             ref = originate(c["number"], c["token"])
         except TransportError as e:

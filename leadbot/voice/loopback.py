@@ -1305,6 +1305,9 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None, restar
         if why:
             rdb.execute("UPDATE voice_robot_calls SET state='skipped', why=? WHERE id=?", (why[:160], row["id"]))
             return 0
+    from . import brain                                  # BRAIN 18 Dec: Opus's brief for the (invented) firm first
+    if brain.hold_robot(ctx, rdb, row):                  # (background; the dial waits at most voice.brain.hold_s)
+        return 0
     prefetch_whisper(str(c.get("robot_stt_model") or ""))
     vf = voice_fn or robot_voice
     if row["tts"] not in GRACE:                          # Sarah's local test voice: its files fetched once
@@ -1340,6 +1343,7 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None, restar
     sarah = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at, "
                        "est_gbp) VALUES (?,?,?,?,?,?,?,?)", (cid, row["token"], "sip", "robot", 1, "dialing", _utc(),
                                                              0))
+    brain.bind_robot(ctx, row, sarah)                    # BRAIN: the brief belongs to Sarah's side of this call
     variant = spec.get("opening") if spec else None
     if variant in OPENINGS:                              # LOOPBACK6: the best-opening test (robot calls only)
         set_opening(rdb, sarah, variant)
