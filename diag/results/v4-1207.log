@@ -1,0 +1,13 @@
+== diag v4-1207 at 2026-12-17T12:08:56Z (server time UTC) ==
+
+$ logs voice-agent --since 6m --tail 40 --grep leven|Grace|Alice|resolved|chain|benchmark|missing|rror|Traceback
+voice-agent-1  | 2026-12-17 12:06:41,772 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 12:06:41,773 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 12:06:41,773 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 12:06:42,874 WARNING leadbot.voice.agent: ElevenLabs model eleven_v4_turbo with voice LZAcK8Cx5QjdQhfBsJQZ: refused - using eleven_flash_v2_5: InvalidStatus HTTP 400
+voice-agent-1  | 2026-12-17 12:06:49,064 WARNING leadbot.voice.agent: acknowledgements: clip 1 failed (HTTPStatusError)
+voice-agent-1  | 2026-12-17 12:06:49,131 WARNING leadbot.voice.agent: acknowledgements: clip 2 failed (HTTPStatusError)
+voice-agent-1  | 2026-12-17 12:06:49,198 WARNING leadbot.voice.agent: acknowledgements: clip 3 failed (HTTPStatusError)
+voice-agent-1  | 2026-12-17 12:06:49,266 WARNING leadbot.voice.agent: acknowledgements: clip 4 failed (HTTPStatusError)
+voice-agent-1  | 2026-12-17 12:06:49,340 WARNING leadbot.voice.agent: acknowledgements: clip 0 failed (HTTPStatusError)
+voice-agent-1  | 2026-12-17 12:06:49,341 INFO leadbot.voice.agent: speech-to-text benchmark: skipped (no speech sample) - keeping base.en
