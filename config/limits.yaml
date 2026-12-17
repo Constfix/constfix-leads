@@ -425,6 +425,27 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   elevenlabs_style: 0.0                  # style exaggeration: 0 keeps the latency down
   elevenlabs_speaker_boost: true
   elevenlabs_speed: 1.0                  # 0.7-1.2
+  loopback:                        # LOOPBACK 17 Dec (Ray 13:21 'keep testing grace yourself ... without me testing it',
+                                   # 13:24 'do both'): Sarah rings a ROBOT test caller through Asterisk and her whole
+                                   # live pipeline, scored automatically (voice/loopback.py; diag 'leadbot
+                                   # voice.loopback --report'). Robot calls never dial anything but the loopback target,
+                                   # live in their own database (data-run/voice-robot.sqlite: never leads / attempts)
+    enabled: true                  # local mode: Asterisk Local channel <-> robot on G.711 a-law (free, no Telnyx)
+    local_per_day: 20              # robot calls a UK day, local
+    telnyx_enabled: false          # OFF: Sarah -> our own Telnyx number -> back in to the robot (real network). Needs
+                                   # the number's inbound routed to this line + Settings 'AI calls: robot test calls
+                                   # ring back in' = yes (OPEN DECISION for Ray), then true here
+    telnyx_per_day: 3
+    telnyx_gbp_per_day: 0.5        # estimate: both legs, each rounded up to the minute, at telnyx_gbp_per_leg_min
+    telnyx_gbp_per_leg_min: 0.02
+    el_chars_per_day: 8000         # ElevenLabs characters Sarah may speak on robot calls a day (credits)
+    el_chars_reserve: 900          # held per robot call in progress against that cap
+    tts: flash                     # Sarah's SAME voice (Grace) on Flash for robot calls; '--v4' per batch for a few
+    v4_per_day: 3                  # voice-quality runs a day (never another voice)
+    robot_voice: en_GB-northern_english_male-medium   # the robot's own local Piper voice (never ElevenLabs)
+    max_call_s: 120                # the robot hangs up by then
+    llm_calls_per_call: 6          # the 'llm' persona's model replies (cheap model, live AI cap)
+    llm_calls_per_day: 60
   speak_normalise: true                  # '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '31st' ->
                                          # 'thirty-first', 020 numbers digit by digit (the voice only; the
                                          # transcript and approved wording stay as written)
