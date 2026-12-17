@@ -250,3 +250,43 @@ Sources (summarised): [GONG] https://www.gong.io/blog/7-tips-for-writing-the-per
 [APO] https://www.apollo.io/insights/how-many-follow-up-messages-are-appropriate-in-a-sales-campaign ·
 [ICO-B2B] https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/ ·
 [ICO-TEL] https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/electronic-and-telephone-marketing/telephone-marketing/
+
+## Research 2.5 - Voice, trust, and how people react to an AI caller (17 Dec)
+
+**How the voice sounds**
+- Warmth matters. In a listener study, voices that sounded more positive were trusted more. A quicker,
+  less drawn-out delivery was the strongest predictor of trust. Pitch variation had no reliable effect, and lower
+  pitch had only a weak, unstable one. The study was small: 20 acted speakers [TRUST].
+- Listeners can hear a smile in a voice, and often mirror it without realising [SMILE]. Sarah's voice settings should
+  sound friendly and upbeat, not flat. She should talk at a natural conversational pace, not slow, careful reading.
+- Fillers in synthetic speech can backfire. Synthetic "um / uh" made the speaker sound less confident and less
+  capable at the task [FP-KTH]. Badly timed synthetic fillers even slowed listeners down [FP-ED]. Sarah should use
+  them rarely, and never around facts such as the price, insurance or accreditations. Better human cues are short
+  natural pauses, plain acknowledgements ("right", "sure", "okay") and occasionally rephrasing herself.
+
+**Being an AI: disclosure and trust**
+- Most consumers want an AI to say so at the start of a conversation. Twilio puts this at 76%. Twilio sells the tools
+  for this, so weigh its figures accordingly [TWI]. A small US panel ranked AI self-disclosure as its top trust
+  factor [TNX].
+- In an academic study, saying a sales agent was a chatbot lowered trust when the bot felt cold. Warm, personal
+  language (using the person's name, friendly wording) removed the effect. Trust also dropped for some people when the
+  AI was revealed part-way through a conversation, but not when it was disclosed beforehand [EJM]. Another study found
+  that being genuinely helpful mattered most: people stayed positive because the bot solved their problem [AIS].
+- What this means for Sarah:
+  - Keep the opening rules as Ray set them.
+  - Whenever she's asked, confirm she's an AI straight away and in a relaxed way, never cagey.
+  - Warmth and real usefulness carry the call, not sounding human.
+  - Note for Ray: the research suggests that people who only find out late can lose some trust, compared with being
+    told at the start.
+- People tolerate mistakes if they're handled well. In one panel, most would carry on after an AI error, and checking
+  understanding before acting was the top way to raise confidence [TNX]. So Sarah reads back key details (email
+  address, callback time), owns any slip in a sentence, and offers Ray, a real person, if they'd prefer [TWI].
+
+Sources (summarised): [TRUST] https://pmc.ncbi.nlm.nih.gov/articles/PMC7197804/ · [SMILE]
+https://qz.com/1342753/smiles-have-a-sound-and-its-contagious-a-study-says · [FP-KTH]
+https://www.speech.kth.se/tts-demos/kirkland23_interspeech.pdf · [FP-ED]
+https://www.cstr.ed.ac.uk/downloads/publications/2014/Dall_Wester_Corley_IS14.pdf · [TWI]
+https://www.twilio.com/en-us/blog/insights/ai-disclosure-transparency-gap · [TNX]
+https://telnyx.com/resources/voice-ai-trust-transparency-data-december-2025 · [EJM]
+https://www.emerald.com/insight/content/doi/10.1108/ejm-01-2022-0066/full/html · [AIS]
+https://link.springer.com/article/10.1007/s00146-023-01818-7
