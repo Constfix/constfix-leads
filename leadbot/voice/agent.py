@@ -1473,27 +1473,48 @@ class TurnBridge:
 
     def hold_turn(self, text: str) -> tuple[str, bool] | None:
         """Hold / put through (runs on the call's lane: it writes the transcript). (words, end) to say - '' says
-        nothing - or None: an ordinary turn."""
-        from . import script
+        nothing - or None: an ordinary turn.
+        SARAH-GATEKEEPER 18 Dec (limits voice.gatekeeper, default on): the real calls' hold phrases too ('let me check
+        if she's in', 'hang on', 'I'll put you on hold' - 4,943 of 14,412 were 'let me check'; real holds last ~10 s
+        median, so the 6 s still-there went out over them); never a hold when the same line asks who she is; the same
+        person back ('Hi, sorry, she's in a meeting, can I take a message?', 'Hello? You still there?') is answered,
+        never given the opening again; a bare 'Hello?' is a new person only after a transfer; back with another
+        'hold on / I'll put you through' is on hold again."""
+        from . import gatekeeper, script
         said = " ".join(str(text or "").split())[:600]
-        if self.on_hold is None:
-            if not said or not HOLD_ASK.search(said) or self.session.done or script.wants_out(said):
-                return None
+        sw = getattr(self.session, "_switch", None)
+        gk = bool(sw("gatekeeper", True)) if callable(sw) else True
+
+        def asks_hold(t: str) -> bool:
+            return gatekeeper.hold_ask(t, HOLD_ASK) if gk else bool(HOLD_ASK.search(t))
+
+        def go_on_hold(note: str) -> tuple[str, bool]:
             self.session._say("them", said)
-            self.session._say("ai", HOLD_OK, note="asked to hold: silent until someone speaks")
+            self.session._say("ai", HOLD_OK, note=note)
             self.on_hold = self.clock()
+            self.hold_transfer = gatekeeper.transfer(said)
+            self.holds = getattr(self, "holds", 0) + 1
             return HOLD_OK, False
+
+        if self.on_hold is None:
+            if not said or not asks_hold(said) or self.session.done or script.wants_out(said):
+                return None
+            return go_on_hold("asked to hold: silent until someone speaks")
         if HOLD_NOISE.search(said):                      # music, a recorded queue message: silence
             return "", False
         self.held_s += self.clock() - self.on_hold
         self.on_hold = None
         words = said.split()
-        if NEW_PERSON.search(said) and len(words) <= 12 and not script.asks_if_human(said):
+        fresh = (gatekeeper.new_person(said, bool(getattr(self, "hold_transfer", False)), NEW_PERSON) if gk else
+                 bool(NEW_PERSON.search(said)) and len(words) <= 12)
+        if fresh and not script.asks_if_human(said):
             self.session._say("them", said)              # someone new picked up: who she is, again (disclosure)
             text2 = script.opening(self.session.briefed())
             self.session._say("ai", text2, note="opening said again after being put through")
             return text2, False
-        return None                                      # the same person back: an ordinary turn
+        if gk and asks_hold(said) and not self.session.done and not script.wants_out(said):
+            return go_on_hold("asked to hold again: silent until someone speaks")   # 'She's free, I'll put you
+        return None                                      # the same person back: an ordinary turn      # through.'
 
     def heard_stream(self, text: str):
         """The caller's words -> yields (sentence to speak now, end); stops at a barge-in."""
@@ -3088,6 +3109,8 @@ def call_hearing(bridge) -> dict:
         out["human_after_machine"] = int(bridge.human_after_machine)
     if getattr(bridge, "held_s", 0):
         out["held_s"] = round(bridge.held_s)
+    if getattr(bridge, "holds", 0):                      # SARAH-GATEKEEPER: how often she was put on hold
+        out["holds"] = int(bridge.holds)
     summary = getattr(bridge, "turn_summary", None)
     if callable(summary):
         out.update(summary())

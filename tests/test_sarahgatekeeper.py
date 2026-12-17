@@ -118,3 +118,79 @@ def test_the_desk_switch_off_leaves_the_old_flow(ctx, monkeypatch):
                                         ("What's the best email to send our details to?", False)])
 def test_pushes_past_the_desk(words, push):
     assert gatekeeper.pushes(words) is push
+
+
+# ---------------------------------------------------------------- lesson 2: quiet on hold, the same person back
+# Real calls (AIxBlock home-service, numbers only): 'let me check / I'll check' is 4,943 of 14,412 hold phrases, 'hang
+# on' 308, 'put you on hold' among 1,860 hold asks; real holds run ~10 s median (p90 24-52 s), so the 6 s 'Hello? You
+# still there?' went out over most of them when the phrase wasn't recognised. First words back: mostly 'okay / so' or
+# the news; a bare 'hello' 116, 'this is / speaking' 96.
+def _bridge(ctx, now):
+    from leadbot.voice import agent
+    consent.import_rows(ctx, consent.rows_from_upload(
+        "l.csv", b"Number,Company,consent,Internal agreement\n020 7946 0001,Oak Block Management Ltd,yes,\n"))
+    calls.ensure(ctx.db)
+    cid = ctx.db.scalar("SELECT id FROM call_consent")
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                  "(?, 'tokGK', 'sip', 1, 'dialing', datetime('now'))", (cid,))
+    b = agent.TurnBridge(ctx, "tokGK", amd="HUMAN", llm=lambda s, u: "Lovely.", cfg={"fillers": 0},
+                         clock=lambda: now[0])
+    b.defer = lambda fn: None
+    return b
+
+
+@pytest.mark.parametrize("said", ["Let me check if she's in.", "Hang on, I'll just get her for you.",
+                                  "I'll put you on hold.", "Okay, let me check.", "Give me two secs.",
+                                  "Let me see if he's free."])
+def test_the_real_calls_hold_phrases_put_her_on_hold(ctx, said):
+    from leadbot.voice import agent
+    now = [10.0]
+    b = _bridge(ctx, now)
+    assert b.hold_turn(said) == (agent.HOLD_OK, False) and b.on_hold is not None
+    now[0] += 20                                          # a real hold's p75: no 'still there?' over it
+    b.quiet_from, b.media_at = 10.0, 0.0
+    assert b.tick() is None
+
+
+@pytest.mark.parametrize("said", ["I'll see if we need anyone, send me an email.", "I've got two minutes, go on.",
+                                  "Hold on, who's calling please?", "Let me check, what's it regarding?",
+                                  "Right, I'll check with the team and get back to you if we need anyone."])
+def test_a_turn_that_wants_her_answer_is_never_a_hold(ctx, said):
+    b = _bridge(ctx, [10.0])
+    assert b.hold_turn(said) is None and b.on_hold is None
+
+
+def test_the_same_receptionist_back_is_answered_never_the_opening_again(ctx):
+    b = _bridge(ctx, [10.0])
+    b.hold_turn("I'll just see if she's free.")
+    assert b.hold_turn("Hi, sorry, she's in a meeting, can I take a message?") is None   # before: the opening again
+    assert b.on_hold is None
+    assert not any("put through" in str(t.get("note") or "") for t in b.session.transcript)
+
+
+def test_a_bare_hello_after_let_me_check_is_the_same_person_after_a_transfer_a_new_one(ctx):
+    from leadbot.voice import agent
+    b = _bridge(ctx, [10.0])
+    b.hold_turn("Let me check if he's around.")
+    assert b.hold_turn("Hello?") is None                  # the same person checking she's still there
+    b.hold_turn("Okay, I'll put you through now.")
+    said, end = b.hold_turn("Hello?")                    # whoever picked up after the transfer
+    assert said == script.opening(b.session.briefed()) and end is False
+    assert agent.HOLD_OK == "Yes, of course."
+
+
+def test_back_with_another_put_through_stays_on_hold(ctx):
+    from leadbot.voice import agent
+    b = _bridge(ctx, [10.0])
+    b.hold_turn("One moment please.")
+    assert b.hold_turn("She's free, I'll put you through now.") == (agent.HOLD_OK, False)
+    assert b.on_hold is not None and b.hold_transfer
+    said, _ = b.hold_turn("Facilities, Jo speaking.")
+    assert said == script.opening(b.session.briefed())
+
+
+def test_the_hold_switch_off_is_the_old_hold(ctx, monkeypatch):
+    _switch_off(monkeypatch, "gatekeeper")
+    b = _bridge(ctx, [10.0])
+    assert b.hold_turn("Let me check if she's in.") is None          # the old patterns only
+    assert b.hold_turn("Hold on, I'll put you through.") is not None
