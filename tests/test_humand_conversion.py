@@ -203,3 +203,37 @@ def test_test_calls_only_are_labelled(ctx):
 def test_diag_still_allows_the_report():
     from deploy.updater import core
     assert core.parse_request("leadbot voice.quality --report --n 3")[0].args[0] == "voice.quality"
+
+
+# ------------------------------------------------------------ Ray's NDA: who looks after contractors = a role only
+@pytest.mark.parametrize("said, kept", [
+    ("Jane Example", ""), ("Jane Example (procurement)", "procurement"), ("Jane, our office manager", "office manager"),
+    ("Dave Example in facilities", "facilities"), ("the property manager", "the property manager"),
+    ("Head of Facilities", "Head of Facilities"), ("Mr Patel", ""), ("", "")])
+def test_who_looks_after_contractors_keeps_the_role_only(said, kept):
+    assert handoff.role_of(said) == kept
+
+
+def test_a_caller_given_name_never_reaches_the_summary_email_or_chat(ctx):
+    cid = _call(ctx, ["Jane Example looks after our contractors, she's the office manager."])
+    mails = []
+    handoff.hand_off(ctx, cid, llm=lambda *a: {"who_looks_after_contractors": "Jane Example, office manager",
+                                              "interested": "yes", "notes": ""},
+                     send=lambda c, subj, body: mails.append(body) or True)
+    stored = json.loads(ctx.db.one("SELECT summary FROM voice_calls WHERE id=?", (cid,))["summary"])
+    assert stored["who_looks_after_contractors"] == "office manager"
+    summary_part = mails[0].split("Transcript:")[0]                    # the transcript is the call record itself
+    assert "who looks after contractors: office manager" in summary_part and "Jane" not in summary_part
+    assert all("Jane" not in str(t) for t in ctx.notifier.sent)
+    assert "notes never name a person" in handoff.SUMMARY_SYSTEM
+
+
+def test_names_already_stored_are_scrubbed_once(ctx):
+    cid = _call(ctx)
+    ctx.db.execute("UPDATE voice_calls SET summary=? WHERE id=?",
+                   (json.dumps({"who_looks_after_contractors": "Jane Example", "interested": "yes"}), cid))
+    ctx.db.kv_set(calls.SCRUB_KEY, None)
+    assert calls.scrub_names(ctx.db) == 1
+    assert json.loads(ctx.db.one("SELECT summary FROM voice_calls WHERE id=?", (cid,))["summary"]) == \
+        {"who_looks_after_contractors": "", "interested": "yes"}
+    assert calls.scrub_names(ctx.db) == 0                              # once per database

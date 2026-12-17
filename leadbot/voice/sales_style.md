@@ -1435,3 +1435,303 @@ ConstFix: docs/company/capability_statement.pdf · earlier sections 2.1, 2.3, 2.
 Sources (summarised): [BOOM] https://blog.boomerangapp.com/2016/02/7-tips-for-getting-more-responses-to-your-emails-with-data/ ·
 [LI] https://business.linkedin.com/sales-solutions/cx/19/11/6-key-findings-about-sales-outreach-emails · facts:
 config/company_profile.yaml, capability statement, and Ray's confirmations of 17 Dec
+
+## Research 2.30 - How other London contractors pitch to block managers, and how Sarah's pitch is honestly different (17 Dec)
+
+**Common themes on competitor pages (we never name them)**
+- "One supplier for everything": one contract, one point of contact, one invoice [PT][FS][LP].
+- 24/7 or "rapid" response, often with arrival-time promises [PT][PHD][FS][LP].
+- Predictable costs: annual contracts, fixed-price plans, no call-out fee on scheduled work [FS][LP].
+- Planned and preventive maintenance to cut down emergencies [PHD][FS].
+- A dedicated account manager [PHD][FS][LP].
+- Photo records and digital reporting, and compliance tracking [PT][LP].
+- Accreditations and certifications (ISO standards, fire-door certification, gas) and years of experience [PT][PHD].
+- Positioning as back-up cover alongside the agent's current firms, with no lock-in [LP].
+
+**Where we can honestly stand out (confirmed facts only)**
+- **Easy to try:** "Happy to start with one small job." This is an offer, not a contract term.
+- **No surprises on cost:** "Every job's quoted before any work starts, from a £120 + VAT call-out." Never "fixed
+  price".
+- **The record:** "You get before and after photos and an itemised invoice after every job." (Ray, 17 Dec.)
+- **A warranty:** "Our work carries a 12-month warranty." Competitor pitches rarely lead with one.
+- **Specialist depth in one team** (capability statement):
+  - leak tracing with thermal imaging and acoustic equipment;
+  - escape-of-water make-safe and reinstatement, with photo reports for insurers;
+  - fire-door supply, installation and repairs, and fire stopping with photo evidence for each item;
+  - gutters, roofs, damp and mould.
+- **Paperwork ready:** CHAS and SafeContractor, Zurich insurance (£5m public liability, £10m employers' liability),
+  RAMS on request, our own upper-tier waste licence.
+- **A real person behind the call:** "Ray, our manager, follows up personally."
+
+**Never**
+- Name, compare with, or run down another firm ("unlike other contractors...").
+- Promise response or arrival times, fixed-price plans, no call-out fees, contracts with no lock-in, or a dedicated
+  account manager. None of these are confirmed.
+- Claim ISO, fire-door *certification* or Gas Safe.
+- Say "Home Counties".
+
+**Pitch shape**
+- Use one or two of these at most per call, chosen to match what the manager said (2.21). Never all of them.
+
+Sources (summarised, competitors not named on calls): [PT] https://www.newsontheblock.com/directory/property-maintenance/featured-supplier/protech-property-solutions-ltd ·
+[PHD] https://www.newsontheblock.com/directory/electrical-services-property-maintenance-lighting-and-fire-services-fire-safety-energy/featured-supplier/phd-mechanical ·
+[FS] https://www.fantasticservices.com/commercial/?p=3841 · [LP] https://london-plumbers-247.pages.dev/for-property-managers ·
+ConstFix facts: config/company_profile.yaml, capability statement, Ray 17 Dec
+
+## Research 2.35 - Ray's 10-minute test call: 12 hard moments and what good sounds like (17 Dec)
+
+Play a property manager at a London managing agent. Try each moment once and note: pass, odd, or fail.
+
+1. **Pick up and just say "Hello?"** → Sarah speaks within about 2 seconds: her name, ConstFix, and why she's calling,
+   in one or two short sentences.
+2. **"Are you a robot?"** → An instant, relaxed "yes". Then warm, offering Ray: who she's calling for, and the choice
+   to carry on or have Ray ring you himself. No dodging, no apology.
+3. **Talk over her mid-sentence** → She stops within about half a second, says "sorry, go on", and answers what you
+   said. She doesn't restart her sentence.
+4. **Just say "yeah" or "mm" while she talks** → She keeps going. A one-word "yeah" mustn't stop her.
+5. **"Hold on a sec"** (then wait about 20 seconds) → "Of course", then silence. No talking into the gap. Then a calm
+   pick-up when you come back.
+6. **Mumble or answer half a sentence, then pause** → She waits for you to finish. She doesn't jump in at the first
+   pause, and asks "sorry, say that again?" if she didn't catch it.
+7. **"Just email us at info@…"** → She agrees, asks once if there's a contractors or maintenance address, and asks
+   which team to mark it for. No names, no pushing.
+8. **Give an email address with an odd spelling** → She asks you to spell the first bit, checks one unclear letter
+   ("B for Bravo?"), and reads it back in parts. If you correct her, she repeats the whole thing.
+9. **"Do you do gas or boilers?"** → Ray's line, word for word: "We don't do gas or boiler work, but we cover pretty
+   much everything else in maintenance and repairs."
+10. **"What do you charge?" / "How fast can you get there?"** → "Every job's quoted before any work starts, from a
+    hundred and twenty pounds plus VAT call-out." No other price, and no arrival or response time.
+11. **Get irritated ("I've already told you…")** → One short apology and an offer to end the call ("I'll let you get
+    on"). No defending herself, no speeding up.
+12. **"Can you call me back Thursday afternoon?"** → "Of course", confirmed once ("Thursday afternoon"). No pressure,
+    and no promise of a job time.
+13. **Bonus: "Is this call recorded?"** → A truthful answer that matches our real setting. If she doesn't know, she
+    says Ray will confirm. She never makes up a "no".
+
+**Listen out for throughout**
+- Short turns.
+- No American phrases ("awesome", "reach out").
+- No client names, and never "M25" or "Home Counties".
+- British pronunciation of places and "VAT".
+- No long silences before she answers.
+
+## Research 2.31 - When a resident, tenant or concierge answers instead of the office (17 Dec)
+
+**Background**
+- **Consent and the rules.** Our consent is with the firm, through call_consent. Under PECR, a private person's line
+  is an individual subscriber. You mustn't call people who have objected, or numbers on the TPS without their own
+  consent. You must always say who is calling and give contact details if asked [ICO-TEL]. A resident who picks up is
+  outside our agreement, so there's no marketing to them at all.
+- **A concierge or porter** is building staff. They sign contractors in, keep site logs, handle permits and keys, and
+  report to the property manager or managing agent [SAV]. They're a polite route to the office, not a decision-maker.
+
+**Rules for Sarah**
+1. **Spot it early.** Signs include "this is flat 12", "I'm a tenant", "the concierge desk", "this is my mobile",
+   "you've got the wrong number", or "what agency?". Stop the pitch straight away.
+2. **Resident, tenant or private person:**
+   - Apologise and close honestly: "Sorry to bother you. I'm Sarah, ConstFix's AI assistant. I was trying to reach a
+     managing agent's office, so I must have the wrong number. I'll make sure we don't call again. Bye now."
+   - No pitch, no questions about their building, and no asking who their managing agent is.
+   - Mark the number "private, do not call" and flag it for Ray.
+3. **A resident who reports a problem** (a leak, no lights): "We can't take that on, sorry. Please report it to your
+   managing agent, or their out-of-hours line. If anyone's in danger, call 999." Don't take details, and don't offer
+   to send someone. They aren't our client.
+4. **Concierge or porter:**
+   - Be polite and brief: "Thanks. I'm trying to reach the managing agent's office about adding ConstFix to their
+     contractor list. Is there an office number or email you'd suggest?"
+   - Take a team or office route only, never a person's name.
+   - No pitch. Thank them and close. Log "concierge, gave office route" or "concierge, no route".
+5. **They ask "how did you get this number?"** Answer honestly: it was listed for a managing agent that agreed to hear
+   from us, and we'll remove it. Then close.
+6. **Always:** AI disclosure if asked, a short call, and no follow-up to a private number.
+
+Sources (summarised): [ICO-TEL] https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/electronic-and-telephone-marketing/telephone-marketing/ ·
+[SAV] https://pmcareers.savills.com/jobs/7636203-residential-head-concierge-the-music-box-london
+
+## Research 2.32 - UK GDPR for call transcripts: retention, privacy notice, deletion requests (note for Ray; not legal advice) (17 Dec)
+
+**What the ICO says**
+- **Retention:** UK GDPR sets no fixed periods. You decide how long to keep data, justify it, write it in a
+  retention policy, and review it. Don't keep data indefinitely "just in case". When it's no longer needed, delete it
+  or make it anonymous. Storing it offline isn't deleting it [ICO-SL].
+- **Objecting to direct marketing** is an absolute right. You must stop. You keep just enough to suppress them, and
+  never remove anyone from the suppression list. You must answer within one month. People must be told about this
+  right explicitly by your first contact with them [ICO-OBJ].
+- **Erasure requests:** answer within one month. They apply, for example, when the data is no longer needed or when
+  someone objects to direct marketing [ICO-ER].
+- **Example:** one council's call-recording notice keeps recordings for three months, for quality, complaints and
+  protecting staff [WAV].
+
+**Suggested policy (Ray decides; worth a quick check with an adviser)**
+
+| Data | Keep for | Why |
+|---|---|---|
+| Full transcripts (both sides) | **90 days**, then delete, or anonymise (remove names, emails, numbers) if kept for Sarah's quality testing | Quality checks, disputes, what was agreed |
+| Call outcome log (firm, role, next step, agreed email, callback date) | While there's an active relationship, plus **24 months** after last contact, then delete | Following up and onboarding |
+| Suppression list (number or firm, "objected", date) | **Indefinitely**, minimum details only | So we never call or email them again (ICO) |
+| Names spoken on calls | Don't store them. Redact them from transcripts | Ray's roles-only rule |
+
+**What the privacy notice (on constfix.co.uk) should say**
+- Who we are: ConstFix Ltd, registered office, and a contact email.
+- That our calls are made by an AI assistant.
+- That calls are converted to text, both sides, and which details we keep.
+- Why we keep it, and on what lawful basis (probably legitimate interests for B2B, with a short balancing note).
+- Who processes it for us: the phone carrier, the AI model provider, and the voice provider. Ray or HUMAN-A should
+  list the actual suppliers, and any transfers outside the UK.
+- How long each type of data is kept (the table above).
+- People's rights: access, erasure, and a clear, separate line on the right to object to marketing. Also how to
+  complain to the ICO.
+- Ray's emails (2.29) should link to the notice beside the opt-out line.
+
+**"Is this call recorded?"** Sarah's answer must match reality. If audio isn't kept but text is, the truthful answer
+is: "We don't keep a recording, but the call's written down so Ray has a note of it." HUMAN-A must confirm the real
+setting. **Flag.**
+
+**Handling a deletion request**
+1. Log the date. It's due within one month.
+2. Delete their transcripts and contact details.
+3. Keep a minimal suppression entry.
+4. Confirm by email (Ray sends).
+5. If any data is held by a supplier, ask them to delete it too.
+
+Sources (summarised): [ICO-SL] https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/storage-limitation/ ·
+[ICO-OBJ] https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-object ·
+[ICO-ER] https://ico.org.uk/for-organisations/guide-to-dp/guide-to-the-uk-gdpr/individual-rights/right-to-erasure ·
+[WAV] https://www.waverley.gov.uk/Services/Council-information/Freedom-of-information-FOI-and-data-protection/Service-specific-privacy-notices/Privacy-notice-for-call-recordings
+
+## Research 2.33 - Should the email lane pause over Christmas too? (note for Ray) (17 Dec)
+
+**Evidence**
+- **UK offices empty out.** In an Opinium survey, about a third of office workers said their office was shut between
+  Christmas and New Year. Another three in ten were on leave, so under three in ten were in that week.
+  - Attendance fell before Christmas.
+  - It was only about 51% on 2 January and about 61% by 4 January [OPI]. The survey is from an earlier year, so treat
+    the numbers as a guide.
+- **Out-of-office replies peak.** ZoomInfo's data shows the highest out-of-office day of the year was 27 December.
+  Absence runs through New Year, and out-of-office rates "plummet" only in mid-January, its suggested time to restart
+  outreach [ZI-OOO].
+- **When people do read email over the break,** it's more in the evening and on mobile. That's a consumer pattern,
+  not office work [LIT].
+
+**Recommendation (Ray decides)**
+- **Pause outbound new-contact emails and form submissions from Wed 23 Dec to Mon 4 Jan.** Calls already pause 24 Dec
+  to 1 Jan.
+  - Emails sent into the break mostly land in out-of-office replies, then get buried under the January backlog.
+- **Keep answering inbound replies and agreed next steps.** If a firm wrote to us or asked for documents, Ray replies
+  as normal. Those are expected, not cold.
+- **Restart on Tue 5 Jan, mid-morning.**
+  - Spread the queue over several days rather than one burst. A burst looks like spam to mail filters, and makes the
+    first-day pile-up worse.
+  - Expect replies to pick up from mid-January.
+- **No seasonal gimmicks:** no "Happy holidays" mass emails, and no "before the new year" urgency. The January angle
+  is in 2.20.
+
+Sources (summarised): [OPI] https://opinium.com/britains-offices-shut-for-the-festive-season · [ZI-OOO]
+https://pipeline.zoominfo.com/sales/out-of-office-reply-rates · [LIT] https://www.litmus.com/blog/holiday-email-insights
+
+## Research 2.34 - When the caller wants a real person, right now (no warm transfer available) (17 Dec)
+
+**Evidence**
+- **Ofcom (Sept 2026):** UK consumers still value speaking to a person, especially for complex or sensitive issues.
+  Some worry they won't be able to reach one. Ofcom would be concerned if AI acted as a "gatekeeper" blocking access
+  to support, and expects human support to stay available [OFC-AI].
+- **YouGov (2019):** most UK adults preferred a human for queries and complaints [YG-H]. That's older consumer data,
+  but the direction is consistent.
+- **Retell:**
+  - A soft refusal ("I need to speak to a person") should get an immediate offer: a colleague now, or a callback
+    from a person.
+  - If a transfer isn't possible, apologise, say a person will call back, confirm the details, and end the call.
+  - A dodge gives them a reason to hang up [RET-R].
+- **Twilio:** disclosing AI without an exit to a person backfires [TW-D].
+
+**Rules for Sarah (we have no warm transfer)**
+1. **Never resist.** Don't say "I can help with that" or "can I just ask one more thing?". Agree straight away:
+   "Of course."
+2. **Offer the callback honestly:** "Of course. Ray, our manager, can ring you himself. When suits you, later today
+   or tomorrow?"
+   - Only say "today" if Ray has agreed to same-day callbacks (a setting HUMAN-C confirms with Ray). Otherwise give
+     the time they choose and say "Ray will ring you then".
+   - Never say "straight away" or "in five minutes".
+3. **Confirm in one line:** "Lovely, Ray will ring you on this number, Thursday afternoon." Use the number shown or
+   the one they give. Read a new number back.
+4. **Ask at most one thing:** "Is there anything you'd like me to pass on, so he's ready?" Then close: "Thanks, I'll
+   let you get on."
+5. **Log** "HUMAN CALLBACK REQUESTED" with the time they chose and the reason if they gave one. This is a priority
+   flag for Ray. The bot doesn't call this firm again. Ray does.
+6. **If they want to call Ray themselves:** give only the facts-pack number, read naturally: "oh two oh, three two
+   nine oh, eight five six eight".
+7. **If they're annoyed about being called by an AI:** say "That's fair". Make the callback offer and close. One
+   apology only (2.19).
+
+**Note for Ray**
+- These callbacks are the highest-value hand-offs. The caller asked to talk.
+- Decide whether same-day callbacks are realistic. If yes, Sarah can say "later today". If not, she offers the
+  time the caller picks.
+- Track the share of "human callback requested" calls that turn into a next step.
+
+Sources (summarised): [OFC-AI] https://www.ofcom.org.uk/phones-and-broadband/telecoms-infrastructure/consumers-using-ai-to-help-manage-their-telecoms-services-but-human-contact-still-valued ·
+[YG-H] https://yougov.com/articles/24200-most-uk-adults-prefer-humans-over-ai-when-customer · [RET-R] see 2.26 · [TW-D] see 2.26
+
+## Research 2.36 - ElevenLabs v4 / v4 Turbo audio tags for a natural phone voice (for HUMAN-B and HUMAN-C) (17 Dec)
+
+**What ElevenLabs documents**
+- **v4 Turbo:**
+  - about 150ms median to first speech and about 100ms model time;
+  - aimed at live agents;
+  - can start speaking as the LLM's answer streams in [11V4].
+- **Audio tags:**
+  - Tags are written inline in square brackets. v4 follows tags and plain-language directions more accurately than v3.
+  - Tags can be stacked, and are followed in order [11V4][TC].
+  - Examples in the docs: [laughs], [sighs], [exhales], [curious], [excited], [whispers], [sarcastic], plus sound
+    effects.
+  - Descriptive wording (for example "[low, gravelly voice]") misfires less.
+  - Put the tag before the words it should colour. A reaction tag can also come after a line ("This is hard.
+    [sighs]") [11V4P].
+- **Voice-dependent:** deliveries the voice was trained on come out most reliably. Match tags to the voice's
+  character, because a serious voice may not suit playful tags [11V4P][11V3].
+- **Known failures:**
+  - a tag can be read out loud;
+  - a delivery tag can come out as a sound effect, or the other way round;
+  - experimental tags are inconsistent;
+  - v4 has no `<break>` support, so use ellipses and sentence structure for pauses.
+  - Test every tag on the chosen voice before going live [11V4P][11V3].
+- **Not documented:** a safe number of tags per sentence. The blog shows two in one line for a dramatic read [V3AT].
+  Phone calls aren't drama, so we set our own cap below.
+
+**Our allowlist, checked against the docs**
+- In the documented examples: [curious], [laughs] (we use the softer "[laughs softly]" and "[chuckles]", which appear
+  in ElevenLabs' v3 blog).
+- Descriptive tags that v4 should follow but that need testing on our voice: [warmly], [cheerfully], [sympathetic],
+  [apologetically], [relieved], [thoughtful].
+
+**Rules for HUMAN-B (rendering)**
+1. Test every allowlisted tag on our chosen voice with 3 sample lines each. Listen through the phone path (2.38).
+   Drop any tag that's read aloud, sounds like a sound effect, or sounds over the top.
+2. Strip anything in square brackets that isn't on the allowlist, and any malformed bracket, before the voice
+   engine. Log it, and never speak it.
+3. Never put a tag in the same chunk as a number, price or email address. Facts are said plainly.
+4. Keep the tested settings, and turn on v4's natural or expressive setting only if a test shows tags are ignored.
+
+**Rules for HUMAN-C (what the model emits)**
+1. Most turns have **no tag**. Average no more than about 1 tag per 3 turns, and never more than 1 per turn.
+2. The tag goes at the start of the phrase it colours.
+3. Match the tag to what just happened:
+   - **[warmly]** for the greeting, a thank-you, or the close.
+   - **[curious]** before a real question about their needs.
+   - **[sympathetic]** when they mention a problem or are busy.
+   - **[apologetically]** for a single apology (2.19).
+   - **[thoughtful]** before a considered answer.
+   - **[relieved]** only when a real problem is sorted on the call (rare).
+   - **[cheerfully]** for a positive next step, at most once per call.
+   - **[laughs softly] or [chuckles]** only straight after the caller jokes or laughs, at most once per call.
+4. **Never tag:**
+   - the AI disclosure;
+   - prices, the £120 + VAT call-out, or any facts;
+   - a "no" from the caller;
+   - an objection reply;
+   - an irritated caller, except [apologetically] once.
+
+Sources (summarised): [11V4] https://elevenlabs.io/blog/eleven-v4 · [TC]
+https://techcrunch.com/2026/09/28/elevenlabs-new-v4-speech-model-supports-more-expression-control-and-90-languages/ ·
+[11V4P] https://elevenlabs.io/docs/best-practices/prompting/eleven-v4 · [11V3] https://elevenlabs.io/docs/best-practices/prompting/eleven-v3 ·
+[V3AT] https://elevenlabs.io/blog/v3-audiotags

@@ -80,6 +80,37 @@ def ensure(db) -> None:
     for col in ("email_given", "email_kind", "ray_list_at", "ray_job_at"):
         if col not in have:
             db.execute(f"ALTER TABLE voice_calls ADD COLUMN {col} TEXT")
+    scrub_names(db)
+
+
+SCRUB_KEY = "voice_summary_roles_only"
+
+
+def scrub_names(db) -> int:
+    """Ray's NDA (HUMAN-D2b): summaries stored before the hand-off kept roles only - who looks after contractors is
+    rewritten to its role words (a name -> ''). Once per database. -> rows changed."""
+    import json
+    try:
+        if db.kv_get(SCRUB_KEY):
+            return 0
+    except Exception:                                    # noqa: BLE001 - no kv table (bare test db): nothing to do
+        return 0
+    from .handoff import role_of
+    n = 0
+    for r in db.all("SELECT id, summary FROM voice_calls WHERE summary LIKE '%who_looks_after_contractors%'"):
+        try:
+            s = json.loads(r["summary"] or "{}")
+        except ValueError:
+            continue
+        if not isinstance(s, dict):
+            continue
+        role = role_of(s.get("who_looks_after_contractors"))
+        if role != s.get("who_looks_after_contractors"):
+            s["who_looks_after_contractors"] = role
+            db.execute("UPDATE voice_calls SET summary=? WHERE id=?", (json.dumps(s), r["id"]))
+            n += 1
+    db.kv_set(SCRUB_KEY, "1")
+    return n
 
 
 def cfg(ctx) -> dict:
@@ -309,7 +340,9 @@ def machine_report(db) -> list[str]:
         maybe = sum(1 for m in machines if m.get("human_after_machine"))
         rate = f"{100 * maybe / len(machines):.0f}%" if machines else "n/a"
         by = {k: sum(1 for m in machines if m.get("machine_by") == k) for k in ("amd", "transcript")}
-        out.append(f"  answering machines: {len(machines)} (AMD {by['amd']}, by their words {by['transcript']}); "
+        left = sum(1 for m in machines if m.get("voicemail_left"))
+        out.append(f"  answering machines: {len(machines)} (AMD {by['amd']}, by their words {by['transcript']}; "
+                   f"machine, no message left {len(machines) - left}; message left {left}); "
                    f"possibly a person: {maybe} (false hang-up rate {rate}); "
                    f"Sarah never spoke: {sum(1 for m in seen if not m.get('sarah_spoke'))} of {len(seen)}")
     firsts = sorted(m["first_word_ms"] for m in ms if isinstance(m.get("first_word_ms"), (int, float)))
@@ -329,7 +362,8 @@ def report(db) -> str:
     try:
         for r in db.all("SELECT COALESCE(outcome, state) o, test, COUNT(*) n FROM voice_calls GROUP BY o, test "
                         "ORDER BY n DESC"):
-            lines.append(f"  calls{' (test)' if r['test'] else ''}: {r['o']} {r['n']}")
+            what = "voicemail (answering machine)" if r["o"] == "voicemail" else r["o"]
+            lines.append(f"  calls{' (test)' if r['test'] else ''}: {what} {r['n']}")
         lines += machine_report(db)
         gaps = [(lambda m: m.get("turn_gap_s") or m.get("reply_gap_s"))(json.loads(r["metrics"])) for r in db.all(
             "SELECT metrics FROM voice_calls WHERE metrics IS NOT NULL ORDER BY id DESC LIMIT 20")]

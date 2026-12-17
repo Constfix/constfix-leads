@@ -416,7 +416,8 @@ def test_agent_dials_queued_calls_and_measures_the_turn_gap(ctx, monkeypatch):
     assert m["turn_gap_s"] == 1.9 and m["turns"] == 1
     ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
                   "(1, 'tokvm', 'sip', 'dialing', datetime('now'))")
-    vm = agent.TurnBridge(ctx, "tokvm", amd="MACHINE", amd_why="MAXWORDLENGTH")    # HUMAN-A: only a clear machine
+    vm = agent.TurnBridge(ctx, "tokvm", amd="MACHINE", amd_why="MAXWORDLENGTH",    # HUMAN-A: only a clear machine,
+                          cfg={"leave_voicemail": True})                          # and only with voicemail on
     assert vm.first_words() == (script.VOICEMAIL, True)
     assert ctx.db.scalar("SELECT outcome FROM voice_calls WHERE token='tokvm'") == "voicemail"
 
@@ -438,7 +439,7 @@ def test_handoff_to_sales_and_telegram(ctx):
                            send=lambda c, subj, body: mails.append((subj, body)) or True)
     assert res["sent"] and mails[0][0] == "AI call: Oak Block Management Ltd - talked"
     body = mails[0][1]
-    assert "who looks after contractors: Jane" in body and "Them: Yes, that could be useful" in body
+    assert "who looks after contractors" not in body and "Them: Yes, that could be useful" in body   # NDA: no name
     assert "Email for contractors: contractors@oakblock.co.uk (company / role address: OK to send the details)" in body
     assert "quoted no price and booked nothing" in body
     assert "Number called: +442079460000" in body                         # Ray needs it; sales@ only
@@ -569,8 +570,11 @@ def test_silence_alone_never_leaves_a_voicemail_and_test_calls_are_never_machine
     p = agent.TurnBridge(ctx, "tlong", amd="MACHINE", amd_why="LONGGREETING", llm=lambda *a: "Okay.")
     assert p.first_words()[1] is False                                  # a person: Sarah speaks
     _vcall(ctx, "tvm")                                                  # one unbroken tone: a clear machine
-    vm = agent.TurnBridge(ctx, "tvm", amd="MACHINE", amd_why="MAXWORDLENGTH")
+    vm = agent.TurnBridge(ctx, "tvm", amd="MACHINE", amd_why="MAXWORDLENGTH", cfg={"leave_voicemail": True})
     assert vm.first_words() == (script.VOICEMAIL, True)
+    _vcall(ctx, "toff")                      # Ray 17 Dec: voicemail off (the default) - AMD alone never ends a call
+    off = agent.TurnBridge(ctx, "toff", amd="MACHINE", amd_why="MAXWORDLENGTH", llm=lambda *a: "Okay.")
+    assert off.leave_voicemail is False and off.first_words()[1] is False
     for amd, why, test, want in [("MACHINE", None, False, False), ("MACHINE", "MAXWORDS", False, False),
                                  ("MACHINE", "LONGGREETING", False, False), ("MACHINE", "MAXWORDLENGTH", False, True),
                                  ("MACHINE", "INITIALSILENCE", False, False), ("NOTSURE", "TOOLONG", False, False),
