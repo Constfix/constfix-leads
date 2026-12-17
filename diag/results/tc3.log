@@ -1,0 +1,29 @@
+== diag tc3 at 2026-12-17T08:17:36Z (server time UTC) ==
+
+$ sipreg
+
+ <Registration/ServerURI..............................>  <Auth....................>  <Status.......>
+==========================================================================================
+
+ switchboard/sip:sip.telnyx.com                          switchboard-auth            Registered        (exp. 1796s)
+
+Objects found: 1
+
+
+$ sipcontacts
+
+  Contact:  <Aor/ContactUri..............................> <Hash....> <Status> <RTT(ms)..>
+==========================================================================================
+
+  Contact:  switchboard/sip:sip.telnyx.com                 75a23741ca NonQual        -nan
+
+Objects found: 1
+
+
+$ asterisklog
+tail: cannot open '/var/log/asterisk/messages' for reading: No such file or directory
+
+$ sql: SELECT id, state, outcome, started_at, ended_at, substr(metrics,1,200) FROM voice_calls ORDER BY id DESC LIMIT 3
+id	state	outcome	started_at	ended_at	substr(metrics,1,200)
+1	dialing	None	2026-12-17 07:57:54	None	None
+(1 row(s))
