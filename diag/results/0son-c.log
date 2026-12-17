@@ -1,0 +1,21 @@
+== diag 0son-c at 2026-12-17T15:05:01Z (server time UTC) ==
+
+$ sql: SELECT source, status, COUNT(*) n FROM firms WHERE source IN ('cqc','schools','directory:prs') OR segment='subcontract_partner' GROUP BY source, status
+source	status	n
+directory:prs	rejected	2
+directory:prs	verified	5
+(2 row(s))
+
+$ sql: SELECT type, source, COUNT(*) n, MAX(ts) last FROM events WHERE ts > '2026-12-17 14:50' AND (source LIKE 'member_search%' OR source IN ('cqc','schools') OR type IN ('cqc_load','schools_added','member_search_crawl','member_search_run','source_error')) GROUP BY type, source
+type	source	n	last
+member_search_crawl	member_search:prs	1	2026-12-17 14:58:29
+member_search_run	member_search:prs	1	2026-12-17 15:00:10
+(2 row(s))
+
+$ sql: SELECT key, substr(value,1,300) v FROM kv WHERE key LIKE 'cqc%' OR key LIKE 'member_search%' OR key LIKE 'schools%'
+key	v
+member_search_sweep:prs	2026-12-17
+(1 row(s))
+
+$ logs leadbot --since 20m --tail 40 --grep member_search|cqc|schools
+
