@@ -97,7 +97,9 @@ def test_silence_after_sarah_gets_still_there_once_then_the_close_if_they_never_
     assert m["still_there_count"] == 1
 
 
-def test_after_the_caller_has_spoken_still_there_twice_then_the_close(ctx):
+def test_after_the_caller_has_spoken_still_there_once_then_the_close(ctx):
+    """SARAH-FLOW (lead 18 Dec, robot #179 / #218: 'still there?' twice word for word on a dead line): silence right
+    after her 'still there?' is the close."""
     clk = Clock()
     b = _bridge(ctx, clk)
     _sarah_speaks(b, clk, 0.5, 3.0)
@@ -108,9 +110,6 @@ def test_after_the_caller_has_spoken_still_there_twice_then_the_close(ctx):
     assert b.tick() == (script.STILL_THERE, False)
     _sarah_speaks(b, clk, 13.3, 14.3)
     clk.at(20.4)
-    assert b.tick() == (script.STILL_THERE, False)
-    _sarah_speaks(b, clk, 20.6, 21.6)
-    clk.at(27.7)
     text, end = b.tick()
     assert end and script.says_bye_already(text) and b.session.outcome == "talked"
 
