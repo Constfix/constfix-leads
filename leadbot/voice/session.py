@@ -1076,7 +1076,7 @@ class CallSession:
         """BRAIN4: every sentence of her reply was dropped (asked again, blamed the line, pressed for a firm): the
         model once more, told to move on - its sentences through the same checks, up to its question. [] if none."""
         done = sorted({i for q in asked for i in script.question_intents(q)} - {"a good time"})
-        note = ("You already asked once what they said: don't ask again. Say 'Got it, thanks.' and ask one question that "
+        note = ("You already asked once what they said: don't ask again. Say 'Okay, thanks.' and ask one question that "
                 "moves on: would they be open to adding us to their contractor list, who handles that, or an email for "
                 "our details." if clarified or not check_ok else
                 "If you didn't catch something, say only 'Sorry, I didn't catch that.' and ask once. Never repeat or "
@@ -1224,7 +1224,7 @@ class CallSession:
             notes.append("They've already told you " + ", ".join(told) + ": never ask about that again - build on "
                          "what they said.")
         if self._clarified_recently():                   # BRAIN4 (call 13: she asked four times running)
-            notes.append("You already asked once what they said: don't ask again and don't mention the line. 'Got it, "
+            notes.append("You already asked once what they said: don't ask again and don't mention the line. 'Okay, "
                          "thanks.' and move on to what you need (would they be open to adding us to their contractor "
                          "list, who handles that, or an email for our details). Never offer to call back over a word "
                          "you missed.")
@@ -2632,6 +2632,9 @@ class CallSession:
                 all(x == filler or len(x.split()) <= 3 for x in spoken):
             # BRAIN4/5: nothing of substance left ('I see. Right, thanks.' after a dropped check): move on, don't loop
             more = self._move_on(clarified, callers, company, soft_unclear, check_ok, asked, why_us, sty, said)
+            if okay_on and more:                         # SARAH-ACKS 6/ (Ray's #23 T28: 'Why did you say Got it?'):
+                prev = spoken[-1] if spoken else last_ai     # the move-on's 'Got it, thanks.' -> 'Okay, thanks.'
+                more = [x for x in [acks.no_got_it(more[0], heard, prev, sty.used)] + more[1:] if x]
             if spoken and not any(len(x.split()) > 3 for x in more):
                 more = []                                # a reaction of its own after hers: never 'Right, thanks.
             # SARAH-FLOW (robot #235: 'Got it, thanks. Got it, thanks. Is it you who ...'): the move-on reply's own
@@ -2695,6 +2698,8 @@ class CallSession:
             why = None if personal_q else "claimed a life of her own"
         if client_dropped and not end and (not spoken or (filler and len(spoken) == 1)):
             ack = script.vary_reaction("Got it.", script.reaction_of(filler) or script.reaction_of(last_ai))
+            if okay_on:                                  # SARAH-ACKS 6/: never 'Got it.' (Ray's #23 T28), and never
+                ack = acks.no_got_it(ack, None, filler or last_ai, sty.used) or "Fair enough."   # 'Mm, okay. Okay.'
             spoken.append(ack)                           # SARAH-FLOW (#19): never 'The team will confirm that for
             tail.append(ack)                             # you.' for a name she may not say - 'Got it.' and go on
         if gas_lead and not spoken and not end:         # SARAH-FLOW: Ray's gas line was the turn - nothing to add

@@ -377,3 +377,51 @@ def test_in_the_call_plain_information_gets_okay(ctx):
 def test_real_calls_keep_i_see_until_ray_decides(ctx):
     s = _session(ctx, "I see. Could I send our details over to them?", robot=False)
     assert _say(s, "It's the property manager who looks after that.").startswith("I see.")
+
+
+# ---------------------------------------------------------------- lesson 6: 'Got it' at the source (Ray's #23 T28)
+def test_the_prompt_never_teaches_got_it_and_its_examples_follow_the_reaction_rules():
+    for block in (script.SPOKEN_STYLE, script.SPOKEN_TIPS, script.HOUSE_RULES, script.ANSWER_TIPS):
+        block = block.replace("Never 'Got it.'", "")
+        assert "'Got it." not in block and "'Got it," not in block and "('Got it" not in block
+    assert "Never 'Got it.'" in script.SPOKEN_STYLE
+    assert "'Okay. Um, how do you" in script.SPOKEN_STYLE
+    for kind, word in (("info", "Okay."), ("yes", "Lovely."), ("news", "Oh right."), ("trouble", "Oh no."),
+                       ("no", "Fair enough."), ("busy", "No worries.")):
+        assert f"'{word}'" in script.SPOKEN_STYLE and not acks.misfit(style.reaction(word), kind), word
+    assert "Their question gets no reaction: answer it first." in script.SPOKEN_STYLE
+
+
+def test_ray_s_fixed_lines_and_prompt_are_untouched():
+    assert script.wording_approved() and script.texts_sha() == script.APPROVED_SHA
+    assert "Got it" not in script.RAY_PROMPT
+
+
+def test_the_move_on_note_says_okay_thanks(ctx):
+    seen = []
+    s = _session(ctx, "Okay.")
+    s.llm = lambda system, user: (seen.append(user), iter(["Okay, thanks. Would you be open to adding us?"]))[1]
+    s._move_on(True, [], None, False)
+    assert seen and "Say 'Okay, thanks.'" in seen[-1] and "Got it" not in seen[-1]
+
+
+@pytest.mark.parametrize("text,kind,last,want", [
+    ("Got it, thanks. Would you be open to adding us?", None, None, "Okay, thanks. Would you be open to adding us?"),
+    ("Got it, thanks. Would you be open?", None, "Okay, who is it?", "Right, thanks. Would you be open?"),
+    ("Got it.", None, "Mm, okay.", "Right."),             # never 'Mm, okay. Okay.'
+    ("Got it.", None, "Right, okay.", "Fair enough."),
+    ("Got it.", "question", None, ""),
+    ("Right, thanks.", None, None, "Right, thanks.")])
+def test_no_got_it_on_the_lines_that_skip_the_first_sentence_path(text, kind, last, want):
+    assert acks.no_got_it(text, kind, last) == want
+
+
+def test_the_move_on_reply_never_says_got_it_on_robot_calls_and_ray_s_phone(ctx, monkeypatch):
+    import tests.test_brain4_call13 as b4
+    monkeypatch.setattr(b4, "MOVE_ON", "Got it, thanks. Would you be open to adding us to your contractor list?")
+    monkeypatch.setenv("VOICE_TEST_NUMBER", "+442079460996")     # call 13's row is Ray's own test phone
+    s, out, _ = b4._replay(ctx)
+    said = [r for r, _ in out]
+    assert said[4] in ("Okay, thanks. Would you be open to adding us to your contractor list?",
+                       "Would you be open to adding us to your contractor list?")    # (a reaction already said)
+    assert not any("Got it" in r for r in said)
