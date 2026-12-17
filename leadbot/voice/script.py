@@ -873,11 +873,13 @@ ANSWER_TIPS = (
 # urgency, pressure after a no. limits voice.persuade_tips.
 PERSUADE_TIPS = (
     "Winning them over honestly:\n"
-    "- Say why you're calling early and plainly; never open with 'what are your priorities?'.\n"
-    "- Earn one good question about them: who they use now, and what's hardest to get covered (out of hours, slow "
-    "call-outs, proving costs to leaseholders, paperwork).\n"
-    "- Tie one true fact to their answer, in their words, then let them react.\n"
-    "- An objection: agree it's fair, ask one short question about it, answer with one fact, then the small step.\n"
+    "- Once they say yes or 'go on': the short pitch first, in two short sentences - why you're calling (to get "
+    "ConstFix on their approved contractor list) and what we are, with one strong true fact that fits them. Then ONE "
+    "question (who looks after contractors there, or how getting on the list works).\n"
+    "- One question about them at most before the ask. 'I do' / 'myself': straight to the ask (can we send our "
+    "details over, or get on your list?), no more questions.\n"
+    "- Tie one true fact to what they said, in their words, then let them react.\n"
+    "- An objection: agree it's fair, answer with one fact, then the small step.\n"
     "- The small step: our details by email to whoever handles contractors, or us on file as a backup. Never a meeting "
     "or a time.\n"
     "- A clear no is final: thank them and add [END]. No urgency, guilt or flattery.\n")
@@ -934,18 +936,21 @@ _CONCERNS = (
      "insured with Zurich",
      "ConstFix, a London repairs and maintenance contractor; CHAS accredited and insured with Zurich"),
     ("the work we do", re.compile(r"(?i)\bwhat (?:sort|kind|type)s? of (?:work|jobs?|things?|repairs?|stuff|trades?)\b|"
-                                  r"\bwhat (?:do|can) you (?:actually |guys )?do\b|\bwhat (?:jobs|trades)\b|"
-                                  r"\bbe specific\b|\blike what\b|\bwhich trades\b|\bwhat do you cover\b"),
-     "two or three examples that fit them: leaks and leak detection, damp and mould, roofs and gutters, doors and "
-     "locks, fire doors, decorating, voids; no gas or boiler work",
-     "pretty much everything in repairs and maintenance except gas and boiler work: two or three examples that fit "
-     "them"),
+                                  r"\bwhat (?:do|can) you (?:actually |guys )?do\b|\bwhat (?:jobs?|trades?)\b|"
+                                  r"\bbe specific\b|\blike what\b|\bwhich trades?\b|\bwhat do you cover\b|"
+                                  r"\btrades? (?:do|does) (?:you|constfix|const fix|your firm)\b"),
+     "say it plainly in one short sentence: pretty much all repairs and maintenance except gas and boilers, like two or "
+     "three that fit them (leaks and leak detection, damp and mould, roofs and gutters, doors and locks, fire doors, "
+     "decorating, voids)",
+     "say it plainly in one short sentence: pretty much everything in repairs and maintenance except gas and boiler "
+     "work, with two or three examples that fit them"),
     ("areas", re.compile(r"(?i)\bwhich areas?\b|\bwhere do you (?:cover|work|go)\b|\bdo you (?:cover|go|work) (?:in |out "
                          r"to |to )?(?:essex|kent|surrey|sussex|herts|hertfordshire|berkshire|berks|bucks|"
                          r"buckinghamshire|bedfordshire|beds|london|outside|north|south|east|west|all of)\b|"
                          r"\bcover (?:essex|kent|surrey|sussex|herts|hertfordshire|berkshire|bucks|bedfordshire)\b"),
-     "all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
-     "Bedfordshire: just say yes or no for the place they named",
+     "all London boroughs, plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
+     "Bedfordshire. A place they named: yes or no for it. 'Where do you cover?' / 'all of London?': all of London plus "
+     "all eight counties in one short sentence - never only some of them (a part sounds like the whole list)",
      "London; for anywhere else, the team will confirm"),
     ("damp and mould", re.compile(r"(?i)\bdamp\b|\bmou?ld\b|\bcondensation\b|\bawaab"),
      "damp and mould: we find the cause, fix it, treat it and redecorate", ""),
@@ -994,6 +999,34 @@ _OPEN = re.compile(r"(?i)\bsounds? (?:good|interesting|useful|alright|fine)\b|\b
 _UNSURE = re.compile(r"(?i)\bnot sure\b|\bmaybe\b|\bwe'?ll see\b|\bdon'?t know (?:if|whether)\b|\bmight not\b|"
                      r"\bprobably (?:not|don'?t)\b|\bnot (?:at the moment|right now|just now)\b|\bhaven'?t decided\b|"
                      r"\bhave to (?:think|check|ask)\b|\bnot my (?:call|decision)\b")
+
+
+# Ray's call #19 (live, 17 Dec 19:59 UTC: 'why is she questioning me instead of selling me a pitch'): after 'Yeah,
+# sure' she asked who looks after contractors, then who he uses, then the firm's name again - never why she called.
+PITCH_NOTE = ("They've said yes: now the short pitch, in two short sentences - why you're calling (to get ConstFix on "
+              "their approved contractor list) and what we are, with ONE strong true fact that fits them (a London "
+              "repairs and maintenance firm for property managers; about 30 of our own tradespeople plus trusted "
+              "subcontractors; 24/7, Christmas included; CHAS and SafeContractor accredited). Then one question: who "
+              "looks after contractors there, or how getting on their list works.")
+ASK_NOTE = ("They look after contractors themselves: no more questions about them. Make the ask now, in one short "
+            "sentence: could we send our details over, or get on their list as a backup?")
+ASK_NOW_NOTE = ("You've asked about them once already: make the ask now (could we send our details over, or get on "
+                "their list as a backup?), no more questions about who they use.")
+_SELF = re.compile(r"(?i)^\W*(?:(?:oh|um+|er+|well|yeah|yes|right|erm)\W+)?(?:myself|me|i do|that'?s me|that'?d be me|"
+                   r"it'?s me|that'?s my job|i look after (?:that|them|it|those|contractors)|i handle (?:that|it|them)|"
+                   r"i sort (?:that|it) out|i deal with (?:that|it|them)|i'?m the one|me,? (?:mainly|mostly|really))\b"
+                   r"[^?]{0,30}$")
+
+
+def does_it_myself(said: str | None) -> bool:
+    """'Myself.' / 'I do.' / 'That's me.' - the answer to 'who looks after contractors there?'."""
+    return bool(_SELF.match(" ".join(str(said or "").split())))
+
+
+def made_the_ask(text: str | None) -> bool:
+    """Her line asked to send our details / be added ('adding us', 'an email' intents)."""
+    return bool(question_intents(text) & {"adding us", "an email"}) or bool(re.search(
+        r"(?i)\b(?:send|email|pop) (?:our|you our|over our|you) (?:details|info)\b", str(text or "")))
 
 
 def next_step_note(said: str | None, email_done: bool = False) -> str | None:
@@ -2167,7 +2200,7 @@ _CLARIFY = re.compile(
     r"\bsay again\b|^\W*(?:sorry|pardon)\W*\?\W*$|\bdo you mean\b")
 _LINE_EXCUSE = re.compile(
     r"(?i)\b(?:bad|poor|rough|patchy|terrible|dodgy|crackly|bit of a bad) (?:line|connection|signal)\b|"
-    r"\b(?:line|connection|signal)(?:'s| is)?(?: still)? (?:a bit |really |quite |very |pretty )?(?:rough|bad|poor|"
+    r"\b(?:line|connection|signal)(?:'s| is| has)?(?: still)?(?: been)? (?:a bit |really |quite |very |pretty )?(?:rough|bad|poor|"
     r"patchy|crackly|breaking up|cutting (?:in and )?out|dropping)\b|\bcutting (?:in and )?out\b|\bbreaking up\b|"
     r"\b(?:hard|difficult) to hear you\b|\b(?:catching|hearing|hear) (?:it |you |that )?(?:clearly |properly |well )?"
     r"on (?:this|the) line\b")
@@ -2177,7 +2210,9 @@ _CALL_BACK_OFFER = re.compile(
 _FIRM_PRESS = re.compile(
     r"(?i)\bthe one you (?:use|go with|call|rely on)\b|\b(?:use|call|go with|rely on)\b[^.?!]{0,30}\bmost(?: often)?"
     r"\b[^.?!]*\?|\b(?:which|what) (?:one|firm|company|contractor|business)s?\b[^.?!]{0,40}\?|"
-    r"\b(?:firm|company|contractor)(?:'s)? name\b|\bname of (?:the|that|your|their) (?:firm|company|contractor)\b")
+    r"\b(?:firm|company|contractor)(?:'s)? name\b|\bname of (?:the|that|your|their) (?:firm|company|contractor)\b|"
+    # Ray's call #19 (live, 19:59 UTC): 'Sorry, what was that name again?' after he said who he uses
+    r"\bwhat(?:'s| was| is) (?:that|the|their) name\b|\b(?:say|spell) (?:that|the) name\b|\bwho was that again\b")
 
 
 def asks_to_clarify(text: str | None) -> bool:
@@ -2464,7 +2499,14 @@ _SELF_TALK = re.compile(r"(?i)\bgoing round in circles\b|\bi'?m rambling\b|\bi'?
                         r"(?:through|over)\b|\b(?:as|like) i (?:said|mentioned|explained)\b|\bi(?:'ve| have)? already "
                         r"(?:said|mentioned|explained|covered|answered) (?:that|this|it)\b|\bi(?:'ve| have) got (?:it|that|"
                         r"this|things|myself) (?:a bit |a little |all )?(?:muddled|mixed up|confused)\b|\bcome across as "
-                        r"(?:repeating|going on)\b|\brepeating myself\b|\bthat'?s fair to point out\b")
+                        r"(?:repeating|going on)\b|\brepeating myself\b|\bthat'?s fair to point out\b|"
+                        # robot #274: 'Sorry, I think I've been a bit vague there.', 'I've mangled that a bit',
+                        # 'I know that was a bit garbled' - three apologies for herself in one call
+                        r"\bi(?:'ve| have) been (?:a bit |a little |really |so )?(?:vague|unclear|all over the place|"
+                        r"confusing|garbled|muddled|rambling)\b|\bi(?:'ve| have)? (?:mangled|garbled|muddled|botched|"
+                        r"fumbled|messed up|made a mess of)\b|\bthat (?:was|came out) (?:a bit |a little |really )?"
+                        r"(?:garbled|muddled|vague|confusing|jumbled|all over the place)\b|\bi'?m (?:being )?(?:a bit )?"
+                        r"(?:vague|unclear)\b")
 _SELF_TALK_LEAD = re.compile(r"(?i)^\W*(?:sorry,?\s*)?(?:let me (?:be clearer|put it (?:another way|simply)|try (?:that )?"
                              r"again|explain)|to put it simply)\W*\s*")
 
@@ -2603,6 +2645,8 @@ def turn_ceiling(limits=None, answering: bool = False) -> int:
 # and #186: a list read out is the robotic tell Ray's prompt already bans ('Never reel off a list'). A run of five or
 # more short items is cut to its first three; her own 'that sort of thing' tail stays. Nothing is added.
 LIST_MAX_ITEMS = 3
+_PLACES = re.compile(r"(?i)\b(?:hertfordshire|herts|essex|kent|surrey|sussex|berkshire|berks|buckinghamshire|bucks|"
+                     r"bedfordshire|beds|london)\b")
 _LIST_TAIL = re.compile(r"(?i)^(?:and |or |plus )?(?:that (?:sort|kind) of (?:thing|stuff)|all that(?: sort of thing)?|"
                         r"(?:and )?so on|the usual(?: stuff| bits)?|you name it|the lot|and more|stuff like that|"
                         r"things like that|all sorts|the like)\W*$")
@@ -2617,8 +2661,8 @@ def short_list(sentence: str, max_items: int = LIST_MAX_ITEMS, at_least: int = 5
     most each, split at commas) keeps its first `max_items`; anything after the run stays. Shorter lists, and
     sentences with no run, are returned as written."""
     t = " ".join(str(sentence or "").split())
-    if t.count(",") < at_least - 2:
-        return t
+    if t.count(",") < at_least - 2 or len(_PLACES.findall(t)) >= 2:
+        return t                                        # SARAH-STYLE (#274): a list of the areas we cover is never cut
     end = t[-1] if t and t[-1] in ".?!" else ""
     body = t[:-1] if end else t
     parts = re.split(r"(\s*[,:;]\s*)", body)               # [seg, sep, seg, sep, ...]
