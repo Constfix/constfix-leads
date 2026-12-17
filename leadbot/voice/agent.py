@@ -108,7 +108,9 @@ class TurnBridge:
         on it, and audio written before is dropped, so the opening waits for this."""
         if not self.media_on:
             self.media_on = True
-            self.q["media_at"] = self.clock()
+            q = getattr(self, "q", None)                 # a bare bridge (tests) has no quality numbers
+            if q is not None:
+                q["media_at"] = self.clock()
             if self.on_media:
                 self.on_media()
 
