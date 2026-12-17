@@ -141,8 +141,39 @@ Which ones context can fix, and which get her single "Sorry?":
     line fit the call; "not here", "is X there", "nobody's there" still do.
   - "There you go / are", "here you go / are" and "there you have it" are known short answers.
 
+## 8/ The real-call threshold check, and "Sorry?" only when it really was unclear (teacher's #8)
+- **Scribe on Ray's real calls** (diag sarahhearing-5; word confidence on since #21):
+  - **Commit latency**: pooled median 150 ms over #14-#20 (61 turns) vs 170 ms over #21-#23 (55 turns), so +20 ms.
+    #21 and #23 alone are +15 ms; #22 alone +46 ms. That is under the 30 ms line, so `stt_word_conf` stays on.
+  - **Turns judged**: 7 sure and 3 unsure on 3 calls.
+    - The 'unsure' turns were real mishearings: #23 T16 "What did he say?" (was "you"); #22 T5.
+    - **No 'sure' turn reached the transcript.** The 'sure' count also includes segments the bridge drops (echo,
+      backchannels, pre-opening words), and the real short turns (11 on #23) were never sure.
+    - So either Scribe's logprobs sit lower than the AIxBlock confidences on short answers, or the lookup misses.
+      Nothing unsafe: no 'sure' simply means the old text rules decide.
+  - Added so the next calls settle it, numbers only and never words:
+    - metrics `stt_short_conf` = [words, lowest ordinary-word p, lowest name p] per short turn;
+    - metrics `stt_heard_used` = judgements the call really used.
+    - **Re-check after Ray's next call; if most real short answers sit at 0.3-0.5, lower SURE_P for Scribe.**
+  - Fixed: in lines of 3 words or fewer, only a capitalised word counts as a name. A lower-case 'use' or 'waiting'
+    got the lenient name threshold before. On the real calls: names alone 87.5% sure (was 88.5%), one-word answers
+    89.9% (unchanged).
+- **"Sorry?" only when really unclear** (Ray #21 T28 "Okay, waiting." treated as unclear).
+  - On the 78,273 real short lines (1-4 words), 26.3% were doubted by `maybe_misheard` in all three test contexts,
+    just for being short.
+  - Added the everyday ones to `_KNOWN_SHORT`: correct, sir / ma'am, I'm sorry, let's see / let me see / check,
+    one moment / give me a second, you're welcome, no problem, got it, excuse me, (okay,) waiting, I'm listening, carry
+    on, well, so ...
+  - Result: 26.3% -> **17.6%**. What is still doubted is mostly fragments ("and", "it's", "the") and ASR garbage ("oay",
+    "ye", "o").
+- "Got it" to nonsense: SARAH-ACKS already changed the move-on line to "Okay, thanks.". Lessons 4 and 6 (whisper
+  doubt -> "Sorry?") cover the robots' nonsense turns; no robot calls have run since (budget pause).
+- Phantom turns (17 of 58 calls): not changed here. They are whisper inventions on robot noise ("But feel it.",
+  "intimate."). Lesson 4 marks the garbled short ones 'unsure' (so "Sorry?", not an answer). A whisper drop rule needs
+  whisper's numbers per segment, which the bench does not log yet.
+
 ## Tests
-- `tests/test_sarahhearing.py`: 62 tests. Each lesson's tests fail on the old code, except 6 regression guards that
+- `tests/test_sarahhearing.py`: 81 tests. Each lesson's tests fail on the old code, except 6 regression guards that
   pass on both.
 - Also run, all green on the branch:
   - test_b4_voice_briefed, test_loopback, test_hearing10_live, test_deepgram_stt, test_brain_listen,

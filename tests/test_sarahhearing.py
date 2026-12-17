@@ -358,3 +358,36 @@ def test_t30_here_you_have_is_checked_but_not_here_still_fits():
     assert script.maybe_misheard("Here you have.", HER_GOTIT)
     for fine in ("He's not here.", "Nobody's there.", "There you go.", "Is Sarah there?"):
         assert not script.maybe_misheard(fine, HER_GOTIT), fine
+
+
+# ---------------------------------------------------------------- 8: 'Sorry?' only when it really was unclear
+@pytest.mark.parametrize("said", ["Okay, waiting.", "Correct.", "Let me see.", "One moment.", "Give me one second.",
+                                  "You're welcome.", "Okay, got it.", "Thank you very much.", "Excuse me.",
+                                  "Okay, so.", "I'm listening.", "No problem."])
+def test_everyday_short_replies_are_not_unclear(said):
+    her = "So I'm calling to see about getting us on your approved contractor list. Who would be the best person?"
+    assert not script.maybe_misheard(said, her)                      # Ray #21 T28 'Okay, waiting.' was unclear
+
+
+@pytest.mark.parametrize("said", ["Oay.", "Ye.", "And then.", "Purple sat.", "Highl on the set."])
+def test_garbled_or_cut_off_lines_are_still_unclear(said):
+    assert script.maybe_misheard(said, "Have you got two minutes?")
+
+
+def test_okay_waiting_gets_no_sorry(ctx):
+    s = _robot_session(ctx, ["So, we're a London repairs firm. Would you be open to adding us to your list?"])
+    s._say("ai", "Let me just explain quickly.")
+    reply, _ = s.hear("Okay, waiting.")
+    assert reply != "Sorry?"
+
+
+def test_short_turns_log_their_confidence_numbers_never_words():
+    col = hearing.TurnCollector(provider="scribe")
+    col.final("Okay, waiting.", [("Okay,", 0.93), ("waiting.", 0.41)])
+    col.take()
+    col.final("We use Urang.", [("We", 0.97), ("use", 0.9), ("Urang.", 0.24)])
+    col.take()
+    assert col.doubt_for("We use Urang.") == "sure"
+    m = col.metrics()
+    assert m["stt_short_conf"] == [[2, 0.41, None], [3, 0.9, 0.24]] and m["stt_heard_used"] == 1
+    assert "Urang" not in str(m["stt_short_conf"])
