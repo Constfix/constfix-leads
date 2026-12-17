@@ -451,6 +451,32 @@ def bye_lead(said: str | None) -> str:
     return ("Thank you, you too." if th and wi else YOU_TOO if wi else "Thank you." if th else "No problem.")
 
 
+# ---------------------------------------------------------------- SARAH-SMALLTALK 18 Dec: a remark / joke, then the
+# fixed line. Robot #292 (bug judge: missed_humour + ignored_question): 'who's this? Sorry, bad morning, my boiler's
+# packed in at home' got Ray's who-line in code ('It's Sarah from ConstFix ...') and nothing else - in-code answers
+# never see the model, so a joke or a rough day said in the same breath went unheard. Real calls (same set, 2,999 read):
+# after a trouble remark the other side opens with a short reaction or none (the reaction sentence median 3 words;
+# 'oh no / sorry' only 2%) - so a word or two, never a speech. Their own rough day (not MOOD's list: 'bad morning',
+# 'awful day') counts too.
+_ROUGH = re.compile(r"(?i)\b(?:bad|awful|terrible|horrible|rubbish|nightmare|stressful|manic|crazy|mad|long) "
+                    r"(?:day|morning|afternoon|week|one)\b|\b(?:packed in|gone|broken|died) at home\b")
+
+
+def react_first(said: str | None) -> str | None:
+    """The few words before an in-code line when they joked or told her about a rough day ('Ha!', 'Oh no.', 'Oh, I'm
+    sorry.'), or None. Never for annoyed / rushed callers (they want the point)."""
+    m = mood(said)
+    if m in ("annoyed", "rushed"):
+        return None
+    if m == "joking":
+        return "Ha!"
+    if m == "sad":
+        return "Oh, I'm sorry."
+    if m == "stressed" or _ROUGH.search(str(said or "")):
+        return "Oh no."
+    return None
+
+
 def on(cfg) -> bool:
     """limits voice.social (default on)."""
     from collections.abc import Mapping

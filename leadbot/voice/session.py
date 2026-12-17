@@ -1503,6 +1503,8 @@ class CallSession:
                 return line, False
             if script.who_confused(said) and not self._who_again():   # SIM 17 Dec: a briefed firm - who + what,
                 line = script.briefed_who_line()         # short (not the full assistant line); 'a robot?' is answered
+                react = social.react_first(said) if self._smalltalk_on() else None   # SARAH-SMALLTALK (#292):
+                line = f"{react} {line}" if react else line                         # their joke / rough day heard
                 self._say("ai", line, note="asked who is calling (briefed): name + ConstFix")   # above
                 return line, False
             # SARAH-FLOW (#189, #195): asked again straight after her who line - the model says it another way (what

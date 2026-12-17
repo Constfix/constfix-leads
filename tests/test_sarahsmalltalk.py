@@ -209,3 +209,43 @@ def test_wishes_are_read_from_their_words():
         assert social.wishes(w), w
     for n in ("Did you have a good weekend?", "Have a good look at our site.", "We take care of that ourselves?"):
         assert not social.wishes(n), n
+
+
+# ---------------------------------------------------------------- lesson 3: a remark or joke, then the in-code line
+@pytest.mark.parametrize("said, react", [
+    ("Hello, yeah, repairs, who's this? Sorry, bad morning, my boiler's packed in at home.", "Oh no."),   # robot #292
+    ("Who's this then, Father Christmas? Ha!", "Ha!"),
+    ("Who is it? It's been one of those days.", "Oh no."),
+    ("Sorry, sad week here, we lost a colleague. Who's calling?", "Oh, I'm sorry."),
+])
+def test_a_joke_or_rough_day_said_with_who_is_this_gets_a_word_first(ctx, said, react):
+    s = _session(ctx, [])
+    s.opening()
+    text, end = s.hear(said)
+    assert text == f"{react} {script.BRIEFED_WHO}" and not end                  # old: the who-line alone
+    assert s.transcript[-1]["note"] == "asked who is calling (briefed): name + ConstFix"
+
+
+@pytest.mark.parametrize("said", ["Hello? Who's calling?", "Who's calling? Quickly, I've got viewings in ten minutes.",
+                                  "Not another sales call. Who is this?"])
+def test_a_plain_busy_or_annoyed_who_is_this_gets_just_the_line(ctx, said):
+    s = _session(ctx, [])
+    s.opening()
+    assert s.hear(said)[0] == script.BRIEFED_WHO
+
+
+def test_who_line_reaction_only_on_robot_calls_and_never_before_the_ai_answer(ctx):
+    s = _session(ctx, [], robot=False)
+    s.opening()
+    assert s.hear("Who's this then, Father Christmas? Ha!")[0] == script.BRIEFED_WHO
+    s2 = _session(ctx, [])
+    s2.opening()
+    said = "Ha, who's this, a robot?"
+    assert s2.hear(said)[0] == script.disclosure_for(said)
+
+
+@pytest.mark.parametrize("said, asks", [("Ha, who's this, a robot?", True), ("Who is it, a recording?", True),
+                                        ("Who's calling, a real person?", True), ("Who's this?", False),
+                                        ("Who's this, the gas board?", False)])
+def test_who_is_this_a_robot_is_an_ai_question(said, asks):
+    assert script.asks_if_human(said) is asks                                   # old: the who-line, no truth
