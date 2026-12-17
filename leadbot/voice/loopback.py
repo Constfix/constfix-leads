@@ -1793,7 +1793,7 @@ def _fmt_call(rdb, r, width: int = 110) -> list[str]:
                f"{n.get('ai_disclosed', 'n/a')}, closed {n.get('closed')}; on the line {n.get('sarah_talk_s')} s")
     own = {k: v for k, v in n.items() if k.startswith(("sarah_first", "sarah_reply", "sarah_still", "sarah_stt",
                                                          "sarah_tts", "sarah_barge", "sarah_turn_det", "own_",
-                                                         "sarah_pace", "sarah_pause"))}
+                                                         "sarah_pace", "sarah_pause", "sarah_sentence"))}
     if own:
         out.append(f"  her own metrics: {json.dumps(own)[:300]}")
     cpu = {}
