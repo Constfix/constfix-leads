@@ -148,3 +148,27 @@ def test_the_bridge_hands_the_hearings_judgement_to_the_call(ctx):
     assert them[-1]["text"] == "Urang." and them[-1].get("heard") == "sure"
     b.heard("Fine, go on then, what is it?")                         # not the hearing's words: no claim
     assert "heard" not in [t for t in b.session.transcript if t["who"] == "them"][-1]
+
+
+# ---------------------------------------------------------------- lesson 2: Scribe's punctuation inside an address
+@pytest.mark.parametrize("heard, want", [
+    ("Contractors, underscore, London, at ABC Estates, dot co dot UK.", "contractors_london@abcestates.co.uk"),
+    ("Maintenance, hyphen, team at Riverside Homes dot com.", "maintenance-team@riversidehomes.com"),
+    ("Maintenance - team at riverside homes dot com.", "maintenance-team@riversidehomes.com"),
+    ("Works dot. Orders at maple court dot org dot uk", "works.orders@maplecourt.org.uk"),
+    ("Info at K. L. M. Lettings dot com.", "info@klmlettings.com"),
+    ("Info at KLM lettings. Com.", "info@klmlettings.com"),
+    ("Maintenance at Greenway property. Com.", "maintenance@greenwayproperty.com"),
+])
+def test_scribes_punctuation_inside_an_address_is_read_right(heard, want):
+    assert script.email_in(heard) == want
+
+
+@pytest.mark.parametrize("heard, want", [
+    ("info at klm lettings dot com. Is that okay?", "info@klmlettings.com"),     # a sentence after it: not the domain
+    ("contractors@oakblock.co.uk. Thanks.", "contractors@oakblock.co.uk"),
+    ("No - it's info at klm lettings dot com", "info@klmlettings.com"),           # a dash before the name: no hyphen
+    ("Send it to contractors at oakblock dot co dot uk.", "contractors@oakblock.co.uk"),
+])
+def test_what_already_worked_still_does(heard, want):
+    assert script.email_in(heard) == want

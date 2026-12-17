@@ -445,9 +445,14 @@ def email_in(text: str | None) -> str | None:
     if " at " in t or "@" in t:
         t = _spelled(t)
         t = _FILLER_AT.sub("", t)                         # HEARING-11: 'admin, well, at ...' / 'well@...'
+    # SARAH-HEARING 2/: Scribe puts commas around a spoken 'underscore' / 'hyphen' ('contractors, underscore, london,
+    # at ...' gave 'london@'); a ' - ' straight before the name's '@' part is the hyphen said ('maintenance - team at')
+    t = re.sub(r"[\s,;]+(underscore|hyphen|dash)[\s,;]+", lambda m: "_" if m.group(1) == "underscore" else "-", t)
     t = re.sub(r"[\s,;]+at[\s,;]+", "@", t)
     t = re.sub(r"[\s,;]*@[\s,;]*", "@", t)
-    t = re.sub(r"[\s,;]+dot[\s,;]+", ".", t)             # a spoken 'dot' (a full stop between sentences is not one)
+    t = re.sub(r"([a-z0-9])\s+-\s+([a-z0-9][a-z0-9._-]*@)", r"\1-\2", t)
+    t = re.sub(r"[\s,;]+dot\.?[\s,;]+", ".", t)          # a spoken 'dot' (a full stop between sentences is not one;
+                                                         # SARAH-HEARING 2/: Scribe's 'works dot. orders' is)
     for rx, rep in _SPOKEN:
         t = re.sub(rx, rep, t) if rep != "." else re.sub(r"\s+dot\s+", ".", t)
     t = re.sub(r"\s*@\s*", "@", t)
@@ -455,6 +460,10 @@ def email_in(text: str | None) -> str | None:
         head, _, tail = t.partition("@")                 # never sits in a domain name (up to its first dot)
         name, dot, rest = tail.partition(".")
         t = f"{head}@{re.sub(r'[ ]*[,;][ ]*', ' ', name)}{dot}{rest}"
+    if "@" in t:                                         # SARAH-HEARING 2/: Scribe's full stops inside a said domain -
+        head, _, tail = t.partition("@")                 # 'property. com.' is the dot said; 'k. l. m. lettings' are
+        tail = re.sub(r"\.\s+(?=(?:co|com|org|net|uk|london|gov|ac)\b)", ".", tail)    # letters, not a dot
+        t = f"{head}@{re.sub(r'(?<=[a-z0-9])[.]\s+(?=[a-z0-9])', ' ', tail)}"
     if "@" in t:                                         # HEARING-11: 'the pembroke group co uk' / 'riverside homes com'
         t = _TLD_SAID.sub(lambda m: f"{m.group(1)}.{m.group(2)}.uk", t)
         t = _TLD_COM.sub(lambda m: f"{m.group(1)}.{m.group(2)}" if "." not in m.group(1) else m.group(0), t)
