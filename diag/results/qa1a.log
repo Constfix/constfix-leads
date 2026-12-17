@@ -1,0 +1,643 @@
+== diag qa1a at 2026-12-17T03:51:19Z (server time UTC) ==
+
+$ logs leadbot --since 4h --tail 400 --grep Traceback|ERROR|Exception
+
+
+$ logs webapp --since 4h --tail 200 --grep Traceback|ERROR|Exception
+
+
+$ logs voice-agent --since 4h --tail 200 --grep Traceback|ERROR|Exception
+voice-agent-1  | 2026-12-17 03:37:36,180 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+
+$ leadbot tools.forms_rate --hours 6
+FORMS RATE · last 6 h to Thu 17 Dec 03:51 UK · read-only
+
+Forms lane, hour by hour:
+  22:00-23:00  sent 1, 1 failed · tried 3 (3 new, 0 rotation) · skipped 1 [CAPTCHA 1]
+               runs 8 (8 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 12 s per form · 2/h
+               worker 1: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 2 runs, 0 forms (0/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 1%, idle 99%
+               worker 4: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 2 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 8 of 8 runs ran out of firms)
+  23:00-00:00  sent 2 · tried 2 (2 new, 0 rotation)
+               runs 4 (4 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 9 s per form · 2/h
+               worker 1: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 4 of 4 runs ran out of firms)
+  00:00-01:00  sent 35 (+1 unconfirmed), 42 failed · tried 177 (177 new, 0 rotation) · skipped 99 [CAPTCHA 41, gave up 30, other 13, transient 10, gate refusal 4, fields we can't fill 1]
+               runs 16 (12 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 12%, idle 88% · 14 s per form · 78/h
+               worker 1: 3 runs, 12 forms (12/h), tried 25, 71 already taken by the other worker · pacing 0%, loading+filling 11%, idle 89%
+               worker 2: 2 runs, 20 forms (20/h), tried 32, 40 already taken by the other worker · pacing 0%, loading+filling 12%, idle 88%
+               worker 3: 1 runs, 12 forms (12/h), tried 15, 68 already taken by the other worker · pacing 0%, loading+filling 11%, idle 89%
+               worker 4: 4 runs, 12 forms (12/h), tried 22, 71 already taken by the other worker · pacing 0%, loading+filling 12%, idle 88%
+               worker 5: 4 runs, 10 forms (10/h), tried 21, 76 already taken by the other worker · pacing 0%, loading+filling 12%, idle 88%
+               worker 6: 2 runs, 12 forms (12/h), tried 32, 58 already taken by the other worker · pacing 0%, loading+filling 11%, idle 89%
+               -> running at full speed
+  01:00-02:00  sent 6 (+1 unconfirmed), 3 failed · tried 12 (12 new, 0 rotation) · skipped 2 [CAPTCHA 2]
+               runs 12 (12 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 14 s per form · 10/h
+               worker 1: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 2%, idle 98%
+               worker 2: 1 runs, 0 forms (0/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 2 runs, 2 forms (2/h), tried 2, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 4: 1 runs, 1 forms (1/h), tried 1, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 5: 2 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 5 runs, 4 forms (4/h), tried 5 · pacing 0%, loading+filling 1%, idle 99%
+               -> not enough form-ready firms (lane idle 99% of the window, 12 of 12 runs ran out of firms)
+  02:00-03:00  sent 1 (+1 unconfirmed) · tried 2 (2 new, 0 rotation)
+               runs 1 (1 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 11 s per form · 2/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 1 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 1%, idle 99%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 1 of 1 runs ran out of firms)
+  03:00-03:51  sent 1 · tried 1 (1 new, 0 rotation)
+               runs 1 (1 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 6 s per form · 1/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 1 of 1 runs ran out of firms)
+
+Per worker (whole period, 6 configured):
+  worker 1: 6 runs, 14 forms (2/h), tried 27, 71 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+  worker 2: 6 runs, 21 forms (4/h), tried 35, 40 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+  worker 3: 5 runs, 17 forms (3/h), tried 20, 69 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+  worker 4: 7 runs, 13 forms (2/h), tried 23, 72 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+  worker 5: 8 runs, 14 forms (2/h), tried 25, 76 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+  worker 6: 10 runs, 16 forms (3/h), tried 37, 58 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+
+Skip reasons (whole period):
+    10  CAPTCHA: form has a CAPTCHA (browser, recaptcha)
+     8  CAPTCHA: form has a CAPTCHA (browser, captcha, recaptcha)
+     7  CAPTCHA: form has a CAPTCHA (recaptcha)
+     7  other: no general enquiry form found
+     5  transient: time limit hit (site hung) (will retry another day)
+     5  CAPTCHA: captcha form (we only use forms without a CAPTCHA)
+     4  gave up: gave up: form failed twice (error or validation message: '…')
+     4  gate refusal: Fixflo user: moved to the email lane (no more forms)
+     4  CAPTCHA: no usable contact form without CAPTCHA
+     4  CAPTCHA: form has a CAPTCHA (browser, captcha)
+     3  gave up: gave up: form failed twice (no confirmation and the form is unchanged)
+     3  other: a booking form (it asks '…') - the bot never books or requests anything
+
+Send-gate refusals (whole period):
+     4  Fixflo user: moved to the email lane (no more forms)
+
+Form candidates now: 0 new form-ready firms · 0 due for the 2-week rotation · 161 already tried today (of 74 verified form firms) · 0 firms waiting for the checker
+Today: 43 real forms of a 500 cap
+
+Checker, hour by hour:
+  22:00-23:00  18 checked (0.3/min) -> form-ready 3 (17%), email 1, rejected 14 [area unknown 6; not confirmed corporate (PECR) 3; looks inactive: confirmation statement overdue at Companies House 1]
+  23:00-00:00  15 checked (0.2/min) -> form-ready 2 (13%), email 0, rejected 13 [site unreachable or blocks bots (ConnectTimeout) 3; site unreachable or blocks bots (ConnectError) 2; sole trader / ordinary partnership (PECR) 2]
+  00:00-01:00  155 checked (2.6/min) -> form-ready 3 (2%), email 11, rejected 141 [not confirmed corporate (PECR) 122; site unreachable or blocks bots (HTTP #) 3; fire-protection installer: does the same work as us (competitor) 2]
+  01:00-02:00  168 checked (2.8/min) -> form-ready 9 (5%), email 13, rejected 145 [site unreachable or blocks bots (ConnectError) 52; not confirmed corporate (PECR) 39; site unreachable or blocks bots (ConnectTimeout) 38]
+  02:00-03:00  17 checked (0.3/min) -> form-ready 2 (12%), email 0, rejected 15 [site unreachable or blocks bots (ConnectError) 6; not confirmed corporate (PECR) 3; site unreachable or blocks bots (ConnectTimeout) 1]
+  03:00-03:51  44 checked (0.9/min) -> form-ready 0 (0%), email 1, rejected 43 [not confirmed corporate (PECR): Companies House HTTP #, retry later 22; site unreachable or blocks bots (ConnectTimeout) 3; not a firm type that hires contractors (sales-only estate agent) 3]
+
+CHECKER (6 h): few firms come out form-ready (5%) - most rejected: not confirmed corporate (PECR) · 417 checked = 1.2/min · form-ready 19 (5%) · email 26 · rejected 371 (top: not confirmed corporate (PECR) 170; site unreachable or blocks bots (ConnectError) 62; site unreachable or blocks bots (ConnectTimeout) 45)
+MAIN LIMIT (6 h): not enough form-ready firms (lane idle 98% of the window, 38 of 42 runs ran out of firms) · 95 forms in 5.9 window-hours = 16/h (design allows ~30+/h)
+  then: skips 52% of 197 tried (most: CAPTCHA 44)
+
+$ leadbot forms.proof_audit --days 1
+Form sends since 17 Dec 00:00 (UK): 91
+17 Dec 00:00  FAILED ❌      Archway Lettings Ltd  https://www.jtmhomes.co.uk/Contact-JTM-Homes-North-London-estate-agent
+      said: error or validation message: 'way Road, London, N19 5SE. Registered No. 4594439 Error The website is currently experiencing techni'
+      network: the page took the form (HTTP 200)
+      answered for us: How Did You Hear About Us... Web Search  → online search
+17 Dec 00:00  FAILED ❌      Retail Trust  https://retailtrust.org.uk/about/contact-us/feedback/wellbeing-services-feedback
+      said: their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent
+      fixes tried: their page re-drew the first_name box as we typed (answered ; their page re-drew the last_name box before we typed (answer; their page re-drew the company box before we typed (answered
+17 Dec 00:00  PAGE ✅        Kings Hill Properties Ltd  https://www.khp.me/allington-branch
+      said: Thank you for getting in touch
+      network: carrier: their site (HTTP 200); the site took the form (HTTP 200)
+      ⚠ wrong form? valuation / viewing / payment / newsletter form
+      answered for us: I'm interested in... → closest option (styled list): Something else
+17 Dec 00:00  PAGE ✅        Glen Hall Property Management Ltd  https://www.glenhall.co.uk/contact/
+      said: Thank you for getting in touch
+      network: carrier: their site (HTTP 308); the site took the form (HTTP 308 → /api/forms/contact/); the site took the form (HTTP 200)
+      ⚠ wrong form? valuation / viewing / payment / newsletter form
+      answered for us: I'm interested in... → closest option (styled list): Something else
+17 Dec 00:00  FAILED ❌      DREAM SUPPORT SOLUTIONS LTD  https://dreamsupportsolutions.com/contact/
+      said: their page opened a mailto: link
+      answered for us: Property postcode * → our postcode; What do you need? * → closest topic (general / other / call back...); Property type → best 'who are you' option; I agree to Dream Support Solutions Ltd using these details t → ticked (privacy box)
+17 Dec 00:00  FAILED ❌      D&G Lettings Ltd  https://dandglettings.co.uk/contact/
+      said: the site said no (HTTP 400)
+      network: the site said no (HTTP 400)
+      answered for us: NUMBER * → smallest / 1; ENQUIRY TYPE * → closest topic (general / other / call back...); PROPERTY TYPE → first neutral option
+17 Dec 00:00  FAILED ❌      RESADORE LTD  https://resadore.com/contact
+      said: no confirmation and the form is unchanged
+17 Dec 00:00  FAILED ❌      South East Leasehold  https://tbs-demo-02.co.uk/contact/
+      said: error shown: gravity:There was a problem with your submission. Please review the fields below.
+      network: the page took the form (HTTP 200)
+      answered for us: Subject* → closest topic (general / other / call back...); I give permission for ... → ticked (required consent)
+17 Dec 00:00  FAILED ❌      COVERA HOUSING LIMITED  https://coverahousing.co.uk/contact.html
+      said: their form said 'Sorry, that didn't send. Please try again, or call 020 4524 ' – one more try on a freshly loaded page in 15 minutes
+      answered for us: Is it an HMO? Select… No Yes, licensed Y → the true Yes / No for us; Postcode → our postcode
+      fixes tried: after 'Sorry, that didn't send. Please try again, or call': 
+17 Dec 00:00  FAILED ❌      SN EDITION LTD  https://www.snedition.co.uk/contact
+      said: nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anyth
+      answered for us: Full Name → our name; Email → our email; Phone (optional) → our phone; Subject → our subject; Message → our message
+      fixes tried: pressed Send again via the form's own submit (nothing had le; after 'Invalid email address': answered: Full Name, Email, P
+17 Dec 00:00  FAILED ❌      ALIX PROPERTY MANAGEMENT LTD  https://www.alixproperty.co.uk/contact
+      said: the site said: Choose an enquiry type (Enquiry type)
+17 Dec 00:00  FAILED ❌      STEP4PROPERTY LTD  https://step4property.co.uk/contact.html
+      said: nothing was sent: their page went to another page, but no request left the browser
+17 Dec 00:01  FAILED ❌      Way of Life Management Limited  https://www.wayoflife.com/contact-us
+      said: error or validation message: 'Title is required'
+      answered for us: AGREE * → ticked (required consent)
+17 Dec 00:01  FAILED ❌      BERKLEYS ESTATE AGENTS LIMITED  https://berkleys.co.uk/contact/
+      said: error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer
+      network: the page took the form (HTTP 200)
+17 Dec 00:01  FAILED ❌      Pynnacle Assets Ltd  https://pynnacleassets.com/contact/
+      said: not sent: their page kept emptying our answers before Send (Select an option) even when typed key by key - Send was never pressed
+      answered for us: Select an option → a line about us; Number of Rooms * → smallest / 1; Number of Toilets * → a line about us; Number of Bathrooms * → a line about us; phone country → United Kingdom (+44)
+      fixes tried: phone country set to United Kingdom (de -> gb); before Send: their page had emptied our answers - typed agai
+17 Dec 00:01  FAILED ❌      JAINE WHITFIELD PROPERTY SERVICES LTD  https://www.whitfieldsproperty.co.uk/
+      said: the site said no (WordPress form: 'Sorry — we could not send your enquiry just now. Please
+      network: the site said no (WordPress form: 'Sorry — we could not send your enquiry just now. Please
+      answered for us: I consent to Whitfields Personal Property Experts using the  → ticked (privacy box)
+17 Dec 00:01  PAGE ✅        London Real Estate Office Ltd  https://londonrealestateoffice.co.uk/contact/
+      said: Thank you for getting in touch
+      network: carrier: their site (HTTP 308); the site took the form (HTTP 308 → /api/forms/contact/); the site took the form (HTTP 200)
+      ⚠ wrong form? valuation / viewing / payment / newsletter form
+      answered for us: I'm interested in... → closest option (styled list): Something else
+17 Dec 00:01  PAGE ✅        Next Move Ltd  https://nextmove.com/stoke-newington-branch/
+      said: Thank you for getting in touch
+      network: carrier: their site (HTTP 308); the site took the form (HTTP 308 → /api/forms/contact/); the site took the form (HTTP 200)
+      ⚠ wrong form? valuation / viewing / payment / newsletter form
+      answered for us: I'm interested in... → closest option (styled list): Something else
+17 Dec 00:01  FAILED ❌      V & V Properties Ltd  https://vvproperties.co.uk/
+      said: no confirmation and the form is unchanged
+17 Dec 00:01  FAILED ❌      NRI GLOBAL SERVICES LTD  https://nriglobalservices.com/
+      said: the site said a field was wrong (Contact Form 7: checkbox-354 'Please fill out this field.'): the site said: Please fill out this field. (ch
+      network: the site said a field was wrong (Contact Form 7: checkbox-354 'Please fill out this field.')
+      answered for us: checkbox-354[] → ticked (privacy box)
+17 Dec 00:01  PAGE ✅        Michael Usher Sales & Lettings  https://mu-property.com/contact/
+      said: Thank you for getting in touch
+      network: carrier: their site (HTTP 308); the site took the form (HTTP 308 → /api/forms/contact/); the site took the form (HTTP 200)
+      ⚠ wrong form? valuation / viewing / payment / newsletter form
+      answered for us: I'm interested in... → closest option (styled list): Something else
+17 Dec 00:02  FAILED ❌      MORITA ESTATES LIMITED  https://moritaestates.com/contact-form.html
+      said: nothing was sent: their page went to another page, but no request left the browser
+17 Dec 00:02  FAILED ❌      SLE MANAGEMENT LTD  https://smartlinkestates.com/contact
+      said: nginx 500: their server failed
+      network: server said OK (HTTP 201); the site took the form (HTTP 308 → /api/contact); nginx 500: their server failed
+17 Dec 00:02  FAILED ❌      WORKPLACE FIRE & SAFETY LTD.  https://www.wfs.uk.com/contact/
+      said: the site said no (WPForms)
+      network: the site said no (WPForms)
+      answered for us: Are you a new or existing customer? * → new (not an existing customer); phone country → United Kingdom (+44); Which sector are you in? * → closest option; Which sector are you in? * → closest option; Which sector are you in? * → closest option
+      fixes tried: phone country set to United Kingdom (de -> gb); before Send, answered: Which sector are you in? *; after 'the site said no (WPForms)': answered: Which sector a; after 'the site said no (WPForms)': answered: Which sector a
+17 Dec 00:02  FAILED ❌      MD LETTINGS LTD  https://mdlettings.com/contact-us/
+      said: nothing was sent: their page went to another page, but no request left the browser
+17 Dec 00:02  FAILED ❌      Checkmate Estates Ltd  http://checkmateestates.com/contact-us/
+      said: CAPTCHA refused: their CAPTCHA ran when we pressed Send (a CAPTCHA request went out (www.google.com/recaptcha/api2/reload)) - error shown: g
+      network: WordPress form: HTTP 200
+17 Dec 00:02  FAILED ❌      FARRIS KNIGHT LTD  https://www.farrisknight.com/contact/
+      said: browser validation stopped the form: email ('Please match the requested format.')
+      fixes tried: events
+17 Dec 00:02  FAILED ❌      KINGSCLERE ESTATES LIMITED  https://www.kingsclere-estates.co.uk/contact/
+      said: their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent
+      fixes tried: their page re-drew the name box before we typed (answered ag; their page re-drew the email box before we typed (answered a; their page re-drew the company box before we typed (answered
+17 Dec 00:02  FAILED ❌      AIR LEAKAGE TESTING LIMITED  https://airleakagetesting.co.uk/quote-for-air-leakage-and-sound-testing/
+      said: the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+      network: the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+      answered for us: Project Location → our postcode; GDPR compliance I agree for ALT to store and process my deta → ticked (privacy box); Service Category → closest option (Ray's order); Development Type → new (not an existing customer); Residential → a line about us; Commercial → a line about us
+      fixes tried: after 'the site said no (Elementor: 'We couldn’t submit y': 
+17 Dec 00:02  FAILED ❌      KRIS LEAK DETECTION LTD  https://krisleakdetection.co.uk/
+      said: nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anyth
+      answered for us: Postcode * → our postcode; I agree to be contacted about my enquiry * → ticked (privacy box)
+17 Dec 00:03  FAILED ❌      Mdbs Electrical Ltd  https://www.mdbespokesolutions.com/
+      said: their site had an error (HTTP 503), so we can't tell whether it arrived – one more try in 6 hours
+      network: cloudflare 503: their server failed
+      answered for us: Address Where work is to be carried out → our office address; Property Size 1 bedroom 2 bedrooms 3 bed → smallest / 1
+17 Dec 00:03  PAGE ✅        FRAME BOUND SURVEYS LTD  https://frameboundsurveys.co.uk/
+      said: Thank you. We will be in contact.
+      network: carrier: api.framer.com (HTTP 201)
+17 Dec 00:03  FAILED ❌      GOLDLAND SURVEYORS LTD  https://goldlandsurveyors.co.uk/contact
+      said: nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anyth
+      answered for us: Full Name → our name; Email → our email; Phone Number → our phone; Message → our message
+      fixes tried: pressed Send again via the form's own submit (nothing had le; after 'nothing was sent: their page showed a thank-you (s': 
+17 Dec 00:03  PAGE ✅        PARKES ESTATES AGENT LIMITED  https://www.parkesestates.com/contact/
+      said: Thank you for getting in touch
+      network: carrier: their site (HTTP 308); the site took the form (HTTP 308 → /api/forms/contact/); the site took the form (HTTP 200)
+      ⚠ wrong form? valuation / viewing / payment / newsletter form
+      answered for us: I'm interested in... → closest option (styled list): Something else
+17 Dec 00:04  FAILED ❌      EJ STEWART PROPERTIES LIMITED  https://ejstewartproperties.co.uk/contact-us
+      said: nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anyth
+17 Dec 00:04  FAILED ❌      The Management Office  https://themanagementoffice.co.uk/contact-us/
+      said: the site said no (Elementor: 'Server error. Form not sent.')
+      network: the site said no (Elementor: 'Server error. Form not sent.')
+      answered for us: Your Address → our office address
+      fixes tried: after 'the site said no (Elementor: 'Server error. Form n': 
+17 Dec 00:04  FAILED ❌      HATTERS PROPERTY SERVICES LTD  https://www.hatterspropertyservices.com/contact-us/
+      said: error or validation message: 'ossible. Map data ©2026 Google Terms Report a map error HATTERS PROPERTY SERVICES AW HOUSE 6-8 STUAR'
+      network: the page took the form (HTTP 302 → /contact-us/SS/)
+17 Dec 00:04  FAILED ❌      BE KIND LIVING LTD  https://bekindliving.org.uk/
+      said: no confirmation and the form is unchanged (nothing was sent to their site)
+      answered for us: I AM A... Please select Local Council /  → best 'who are you' option
+      fixes tried: pressed Send again via the form's own submit (nothing had le; nothing had left the browser: typed our details key by key: 
+17 Dec 00:04  FAILED ❌      M & M Properties Sales & Lettings  https://mandmproperties.co.uk/online-enquiry-form/
+      said: no confirmation and the form is unchanged (nothing was sent to their site)
+      answered for us: What is your circumstance? * → a line about us; Select Male Female → first neutral option; Job Type → closest property option; Currently renting * → the true Yes / No for us; Yes No → the true Yes / No for us; Yes No → the true Yes / No for us
+      fixes tried: after 'This field cannot be blank.': answered: Next, Next, N; pressed Send again via the form's own submit (nothing had le; nothing had left the browser: typed our details key by key: 
+17 Dec 00:05  FAILED ❌      DOGAN PROPERTY COMPLIANCE LTD  https://doganpropertycompliance.com/contact
+      said: the site said no: 'user.email is required'
+      network: the site said no: 'user.email is required'
+      answered for us: Subject * → closest topic (general / other / call back...)
+17 Dec 00:05  PAGE ✅        Goodbye Asbestos Ltd  https://www.goodbyeasbestos.co.uk/
+      said: Thank you for completing your contact form
+      network: carrier: their site (HTTP 200); Contact Form 7: HTTP 200 no status
+      answered for us: Postcode → our postcode
+      fixes tried: before Send: their page had emptied our answers - typed agai
+17 Dec 00:05  FAILED ❌      Morgan Clark (loss assessors)  https://www.morganclark.co.uk/contact-us/
+      said: not sent: their page kept emptying our answers before Send (Full Name, Contact Number, Email Address) even when typed key by key - Send was 
+17 Dec 00:05  FAILED ❌      SouthEast Block Management  https://www.southeastbml.co.uk/contact_us.asp
+      said: error or validation message: 'Kent TN1 2HN Office Location: Terms Report a map error Contact form Required fields are marked with '
+      network: the page took the form (HTTP 200)
+17 Dec 00:05  FAILED ❌      Abels Residential  https://abelsresidential.com/contact-us
+      said: no confirmation and the form is unchanged
+17 Dec 00:05  FAILED ❌      Concept Property Management  https://conceptpropertymanagement.co.uk/contact-us
+      said: the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+      network: the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+      fixes tried: after 'Name Phone Email Message Map data ©2026 Google Ter': 
+17 Dec 00:05  FAILED ❌      Fire & Electrical Safety  https://fireandelectrical.co.uk/contact/
+      said: the site said no (WPForms)
+      network: the site said no (WPForms)
+      answered for us: Postcode * → our postcode
+17 Dec 00:05  SERVER ✅      Lambeth Self Help Housing Association  https://lambethselfhelp.co.uk/contact-us/
+      said: Thank you for your message. It has been sent.
+      network: carrier: their site (HTTP 200); Contact Form 7: mail_sent
+17 Dec 00:05  FAILED ❌      ABC Gone  https://abcgone.com/contact/
+      said: the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+      network: the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+17 Dec 00:06  PAGE ✅        Andrew Stevens  https://www.andrew-stevens.co.uk/contact/
+      said: Thank you for your enquiry. It has been logged with us and will be dealt with as soon as possible. Regards Andrew Stevens
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+17 Dec 00:06  SERVER ✅      Assure Move  https://assure-move.co.uk/contact
+      said: Thank you for your message. It has been sent.
+      network: carrier: their site (HTTP 200); Contact Form 7: mail_sent
+17 Dec 00:06  PAGE ✅        Ashton Reeves  https://www.ashtonreeves.co.uk/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+      answered for us: Contact Method → closest option; Title → closest option
+      fixes tried: before Send, answered: Contact Method, Title
+17 Dec 00:06  PAGE ✅        Gardiner Residential  https://www.gardiners.co.uk/contact-us
+      said: Thank you We will in touch shortly
+      network: carrier: their site (HTTP 200); the site took the form (HTTP 200)
+17 Dec 00:06  PAGE ✅        Regal Asset Managers Limited  https://www.regalestate.co.uk/contact/
+      said: Thank you for getting in touch
+      network: carrier: their site (HTTP 308); the site took the form (HTTP 308 → /api/forms/contact/); the site took the form (HTTP 200)
+      ⚠ wrong form? valuation / viewing / payment / newsletter form
+      answered for us: I'm interested in... → closest option (styled list): Something else
+17 Dec 00:06  PAGE ✅        Greenlands  https://www.greenlandsproperty.com/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+17 Dec 00:06  PAGE ✅        Fynders  https://fynders.co.uk/
+      said: Message received
+      network: carrier: their site (HTTP 200); WordPress form: HTTP 200
+17 Dec 00:06  SERVER ✅      Independent London  https://www.independentlondon.co.uk/contact/
+      said: Thank you for your message. We will get in touch with you shortly
+      network: carrier: their site (HTTP 200); Fluent Forms: success
+17 Dec 00:06  SERVER ✅      Jo & Co Property Management  https://www.joandcoprop.com/contact
+      said: Thank you!
+      network: carrier: their site (HTTP 204); Squarespace: HTTP 200; the site took the form (HTTP 204)
+17 Dec 00:06  PAGE ✅        Locus Estates  https://www.locusestates.com/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+17 Dec 00:06  PAGE ✅        Marlborough Homes  https://www.mbhomes.co.uk/enquiry-form
+      said: Thank you.
+      network: carrier: websites.spectre.uk.com (HTTP 201)
+17 Dec 00:06  PAGE ✅        MFS Group  https://www.mfs-group.com/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+      answered for us: Title → closest option
+      fixes tried: before Send, answered: Title
+17 Dec 00:06  PAGE ✅        Next Home  https://www.nexthomeltd.co.uk/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+      answered for us: Title → closest option
+      fixes tried: before Send, answered: Title
+17 Dec 00:06  SERVER ✅      Truuli  https://truuli.co.uk/contact-us/
+      said: Thanks, your message is with the team. We'll be in touch soon.
+      network: carrier: their site (HTTP 200); WordPress form: success
+      answered for us: What's it about? → closest topic (general / other / call back...)
+17 Dec 00:06  PAGE ✅        Wiseman Property Group  https://www.wisemanpropertygroup.com/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+17 Dec 00:06  PAGE ✅        David Bright Estates  https://www.davidbrightestates.co.uk/contactus
+      said: Your request has been sent and will be processed shortly The message was sent to: info@davidbrightestates.co.uk
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+17 Dec 00:06  PAGE ✅        Fox Grove Homes  https://foxgrovehomes.com/contact/
+      said: ✓ Thank you for your message! We'll get back to you within 2 hours.
+      network: carrier: their site (HTTP 308); the site took the form (HTTP 308 → /api/contact/); the site took the form (HTTP 200)
+      answered for us: Subject * → closest topic (general / other / call back...)
+17 Dec 00:06  PAGE ✅        Cray & Norton  https://www.crayandnorton.co.uk/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+      answered for us: Title → closest option
+      fixes tried: before Send, answered: Title
+17 Dec 00:06  PAGE ✅        Hamlet Homes  https://www.hamlet-homes.co.uk/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+17 Dec 00:06  PAGE ✅        Heath Estates  https://www.heathestates.uk/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+17 Dec 00:06  FAILED ❌      Llewellyn & Co  https://llewellynandco.co.uk/ContactUs.aspx
+      said: no confirmation and the form is unchanged (nothing was sent to their site)
+      answered for us: ctl00$searchl1$ddType → first neutral option; ctl00$searchl1$ddlprice → first neutral option; ctl00$searchl1$ddlpricemax → first neutral option; ctl00$searchl1$ddllow → first neutral option; ctl00$searchl1$ddBedroom → first neutral option; ctl00$searchl1$ddBathroom → first neutral option
+      fixes tried: before Send, answered: ctl00$searchl1$ddType1; pressed Send again via the form's own submit (nothing had le; nothing had left the browser: typed our details key by key: 
+17 Dec 00:07  PAGE ✅        Marble Sales and Lettings  https://www.marble-sl.com/contactus
+      said: Your request has been sent and will be processed shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+      answered for us: Title → closest option
+      fixes tried: before Send, answered: Title
+17 Dec 00:07  SERVER ✅      MX Lettings  https://mxlettings.com/
+      said: Thank you — your enquiry has been sent. We'll be in touch shortly.
+      network: carrier: their site (HTTP 200); WordPress form: success
+      answered for us: I consent to being contacted about my enquiry. * → ticked (privacy box)
+17 Dec 00:07  PAGE ✅        OS Lettings  https://www.oslettings.com/contact
+      said: Message sent!
+      network: carrier: os-lettings-api.fly.dev (HTTP 201)
+17 Dec 00:07  PAGE ✅        Move Inn Estates  https://www.moveinnestates.co.uk/contact-us/
+      said: THANK YOU
+      network: carrier: their site (HTTP 200); WordPress form: HTTP 200
+17 Dec 00:08  NO-THANKS 🟡   Urban Village Homes  https://www.urbanvillagehomes.com/contact
+      said: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → /contact))
+      network: the page took the form (HTTP 302 → /contact)
+17 Dec 00:16  FAILED ❌      COVERA HOUSING LIMITED  https://coverahousing.co.uk/contact.html
+      said: their form refused it again on a freshly loaded page ('Sorry, that didn't send. Please try again, or call 020 4524 ') – their form is marked
+      answered for us: Is it an HMO? Select… No Yes, licensed Y → the true Yes / No for us; Postcode → our postcode
+      fixes tried: after 'Sorry, that didn't send. Please try again, or call': 
+17 Dec 00:28  FAILED ❌      REDBRIDGE PROPERTY  https://redbridgeproperty.uk/contact-us/
+      said: their site's firewall turned the form away (HTTP 404) – we never try to get round it; their form is marked broken
+      network: LiteSpeed 404: server rule (ModSecurity / .htaccess / bot rule) "Page not found - REDBRIDG
+      answered for us: How can we help? * → closest topic (general / other / call back...); I agree to be contacted by Redbridge Property about my inqui → ticked (privacy box)
+17 Dec 00:57  PAGE ✅        GCAMS CONSULTANCY LTD  https://gcams.org.uk/contact-us/
+      said: success message seen
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+17 Dec 00:57  SERVER ✅      ATTWOOD PROPERTY SERVICES LIMITED  https://www.aprops.co.uk/contact-us/
+      said: Thanks for contacting us! We will be in touch with you shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+17 Dec 01:16  SERVER ✅      SAGE & STIRLING LETTINGS LIMITED  https://sageandstirling.co.uk/contact
+      said: Thank you, your message has been sent. We will be in touch shortly.
+      network: carrier: Formspree (HTTP 200); Formspree: accepted (HTTP 200)
+17 Dec 01:16  SERVER ✅      SOUTH BEACH LETTINGS LTD  https://southbeachlettings.com/contact
+      said: Message Sent
+      network: carrier: their site (HTTP 200); server said OK (HTTP 200)
+17 Dec 01:16  FAILED ❌      SALE AND LETTING LIMITED  https://saleletting.co.uk/
+      said: not pressed: its button says 'BOOK AN APPOINTMENT' - that books something, and the bot never books anything
+17 Dec 01:16  FAILED ❌      LONDON LUX LETS LIMITED  https://londonluxlets.co.uk/en/contact-us
+      said: CAPTCHA refused: their CAPTCHA ran when we pressed Send (a CAPTCHA request went out (www.google.com/recaptcha/api2/anchor); a reCAPTCHA clie
+      answered for us: Rental → closest option (styled list): New-Build Apartment Moments fr
+17 Dec 01:39  SERVER ✅      SBI ESTATES LIMITED  https://www.sbiestates.co.uk/contact-us/
+      said: Thanks for contacting us! We will get in touch with you shortly.
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+      answered for us: Address* → our office address; Type of Inquiry* → first neutral option; Type of Inquiry* → first neutral option; Preferred Method of Contact* → ticked (closest option); Preferred Method of Contact* → closest option
+      fixes tried: next page: Preferred Method of Contact*
+17 Dec 01:39  SERVER ✅      KAMS ESTATES LIMITED  https://kamsestates.com/contact-us/
+      said: Thank you! Your submission has been received! One of our team member will be in 
+      network: carrier: their site (HTTP 200); WordPress form: success
+      answered for us: contact[service-type] → closest option (Ray's order)
+17 Dec 01:39  NO-THANKS 🟡   SKYWARD PROPERTY SERVICES LTD  https://skywardpropertyservices.com/contact-us/
+      said: the site's server took it (WordPress form: HTTP 200) but showed no thank-you
+      network: WordPress form: HTTP 200
+17 Dec 01:40  EMAIL ✉️      JUNE ESTATES LIMITED  https://juneestates.co.uk/contact
+      said: Thank you - your message has been received. We'll be in touch shortly.
+      network: email: updates.juneestates.co.uk 'Access your June Estates account'; carrier: their site (HTTP 302); the page took the form (HTTP 302 → /contact)
+      answered for us: I agree to June Estates handling my information in line with → ticked (privacy box); Which buyer representation service → closest option
+      fixes tried: before Send, answered: Which buyer representation service
+17 Dec 01:41  FAILED ❌      SWAKELEYS ESTATES LIMITED  https://swakeleysestates.co.uk/contact
+      said: the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+      answered for us: I agree to be contacted by Swakeleys Estates about my enquir → ticked (privacy box)
+      fixes tried: events; phone as <phone>; phone as +44 20 3290 8568; phone as <phone>
+17 Dec 01:42  PAGE ✅        ARGANT ESTATES LIMITED  https://www.argantestates.co.uk/contact
+      said: Thank you! Your message has been successfully sent.
+      network: carrier: their site (HTTP 200); the site took the form (HTTP 200)
+17 Dec 02:36  PAGE ✅        Airsafe Analytical Limited  https://airsafe.org.uk/contact-us/
+      said: Thank You
+      network: carrier: their site (HTTP 200); the page took the form (HTTP 200)
+      answered for us: By ticking this box you accept our Privacy Policy* → ticked (privacy box)
+17 Dec 02:36  NO-THANKS 🟡   Lab (UK) Limited  https://www.labukltd.co.uk/get-in-touch/
+      said: their page emptied the form after our request went out (WordPress form: HTTP 200), then flagged the empty boxes - probably sent, never sent 
+      network: WordPress form: HTTP 200
+17 Dec 03:05  PAGE ✅        Empire Chase  https://empirechase.co.uk/contact-us
+      said: We'll get back to you soon.
+      network: carrier: their site (HTTP 200); the site took the form (HTTP 200)
+Totals: EMAIL ✉️ 1 · SERVER ✅ 11 · PAGE ✅ 31 · NO-THANKS 🟡 3 · FAILED ❌ 45 · wrong-form flags 7 · with questions answered for us 45 · older sends without network evidence 0
+
+$ sql: SELECT CASE WHEN ts>=datetime('now','-6 hours') THEN 'last6h' ELSE 'yday_same6h' END w, json_extract(data,'$.reason') r, COUNT(*) n FROM events WHERE type='form_skipped' AND (ts>=datetime('now','-6 hours') OR (ts>=datetime('now','-30 hours') AND ts<datetime('now','-24 hours'))) GROUP BY w, r ORDER BY w, n DESC
+w	r	n
+last6h	send_gate: form has a CAPTCHA (browser, recaptcha)	10
+last6h	send_gate: form has a CAPTCHA (browser, captcha, recaptcha)	8
+last6h	send_gate: form has a CAPTCHA (recaptcha)	7
+last6h	no general enquiry form found	7
+last6h	time limit hit (site hung) (will retry another day)	5
+last6h	captcha form (we only use forms without a CAPTCHA)	5
+last6h	send_gate: no usable contact form without CAPTCHA	4
+last6h	send_gate: form has a CAPTCHA (browser, captcha)	4
+last6h	send_gate: Fixflo user: moved to the email lane (no more forms)	4
+last6h	time limit hit (site hung) (second time)	3
+last6h	gave up: form failed twice (nothing was sent: their page went to another page, but no request left the browser)	3
+last6h	gave up: form failed twice (no confirmation and the form is unchanged)	3
+last6h	gave up: form failed twice (their page re-drew the whole form while we filled it, so our answers were lost - nothing was sent)	2
+last6h	gave up: form failed twice (the site said no (WPForms))	2
+last6h	gave up: form failed twice (the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa)	2
+last6h	gave up: form failed twice (no confirmation and the form is unchanged (nothing was sent to their site))	2
+last6h	Wix form: Wix asks automated senders to prove they're human after Send (we never solve that; Wix forms accepted 1 of ~40 tries)	2
+last6h	this form only opens an email program; nothing goes to their server	1
+last6h	they replied before, or never had a form from us: no cold form	1
+last6h	site not loading (TimeoutError) (second time)	1
+last6h	send_gate: needs a human check (Ray's CAPTCHA queue, not the bot) - Wix form: Wix asks automated senders to prove they're human after Send (we never solve that; Wix forms accepted 1 of 	1
+last6h	send_gate: form has a CAPTCHA (human check)	1
+last6h	send_gate: form has a CAPTCHA (captcha, recaptcha)	1
+last6h	send_gate: form has a CAPTCHA (browser, turnstile)	1
+last6h	required fields we can't fill honestly: a required question asks our own buying / selling position (First Time Buyer, Cash Buyer, Company Bridge...), a required question asks our own buying / selling position (Property on market, Property not on mark, Property under offer...)	1
+last6h	gave up: form failed twice (the site said: Choose an enquiry type (Enquiry type))	1
+last6h	gave up: form failed twice (the site said no: 'user.email is required')	1
+last6h	gave up: form failed twice (the site said no (WordPress form: 'Sorry — we could not send your enquiry just now. Please)	1
+last6h	gave up: form failed twice (the site said no (HTTP 400))	1
+last6h	gave up: form failed twice (the site said no (Elementor: 'Server error. Form not sent.'))	1
+last6h	gave up: form failed twice (the site said a field was wrong (Contact Form 7: checkbox-354 'Please fill out this field.'): the site said: Please fill out this field. (checkbox-354[]))	1
+last6h	gave up: form failed twice (not sent: their page kept emptying our answers before Send (Select an option) even when typed key by key - Send was never pressed)	1
+last6h	gave up: form failed twice (not sent: their page kept emptying our answers before Send (Full Name, Contact Number, Email Address) even when typed key by key - Send was never pressed)	1
+last6h	gave up: form failed twice (nginx 500: their server failed)	1
+last6h	gave up: form failed twice (error shown: gravity:There was a problem with your submission. Please review the fields below.)	1
+last6h	gave up: form failed twice (error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer)	1
+last6h	gave up: form failed twice (error or validation message: 'way Road, London, N19 5SE. Registered No. 4594439 Error The website is currently experiencing techni')	1
+last6h	gave up: form failed twice (error or validation message: 'ossible. Map data ©2026 Google Terms Report a map error HATTERS PROPERTY SERVICES AW HOUSE 6-8 STUAR')	1
+last6h	gave up: form failed twice (error or validation message: 'Title is required')	1
+last6h	gave up: form failed twice (error or validation message: 'Kent TN1 2HN Office Location: Terms Report a map error Contact form Required fields are marked with ')	1
+last6h	gave up: form failed twice (browser validation stopped the form: email ('Please match the requested format.'))	1
+last6h	a booking form (it asks 'WHAT’S YOUR ENQUIRY ABOUT? Select... Por') - the bot never books or requests anything	1
+last6h	a booking form (it asks 'Subject *') - the bot never books or requests anything	1
+last6h	a booking form (it asks 'Start date') - the bot never books or requests anything	1
+last6h	a booking / request form ('Request Free Survey') - the bot never books or requests anything	1
+last6h	RuntimeError: tick box could not be ticked (second time)	1
+yday_same6h	captcha form (we only use forms without a CAPTCHA)	21
+yday_same6h	no general enquiry form found	14
+yday_same6h	stopped while pacing (paused or window closed)	9
+yday_same6h	this form only opens an email program; nothing goes to their server	8
+yday_same6h	time limit hit (site hung) (second time)	7
+yday_same6h	time limit hit (site hung) (will retry another day)	5
+yday_same6h	gave up: form failed twice (no confirmation and the form is unchanged (nothing was sent to their site))	4
+yday_same6h	gave up: form failed twice (no confirmation and the form is unchanged)	3
+yday_same6h	gave up: form failed twice (error or validation message: 'Please select an interest')	3
+yday_same6h	no box for our message on this form	2
+yday_same6h	multi-step form: never reached a message box	2
+yday_same6h	Error: Locator.evaluate: TypeError: object is not iterable (cannot read property Symbol(Symbol.iterator))
+    at eval (eval at  (second time)	2
+yday_same6h	they replied before, or never had a form from us: no cold form	1
+yday_same6h	site not loading (TimeoutError) (will retry another day)	1
+yday_same6h	site not loading (TimeoutError) (second time)	1
+yday_same6h	site not loading (Error) (will retry another day)	1
+yday_same6h	send_gate: firm status is rejected	1
+yday_same6h	send_gate: channel form but the checker chose none	1
+yday_same6h	required fields we can't fill honestly: YES, I AM OKAY WITH THIS	1
+yday_same6h	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*	1
+yday_same6h	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time. *	1
+yday_same6h	required fields we can't fill honestly: I confirm this is a genuine enquiry or booking., Verification word	1
+yday_same6h	required fields we can't fill honestly: I am happy for Mr Leak to contact me about this enquiry. We do not share your details and we do not send marketing. See our privacy policy.	1
+yday_same6h	required fields we can't fill honestly: I agree to receive other communications from RNH Partners.	1
+yday_same6h	required fields we can't fill honestly: General, I am a Landlord with a property to let, Interested in Joining Organisation, Praise, Suggestion	1
+yday_same6h	required fields we can't fill honestly: Consent for storing submitted data *	1
+yday_same6h	required fields we can't fill honestly: Buy, Confirm, Let, Rent, Sell	1
+yday_same6h	message box too small (max 200 characters)	1
+yday_same6h	gave up: form failed twice (the site's app didn't receive our details (CAPTCHA refused: 'Verification Please confirm you're human.'))	1
+yday_same6h	gave up: form failed twice (the site said: Please tick the box to confirm you will send your certificates and insurance. (Anything else? (experience, availability)); Please tick the box to confirm you will send your certificates and insurance. (company))	1
+yday_same6h	gave up: form failed twice (the site said no: 'reCAPTCHA verification failed')	1
+yday_same6h	gave up: form failed twice (the site said no: 'There was an error sending your message. Please try again or')	1
+yday_same6h	gave up: form failed twice (the site said no: 'Something went wrong.')	1
+yday_same6h	gave up: form failed twice (the site said no: 'Bir hata oluştu. Lütfen tekrar deneyin.')	1
+yday_same6h	gave up: form failed twice (the site said no (Elementor: 'Your submission failed because of a server error. Your submi)	1
+yday_same6h	gave up: form failed twice (the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.')))	1
+yday_same6h	gave up: form failed twice (the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check))	1
+yday_same6h	gave up: form failed twice (nothing was sent: their page went to another page, but no request left the browser)	1
+yday_same6h	gave up: form failed twice (error shown: generic:Email configuration is incomplete. Please contact the site administrator.)	1
+yday_same6h	gave up: form failed twice (error or validation message: 'be submitted due to the problems detailed below. Please correct these problems and try again. NAME: ')	1
+yday_same6h	gave up: form failed twice (error or validation message: 'We couldn’t send your message. Please try again or call us directly.')	1
+yday_same6h	gave up: form failed twice (error or validation message: 'This field is required.')	1
+yday_same6h	gave up: form failed twice (error or validation message: 'Sorry some network error occured. Please try again later.')	1
+yday_same6h	gave up: form failed twice (error or validation message: 'Please select a topic')	1
+yday_same6h	gave up: form failed twice (error or validation message: 'Network error. Please try again or call us.')	1
+yday_same6h	gave up: form failed twice (error or validation message: 'Internal Server Error The server encountered an internal error or misco')	1
+yday_same6h	gave up: form failed twice (error or validation message: 'A PHP Error was encountered Severity: Warning Message: mail()')	1
+yday_same6h	gave up: form failed twice (error or validation message)	1
+yday_same6h	gave up: form failed twice (browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.'))	1
+yday_same6h	gave up: form failed twice (browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:)	1
+yday_same6h	TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"8\"]")
+    - locator resol (second time)	1
+yday_same6h	TimeoutError: Locator.select_option: Timeout 8000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"12\"]")
+    - locator reso (second time)	1
+yday_same6h	TimeoutError: Locator.fill: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"6\"]")
+    - locator resolved to < (will retry another day)	1
+yday_same6h	TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("form[data-lbf=\"0\"]")
+ (will retry another day)	1
+yday_same6h	TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"5\"]")
+ (second time)	1
+yday_same6h	TimeoutError: Locator.evaluate: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lb=\"2\"]")
+ (second time)	1
+yday_same6h	Error: Locator.check: Element is outside of the viewport
+Call log:
+  - waiting for locator("[data-lb=\"13\"]")
+    - locator re (will retry another day)	1
+yday_same6h	Error: Locator.check: Clicking the checkbox did not change its state
+Call log:
+  - waiting for locator("[data-lb=\"16\"]")
+     (will retry another day)	1
+(104 row(s))
+
+$ sql: SELECT CASE WHEN ts>=datetime('now','-6 hours') THEN 'last6h' ELSE 'yday_same6h' END w, type, COUNT(*) n FROM events WHERE type IN ('form_sent','form_sent_unconfirmed','form_failed','form_error','verified','rejected','check_requeued','send_gate') AND (ts>=datetime('now','-6 hours') OR (ts>=datetime('now','-30 hours') AND ts<datetime('now','-24 hours'))) GROUP BY w, type ORDER BY w, type
+w	type	n
+last6h	check_requeued	14
+last6h	form_error	9
+last6h	form_failed	46
+last6h	form_sent	46
+last6h	form_sent_unconfirmed	3
+last6h	rejected	401
+last6h	send_gate	166
+last6h	verified	48
+yday_same6h	check_requeued	13
+yday_same6h	form_error	31
+yday_same6h	form_failed	164
+yday_same6h	form_sent	163
+yday_same6h	form_sent_unconfirmed	26
+yday_same6h	rejected	1482
+yday_same6h	send_gate	444
+yday_same6h	verified	437
+(16 row(s))
+
+$ sql: SELECT strftime('%H', ts) h, COUNT(*) n FROM events WHERE type='verified' AND ts>=datetime('now','-30 hours') GROUP BY substr(ts,1,13) ORDER BY substr(ts,1,13)
+h	n
+21	64
+22	84
+23	148
+00	89
+01	27
+02	23
+03	6
+04	28
+05	25
+06	15
+07	34
+08	10
+10	7
+11	23
+12	24
+13	103
+14	85
+15	5
+16	4
+17	51
+18	12
+19	32
+20	11
+21	31
+22	4
+23	2
+00	14
+01	23
+02	2
+03	1
+(30 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MAX(ts) last FROM events WHERE ts>=datetime('now','-5 hours') AND (type LIKE '%error%' OR type LIKE '%fail%' OR type LIKE 'job_%' OR type LIKE 'warm%' OR type LIKE 'rotation%' OR type LIKE 'morning%') GROUP BY type ORDER BY n DESC
+type	n	last
+form_failed	45	2026-12-17 01:42:01
+form_error	9	2026-12-17 00:07:00
+rotation_spread	1	2026-12-17 02:30:36
+source_error	1	2026-12-17 03:38:11
+(4 row(s))
+
+$ sql: SELECT category, COUNT(*) n, MAX(received_at) last FROM replies WHERE received_at>=datetime('now','-48 hours') GROUP BY category ORDER BY n DESC
+category	n	last
+autoack	40	2026-12-17 01:43:44
+stop	5	2026-12-16 15:38:44
+bounce	4	2026-12-16 10:36:12
+other	3	2026-12-16 13:27:24
+price	1	2026-12-16 10:46:14
+ooo	1	2026-12-15 14:57:28
+job	1	2026-12-16 01:31:16
+interested	1	2026-12-15 16:07:42
+(8 row(s))
