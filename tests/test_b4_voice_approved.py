@@ -260,4 +260,5 @@ def test_the_relay_hangs_up_after_15s_of_silence_following_the_close(ctx, monkey
 
 def test_the_sip_agent_ticks_too():
     src = (ROOT / "leadbot" / "voice" / "agent.py").read_text()
-    assert "bridge.tick()" in src and "def tick(self)" in src
+    # VOICE-B 17 Dec: the ticker runs bridge.tick on the call's own thread (on_lane), not on the audio loop
+    assert ("bridge.tick()" in src or "on_lane(bridge.tick)" in src) and "def tick(self)" in src
