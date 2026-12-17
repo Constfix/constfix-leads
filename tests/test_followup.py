@@ -441,3 +441,14 @@ def test_settings_and_diag_allowlist(ctx):
     from deploy.updater import core
     assert core.MODULES["voice.followup"]["flags"] == {"--report": None}
     assert "voice.followup" not in str(script.close())                    # (sanity: nothing leaks into Sarah's close)
+
+
+def test_report_shows_the_gate_the_documents_and_the_states(ctx):
+    setup(ctx)
+    talk(ctx)
+    followup.run(ctx, now=NOW, send=Smtp())
+    text = followup.report(ctx.db)
+    assert "approved by Ray: yes" in text and "Thanks for speaking with Sarah just now." in text
+    assert "insurance_certificate_2026-27.pdf - 243 KB" in text and "capability_statement.pdf - 134 KB" in text
+    assert "calls with an address: sent 1" in text and "details emailed at 10:00" in text
+    assert "oakblock" not in text                                         # never the address
