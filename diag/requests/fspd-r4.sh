@@ -1,0 +1,5 @@
+# FORMS-SPEED r4: live forms settings, size of the fixed classes over 7 days
+sql: SELECT key, value, updated_at FROM app_settings ORDER BY key
+sql: SELECT COUNT(*) n, SUM(blocked_reason LIKE '%map error%') map_err, SUM(proof_level='unconfirmed' AND (blocked_reason LIKE '%left the form page%' OR blocked_reason LIKE '%form disappeared%' OR blocked_reason LIKE '%form cleared%')) page_moved_unsure, SUM(blocked_reason LIKE '%result unknown%') hung_after_send FROM messages WHERE channel='form' AND created_at >= datetime('now','-7 days')
+sql: SELECT date(created_at) d, COUNT(*) clicks, SUM(status='sent' AND proof_level IN ('page','server','email')) accepted, SUM(proof_level='unconfirmed') unsure, SUM(status='failed') failed FROM messages WHERE channel='form' AND created_at >= datetime('now','-7 days') AND status IN ('sent','failed') GROUP BY 1 ORDER BY 1
+sql: SELECT COUNT(DISTINCT firm_id) firms, COUNT(*) n FROM events WHERE type='form_skipped' AND ts >= datetime('now','-7 days') AND json_extract(data,'$.reason') LIKE 'time limit%'
