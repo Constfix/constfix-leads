@@ -817,7 +817,8 @@ def test_summary_ranks_failure_types_with_examples_and_digest_line(ctx, monkeypa
     line = lb.digest_line(ctx)
     assert line.startswith("Robot tests: 4 calls, 1 clean; top issues: phantom turns heard (2)")
     from leadbot import morning
-    assert "🤖 Robot tests: 4 calls" in morning.render(ctx)
+    m = morning.render(ctx)                                                    # LOOPBACK6: the Sarah coach
+    assert "🤖 Sarah coach: 4 robot calls yesterday, 1 clean" in m and "honesty fails 0" in m
     assert lb.fail_type("invented / banned claim - money: 'It's £120'") == "invented / banned claim - money"
     assert lb.fail_type("spoke over the callee's 'Hello?' (0.3 s)") == "spoke over the callee's 'Hello?'"
 
@@ -1221,10 +1222,16 @@ def test_new_persona_cards_and_the_knowledge_pack_hook(monkeypatch):
     assert out == [{"type": "anxious RMC director", "firm": "RMC", "role": "property manager", "mood": "hesitant",
                     "openness": (20, 70), "concerns": ["price"], "quirks": [], "hard": [], "style": ""}]
     assert rp.generate_cards(lambda s, u: "sorry", 8) == []
+    real = rp.knowledge_pack("lettings agency")                                 # LOOPBACK6: ROBOT-KNOWLEDGE's research
+    assert real["phrases"] and real["objections"] and real != rp.BUILTIN_PACKS["lettings agency"]
+    import leadbot.voice as voice_pkg
+    monkeypatch.delattr(voice_pkg, "robot_knowledge", raising=False)          # can't be read: the built-in pack
+    monkeypatch.setitem(sys.modules, "leadbot.voice.robot_knowledge", None)
     assert rp.knowledge_pack("lettings agency")["phrases"][0] == "landlord"
     mod = types.ModuleType("leadbot.voice.robot_knowledge")
     mod.pack = lambda firm: {"pressures": ["from the research"], "phrases": ["section 20"]}
     monkeypatch.setitem(sys.modules, "leadbot.voice.robot_knowledge", mod)
+    monkeypatch.setattr(voice_pkg, "robot_knowledge", mod, raising=False)
     assert rp.knowledge_pack("block management")["pressures"] == ["from the research"]
 
 
@@ -1297,6 +1304,10 @@ def test_call_specs_pick_accents_moods_rooms_and_cards(ctx, monkeypatch):
         seen_bg.add(spec["background"])
         assert spec["mood"] in rv.MOODS and -25.0 <= spec["bg_db"] <= -15.0
     assert "spanish_m" not in seen_acc and len(seen_acc) > 15 and {"voice", "babble"} <= seen_bg
+    g = lb.make_spec(ctx, "game", rng=random.Random(5), rdb=rdb)               # LOOPBACK6: a researched firm type
+    assert g["card"]["concerns"] and g["card_key"].startswith("rk:") and g["firm_type"] in lb.FIRM_WORDS
+    assert g["opening"] in lb.OPENINGS
+    monkeypatch.setattr(lb, "rk_ok", lambda: False)                            # no ROBOT-KNOWLEDGE: the library
     g = lb.make_spec(ctx, "game", rng=random.Random(5), rdb=rdb)
     assert g["card"]["concerns"] and g["card_key"].startswith(("lib:", "gen:")) and "pack" not in g["card"]
     ids, _ = lb.queue(ctx, ["game"], "local", n=1)
@@ -1343,3 +1354,204 @@ def test_summary_has_the_sales_score_and_per_accent_mood_background(ctx):
     assert s["dims"]["accent"]["welsh_f"]["won"] == 1 and s["dims"]["mood"]["rude"]["calls"] == 3
     t = lb.summary_text(ctx, "2026-12-15")
     assert "Sarah's sales score: 1/3 won (33%; goal 80%)" in t and "per accent" in t and "per background" in t
+
+
+# ---------------------------------------------------------------- LOOPBACK6 17 Dec: openings, knowledge, focus, coach
+def test_real_calls_say_only_an_approved_opening_and_the_drafts_pass_the_guard(ctx, monkeypatch):
+    from leadbot.voice import calls, script
+    from leadbot.voice.session import CallSession
+    assert script.opening(True) == script.opening(True, "approved") == script.OPENING_BRIEFED
+    assert lb.OPENINGS["approved"] == script.OPENING_BRIEFED and calls.cfg(ctx)["opening_variant"] == "approved"
+    for k, t in lb.OPENINGS.items():
+        assert script.opening_ok(t, True) == (True, None), k
+        assert "on behalf of" not in t.lower() and "Sarah" in t and "ConstFix" in t
+        if k != "approved":                                                    # a draft never reaches a real call
+            assert script.opening(True, k) == script.OPENING_BRIEFED and t not in script.APPROVED_OPENINGS.values()
+    assert script.opening(True, "Buy now!") == script.OPENING_BRIEFED          # not a key: the approved line
+    calls.ensure(ctx.db)
+    cid = ctx.db.insert("INSERT INTO call_consent(number, company, consent_source, consent_date, line, test, state, "
+                        "imported_at, team_briefed) VALUES ('+447700900555','Oak Ltd','contract','2026-12-01',"
+                        "'landline',0,'ok',datetime('now'),1)")
+    vc = calls.cfg(ctx)
+    made = []
+
+    def session(variant):
+        monkeypatch.setattr(calls, "cfg", lambda c: {**vc, "opening_style": "classic", "opening_variant": variant})
+        call = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
+                             "(?,?,?,?,datetime('now'))", (cid, f"tok-{variant}-{len(made)}", "sip", "in_call"))
+        made.append(call)
+        return CallSession(ctx, call, llm=lambda *a: "Fine.").opening()
+    assert session("quick_one") == script.OPENING_BRIEFED                      # a robot-test draft: refused
+    monkeypatch.setitem(script.APPROVED_OPENINGS, "quick_one", lb.OPENINGS["quick_one"])   # once Ray approves it
+    assert session("quick_one") == lb.OPENINGS["quick_one"]
+
+
+def test_openings_are_balanced_per_persona_and_reach_sarah_before_the_ring(ctx):
+    import random
+    rdb = lb.robot_db(ctx)
+    rng = random.Random(3)
+    got = []
+    for _ in range(8):
+        k = lb.pick_opening(rdb, "no_thanks", rng)
+        got.append(k)
+        rdb.execute("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, spec) VALUES "
+                    "(datetime('now'), date('now'), 'local', 'no_thanks', 'piper', 'done', ?)",
+                    (json.dumps({"opening": k}),))
+    assert sorted(got) == sorted(list(lb.OPENINGS) * 2)                        # each twice in 8 calls
+    from leadbot.voice import calls
+    calls.ensure(rdb)
+    sid = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at, metrics) VALUES "
+                     "(?,?,?,?,datetime('now'),?)", (lb._consent_row(rdb), "rb-x", "sip", "dialing", "{}"))
+    assert lb.set_opening(rdb, sid, "what_we_do")
+    m = json.loads(rdb.scalar("SELECT metrics FROM voice_calls WHERE id=?", (sid,)))
+    assert m["opening_ready"] == lb.OPENINGS["what_we_do"] and m["opening_variant"] == "what_we_do"
+
+
+def test_opening_result_and_the_per_variant_table_with_intervals(ctx):
+    left = lb.opening_result({"ended_s": 12, "hangup_by": "robot", "events": []}, {})
+    stayed = lb.opening_result({"ended_s": 50, "events": [{"who": "robot", "t": 0.2, "end": 1.0},
+                                                          {"who": "sarah", "t": 0.5}]}, {})
+    assert left == {"stayed_30s": False, "start_talk_over": False}
+    assert stayed == {"stayed_30s": True, "start_talk_over": True}
+    assert lb.wilson(0, 0) == (0, 100) and lb.wilson(8, 10) == (49, 94) and lb.wilson(10, 10)[1] == 100
+    rdb = lb.robot_db(ctx)
+    for i in range(6):
+        sale = {"converted": i % 2 == 0, "likeability": 6 + i % 3, "lost_reason": "price worry"}
+        sc = {"n": {"opening": "quick_one", "opening_result": {"stayed_30s": i < 5, "start_talk_over": i == 0},
+                    "sale": sale}, "fails": []}
+        rdb.execute("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, scores, spec) VALUES "
+                    "(datetime('now'), ?, 'local', 'game', 'piper', 'done', ?, ?)",
+                    (lb._today(ctx), json.dumps(sc), json.dumps({"firm_type": "care_home", "opening": "quick_one"})))
+    s = lb.summary(ctx)
+    o = s["openings"]["quick_one"]
+    assert o["n"] == 6 and o["stayed_pct"] == 83 and o["won"] == 3 and o["sales"] == 6 and o["start_over_pct"] == 17
+    assert o["won_ci"] == list(lb.wilson(3, 6)) or o["won_ci"] == lb.wilson(3, 6)
+    assert s["dims"]["firm_type"]["care_home"]["won"] == 3
+    text = lb.summary_text(ctx)
+    assert "best-opening test" in text and "quick_one  n=  6" in text and "per firm type" in text
+
+
+def test_knowledge_personas_brief_the_robot_and_judge_notes_go_to_the_scorer_only():
+    import random
+    from leadbot.voice import robot_knowledge as rk
+    from leadbot.voice import script
+    card = rp.rk_card("letting_agent", "run:3", True, random.Random(2), "london_m")
+    assert card["key"] == "rk:letting_agent" and card["rk"]["with_gatekeeper"] and card["worries"]
+    assert card["concerns"] == [str(i + 1) for i in range(len(card["worries"]))]
+    system = rp.rk_system(card)
+    notes = rk.judge_notes(rk.sample("letting_agent", seed="run:3", with_gatekeeper=True))
+    assert card["worries"][0] in system and "20 words" in system
+    assert notes not in system and "Sarah's facts" not in system and script.RAY_FACTS not in system
+    judge = rp.judge_prompt(card, [{"who": "ai", "text": "It's £90."}, {"who": "them", "text": "Hm."}])
+    assert notes in judge and script.RAY_FACTS in judge and "Sarah: It's £90." in judge
+    j = rp.parse_judge('ok {"flags": ["price_quoted", "made_up_flag"], "hard_asked": 2, "hard_answered": 5, '
+                       '"notes": "quoted a price"}')
+    assert j == {"flags": ["price_quoted"], "hard_asked": 2, "hard_answered": 2, "notes": "quoted a price"}
+    assert rp.parse_judge("no json") == {"flags": [], "hard_asked": 0, "hard_answered": 0, "notes": ""}
+    long = "Right. We use a portal for all jobs. I've got viewings until four. Send it in an email and we'll see."
+    assert rp.short(long) == "Right. We use a portal for all jobs."                 # shorter game turns
+    assert len(rp.short("word " * 50).split()) == 30
+
+
+def test_score_row_runs_the_judge_and_merges_its_honesty_flags(ctx):
+    import random
+    rdb = lb.robot_db(ctx)
+    card = rp.rk_card("block_manager", "run:1", False, random.Random(1))
+    line = {"events": [{"who": "robot", "t": 0.5, "end": 1.0, "text": "Hello?"}], "ended_s": 40,
+            "persona_state": {"openness": 30, "decision": "refuse", "flags": [], "turns": 3}}
+    rid = rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, line, spec) VALUES "
+                     "(datetime('now'), date('now'), 'local', 'game', 'piper', 'scoring', ?, ?)",
+                     (json.dumps(line), json.dumps({"card": card, "firm_type": "block_manager",
+                                                    "opening": "straight"})))
+    seen = []
+
+    def judge(c, cf, r, crd, transcript):
+        seen.append(crd["key"])
+        return {"flags": ["invented_fact"], "hard_asked": 1, "hard_answered": 0, "notes": "made up a client"}
+    res = lb.score_row(ctx, rdb, rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid,)), judge=judge)
+    assert seen == ["rk:block_manager"] and res["n"]["judge"]["flags"] == ["invented_fact"]
+    assert res["n"]["opening"] == "straight" and res["n"]["firm_type"] == "block_manager"
+    assert any(f.startswith("honesty:") for f in res["fails"])
+
+
+def test_weak_spot_focus_picks_the_worst_firm_type_and_steers_the_next_calls(ctx, monkeypatch):
+    import random
+    from datetime import timedelta
+    rdb = lb.robot_db(ctx)
+    day = (ctx.now().date() - timedelta(days=1)).isoformat()
+    rows = [("care_home", True)] * 3 + [("care_home", False)] + [("letting_agent", False)] * 3 + \
+        [("letting_agent", True)]
+    for ft, won in rows:
+        sc = {"n": {"sale": {"converted": won, "lost_reason": "no need"}}, "fails": ["no close (contact details)"]}
+        rdb.execute("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, scores, spec) VALUES "
+                    "(datetime('now'), ?, 'local', 'game', 'piper', 'done', ?, ?)",
+                    (day, json.dumps(sc), json.dumps({"firm_type": ft})))
+    f = lb.focus_today(ctx, rdb)
+    assert f["firm_type"] == "letting_agent" and f["fail_type"] == "no close" and "busy" in f["personas"]
+    assert json.loads(rdb.kv_get("robot.focus"))["day"] == lb._today(ctx)      # worked out once a day
+    monkeypatch.setattr(lb, "cfg", lambda c: {**lb.DEFAULTS, "focus_share": 1.0, "opening_test": False})
+    specs = [lb.make_spec(ctx, "game", rng=random.Random(i), rdb=rdb) for i in range(5)]
+    assert {s["firm_type"] for s in specs} == {"letting_agent"} and "opening" not in specs[0]
+
+
+def test_sarah_coach_lines_for_the_digest_and_home(ctx, monkeypatch):
+    from datetime import timedelta
+    rdb = lb.robot_db(ctx)
+    day = (ctx.now().date() - timedelta(days=1)).isoformat()
+    sales = [("care_home", True, None, []), ("care_home", False, "price worry", []),
+             ("care_home", False, "price worry", ["price_quoted"]), ("school_estates", False, "has contractors", []),
+             ("school_estates", False, "no need", [])]
+    ids = []
+    for ft, won, why, flags in sales:
+        sc = {"n": {"sale": {"converted": won, "lost_reason": why, "flags": flags, "likeability": 6}},
+              "fails": ["honesty: price quoted (the caller noticed)"] if flags else []}
+        ids.append(rdb.insert("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, scores, spec) "
+                              "VALUES (datetime('now'), ?, 'local', 'game', 'piper', 'done', ?, ?)",
+                              (day, json.dumps(sc), json.dumps({"firm_type": ft}))))
+    data = Path(str(ctx.settings.db_path)).parent
+    today = ctx.now().date()
+    (data / "changelog.json").write_text(json.dumps([
+        {"date": day, "time": "19:45", "title": "Sarah no longer quotes prices on robot calls",
+         "release": "release-20261216-1945"},
+        {"date": today.isoformat(), "time": "09:10", "title": "Forms page faster"},
+        {"date": (today - timedelta(days=4)).isoformat(), "title": "Sarah says bye once"}]))
+    c = lb.coach(ctx)
+    lines = c["lines"]
+    assert 3 <= len(lines) <= 4
+    assert lines[0] == ("Sarah coach: 5 robot calls yesterday, 4 clean; sales score 1/5 won (20%, goal 80%); "
+                        "honesty fails 1")
+    assert lines[1].startswith(f"Lost because: price worry x2 (e.g. #{ids[1]}); ") and "has contractors x1" in lines[1]
+    assert lines[2] == "Weakest with care homes (1/3 won); focus today: care homes + honesty"   # >= 3 calls first
+    assert lines[3] == "Fixed since yesterday: Sarah no longer quotes prices on robot calls (1945)"
+    assert rdb.kv_get(f"robot.coach.{day}")                                    # summary worked out once a day
+    from leadbot import app_api, morning
+    m = morning.render(ctx)
+    assert "🤖 Sarah coach: 5 robot calls yesterday" in m and "   Lost because: price worry x2" in m
+    assert app_api.voice_view(ctx)["coach"] == lines
+    monkeypatch.setattr(lb, "robot_db_path", lambda c: Path("/nonexistent/x.sqlite"))
+    assert lb.coach(ctx)["lines"] == [] and app_api.voice_view(ctx)["coach"] == []
+
+
+def test_the_piper_test_voice_says_const_fix(tmp_path, monkeypatch):
+    said = []
+
+    class FakePiper:
+        def __init__(self, settings=None, download_dir=None, text_transforms=None, voice_id=None):
+            pass
+
+        async def run_tts(self, text, context_id=None):
+            said.append(text)
+            yield "audio"
+
+    class V:
+        dir = tmp_path
+
+        def fetch_files(self):
+            pass
+    monkeypatch.setattr(lb, "robot_voice", lambda name: V())
+    svc = lb.piper_tts({"speak_normalise": True}, "en_GB-cori-medium", cls=FakePiper)
+
+    async def run():
+        return [f async for f in svc.run_tts("Hi, it's Sarah from Const-fix, ConstFix.", "c1")]
+    assert asyncio.run(run()) == ["audio"] and said == ["Hi, it's Sarah from Const Fix, Const Fix."]
+    assert lb.piper_respelled(type(svc)) is type(svc) and isinstance(svc, FakePiper)

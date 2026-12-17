@@ -798,6 +798,10 @@ function vHome() {
   h += `<div class="stats"><button data-go="calls"><b>${VC.today == null ? "–" : +VC.today}</b><span>AI calls today</span></button>
     <button data-go="leads" data-seg="replies"><b>${T ? fmt(T.replies.total) : "–"}</b><span>replies today</span></button>
     <button data-go="today"><b>${T ? fmt(T.emails.sent) : c ? fmt(c.emails) : "–"}</b><span>emails of ${T ? fmt(T.emails.cap) : c ? fmt(c.emails_cap) : "–"}</span></button></div>`;
+  // LOOPBACK6 SARAH COACH: yesterday's robot calls in 3-4 lines (sales score vs the 80% goal, why she lost, today's focus)
+  const CO = V && Array.isArray(V.coach) && V.coach.length ? V.coach : null;
+  if (CO) h += card("Sarah coach", `<ul class="feed">${CO.slice(0, 4).map((l, i) => `<li><span class="ic">${i ? "·" : "🤖"}</span>
+      <span class="tx">${i ? esc(l) : `<b>${esc(l)}</b>`}</span></li>`).join("")}</ul><a href="#" class="more" data-go="calls">AI calls</a>`);
   // what needs Ray: only rows with something in them
   const W = (D && D.warm) || {}, R = (D && D.registrations) || {}, rc = R.counts || {}, TN = (D && D.tenders) || {}, BH = (D && D.byhand) || {};
   const X = A.decisions && !A.decisions.error ? A.decisions : null, firstOpen = X ? (X.items || []).find(x => !x.answer || x.answer === "later") : null;

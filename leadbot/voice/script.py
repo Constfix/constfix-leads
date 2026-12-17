@@ -137,10 +137,20 @@ def _fill(text: str, limits=None) -> str:
     return text.format(email=CALLBACK_EMAIL, address=office_address(limits))
 
 
-def opening(briefed: bool) -> str:
+# LOOPBACK6 17 Dec: openings a real (briefed) call may use - only texts Ray approved. limits voice.opening_variant
+# picks one of these keys; anything else (a robot-test draft, a typo) -> his approved OPENING_BRIEFED. Drafts are A/B
+# tested on robot calls only (loopback.OPENINGS) until Ray approves one here.
+APPROVED_OPENINGS = {"approved": OPENING_BRIEFED}
+
+
+def opening_variant_text(variant: str | None) -> str:
+    return APPROVED_OPENINGS.get(str(variant or "approved").strip(), OPENING_BRIEFED)
+
+
+def opening(briefed: bool, variant: str | None = None) -> str:
     """Ray's opening for a briefed team (no assistant line) or the 'virtual assistant' one; the same body. Never
-    claims to be a person in either."""
-    head = OPENING_BRIEFED if briefed else f"{OPENING_UNBRIEFED} {OPENING_BODY}"   # Ray 14:44: briefed = step 1 only
+    claims to be a person in either. variant: limits voice.opening_variant (approved texts only)."""
+    head = opening_variant_text(variant) if briefed else f"{OPENING_UNBRIEFED} {OPENING_BODY}"   # Ray 14:44
     return f"{head} {OPT_OUT_OFFER}" if OPT_OUT_IN_OPENING else head
 
 

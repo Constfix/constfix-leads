@@ -417,6 +417,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # it about?' is written in advance (one cheap request each, per call); used only when
                                    # the caller's words are plainly that kind of answer, with the same history and notes;
                                    # [] = off
+  opening_variant: approved        # LOOPBACK6 17 Dec: which opening a real (briefed) call uses - only keys in
+                                   # script.APPROVED_OPENINGS (Ray-approved texts); anything else -> his approved line.
+                                   # Robot calls A/B test drafts (voice.loopback.opening_test) until Ray picks one
   leave_voicemail: false           # Ray 17 Dec ~10:40: OFF - an answering machine (known by its greeting's words) gets
                                    # no message: Sarah hangs up at once (outcome 'voicemail'). true = his approved
                                    # voicemail (name, reason, how to reach us) before hanging up
@@ -519,12 +522,16 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     max_call_s: 120                # the robot hangs up by then
     llm_calls_per_call: 6          # the 'llm' persona's model replies
     llm_calls_per_day: 6000        # ROBOT-PLUS: robot model replies a day (game callers ~8 a call); $ cap above rules
-    llm_share: 0.4                 # ROBOT-PLUS: share of robot calls played by the model (the persuasion game: a hidden
+    llm_share: 0.2                 # ROBOT-PLUS: share of robot calls played by the model (the persuasion game: a hidden
                                    # openness + concerns; won only with honest, likeable, brief answers)
     game_turns: 12                 # its replies a call at most
     persona_gen_per_day: 8         # new persona cards the cheap model writes a day (so callers keep changing)
     background_share: 0.5          # calls with something behind the caller: a second voice (trap words 'yes' / 'no' /
                                    # 'bye' NOT for Sarah), office babble, traffic, keyboard, TV, hiss
+    focus_share: 0.4               # LOOPBACK6 WEAK-SPOT (Ray 16:53): share of model-played calls on the firm type Sarah
+                                   # did worst with (worked out once a day; the day's worst fail type's personas x3)
+    opening_test: true             # LOOPBACK6: robot calls A/B test openings (loopback.OPENINGS: Ray's approved line +
+                                   # drafts); real calls keep voice.opening_variant, approved texts only
     accents: true                  # callers in ~40 accents (local Piper voices; non-English ones only if intelligible)
     voices_loaded: 2               # Piper voices kept in memory at once (least recently used dropped); lead: 2 (3 GB limit)
     voices_disk_mb: 1200           # the robot voices' download budget

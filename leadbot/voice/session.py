@@ -520,7 +520,13 @@ class CallSession:
                 text, how = ready, "natural"
         if text and script.OPT_OUT_IN_OPENING:
             text = f"{text} {script.OPT_OUT_OFFER}"
-        text = text or script.opening(b)
+        if not text:                                     # LOOPBACK6: limits voice.opening_variant (approved only)
+            from .calls import cfg as _vcfg
+            try:
+                variant = _vcfg(self.ctx).get("opening_variant")
+            except Exception:                            # noqa: BLE001
+                variant = None
+            text = script.opening(b, variant)
         self.opening_text = text
         note = "team briefed (Ray): no assistant line" if b else "virtual assistant said"
         self._say("ai", text, note=note + ("; natural opening" if how == "natural" else ""))
