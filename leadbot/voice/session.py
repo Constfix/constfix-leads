@@ -1038,6 +1038,16 @@ class CallSession:
                                                                               self.call_id))
         return join_words(first, rest)
 
+    def reopen_opening(self) -> str:
+        """TIMING5: the opening was cut by the callee's voice (calls 13 / 14) and no turn came of it: who she is again,
+        short - Ray's OPENING_BRIEFED (a firm not briefed hears its assistant opening: it must say what she is)."""
+        text = script.OPENING_BRIEFED if self.briefed() else (self.opening_text or script.opening(False))
+        self._say("ai", text, note="opening said again (the caller greeted over it)")
+        fn = getattr(self, "_first_turn_safe", None)
+        if callable(fn):
+            fn()                                         # LATENCY3: as for the repeat VOICE-A says
+        return text
+
     def engaged(self, lines=None) -> bool:
         """TIMING2 17 Dec: the caller has said something beyond a bare greeting ('Hello?', 'Yes?', 'Speaking.') on
         this call - only then is it a conversation for the 'still there?' rule (once before that, then the close)."""

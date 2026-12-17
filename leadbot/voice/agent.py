@@ -171,7 +171,13 @@ HOLD_FOR_CALLER_S = 2.5
 CARRY_PENDING_S = 4.0
 CARRY_ON_S = 1.0
 CARRY_BARGE_S = 0.2
-CARRY_RELEASE_S = 2.0            # her held answer goes on if the rest never comes back as words
+CARRY_RELEASE_S = 2.0
+# TIMING5 17 Dec (Ray's calls 13 / 14: 'Hello?' over the opening stopped her; their words never became a turn, so she
+# waited for 'Hello? You still there?' 6.4 s later): an opening cut by the callee's voice is said again, short, as
+# soon as their voice ends - from their words when they come (VOICE-A), else REOPEN_AFTER_S after their voice (no
+# turn came of it), or REOPEN_STT_WAIT_S after a segment whose words never came. No 'still there?' in between.
+REOPEN_AFTER_S = 0.8
+REOPEN_STT_WAIT_S = 1.5            # her held answer goes on if the rest never comes back as words
 
 
 class TurnBridge:
@@ -280,6 +286,8 @@ class TurnBridge:
         self.last_heard_text: str | None = None
         self.split_dropped = 0                           # second pieces of a split sentence, already heard
         self.carry: dict | None = None                   # TIMING4: their sentence carrying on after a pause
+        self.reopen: dict | None = None                  # TIMING5: the opening was cut by their voice
+        self.reopens = 0
         self.carry_ons = 0                               # ... times (her answer dropped, one turn answered)
         self.carry_yields = 0                            # ... of them while her answer was already playing
         self.held_for_caller_ms: list = []               # replies held because the caller was talking again
@@ -653,6 +661,8 @@ class TurnBridge:
         She stops (the stage broadcasts the interruption); the rest of her reply is dropped; their words are a turn."""
         self.barge_at = None
         self._barged_at = self.clock()
+        if getattr(self, "_opening_live", False) and self.reopen is None and not self.machine:
+            self.reopen = {"at": self._barged_at, "segs": self.vad_segments}   # TIMING5: the opening, cut
         self._over_sarah = False
         if self._seg is not None:
             self._seg["barge"] = True
@@ -778,6 +788,36 @@ class TurnBridge:
                 break
             await sleep(0.05)
         return self.clock() - t0
+
+    def reopen_due(self) -> str | None:
+        """TIMING5 (the ticker, on the call's lane): the opening was cut by the callee's voice and nothing has answered
+        it yet - say it again, short, now: REOPEN_AFTER_S after their voice ended when no turn came of it, or
+        REOPEN_STT_WAIT_S after their segment ended if its words never came. Their words, when they come first, are
+        answered as usual (VOICE-A: the opening again). The words to say, or None."""
+        r = self.reopen
+        if r is None:
+            return None
+        s = self.session
+        now = self.clock()
+        t = self.turn or {}
+        pe = getattr(self, "play_end", None)
+        if (s.done or self.on_hold is not None or self.machine or (pe is not None and pe > r["at"] + 0.05)
+                or (t.get("heard") and t.get("heard_at", 0) >= r["at"])):
+            self.reopen = None                           # answered, or she has spoken since: nothing to do
+            return None
+        if self.caller_talking or self.voice_starting(now):
+            return None
+        if self.vad_segments > r["segs"]:                # a segment of theirs: its words are coming (or not)
+            end = t.get("vad_at") if t.get("vad_at") is not None else now
+            if now - end < REOPEN_STT_WAIT_S:
+                return None
+        else:                                            # no turn came of their voice at all (calls 13 / 14)
+            last = max(r["at"], getattr(self, "loud_at", None) or 0.0)
+            if now - last < REOPEN_AFTER_S:
+                return None
+        self.reopen = None
+        self.reopens += 1
+        return s.reopen_opening()
 
     def split_repeat(self, text: str) -> bool:
         """TIMING3: the words of a segment that began within JOIN_S of the caller's previous segment's end (one
@@ -1128,6 +1168,8 @@ class TurnBridge:
         self.q["segments"] += 1
         self._caller_from = self.clock()
         if self.sarah_audible(tail=0.0):                 # PHANTOM: her audio at the phone (not after a barge-in)
+            if getattr(self, "_opening_live", False) and getattr(self, "reopen", None) is None and not self.machine:
+                self.reopen = {"at": self._caller_from, "segs": self.vad_segments}   # TIMING5: the opening, cut
             self.q["barge_ins"] += 1
             # BRAIN 17 Dec: about how much of what she was saying went out before the cut (her audio time since this
             # reply's first audio, at a slow speaking rate: never more than they heard) - the model's history holds
@@ -1260,8 +1302,8 @@ class TurnBridge:
         from . import script
         s = self.session
         if (self.quiet_from is None or self.on_hold is not None or self.speaking or self.caller_talking
-                or s.done or s._closing() or self.media_at is None):
-            return None
+                or s.done or s._closing() or self.media_at is None or getattr(self, "reopen", None) is not None):
+            return None                                  # (TIMING5: the cut opening is said again first)
         now, heard = self.clock(), self.heard_end()
         silent_from = max(self.quiet_from, heard) if heard is not None else self.quiet_from
         if now - self.media_at < MEDIA_GRACE_S or now - silent_from < self.still_there_s:
@@ -1402,7 +1444,8 @@ class TurnBridge:
         extra.update(self.quality())
         extra.update(self.playout_metrics())             # PLAYOUT: her real talk time, flushes, the hang-up's wait
         extra.update(self.timeline_metrics())            # TIMING: the opening and every silence timer, as heard
-        extra.update({k: v for k, v in (("carry_ons", getattr(self, "carry_ons", 0) or None),          # TIMING4
+        extra.update({k: v for k, v in (("reopens", getattr(self, "reopens", 0) or None),              # TIMING5
+                                        ("carry_ons", getattr(self, "carry_ons", 0) or None),          # TIMING4
                                         ("carry_yields", getattr(self, "carry_yields", 0) or None),
                                         ("split_dropped", getattr(self, "split_dropped", 0) or None),   # TIMING3
                                         ("held_for_caller_ms", getattr(self, "held_for_caller_ms", None) or None))
@@ -1762,6 +1805,12 @@ def follow_lines(ctx, state=None) -> int:
 
 
 # ---------------------------------------------------------------- Pipecat wiring (voice-agent container only)
+def replay_frames(audio: bytes, size: int) -> list[bytes]:
+    """TIMING5: a barge-in's replayed start, cut into frames of the line's own size (the last one may be shorter)."""
+    size = max(2, int(size) // 2 * 2)
+    return [audio[i:i + size] for i in range(0, len(audio), size)] or [audio]
+
+
 def is_media_start(frame) -> bool:
     """pipecat-asterisk hands Asterisk's first message (MEDIA_START: format, ptime, frame size) to the pipeline as an
     InputTransportMessageFrame whose message is the event."""
@@ -1933,12 +1982,17 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     await bridge.hold_for_carry()    # TIMING4: ... nor before the rest of a carried-on sentence
                     if bridge.cut:                   # TIMING4: they carried on - this answer is dropped
                         return
+                if bridge.cut:                       # TIMING5: cut off (a barge-in): none of the rest is said
+                    return
                 chunk = bridge.answer_chunk(chunk)   # no acknowledgement after this; no 'Got it. Got it.'
                 if chunk:
                     bridge.note_said(chunk)          # PHANTOM: her echo of it is not the caller
                     await proc.push_frame(TTSSpeakFrame((lead.strip() + " " + chunk).strip()))
             try:
-                await speak_turn(q, say, lambda: proc.push_frame(EndFrame()), cut=lambda: bridge.cut,
+                async def finish():
+                    if not bridge.cut:                   # TIMING5: a cut-off close is said again, never hung up on
+                        await proc.push_frame(EndFrame())
+                await speak_turn(q, say, finish, cut=lambda: bridge.cut,
                                  join_s=reaction_join_s(getattr(bridge, "nat", None)),
                                  voice=voice, on_join=bridge.reaction_joined)
                 if voice is not None:                # model + emotion tags spoken so far -> the call's metrics
@@ -2034,8 +2088,16 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 if out is not pcm:
                     if len(out) == len(pcm):
                         frame.audio = out                # her echo -> silence (same length: timing unchanged)
-                    else:                                # the barge-in's start, replayed with this frame
-                        frame = audio_in(audio=out, sample_rate=frame.sample_rate, num_channels=frame.num_channels)
+                    else:                                # the barge-in's start, replayed with this frame -
+                        # TIMING5 (Ray's calls 13 / 14: his 'Hello?' over the opening stopped her but was never a
+                        # turn): as frames of the line's own size, so the VAD judges it frame by frame (one long
+                        # frame with a dip between syllables can leave its 'starting' count short - no turn)
+                        pieces = replay_frames(out, len(pcm))
+                        for piece in pieces[:-1]:
+                            await self.push_frame(audio_in(audio=piece, sample_rate=frame.sample_rate,
+                                                           num_channels=frame.num_channels), direction)
+                        frame = audio_in(audio=pieces[-1], sample_rate=frame.sample_rate,
+                                         num_channels=frame.num_channels)
             await self.push_frame(frame, direction)
 
     class Meter(FrameProcessor):                         # PHANTOM: each caller segment's length and level
@@ -4099,7 +4161,8 @@ def dialogue_watchdog(base, stall_s: float | None = None, extra: dict | None = N
             await super()._handle_message(msg)
 
         async def on_audio_context_interrupted(self, context_id):
-            self._lb_wait.pop(context_id, None)          # a barge-in: that sentence is not owed any more
+            self._lb_wait.clear()                        # a barge-in: none of the cut reply is owed any more
+            # (TIMING5: a sentence still waiting for its audio was said again on Flash after a barge-in)
             await super().on_audio_context_interrupted(context_id)
 
         async def push_error(self, error_msg, exception=None, **kw):
@@ -5212,6 +5275,11 @@ def _run() -> int:
                     on_lane(bridge.session.add_metrics, {"ended_voice_unavailable": str(bridge.voice_lost)[:120]})
                     await task.queue_frames([EndFrame()])
                     break
+                if bridge.reopen is not None:            # TIMING5: the cut opening, again, once their voice ended
+                    text = await on_lane(bridge.reopen_due)
+                    if text:
+                        await task.queue_frames([TTSSpeakFrame(text)])
+                        continue
                 bc = bridge.backchannel_due()
                 if bc:
                     await task.queue_frames([TTSSpeakFrame(bc)])
