@@ -151,3 +151,10 @@ def test_every_built_voice_carries_its_policy():
     assert svc.leadbot_voice.can_tag is False
     svc = A.spoken_voice(Plain, {}, tts_model="eleven_v4_turbo", voice_id="v")
     assert svc.leadbot_voice.can_tag is True and svc.leadbot_voice.model == "eleven_v4_turbo"
+
+
+def test_start_up_and_the_ack_clips_agree_on_voice_and_model(monkeypatch):
+    calls_ = []
+    monkeypatch.setattr(A, "eleven_pick", lambda cfg, key, voice, ctx=None, spawn=None: calls_.append(spawn(lambda: 1))
+                        or ("grace-copy", "eleven_v4_turbo"))
+    assert A.eleven_resolved({}, "k", "grace") == ("grace-copy", "eleven_v4_turbo") and calls_ == [1]

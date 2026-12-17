@@ -688,10 +688,26 @@ def prewarm_voice(cfg: dict, ctx=None, start=None) -> None:
 
     def run():
         try:
-            eleven_pick(cfg, key, ch["voice"], ctx=ctx, spawn=lambda fn: fn())
+            eleven_resolved(cfg, key, ch["voice"], ctx=ctx)
         except Exception:                                # noqa: BLE001 - the first call checks again
             log.warning("ElevenLabs voice check at start-up failed")
     (start or _in_background)(run)
+
+
+def _pick_lock():
+    import threading
+    lock = globals().get("_PICK_LOCK_OBJ")
+    if lock is None:
+        lock = globals()["_PICK_LOCK_OBJ"] = threading.Lock()
+    return lock
+
+
+def eleven_resolved(cfg: dict, key: str, voice: str, ctx=None) -> tuple[str, str]:
+    """(voice id, model) after every check has run (the voice added if missing, the model verified): start-up work
+    only (it may take seconds). One at a time, so the start-up check and the acknowledgement clips (ack_clips)
+    agree on the same voice and model."""
+    with _pick_lock():
+        return eleven_pick(cfg, key, voice, ctx=ctx, spawn=lambda fn: fn())
 
 
 def _in_background(fn):
