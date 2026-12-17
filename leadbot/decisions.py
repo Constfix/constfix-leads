@@ -80,12 +80,12 @@ def parse(data: str) -> tuple[str, str] | None:
     return parts[1], ANSWERS[parts[2]]
 
 
-def record(ctx, did: str, answer: str) -> str:
+def record(ctx, did: str, answer: str, source: str = "telegram") -> str:
     """Store Ray's answer (kv + event) and return the text the decision's message is edited to. Changes nothing
-    else - no setting, switch or tunable."""
+    else - no setting, switch or tunable. source: 'telegram' (chat buttons) or 'webapp' (the app's Decisions page)."""
     at = ctx.now().astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     ctx.db.kv_set(KV_PREFIX + did, json.dumps({"answer": answer, "at": at}))
-    ctx.db.log_event("decision_answered", source="telegram", data={"id": did, "answer": answer, "at": at})
+    ctx.db.log_event("decision_answered", source=source, data={"id": did, "answer": answer, "at": at})
     text = text_of(did) or did
     tail = LATER_NOTE if answer == "later" else NOTED
     return f"🧭 {text}\n\nYour answer: {WORDS[answer]}. {tail}"
@@ -97,3 +97,13 @@ def handle(ctx, data: str) -> str | None:
     if got is None:
         return "That decision isn't open any more." if str(data or "").startswith("dec:") else None
     return record(ctx, *got)
+
+
+def listing(ctx) -> dict:
+    """DESIGNER 17 Dec: every decision in OPEN_DECISIONS with Ray's answer so far (for the app's Decisions page)."""
+    items = []
+    for did, text in all_decisions():
+        a = answer_of(ctx, did) or {}
+        items.append({"id": did, "text": text, "answer": a.get("answer", ""), "at": a.get("at", "")})
+    n = sum(1 for x in items if x["answer"] in ("", "later"))
+    return {"items": items, "open": n, "note": header(ctx), "noted": NOTED}

@@ -148,9 +148,12 @@ def test_live_tab_renders_headless(live_server, ctx):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route("**/telegram-web-app.js", lambda r: r.fulfill(status=200, content_type="text/javascript", body=stub))
         page.goto(base + "/", wait_until="domcontentloaded")
+        page.wait_for_selector(".hero", timeout=15000)
+        # DESIGNER 17 Dec: the app opens on Home (today's accepted forms first); Live is a tab in the bottom bar
+        assert page.locator("#tabs button > span:not(.badge)").all_inner_texts() == ["Home", "Live", "Leads", "Calls", "More"]
+        page.wait_for_selector(".hero .n b", timeout=15000)
+        page.locator("#tabs button", has_text="Live").click()
         page.wait_for_selector(".feed li", timeout=15000)
-        first_tab = page.locator("#tabs button").first.inner_text()
-        assert first_tab == "Live"                                # 15:00 on a Tuesday: sending window open
         text = page.locator("#main").inner_text()
         low = text.lower()                                        # card titles are upper-cased by CSS
         assert "forms today" in low and "/ 500" in text and "emails today" in low
@@ -159,6 +162,8 @@ def test_live_tab_renders_headless(live_server, ctx):
         page.locator("#tabs button", has_text="Leads").click()
         page.wait_for_timeout(300)
         assert "warm leads" in page.locator("#main").inner_text().lower()
+        page.locator("[data-lseg=tenders]").click()                 # DESIGNER: Leads is split into Warm / Replies /
+        page.wait_for_timeout(200)                                  # Suppliers / Tenders
         page.locator("summary", has_text="Copy-ready answers").click()
         assert "Company no. 12550743" in page.locator("details pre").first.inner_text()
         assert not errors, errors
