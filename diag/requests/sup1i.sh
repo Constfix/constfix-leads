@@ -1,0 +1,5 @@
+sql: SELECT substr(json_extract(e.data,'$.ndp'),1,90) ndp, COUNT(*) n FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-24 hours') AND json_extract(e.data,'$.reason')='not confirmed corporate (PECR)' AND f.company_no IS NOT NULL AND f.company_no != '' GROUP BY 1 ORDER BY n DESC LIMIT 20
+sql: SELECT substr(json_extract(e.data,'$.ndp'),1,90) ndp, COUNT(*) n FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-24 hours') AND json_extract(e.data,'$.reason')='not confirmed corporate (PECR)' AND (f.company_no IS NULL OR f.company_no = '') GROUP BY 1 ORDER BY n DESC LIMIT 15
+sql: SELECT f.source, f.segment, COUNT(*) n FROM firms f WHERE f.status='rejected' AND f.checked_at >= datetime('now','-24 hours') AND f.reject_reason='not confirmed corporate (PECR)' GROUP BY 1,2 ORDER BY n DESC LIMIT 15
+sql: SELECT substr(COALESCE(sent_at,created_at),1,10) d, COUNT(*) n FROM messages WHERE channel='email' AND status='sent' AND COALESCE(sent_at,created_at) >= '2026-12-14' GROUP BY 1 ORDER BY 1
+sql: SELECT status, channel, COUNT(*) n FROM firms GROUP BY 1,2 ORDER BY n DESC LIMIT 20
