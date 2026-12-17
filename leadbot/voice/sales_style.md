@@ -1910,3 +1910,51 @@ transcript of both sides is kept (2.32).
 Sources (summarised): [AIA] https://artificialintelligenceact.eu/prohibited-ai-practices/ · [ICO-CMA]
 https://ico.org.uk/about-the-ico/media-centre/news-and-blogs/2023/08/it-s-time-to-end-damaging-website-design-practices-that-may-harm-your-users ·
 [UCP] https://www.gov.uk/government/publications/what-businesses-need-to-know-about-unfair-commercial-practices/what-businesses-need-to-know-about-unfair-commercial-practices
+
+---
+
+## 3. Research queue 3 (RESEARCH-3, 17 Dec 2026, after Ray upgraded ElevenLabs to Creator at 12:33 UK)
+
+### 3.1 Creator-plan features that make a phone agent sound more human
+
+What Ray's Creator plan gives us that matters on a call (docs read 17 Dec 2026):
+
+- **Voice Library voices through the API.** Saved library voices "do not use custom voice slots" [EL-billing], and on a
+  paid plan they work through the API, which the free tier blocks. That's what unlocks **Grace** (LZAcK8Cx5QjdQhfBsJQZ).
+- **Eleven v4 / v4 Turbo.** v4 Turbo is the agent model; v4 is for long-form content [EL-v4]. On v4, only **Stability**
+  and **Similarity** apply: "Style and Speed are not available" [EL-v4]. Lower stability means more expressive delivery.
+  Audio tags ([laughing], [sigh] …) direct delivery, but tag-following "is not yet fully reliable" [EL-v4]. v4 Turbo
+  isn't accepted on the TTS stream-input websockets, only on the Text to Dialogue websocket (see VOICE-V4 / V4-TTD).
+- **Voice Design (text → voice).** `POST /v1/text-to-voice/design` with `voice_description`, optional
+  `model_id` = `eleven_ttv_v4` (or `eleven_ttv_v3`, `eleven_multilingual_ttv_v2`), `text` 100–1000 chars or
+  `auto_generate_text`, `guidance_scale` (default 5), `loudness`, `seed`; it returns 3 `previews`, each with a
+  `generated_voice_id`. The chosen one is saved through `/v1/text-to-voice` [EL-ttv]. Each save uses one custom voice slot
+  [EL-vd]. This is how we'd make a bespoke "Sarah" voice built for phone calls (prompts in 3.2).
+- **Instant / Professional Voice Cloning.** Creator includes PVC (Professional Voice Cloning) [bigvu]. Cloning a real
+  person needs that person's informed consent and must never imitate anyone else. ElevenLabs traces all generated
+  audio to the account [EL-clone]. Not recommended now: Voice Design gives a bespoke voice without a consent
+  process, and Sarah must still say she's an AI when asked, whatever voice she uses.
+- **Pronunciation dictionaries.** A dictionary (PLS file, IPA/CMU phonemes or alias rules) is attached per request through
+  `pronunciation_dictionary_locators` (`pronunciation_dictionary_id`, `version_id`) [EL-pd]. Phoneme rules work on
+  eleven_v4, eleven_v4_turbo, eleven_flash_v2 and eleven_v3. Other models, so check Flash v2.5, need **alias** rules
+  [EL-pd]. For Sarah: alias entries for the London names in 2.16 (Southwark, Marylebone, Holborn, Greenwich), and
+  "ConstFix" if it's misread. That's one dictionary used by every call.
+- **Credits.** Creator has about 121k credits a month [quiq]. Check the account's usage page after the first real
+  call days. At 30 calls a day, the plan may need usage-based billing or Pro; that's Ray's decision.
+
+**Recommendation for Sarah, in order:**
+1. Grace on Flash now; Grace on v4 Turbo through the dialogue websocket once V4-TTD is live. On v4, send only
+   stability (start at 0.40) and similarity (0.75): no style or speed.
+2. Design 1–2 bespoke "Sarah" voices with `eleven_ttv_v4` (3.2) and A/B them against Grace on Ray's test phone. Keep
+   whichever Ray prefers.
+3. Add an alias pronunciation dictionary for London place names and ConstFix.
+4. Leave cloning aside unless Ray has a consenting voice owner and a written agreement.
+
+Sources: [EL-billing] https://elevenlabs.io/docs/overview/administration/billing ·
+[EL-v4] https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4 ·
+[EL-ttv] https://elevenlabs.io/docs/api-reference/text-to-voice/design ·
+[EL-vd] https://elevenlabs.io/docs/eleven-creative/voices/voice-design ·
+[EL-pd] https://elevenlabs.io/docs/eleven-api/guides/how-to/text-to-speech/pronunciation-dictionaries ·
+[EL-clone] https://elevenlabs.io/docs/help-center/product/voices/voice-cloning/are-there-any-restrictions-on-what-voices-i-can-upload-for-voice-cloning ·
+[bigvu] https://bigvu.tv/blog/elevenlabs-pricing-2026-plans-credits-commercial-rights-api-costs/ ·
+[quiq] https://quiq.com/blog/elevenlabs-pricing/
