@@ -257,6 +257,13 @@ finder:
                                    # (lead 17 Dec: measured 0.255 over 94 runs; 0.3 would stop Ray's $600 - 0.15 = waste floor)
     runs_per_day: 350              # paced evenly over the UK day (commuter towns first, measured winner types first)
                                    # lead 17 Dec: 60 -> 350 (~$0.057 a run -> ~$20 a day = Ray's $600 a month)
+  keyword_bank:                    # KEYWORDS 17 Dec (Ray 13:34 UK: 'find new keywords'): finder/kwbank.py - firm types x
+    claude: true                   # places for the AI firm search (claude: ~45 types x ~450 places instead of 12 x 77,
+    brave: false                   # ordered by measured form-capable firms per run) and Brave (brave: the same types'
+                                   # phrases x places as keyword rows). Only segments the checker accepts today.
+    new_segments: false            # OPEN DECISION (Ray): FM / subcontracting contractors, nursery and dental groups,
+                                   # gyms, academy trusts, co-working, hotels, restaurant groups - the checker rejects
+                                   # them today, so searching for them only makes rejects until Ray says yes
   relook:                          # LEAD3 16 Dec: rows the website finder looked up before without a site, looked up once
     enabled: true                  # more with today's finder (wide shapes, existing proofs, no remembered dead domains;
     rows_per_day: 1500             # finder/relook.py). ON at 300 rows a day (lead, 16 Dec): with release 7's hardened

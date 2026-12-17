@@ -90,7 +90,14 @@ TYPES = [
      "managing agent (RMC / RTM)", "core", 2),
 ]
 KNOWN_SKIP = 0.8            # a run whose firms (seen in the results) were more than this share already known / excluded
-TYPE_SKIP_RUNS = 2          # a type whose last this-many runs were all over KNOWN_SKIP is skipped
+TYPE_SKIP_RUNS = 2          # a type whose last this-many runs were all over KNOWN_SKIP is skipped ...
+TYPE_SKIP_DAYS = 7          # KEYWORDS 17 Dec: ... for this many days after the newer of them (live: the skip never
+                            # ended, so 6 of the 12 types were gone for good after ~94 runs and the finder would have
+                            # run out of searches within a day at 350 runs a day)
+SCORE_K = 5                 # KEYWORDS: a type's measured form-capable firms per run, shrunk to its prior over 5 runs
+TIER_CUTS = (0.4, 0.2, 0.1)  # KEYWORDS bank order: score >= 0.4 first, then >= 0.2, >= 0.1, the rest last
+BAND_RANK = {0: 0, 5: 1, 1: 2, 3: 3, 2: 4, 4: 5}   # commuter towns, extra towns, outer boroughs, outer neighbourhoods,
+                                                     # inner boroughs, inner neighbourhoods
 RERUN_DAYS = 30             # once every pair has run, a pair may run again after this many days - unless its last run
                             # was over KNOWN_SKIP
 INNER = {"Camden", "City of London", "Hackney", "Hammersmith and Fulham", "Haringey", "Islington",
@@ -184,30 +191,99 @@ def paced_allowance(now: datetime, per_day: int, done_today: int) -> int:
     return max(0, math.ceil(per_day * minutes / 1440) - done_today)
 
 
+def runs_per_tick(s: dict) -> int:
+    """KEYWORDS 17 Dec: the job runs every 20 min (72 ticks a day); 4 runs a tick capped the day at 288 - under Ray's
+    350. Enough for the day's runs plus one to catch up (6 at 350 a day); never fewer than RUNS_PER_TICK."""
+    return max(RUNS_PER_TICK, math.ceil(int(s.get("runs_per_day") or 0) / 72) + 1)
+
+
 # ---------------------------------------------------------------- pairs (area x type), best first
-def areas(tunables) -> list[tuple[str, int]]:
+def bank_on(limits) -> bool:
+    """KEYWORDS 17 Dec: limits finder.keyword_bank.claude - the wider type x place bank (finder/kwbank.py)."""
+    from . import kwbank
+    return kwbank.settings(limits)["claude"] if limits is not None else False
+
+
+def all_types(limits=None) -> list[tuple]:
+    """TYPES, plus the bank's types (accepted segments; new segments only behind their own switch) when it is on."""
+    if not bank_on(limits):
+        return list(TYPES)
+    from . import kwbank
+    have = {t[0] for t in TYPES}
+    return list(TYPES) + [t for t in kwbank.claude_types(limits) if t[0] not in have]
+
+
+def areas(tunables, limits=None) -> list[tuple[str, int]]:
     """(area, band): the commuter-town ring first (least covered by our other finders), then the outer boroughs,
-    inner London last."""
+    inner London last. With the bank on (KEYWORDS): + London neighbourhoods (band 3 outer, 4 inner) and extra towns
+    within an hour (band 5)."""
     boroughs = list(tunables.get("areas", "boroughs", default=[]) or [])
     towns = list(tunables.get("areas", "towns", default=[]) or [])
-    return [(t, 0) for t in towns] + [(b, 1) for b in boroughs if b not in INNER] + \
+    out = [(t, 0) for t in towns] + [(b, 1) for b in boroughs if b not in INNER] + \
         [(b, 2) for b in boroughs if b in INNER]
+    if bank_on(limits):
+        from . import kwbank
+        out += kwbank.places(tunables)
+    return out
 
 
 def query_of(type_key: str, area: str) -> str:
     return f"{type_key} in {area}"
 
 
-def pairs(tunables) -> list[tuple[str, tuple]]:
+def type_scores(db, limits=None) -> dict[str, float]:
+    """KEYWORDS: form-capable firms per run for each type - the measured rate (claude_ws_runs -> the checker's result)
+    shrunk to the type's prior (finder/kwbank.py, from the live measurements of 17 Dec) over SCORE_K runs."""
+    from . import kwbank
+    from .keywords import FORM_OK, GOOD_STATUSES
+    runs: dict[str, int] = {}
+    ids: dict[str, list[int]] = {}
+    try:
+        for r in db.all("SELECT ftype, firm_ids FROM claude_ws_runs WHERE ok=1"):
+            runs[r["ftype"]] = runs.get(r["ftype"], 0) + 1
+            ids.setdefault(r["ftype"], []).extend(json.loads(r["firm_ids"] or "[]"))
+    except Exception:                                            # noqa: BLE001 - no table yet: priors only
+        pass
+    every = [i for v in ids.values() for i in v]
+    good: set[int] = set()
+    if every:
+        g = ",".join("?" * len(GOOD_STATUSES))
+        for i in range(0, len(every), 500):
+            part = every[i:i + 500]
+            good |= {r["id"] for r in db.all(
+                f"SELECT f.id FROM firms f WHERE f.id IN ({','.join('?' * len(part))}) AND f.status IN ({g}) "
+                f"AND {FORM_OK}", (*part, *GOOD_STATUSES))}
+    out = {}
+    for t in all_types(limits):
+        n = runs.get(t[0], 0)
+        fc = sum(1 for i in ids.get(t[0], []) if i in good)
+        out[t[0]] = round((fc + kwbank.prior(t[0]) * SCORE_K) / (n + SCORE_K), 4)
+    return out
+
+
+def _tier(score: float) -> int:
+    return next((i for i, c in enumerate(TIER_CUTS) if score >= c), len(TIER_CUTS))
+
+
+def pairs(tunables, limits=None, scores: dict | None = None) -> list[tuple[str, tuple]]:
     """[(area, TYPES row)] in run order: type tier (the measured winners first), band (commuter towns, outer
-    boroughs, inner London), area, type."""
+    boroughs, inner London), area, type. With the bank on (KEYWORDS 17 Dec): tier by measured yield (type_scores),
+    then band (BAND_RANK), place, best type first - every good type runs in one place before the next place, so
+    one type is not searched over 450 neighbouring places in a row."""
     out = []
     order = {}
-    for i, (a, band) in enumerate(areas(tunables)):
+    types = all_types(limits)
+    bank = bank_on(limits)
+    scores = scores or {}
+    for i, (a, band) in enumerate(areas(tunables, limits)):
         order[a] = i
-        for t in TYPES:
-            out.append(((t[4], band), a, t))
-    out.sort(key=lambda x: (x[0][0], x[0][1], order[x[1]], TYPES.index(x[2])))
+        for t in types:
+            if bank:
+                sc = scores.get(t[0], 0.0)
+                out.append(((_tier(sc), BAND_RANK.get(band, 9), i, -sc, types.index(t)), a, t))
+            else:
+                out.append(((t[4], band, i, types.index(t)), a, t))
+    out.sort(key=lambda x: x[0])
     return [(a, t) for _k, a, t in out]
 
 
@@ -217,45 +293,77 @@ def known_share(in_results: int | None, added: int | None) -> float:
     return 1.0 if n <= 0 else max(0.0, n - int(added or 0)) / n
 
 
-def saturated_types(db) -> set[str]:
-    """Types whose last TYPE_SKIP_RUNS runs (any area) each returned more than KNOWN_SKIP known firms."""
-    out = set()
-    for t in {r[0] for r in TYPES}:
-        last = db.all("SELECT in_results, added FROM claude_ws_runs WHERE ftype=? AND ok=1 ORDER BY id DESC LIMIT ?",
-                      (t, TYPE_SKIP_RUNS))
-        if len(last) >= TYPE_SKIP_RUNS and all(known_share(r["in_results"], r["added"]) > KNOWN_SKIP for r in last):
-            out.add(t)
+def saturated_types(db, now: datetime | None = None, band_of: dict | None = None) -> set:
+    """Types whose last TYPE_SKIP_RUNS runs each returned more than KNOWN_SKIP known firms. KEYWORDS 17 Dec: with now,
+    only while the newer of those runs is under TYPE_SKIP_DAYS old (live, the skip never ended); with band_of
+    (area -> band, the bank) per (type, band), so a type that is saturated in inner London still runs in the towns."""
+    cut = (_utc(now) - timedelta(days=TYPE_SKIP_DAYS)).strftime("%Y-%m-%d %H:%M:%S") if now else None
+    out: set = set()
+    rows = db.all("SELECT ftype, area, ts, in_results, added FROM claude_ws_runs WHERE ok=1 ORDER BY id DESC")
+    last: dict = {}
+    for r in rows:
+        k = (r["ftype"], band_of.get(r["area"], -1)) if band_of is not None else r["ftype"]
+        got = last.setdefault(k, [])
+        if len(got) < TYPE_SKIP_RUNS:
+            got.append(r)
+    for k, got in last.items():
+        if len(got) >= TYPE_SKIP_RUNS and all(known_share(r["in_results"], r["added"]) > KNOWN_SKIP for r in got):
+            if cut is None or got[0]["ts"] >= cut:
+                out.add(k)
     return out
 
 
 def next_pairs(ctx, n: int) -> list[tuple[str, tuple, int]]:
     """The next n pairs: never run first, in pairs() order; once every pair has run, pairs whose last run is over
     RERUN_DAYS old. A pair whose last run returned more than KNOWN_SKIP known firms never runs again, and a type
-    whose last TYPE_SKIP_RUNS runs did is skipped (events claude_search_skip, once per type a day)."""
-    from . import keywords
+    whose last TYPE_SKIP_RUNS runs did is skipped for TYPE_SKIP_DAYS (events claude_search_skip, once per type a day).
+    KEYWORDS 17 Dec: a never-run pair whose search already ran in other words (kwbank.norm_key: 'EICR testing in St
+    Albans' == 'EICR testing company St Albans', on claude_ws or Brave) is never paid for again."""
+    from . import keywords, kwbank
     ensure(ctx)
-    skip = saturated_types(ctx.db)
-    out, again = [], []
+    limits = getattr(ctx, "limits", None)
+    bank = bank_on(limits)
+    band_of = {a: b for a, b in areas(ctx.tunables, limits)} if bank else None
+    skip = saturated_types(ctx.db, ctx.now(), band_of)
+    done_keys = kwbank.run_keys(ctx.db)
+    rows = {r["query"]: r for r in ctx.db.all("SELECT id, query, runs FROM keywords WHERE source=?", (SOURCE,))}
+    lastrun = {r["keyword_id"]: r for r in ctx.db.all(
+        "SELECT keyword_id, ts, in_results, added FROM claude_ws_runs WHERE ok=1 AND id IN "
+        "(SELECT MAX(id) FROM claude_ws_runs WHERE ok=1 GROUP BY keyword_id)")}
+    out, again, dup = [], [], 0
     cut = (_utc(ctx.now()) - timedelta(days=RERUN_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
-    for a, t in pairs(ctx.tunables):
+    scores = type_scores(ctx.db, limits) if bank else None
+    for a, t in pairs(ctx.tunables, limits, scores):
         if len(out) >= n:
             break
-        if t[0] in skip:
+        skipped = ((t[0], band_of.get(a, -1)) in skip) if bank else (t[0] in skip)
+        if skipped:
             continue
-        kid = keywords.ensure(ctx, query_of(t[0], a), SOURCE, t[3], a)
-        last = ctx.db.one("SELECT ts, in_results, added FROM claude_ws_runs WHERE keyword_id=? AND ok=1 "
-                          "ORDER BY id DESC LIMIT 1", (kid,))
-        if not ctx.db.scalar("SELECT runs FROM keywords WHERE id=?", (kid,), 0):
+        q = query_of(t[0], a)
+        row = rows.get(q)
+        if not row or not row["runs"]:
+            if kwbank.norm_key(q) in done_keys:
+                dup += 1
+                continue
+            kid = row["id"] if row else keywords.ensure(ctx, q, SOURCE, t[3], a)
             out.append((a, t, kid))
-        elif last and last["ts"] < cut and known_share(last["in_results"], last["added"]) <= KNOWN_SKIP:
-            again.append((a, t, kid))
+            continue
+        last = lastrun.get(row["id"])
+        if last and last["ts"] < cut and known_share(last["in_results"], last["added"]) <= KNOWN_SKIP:
+            again.append((a, t, row["id"]))
     day = ctx.now().date().isoformat()
-    for t in sorted(skip):
-        k = f"claude_search_skip:{t}"
-        if ctx.db.kv_get(k) != day:
-            ctx.db.kv_set(k, day)
+    for k in sorted(skip, key=str):
+        t = k[0] if isinstance(k, tuple) else k
+        key = f"claude_search_skip:{t}" + (f":{k[1]}" if isinstance(k, tuple) else "")
+        if ctx.db.kv_get(key) != day:
+            ctx.db.kv_set(key, day)
             ctx.db.log_event("claude_search_skip", source=SOURCE,
-                             data={"type": t, "why": f"last {TYPE_SKIP_RUNS} runs over {KNOWN_SKIP:.0%} known firms"})
+                             data={"type": t, "band": k[1] if isinstance(k, tuple) else None,
+                                   "why": f"last {TYPE_SKIP_RUNS} runs over {KNOWN_SKIP:.0%} known firms; "
+                                          f"again after {TYPE_SKIP_DAYS} days"})
+    if dup and ctx.db.kv_get("claude_search_dup_day") != day:
+        ctx.db.kv_set("claude_search_dup_day", day)
+        ctx.db.log_event("claude_search_dedup", source=SOURCE, data={"skipped": dup})
     return (out + again)[:n]
 
 
@@ -279,9 +387,11 @@ def prompt(type_text: str, area: str) -> tuple[str, str]:
 def request_body(type_text: str, area: str, blocked: list[str], model: str = MODEL, tool_type: str = TOOL_TYPE,
                  thinking_off: bool = True) -> dict:
     system, user = prompt(type_text, area)
+    from .kwbank import city_of
     body = {"model": model, "max_tokens": 1500, "system": system, "messages": [{"role": "user", "content": user}],
             "tools": [{"type": tool_type, "name": "web_search", "max_uses": MAX_USES,
-                       "user_location": {"type": "approximate", "city": area, "region": "England", "country": "GB",
+                       "user_location": {"type": "approximate", "city": city_of(area), "region": "England",
+                                         "country": "GB",
                                          "timezone": "Europe/London"},
                        "blocked_domains": blocked}]}
     if thinking_off:
@@ -412,9 +522,13 @@ def stage(ctx, s: dict) -> str:
     now = _utc(ctx.now()).replace(tzinfo=None)
     last = datetime.strptime(r["last_run"], "%Y-%m-%d %H:%M:%S") if r["last_run"] else now
     age_h = (now - last).total_seconds() / 3600
-    if age_h < GATE_WAIT_H or (r["firms"] and r["waiting"] > 0.1 * r["firms"] and age_h < GATE_MAX_WAIT_H):
-        return "wait"
     go = r["per_run"] >= s["pilot_min_form_capable_per_run"]
+    # KEYWORDS 17 Dec: the checker only ever adds form-capable firms, so a pilot already at the threshold can't fall
+    # below it by waiting - go on at once (live: 0.255 per run at 94 runs vs 0.15; the 24-72 h wait would have
+    # stopped Ray's $600 search for a day or more). Below the threshold it still waits for the checker as before.
+    if not go and (age_h < GATE_WAIT_H or (r["firms"] and r["waiting"] > 0.1 * r["firms"]
+                                           and age_h < GATE_MAX_WAIT_H)):
+        return "wait"
     res = {**r, "threshold": s["pilot_min_form_capable_per_run"], "decision": "go" if go else "stop",
            "decided": _ts(ctx.now()),
            "why": (f"{r['form_capable']} form-capable firms from {r['runs']} pilot runs = {r['per_run']} per run "
@@ -441,7 +555,7 @@ def tick(ctx, client: httpx.Client | None = None) -> dict | None:
     st = stage(ctx, s)
     if st not in ("pilot", "go"):
         return None
-    n = min(RUNS_PER_TICK, paced_allowance(now, s["runs_per_day"], runs_today(ctx.db, now)))
+    n = min(runs_per_tick(s), paced_allowance(now, s["runs_per_day"], runs_today(ctx.db, now)))
     if st == "pilot":
         done = int(ctx.db.scalar("SELECT COUNT(*) FROM claude_ws_runs WHERE ok=1 AND stage='pilot'", default=0) or 0)
         n = min(n, s["pilot_runs"] - done)
@@ -545,6 +659,10 @@ def report_lines(db, limits, now: datetime) -> list[str]:
     out.append(f"Runs {agg['n']} (ok {agg['ok'] or 0}), searches {agg['s'] or 0}, ${agg['c'] or 0:.2f}; firms "
                f"returned {agg['r'] or 0}, website in the results {agg['i'] or 0}, dropped (not in results) "
                f"{agg['d'] or 0}, new firms added {agg['a'] or 0}.")
+    if bank_on(limits):                     # KEYWORDS: the order the bank runs in (measured, shrunk to priors)
+        sc = sorted(type_scores(db, limits).items(), key=lambda x: -x[1])
+        out.append(f"Keyword bank on: {len(sc)} types; form-capable per run (measured or prior), best first: "
+                   + ", ".join(f"{k} {v:.2f}" for k, v in sc[:15]))
     r = pilot_result(db)
     out.append(f"Pilot so far: {r['runs']} runs, {r['firms']} firms, verified {r['verified']}, form-capable "
                f"{r['form_capable']} ({r['per_run']} per run), waiting for the checker {r['waiting']}.")
@@ -588,7 +706,10 @@ def probe(db, limits, tunables, key: str | None, n: int, client=None, now: datet
     try:
         done = {r["query"] for r in db.all("SELECT query FROM keywords WHERE source=? AND runs>0", (SOURCE,))} \
             if db.one("SELECT 1 FROM sqlite_master WHERE name='keywords'") else set()
-        todo = [(a, t) for a, t in pairs(tunables) if query_of(t[0], a) not in done][:n]
+        from . import kwbank
+        keys = kwbank.run_keys(db)
+        todo = [(a, t) for a, t in pairs(tunables, limits, type_scores(db, limits) if bank_on(limits) else None)
+                if query_of(t[0], a) not in done and kwbank.norm_key(query_of(t[0], a)) not in keys][:n]
         for area, t in todo:
             q = query_of(t[0], area)
             if spent_month(db, now) + RUN_COST_EST > s["monthly_cap_usd"]:
