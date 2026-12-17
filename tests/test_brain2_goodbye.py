@@ -174,7 +174,10 @@ def test_the_close_after_silence_says_goodbye_once(ctx):
 
 
 # ---------------------------------------------------------------- 3. the address when asked (Ray 15:10 / 15:18 UK)
-@pytest.mark.parametrize("ask", ["What's your address?", "Where are you based?", "Have you got a postal address?"])
+# COMPANY-FACTS (coordinator 17 Dec 16:45 UK): 'Where are you based?' is 'We're London-based' (the model, from the
+# facts); the registered office line only when they ask for the address
+@pytest.mark.parametrize("ask", ["What's your address?", "What's your registered address?",
+                                 "Have you got a postal address?"])
 def test_the_address_is_given_when_asked(ctx, ask):
     s = _talk(ctx)
     reply, end = s.hear(ask)
@@ -190,7 +193,8 @@ def test_the_address_after_the_close_then_the_line_goes_down(ctx):
 
 
 def test_an_email_address_question_is_not_the_postal_address():
-    assert not script.asks_address("What's your email address?") and script.asks_address("Where are you based?")
+    assert not script.asks_address("What's your email address?") and script.asks_address("What's your address?")
+    assert not script.asks_address("Where are you based?")                   # COMPANY-FACTS: 'We're London-based'
 
 
 # ---------------------------------------------------------------- 4. names they never gave

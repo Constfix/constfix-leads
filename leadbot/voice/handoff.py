@@ -173,6 +173,11 @@ def hand_off(ctx, call_id: int, llm=None, send=None) -> dict:
     except Exception as e:                               # noqa: BLE001 - the hand-off never fails on the score
         ctx.db.log_event("voice_error", None, "voice", {"call": call_id, "score": type(e).__name__})
     ctx.db.execute("UPDATE voice_calls SET handed_off=1, summary=? WHERE id=?", (json.dumps(summary), call_id))
+    try:                                                 # CALL-TAGS: the summary sharpens the automatic tag
+        from . import tags
+        tags.stamp(ctx.db, call_id)
+    except Exception as e:                               # noqa: BLE001
+        ctx.db.log_event("voice_error", None, "voice", {"call": call_id, "tag": type(e).__name__})
     ctx.db.log_event("voice_call_done", firm, "voice", {"call": call_id, "outcome": call["outcome"], "mailed": sent})
     return {"sent": sent, "summary": summary}
 

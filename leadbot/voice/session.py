@@ -337,6 +337,11 @@ class CallSession:
         self.ctx.db.execute("UPDATE voice_calls SET outcome=COALESCE(outcome, ?), state='done', ended_at=?, "
                             "metrics=? WHERE id=?", (outcome, _now(), json.dumps(merged), self.call_id))
         self.ctx.db.execute("UPDATE call_consent SET last_outcome=? WHERE id=?", (outcome, self.call["consent_id"]))
+        try:                                             # CALL-TAGS: the call's outcome tag for the app, at once
+            from . import tags
+            tags.stamp(self.ctx.db, self.call_id)
+        except Exception as e:                           # noqa: BLE001 - a tag never breaks the end of a call
+            self.ctx.db.log_event("voice_error", None, "voice", {"call": self.call_id, "tag": type(e).__name__})
 
     # ---------------------------------------------------------------- the conversation
     def briefed(self) -> bool:
@@ -362,7 +367,8 @@ class CallSession:
         return bool(num and "number" in r.keys() and r["number"] == num)
 
     def _system(self) -> str:
-        return script.system_prompt(self.row["company"] if self.row else None, self._who(), self.briefed())
+        return script.system_prompt(self.row["company"] if self.row else None, self._who(), self.briefed(),
+                                    facts=script.company_facts(self.ctx.limits))     # COMPANY-FACTS 17 Dec
 
     # ---------------------------------------------------------------- LATENCY 17 Dec: the model, sooner
     def prewarm(self) -> dict | None:
@@ -487,7 +493,8 @@ class CallSession:
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
-            out = self.llm(script.system_prompt(self.row["company"] if self.row else None, self._who(), b),
+            out = self.llm(script.system_prompt(self.row["company"] if self.row else None, self._who(), b,
+                                                facts=script.company_facts(self.ctx.limits)),
                            script.opening_task(b))
             text = out if isinstance(out, str) else "".join(p for p in out if p)
         except Exception as e:                           # noqa: BLE001 - the classic line instead
@@ -722,11 +729,14 @@ class CallSession:
                             script.surely_misheard(t, False, her))
 
     def _drop_why(self, words: str, clarified: bool, unclear: bool, callers, company, given=(), check_ok=True,
-                  asked=(), why_us=False) -> str | None:
+                  asked=(), why_us=False, said: str = "") -> str | None:
         """BRAIN4 (Ray's call 13): why a model sentence is not said, or None. BRAIN5 (call 14): a check once the
         call's checks are used up, a question already asked, a question back to 'why should I add you?'."""
         if script.blames_line(words) and not self.line_poor:
             return "line excuse"
+        detail = script.unasked_detail(words, said)      # COMPANY-FACTS: company no. / insurance amounts / review
+        if detail:                                       # numbers only when they asked
+            return detail
         if clarified and script.asks_to_clarify(words):
             return "asked again"
         if script.is_check(words) and (not check_ok or clarified):
@@ -769,12 +779,12 @@ class CallSession:
             if script.ends(snt):
                 self._move_on_ended = True                # BRAIN5: nothing left to ask - the close follows
                 break
-            words, why = script.check_reply(snt, company)
+            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits))
             if why or not words:
                 continue
             words = script.drop_unclear_name(words, callers)
             if self._drop_why(words, clarified, unclear, callers, company, script.names_given(callers),
-                              check_ok, asked, why_us):
+                              check_ok, asked, why_us, said):
                 continue
             if not said_now:                             # BRAIN5: the same first-sentence rules as her reply
                 words = script.unasked_sure(script.calm_reaction(words, said, unclear), said)
@@ -1237,6 +1247,7 @@ class CallSession:
         check_ok = self._checks_used() < script.CHECKS_PER_CALL      # BRAIN5: at most two checks a call
         asked = self._asked_questions()                  # BRAIN5: never the same question twice in a call
         why_us = script.asks_why_us(said)                # BRAIN5: facts + the ask, never a question back
+        facts = script.facts_on(self.ctx.limits)         # COMPANY-FACTS 17 Dec
         # STYLE 17 Dec: fresh reactions, an 'um' after the reaction on about half her turns (never two running),
         # contractions, plain words, a light tag on a reaction now and then - per sentence, as it streams
         sty = self._style(said, self._unclear(self.transcript[-1]))
@@ -1256,11 +1267,12 @@ class CallSession:
                 for tag, snt in naturalness.tagged(sentences):   # HUMAN-B: an emotion tag is for the voice only
                     if script.ends(snt):
                         end = True
-                    words, why = script.check_reply(snt, self.row["company"] if self.row else None)
+                    words, why = script.check_reply(snt, self.row["company"] if self.row else None,
+                                                    facts=facts)      # COMPANY-FACTS: the facts pass
                     if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
                         words = script.drop_unclear_name(words, callers, given)
                         drop = self._drop_why(words, clarified, soft_unclear, callers, company, given, check_ok,
-                                              asked, why_us)
+                                              asked, why_us, said)
                         if not drop and script.winds_down(words):
                             end = True                   # BRAIN5 (call 14): 'this isn't a great moment ...' -> the close
                         if drop:                         # BRAIN4: asked again / a made-up bad line / a firm's name

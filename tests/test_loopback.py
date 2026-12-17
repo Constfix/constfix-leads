@@ -1225,6 +1225,8 @@ def test_new_persona_cards_and_the_knowledge_pack_hook(monkeypatch):
     mod = types.ModuleType("leadbot.voice.robot_knowledge")
     mod.pack = lambda firm: {"pressures": ["from the research"], "phrases": ["section 20"]}
     monkeypatch.setitem(sys.modules, "leadbot.voice.robot_knowledge", mod)
+    import leadbot.voice as voice_pkg                    # the real module may already be loaded: swap the attribute too
+    monkeypatch.setattr(voice_pkg, "robot_knowledge", mod, raising=False)
     assert rp.knowledge_pack("block management")["pressures"] == ["from the research"]
 
 
