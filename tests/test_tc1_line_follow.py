@@ -24,6 +24,7 @@ def test_gone_before_ringing_is_a_refused_line_and_frees_the_lock(ctx):
     vid = _call(ctx)
     assert calls.busy(ctx, __import__("datetime").datetime.now(__import__("datetime").timezone.utc))
     assert agent.follow_lines(ctx, state=lambda ref: "Down") == 0
+    assert agent.follow_lines(ctx, state=lambda ref: None) == 0      # one more round for Asterisk's hang-up event
     assert agent.follow_lines(ctx, state=lambda ref: None) == 1
     r = _row(ctx, vid)
     assert (r["state"], r["outcome"]) == ("failed", "failed")
@@ -37,6 +38,7 @@ def test_rang_then_gone_is_no_answer(ctx):
     vid = _call(ctx)
     agent.follow_lines(ctx, state=lambda ref: "Ringing")
     agent.follow_lines(ctx, state=lambda ref: None)
+    agent.follow_lines(ctx, state=lambda ref: None)
     r = _row(ctx, vid)
     assert (r["state"], r["outcome"]) == ("no_answer", "no_answer")
     assert json.loads(r["metrics"])["line_seen"] == ["Ringing"]
@@ -44,7 +46,7 @@ def test_rang_then_gone_is_no_answer(ctx):
 
 def test_answered_but_no_audio_is_no_conversation(ctx):
     vid = _call(ctx)
-    for st in ("Ringing", "Up", None):
+    for st in ("Ringing", "Up", None, None):
         agent.follow_lines(ctx, state=lambda ref, st=st: st)
     r = _row(ctx, vid)
     assert (r["state"], r["outcome"]) == ("done", "no_conversation")
@@ -90,3 +92,25 @@ def test_diag_can_read_the_line_and_asterisks_log():
         assert argv[:5] == ["docker", "compose", "exec", "-T", "asterisk"]
     assert "pjsip show registrations" in core.Cmd("builtin", ["sipreg"]).argv(["dc"])
     assert "<phone>" in core.redact("-- Called PJSIP/+447700900123@switchboard")
+
+
+def test_the_providers_refusal_code_is_the_reason(ctx):
+    agent.CAUSES.clear()
+    vid = _call(ctx, ref="9.1")
+    agent.note_ari_event({"type": "ChannelHangupRequest", "channel": {"id": "9.1"}, "cause": 21})
+    agent.note_ari_event({"type": "ChannelDestroyed", "channel": {"id": "9.1"}, "cause": 21,
+                          "cause_txt": "Call Rejected", "tech_cause": 403})
+    agent.note_ari_event({"type": "StasisStart", "channel": {"id": "9.1"}})          # ignored
+    assert agent.follow_lines(ctx, state=lambda ref: None) == 1                       # cause known: no extra round
+    r = _row(ctx, vid)
+    m = json.loads(r["metrics"])
+    assert m["line_cause"] == {"cause": 21, "cause_txt": "Call Rejected", "sip": 403}
+    ev = ctx.db.one("SELECT data FROM events WHERE type='voice_call_failed' ORDER BY id DESC LIMIT 1")
+    assert "403 Forbidden" in ev["data"] and "caller ID" in ev["data"]
+
+
+def test_cause_without_sip_code_maps_from_q850():
+    assert "403" in agent.cause_why({"cause": 21, "cause_txt": "Call Rejected"})
+    assert "does not exist" in agent.cause_why({"cause": 1})
+    assert agent.cause_why({"sip": "401"}).startswith("the provider refused the login")
+    assert agent.cause_why({}) is None and agent.cause_why({"cause": 99, "cause_txt": "Odd"}).startswith("Asterisk")

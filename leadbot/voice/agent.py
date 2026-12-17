@@ -183,6 +183,93 @@ LINE_WHY = {
 }
 
 
+# TC1b 17 Dec: why the line refused a call. Asterisk's REST events (ChannelHangupRequest / ChannelDestroyed) carry the
+# hang-up cause and, on Asterisk 20.8+/21.3+, the SIP response code (tech_cause). The agent listens (ari_events) and
+# follow_lines puts the reason on the call. channel id -> {"cause", "cause_txt", "sip"}.
+CAUSES: dict = {}
+SIP_WHY = {
+    401: "the provider refused the login (401) - check the SIP user / password",
+    403: "the provider refused the call (403 Forbidden) - usually the caller ID (must be a number you own or "
+         "verified there) or an account limit (a new account may only call verified numbers)",
+    404: "the provider says the number does not exist (404) - check the number and its format",
+    407: "the provider refused the login (407) - check the SIP user / password",
+    408: "no answer from the number (408)",
+    480: "the number is not reachable right now (480)",
+    484: "the number is incomplete (484) - check its format",
+    486: "the number is busy (486)",
+    488: "the provider and the bot share no audio format (488)",
+    503: "the provider could not place the call (503) - try again later or ask the provider",
+    603: "the call was declined (603)",
+}
+
+
+def note_ari_event(ev: dict) -> None:
+    """One event from Asterisk's REST interface: keep a hanging-up channel's cause (no numbers are kept)."""
+    if not isinstance(ev, dict) or ev.get("type") not in ("ChannelHangupRequest", "ChannelDestroyed"):
+        return
+    ch = (ev.get("channel") or {}).get("id")
+    if not ch:
+        return
+    got = CAUSES.setdefault(str(ch), {})
+    for k_in, k_out in (("cause", "cause"), ("cause_txt", "cause_txt"), ("tech_cause", "sip")):
+        v = ev.get(k_in)
+        if v not in (None, "", 0) and k_out not in got:
+            got[k_out] = v
+    while len(CAUSES) > 200:                             # never grows without bound
+        CAUSES.pop(next(iter(CAUSES)))
+
+
+def cause_why(info: dict | None) -> str | None:
+    """'the provider refused the call (403 Forbidden) ...' from a kept cause, or None."""
+    if not info:
+        return None
+    try:
+        sip = int(str(info.get("sip") or "0").split()[0])
+    except ValueError:
+        sip = 0
+    if sip in SIP_WHY:
+        return SIP_WHY[sip]
+    if sip:
+        return f"the provider answered SIP {sip}"
+    q850 = {21: 403, 1: 404, 3: 404, 28: 484, 17: 486, 18: 408, 19: 480, 34: 503, 38: 503, 41: 503, 58: 488,
+            127: 503}
+    try:
+        cause = int(info.get("cause") or 0)
+    except (TypeError, ValueError):
+        cause = 0
+    if cause in q850:
+        return SIP_WHY[q850[cause]] + f" [cause {cause}]"
+    if info.get("cause_txt"):
+        return f"Asterisk hang-up cause {info.get('cause')} ({info.get('cause_txt')})"
+    return None
+
+
+async def ari_events(url: str | None = None):        # pragma: no cover - needs Asterisk
+    """Listen to Asterisk's REST events (loopback) for hang-up causes; reconnects, never stops the agent."""
+    import asyncio
+    import base64
+    import json
+    import os
+    import websockets
+    url = url or "ws://127.0.0.1:18088/ari/events?app=constfix-watch&subscribeAll=true"
+    auth = base64.b64encode(f"constfix:{os.environ.get('ASTERISK_ARI_PASSWORD', '')}".encode()).decode()
+    while True:
+        try:
+            try:
+                ws_ctx = websockets.connect(url, additional_headers={"Authorization": f"Basic {auth}"})
+            except TypeError:                            # older websockets: extra_headers
+                ws_ctx = websockets.connect(url, extra_headers={"Authorization": f"Basic {auth}"})
+            async with ws_ctx as ws:
+                async for raw in ws:
+                    try:
+                        note_ari_event(json.loads(raw))
+                    except ValueError:
+                        pass
+        except Exception as e:                           # noqa: BLE001
+            log.warning("ari events: %s", type(e).__name__)
+        await asyncio.sleep(5)
+
+
 def follow_lines(ctx, state=None) -> int:
     """Calls Asterisk accepted (its channel id in provider_ref) that the agent has not taken yet (still 'dialing'):
     follow the line's channel. Once Asterisk no longer has it, the call ends at once with why - never rang: 'failed'
@@ -208,6 +295,11 @@ def follow_lines(ctx, state=None) -> int:
                 m["line_seen"] = seen[-8:]
                 ctx.db.execute("UPDATE voice_calls SET metrics=? WHERE id=?", (json.dumps(m), c["id"]))
             continue
+        if str(c["provider_ref"]) not in CAUSES and not m.get("gone_seen"):
+            m["gone_seen"] = True                        # give Asterisk's hang-up event one more round to arrive
+            ctx.db.execute("UPDATE voice_calls SET metrics=? WHERE id=?", (json.dumps(m), c["id"]))
+            continue
+        m.pop("gone_seen", None)
         if "Up" in seen:
             kind, vstate, outcome = "no_audio", "done", "no_conversation"
         elif any(x in ("Ring", "Ringing") for x in seen):
@@ -215,11 +307,17 @@ def follow_lines(ctx, state=None) -> int:
         else:
             kind, vstate, outcome = "refused", "failed", "failed"
         m["line_end"] = kind
+        info = CAUSES.get(str(c["provider_ref"]))
+        why = LINE_WHY[kind]
+        if info:
+            m["line_cause"] = {k: info[k] for k in ("cause", "cause_txt", "sip") if k in info}
+            why = (cause_why(info) or why) if kind != "no_audio" else why
         cur = ctx.db.execute("UPDATE voice_calls SET state=?, outcome=?, ended_at=datetime('now'), metrics=? "
                              "WHERE id=? AND state='dialing'", (vstate, outcome, json.dumps(m), c["id"]))
         if cur.rowcount:
             ctx.db.log_event("voice_call_failed" if kind != "no_answer" else "voice_call_no_answer", None, "voice",
-                             {"call": c["id"], "why": LINE_WHY[kind], "line_seen": seen[-8:]})
+                             {"call": c["id"], "why": why, "line_seen": seen[-8:],
+                              "cause": m.get("line_cause")})
             n += 1
     return n
 
@@ -673,8 +771,8 @@ def _run() -> int:
         pass
 
     async def both():
-        await asyncio.gather(dialler(), serve_asterisk(Transport, on_call, "127.0.0.1",
-                                                       int(c.get("agent_port") or 18765), **serve_kw))
+        await asyncio.gather(dialler(), ari_events(), serve_asterisk(Transport, on_call, "127.0.0.1",
+                                                                     int(c.get("agent_port") or 18765), **serve_kw))
     asyncio.run(both())
     return 0
 
