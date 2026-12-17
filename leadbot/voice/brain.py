@@ -48,8 +48,9 @@ log = logging.getLogger(__name__)
 
 SPEND = "opus_brain"
 DEFAULTS = {"prep": "robot", "coach": "robot", "model": "claude-opus-5-5", "daily_usd": 10, "carry_notes": 5,
-            "hold_s": 20, "ab": True, "notes_ttl_h": 24, "prep_effort": "low", "prep_max_tokens": 2500,
-            "coach_effort": "medium", "coach_max_tokens": 6000}     # max_tokens: thinking + text (only what's used is paid)
+            "hold_s": 20, "ab": True, "notes_ttl_h": 24, "brief_reuse_h": 24, "prep_effort": "low",
+            "prep_max_tokens": 2500, "coach_effort": "medium",
+            "coach_max_tokens": 6000}                    # max_tokens: thinking + text (only the tokens used are paid)
 EST_USD = {"prep": 0.05, "coach": 0.12}                  # held against the day's cap while a request is out
 BRIEF_MAX_WORDS = 120
 NOTE_MAX_WORDS = 30
@@ -63,6 +64,7 @@ CREATE TABLE IF NOT EXISTS voice_brain_briefs (
   robot_row INTEGER,                -- voice_robot_calls.id (robot calls)
   arm TEXT NOT NULL DEFAULT 'on',   -- on | off (the A/B: robot calls only)
   firm_type TEXT,
+  input_key TEXT,                   -- what Opus was given (hashed): the same firm again within brief_reuse_h reuses it
   state TEXT NOT NULL,              -- pending | ready | failed | skipped | control
   why TEXT,
   brief TEXT,                       -- what the live prompt carries ('' = nothing usable)
@@ -77,6 +79,7 @@ CREATE TABLE IF NOT EXISTS voice_brain_briefs (
 );
 CREATE INDEX IF NOT EXISTS voice_brain_briefs_call ON voice_brain_briefs(src, call_id);
 CREATE INDEX IF NOT EXISTS voice_brain_briefs_robot ON voice_brain_briefs(src, robot_row);
+CREATE INDEX IF NOT EXISTS voice_brain_briefs_input ON voice_brain_briefs(input_key, state);
 CREATE TABLE IF NOT EXISTS voice_brain_coach (
   id INTEGER PRIMARY KEY,
   src TEXT NOT NULL,
@@ -415,6 +418,7 @@ def _leads(facts: bool) -> dict:
     return {k: (full if facts else (ray or full)) for k, _rx, full, ray in script.PROOFS}
 
 
+PREP_VERSION = "p1"                                      # bump when PREP_SYSTEM / the brief's shape changes
 PREP_SYSTEM = (
     "You prepare Sarah, ConstFix's AI phone caller, for ONE call to a UK property firm that has agreed to hear from "
     "ConstFix. A fast model speaks on the call; it reads your short private brief first. Write GUIDANCE about this "
@@ -596,24 +600,56 @@ def _spawn(fn, name: str):
     return t
 
 
+def input_key(ctx, row, robot: bool) -> str:
+    """What Opus would be given for this firm (its fields, the facts switch, the prompt version), hashed."""
+    import hashlib
+
+    from . import script
+    f = firm_fields(ctx, row, robot)
+    raw = json.dumps([PREP_VERSION, script.facts_on(getattr(ctx, "limits", None)), sorted(f.items())])
+    return hashlib.sha256(raw.encode()).hexdigest()[:24]
+
+
+def _reuse(db, c: dict, key: str):
+    """A brief Opus wrote for exactly this input within brief_reuse_h (an original, not a copy), or None."""
+    try:
+        h = float(c.get("brief_reuse_h") or 0)
+    except (TypeError, ValueError):
+        h = 0.0
+    if h <= 0:
+        return None
+    return db.one("SELECT id, brief, firm_type FROM voice_brain_briefs WHERE input_key=? AND state='ready' AND "
+                  "brief<>'' AND why IS NULL AND ready_at>=? ORDER BY id DESC LIMIT 1",
+                  (key, _utc(datetime.now(timezone.utc) - timedelta(hours=h))))
+
+
 def _start(ctx, c: dict, src: str, row, robot: bool, call_id=None, robot_row=None, arm: str = "on",
            spawn=None, llm=None) -> dict:
-    """A brief row for this call, and (arm on, room under the cap, a model key) the Opus job in the background."""
+    """A brief row for this call: the control arm (no brief), a brief Opus already wrote for the same firm (ready at
+    once, nothing spent), or - a model key and room under the cap - the Opus job in the background."""
     from . import script
     db = main_db(ctx.db)
     ensure(db)
     keys = row.keys() if hasattr(row, "keys") else []
-    ftype = script.firm_type(row["what_they_do"] if "what_they_do" in keys else "",
-                             row["company"] if "company" in keys else "")
-    state, why = "pending", None
-    if (llm or model(ctx, c)) is None:
+    ftype = (row["firm_type"] if "firm_type" in keys and row["firm_type"] else None) or \
+        script.firm_type(row["what_they_do"] if "what_they_do" in keys else "",
+                         row["company"] if "company" in keys else "")
+    ikey = input_key(ctx, row, robot)
+    state, why, old = "pending", None, None
+    if arm == "off":
+        state, why = (("control", "A/B: brain off on this robot call") if _reserve(ctx, c, "prep", hold=False)
+                      else ("skipped", "the day's Opus cap is used"))
+    elif (old := _reuse(db, c, ikey)) is not None:
+        state, why = "ready", f"reused #{old['id']}"
+    elif (llm or model(ctx, c)) is None:
         state, why = "skipped", "no model key"
-    elif not _reserve(ctx, c, "prep", hold=arm != "off"):
+    elif not _reserve(ctx, c, "prep"):
         state, why = "skipped", "the day's Opus cap is used"
-    elif arm == "off":
-        state, why = "control", "A/B: brain off on this robot call"
-    bid = db.insert("INSERT INTO voice_brain_briefs(src, call_id, robot_row, arm, firm_type, state, why, requested_at) "
-                    "VALUES (?,?,?,?,?,?,?,?)", (src, call_id, robot_row, arm, ftype, state, why, _utc()))
+    now = _utc()
+    bid = db.insert("INSERT INTO voice_brain_briefs(src, call_id, robot_row, arm, firm_type, input_key, state, why, "
+                    "brief, usd, requested_at, ready_at, held_ms) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (src, call_id, robot_row, arm, ftype, ikey, state, why, old["brief"] if old else None,
+                     0.0 if old else None, now, now if old else None, 0 if old else None))
     if state == "pending":
         (spawn or (lambda fn: _spawn(fn, "brain-prep")))(lambda: _prep_job(ctx, c, bid, row, robot, llm))
     return {"id": bid, "state": state}
@@ -831,8 +867,10 @@ COACH_SYSTEM = (
     "most 20 words, the fix), turns (the turn numbers that show it).\n"
     "- faults: up to 5, each {{\"turn\": n, \"kind\": a few words, \"what\": at most 15 words}}.\n"
     "- hard_line: 'none', or which hard line was at risk and the turn (at most 20 words).\n"
+    "- brief: if 'brief_on_this_call' is not 'none', did she use its guidance well: 'followed', 'ignored' or 'hurt' "
+    "(it made her worse); else 'none'.\n"
     "Reply with JSON only: {{\"faults\": [...], \"carry\": [...], \"lessons\": [{{\"lane\": \"...\", \"title\": "
-    "\"...\", \"turns\": [n]}}], \"hard_line\": \"...\"}}")
+    "\"...\", \"turns\": [n]}}], \"hard_line\": \"...\", \"brief\": \"...\"}}")
 
 _METRIC_KEYS = ("turns", "reply_gap_s", "max_gap_s", "turn_gap_s", "turn_gap_max_s", "answer_ms_median",
                 "answer_ms_p90", "llm_ttft_ms_median", "barge_ins", "still_there_count", "reopens", "backchannels",
@@ -913,6 +951,9 @@ def coach_after(ctx, call_id: int, robot_or_test: bool = True, llm=None, c: dict
         if src == "robot":
             rf, robot_row = _robot_facts(ctx.db, int(call_id))
             info["robot_scores"] = rf
+        b = db.one("SELECT arm, state, brief, used FROM voice_brain_briefs WHERE src=? AND call_id=? ORDER BY id DESC "
+                   "LIMIT 1", (src, int(call_id)))
+        info["brief_on_this_call"] = (b["brief"] if b is not None and b["used"] and b["brief"] else "none")
         llm = llm or model(ctx, c, timeout_s=120.0)
         if llm is None:
             return {"state": "skipped", "why": "no model key"}
@@ -941,7 +982,7 @@ def coach_after(ctx, call_id: int, robot_or_test: bool = True, llm=None, c: dict
         robot_row = locals().get("robot_row")
     if out["state"] in ("ok", "failed"):
         try:
-            notes = {k: out.get(k) for k in ("carry", "lessons", "faults", "hard_line", "dropped", "natural")
+            notes = {k: out.get(k) for k in ("carry", "lessons", "faults", "hard_line", "dropped", "natural", "brief")
                      if out.get(k) is not None}
             db.execute("INSERT INTO voice_brain_coach(src, call_id, robot_row, state, why, notes, ms, usd, created) "
                        "VALUES (?,?,?,?,?,?,?,?,?)", (src, int(call_id), robot_row, out["state"], out.get("why"),
@@ -975,7 +1016,9 @@ def review(obj: dict) -> dict:
             faults.append({"turn": x.get("turn") if isinstance(x.get("turn"), int) else None,
                            "kind": _words(scrub_line(x.get("kind")), 6), "what": _words(scrub_line(x.get("what")), 15)})
     hard = _words(scrub_line(obj.get("hard_line") or "none"), 20)
-    return {"carry": carry, "lessons": lessons, "faults": faults, "hard_line": hard, "dropped": dropped}
+    used = str(obj.get("brief") or "none").strip().lower()
+    return {"carry": carry, "lessons": lessons, "faults": faults, "hard_line": hard, "dropped": dropped,
+            "brief": used if used in ("followed", "ignored", "hurt") else "none"}
 
 
 def _ready_wait(ctx, call_id: int, robot: bool, sleep=time.sleep, max_s: float | None = None) -> None:
@@ -1042,12 +1085,14 @@ def report(ctx, since_id: int | None = None, rdb=None) -> dict:
                   "WHERE provider=? GROUP BY d ORDER BY d DESC LIMIT 10", (SPEND,))
     prep_usd = [float(r["usd"]) for r in briefs if r["usd"] is not None]
     coach_usd = [float(r["usd"]) for r in coach if r["usd"] is not None]
-    lessons, lanes = [], Counter()
+    lessons, lanes, brief_use = [], Counter(), Counter()
     for r in reversed(coach):
         try:
             n = json.loads(r["notes"] or "{}") or {}
         except ValueError:
             continue
+        if n.get("brief") and n["brief"] != "none":
+            brief_use[n["brief"]] += 1
         for x in n.get("lessons") or []:
             lanes[x.get("lane") or "other"] += 1
             if len(lessons) < 12:
@@ -1065,13 +1110,15 @@ def report(ctx, since_id: int | None = None, rdb=None) -> dict:
                        "opus_ms_median": _med([r["ms"] for r in briefs if r["ms"]]),
                        "held_ms_median": _med([r["held_ms"] for r in briefs if r["held_ms"] is not None]),
                        "dropped_lines": sum(int(r["dropped"] or 0) for r in briefs),
+                       "reused": sum(1 for r in briefs if str(r["why"] or "").startswith("reused")),
                        "usd_per_brief": round(statistics.mean(prep_usd), 4) if prep_usd else None,
                        "why": Counter(r["why"] for r in briefs if r["why"]).most_common(5),
                        "example": next((r["brief"] for r in reversed(briefs) if r["brief"]), None)},
             "coach": {"reviews": len(coach), "states": dict(Counter(r["state"] for r in coach)),
                       "usd_per_review": round(statistics.mean(coach_usd), 4) if coach_usd else None,
                       "opus_ms_median": _med([r["ms"] for r in coach if r["ms"]]),
-                      "carry_live": carry_notes(ctx, c, db), "lanes": lanes.most_common(), "lessons": lessons},
+                      "carry_live": carry_notes(ctx, c, db), "lanes": lanes.most_common(), "lessons": lessons,
+                      "brief_use": dict(brief_use)},
             "usd_per_call": round(per_call, 4) if (prep_usd or coach_usd) else None,
             "per_day": [{"day": r["d"], "usd": r["usd"], "requests": r["n"]} for r in days], "ab": ab}
 
@@ -1126,10 +1173,11 @@ def report_text(rep: dict) -> str:
            + (f"; rows from id {rep['since_id']}" if rep.get("since_id") else ""),
            (f"briefs: {b['rows']} rows {b['states']}; used {b['used']}, late {b['late']}, ready before answer "
             f"{b['ready_before_answer']}; Opus {b['opus_ms_median']} ms median, dial held {b['held_ms_median']} ms "
-            f"median; lines dropped by the filter {b['dropped_lines']}; ${b['usd_per_brief']} a brief"),
+            f"median; lines dropped by the filter {b['dropped_lines']}; reused {b['reused']}; ${b['usd_per_brief']} "
+            "a brief"),
            f"brief why: {b['why']}",
            (f"coach: {co['reviews']} reviews {co['states']}; ${co['usd_per_review']} a review; Opus "
-            f"{co['opus_ms_median']} ms median"),
+            f"{co['opus_ms_median']} ms median; brief use (coach's view) {co['brief_use']}"),
            f"cost per call (prep + coach): ${rep['usd_per_call']}",
            "per day: " + (", ".join(f"{d['day']} ${d['usd']} ({d['requests']})" for d in rep["per_day"]) or "none"),
            "carry notes live now:"] + [f"  - {x}" for x in co["carry_live"] or ["(none)"]]

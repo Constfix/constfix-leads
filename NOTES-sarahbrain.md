@@ -97,6 +97,16 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
   - At the cap, both are skipped silently.
   - The A/B control arm stops at the cap too, so both arms cover the same hours.
 
+### Step 2 (lesson brain-2): reuse briefs, and the coach checks the brief
+- **A brief is reused.** A brief Opus wrote for exactly the same input (firm fields, facts switch, prompt version
+  `PREP_VERSION`) within `brief_reuse_h` (24 h) is reused: it is ready at once, there is no dial hold and nothing is
+  spent. Robot calls use 22 invented firms (7 types x 3 names, plus the script's one). So after the first call per
+  firm, robot briefs cost $0 and are always ready before answer. Real firms are rarely called twice, so for them
+  this changes little.
+- **The coach checks the brief.** The coach now sees the brief that was used on the call ('brief_on_this_call').
+  It says whether she `followed` it, `ignored` it, or it `hurt`. The report counts these ("brief use"), which is
+  the learning signal for better briefs.
+
 ### Switches (`config/limits.yaml` voice.brain)
 - `prep: robot`, `coach: robot`. "robot" means robot calls plus Ray's own test phone (the `_robot_or_test`
   convention from 0143). `true` means every call, `false` means off.
@@ -120,7 +130,7 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
 - `loopback.py` +4 lines in `dial_round`.
 
 ## Tests
-`tests/test_sarahbrain.py`: 48 tests.
+`tests/test_sarahbrain.py`: 50 tests.
 - **Filter:** keeps behaviour notes; drops each hard-line break (22 cases); the only email allowed is sales@.
 - **Brief by key:** unknown keys and invented facts are dropped.
 - **Test phone end to end:**
@@ -150,6 +160,9 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
   - the brain's tables are only in the main database;
   - `dial_round` waits for the brief without dialling.
 - **Report and diag:** the report's numbers are right; the diag allowlist takes the report and refuses other flags.
+- **Reuse:** the same firm again reuses its brief, with no hold and no Opus (and `brief_reuse_h` 0 turns reuse
+  off).
+- **The coach and the brief:** the coach sees the brief used on the call, and its verdict reaches the report.
 
 On old code (origin/main f525a046) the file doesn't import at all. With `brain.py` copied in but no hooks, 8 tests
 fail: the dial hold, the prompt injection, the late brief, the coach session hook, the robot A/B, the robot dial
@@ -170,7 +183,8 @@ batch above).
 - **A review:** about 3,500 tokens in (the transcript dominates) and about 1,500-3,000 thinking + 350 JSON out at
   medium effort. That is about **$0.05-0.08**.
 - **A robot call:** about $0.08 on the brain arm (brief + review) and about $0.065 on the control arm (review
-  only), so about **$0.07 average**.
+  only), so about **$0.07 average** before reuse. With briefs reused (step 2) a robot call is mostly just the
+  review: about **$0.065**.
 - **At 30 robot calls a day:** about $2.2 a day, about **$65-70 a month**. The cap of $10 a day is at most $300 a
   month.
 - **These are estimates.** The report shows the real cost per brief / review / call after the first calls.

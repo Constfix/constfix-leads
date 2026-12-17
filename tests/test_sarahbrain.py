@@ -466,3 +466,34 @@ def test_the_ab_control_arm_stops_with_the_brain_arm_at_the_cap(ctx, monkeypatch
     assert [r["state"] for r in ctx.db.all("SELECT state FROM voice_brain_briefs WHERE robot_row IN (?, ?) ORDER BY "
                                            "robot_row", (min(off2["id"], on["id"]), max(off2["id"], on["id"])))] \
         == ["skipped", "skipped"]
+
+
+def test_the_same_firm_again_reuses_its_brief_at_once_and_spends_nothing(ctx, monkeypatch):
+    llm = opus([BRIEF_JSON, BRIEF_JSON])
+    monkeypatch.setattr(brain, "model", lambda ctx, c, timeout_s=60.0: llm)
+    cid = _test_phone_row(ctx, monkeypatch)
+    first, second = _queued(ctx, cid), _queued(ctx, cid)
+    assert brain.hold(ctx, _qrow(ctx, first), spawn=sync) is True
+    assert brain.hold(ctx, _qrow(ctx, second), spawn=lambda fn: pytest.fail("asked Opus again")) is False   # no hold
+    a, b = (ctx.db.one("SELECT * FROM voice_brain_briefs WHERE call_id=?", (x,)) for x in (first, second))
+    assert b["state"] == "ready" and b["brief"] == a["brief"] and b["why"] == f"reused #{a['id']}" and b["usd"] == 0
+    assert len(llm.client.bodies) == 1
+    _answered(ctx, second)
+    assert b["brief"] in CallSession(ctx, second)._system()
+    _cfg(monkeypatch, brief_reuse_h=0)                                         # off: Opus every time
+    third = _queued(ctx, cid)
+    assert brain.hold(ctx, _qrow(ctx, third), spawn=sync) is True and len(llm.client.bodies) == 2
+
+
+def test_the_coach_sees_the_brief_used_and_says_whether_she_followed_it(ctx, monkeypatch):
+    llm = opus([BRIEF_JSON, json.dumps({**json.loads(COACH_JSON), "brief": "followed"})])
+    monkeypatch.setattr(brain, "model", lambda ctx, c, timeout_s=60.0: llm)
+    (done,) = _talked(ctx, monkeypatch)
+    ctx.db.execute("UPDATE voice_calls SET state='dialing' WHERE id=?", (done,))
+    brain.hold(ctx, _qrow(ctx, done), spawn=sync)
+    _answered(ctx, done)
+    CallSession(ctx, done)._system()                                            # the brief is used on the call
+    ctx.db.execute("UPDATE voice_calls SET state='done' WHERE id=?", (done,))
+    assert brain.coach_after(ctx, done, llm=llm)["brief"] == "followed"
+    assert "before-and-after photos" in llm.client.bodies[1]["messages"][0]["content"]
+    assert brain.report(ctx)["coach"]["brief_use"] == {"followed": 1}
