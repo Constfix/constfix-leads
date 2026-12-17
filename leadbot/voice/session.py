@@ -39,6 +39,7 @@ import time
 from datetime import datetime, timezone
 
 from . import acks, consent, naturalness, script, social, style
+from . import words as wording
 
 MAX_TURNS = 14
 # TIMING 17 Dec: a turn over length without a question says only the question that follows (at most this many
@@ -2074,6 +2075,9 @@ class CallSession:
         reacted = bool(filler)                           # a reaction has been said this turn
         spare = None                                     # a stacked reaction set aside - said only if nothing follows
         ceiling = script.turn_ceiling(self.ctx.limits, answering) if shape else 0
+        # SARAH-WORDS 18 Dec (robot calls vs 11,407 real calls): her own sentences without the AI tells the earlier
+        # filters let through (limits voice.words_tidy, default 'robot': robot calls only until Ray says)
+        wtidy = wording.Tidy(self.transcript[:-1]) if self._switch("words_tidy", "robot") else None
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
@@ -2181,6 +2185,10 @@ class CallSession:
                     if shape and not why and words:
                         words = script.split_long(script.short_list(words))  # SARAH-STYLE: never a list read
                                                                              # out; short sentences, like people
+                    if wtidy is not None and not why and words:  # SARAH-WORDS: no AI tells (limits
+                        words = wtidy.sentence(words)            # voice.words_tidy; never a fixed / AI / opt-out line)
+                        if not words:
+                            continue
                     if not why and words and script.pleasantry(words):   # BRAIN2: 'Thanks for your time, bye for
                         if end:                          # now.' + the close = thanks twice (robot #4/#5/#14): with
                             continue                     # [END] it is dropped; else held until we know
