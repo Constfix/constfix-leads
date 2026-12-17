@@ -161,18 +161,21 @@ def _judged_robot_calls(ctx, scores):
 
 
 class _Judge:
-    """A stand-in judge: real exchanges get `human`, robot calls their stored score + `shift`."""
+    """A stand-in judge: real exchanges get `human`; a robot call its stored score + `shift`, and + `noise` more on
+    the second scoring of the same call."""
     model = "fake-judge"
 
-    def __init__(self, human=60, shift=0, stored=None):
-        self.human, self.shift, self.stored, self.seen = human, shift, stored or {}, []
+    def __init__(self, human=60, shift=0, stored=None, noise=0):
+        self.human, self.shift, self.stored, self.noise, self.seen = human, shift, stored or {}, noise, []
 
     def __call__(self, user, purpose):
         self.seen.append((user, purpose))
         if purpose.split("#")[1].startswith("h-"):
             return json.dumps({"natural": self.human, "weakest": "wording", "fix": "Shorter."})
-        rid = int(purpose.split("#r")[1])
-        return json.dumps({"natural": self.stored[rid] + self.shift, "weakest": "timing", "fix": ""})
+        tag = purpose.split("#r")[1]
+        rid = int(tag.rstrip("b"))
+        return json.dumps({"natural": self.stored[rid] + self.shift + (self.noise if tag.endswith("b") else 0),
+                           "weakest": "timing", "fix": ""})
 
 
 def test_the_calibration_line_passes_the_diag_allowlist_and_n_is_capped_there():
@@ -187,7 +190,11 @@ def test_the_calibration_line_passes_the_diag_allowlist_and_n_is_capped_there():
 
 def test_calibration_judges_real_people_and_re_scores_recent_robot_calls_at_most_20_each(ctx):
     from leadbot.voice import human_reference as hr
-    rdb, ids = _judged_robot_calls(ctx, [40 + i for i in range(25)])
+    rdb, ids = _judged_robot_calls(ctx, [40 + i for i in range(25)])       # stamped with this prompt's version
+    for i in ids:
+        sc = json.loads(rdb.one("SELECT scores FROM voice_robot_calls WHERE id=?", (i,))["scores"])
+        sc["n"]["natural"]["v"] = rn.JUDGE_VERSION
+        rdb.execute("UPDATE voice_robot_calls SET scores=? WHERE id=?", (json.dumps(sc), i))
     j = _Judge(human=66, shift=4, stored={r: 40 + i for i, r in enumerate(ids)})
     res = rn.calibrate(ctx, 50, ask=j)                    # asked for 50: capped at 20 in code
     assert len(res["humans"]) == 20 and len(res["robots"]) == 20 and len(j.seen) == 40
@@ -203,19 +210,25 @@ def test_calibration_judges_real_people_and_re_scores_recent_robot_calls_at_most
     assert [x["call"] for x in res["robots"]] == sorted(ids, reverse=True)[:20]
     user, purpose = j.seen[20]
     assert purpose == f"voice_robot_natural_cal#r{ids[-1]}" and user == rn.prompt(TALK, {
-        "natural": {"natural": 64, "weakest": "wording", "fix": "x"}, "gap_median_s": 1.7, "gap_max_s": 3.1},
-        seed=ids[-1])
+        "natural": {"natural": 64, "weakest": "wording", "fix": "x", "v": rn.JUDGE_VERSION}, "gap_median_s": 1.7,
+        "gap_max_s": 3.1}, seed=ids[-1])
     assert res["human"]["median"] == 66 and res["drift"]["median"] == 4 and res["drift_signed_mean"] == 4
     assert rn.last_calibration(rdb)["human"]["median"] == 66                # kept: --report prints it again free
 
 
 def test_the_report_names_the_human_median_spread_and_drift(ctx):
-    rdb, ids = _judged_robot_calls(ctx, [30, 50, 70])
-    res = rn.calibrate(ctx, 3, ask=_Judge(human=58, shift=-12, stored=dict(zip(ids, [30, 50, 70]))))
+    rdb, ids = _judged_robot_calls(ctx, [30, 50, 70])        # scored by an older prompt: each one scored twice now
+    j = _Judge(human=58, shift=-6, noise=12, stored=dict(zip(ids, [30, 50, 70])))
+    res = rn.calibrate(ctx, 6, ask=j)
+    assert [p.rsplit("#", 1)[1] for _, p in j.seen[6:]] == [f"r{ids[2]}", f"r{ids[2]}b", f"r{ids[1]}", f"r{ids[1]}b",
+                                                           f"r{ids[0]}", f"r{ids[0]}b"]
     text = rn.calibration_text(res)
     assert "real people (short real exchanges from human_reference.json, speaker A in Sarah's place; target 90-100):" \
            " median 58" in text
-    assert "drift |now - stored|: median 12" in text and "3 of 3 moved 10+ points; signed mean -12" in text
+    assert "drift (the same call and prompt scored twice): |difference| median 12" in text
+    assert "3 of 3 moved 10+ points; signed mean -12" in text
+    assert "3 of 3 were first scored by an older prompt (each scored twice now): this prompt scores them -6" in text
+    assert f"#{ids[2]} 70->64/76" in text
     assert "verdict: humans score LOW: the scale's top is out of reach; re-scores DRIFT: one score is noisy" in text
     assert "cost: $0.0000 for 0 judge calls" in text      # the fake judge writes no spend; the real one does
     assert rn.calibration_text(None).startswith("naturalness judge calibration: none run yet")
@@ -267,8 +280,10 @@ def test_each_score_is_stamped_with_the_prompt_version_and_re_scores_prefer_that
     rdb, ids = _judged_robot_calls(ctx, [41, 42])                 # newer, but unstamped (before versions)
     got = rn.recent_judged(rdb, 2)
     assert [x["call"] for x in got] == [rid, ids[-1]] and got[0]["v"] == rn.JUDGE_VERSION
-    text = rn.calibration_text(rn.calibrate(ctx, 2, ask=lambda u, p: '{"natural": 50}'))
-    assert "(1 of 2 were first scored by this prompt version" in text
+    asked = []
+    res = rn.calibrate(ctx, 3, ask=lambda u, p: asked.append(p.rsplit("#", 1)[1]) or '{"natural": 50}')
+    assert asked[3:] == [f"r{rid}", f"r{ids[-1]}", f"r{ids[-1]}b"]   # same version once, older twice: 3 = n
+    assert "1 of 2 were first scored by an older prompt" in rn.calibration_text(res)
 
 
 # ---------------------------------------------------------------- 5. SARAH-CALIBRATE: the coach line in plain words

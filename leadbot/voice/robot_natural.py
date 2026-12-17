@@ -286,13 +286,23 @@ def calibrate(ctx, n: int, ask=None, rdb=None, force: bool = False) -> dict:
         got = judge(prompt(human_call(ex), {}, seed=free_seed(ex["id"])), f"h-{ex['id']}") or {}
         humans.append({"id": ex["id"], "kind": ex["kind"], "natural": got.get("natural"),
                        "weakest": got.get("weakest"), "fix": got.get("fix") or got.get("error") or ""})
-    robots = []
+    # robot side: at most n judge calls. A call first scored by THIS prompt is re-scored once (stored vs now); a call
+    # scored by an older prompt is scored twice now, so the drift is the judge's own noise, not the prompt change
+    robots, left = [], n
     for r in recent_judged(rdb, n):
-        got = judge(prompt(r["transcript"], r["n"], seed=r["call"]), f"r{r['call']}") or {}
-        robots.append({"call": r["call"], "day": r["day"], "old": r["old"], "new": got.get("natural"),
+        same = r["v"] == JUDGE_VERSION
+        if left < (1 if same else 2):
+            break
+        p = prompt(r["transcript"], r["n"], seed=r["call"])
+        got = judge(p, f"r{r['call']}") or {}
+        again = None if same else (judge(p, f"r{r['call']}b") or {}).get("natural")
+        left -= 1 if same else 2
+        robots.append({"call": r["call"], "day": r["day"], "old": r["old"], "new": got.get("natural"), "again": again,
                        "weakest": got.get("weakest"), "v": r["v"]})
-    pairs = [(x["old"], x["new"]) for x in robots if x["new"] is not None]
+    pairs = [(x["old"] if x["v"] == JUDGE_VERSION else x["again"], x["new"]) for x in robots]
+    pairs = [(a, b) for a, b in pairs if a is not None and b is not None]
     drift = [abs(b - a) for a, b in pairs]
+    moved = [x["new"] - x["old"] for x in robots if x["v"] != JUDGE_VERSION and x["new"] is not None]
     try:
         cost = float(ctx.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE note LIKE ? AND ts>=?",
                                    (f"{CAL_PURPOSE}#%", t0), 0.0) or 0.0)
@@ -302,10 +312,12 @@ def calibrate(ctx, n: int, ask=None, rdb=None, force: bool = False) -> dict:
         cost, calls = None, None
     res = {"at": now.isoformat(timespec="seconds"), "version": JUDGE_VERSION, "model": getattr(ask, "model", None),
            "n": n, "humans": humans, "human": spread([x["natural"] for x in humans]),
-           "robots": robots, "robot_old": spread([a for a, _ in pairs]), "robot_new": spread([b for _, b in pairs]),
+           "robots": robots, "robot_old": spread([x["old"] for x in robots if x["new"] is not None]),
+           "robot_new": spread([x["new"] for x in robots]),
            "drift": spread(drift), "drift_signed_mean": round(sum(b - a for a, b in pairs) / len(pairs), 1)
-           if pairs else None, "moved_10": sum(1 for d in drift if d >= 10), "cost_usd": cost, "judge_calls": calls,
-           "errors": errors}
+           if pairs else None, "moved_10": sum(1 for d in drift if d >= 10),
+           "prompt_shift": round(sum(moved) / len(moved), 1) if moved else None, "prompt_shift_n": len(moved),
+           "cost_usd": cost, "judge_calls": calls, "errors": errors}
     try:
         rdb.kv_set(CAL_KEY, json.dumps(res))
     except Exception:                                    # noqa: BLE001 - printed anyway
@@ -341,16 +353,17 @@ def calibration_text(res: dict | None) -> str:
     out.append(f"robot calls re-scored by the same judge (stored -> now): stored {_sp(res.get('robot_old') or {})}; "
                f"now {_sp(res.get('robot_new') or {})}")
     if d.get("n"):
-        out.append(f"  drift |now - stored|: median {d['median']:g}, p90 {d['p90']}, max {d['max']}; "
-                   f"{res.get('moved_10')} of {d['n']} moved 10+ points; signed mean {res.get('drift_signed_mean'):+g}"
-                   f" (steady = median {DRIFT_OK} or less)")
+        out.append(f"  drift (the same call and prompt scored twice): |difference| median {d['median']:g}, p90 "
+                   f"{d['p90']}, max {d['max']}; {res.get('moved_10')} of {d['n']} moved 10+ points; signed mean "
+                   f"{res.get('drift_signed_mean'):+g} (steady = median {DRIFT_OK} or less)")
     rb = res.get("robots") or []
-    if rb and any(x.get("v") != res.get("version") for x in rb):
-        out.append(f"  ({sum(1 for x in rb if x.get('v') == res.get('version'))} of {len(rb)} were first scored by "
-                   "this prompt version; the rest before versions were stamped, so a prompt change shows as drift)")
+    if res.get("prompt_shift") is not None:
+        out.append(f"  {res['prompt_shift_n']} of {len(rb)} were first scored by an older prompt (each scored twice "
+                   f"now): this prompt scores them {res['prompt_shift']:+g} on average against the stored score")
     if rb:
-        out.append("  per call: " + ", ".join(f"#{x['call']} {x['old']}->{'-' if x['new'] is None else x['new']}"
-                                              for x in rb))
+        out.append("  per call (stored -> now[/again]): " + ", ".join(
+            f"#{x['call']} {x['old']}->{'-' if x['new'] is None else x['new']}"
+            + (f"/{x['again']}" if x.get("again") is not None else "") for x in rb))
     verdict = []
     if h.get("n"):
         verdict.append("humans score LOW: the scale's top is out of reach" if h["median"] < HUMAN_TARGET
