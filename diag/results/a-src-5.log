@@ -1,0 +1,105 @@
+== diag a-src-5 at 2026-12-17T13:57:26Z (server time UTC) ==
+
+$ leadbot finder.member_search --probe --register prs --term croydon
+Property Redress Scheme (prs): read-only probe, nothing stored
+robots.txt https://www.propertyredress.co.uk/robots.txt -> HTTP 200 text/plain final=https://www.propertyredress.co.uk/robots.txt
+    User-agent: *
+    Disallow:
+    Sitemap: https://www.propertyredress.co.uk/sitemap.xml
+home https://www.propertyredress.co.uk/ -> status 200 blocked=False error=None final=https://www.propertyredress.co.uk/
+robots.txt https://www.theprs.co.uk/robots.txt -> HTTP 200 text/html final=https://www.propertyredress.co.uk/
+    (not a robots file: an HTML page or no User-agent line -> no rules -> everything allowed)
+home https://www.theprs.co.uk/ -> status 200 blocked=False error=None final=https://www.propertyredress.co.uk/
+search links on the home page (https://www.propertyredress.co.uk): none
+legal / policy links (a person reads these before switching on): https://www.bbrown.com/uk/privacy-statement/, https://cdn.prod.website-files.com/6655a35f4289849985b10f25/675ffb105027e3a2e8a278dc_Property%20Redress%20Terms%20of%20Reference%20(7th%20edition)_10782_1.5.pdf, https://www.propertyredress.co.uk/cookies
+  terms https://cdn.prod.website-files.com/6655a35f4289849985b10f25/675ffb105027e3a2e8a278dc_Property%20Redress%20Terms%20of%20Reference%20(7th%20edition)_10782_1.5.pdf: 0 passages on automated use / reuse, 0 that look like a ban (!!)
+  page https://www.propertyredress.co.uk/agent-finder: 1 form(s), 1 member cards as served, iframes -, other script hosts ['ajax.googleapis.com', 'cdn.cookielaw.org', 'cdn.prod.website-files.com', 'd3e54v103j8qbb.cloudfront.net', 'static.elfsight.com']
+    headings / labels: Agent finder | Is the property agent a member of our scheme?
+    form GET https://www.propertyredress.co.uk/agent-finder fields name-2:text(Search...), postcode:text(Enter postcode), ?:select
+    endpoint in page (search form): https://www.propertyredress.co.uk/agent-finder?name-2=London -> ALLOWED
+  page https://www.propertyredress.co.uk/find-a-member: 404
+  page https://www.propertyredress.co.uk/check-a-member: 404
+  page https://www.propertyredress.co.uk/member-search: 404
+  page https://www.propertyredress.co.uk/find-an-agent: 404
+test search 'Croydon':
+    GET search form https://www.propertyredress.co.uk/agent-finder?name-2=Croydon&postcode= -> status 200 blocked=False error=None
+      members: 1; in London + ~1 h 1; with a website 1; in area and new to us 0
+        08994516                                           EC3R 7NE  https://www.bbrown.com/  (known)
+    browser: status 200 blocked=False error=None final=https://www.propertyredress.co.uk/agent-finder
+    browser: typing 'Croydon' into postcode Enter postcode
+    call GET 200 application/json https://cdn.cookielaw.org/consent/019349c6-6a6c-73a3-a9b5-3f2ef4a55018/019349c6-6a6c-73a3-a9b5-3f2ef4a55018.json -> robots ALLOWED
+      json (no member records found): {"CookieSPAEnabled":false,"CookieSameSiteNoneEnabled":false,"CookieV2CSPEnabled":false,"MultiVariantTestingEnabled":false,"UseV2":true,"MobileSDK":false,"SkipGeolocation":true,"ScriptType":"PRODUCTION","Version":"202606.2.0","OptanonDataJSO
+    call GET 200 application/json https://cdn.cookielaw.org/consent/019349c6-6a6c-73a3-a9b5-3f2ef4a55018/019363a6-f0a5-76fa-b49e-5f00dec332d7/en.json -> robots ALLOWED
+      json (no member records found): {"DomainData":{"pclifeSpanYr":"Year","pclifeSpanYrs":"Years","pclifeSpanSecs":"A few seconds","pclifeSpanWk":"Week","pclifeSpanWks":"Weeks","pccontinueWithoutAcceptText":"Continue without Accepting","pccloseButtonType":"Icon","MainText":"Pr
+    call GET 200 text/css https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/otCommonStyles.css -> robots ALLOWED
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/otCenterRounded.json -> robots ALLOWED
+      json (no member records found): 
+            {
+                "name": "otCenterRounded",
+                "html": "PGRpdiBpZD0ib25ldHJ1c3QtYmFubmVyLXNkayIgY2xhc3M9Im90Q2VudGVyUm91bmRlZCI+PGRpdiBjbGFzcz0ib3Qtc2RrLWNvbnRhaW5lciIgcm9sZT0iZGlhbG9nIj48ZGl2IGNsYXNzPSJvdC1zZGstc
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/otCookieSettingsButton.json -> robots ALLOWED
+      json (no member records found): 
+            {
+                "name": "otCookieSettingsButton",
+                "html": "PGRpdiBpZD0ib3Qtc2RrLWJ0bi1mbG9hdGluZyIgY2xhc3M9Im90LWZsb2F0aW5nLWJ1dHRvbiBvdC1oaWRlIj48ZGl2IGNsYXNzPSJvdC1mbG9hdGluZy1idXR0b25fX2Zyb250Ij48YnV0dG9uIH
+    call GET 200 application/json https://cdn.cookielaw.org/scripttemplates/202606.2.0/assets/v2/otPcCenter.json -> robots ALLOWED
+      json (no member records found): 
+        {
+            "name": "otPcCenter",
+            "html": "PGRpdiBpZD0ib25ldHJ1c3QtcGMtc2RrIiBjbGFzcz0ib3RQY0NlbnRlciBvdC1oaWRlIG90LWZhZGUtaW4iPjxkaXYgcm9sZT0iZGlhbG9nIiBhcmlhLW1vZGFsPSJ0cnVlIj48IS0tIENsb3NlIEJ1dHRvbiAtLT48ZGl2IGNsYX
+    call GET 200 image/svg+xml https://cdn.cookielaw.org/logos/static/ot_guard_logo.svg -> robots ALLOWED
+    call GET 200 application/json https://www.portal.propertyredress.co.uk/propertyagent/GetMemberByAPI?companyName=&postcode=&status=&page=1 -> robots ALLOWED
+      json (no member records found): [{"fdId":62496,"fdOrganisationType":0,"fdCompanyName":"M\u0026T Properties Solihull Ltd","fdTitle":"Miss","fdFirstName":"Joanna","fdLastName":"Camfield","fdCorrespondanceAddressLine1":"41 Crabmill Close","fdCorrespondanceAddressLine2":"Know
+    page after the search (https://www.propertyredress.co.uk/agent-finder): member cards in the page
+      members: 11; in London + ~1 h 5; with a website 1; in area and new to us 4
+        SBK Property Management                            N1 7GU    -
+        SILVER LINING STAYS LTD                            CR7 8AH   -
+        THE P & L GROUP LTD                                HA5 2NE   -
+        Unity and Prudence Properties Ltd                  EC2A 4NE  -
+        08994516                                           EC3R 7NE  https://www.bbrown.com/  (known)
+Verdict: robots lines + terms passages above are for a person to read; terms pages read 1, passages that look like a ban 0. Switch on only after that (tunables finder.member_search.prs: enabled true + the search template).
+
+$ leadbot finder.claude_sites --measure
+Claude website finder: OFF (cap $0.00/month, 30 rows/hour); spent this month $0.00 (provider anthropic_ws_sites)
+Last 30 days, by tier: tried / a candidate in the results (found) / proved / added / cost / per proved
+  all                        0 /     0 (-) /    0 (-) /    0 / $0.00 / -
+Backlog (rows not tried yet, best first):
+  T1 agents: 125
+  T2 ICO: 3290
+  T3 68310: 689
+  T3 68209 young: 1266
+  T4 68320 sector >=4: 2666
+  T5 finders: 1595
+  T6 68320 sector: 5167
+  T6 68201 young: 2572
+
+$ leadbot finder.brave_pool --measure --n 10
+Brave can't be asked now (no key / budget / today's allowance used) after 0 searches
+Brave pool look-ups (R2 round 9 card D) - measure, nothing stored but the Brave spend. Switch finder.brave_pool_share = 0 (OFF). Pool rows waiting: 1,626
+  searches 0: with results 0, candidate domains 0
+  proved (company number / registered name + postcode on its own site): 0; on a legal / about page 0
+  form-capable signs (WordPress / form plugin on the home page): 0; CAPTCHA home pages: none
+  not taken: the firm named without proof 0, foreign / redirect / non-UK 0; a candidate already a firm of ours 0
+
+$ sql: SELECT substr(key,1,60) k, substr(value,1,200) v FROM kv WHERE key LIKE 'finder_used:%2026-12-16%' OR key LIKE 'finder_used:%2026-12-17%' ORDER BY key LIMIT 40
+k	v
+finder_used:brave:2026-12-16	58
+finder_used:brave:2026-12-17	39
+finder_used:ch_requests:2026-12-16	8000
+finder_used:ch_requests:2026-12-17	1551
+finder_used:ch_requests:link_recheck:2026-12-16	4
+finder_used:ch_requests:officers:2026-12-17	242
+finder_used:ch_requests:source:ch_bulk:2026-12-16	3
+finder_used:ch_requests:source:ch_bulk:2026-12-17	56
+finder_used:ch_requests:source:ico:2026-12-16	1352
+finder_used:ch_requests:source:ico:2026-12-17	1104
+finder_used:ch_requests:source:rmc_self:2026-12-16	233
+finder_used:ch_requests:source:rmc_self:2026-12-17	135
+finder_used:directory_pages:2026-12-16	1800
+finder_used:osm_queries:2026-12-16	9
+(14 row(s))
+
+$ sql: SELECT COUNT(*) FROM firms WHERE name LIKE '%warwick estates%' OR domain LIKE '%warwickestates%'
+COUNT(*)
+0
+(1 row(s))

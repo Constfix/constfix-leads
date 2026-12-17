@@ -1,0 +1,35 @@
+== diag kw-ev4 at 2026-12-17T13:57:49Z (server time UTC) ==
+
+$ sql: SELECT substr(ts,1,10) d, SUM(units) units, COUNT(*) n FROM spend WHERE provider='brave' AND ts >= '2026-12-01' GROUP BY 1 ORDER BY 1
+d	units	n
+2026-12-15	60	60
+2026-12-16	58	58
+2026-12-17	39	39
+(3 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:brave:%' ORDER BY key DESC LIMIT 6
+key	value
+finder_used:brave:2026-12-17	39
+finder_used:brave:2026-12-16	58
+finder_used:brave:2026-12-15	60
+(3 row(s))
+
+$ sql: SELECT substr(ts,12,2) hr, note, COUNT(*) n FROM spend WHERE provider='brave' AND ts >= datetime('now','-30 hours') GROUP BY 1,2 ORDER BY 1,2
+hr	note	n
+00	agent_lookup	8
+01	portal_users	2
+04	search	8
+08	agent_lookup	2
+08	search	9
+12	search	10
+(6 row(s))
+
+$ sql: SELECT key, substr(value,1,200) v FROM kv WHERE key LIKE 'budget%' OR key LIKE 'gap_agent_brave%' OR key LIKE 'portal_search_day' LIMIT 20
+key	v
+portal_search_day	2026-12-17
+gap_agent_brave:2026-12-17	10
+(2 row(s))
+
+$ sql: SELECT substr(ts,1,16) t, substr(data,1,200) d FROM events WHERE type IN ('discovery_rest','source_error') AND source LIKE 'brave%' AND ts >= datetime('now','-24 hours') ORDER BY id DESC LIMIT 10
+t	d
+(0 row(s))

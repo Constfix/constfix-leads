@@ -1,0 +1,26 @@
+== diag fspd-r4 at 2026-12-17T13:57:49Z (server time UTC) ==
+
+$ sql: SELECT key, value, updated_at FROM app_settings ORDER BY key
+key	value	updated_at
+ai_cap	300.0	2026-12-16 01:09:26
+big_manager_blocks	15	2026-12-16 01:09:10
+forms_attempts	2000	2026-12-16 01:16:09
+forms_target	1000	2026-12-16 08:33:28
+(4 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(blocked_reason LIKE '%map error%') map_err, SUM(proof_level='unconfirmed' AND (blocked_reason LIKE '%left the form page%' OR blocked_reason LIKE '%form disappeared%' OR blocked_reason LIKE '%form cleared%')) page_moved_unsure, SUM(blocked_reason LIKE '%result unknown%') hung_after_send FROM messages WHERE channel='form' AND created_at >= datetime('now','-7 days')
+n	map_err	page_moved_unsure	hung_after_send
+1043	4	39	17
+(1 row(s))
+
+$ sql: SELECT date(created_at) d, COUNT(*) clicks, SUM(status='sent' AND proof_level IN ('page','server','email')) accepted, SUM(proof_level='unconfirmed') unsure, SUM(status='failed') failed FROM messages WHERE channel='form' AND created_at >= datetime('now','-7 days') AND status IN ('sent','failed') GROUP BY 1 ORDER BY 1
+d	clicks	accepted	unsure	failed
+2026-12-15	379	227	29	123
+2026-12-16	473	257	40	176
+2026-12-17	118	62	7	49
+(3 row(s))
+
+$ sql: SELECT COUNT(DISTINCT firm_id) firms, COUNT(*) n FROM events WHERE type='form_skipped' AND ts >= datetime('now','-7 days') AND json_extract(data,'$.reason') LIKE 'time limit%'
+firms	n
+14	29
+(1 row(s))
