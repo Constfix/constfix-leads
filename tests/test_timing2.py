@@ -157,6 +157,8 @@ def test_a_greeting_before_the_opening_is_not_engagement_either(ctx):
 
 
 def test_real_words_still_allow_the_second_still_there(ctx):
+    """SARAH-FLOW (lead 18 Dec): the second 'still there?' of a call only after they spoke again in between - silence
+    straight after one is the close (never the same line twice running, robot #179 / #218)."""
     clk = Clock()
     b = _bridge(ctx, clk)
     b.session.opening()
@@ -168,7 +170,10 @@ def test_real_words_still_allow_the_second_still_there(ctx):
     clk.at(15.3)
     assert b.tick() == (script.STILL_THERE, False)
     _say(b, clk, 15.5, 1.4)
-    clk.at(23.1)
+    clk.at(17.0)
+    b.heard("Sorry, I'm here. We use a few firms.")     # back: the next silence may get a 'still there?' again
+    _say(b, clk, 18.0, 2.0)
+    clk.at(27.5)
     assert b.tick() == (script.STILL_THERE, False)
 
 
