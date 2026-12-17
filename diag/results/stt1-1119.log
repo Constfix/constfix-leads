@@ -1,0 +1,46 @@
+== diag stt1-1119 at 2026-12-17T11:19:37Z (server time UTC) ==
+
+$ nproc
+8
+
+$ stats
+constfix-leads-asterisk-1 cpu 0.66% mem 53.72MiB / 512MiB (10.49%) pids 79
+constfix-leads-voice-agent-1 cpu 1.03% mem 343.8MiB / 3GiB (11.19%) pids 19
+constfix-leads-settings-1 cpu 0.01% mem 9.844MiB / 256MiB (3.85%) pids 1
+constfix-leads-webapp-1 cpu 0.01% mem 49.69MiB / 256MiB (19.41%) pids 2
+constfix-leads-leadbot-1 cpu 4.17% mem 68.14MiB / 6GiB (1.11%) pids 14
+sw-b4bres-run-a1-run-1 cpu 0.00% mem 112.3MiB / 512MiB (21.93%) pids 2
+b4bfwd2b-forward cpu 0.01% mem 15.3MiB / 256MiB (5.98%) pids 2
+constfix-leads-caddy-1 cpu 0.05% mem 55.83MiB / 128MiB (43.62%) pids 13
+arb-scanner cpu 4.45% mem 138MiB / 600MiB (22.99%) pids 3
+paper-bot cpu 0.00% mem 62.62MiB / 1.465GiB (4.17%) pids 9
+shadow-sniper cpu 0.01% mem 132.9MiB / 31.34GiB (0.41%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.01% mem 10.46MiB / 256MiB (4.09%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 17.81MiB / 31.34GiB (0.06%) pids 1
+status-web-web-1 cpu 0.01% mem 12.02MiB / 256MiB (4.70%) pids 1
+paper cpu 0.33% mem 13.93MiB / 31.34GiB (0.04%) pids 3
+sniper-analyzer cpu 0.00% mem 63.85MiB / 31.34GiB (0.20%) pids 1
+
+$ sql: SELECT id, test, state, started_at, duration_s, outcome, substr(metrics,1,1500) m FROM voice_calls ORDER BY id DESC LIMIT 3
+id	test	state	started_at	duration_s	outcome	m
+7	1	done	2026-12-17 11:14:18	None	talked	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 6, "turns": 14, "reply_gap_s": 0.72, "max_gap_s": 1.29, "speech_segments": 14, "tr
+6	1	done	2026-12-17 11:13:09	None	talked	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 3, "turns": 5, "reply_gap_s": 0.62, "max_gap_s": 0.91, "speech_segments": 8, "tran
+5	1	done	2026-12-17 09:41:08	None	no_conversation	{"turns": 0, "reply_gap_s": null, "max_gap_s": null, "latency_turns": 0}
+(3 row(s))
+
+$ sql: SELECT id, substr(transcript,1,1800) t FROM voice_calls ORDER BY id DESC LIMIT 2
+id	t
+7	[{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed (Ray): no assistant line; natural opening"}, {"who": "them", "text": "Hello"}, {"who": "ai", "text": "Hi there, it's Sarah, ConstFix's automated calling assistant, calling on behalf of the managem
+6	[{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed (Ray): no assistant line; natural opening"}, {"who": "them", "text": "Hello."}, {"who": "ai", "text": "Hi there, sorry, it's Sarah, I'm ConstFix's automated calling assistant, calling on behalf of
+(2 row(s))
+
+$ logs voice-agent --since 40m --tail 150 --grep heard|segment|gap|first|answer|turn|stt|ms
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | hearing: caller noticed after 0.20 s of speech, turn ends after 0.70 s of silence; whisper base.en beam 1, shared by every call, segments kept below no-speech 0.8
+voice-agent-1  | 2026-12-17 11:13:11.914 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#0: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 11:14:29.369 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#1: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 11:16:52,322 INFO leadbot.voice.agent: call ended: heard 14 speech segments, 14 transcribed, 0 dropped as no speech; first word 189 ms after MEDIA_START; caller stopped -> first audio median 1948 ms (9 acknowledgements, 1 holding lines), -> answer audio median 2140 ms
+voice-agent-1  | 2026-12-17 11:19:13,588 INFO leadbot.voice.agent: call ended: heard 8 speech segments, 8 transcribed, 0 dropped as no speech; first word 183 ms after MEDIA_START; caller stopped -> first audio median 2109 ms (1 acknowledgements, 0 holding lines), -> answer audio median 2105 ms

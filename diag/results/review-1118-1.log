@@ -1,0 +1,88 @@
+== diag review-1118-1 at 2026-12-17T11:19:36Z (server time UTC) ==
+
+$ sql: SELECT id, status, outcome, created_at, answered_at, ended_at, length(transcript) tl FROM voice_calls ORDER BY id DESC LIMIT 3
+(error: OperationalError: no such column: status)
+
+$ sql: SELECT id, metrics FROM voice_calls ORDER BY id DESC LIMIT 2
+id	metrics
+7	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 6, "turns": 14, "reply_gap_s": 0.72, "max_gap_s": 1.29, "speech_segments": 14, "tr
+6	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 3, "turns": 5, "reply_gap_s": 0.62, "max_gap_s": 0.91, "speech_segments": 8, "tran
+(2 row(s))
+
+$ sql: SELECT id, summary FROM voice_calls ORDER BY id DESC LIMIT 2
+id	summary
+7	None
+6	None
+(2 row(s))
+
+$ sql: SELECT id, transcript FROM voice_calls ORDER BY id DESC LIMIT 2
+id	transcript
+7	[{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed (Ray): no assistant line; natural opening"}, {"who": "them", "text": "Hello"}, {"who": "ai", "text": "Hi there, it's Sarah, ConstFix's automated calling assistant, calling on behalf of the managem
+6	[{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?", "note": "team briefed (Ray): no assistant line; natural opening"}, {"who": "them", "text": "Hello."}, {"who": "ai", "text": "Hi there, sorry, it's Sarah, I'm ConstFix's automated calling assistant, calling on behalf of
+(2 row(s))
+
+$ logs voice-agent --since 20m --tail 200 --grep heard|segment|barge|ack|said|turn|gap|first word|error|rror|opening|briefed
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | hearing: VAD silero (pipecat built-in model) ok; the 'silero-vad' pip package is not needed
+voice-agent-1  | 2026-12-17 11:06:13,409 INFO leadbot.voice.agent: selftest | hearing: caller noticed after 0.20 s of speech, turn ends after 0.70 s of silence; whisper base.en beam 1, shared by every call, segments kept below no-speech 0.8
+voice-agent-1  | 2026-12-17 11:06:25,159 INFO leadbot.voice.agent: acknowledgements: 5 clips ready (5 made now, 0 from disk)
+voice-agent-1  | 2026-12-17 11:16:52,322 INFO leadbot.voice.agent: call ended: heard 14 speech segments, 14 transcribed, 0 dropped as no speech; first word 189 ms after MEDIA_START; caller stopped -> first audio median 1948 ms (9 acknowledgements, 1 holding lines), -> answer audio median 2140 ms
+voice-agent-1  | 2026-12-17 11:19:13,588 INFO leadbot.voice.agent: call ended: heard 8 speech segments, 8 transcribed, 0 dropped as no speech; first word 183 ms after MEDIA_START; caller stopped -> first audio median 2109 ms (1 acknowledgements, 0 holding lines), -> answer audio median 2105 ms
+
+$ leadbot voice.quality --report
+Conversion funnel (real calls, by UTC day, last 14 days; target 80% next step agreed among decision-makers reached; 'on their list' and 'first job' are Ray's taps)
+  no real calls yet
+Test calls (Ray's phone, not counted above): next step agreed: - (no decision-maker reached yet; target 80%) · dialled 7 → reached 5 → decision-maker 0 → next step agreed 0 → on their list (Ray) 0 → first job (Ray) 0
+
+AI call quality (last 7 calls; numbers only)
+#7 test 2026-12-17 11:14:18 -> 2026-12-17 11:16:44 done/talked
+   result: talked, no next step
+   vs Erica: reply gap median 1.83 s, fastest 1.25 s, max 6.66 s, over 3 s: 4 (Erica ~2 / 0.9 / <=3 s / 0) · pitch 9.4 st in a sentence over 45 sentences (Erica 5-8; flat under 4) · ums 0.07 per turn
+   line open -> audio start (ms): 203
+   audio start -> Sarah's first word (ms): 189
+   reply gap median (ms): 1639
+   reply gap worst (ms): 6656
+   reply gaps (s): [1.64, 4.51, 3.84, 1.44, 1.39, 1.38, 2.02, 2.54, 1.63, 6.66, 1.25, 4.26]
+   caller speech segments: 13
+   turns: 14
+   barge-ins: 0
+   speech-to-text empty: 0
+   caller talked (s): 23.1
+   Sarah talked (s): 0.5
+   backchannels: 1
+   voice: elevenlabs
+   voice model: eleven_v4_turbo
+   PROBLEM: 4 replies after more than 3 s of silence (worst 6.7 s; Erica stays under ~3 s)
+#6 test 2026-12-17 11:13:09 -> 2026-12-17 11:13:44 done/talked
+   result: talked, no next step
+   vs Erica: reply gap median 3.81 s, fastest 1.41 s, max 4.1 s, over 3 s: 2 (Erica ~2 / 0.9 / <=3 s / 0) · pitch 10.0 st in a sentence over 19 sentences (Erica 5-8; flat under 4) · ums 0.0 per turn
+   line open -> audio start (ms): 236
+   audio start -> Sarah's first word (ms): 183
+   reply gap median (ms): 4105
+   reply gap worst (ms): 4105
+   reply gaps (s): [1.41, 4.1, 3.81]
+   caller speech segments: 8
+   turns: 5
+   barge-ins: 0
+   speech-to-text empty: 0
+   caller talked (s): 11.1
+   Sarah talked (s): 0.1
+   voice: elevenlabs
+   voice model: eleven_v4_turbo
+   PROBLEM: 2 replies after more than 3 s of silence (worst 4.1 s; Erica stays under ~3 s)
+   PROBLEM: replies are slow: median 3.8 s (Erica ~2 s)
+#5 test 2026-12-17 09:41:08 -> 2026-12-17 09:41:59 done/no_conversation
+   result: no conversation
+   turns: 0
+#4 test 2026-12-17 08:56:15 -> 2026-12-17 08:56:31 done/no_conversation
+   result: no conversation
+   line end: no_audio
+#3 test 2026-12-17 08:54:27 -> 2026-12-17 08:54:34 done/no_conversation
+   result: no conversation
+   line end: no_audio
+#2 test 2026-12-17 08:32:04 -> 2026-12-17 08:32:08 failed/failed
+   result: no answer
+   line end: refused
+#1 test 2026-12-17 07:57:54 -> 2026-12-17 08:17:55 failed/failed
+   result: no answer
+   line end: refused
