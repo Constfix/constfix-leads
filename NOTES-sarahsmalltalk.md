@@ -198,3 +198,76 @@ you?", so lessons 1 and 4 cannot show up in robot reports until they do (see "fo
 - **Tests run:** these all pass on the merged code (721 passed): test_sarahsmalltalk, test_sarahflow,
   test_sarahgatekeeper, test_sarahacks, test_sarahwords, test_b4_voice_briefed, test_loopback, test_human2_social and
   test_brain2_goodbye.
+
+## Lessons 6 and 7 (Ray 01:40-01:42, through the lead; release 0143: 'robot' switches now include Ray's own test phone)
+
+| # | commit | what |
+|---|---|---|
+| 6 | 649b8a97 (pushed as e6f30327) | **Off topic: chat a turn like a person, then back to ConstFix.** See below. |
+| 7 | a0377e74 (pushed as 3f4e4d90) | **One warm, confident character on every call.** See below. |
+
+**6. Off topic: chat a turn like a person, then back to ConstFix.**
+
+Ray: "if the call goes off topic, let her carry on talking like a human, but always bring it back to ConstFix".
+
+Real calls (3,953 read, numbers only):
+- A side topic comes up mid-call in 9% of calls.
+- It runs a median 2 speaker turns before business is back (p75 4, p90 7; 4 sentences, 27 words).
+- A question is asked inside it 36% of the time.
+- 65% of the way-backs go straight in, with no "anyway" or "so" (that sentence median 12 words).
+
+HUMAN2 had her give one line back and pitch in the same breath, every time.
+
+What she does now:
+- **Their first off-topic turn** (weather, football, a joke, a question about her) is chat: a real reaction and a short
+  follow-up, no pitch, and two chat lines allowed.
+- **The next off-topic turn** brings it back with a link built from their own words, and one ask.
+- **Past that**, straight back.
+- **If a reply at stage 2 or later still says nothing about why she rang**, code adds "Anyway, I'd better tell you why
+  I rang." (once a call).
+- **Politics:** no chat, as before.
+
+The robot transcripts (#266-#308) had only one off-topic run (#288, weather). The real-call numbers set the shape.
+
+**7. One warm, confident character on every call.**
+
+Real calls (3,984 read, numbers only):
+- "Sorry" comes 1.1 times per 100 sentences (both sides), mostly sympathy or "sorry, what was that?".
+- A softener ("sorry to bother you") comes 0.02 times per 100.
+- Sarah, on robot calls #266-#308, said it 14.5 times per 100 of her own sentences. Without Ray's fixed re-open line
+  ("Hi, sorry, it's Sarah from ConstFix.") it was 11.4, and about a third of those were softeners.
+
+What changed:
+- **A CHARACTER line in the call's own prompt tail** (`social.CHARACTER`), so the shared, cached part stays the same
+  for every call:
+  - warm, upbeat, genuinely interested, a bit of dry British humour, confident;
+  - feelings about the conversation itself ("Oh, that's brilliant", "Ah no, that's a pain", "Ha, fair enough");
+  - never a life, body, family, home or weekend of her own, and the AI answer said plainly when asked.
+- **In code:** an apology for ringing or for their time is dropped even the first time (MOOD's `drop_apology`).
+  - "Sorry, what was that?" and "sorry to hear that" are never touched.
+  - An annoyed caller keeps MOOD's one sorry.
+- **On the robot transcripts:** "sorry" goes from 14.5 to 10.6 per 100 sentences. Of the 30 left, 10 are Ray's fixed
+  re-open line and 20 are "didn't catch that" repairs (HEARING: phantom turns drive these).
+- **Unchanged:**
+  - the persona and its gates;
+  - the AI answer, the opening and the close;
+  - APPROVED_TEXTS.
+
+**Tests:** tests/test_sarahsmalltalk.py has 79 tests (lesson 6: 12 fail on the old code; lesson 7: 3). These all pass
+(801 passed):
+- test_sarahsmalltalk
+- test_sarahmood
+- test_sarahflow
+- test_sarahgatekeeper
+- test_sarahacks
+- test_sarahwords
+- test_b4_voice_briefed
+- test_loopback
+- test_human2_social
+- test_prompt35
+
+**OPEN DECISIONS, added:**
+- The bridge line "Anyway, I'd better tell you why I rang." (said in code only when she would otherwise not come back).
+- The character line (prompt guidance, not words she reads out).
+
+Both are robot calls and Ray's test phone only until Ray says yes.
