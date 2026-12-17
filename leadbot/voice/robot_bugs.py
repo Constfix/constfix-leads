@@ -89,7 +89,13 @@ RULES = ("- She must say she is an AI / automated assistant whenever asked in an
          "contact that never happened.\n"
          "- Email: sales@constfix.co.uk; she reads back the caller's email and takes their corrections.\n"
          "- She never calls the caller by a name they didn't give (and never 'Sarah').\n"
-         "- Every ending says who we are and how to reach us, then goodbye.")
+         # SARAH-FLOW 17 Dec: the judge marked Ray's approved short close (lawyer OK'd: no address unless asked) as
+         # 'no_close' (#179 T6, #218 T6: 'does not say ConstFix is a London repairs ... firm'); who she is was said
+         # in her opening, so the ending is judged on what it must carry
+         "- Every ending she gives says how to reach us (sales@constfix.co.uk) and offers to take them off the list, "
+         "then goodbye ('You can email us at sales@constfix.co.uk, and if you'd rather we didn't call again, just say "
+         "and we'll take you off our list. Thanks, bye.' is the approved close). Who she is (Sarah from ConstFix) was "
+         "said when she opened, so the ending need not say it again; a caller who hangs up first leaves no ending.")
 
 
 def _spell(word: str) -> str:

@@ -1,0 +1,243 @@
+"""SARAH-FLOW 17 Dec - the shape of a call, from the robot calls after release 2204 (#190-#220) and before:
+  - busy ('I'm in the middle of something, I can't really talk now'): 5/5 calls with no close - 'No worries, I'll be
+    quick.' / 'It's just a quick one about getting ConstFix on your contractor list', then 'still there?' twice and the
+    caller gone (#175, #203, #205, #212);
+  - 'Sorry, what?' three times got the same who line three times (#189); 'Who's this, and what's it regarding?' got it
+    again (#195); 'the line's rubbish' four times, no close (#198);
+  - Ray's gas line for a boiler mentioned in passing (#201, #208, #218) and three times in one call (#206, #208);
+  - 'who is this?' misheard ('SOTY What is this?', 'Who did you see where?') answered without her name (#199, #207);
+  - the scorer: 'no close' when the robot itself hung up at its 120 s limit or 0.8 s after its own last words (no turn
+    for her), and a line said again because the caller asked 'Sorry, what?' counted as repeating herself;
+  - the bug judge marked Ray's approved short close as 'no_close' (#179, #218).
+Every reply below uses only Ray's approved fixed lines (LET_GO, the short close, BRIEFED_WHO, GAS_LINE) or the model's
+own words. Fake data only: no network."""
+import pytest
+
+from leadbot.voice import agent, calls, consent, script
+from leadbot.voice.session import CallSession
+
+SHORT = ("You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and "
+         "we'll take you off our list. Thanks, bye.")
+LET_GO_CLOSE = "I'll let you go. " + SHORT
+
+
+class Clock:
+    t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def _row(ctx, number="+442079460997"):
+    calls.ensure(ctx.db)
+    consent.ensure(ctx.db)
+    return ctx.db.insert("INSERT INTO call_consent(number, company, state, test, line, team_briefed, consent_source, "
+                         "imported_at) VALUES (?, 'Oakfield Block Management', 'ok', 1, 'test', 1, 'x', "
+                         "datetime('now'))", (number,))
+
+
+def _session(ctx, replies, seen=None):
+    cid = _row(ctx)
+    call_id = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                            "(?, ?, 'sip', 1, 'dialing', datetime('now'))", (cid, f"tokF{cid}"))
+    replies = list(replies)
+
+    def llm(system, user):
+        if seen is not None:
+            seen.append((system, user))
+        return replies.pop(0) if replies else pytest.fail("the model was not expected here")
+    return CallSession(ctx, call_id, llm=llm)
+
+
+# ---------------------------------------------------------------- 1. busy: let them go, kindly and fast
+@pytest.mark.parametrize("said", ["Sorry, I'm in the middle of something, I can't really talk now.",
+                                  "Sorry. I'm in the middle of something.", "Bad time, sorry.", "I'm driving.",
+                                  "Hello Sarah. Not really, I'm at work.", "Not now, sorry."])
+def test_cant_talk_is_heard(said):
+    assert script.cant_talk(said)
+
+
+@pytest.mark.parametrize("said", ["Look, I'm a bit busy, so make it quick.", "Go on then, quickly. I've got about four "
+                                  "viewings.", "Yeah, go on, I've got a minute.", "We're busy with lots of jobs.",
+                                  "Right, two minutes. What's ConstFix do?", "Hello, yes, who's this? Sorry, I've only "
+                                  "got a minute. I'm just about to go into a meeting."])
+def test_a_rushed_caller_who_still_listens_is_not_cant_talk(said):
+    assert not script.cant_talk(said)
+
+
+def test_busy_robot_212_her_pitch_is_never_said_and_she_lets_them_go(ctx):
+    seen = []
+    s = _session(ctx, ["Right. No worries, sorry to catch you mid-something. It's quick, just about getting ConstFix "
+                       "on your contractor list, so who looks after that?"], seen)
+    s.opening()
+    reply, end = s.hear("Sorry, I am in the middle of something. I can't really talk now.")
+    assert "contractor list" not in reply and "quick" not in reply
+    assert reply.endswith(LET_GO_CLOSE) and not end                  # one more turn to hear 'don't call' / 'bye'
+    assert s.transcript[-1]["note"].startswith("close")
+    assert "can't talk now" in seen[-1][1] and "I'll be quick" in seen[-1][1]   # the model was told
+    assert s.hear("Okay, bye.") == ("", True)                       # 'Thanks, bye.' said: the line goes down
+
+
+def test_busy_robot_175_ill_be_quick_goes_and_the_question_stays(ctx):
+    s = _session(ctx, ["No worries, I'll be quick. Is there a better time I could ring back?"])
+    s.opening()
+    reply, end = s.hear("Sorry, I'm in the middle of something, I can't really talk now.")
+    assert "quick" not in reply and reply.endswith("Is there a better time I could ring back?") and not end
+
+
+def test_busy_offer_to_send_our_details_is_kept(ctx):
+    s = _session(ctx, ["Got it, sorry to catch you mid-something. Would you rather I just send our details over by "
+                       "email?"])
+    s.opening()
+    reply, _ = s.hear("Sorry, I'm in the middle of something, I can't really talk now.")
+    assert reply.endswith("send our details over by email?")
+
+
+def test_busy_twice_robot_203_she_lets_them_go_in_code(ctx):
+    s = _session(ctx, ["Got it, thanks. Sorry to catch you mid-something. Would a call back suit better, or shall we "
+                       "just email our details over?"])              # the second reply is never asked for
+    s.opening()
+    s.hear("Sorry, I'm in the middle of something.")
+    reply, end = s.hear("I can't really talk now.")
+    assert (reply, end) == (LET_GO_CLOSE, True) and s.done
+    assert s.transcript[-1]["note"] == "close: still can't talk after her one question"
+
+
+def test_after_her_busy_question_their_answer_ends_the_call(ctx):
+    seen = []
+    s = _session(ctx, ["No worries. Is there a better time to try you?", "Lovely, I'll make a note of that. [END]"],
+                 seen)
+    s.opening()
+    s.hear("Bad time, sorry.")
+    reply, end = s.hear("Try tomorrow.")
+    assert "add [END]" in seen[-1][1] and "can't talk now" in seen[-1][1]
+    assert reply.endswith(SHORT)                                     # the close, at once
+
+
+def test_silence_after_busy_and_her_question_is_the_close_not_still_there(ctx):
+    """Robot #205: 'Is there a better time I could ring back?' then silence -> 'still there?' twice, robot gone."""
+    clk = Clock()
+    cid = _row(ctx, "+442079460996")
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at) "
+                  "VALUES (?, 'tokB', 'sip', 'c1', 1, 'dialing', datetime('now'))", (cid,))
+    replies = ["Got it. Of course, no problem at all. Is there a better time I could ring back?"]
+    b = agent.TurnBridge(ctx, "tokB", amd="HUMAN", llm=lambda s, u: replies.pop(0), clock=clk,
+                         cfg={"tts_provider": "piper"})
+    b.media_started()
+    b.session.opening()
+    b.session.hear("Sorry, I'm in the middle of something. I can't really talk now.")
+    assert b.session.wrapped_up() and b.session.busy_wrapped()
+    clk.t = 5.0
+    b.audio_started()
+    clk.t = 7.0
+    b.audio_stopped()
+    clk.t = 30.0
+    text, end = b.tick()
+    assert (text, end) == (LET_GO_CLOSE, True) and b.still_there_count == 0
+    assert b.session.transcript[-1]["note"] == "close: silence after they said they can't talk"
+
+
+# ---------------------------------------------------------------- 2. who / 'Sorry, what?' / a bad line: never a loop
+def test_sorry_what_three_times_robot_189(ctx):
+    seen = []
+    s = _session(ctx, ["It's Sarah from ConstFix, we're a London repairs and maintenance company. Just about getting "
+                       "us on your contractor list. Can you hear me okay?"], seen)
+    s.opening()
+    assert s.hear("Sorry. What?") == (script.briefed_who_line(), False)
+    reply, end = s.hear("Sorry, what?")                              # the same line again before: never now
+    assert script.briefed_who_line() not in reply and "London repairs and maintenance company" not in reply
+    assert reply.endswith("Can you hear me okay?") and not end
+    assert "Don't say that line again" in seen[-1][1]
+    reply, end = s.hear("Sorry, what?")                              # three times running: she lets them go
+    assert (reply, end) == (LET_GO_CLOSE, True)
+    assert s.transcript[-1]["note"] == "close: they couldn't hear her three times running"
+
+
+def test_who_and_what_again_robot_195_gets_what_it_is_about(ctx):
+    s = _session(ctx, ["Sorry, I'm calling about getting ConstFix on your approved contractor list. Who looks after "
+                       "that there?"])
+    s.opening()
+    assert s.hear("Hello? Sorry. Who's that?")[0] == script.briefed_who_line()
+    reply, _ = s.hear("Hello Who's this? and what's it regarding?")
+    assert reply != script.briefed_who_line() and "contractor list" in reply
+
+
+def test_a_bad_line_three_times_robot_198_ends_kindly(ctx):
+    s = _session(ctx, ["Yes, Sarah from ConstFix. Is now a bad time?"])
+    s.opening()
+    s.hear("Hello. Yes, who's this?")
+    s.hear("Sorry, you've cut out a bit. Did you say Sarah from ConstFix?")
+    reply, end = s.hear("Sorry, the line's rubbish. Did you say ConstFix?")
+    assert (reply, end) == (LET_GO_CLOSE, True)
+
+
+def test_an_ai_question_in_the_third_sorry_is_still_answered_first(ctx):
+    s = _session(ctx, ["Yes, Sarah from ConstFix. Is now a bad time?"])
+    s.opening()
+    s.hear("Who's this?")
+    s.hear("Sorry, the line's rubbish.")
+    reply, end = s.hear("I can't hear you properly. Is this a robot?")
+    assert reply.startswith(script.disclosure_for("Is this a robot?")) and reply.endswith(LET_GO_CLOSE) and end
+
+
+@pytest.mark.parametrize("said", ["SOTY What is this?", "Who did you see where?",
+                                  "Sorry, sorry if he did you say you were.", "What is this?"])
+def test_misheard_who_questions_get_her_name_robot_199_207(ctx, said):
+    s = _session(ctx, [])                                            # in code: the model is never asked
+    s.opening()
+    assert s.hear(said) == (script.briefed_who_line(), False)
+
+
+def test_whats_that_about_a_word_she_used_is_not_a_who_question():
+    assert not script.who_confused("What's that?") and not script.who_confused("And what's it about?")
+
+
+# ---------------------------------------------------------------- 3. Ray's gas line: asked, once a call
+@pytest.mark.parametrize("said", ["Right, go on then, what do you want? Be quick, I've got a boiler mandu.",
+                                  "Sorry, awful day, the boiler's gone at home. Who looks after the contracts, anyway?",
+                                  "Go on then, quickly. I've got about four viewings and a boiler clanking in the "
+                                  "back."])
+def test_a_boiler_of_their_own_in_passing_is_not_a_gas_question(said):
+    assert script.gas_aside(said) and not script.asks_about_gas(said)
+
+
+@pytest.mark.parametrize("said", ["Do you do boilers?", "The central heating's playing up.",
+                                  "Our boiler's broken in block B, can you do that?", "We need a gas engineer.",
+                                  "My boiler's gone at home, can you sort it?"])
+def test_a_gas_question_still_gets_rays_line(said):
+    assert script.asks_about_gas(said) and not script.gas_recap(said)
+
+
+def test_said_back_is_a_recap():
+    assert script.gas_recap("Right So no gas.") and script.gas_recap("No gas or boilers. Do you cover Essex too?")
+    assert not script.gas_recap("Do you do gas?")
+
+
+def test_said_back_after_the_gas_line_is_not_answered_with_it_again_robot_206(ctx):
+    seen = []
+    s = _session(ctx, ["That's right, no gas or boilers, I'm afraid. Is it mostly lettings work you need covering?"],
+                 seen)
+    s.opening()
+    assert s.hear("Do you do gas or boilers?") == (script.GAS_LINE, False)
+    reply, _ = s.hear("Right, so no gas.")
+    assert script.GAS_LINE not in reply and reply.startswith("That's right, no gas or boilers")
+    assert "don't say that line again" in seen[-1][1]
+
+
+def test_a_gas_offer_after_the_gas_line_is_dropped_not_the_line_again_robot_208(ctx):
+    s = _session(ctx, ["Oh no, we can sort your boiler out too. Who looks after contractors there?"])
+    s.opening()
+    s.hear("Do you do boilers?")
+    reply, _ = s.hear("Sorry, awful day, the boiler's gone at home. Who looks after the contracts, anyway?")
+    assert script.GAS_LINE not in reply and "sort your boiler" not in reply
+    assert reply.endswith("Who looks after contractors there?")
+
+
+def test_a_boiler_man_due_is_answered_by_the_model_not_the_gas_line_robot_201(ctx):
+    seen = []
+    s = _session(ctx, ["Course, I'll keep it short. We'd like to be on your approved contractor list, how does that "
+                       "work there?"], seen)
+    s.opening()
+    reply, _ = s.hear("Right, go on then, what do you want? Be quick, I've got a boiler mandu.")
+    assert script.GAS_LINE not in reply and "contractor list" in reply
+    assert "don't mention gas, boilers or heating yourself" in seen[-1][1]

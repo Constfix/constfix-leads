@@ -1364,8 +1364,11 @@ class TurnBridge:
             s._say("ai", script.STILL_THERE, note="silence: still there?")
             return script.STILL_THERE, False
         text = script.close_and_bye(s.ctx.limits)        # BRAIN2: Ray's close ends 'Thanks, bye.' - never twice
+        busy = wrapped and bool(getattr(s, "busy_wrapped", None) and s.busy_wrapped())
+        if busy:                                         # SARAH-FLOW: they can't talk - she lets them go
+            text = f"{script.LET_GO} {text}"
         s._say("ai", text, note="close: no answer after 'still there?'" if not wrapped else
-               "close: silence after they wrapped up")
+               "close: silence after they said they can't talk" if busy else "close: silence after they wrapped up")
         s._end("talked" if s.turns else "no_conversation")
         return text, True
 

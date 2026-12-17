@@ -967,6 +967,26 @@ class CallSession:
         if self._wrap_up(last):
             notes.append(f"They may be wrapping up (\"{said[:60]}\"). Don't pitch and don't ask about contractors: "
                          "at most check in a few words whether to leave it there, or add [END] if they're done.")
+        # SARAH-FLOW 17 Dec (robot calls #175, #203, #205, #212): a caller who can't talk is let go, kindly and fast
+        if script.cant_talk(said):
+            notes.append("They can't talk now. Don't pitch, don't say what we do, and never 'I'll be quick' or 'it's "
+                         "just a quick one'. One short, kind sentence: ask if there's a better time to try them, or an "
+                         "email for our details. Nothing else.")
+        elif self._after_busy() and not script.still_listening(said):
+            notes.append("They told you they can't talk now: answer this in a few words (no pitch, no new question) and "
+                         "add [END]. The close follows.")
+        if script.who_confused(said) and self._who_again():  # SARAH-FLOW (#189, #195)
+            notes.append("They asked again who's calling or what this is, straight after you said who you are. Don't "
+                         "say that line again: in one short, plain sentence say why you're calling (getting ConstFix on "
+                         "their contractor list for repairs), then one simple question.")
+        if script.cant_hear(said):
+            notes.append("They can't hear you well: fewer, simpler words. Don't spell anything out.")
+        if script.gas_aside(said) or (script.gas_recap(said) and self._gas_said()):   # SARAH-FLOW (#206-#218)
+            notes.append("They mentioned a boiler or gas of their own in passing, not asking us to do it: be kind in a "
+                         "few words if it fits, and don't mention gas, boilers or heating yourself." if
+                         script.gas_aside(said) else
+                         "You've already said we don't do gas or boiler work: don't say that line again. If they ask "
+                         "again, confirm in a few words that we don't do gas or boilers, then answer the rest.")
         if self._social_on():                            # HUMAN2: their mood, small talk, a personal question
             st = self._social_state()
             notes += social.notes(said, st["small_talk"], st["laughed"], st["cheered"])
@@ -990,11 +1010,55 @@ class CallSession:
 
     def wrapped_up(self) -> bool:
         """The caller's last words were a wrap-up and she has answered them (her check): silence now means they've
-        gone - the close, not 'still there?' (agent.still_there)."""
+        gone - the close, not 'still there?' (agent.still_there). SARAH-FLOW: the same after 'I can't talk now' and
+        her one question (robot calls #175, #205: 'still there?' twice, then the caller gone with no close)."""
         last = self._last_said()
         if last is None or self.transcript[-1] is last or self.transcript[-1].get("who") != "ai":
             return False
-        return self._wrap_up(last)
+        return self._wrap_up(last) or self.busy_wrapped()
+
+    def busy_wrapped(self) -> bool:
+        """SARAH-FLOW: their last words were 'I can't talk now' and she has answered (agent: the silence close starts
+        with 'I'll let you go.')."""
+        last = self._last_said()
+        if last is None or self.transcript[-1] is last or self.transcript[-1].get("who") != "ai":
+            return False
+        return script.cant_talk(last.get("text"))
+
+    def _busy_again(self, said: str) -> bool:
+        """SARAH-FLOW (#203): they can't talk, and they had said so before, with her answer in between."""
+        if not script.cant_talk(said):
+            return False
+        them = [i for i, t in enumerate(self.transcript) if t["who"] == "them"]
+        return any(script.cant_talk(self.transcript[i].get("text")) and
+                   any(t["who"] == "ai" for t in self.transcript[i + 1:them[-1]]) for i in them[:-1])
+
+    def _after_busy(self) -> bool:
+        """SARAH-FLOW: the caller line before their last one was 'I can't talk now' (she has asked her one question)."""
+        them = [t for t in self.transcript if t["who"] == "them"]
+        return len(them) >= 2 and script.cant_talk(them[-2].get("text"))
+
+    def _unheard_streak(self) -> int:
+        """SARAH-FLOW (#189, #198): their last turns running that didn't get her words ('Sorry, what?', 'who's this?',
+        'the line's rubbish')."""
+        n = 0
+        for t in reversed(self.transcript):
+            if t["who"] != "them":
+                continue
+            if not script.didnt_get_her(t.get("text")):
+                break
+            n += 1
+        return n
+
+    def _who_again(self) -> bool:
+        """SARAH-FLOW (#189, #195): her last line was the who line ('It's Sarah from ConstFix, ...') - asked again, she
+        never says it a second time running."""
+        last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
+        return bool(last and str(last.get("note") or "").startswith("asked who is calling"))
+
+    def _gas_said(self) -> bool:
+        """SARAH-FLOW (#206, #208: three times in a call): Ray's gas line was said on this call already."""
+        return any(t["who"] == "ai" and script.GAS_LINE in str(t.get("text") or "") for t in self.transcript)
 
     def _caller_lines(self) -> list[str]:
         return [str(t.get("text") or "") for t in self.transcript if t["who"] == "them"]
@@ -1249,6 +1313,18 @@ class CallSession:
             self._say("ai", text, note="close: the caller said goodbye")
             self._end("talked")
             return text, True
+        # SARAH-FLOW (robot calls #203: 'I can't really talk now.' after her one question got 'It's just a quick one
+        # about getting ConstFix on your contractor list'; #189 / #198: 'Sorry, what?' / 'the line's rubbish' three
+        # times running got the same line each time): she lets them go - the close, in Ray's approved words
+        why_go = ("close: still can't talk after her one question" if self._busy_again(said) else
+                  "close: they couldn't hear her three times running" if self._unheard_streak() >= 3 else None)
+        if why_go:
+            text = f"{script.LET_GO} {script.close_and_bye(self.ctx.limits)}"
+            if script.asks_if_human(said):               # an AI question is always answered first
+                text = f"{script.disclosure_for(said)} {text}"
+            self._say("ai", text, note=why_go)
+            self._end("talked")
+            return text, True
         if self._odd_pair():                             # BRAIN5 (call 14): two turns running that make no sense
             text = f"{script.LET_GO} {script.close_and_bye(self.ctx.limits)}"
             self._say("ai", text, note="close: two unclear turns running")
@@ -1288,17 +1364,20 @@ class CallSession:
                 line = script.unbriefed_line()
                 self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
                 return line, False
-            if script.who_confused(said):                # SIM 17 Dec: a briefed firm - who + what, short (not the
-                line = script.briefed_who_line()         # full assistant line); 'a robot?' is answered above
-                self._say("ai", line, note="asked who is calling (briefed): name + ConstFix")
+            if script.who_confused(said) and not self._who_again():   # SIM 17 Dec: a briefed firm - who + what,
+                line = script.briefed_who_line()         # short (not the full assistant line); 'a robot?' is answered
+                self._say("ai", line, note="asked who is calling (briefed): name + ConstFix")   # above
                 return line, False
+            # SARAH-FLOW (#189, #195): asked again straight after her who line - the model says it another way (what
+            # the call is about, plainly), never the same line twice running
             # a briefed firm asking 'is this a sales call?' / 'what arrangement?': the model answers, honestly
         if script.asks_address(said):                    # BRAIN2 (Ray 15:10 UK: the address only when asked)
             text = script.contact_line(self.ctx.limits)
             self._say("ai", text, note="asked for our address")
             return text, False
-        if script.asks_about_gas(said):                  # Ray 17 Dec ~14:25: his gas line, word for word
-            self._say("ai", script.GAS_LINE, note="gas / boilers: Ray's line")
+        if script.asks_about_gas(said) and not (script.gas_recap(said) and self._gas_said()):   # Ray 17 Dec ~14:25:
+            self._say("ai", script.GAS_LINE, note="gas / boilers: Ray's line")   # his gas line, word for word (SARAH-
+            # FLOW: not for a boiler of their own in passing, nor when they only say it back - 'Right, so no gas.')
             return script.GAS_LINE, False
         got = self._after_read_back(said) or self._email(said)
         if got is not None:
@@ -1429,6 +1508,12 @@ class CallSession:
         unclear = self._surely_misheard(self.transcript[-1])
         # BRAIN2 17 Dec (robot calls): 'Okay, thanks.' after she has talked -> a check in one sentence, never more pitch
         wrap = self._wrap_up(self.transcript[-1])
+        # SARAH-FLOW 17 Dec: 'I can't talk now' -> no pitch, no 'I'll be quick' (#175, #203, #212); asked who again
+        # straight after her who line -> never that line again (#189, #195); Ray's gas line once a call (#206, #208)
+        busy = script.cant_talk(said)
+        who_again = script.who_confused(said) and self._who_again()
+        gas_seen = self._gas_said()
+        gas_dropped = False
         max_sent = 1 if unclear or wrap else None
         mw = script.turn_max_words(self.ctx.limits)      # BRAIN2: limits voice.turn_max_words, style on or off
         # BRAIN6 (call 15: 'Fair question, and to be honest. Is that the kind ...?'): their direct question gets a whole
@@ -1530,6 +1615,16 @@ class CallSession:
                                                   {"call": self.call_id, "why": drop})
                             moved_on = True
                             continue
+                    if why == "gas" and gas_seen:        # SARAH-FLOW: the gas line was said already - this sentence
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # just goes (never twice)
+                                              {"call": self.call_id, "why": "gas line again"})
+                        why, gas_dropped = None, True
+                        continue
+                    if not why and words and ((busy and script.keeps_going(words)) or
+                                              (who_again and script.same_line(words, script.BRIEFED_WHO))):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
+                            "call": self.call_id, "why": "kept going after 'can't talk'" if busy else "who line again"})
+                        continue
                     if why in ("invented", "human life") or (not why and unclear and script.takes_compliment(words)) or \
                             (not why and sty.on and style.fake(words)) or (not why and wrap and script.pitches(words)):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
@@ -1676,7 +1771,8 @@ class CallSession:
             if hasattr(pieces, "close"):
                 pieces.close()                           # an early stop: the model stops writing (spend recorded)
         tail = []
-        if moved_on and not end and held is None and all(x == filler or len(x.split()) <= 3 for x in spoken):
+        if moved_on and not end and not busy and held is None and \
+                all(x == filler or len(x.split()) <= 3 for x in spoken):
             # BRAIN4/5: nothing of substance left ('I see. Right, thanks.' after a dropped check): move on, don't loop
             more = self._move_on(clarified, callers, company, soft_unclear, check_ok, asked, why_us, sty, said)
             if spoken and not any(len(x.split()) > 3 for x in more):
@@ -1687,9 +1783,21 @@ class CallSession:
                 trimmed = True
             if not any(len(x.split()) > 3 for x in more) or getattr(self, "_move_on_ended", False):
                 end = True                               # BRAIN5: nothing left to ask - the close, never FALLBACK
+        if gas_dropped and not end and not any(len(x.split()) > 3 for x in spoken if x != filler):
+            spoken.append(script.GAS_LINE)               # SARAH-FLOW: nothing else to say but a gas offer (dropped):
+            tail.append(script.GAS_LINE)                 # Ray's line after all - safer than any other words
+            why = "gas"
         if held is not None and not end:                 # BRAIN2: no close follows - her thanks is said after all
             spoken.append(held[1])
             tail.append(naturalness.with_tag(held[0], held[1]))
+        if busy and not end and not any("?" in x for x in spoken):
+            # SARAH-FLOW (#175, #203, #205): they can't talk and she had no question for them (her pitch / 'I'll be
+            # quick' dropped): she lets them go - the close (contact + opt-out + 'Thanks, bye.'), never more
+            before = " ".join(spoken + [script.LET_GO])
+            self._close(before)
+            for t in tail + [script.LET_GO, script.close(self.ctx.limits, thanked=script.thanks_in(before))]:
+                yield t, False
+            return
         if wrap and not end and all(x == filler or script.pleasantry(x) for x in spoken):
             # BRAIN2: after 'okay, thanks' she had only pitch (dropped) or a thanks -> the close (it offers the opt-out
             # and says goodbye), never FALLBACK and never more pitch

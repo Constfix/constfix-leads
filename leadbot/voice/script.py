@@ -1236,7 +1236,11 @@ WHO_CONFUSED = re.compile(
     r"\bnever heard of (?:you|constfix|sarah|them|it|this|any)\b|"
     r"\b(?:i|we) (?:don'?t|do not|didn'?t|did not) know (?:who (?:you are|you're|this is|that is|is calling|is speaking)|"
     r"(?:you|constfix|sarah|of you|of constfix|of sarah|your company)\b)|"
-    r"\bno idea who (?:you|this|that|is)\b|\bnot sure who (?:you|this|that)\b")
+    r"\bno idea who (?:you|this|that|is)\b|\bnot sure who (?:you|this|that)\b|"
+    # SARAH-FLOW (robot calls #26-#28, #199, #207: 'who did you say you were?' heard as 'sorry if he did you say you
+    # were' / 'who did you see where?', 'who is this?' as 'SOTY What is this?'): the usual mishearings of the who-question
+    r"^\W*(?:\w+\W+)?what(?:'s| is) this\W*$|\bwho did you (?:say|see)\b|"
+    r"\bdid you say (?:you were|who you (?:are|were)|your name)\b")
 # the rest of Ray's 16 Dec rule 4 (an unbriefed answerer): not about who, so on a BRIEFED call the model answers it
 NOT_BRIEFED_OTHER = re.compile(
     r"(?i)\b(?:what|which) (?:arrangement|agreement)\b|"
@@ -1661,8 +1665,9 @@ def gas_claim(text: str | None) -> bool:
 
 
 def asks_about_gas(said: str | None) -> bool:
-    """The caller asked about / mentioned gas, boilers or heating -> Ray's gas line, in code (never the model)."""
-    return bool(_ASKS_GAS.search(said or ""))
+    """The caller asked about / mentioned gas, boilers or heating -> Ray's gas line, in code (never the model).
+    SARAH-FLOW: not a boiler of their own mentioned in passing ('I've got a boiler man due') - gas_aside."""
+    return bool(_ASKS_GAS.search(said or "")) and not gas_aside(said)
 
 
 # Ray 17 Dec 10:35 'dont say ray say ur self': a model reply never names Ray - the company is 'we', a person calling
@@ -1798,6 +1803,122 @@ _PITCH = re.compile(r"(?i)\b(?:contractors?'? list|approved (?:contractors? )?li
 
 def pitches(text: str | None) -> bool:
     return bool(_PITCH.search(text or ""))
+
+
+# ---------------------------------------------------------------- SARAH-FLOW 17 Dec: busy, can't hear, gas once
+# Robot calls #175, #203, #205, #212 (busy persona 5/5 with no close after release 2204): 'I'm in the middle of
+# something, I can't really talk now.' got 'No worries, I'll be quick.' / 'It's just a quick one about getting ConstFix
+# on your contractor list', then 'still there?' twice and the caller gone with no close. A person who can't talk now is
+# never pitched: one kind question (a better time, or an email), then the close. 'Make it quick' / 'go on' / 'I've only
+# got a minute' still listen - that is a rushed caller, not one who can't talk.
+_CANT_TALK = re.compile(
+    r"(?i)\bcan'?t (?:really |properly |actually )?(?:talk|speak|chat)\b|\bcannot (?:really )?(?:talk|speak)\b|"
+    r"\b(?:in the middle of|right in the middle of) (?:something|a |an |the |doing)|"
+    r"\b(?:i'?m|i am) (?:really |very |a bit |quite |so |just |rather |pretty |a little )?(?:busy|snowed under|"
+    r"flat out|tied up|up to my eyes)\b|\bbusy (?:right now|at the moment|just now)\b|"
+    r"\b(?:not|bad) (?:a |the )?(?:good|great|best|right) (?:time|moment)\b|\b(?:a |really )?bad time\b|"
+    r"\b(?:i'?m|i am) (?:driving|in a meeting|on (?:another|the other) (?:call|line)|with (?:a client|a customer|a "
+    r"tenant|a resident|someone|somebody)|at work|on site|in the car|on the road)\b|"
+    r"\b(?:about|just about|going) to go into a meeting\b|"
+    r"\bno time (?:for this|right now|now|today)\b|\bnot (?:right )?now\b")
+_STILL_LISTENING = re.compile(
+    r"(?i)\bgo on\b|\bgo ahead\b|\b(?:make it|be|keep it) (?:quick|brief|short)\b|\bquick(?:ly)?\b|"
+    r"\bwhat(?:'s| is) (?:it|this|that) about\b|\bwhat do you want\b|\bonly got a (?:minute|sec|second|moment)\b|"
+    r"\b(?:i'?ve|i have) got (?:a|one|two|about (?:a|one|two)) (?:minute|min|sec|second|moment)")
+
+
+def cant_talk(said: str | None) -> bool:
+    """'I'm in the middle of something, I can't really talk now.', 'Bad time, sorry.', 'I'm driving.' - they can't
+    talk now. Never 'Go on, quickly though, I've got a lot on.' / 'I'm a bit busy, so make it quick.' (they listen)."""
+    t = " ".join(str(said or "").split())
+    return bool(_CANT_TALK.search(t)) and not _STILL_LISTENING.search(t)
+
+
+def still_listening(said: str | None) -> bool:
+    """'Go on then, quickly.', 'What's it about?', 'I've only got a minute.' - rushed, but they listen."""
+    return bool(_STILL_LISTENING.search(" ".join(str(said or "").split())))
+
+
+# what she says to someone who can't talk that keeps the call going ('No worries, I'll be quick.')
+_BE_QUICK = re.compile(r"(?i)\bi'?ll (?:be (?:really |very |super )?quick|keep it (?:really |very )?(?:short|quick|brief))"
+                       r"\b|\b(?:it'?s|it is|just) (?:a |really )?quick(?: one| call| question)?\b|\bquick one\b|"
+                       r"\bwon'?t take (?:long|a (?:minute|sec|second|moment))\b|\bonly take a (?:minute|sec|second|"
+                       r"moment)\b|\btwo minutes\b")
+
+
+# ... and what she may say to them: a better time, or our details by email
+_NEXT_STEP = re.compile(r"(?i)\b(?:better|another|other|good) (?:time|moment|day)\b|\b(?:call|ring|try) (?:you )?(?:back|"
+                        r"again|later|another)\b|\bcall ?back\b|\be-?mail\b|\bsend (?:our|you|over|it|them)\b|"
+                        r"\bdetails over\b|\bwhen (?:would|suits|is|'s)\b")
+
+
+def keeps_going(text: str | None) -> bool:
+    """A sentence that keeps a caller who can't talk on the line: 'I'll be quick' / 'it's just a quick one', or a
+    pitch that isn't the one kind question (a better time, or our details by email)."""
+    t = text or ""
+    return bool(_BE_QUICK.search(t)) or (pitches(t) and not _NEXT_STEP.search(t))
+
+
+# Robot calls #189 ('Sorry, what?' three times got the same who line three times), #195 ('Who's this, and what's it
+# regarding?' got it again), #198 ('the line's rubbish' four times, her spelling of ConstFix each time, no close)
+_CANT_HEAR = re.compile(
+    r"(?i)\bcan'?t (?:really |quite )?(?:hear|make (?:out|that out|you out))\b|\bcannot hear\b|\bstill can'?t\b|"
+    r"\b(?:the )?line'?s? (?:is )?(?:really )?(?:bad|rubbish|terrible|awful|dreadful|poor|breaking up)\b|"
+    r"\b(?:bad|terrible|awful|rubbish|crackly) line\b|\b(?:you'?re|you are|you keep|you'?ve) (?:breaking up|cutting out|"
+    r"cut out)\b|\bi(?:'ve)? lost you\b|\bdidn'?t (?:hear|catch) (?:a word|any of that|that at all)\b")
+
+
+def cant_hear(said: str | None) -> bool:
+    """'Sorry, the line's rubbish.', 'I can't hear you properly.', 'You've cut out a bit.'"""
+    return bool(_CANT_HEAR.search(" ".join(str(said or "").split())))
+
+
+def same_line(text: str | None, line: str | None) -> bool:
+    """`text` is (nearly) one of the sentences of `line`, said again: 'It's Sarah from ConstFix, we're a London repairs
+    and maintenance company.' once more, give or take a word."""
+    w = re.findall(r"[a-z0-9']+", str(text or "").lower())
+    if len(w) < 5:
+        return False
+    for s in re.split(r"(?<=[.?!])\s+", str(line or "")):
+        ws = set(re.findall(r"[a-z0-9']+", s.lower()))
+        if len(ws) >= 5 and sum(1 for x in w if x in ws) / len(w) >= 0.85 and len(ws & set(w)) / len(ws) >= 0.85:
+            return True
+    return False
+
+
+def didnt_get_her(said: str | None) -> bool:
+    """They didn't get what she said: who is calling, 'Sorry, what?', or they can't hear her."""
+    return who_confused(said) or says_say_again(said) or cant_hear(said)
+
+
+# Robot calls #201 ('I've got a boiler man due'), #208 ('awful day, the boiler's gone at home'), #218 ('a boiler
+# clanking in the back') got Ray's gas line, unasked - and #206 / #208 three times in one call. A boiler of their own
+# mentioned in passing is not a question about our work: the model answers it (check_reply still replaces any gas
+# offer with the gas line), and the gas line is said once a call.
+_GAS_ASIDE = re.compile(r"(?i)\bat home\b|\bin the back\b|\b(?:my|our) (?:own )?(?:boiler|heating)\b(?! (?:work|"
+                        r"contract|engineer|servicing))|\b(?:boiler|gas) ?(?:man|guy|bloke|engineer|fitter)")
+_GAS_ASK = re.compile(r"(?i)\?|\b(?:do|can|could|would|will) (?:you|ya|u)\b|\bwhat about\b|\bhow about\b|\bany\b|"
+                      r"\b(?:need|want|looking for|after) (?:a |an |some |someone|somebody)?\b|\bcover\b|\bgas safe\b")
+
+
+def mentions_gas(said: str | None) -> bool:
+    return bool(_ASKS_GAS.search(said or ""))
+
+
+_GAS_RECAP = re.compile(r"(?i)^\W*(?:(?:right|okay|ok|so|yeah|yes|and|but|oh)\W+)*(?:no|not) (?:gas|boilers?|heating)"
+                        r"(?:\W+(?:or|and|nor)?\W*(?:gas|boilers?|heating))*(?:\W+(?:then|work|either))?\W*$")
+
+
+def gas_recap(said: str | None) -> bool:
+    """'Right, so no gas.' / 'No gas or boilers.' - they say back what she told them (every gas sentence is that)."""
+    parts = [p for p in re.findall(r"[^.!?]+[.!?]*", " ".join(str(said or "").split())) if _ASKS_GAS.search(p)]
+    return bool(parts) and all(_GAS_RECAP.match(p.strip()) for p in parts)
+
+
+def gas_aside(said: str | None) -> bool:
+    """A boiler / gas mentioned in passing ('I've got a boiler man due', 'the boiler's gone at home') with no ask."""
+    parts = [p for p in re.findall(r"[^.!?]+[.!?]*", " ".join(str(said or "").split())) if _ASKS_GAS.search(p)]
+    return bool(parts) and all(_GAS_ASIDE.search(p) and not _GAS_ASK.search(p) for p in parts)
 
 
 # ---------------------------------------------------------------- names (BRAIN2: 'Thanks, Roy.' from 'Oh right.')

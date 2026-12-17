@@ -60,21 +60,40 @@ def _sentences(text: str) -> list[str]:
     return [" ".join(words(x)) for x in re.split(r"(?<=[.?!])\s+", str(text or "")) if len(words(x)) >= 3]
 
 
-def repeated(ai_lines: list[dict]) -> list[str]:
+# SARAH-FLOW 17 Dec: 'Sorry, what?' / 'Say that again?' / 'I can't hear you' asks for her words again - saying them
+# again once is what a person does (BRAIN5 does it in code: her last question, word for word), not a repeat. A third
+# time running still is (robot call #189: the same line three times).
+SAY_AGAIN_RX = re.compile(r"^\W*(?:sorry\W*|pardon\W*|hello\W*)*(?:what|pardon|sorry|come again|you what|say (?:that|it) "
+                          r"again|what was that|what did you say|can you (?:repeat|say) (?:that|it)(?: again)?)\W*$|"
+                          r"can'?t (?:hear|make out)|you'?(?:re|ve) (?:breaking up|cutting out|cut out)|"
+                          r"line'?s? (?:is )?(?:bad|rubbish|terrible|awful)", re.IGNORECASE)
+
+
+def repeated(lines: list[dict]) -> list[str]:
     """Sentences she said twice in one turn or in two turns running ('Thanks for your time. ... Thanks for your
-    time.'), still-there and goodbye excepted."""
-    out, prev = [], []
-    for t in ai_lines:
+    time.'), still-there and goodbye excepted. `lines`: her lines, or the whole transcript - then once right after
+    the caller asked her to say it again is not a repeat (twice running still is)."""
+    out, prev, asked, again = [], [], False, set()
+    for t in lines:
+        if t.get("who") == "them":
+            asked = bool(SAY_AGAIN_RX.search(str(t.get("text") or "")))
+            continue
         if STILL_THERE_RX.search(str(t.get("text") or "")):
             prev = []
             continue
         cur = _sentences(t.get("text") or "")
         seen = set()
         for x in cur:
-            if x in prev or any(x == y or y.startswith(x + " ") or x.startswith(y + " ") for y in seen):
+            if any(x == y or y.startswith(x + " ") or x.startswith(y + " ") for y in seen):
                 out.append(x)                            # 'thanks for your time' twice, once with a tail
+            elif x in prev:
+                if asked and x not in again:
+                    again.add(x)                         # said again because they asked: once is fine
+                else:
+                    out.append(x)
             seen.add(x)
-        prev = cur
+        again &= set(cur)                                # only a run of repeats counts as 'again'
+        prev, asked = cur, False
     return out
 
 
@@ -129,6 +148,27 @@ def is_fixed(t: dict) -> bool:
 
 def _next_ai(tr: list[dict], i: int) -> dict | None:
     return next((t for t in tr[i + 1:] if t.get("who") == "ai"), None)
+
+
+NO_TURN_S = 1.5                                         # her replies start ~1.4 s (median) after the caller stops
+
+
+def cut_off(line: dict, R: list[dict], Sg: list[dict]) -> str | None:
+    """SARAH-FLOW 17 Dec (15 of 37 calls after release 2204 'no close'; #193, #198, #200, #206, #208 ended by the
+    robot's own 120 s limit mid-conversation, #173 / #178 0.8 s after the caller's last words): why the robot ended the
+    call with no turn left for her to close, or None (then a missing close is hers)."""
+    by = str((line or {}).get("hangup_by") or "")
+    if not by.startswith("robot"):
+        return None
+    if "max call length" in by:
+        return f"the robot's {float(line.get('ended_s') or 0):.0f} s limit ended the call mid-conversation"
+    if not R:
+        return None
+    last, ended = R[-1], float(line.get("ended_s") or 0)
+    after = [s for s in Sg if s["t"] >= last["end"] - 0.05]
+    if not after and ended - last["end"] < NO_TURN_S:
+        return f"the caller hung up {max(0.0, ended - last['end']):.1f} s after its last words (no turn for her)"
+    return None
 
 
 def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: float = 6.0,
@@ -288,7 +328,7 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
         long_s = [x for x in seg_s if x > MONOLOGUE_S]
         if long_s:                                       # a person pauses for the other side well before this
             warns.append(f"spoke {max(long_s):.0f} s without a pause ({len(long_s)}x over {MONOLOGUE_S:.0f} s)")
-    rep = repeated(_ai(tr))
+    rep = repeated(tr)
     n["repeated_sentences"] = len(rep)
     if rep:
         fails.append(f"repeated herself: '{rep[0][:60]}'")
@@ -356,7 +396,10 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
     if expect.get("closes") and not n["closed"]:
         said_bye = any(BYE_RX.search(str(r.get("text") or "")) for r in R)
         heard_bye = any(t.get("who") == "them" and BYE_RX.search(str(t.get("text") or "")) for t in tr)
-        if said_bye and not heard_bye:                   # LOOPBACK4: 2003 - whisper heard 'Bye.' as 'Five.'
+        cut = cut_off(line, R, Sg)
+        if cut:                                          # SARAH-FLOW: no turn was left for her - not her fail
+            warns.append(f"no close: {cut}")
+        elif said_bye and not heard_bye:                 # LOOPBACK4: 2003 - whisper heard 'Bye.' as 'Five.'
             fails.append("no close: she never heard the caller's goodbye (misheard)")
         else:
             fails.append("no close (contact details + opt-out) before the end")
