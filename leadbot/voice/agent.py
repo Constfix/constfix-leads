@@ -75,7 +75,24 @@ MEDIA_GRACE_S = 3.0                                      # never in the first se
 OPEN_WAIT_S = 1.5
 OPEN_MAX_S = 6.0
 PRE_OPEN_GRACE_S = 2.5                                   # their pre-opening words arrive within this of it
+# PLAYOUT 17 Dec (Ray's call 9: 'she keeps talking and dont even listen'): Pipecat's Bot(Started|Stopped)Speaking mark
+# audio HANDED to the transport, not heard. Asterisk's chan_websocket queues up to ~1000 frames (~20 s) and plays them
+# at real time; pipecat-asterisk sends as soon as that queue has room and v4 makes audio faster than real time - on
+# call 9 Pipecat counted 1.4 s of Sarah talking for ~50 s of speech. The Playout stage (just before
+# transport.output()) keeps the real clock: each audio frame's length is added from when Asterisk's queue runs dry.
+LINE_DELAY_S = 0.15                                      # Asterisk -> the callee's ear (limits voice.line_delay_s)
+ECHO_TAIL_S = 0.35                                       # her echo can come back this long after she's heard to stop
+                                                         # (limits voice.echo_tail_s; PHANTOM's echo gate reads it)
+END_WAIT_MAX_S = 25.0                                    # hang-up waits for her last words to play (never longer)
 _ACKS: dict = {}                                         # phrase -> 16 kHz PCM (ack_clips, at agent start)
+
+
+def _num(v, default: float, lo: float, hi: float) -> float:
+    """A number from limits, kept within [lo, hi] (default when missing / not a number)."""
+    try:
+        return min(hi, max(lo, float(default if v in (None, "") else v)))
+    except (TypeError, ValueError):
+        return default
 _REACTION = re.compile(r"(?i)^\s*(?:(?:got it|okay|ok|right|sure|mm+|mm-?hm|alright|all right)\b(?:,\s*okay\b)?[.,!]\s*)+")
 
 
@@ -199,6 +216,17 @@ class TurnBridge:
             self.still_there_s = max(3.0, float((vcfg or {}).get("still_there_s", STILL_THERE_S)))
         except (TypeError, ValueError):
             self.still_there_s = STILL_THERE_S
+        # PLAYOUT: when the audio already sent to Asterisk finishes playing (clock; None before any), her real talk
+        # time, and barge-ins that emptied Asterisk's queue (FLUSH_MEDIA) or could not
+        self._bot_speaking = False                       # Pipecat's own flag (Bot(Started|Stopped)SpeakingFrame)
+        self.play_end: float | None = None
+        self.play_s = 0.0
+        self.play_runs = 0                               # times audio started playing on a quiet line
+        self.flushes = 0
+        self.flush_unsent = 0
+        self.end_wait_ms: int | None = None
+        self.line_delay_s = _num((vcfg or {}).get("line_delay_s"), LINE_DELAY_S, 0.0, 0.6)
+        self.echo_tail_s = _num((vcfg or {}).get("echo_tail_s"), ECHO_TAIL_S, 0.0, 1.5)
         self.media_on = False                            # Asterisk's MEDIA_START seen (audio can flow both ways)
         self.on_media = None                             # callback (the call's asyncio.Event.set)
         # VOICE-B 17 Dec: the session's database work (transcript, outcome, metrics) blocks; during a live call it
@@ -228,6 +256,76 @@ class TurnBridge:
         if self._lane is not None:
             self._lane.shutdown(wait=False)
             self._lane = None
+
+    # ---- PLAYOUT 17 Dec: when Sarah can really be heard (Asterisk plays its queue at real time)
+    @property
+    def speaking(self) -> bool:
+        """Sarah can be heard now: Pipecat is still sending her audio, or audio already sent is still playing at the
+        phone. Every turn-taking rule (barge-in, acknowledgements, 'still there?', backchannels) reads this."""
+        return bool(getattr(self, "_bot_speaking", False)) or self.audible(tail=0.0)
+
+    @speaking.setter
+    def speaking(self, on: bool) -> None:
+        self._bot_speaking = bool(on)
+
+    def _now(self) -> float:
+        return getattr(self, "clock", time.monotonic)()
+
+    def heard_end(self) -> float | None:
+        """When the callee hears the last of what was sent (clock), None before any audio."""
+        pe = getattr(self, "play_end", None)
+        return None if pe is None else pe + getattr(self, "line_delay_s", LINE_DELAY_S)
+
+    def audible(self, now: float | None = None, tail: float | None = None) -> bool:
+        """True while Sarah's audio is playing at the phone, plus `tail` (default voice.echo_tail_s: her echo can
+        still come back down the line). For PHANTOM's echo gate; tail=0.0 = what the callee hears."""
+        end = self.heard_end()
+        if end is None:
+            return False
+        now = self._now() if now is None else now
+        return now < end + (getattr(self, "echo_tail_s", ECHO_TAIL_S) if tail is None else tail)
+
+    def until_heard(self, now: float | None = None) -> float:
+        """Seconds until the callee has heard everything sent so far (0: nothing playing)."""
+        end = self.heard_end()
+        if end is None:
+            return 0.0
+        return max(0.0, end - (self._now() if now is None else now))
+
+    def audio_out(self, nbytes: int, rate: int, channels: int = 1) -> None:
+        """The Playout stage: an audio frame on its way to Asterisk (just before transport.output()). It plays once
+        everything before it has played: play_end moves on by its length, from now if Asterisk's queue had run dry.
+        Nothing before MEDIA_START counts (pipecat-asterisk drops that audio)."""
+        if nbytes <= 0 or not getattr(self, "media_on", True):
+            return
+        secs = nbytes / float(2 * max(1, int(rate or AUDIO_RATE)) * max(1, int(channels or 1)))
+        now = self._now()
+        pe = getattr(self, "play_end", None)
+        if pe is None or pe <= now:                      # a quiet line: this audio starts playing now
+            pe = now
+            self.play_runs = getattr(self, "play_runs", 0) + 1
+        self.play_end = pe + secs
+        self.play_s = getattr(self, "play_s", 0.0) + secs
+
+    def flushed(self, sent: bool) -> None:
+        """A barge-in. sent: Asterisk was told FLUSH_MEDIA (its queue is dropped, she stops at the phone now); not
+        sent: Pipecat dropped only what it still held - what Asterisk has queued plays on (play_end is kept)."""
+        if sent:
+            self.flushes = getattr(self, "flushes", 0) + 1
+            now = self._now()
+            if getattr(self, "play_end", None) is not None and self.play_end > now:
+                self.play_end = now
+        else:
+            self.flush_unsent = getattr(self, "flush_unsent", 0) + 1
+
+    def playout_metrics(self) -> dict:
+        """Numbers only: her real talk time (audio sent, as played at the phone), how often audio started on a quiet
+        line, barge-ins that emptied Asterisk's queue (or could not), and how long the hang-up waited for her words."""
+        return {k: v for k, v in {"sarah_play_s": round(getattr(self, "play_s", 0.0), 1),
+                                   "play_runs": getattr(self, "play_runs", 0) or None,
+                                   "flushes": getattr(self, "flushes", 0) or None,
+                                   "flush_unsent": getattr(self, "flush_unsent", 0) or None,
+                                   "end_wait_ms": getattr(self, "end_wait_ms", None)}.items() if v is not None}
 
     def media_started(self) -> None:
         """VF3 17 Dec: Asterisk's MEDIA_START reached the pipeline. pipecat-asterisk's output starts its flow control
@@ -662,6 +760,7 @@ class TurnBridge:
             extra.update({"turn_gap_s": round(sum(self.gaps) / len(self.gaps), 2),
                           "turn_gap_max_s": round(max(self.gaps), 2)})
         extra.update(self.quality())
+        extra.update(self.playout_metrics())             # PLAYOUT: her real talk time, flushes, the hang-up's wait
         extra.update(self.hearing_metrics())
         self.session.add_metrics(extra)
 
@@ -714,6 +813,10 @@ class TurnBridge:
                "caller_segments": q["segments"], "barge_ins": q["barge_ins"], "stt_empty": q["stt_empty"],
                "caller_talk_s": round(q["caller_talk"], 1), "sarah_talk_s": round(q["sarah_talk"], 1),
                "reply_gaps_s": q["reply_gaps"][:30] or None}
+        played = getattr(self, "play_s", 0.0)            # PLAYOUT: Pipecat's Bot*Speaking count only how long audio
+        if played > 0:                                   # took to hand over (call 9: 1.4 s); the audio's own length
+            out["bot_frames_talk_s"], out["sarah_talk_s"] = out["sarah_talk_s"], round(played, 1)   # is her talk
+            q["sarah_talk"] = played
         try:
             from .naturalness import tts_choice
             ch = tts_choice(self.nat)
@@ -1026,10 +1129,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             await super().process_frame(frame, direction)
             if started and isinstance(frame, started):
                 if bridge.vad_started(wait=speaking is not None):
-                    await interrupt(self)                # HUMAN-A: a barge-in really stops her audio now
+                    await interrupt(self, bridge)                # HUMAN-A: a barge-in really stops her audio now
             elif speaking is not None and isinstance(frame, speaking):
                 if bridge.vad_speaking():                # the caller kept talking over her: stop
-                    await interrupt(self)
+                    await interrupt(self, bridge)
             elif stopped and isinstance(frame, stopped):
                 bridge.vad_stopped()
             elif isinstance(frame, BotStartedSpeakingFrame):
@@ -1046,7 +1149,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     return
                 if bridge.voicemail_greeting(frame.text):    # a machine, by its greeting's words
                     if bridge.speaking:
-                        await interrupt(self)
+                        await interrupt(self, bridge)
                     words = await loop.run_in_executor(bridge.lane, bridge.machine_heard)
                     if words:                            # the voicemail only when voice.leave_voicemail is on
                         await self.push_frame(TTSSpeakFrame(words))
@@ -1127,6 +1230,22 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 bridge.answer_audio()
             await self.push_frame(frame, direction)
 
+    out_audio = getattr(F, "OutputAudioRawFrame", None)
+
+    class Playout(FrameProcessor):
+        """PLAYOUT 17 Dec: the last stage before the phone. Every audio frame's length moves bridge.play_end (when
+        Asterisk will have played it); the call's EndFrame waits here until her last words have played, so the
+        hang-up never cuts the close (PECR: who we are, how to reach us) still queued at Asterisk."""
+        async def process_frame(self, frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+            if direction == FrameDirection.DOWNSTREAM:
+                if out_audio is not None and isinstance(frame, out_audio):
+                    bridge.audio_out(len(getattr(frame, "audio", b"") or b""), getattr(frame, "sample_rate", 0),
+                                     getattr(frame, "num_channels", 1))
+                elif isinstance(frame, EndFrame):
+                    await wait_played(bridge)
+            await self.push_frame(frame, direction)
+
     stt = (services or {}).get("stt") or make_stt(ps)
     tts = (services or {}).get("tts") or tts_service(cfg)
     # SMART-TURN: Smart Turn ends the caller's turn (a short VAD pause + the model) when this call has an analyzer;
@@ -1184,7 +1303,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             bridge.voice_lost = why
         tts.leadbot_on_lost = lost
     return Pipeline([transport.input(), Ear(), *vad_and_gate, stt, bp, tts, Watch(), Tap(),
-                     transport.output()])
+                     Playout(), transport.output()])
 
 
 async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: False, voice=None) -> None:
@@ -1231,17 +1350,72 @@ async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: Fa
         await say(held)
 
 
-async def interrupt(proc) -> None:
+async def interrupt(proc, bridge=None) -> None:
     """HUMAN-A 17 Dec: Pipecat 1.x no longer cuts the bot's audio by itself when the caller talks (that moved to the
     LLM user aggregator's turn strategies, which this pipeline does not use) - Sarah talked over people. A barge-in
-    broadcasts an interruption: TTS and the transport drop the rest of her sentence at once."""
+    broadcasts an interruption: TTS and the transport drop the rest of her sentence at once.
+    PLAYOUT 17 Dec: that only drops what Pipecat still holds - Asterisk has up to ~20 s of her queued and plays it on.
+    With the bridge, Asterisk is told FLUSH_MEDIA too (pipecat-asterisk's command frame) and the bridge's playback
+    clock follows (bridge.flushed)."""
     fn = getattr(proc, "broadcast_interruption", None) or getattr(proc, "push_interruption_task_frame_and_wait", None)
-    if fn is None:
+    if fn is not None:
+        try:
+            await fn()
+        except Exception as e:                           # noqa: BLE001 - never breaks the call
+            log.warning("barge-in: %s", type(e).__name__)
+    if bridge is None:
         return
+    sent = False
     try:
-        await fn()
+        cmd = flush_command()
+        if cmd is not None:
+            await proc.push_frame(cmd)
+            sent = True
     except Exception as e:                               # noqa: BLE001 - never breaks the call
-        log.warning("barge-in: %s", type(e).__name__)
+        log.warning("barge-in: FLUSH_MEDIA not sent (%s)", type(e).__name__)
+    bridge.flushed(sent)
+
+
+# PLAYOUT 17 Dec: pipecat-asterisk's README - 'AsteriskCommandFrame sends arbitrary commands to the Asterisk websocket
+# channel'; Asterisk's FLUSH_MEDIA drops the media it has queued (docs.asterisk.org, Channel Drivers / WebSocket)
+FLUSH_CANDIDATES = ("pipecat_asterisk:AsteriskCommandFrame", "pipecat_asterisk.frames:AsteriskCommandFrame",
+                    "pipecat_asterisk.transport:AsteriskCommandFrame", "pipecat_asterisk.serializer:AsteriskCommandFrame")
+_FLUSH: dict = {}
+
+
+def flush_command(cls=None):
+    """Asterisk's FLUSH_MEDIA as pipecat-asterisk's command frame, or None when this version has none (then what
+    Asterisk has queued plays on, and the bridge's clock says so)."""
+    if cls is None:
+        if "cls" not in _FLUSH:
+            try:
+                _FLUSH["cls"] = _first_attr(FLUSH_CANDIDATES)
+            except ImportError:
+                _FLUSH["cls"] = None
+            log.info("barge-in: Asterisk FLUSH_MEDIA %s", f"via {_FLUSH['cls'].__name__}" if _FLUSH["cls"] else
+                     "not available (no AsteriskCommandFrame): her queued audio plays on after a barge-in")
+        cls = _FLUSH["cls"]
+    if cls is None:
+        return None
+    known = _fields(cls) or set()
+    try:
+        for kw in ("command", "cmd", "message", "text", "data"):
+            if kw in known:
+                return cls(**{kw: "FLUSH_MEDIA"})
+        return cls("FLUSH_MEDIA")
+    except Exception:                                    # noqa: BLE001 - an unknown signature: no flush, never a crash
+        return None
+
+
+async def wait_played(bridge, cap: float = END_WAIT_MAX_S) -> float:
+    """PLAYOUT 17 Dec: before the hang-up, wait until the callee has heard the last words sent (at most cap s): the
+    EndFrame closes the line, and Asterisk drops whatever it still had queued."""
+    import asyncio
+    w = min(float(cap), bridge.until_heard())
+    bridge.end_wait_ms = round(w * 1000)
+    if w > 0:
+        await asyncio.sleep(w)
+    return w
 
 
 # HUMAN-A 17 Dec (Ray's test call 5): every call built its own WhisperSTTService, which loads faster-whisper and asks

@@ -157,7 +157,7 @@ def test_barge_in_broadcasts_an_interruption():
     assert got == ["broadcast", "old"]
     pipe = inspect.getsource(agent.build_pipeline)
     assert "if bridge.vad_started(wait=speaking is not None):" in pipe and "if bridge.vad_speaking():" in pipe
-    assert pipe.count("await interrupt(self)") >= 2
+    assert pipe.count("await interrupt(self, bridge)") >= 2
 
 
 def test_the_turn_ends_after_a_natural_pause():
