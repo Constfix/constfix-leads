@@ -584,6 +584,7 @@ class EchoGuard:
         self.levels: deque = deque(maxlen=500)          # the line while she is audible (~10 s): her echo + noise
         self.pending: list[bytes] = []                   # a loud run that may be a barge-in (replayed if it is)
         self.pending_s = 0.0
+        self.pending_lv: list[float] = []                # its levels: her echo after all, if it dies away
         self.run_s = 0.0                                 # loud audio in that run
         self.gap_s = 0.0                                 # quiet since its last loud frame
         self.was_audible = False
@@ -591,6 +592,9 @@ class EchoGuard:
         self.barged = False                              # a barge-in let through: open until her audio is over
         self.guarded_s = 0.0                             # caller audio replaced by silence (seconds)
         self.barge_ins = 0
+        self.bursts = 0                                  # stretches of speech-level sound kept from the VAD (proof)
+        self._burst_s = 0.0                              # ... the one going on (over min_speech_dbfs)
+        self._burst_gap = 0.0
         self.last_barge_at: float | None = None
         self.audible_since: float | None = None          # her audio became audible at
         self.audible_until: float | None = None          # ... and was last audible at
@@ -604,8 +608,10 @@ class EchoGuard:
         floor = float(self.s["barge_floor_dbfs"])
         return floor if est is None else max(floor, est + float(self.s["barge_margin_db"]))
 
-    def _reset_run(self) -> None:
-        self.pending, self.pending_s, self.run_s, self.gap_s = [], 0.0, 0.0, 0.0
+    def _reset_run(self, echo: bool = False) -> None:
+        if echo:                                         # a loud run that died away was her echo: it counts there
+            self.levels.extend(self.pending_lv)
+        self.pending, self.pending_s, self.run_s, self.gap_s, self.pending_lv = [], 0.0, 0.0, 0.0, []
 
     def frame(self, pcm: bytes, rate: int = 16000) -> tuple[bytes, bool]:
         """(audio to pass on, barge-in now?) for one frame of the caller's audio."""
@@ -631,7 +637,7 @@ class EchoGuard:
         if not self.s.get("echo_gate", True) or self.floor == "caller" or self.barged:
             return pcm, False
         lv = level_dbfs(pcm)
-        self.levels.append(lv)
+        self._burst(lv, dur)
         thr = self.threshold()
         if lv >= thr:
             self.run_s += dur
@@ -639,13 +645,17 @@ class EchoGuard:
         else:
             self.gap_s += dur
             if self.gap_s > BARGE_GAP_S:
-                self._reset_run()
-        if self.run_s > 0:
+                self._reset_run(echo=True)
+        if self.run_s > 0:                               # in a loud run: its levels wait (the caller's, or her echo?)
             self.pending.append(pcm)
+            self.pending_lv.append(lv)
             self.pending_s += dur
             while self.pending_s > PREROLL_MAX_S and len(self.pending) > 1:
                 gone = self.pending.pop(0)
+                self.levels.append(self.pending_lv.pop(0))
                 self.pending_s -= len(gone) / 2.0 / rate
+        else:
+            self.levels.append(lv)                       # the line while she talks: her echo + noise
         need = float(self.s["barge_in_s"]) * (1.0 if self.echo_dbfs() is not None else 2.0)   # her echo unmeasured yet
         if self.run_s >= need:
             out = b"".join(self.pending)
@@ -656,9 +666,25 @@ class EchoGuard:
         self.guarded_s += dur
         return b"\x00" * len(pcm), False
 
+    def _burst(self, lv: float, dur: float) -> None:
+        """Counts stretches of >= 0.2 s at speech level (min_speech_dbfs) under her audio: each one the old line would
+        have handed the VAD as a possible 'turn'."""
+        if lv >= float(self.s["min_speech_dbfs"]):
+            self._burst_s += dur
+            self._burst_gap = 0.0
+            return
+        self._burst_gap += dur
+        if self._burst_gap > BARGE_GAP_S:
+            if self._burst_s >= 0.2:
+                self.bursts += 1
+            self._burst_s = 0.0
+
     def metrics(self) -> dict:
+        if self._burst_s >= 0.2:                         # one still going on at the end
+            self.bursts, self._burst_s = self.bursts + 1, 0.0
         lv = list(self.levels)
-        out = {"echo_guarded_s": round(self.guarded_s, 1), "echo_barge_ins": self.barge_ins}
+        out = {"echo_guarded_s": round(self.guarded_s, 1), "echo_barge_ins": self.barge_ins,
+               "echo_bursts": self.bursts}
         if lv:
             out["echo_dbfs_p50"] = round(_pct(lv, 0.5), 1)
             out["echo_dbfs_p90"] = round(_pct(lv, 0.9), 1)
