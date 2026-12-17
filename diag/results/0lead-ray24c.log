@@ -1,0 +1,167 @@
+== diag 0lead-ray24c at 2026-12-17T22:54:36Z (server time UTC) ==
+
+$ logs voice-agent --since 45m --tail 400 --grep scribe|Scribe|stt|STT|transcri|websocket|Error|error|recycl|memory
+voice-agent-1  | 2026-12-17 22:34:05,041 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:34:20,043 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:34:35,045 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:34:50,046 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:35:05,047 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:35:20,050 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:35:35,051 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:35:40,797 INFO leadbot.voice.agent: call ended: heard 19 speech segments, 19 transcribed, 0 dropped as no speech; first word 2652 ms after MEDIA_START; caller stopped -> first audio median 1352 ms (2 acknowledgements, 0 holding lines), -> answer audio median 1629 ms (speech-to-text 432 ms, model 754 ms, voice 138 ms; base.en)
+voice-agent-1  | 2026-12-17 22:35:46.453 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x7066c0003ef0', 'channel_id': '1797546946.45', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:35:46.454 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#3: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:35:50,053 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:36:05,054 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:36:14,400 INFO leadbot.voice.agent: call ended: heard 0 speech segments, 0 transcribed, 0 dropped as no speech; first word 1379 ms after MEDIA_START; caller stopped -> first audio median n/a ms (0 acknowledgements, 0 holding lines), -> answer audio median n/a ms (speech-to-text n/a ms, model n/a ms, voice n/a ms; base.en)
+voice-agent-1  | 2026-12-17 22:36:17.346 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x7066f8005fe0', 'channel_id': '1797546977.49', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:36:17.347 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#4: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:36:20,055 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:36:35,056 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:36:45,212 INFO leadbot.voice.agent: call ended: heard 0 speech segments, 0 transcribed, 0 dropped as no speech; first word 1294 ms after MEDIA_START; caller stopped -> first audio median n/a ms (0 acknowledgements, 0 holding lines), -> answer audio median n/a ms (speech-to-text n/a ms, model n/a ms, voice n/a ms; base.en)
+voice-agent-1  | 2026-12-17 22:36:47.888 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x706730004f20', 'channel_id': '1797547007.53', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:36:47.889 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#5: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:36:50,120 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:37:05,121 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:37:20,123 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:37:35,130 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:37:50,131 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:38:05,133 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:38:20,140 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:38:35,141 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:38:43.063 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x7066cc015880', 'channel_id': '1797547122.57', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:38:43.064 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#6: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:38:50,143 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:39:05,144 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:39:20,146 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:39:23,095 INFO leadbot.voice.agent: call ended: heard 6 speech segments, 6 transcribed, 0 dropped as no speech; first word 2666 ms after MEDIA_START; caller stopped -> first audio median 1802 ms (0 acknowledgements, 0 holding lines), -> answer audio median 1651 ms (speech-to-text 425 ms, model 745 ms, voice 154 ms; base.en)
+voice-agent-1  | 2026-12-17 22:39:27.072 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x706724001ae0', 'channel_id': '1797547166.61', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:39:27.073 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#7: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:39:35,147 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:39:50,149 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:40:05,151 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:40:11,809 INFO leadbot.voice.agent: call ended: heard 7 speech segments, 7 transcribed, 0 dropped as no speech; first word 2367 ms after MEDIA_START; caller stopped -> first audio median 1704 ms (0 acknowledgements, 0 holding lines), -> answer audio median 1553 ms (speech-to-text 464 ms, model 307 ms, voice 96 ms; base.en)
+voice-agent-1  | 2026-12-17 22:40:17.799 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x<phone>', 'channel_id': '1797547217.65', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:40:17.801 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#8: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:40:20,153 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:40:35,155 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:40:50,156 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:41:05,159 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:41:20,160 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:41:35,162 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:41:40,766 INFO leadbot.voice.agent: call ended: heard 13 speech segments, 13 transcribed, 0 dropped as no speech; first word 2319 ms after MEDIA_START; caller stopped -> first audio median 1909 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1846 ms (speech-to-text 433 ms, model 782 ms, voice 155 ms; base.en)
+voice-agent-1  | 2026-12-17 22:41:43,637 WARNING leadbot.voice.loopback: voice-agent memory 2322 MB (66 threads) over 2300 MB and the line is free: restarting in place
+voice-agent-1  | 2026-12-17 22:41:45,718 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 22:41:45,718 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 22:41:45,718 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 22:41:45,718 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 22:41:45,718 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 22:41:45,718 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 22:41:45,991 INFO leadbot.voice.agent: voice transport: using pipecat_asterisk:AsteriskWebsocketTransport
+voice-agent-1  | 2026-12-17 22:41:47,458 INFO leadbot.voice.agent: speech-to-text: scribe reachable (session_started, 42 keyterms) - calls hear the caller with it
+voice-agent-1  | 2026-12-17 22:41:53.835 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x706708004cb0', 'channel_id': '1797547313.69', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:41:53.838 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#0: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:41:57,136 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:42:12,138 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:42:27,139 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:42:42,141 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:42:57,143 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:43:09,829 INFO leadbot.voice.agent: call ended: heard 12 speech segments, 12 transcribed, 0 dropped as no speech; first word 2292 ms after MEDIA_START; caller stopped -> first audio median 2816 ms (1 acknowledgements, 0 holding lines), -> answer audio median 2576 ms (speech-to-text 577 ms, model 620 ms, voice 33 ms; base.en)
+voice-agent-1  | 2026-12-17 22:43:12,144 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:43:15.628 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x<phone>', 'channel_id': '1797547395.73', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:43:15.629 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#1: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:43:27,147 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:43:42,148 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:43:57,151 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:44:12,151 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:44:27,152 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:44:42,154 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:44:46,395 INFO leadbot.voice.agent: call ended: heard 19 speech segments, 19 transcribed, 0 dropped as no speech; first word 2803 ms after MEDIA_START; caller stopped -> first audio median 1356 ms (1 acknowledgements, 0 holding lines), -> answer audio median 1810 ms (speech-to-text 447 ms, model 315 ms, voice 155 ms; base.en)
+voice-agent-1  | 2026-12-17 22:44:52.600 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x7067080041b0', 'channel_id': '1797547492.77', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:44:52.601 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#2: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:44:57,156 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:45:12,158 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:45:27,160 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:45:42,161 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:45:57,163 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:46:12,222 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:46:27,250 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:46:42,251 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:46:50,715 INFO leadbot.voice.agent: call ended: heard 21 speech segments, 21 transcribed, 0 dropped as no speech; first word 2346 ms after MEDIA_START; caller stopped -> first audio median 1436 ms (2 acknowledgements, 0 holding lines), -> answer audio median 1285 ms (speech-to-text 492 ms, model 24 ms, voice 193 ms; base.en)
+voice-agent-1  | 2026-12-17 22:46:55.883 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x7067b0003bf0', 'channel_id': '1797547615.81', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:46:55.884 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#3: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:46:57,254 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:47:12,255 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:47:27,256 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:47:42,257 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:47:57,258 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:48:12,261 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:48:27,264 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:48:41,081 INFO leadbot.voice.agent: call ended: heard 18 speech segments, 18 transcribed, 0 dropped as no speech; first word 3855 ms after MEDIA_START; caller stopped -> first audio median 1697 ms (3 acknowledgements, 0 holding lines), -> answer audio median 1600 ms (speech-to-text 420 ms, model 746 ms, voice 119 ms; base.en)
+voice-agent-1  | 2026-12-17 22:48:42,321 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:48:47.477 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x706730005c10', 'channel_id': '1797547727.85', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:48:47.480 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#4: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:48:57,331 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:49:12,333 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:49:27,339 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:49:42,341 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:49:57,342 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:50:08,536 INFO leadbot.voice.agent: call ended: heard 7 speech segments, 7 transcribed, 0 dropped as no speech; first word 2658 ms after MEDIA_START; caller stopped -> first audio median 1927 ms (0 acknowledgements, 0 holding lines), -> answer audio median 1774 ms (speech-to-text 450 ms, model 777 ms, voice 180 ms; base.en)
+voice-agent-1  | 2026-12-17 22:50:12,352 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:50:14,065 WARNING leadbot.voice.loopback: voice-agent memory 2368 MB (55 threads) over 2300 MB and the line is free: restarting in place
+voice-agent-1  | 2026-12-17 22:50:16,006 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 22:50:16,006 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 22:50:16,006 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 22:50:16,006 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 22:50:16,006 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 22:50:16,007 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 22:50:16,297 INFO leadbot.voice.agent: voice transport: using pipecat_asterisk:AsteriskWebsocketTransport
+voice-agent-1  | 2026-12-17 22:50:17,647 INFO leadbot.voice.agent: speech-to-text: scribe reachable (session_started, 42 keyterms) - calls hear the caller with it
+voice-agent-1  | 2026-12-17 22:50:25.075 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x7066d0006960', 'channel_id': '1797547824.89', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:50:25.077 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#0: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:50:27,250 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:50:42,252 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:50:57,253 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:51:12,255 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:51:27,256 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:51:42,259 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:51:57,262 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:52:04,451 INFO leadbot.voice.agent: call ended: heard 16 speech segments, 16 transcribed, 0 dropped as no speech; first word 1844 ms after MEDIA_START; caller stopped -> first audio median 1814 ms (0 acknowledgements, 0 holding lines), -> answer audio median 1660 ms (speech-to-text 457 ms, model 313 ms, voice 104 ms; base.en)
+voice-agent-1  | 2026-12-17 22:52:08.991 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x70675003d890', 'channel_id': '1797547928.93', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:52:08.993 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#1: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:52:12,264 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:52:27,265 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:52:42,267 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:52:46,026 INFO leadbot.voice.agent: call ended: heard 7 speech segments, 7 transcribed, 0 dropped as no speech; first word 2540 ms after MEDIA_START; caller stopped -> first audio median 1640 ms (0 acknowledgements, 0 holding lines), -> answer audio median 1490 ms (speech-to-text 489 ms, model 37 ms, voice 108 ms; base.en)
+voice-agent-1  | 2026-12-17 22:52:51.459 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x<phone>', 'channel_id': '1797547971.97', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:52:51.460 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#2: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:52:57,269 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:53:12,271 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:53:27,273 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:53:42,275 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:53:57,325 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:54:05,454 INFO leadbot.voice.agent: call ended: heard 6 speech segments, 6 transcribed, 0 dropped as no speech; first word 3379 ms after MEDIA_START; caller stopped -> first audio median 1853 ms (1 acknowledgements, 0 holding lines), -> answer audio median 2146 ms (speech-to-text 523 ms, model 769 ms, voice 209 ms; base.en)
+voice-agent-1  | 2026-12-17 22:54:08.612 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x7067040037d0', 'channel_id': '1797548048.101', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
+voice-agent-1  | 2026-12-17 22:54:08.614 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - SharedWhisperSTT#3: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 22:54:12,326 WARNING leadbot.voice.agent: ari events: TimeoutError
+voice-agent-1  | 2026-12-17 22:54:27,328 WARNING leadbot.voice.agent: ari events: TimeoutError
+
+$ sql: SELECT id, ts, substr(data,1,200) AS d FROM events WHERE type='voice_error' AND ts >= '2026-12-17 22:28:00' AND ts <= '2026-12-17 22:36:00' ORDER BY id LIMIT 30
+id	ts	d
+35092	2026-12-17 22:28:25	{"call": 5, "mail": "ForbiddenContent"}
+35093	2026-12-17 22:28:26	{"call": 6, "mail": "ForbiddenContent"}
+35099	2026-12-17 22:28:28	{"call": 7, "mail": "ForbiddenContent"}
+35100	2026-12-17 22:28:29	{"call": 8, "mail": "ForbiddenContent"}
+35101	2026-12-17 22:28:31	{"call": 10, "mail": "ForbiddenContent"}
+35103	2026-12-17 22:28:33	{"call": 12, "mail": "ForbiddenContent"}
+35104	2026-12-17 22:28:34	{"call": 14, "mail": "ForbiddenContent"}
+35107	2026-12-17 22:28:36	{"call": 16, "mail": "ForbiddenContent"}
+35143	2026-12-17 22:33:37	{"call": 5, "mail": "ForbiddenContent"}
+35144	2026-12-17 22:33:38	{"call": 6, "mail": "ForbiddenContent"}
+35145	2026-12-17 22:33:39	{"call": 7, "mail": "ForbiddenContent"}
+35146	2026-12-17 22:33:41	{"call": 8, "mail": "ForbiddenContent"}
+35147	2026-12-17 22:33:42	{"call": 10, "mail": "ForbiddenContent"}
+35148	2026-12-17 22:33:44	{"call": 12, "mail": "ForbiddenContent"}
+35149	2026-12-17 22:33:46	{"call": 14, "mail": "ForbiddenContent"}
+35150	2026-12-17 22:33:48	{"call": 16, "mail": "ForbiddenContent"}
+(16 row(s))
