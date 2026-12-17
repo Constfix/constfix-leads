@@ -422,3 +422,33 @@ def test_confident_not_apologetic_no_sorry_for_ringing(ctx, model, want):
 def test_sorry_stays_for_a_repair_or_sympathy(ctx, said, model, keep):
     s = _ready(ctx, [model])
     assert keep in s.hear(said)[0]
+
+
+# ---------------------------------------------------------------- Teacher's #14 (board teach-next-14): Ray's call #21
+# Ray #21 T1-T3: 'Hi, Sarah. Yeah, how's it going?' -> 'Yeah, um, not bad, thanks for asking.' + a 20-word company line,
+# no question back -> 'That's good. What do you want me to do?'. Real calls: 'how are you?' gets a 'fine' plus the question
+# back in 52% (166 of 320, Teacher's count); the answer itself is 2 words (median, p90 5).
+RAY21_MODEL = ("Yeah, um, not bad, thanks for asking. We're a London repairs and maintenance firm, our own team plus "
+               "trusted subcontractors, 24/7, even Christmas Day.")
+
+
+def test_ray_21_hows_it_going_gets_a_short_answer_and_the_question_back(ctx):
+    seen = []
+    s = _session(ctx, [RAY21_MODEL, "I'm calling to get ConstFix on your approved contractor list."], seen=seen)
+    s.opening()
+    said, end = s.hear("Hi, Sarah. Yeah, how's it going?")
+    assert said in social.HELLO_BACK and not end and not seen          # Ray #21: the model's 20-word company line
+    answer = social.strip_ask_back(said)
+    assert len(answer.split()) <= 5 and social.asks_how(said)             # short (real p90 5 words) + the question back
+    s.hear("That's good. What do you want me to do?")                     # Ray #21 T3
+    notes = seen[-1][1]
+    assert "answer it straight - why you rang" in notes and "A couple of warm words back" not in notes
+
+
+def test_their_how_answer_still_gets_a_warm_word(ctx):
+    seen = []
+    s = _session(ctx, ["Glad to hear it. I'm calling to get ConstFix on your approved contractor list."], seen=seen)
+    s.opening()
+    s.hear("Hi Sarah, how's it going?")
+    s.hear("Yeah, not bad, thanks.")
+    assert "They've answered your 'how are you?'" in seen[-1][1]

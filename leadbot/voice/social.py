@@ -425,8 +425,15 @@ def greeting_note(said: str | None, asked_before: bool, time_ok: bool) -> str:
                    "and no other question this turn.")
 
 
-def after_greeting_note(said: str | None) -> str:
-    """The note for their answer to her 'and you?' (session._notes, voice.smalltalk on)."""
+def after_greeting_note(said: str | None) -> str | None:
+    """The note for their answer to her 'and you?' (session._notes, voice.smalltalk on); None when it isn't one.
+    Teacher's #14 (Ray's call #21 T3: 'That's good. What do you want me to do?' after her ask-back): they skipped it and
+    asked what she wants - a straight answer, no 'Good stuff'."""
+    if not says_how(said):
+        if "?" in str(said or ""):
+            return ("They went straight past the 'how are you?' and asked what you want: answer it straight - why you "
+                    "rang, in a sentence - with no 'Good stuff' or 'Glad to hear it'.")
+        return None
     bad = re.search(r"(?i)\bnot (?:great|so good|too good|brilliant)\b|\bcould be better\b|\bbeen better\b|"
                     r"\b(?:awful|terrible|rough|rubbish|shattered)\b", str(said or ""))
     return ("They've answered your 'how are you?'. " +

@@ -1394,7 +1394,7 @@ class CallSession:
                 notes.append(social.ONE_ASK_NOTE)        # SARAH-SMALLTALK (Teacher's #14, robot #288)
             if hay:                                      # SARAH-SMALLTALK: a short answer, asked back once, then stop
                 notes.append(social.greeting_note(said, self._asked_how(), self._time_ok()))
-            elif hello and self._answering_her_how(last):
+            elif hello and self._answering_her_how(last) and social.after_greeting_note(said):
                 notes.append(social.after_greeting_note(said))
         if self._switch("mood", "robot"):                # SARAH-MOOD: their mood from their words and turn lengths
             md = self._mood()                            # (a pitch turn's own note wins over 'curt' / 'chatty')
