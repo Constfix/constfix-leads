@@ -358,12 +358,12 @@ def test_ray_18_myself_me_is_an_answer_not_a_mishearing(ctx):
 def test_ray_18_after_yes_i_did_no_saying_back_she_moves_on(ctx):
     seen = []
     s = _session(ctx, ["Who looks after contractors on your side at the moment?",
-                       "Sorry, I didn't quite catch that, did you say it's you who handles contractors?",
                        "Okay, thanks, so it's you who looks after contractors.",                    # [9] as said
                        "Great. How does someone usually get set up on your approved list?"], seen)  # the move-on
     s.opening()
     s.hear("Yeah, go on.")
-    s.hear("Myself, me")
+    s._say("them", "Myself, me")                                     # [6] and [7] as they were (lesson 5 now drops
+    s._say("ai", "Sorry, I didn't quite catch that, did you say it's you who handles contractors?")   # that check)
     reply, end = s.hear("Yeah, I did.")                              # [8]
     assert reply == "Great. How does someone usually get set up on your approved list?" and not end
     assert "don't say it back" in seen[-2][1]
@@ -483,3 +483,146 @@ def test_one_stock_line_after_a_real_reply_is_still_fine(ctx):
     assert s.hear("Do you do EICRs?") == (script.FALLBACK, False)
     assert s.hear("Okay, go on then.")[0].endswith("Who looks after that?")
     assert s.hear("Are you insured?") == (script.FALLBACK, False)   # not twice running: still the line
+
+
+# ---------------------------------------------------------------- 11. teacher's #1: who's this? short; time asked once
+WHO_FIRST = "It's Sarah from ConstFix, we're a London repairs and maintenance company."
+
+
+def _robot_session(ctx, replies, seen=None):
+    from leadbot.voice import loopback
+    s = _session(ctx, replies, seen)
+    tok = loopback.TOKEN_PREFIX + "flowtest"
+    ctx.db.execute("UPDATE voice_calls SET token=? WHERE id=?", (tok, s.call_id))
+    s.call = dict(s.call, token=tok)
+    return s
+
+
+def test_who_after_a_yes_never_asks_for_time_again_robots_273_279_296(ctx):
+    s = _session(ctx, ["Lovely. We'd like to get ConstFix on your approved contractor list. Who looks after that?"])
+    s.opening()
+    s.hear("Yeah, go on.")                                           # a yes to 'have you got two minutes?'
+    reply, _ = s.hear("Sorry, who's this again?")
+    assert reply == WHO_FIRST and "two minutes" not in reply         # was the whole line + 'Have you got two minutes?'
+
+
+def test_who_before_any_yes_still_asks_once(ctx):
+    s = _session(ctx, [])
+    s.opening()
+    assert s.hear("Sorry, who is this?") == (script.briefed_who_line(), False)   # real calls: Ray's line as it is
+
+
+def test_robot_calls_get_the_short_who_answer(ctx):
+    s = _robot_session(ctx, ["Lovely. We'd like to get ConstFix on your approved contractor list. Who looks after that?"])
+    s.opening()
+    assert s.hear("Sorry, who is this?") == ("It's Sarah from ConstFix. Have you got two minutes?", False)
+    s.hear("Yeah, go on.")
+    assert s.hear("Who did you say you were?") == ("It's Sarah from ConstFix.", False)
+
+
+def test_her_own_time_question_after_a_yes_is_dropped_in_any_words_robot_285(ctx):
+    s = _session(ctx, ["Great. We'd like to get on your contractor list. Is now still okay for a quick chat?",
+                       "Have you got a sec? Who looks after contractors?"])
+    s.opening()
+    reply, _ = s.hear("Yeah, go on, make it quick.")
+    assert "still okay" not in reply and "contractor list" in reply
+    reply, _ = s.hear("Right.")
+    assert "got a sec" not in reply and reply.endswith("Who looks after contractors?")
+
+
+# ---------------------------------------------------------------- 12. lesson 5: never re-ask what they already said
+def test_ray_18_a_check_of_what_they_just_told_her_is_dropped(ctx):
+    s = _session(ctx, ["Who looks after contractors on your side at the moment?",
+                       "Sorry, I didn't quite catch that, did you say it's you who handles contractors?",   # [7]
+                       "Great. How does someone usually get set up on your approved list?"])
+    s.opening()
+    s.hear("Yeah, go on.")
+    reply, _ = s.hear("Myself, me")                                  # [6]
+    assert reply == "Great. How does someone usually get set up on your approved list?"
+
+
+def test_ray_19_the_firm_they_named_is_never_asked_again_in_other_words(ctx):
+    seen = []
+    s = _session(ctx, ["Right. Who are you using at the moment for repairs?",
+                       "Got it. And which firm do you usually call out for repairs?",
+                       "Do you ever need a backup for when they can't get out?"], seen)
+    s.opening()
+    s.hear("Yeah, go on.")
+    reply, _ = s.hear("Urang.")
+    assert "which firm" not in reply and reply.endswith("Do you ever need a backup for when they can't get out?")
+    assert "already told you" in seen[1][1] and "who they use" in seen[1][1]
+
+
+def test_we_use_our_own_team_means_she_never_asks_if_they_use_contractors(ctx):
+    s = _session(ctx, ["Makes sense. What kind of properties do you look after?",
+                       "Lovely. Do you use any outside contractors at all?",
+                       "Would it help to have a backup on file for busy spells?"])
+    s.opening()
+    s.hear("Yeah, go on.")
+    s.hear("We mostly use our own team for repairs.")
+    reply, _ = s.hear("We manage blocks of flats in Croydon.")
+    assert "outside contractors" not in reply and reply.endswith("busy spells?")
+
+
+def test_what_kind_of_properties_is_never_asked_after_they_said(ctx):
+    s = _session(ctx, ["Nice. What kind of properties are they, mostly?", "Who looks after repairs for those?"])
+    s.opening()
+    reply, _ = s.hear("Go on. We're a lettings agency, mostly flats in Lewisham.")
+    assert "kind of properties" not in reply and reply.endswith("Who looks after repairs for those?")
+
+
+# ---------------------------------------------------------------- 13. Ray's test call #20 (20:42 UTC): endings
+def _ray20(ctx, replies, seen=None, turns=2):
+    s = _session(ctx, ["Brilliant, thanks. So, um, we do repairs and maintenance across London. Who looks after your "
+                       "contractors at the moment?", *replies], seen)
+    s.max_turns = turns                                              # (the call reached the 14-turn cap at [29])
+    s.opening()
+    s.hear("Yeah, sure.")                                            # [7]
+    return s
+
+
+def test_ray_20_an_unfinished_question_at_the_cap_is_not_closed_on(ctx):
+    s = _ray20(ctx, ["Fair question. We've done over thirty thousand jobs since we started.",          # [28]
+                     "Sorry, go on?",                                                                  # to [29]
+                     "We also do damp and mould, leaks and doors, all with photos and an itemised invoice."])
+    s.hear("Yeah. So what's the benefits of ConstFix? Why should we choose them?")                     # [27]
+    reply, end = s.hear("Okay. What has...")                                                           # [29]
+    assert reply == "Sorry, go on?" and not end                      # it was the whole close, mid-question
+    reply, end = s.hear("What else do you do?")                      # his question: answered, then the close
+    assert reply.startswith("We also do damp and mould") and reply.endswith(SHORT)
+
+
+def test_ray_20_never_the_close_again_when_they_talk_over_it(ctx):
+    s = _ray20(ctx, ["Sorry, I meant you can email us anytime. We also cover roofs, drains and electrics.",
+                     "Sorry, that's only if you want to send something over. What else can I tell you?"])
+    s._close()                                                       # [30] the close ...
+    s.interrupted("You can email us at sales at constfix dot co dot uk, and")       # ... cut by Ray
+    reply, end = s.hear('I never said you, I need to email you. I said, "What else?"')                # [31]
+    assert SHORT not in reply and "roofs, drains and electrics" in reply and not end   # it was the close again
+    reply, end = s.hear("Why you telling me your email?")                                              # [33]
+    assert SHORT not in reply and not end
+
+
+def test_ray_20_a_question_after_a_heard_close_is_answered_never_goodbye(ctx):
+    s = _ray20(ctx, ["Sorry, that's only if you want to send something over. What else can I tell you?"])
+    s._close()
+    s.interrupted(SHORT)                                             # heard in full, opt-out included
+    reply, end = s.hear("Why you telling me your email?")
+    assert reply.startswith("Sorry, that's only if") and not end    # was 'Goodbye.' and the line down
+    reply, end = s.hear("Okay, bye.")
+    assert end and SHORT not in reply                                # the close is never said twice
+
+
+def test_ray_20_opt_out_and_goodbye_after_a_cut_close_stay_as_they_were(ctx):
+    s = _ray20(ctx, [])
+    s._close()
+    s.interrupted("You can email us at sales at")
+    reply, end = s.hear("Please don't call us again.")              # do-not-call: exactly as before (hard line)
+    assert reply == script.opt_out_close(ctx.limits) and end and s.outcome == "opted_out"
+
+
+def test_ray_20_a_goodbye_over_a_cut_close_still_gets_the_close(ctx):
+    s = _ray20(ctx, [])
+    s._close()
+    s.interrupted("You can email us at sales at")
+    assert s.hear("Okay, bye.")[0] == SHORT                          # the opt-out offer wasn't heard yet: said

@@ -327,6 +327,7 @@ class TurnBridge:
         self._gap_from: float | None = None              # when the caller stopped, for the reply now being spoken
         # HUMAN-D3 17 Dec: a copy of Sarah's own TTS audio ([rate, bytes] per TTS run), measured after the call
         self.tts_segments: list = []
+        self.tts_marks: list = []                        # SARAH-VOICE: per TTS run, which reply it belongs to
         self._tts_bytes = 0
         # PHANTOM 17 Dec (Ray's call 9): what was heard while Sarah's audio was playing at the phone (hearing.py)
         from collections import deque
@@ -554,8 +555,9 @@ class TurnBridge:
 
     def caller_floor(self) -> float | None:
         """SARAH-INTERRUPT (SARAH-TIMING's background fix): the quietest a voice can be and still be the caller's - their
-        own level on this call (median p90 of their turns, hearing.caller_level) less background_db. None until known,
-        with background_db 0, or with limits voice.barge_ignores_background off ('robot' = robot calls only)."""
+        own level on this call (median p90 of their turns, hearing.caller_level; while her opening plays, their one
+        greeting) less background_db. None until known, with background_db 0, or with limits
+        voice.barge_ignores_background off ('robot' = robot calls only)."""
         from . import hearing
         on = getattr(self, "_bg_barge_on", None)
         if on is None:
@@ -565,8 +567,23 @@ class TurnBridge:
                 on = False
             self._bg_barge_on = on
         bg = float((getattr(self, "echo", None) or {}).get("background_db") or 0.0)
-        lvl = hearing.caller_level(getattr(self, "caller_levels", None) or [])
+        levels = getattr(self, "caller_levels", None) or []
+        lvl = hearing.caller_level(levels)
+        if lvl is None and len(levels) == 1 and getattr(self, "_opening_live", False):
+            lvl = float(levels[0])                       # lesson 5: during her opening, their greeting's level
         return None if not on or bg <= 0 or lvl is None else lvl - bg
+
+    def caller_onset(self, now: float | None = None) -> bool:
+        """SARAH-TIMING 18 Dec (robot calls #194 / #206: 'Got it.' / 'Mm, okay.' played over the caller starting again
+        - the clip goes out on a timer, and the VAD needs ~0.2 s of their voice before it says 'started'): the line
+        went loud within ONSET_HOLD_S while none of her audio (or its echo) was playing - a voice starting."""
+        now = self.clock() if now is None else now
+        if not self.voice_starting(now):
+            return False
+        try:
+            return not self.sarah_audible(now)
+        except Exception:                                # noqa: BLE001
+            return True
 
     def voice_starting(self, now: float | None = None) -> bool:
         """A voice may be starting on the callee's line right now (loud within ONSET_HOLD_S)."""
@@ -835,6 +852,38 @@ class TurnBridge:
         self.barge_in()
         log.info("turn: she began over the caller and they kept talking - she gives way (%.2f s in)", now - heard)
         return True
+
+    def resume_after_false_stop(self, text: str | None, dropped: bool) -> str | None:
+        """SARAH-INTERRUPT (lesson 4): a barge-in stopped her, and what stopped her was no turn - its words were dropped
+        (dropped: line noise, a background voice, her echo; offline bench: a real-length 'okay' / 'yeah' (0.5-0.9 s,
+        real calls' median backchannel 0.68 s) stops her 0.4 s in) or are a lone 'yeah' / 'mm' / 'okay'. Before, she
+        then said nothing until 'still there?' (dropped) or the model wrote a new reply to 'Okay.'. Now she picks up
+        her cut line from the start of the sentence it was cut in (session.resume_cut). The words to say, or None.
+        limits voice.resume_after_false_stop: 'robot' | true | false."""
+        if getattr(self, "_resume_on", None) is None:
+            try:
+                self._resume_on = bool(self.session._switch("resume_after_false_stop", "robot"))
+            except Exception:                            # noqa: BLE001 - as before
+                self._resume_on = False
+        if not self._resume_on or self.carry is not None or self.machine or self.on_hold is not None:
+            return None
+        t = self.turn or {}
+        if not (t.get("seg") or {}).get("barge") or getattr(self, "caller_talking", False):
+            return None
+        said = " ".join(str(text or "").split())
+        if not dropped and not _BACKCHANNEL_ONLY.match(said):
+            return None
+        try:
+            rest = self.session.resume_cut(None if dropped else said)
+        except Exception as e:                           # noqa: BLE001 - as before: silence / an ordinary turn
+            log.warning("resume: %s", type(e).__name__)
+            return None
+        if rest:
+            self.resumes = getattr(self, "resumes", 0) + 1
+            self.note_said(rest)                         # PHANTOM: her echo of it is not the caller
+            log.info("turn: what stopped her was not a turn (%s) - she picks up her line (%d words)",
+                     "dropped" if dropped else "a backchannel", len(rest.split()))
+        return rest or None
 
     def _carry_live(self) -> dict | None:
         c = self.carry
@@ -1201,6 +1250,8 @@ class TurnBridge:
             return None                                  # TIMING: one filler a turn (never 'Mm, okay.' + 'Bear with me')
         if self.speaking or self.caller_talking or getattr(self.session, "done", False) or self.on_hold is not None:
             return None
+        if self.caller_onset():                          # SARAH-TIMING: their voice is starting again (not yet a
+            return None                                  # VAD 'started'): no clip over it
         if getattr(self, "turns_since_filler", 99) < 2:  # TIMING (call 9): never two turns running, whatever
             return None                                  # voice.ack_every says
         if self.ending_heard():                          # BRAIN3: never 'Mm, okay.' before the close / opt-out
@@ -1215,6 +1266,7 @@ class TurnBridge:
             if self.turns_since_ack < self.ack_every:    # STT-LATENCY: at most one turn in ack_every
                 return None
             options = [p for p in ACK_PHRASES if p != self.last_ack and p in self.clips]
+            options = self._fitting_clips(options, t)    # SARAH-ACKS 3/: which words only, never when
             if not options:
                 return None
             import random
@@ -1232,6 +1284,19 @@ class TurnBridge:
         if heard is not None:
             self._tl("fillers_after_play_end_ms", round((now - heard) * 1000))
         return phrase
+
+    def _fitting_clips(self, options: list, t: dict) -> list:
+        """SARAH-ACKS 3/ (limits voice.react_filler, default robot calls only): of the clips the agent may play, the
+        ones that fit what they said (acks.clip_for). Whether and when one plays is unchanged."""
+        try:
+            from . import acks
+            s = self.session
+            if not options or not acks.on(s, "react_filler"):
+                return options
+            last = next((x["text"] for x in reversed(s.transcript) if x["who"] == "ai"), None)
+            return acks.clip_for(options, t.get("said"), last)
+        except Exception:                                # noqa: BLE001 - the agent's own options
+            return options
 
     def _tl(self, key: str, value) -> None:
         """TIMING: one number on the call's timeline (at most 40 a kind)."""
@@ -1358,6 +1423,18 @@ class TurnBridge:
         segs = getattr(self, "tts_segments", None)
         if segs is not None and (not segs or segs[-1][1]):
             segs.append([0, bytearray()])
+        self._tts_mark()
+
+    def _tts_mark(self) -> None:
+        """SARAH-VOICE: the TTS run's reply = how many caller segments came before it (runs with the same mark are
+        sentences of one reply: the silence between them is her pause between sentences)."""
+        segs, marks = getattr(self, "tts_segments", None), getattr(self, "tts_marks", None)
+        if not segs or marks is None:
+            return
+        q = getattr(self, "q", None) or {}
+        del marks[len(segs):]
+        marks.extend([None] * (len(segs) - len(marks)))
+        marks[len(segs) - 1] = q.get("segments", 0)
 
     def tts_audio_in(self, audio: bytes, rate: int) -> None:
         """Sarah's TTS audio as it goes out: copied only (no work on the live loop), up to MAX_AUDIO_S."""
@@ -1370,6 +1447,7 @@ class TurnBridge:
             return
         if not segs or (segs[-1][0] and segs[-1][0] != rate):
             segs.append([rate, bytearray()])
+            self._tts_mark()
         segs[-1][0] = rate
         segs[-1][1] += audio
         self._tts_bytes += len(audio)
@@ -1478,6 +1556,8 @@ class TurnBridge:
             s._say("ai", script.STILL_THERE, note="silence: still there?")
             return script.STILL_THERE, False
         text = script.close_and_bye(s.ctx.limits)        # BRAIN2: Ray's close ends 'Thanks, bye.' - never twice
+        if getattr(s, "close_heard", None) and s.close_heard():   # SARAH-FLOW (#20): heard once - 'Goodbye.' only
+            text = script.GOODBYE
         busy = wrapped and bool(getattr(s, "busy_wrapped", None) and s.busy_wrapped())
         if busy:                                         # SARAH-FLOW: they can't talk - she lets them go
             text = f"{script.LET_GO} {text}"
@@ -1527,27 +1607,48 @@ class TurnBridge:
 
     def hold_turn(self, text: str) -> tuple[str, bool] | None:
         """Hold / put through (runs on the call's lane: it writes the transcript). (words, end) to say - '' says
-        nothing - or None: an ordinary turn."""
-        from . import script
+        nothing - or None: an ordinary turn.
+        SARAH-GATEKEEPER 18 Dec (limits voice.gatekeeper, default on): the real calls' hold phrases too ('let me check
+        if she's in', 'hang on', 'I'll put you on hold' - 4,943 of 14,412 were 'let me check'; real holds last ~10 s
+        median, so the 6 s still-there went out over them); never a hold when the same line asks who she is; the same
+        person back ('Hi, sorry, she's in a meeting, can I take a message?', 'Hello? You still there?') is answered,
+        never given the opening again; a bare 'Hello?' is a new person only after a transfer; back with another
+        'hold on / I'll put you through' is on hold again."""
+        from . import gatekeeper, script
         said = " ".join(str(text or "").split())[:600]
-        if self.on_hold is None:
-            if not said or not HOLD_ASK.search(said) or self.session.done or script.wants_out(said):
-                return None
+        sw = getattr(self.session, "_switch", None)
+        gk = bool(sw("gatekeeper", True)) if callable(sw) else True
+
+        def asks_hold(t: str) -> bool:
+            return gatekeeper.hold_ask(t, HOLD_ASK) if gk else bool(HOLD_ASK.search(t))
+
+        def go_on_hold(note: str) -> tuple[str, bool]:
             self.session._say("them", said)
-            self.session._say("ai", HOLD_OK, note="asked to hold: silent until someone speaks")
+            self.session._say("ai", HOLD_OK, note=note)
             self.on_hold = self.clock()
+            self.hold_transfer = gatekeeper.transfer(said)
+            self.holds = getattr(self, "holds", 0) + 1
             return HOLD_OK, False
+
+        if self.on_hold is None:
+            if not said or not asks_hold(said) or self.session.done or script.wants_out(said):
+                return None
+            return go_on_hold("asked to hold: silent until someone speaks")
         if HOLD_NOISE.search(said):                      # music, a recorded queue message: silence
             return "", False
         self.held_s += self.clock() - self.on_hold
         self.on_hold = None
         words = said.split()
-        if NEW_PERSON.search(said) and len(words) <= 12 and not script.asks_if_human(said):
+        fresh = (gatekeeper.new_person(said, bool(getattr(self, "hold_transfer", False)), NEW_PERSON) if gk else
+                 bool(NEW_PERSON.search(said)) and len(words) <= 12)
+        if fresh and not script.asks_if_human(said):
             self.session._say("them", said)              # someone new picked up: who she is, again (disclosure)
             text2 = script.opening(self.session.briefed())
             self.session._say("ai", text2, note="opening said again after being put through")
             return text2, False
-        return None                                      # the same person back: an ordinary turn
+        if gk and asks_hold(said) and not self.session.done and not script.wants_out(said):
+            return go_on_hold("asked to hold again: silent until someone speaks")   # 'She's free, I'll put you
+        return None                                      # the same person back: an ordinary turn      # through.'
 
     def heard_stream(self, text: str):
         """The caller's words -> yields (sentence to speak now, end); stops at a barge-in."""
@@ -1559,7 +1660,9 @@ class TurnBridge:
         self.latency.heard()
         heard = None                                     # SARAH-HEARING: how sure the hearing is of these words
         try:
-            heard = self.hearing.doubt_for(text) if getattr(self, "hearing", None) is not None else None
+            src = getattr(self, "hearing", None)
+            src = src if src is not None else getattr(self, "whisper_heard", None)   # SARAH-HEARING 4/: whisper's
+            heard = src.doubt_for(text) if src is not None else None
         except Exception:                                # noqa: BLE001 - the text rules decide
             heard = None
         gen = self.session.hear_stream(text, filler=self.fillers.pick(self.session.turns + 1),
@@ -1606,6 +1709,7 @@ class TurnBridge:
                                         ("carry_ons", getattr(self, "carry_ons", 0) or None),          # TIMING4
                                         ("carry_yields", getattr(self, "carry_yields", 0) or None),
                                         ("over_yields", getattr(self, "over_yields", 0) or None),  # SARAH-INTERRUPT
+                                        ("resumes", getattr(self, "resumes", 0) or None),          # SARAH-INTERRUPT
                                         ("split_dropped", getattr(self, "split_dropped", 0) or None),   # TIMING3
                                         ("held_for_caller_ms", getattr(self, "held_for_caller_ms", None) or None))
                       if v is not None})
@@ -1692,10 +1796,11 @@ class TurnBridge:
         try:                                             # HUMAN-D3: next to Erica's numbers (after the call, here)
             from .liveliness import benchmarks
             ai = [str(t.get("text") or "") for t in self.session.transcript if t.get("who") == "ai"]
-            out.update(benchmarks(q["reply_gaps"], ai, q["sarah_talk"], getattr(self, "tts_segments", None)))
+            out.update(benchmarks(q["reply_gaps"], ai, q["sarah_talk"], getattr(self, "tts_segments", None),
+                                  getattr(self, "tts_marks", None)))
         except Exception:                                # noqa: BLE001 - a measurement never breaks a call
             pass
-        self.tts_segments = []                           # the audio copy is dropped: never stored
+        self.tts_segments, self.tts_marks = [], []       # the audio copy is dropped: never stored
         out["problems"] = quality_problems(out, machine=self.machine) or None
         return out
 
@@ -2073,6 +2178,11 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     # PHANTOM: her own voice coming back / line noise; TIMING3: a split sentence's end, already heard
                     if bridge.carry_settled() == "again":    # TIMING4: she yielded for nothing: answer it again
                         answer_soon(self, "", rejoin=True)
+                    else:                                # SARAH-INTERRUPT: stopped by a sound that was no turn -
+                        rest = await loop.run_in_executor(bridge.lane, bridge.resume_after_false_stop, frame.text,
+                                                          True)
+                        if rest:                         # she picks up her line
+                            await self.push_frame(TTSSpeakFrame(rest))
                     return
                 if script.says_goodbye(frame.text) and (bridge.speaking or bridge.sarah_audible()):
                     bridge.barge_in()                    # BRAIN2 (robot calls: 'Okay, that's fine, thanks.' / 'Bye.'
@@ -2096,6 +2206,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     return                               # opening answers it
                 if bridge.backchannel_only(frame.text):  # HUMAN-A: 'mm-hm' over her while she talks on: no reply
                     bridge.backchannels_heard += 1
+                    return
+                rest = await loop.run_in_executor(bridge.lane, bridge.resume_after_false_stop, frame.text, False)
+                if rest:                                 # SARAH-INTERRUPT: a lone 'okay' stopped her: she picks up
+                    await self.push_frame(TTSSpeakFrame(rest))
                     return
                 held = await loop.run_in_executor(bridge.lane, bridge.hold_turn, frame.text)
                 if held is not None:                     # hold / put through: 'Yes, of course.', silence, or the
@@ -2245,6 +2359,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                                model=bridge.echo_model,
                                relaxed=lambda now: bridge.carry is None and bridge.carry_window(now) == "playing",
                                caller_floor=bridge.caller_floor)   # SARAH-INTERRUPT: not a background voice
+    try:                                                 # SARAH-INTERRUPT: their short words never learned as her echo
+        guard.clean_echo = bool(bridge.session._switch("echo_ignores_caller_words", "robot"))
+    except Exception:                                    # noqa: BLE001 - as before
+        guard.clean_echo = False
     bridge.guard = guard
     meter = _hearing.SegmentMeter(getattr(bridge, "echo", None), clock=getattr(bridge, "clock", time.monotonic))
 
@@ -2684,6 +2802,7 @@ class _FastWhisper:
 
     def __init__(self, model, beam: int = 1, prompt: str | None = STT_PROMPT):
         self._m, self._beam, self._prompt = model, beam, prompt
+        self._heard = None                               # SARAH-HEARING 4/: the call's hearing.WhisperHeard.heard
 
     def transcribe(self, audio, **kw):
         if STT_TRIM.get("on", True):                     # LATENCY: no long silence after the words (whisper's time)
@@ -2695,13 +2814,23 @@ class _FastWhisper:
             kw.setdefault("initial_prompt", self._prompt)
         segs, info = self._m.transcribe(audio, **kw)
 
+        heard = self._heard
+
         def counted():
             _WHISPER_STATS["segments"] += 1
+            kept = []
             for seg in segs:
                 p = getattr(seg, "no_speech_prob", 0.0) or 0.0
                 out = _Seg(seg, phantom(getattr(seg, "text", ""), p))
                 _WHISPER_STATS["kept" if out.no_speech_prob < NO_SPEECH_MAX else "dropped_no_speech"] += 1
+                if out.no_speech_prob < NO_SPEECH_MAX:
+                    kept.append((getattr(seg, "text", ""), getattr(seg, "avg_logprob", None)))
                 yield out
+            if callable(heard):                          # SARAH-HEARING 4/: whisper's own confidence for the turn
+                try:
+                    heard(kept)
+                except Exception:                        # noqa: BLE001 - never breaks hearing
+                    pass
         return counted(), info
 
     def __getattr__(self, name):
@@ -2823,6 +2952,7 @@ def make_stt(ps: dict, cfg: dict | None = None, ctx=None):
             self._model = shared_whisper(str(name), getattr(self, "_device", "cpu"),
                                          getattr(self, "_compute_type", "int8"), int(ps["stt_beam_size"]))
             self._model._prompt = vocab["prompt"]        # HEARING-VOCAB: this call's words (its own wrapper)
+            self._model._heard = None                    # SARAH-HEARING 4/: set per call after this (robot calls)
             check = getattr(self, "_unsupported_language", None)
             why = check() if callable(check) else None
             if why:
@@ -3157,6 +3287,8 @@ def call_hearing(bridge) -> dict:
         out["human_after_machine"] = int(bridge.human_after_machine)
     if getattr(bridge, "held_s", 0):
         out["held_s"] = round(bridge.held_s)
+    if getattr(bridge, "holds", 0):                      # SARAH-GATEKEEPER: how often she was put on hold
+        out["holds"] = int(bridge.holds)
     summary = getattr(bridge, "turn_summary", None)
     if callable(summary):
         out.update(summary())
@@ -5573,6 +5705,11 @@ def _run() -> int:
         else:
             services = await build_services(c, ctx)      # model loading off the loop
         bridge.hearing = getattr(services.get("stt"), "leadbot_hearing", None)
+        if bridge.hearing is None and hearing.whisper_doubt_on(c, robot) and services.get("stt") is not None:
+            bridge.whisper_heard = hearing.WhisperHeard()                     # SARAH-HEARING 4/: whisper's doubt
+            m = getattr(services["stt"], "_model", None)
+            if m is not None and hasattr(m, "_heard"):
+                m._heard = bridge.whisper_heard.heard
         bridge.stt_choice = _STT_ACTIVE.get("choice")
         terms = getattr(bridge, "vocab", None)           # HEARING-VOCAB: + the firm being called (before it connects);
         hearing.use_terms(services.get("stt"), terms,    # HEARING-10: robot calls on Scribe too (loopback scribe_share)

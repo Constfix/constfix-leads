@@ -69,13 +69,24 @@ def test_never_calls_ray_sarah_and_never_asks_for_time_again(ctx):
     assert first.startswith("Right. Thanks... I'll keep it quick.")
 
 
-def test_why_gets_a_whole_answer_and_no_mm_okay(ctx):
+def test_why_gets_a_whole_answer_and_no_mm_okay(ctx, monkeypatch):
+    # SARAH-PITCH (Ray's test call #20: 'why should we choose them?' got stats): on Ray's own test phone the pitch
+    # coach (voice.pitch_coach 'test') gives one reason tied to them + one proof + the ask instead of this playbook;
+    # with the coach off, the BRAIN5/6 playbook is unchanged
+    from leadbot.voice import session as session_mod
+    real = session_mod._vlimit
+    monkeypatch.setattr(session_mod, "_vlimit", lambda c, k, d: False if k == "pitch_coach" else real(c, k, d))
     s, out, seen = _replay(ctx)
     ans = out["But why? What's the benefit? What, what does ConstFix do that others don't?"]
     assert not ans.startswith("Mm") and "and to be honest." not in ans
     assert "thirty thousand jobs" in ans and "Christmas included" in ans     # the whole answer sentence
     assert "adding us to your list" not in ans                                  # not the list ask again
     assert any("What's hardest to get covered" in u for u in seen)              # the why-us playbook
+
+
+def test_on_rays_test_phone_why_gets_the_pitch_coach_not_the_playbook(ctx):
+    s, out, seen = _replay(ctx)
+    assert any("They want the pitch" in u for u in seen) and not any("What's hardest to get covered" in u for u in seen)
 
 
 def test_a_confused_caller_gets_what_we_do_without_self_talk(ctx):

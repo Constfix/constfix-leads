@@ -117,6 +117,35 @@ Lesson 3 (busy "can't talk" twice means the close at once) has been in since 4c0
 - There was no filter note, so the model gave nothing usable at all. The cause is outside flow: the BRAIN agent's Opus switch (d0795469).
 - Flow guard: with nothing usable twice in a row, she says "I'll let you go." + Ray's close. She never says the stock line twice running.
 
+### Lesson 6, teacher's #1: "who's this?" short, the time asked once (18 Dec)
+
+**12j.** The teacher's numbers: real people answer "who's this?" in about 3 words (87% use 6 or fewer). Sarah's who line ran 16 words + "Have you got two minutes?": in 5 of 9 calls they had already said yes, and 3 hung up next (#273 #279 #296). She asked for the time 21 times over 35 calls (4 in #285).
+- A yes (or "go on" / "make it quick" / "what's it about?") after ANY of her time questions now counts. A later who line asking again no longer resets it.
+- After that yes she never asks for the time again: not in the who line, which drops its "Have you got two minutes?", and not from the model in any wording ("is now still okay", "got a sec", "quick chat?").
+- With `voice.who_short` the who answer is "It's Sarah from ConstFix." (the approved line's own first words).
+  - Default `robot`: robot calls only.
+  - **Open decision for Ray:** true for real calls.
+- The unbriefed opening and its AI disclosure are untouched.
+
+### Lesson 5: never re-ask what they already said (18 Dec)
+
+**12k.** What a caller line has settled is now tracked (`session._answered`):
+- who handles contractors ("myself", "the maintenance team")
+- who they use (a firm's name, "our own team", "a few firms")
+- whether they use contractors
+- what kind of properties ("we manage blocks", "we're a lettings agency")
+
+A question of hers that asks for any of these again, in any words and including a check ("did you say it's you who handles ...?"), is dropped (`_drop_why`: "already answered: ..."). The model is told what they've already said.
+- Cases: Ray's #18 [7], #19's "which firm", the firm type.
+
+### Ray's test call #20 (20:42 UTC): never the close twice, never mid-question (18 Dec)
+
+**12l.** Ray's 15th turn, "Okay. What has..." (mid-question), went over the 14-turn cap (`MAX_TURNS`), so the close was said in code. He then talked over it three times ("Why you telling me your email?"), and each time the whole close was said again ("interrupted close").
+- **The cap.** A question is answered first and the close follows in the same turn. An unfinished line ("What has...", "I said, um-") is let finish. Once any close was said, the cap (and the 255 s tick) never says it again. MAX_CALL_S still ends the call.
+- **Talked over.** After a close, cut or whole, a question or more to say is answered by the model, never with the close again. A note says don't repeat our email or the goodbye.
+- **Already heard.** Once the close's opt-out offer has been heard, any later ending (their bye, silence, the 300 s cap) is a plain "Goodbye."
+- **Unchanged (hard line).** An opt-out is answered exactly as before. A goodbye over a close cut before its opt-out offer still gets the whole close.
+
 ### ab830047: robot hearing (robot only)
 
 **13.** The robot no longer takes a lone "Bye." heard from Sarah before her close as her close. In #196 its whisper heard her 0.3 s "Mm." as "Bye.", and it hung up.
@@ -130,9 +159,9 @@ Lesson 3 (busy "can't talk" twice means the close at once) has been in since 4c0
 - `leadbot/voice/robot_bugs.py`: the judge's close rule.
 
 ## Tests
-- `tests/test_sarahflow.py` (61) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
+- `tests/test_sarahflow.py` (74) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
 - `tests/test_loopback.py::test_a_game_caller_that_decides_to_go_says_it_then_hangs_up` was updated: the robot now waits for her close after "Not interested. Bye."
-- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2006 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
+- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2278 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
   - 2 tests fail the same way on main, both network-only (huggingface blocked here): test_smartturn.py::test_the_session_loader_records_why_and_never_raises and test_voiceb_loop_free.py::test_models_load_in_a_worker_thread_and_fall_back_to_the_loop.
 - `script.wording_approved()` is still True: no approved text changed, and no new fixed wording. Sarah only uses LET_GO, CLOSE_SHORT, BRIEFED_WHO, GAS_LINE, GOODBYE; the rest is the model's own words under notes.
 
@@ -184,6 +213,7 @@ After: release 2325's content went live with release 2331, deployed at 19:38 UTC
 - Robot phantoms such as "Five." and the answered background voice (#212) belong to the hearing / room agents.
 
 ## Open decisions (for Ray / the lead)
+0. **Short who answer.** `voice.who_short` is robot-only. Turn it on for real calls? The robots measure it first. It uses only the approved who line's first words.
 1. **Busy.** She asks one question (a better time, or an email) as Ray's prompt says, then closes on silence, their answer, or a second "can't talk". The alternative is to close at once on the first "can't talk": faster, but it skips Ray's "agree a better time".
 2. **"Hello? You still there?" twice.** It is said twice verbatim before the close on a dead line; the bug judge flags it as repeated_line/loop (#179 T5, #218 T5). Options: the second silence goes straight to the close, or a second, different approved check-in line (new wording, so Ray's call). Unchanged for now; the timing agent owns STILL_THERE_MAX.
 3. **Gas line narrowed.** It is no longer said for a boiler of their own mentioned in passing, or for "so no gas" after it was said; with a second question, the model answers that after the line. Ray's rule ("gas line in code") still holds for every gas question. Please confirm the narrowing.

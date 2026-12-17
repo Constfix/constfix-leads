@@ -1,0 +1,282 @@
+"""SARAH-WORDS 18 Dec: Sarah's own sentences worded like a friendly British office caller, measured against real calls
+(counts only; no sentence from the real calls is used here or anywhere in her prompt / lines). Fake firms and a fake
+model only: nothing leaves the machine."""
+import pytest
+
+from leadbot.voice import calls, consent, loopback, script, words
+from leadbot.voice import session as session_mod
+from leadbot.voice.session import CallSession
+
+LIST = ("Number,What they do,Company,Who to call,consent,Team briefed\n"
+        "020 7946 0000,Block management,Oakfield Estates Ltd,Jane,yes,yes\n")
+_N = [0]
+
+
+def _session(ctx, reply, history=(), robot=True):
+    _N[0] += 1
+    token = (loopback.TOKEN_PREFIX if robot else "tok-words-") + f"w{_N[0]}"
+    consent.import_rows(ctx, consent.rows_from_upload("list.csv", LIST.encode()))
+    calls.ensure(ctx.db)
+    cid = ctx.db.one("SELECT id FROM call_consent")["id"]
+    call = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at) VALUES "
+                         "(?,?,?,?,datetime('now'))", (cid, token, "sip", "dialing"))
+    replies = list(reply) if isinstance(reply, (list, tuple)) else [reply]
+    s = CallSession(ctx, call, llm=lambda system, user: iter([replies.pop(0) if replies else "Okay."]))
+    s.opening()
+    s._first = {}
+    for who, text in history:
+        s.transcript.append({"who": who, "text": text})
+    return s
+
+
+def _say(s, said):
+    return " ".join(p for p, _end in s.hear_stream(said) if p)
+
+
+@pytest.fixture
+def limit(monkeypatch):
+    real = session_mod._vlimit
+    vals = {}
+
+    def setter(key, value):
+        vals[key] = value
+        monkeypatch.setattr(session_mod, "_vlimit",
+                            lambda ctx, k, default: vals[k] if k in vals else real(ctx, k, default))
+    return setter
+
+
+# ---------------------------------------------------------------- 1. AI tells (robot calls since #266 vs real calls)
+@pytest.mark.parametrize("text,want", [
+    ("I appreciate that. We'll send our details over.", "Thanks for that. We'll send our details over."),
+    ("No worries at all, I appreciate your time.", "No worries at all, thanks for your time."),
+    ("I really appreciate you taking the time.", "Thanks for taking the time."),
+    ("Just to confirm, you look after contractors?", "Just to check, you look after contractors?"),
+    ("Can I just confirm the best email for that?", "Can I just check the best email for that?"),
+    ("That's a great question. We're insured with Zurich.", "We're insured with Zurich."),
+    ("That's a really good question, we cover all of London.", "We cover all of London."),
+    ("Makes total sense.", "Makes sense."),
+    ("I completely understand, it's a busy time.", "That makes sense, it's a busy time."),
+    ("Rest assured, we send photos after every job.", "We send photos after every job."),
+    ("Feel free to email us any time.", "You can email us any time."),
+    ("Please don't hesitate to ask the team.", "Just ask the team."),
+    ("Thank you so much for sharing that.", "Thanks for that."),
+    ("That being said, we do cover Kent.", "But we do cover Kent."),
+    ("Additionally, we have our own van.", "Also, we have our own van."),
+    ("We ensure every job is photographed.", "We make sure every job is photographed."),
+    ("Really fair.", "Fair enough."),                       # script.british's 'Totally fair.' -> 'Really fair.'
+    ("That's really fine, no rush.", "That's fine, no rush."),
+])
+def test_ai_tells_become_plain_british_office_words(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Got it. Who looks after contractors there?", "We're insured with Zurich.", "Fair enough.",
+    "I understand why you'd ask.", "Is now an okay time?", "Sorry, what was that?",
+])
+def test_plain_sentences_are_left_alone(text):
+    assert words.tidy(text) == text
+
+
+@pytest.mark.parametrize("text", [
+    script.AI_DISCLOSURE, script.AI_TRUTH, script.OPT_OUT_CLOSE, script.OPT_OUT_OFFER,
+    "Just to confirm, I'm ConstFix's AI assistant, not a person.",
+    "I appreciate that, and we won't call again.",
+    "Just to confirm, it's sales at constfix dot co dot uk.",
+] + [x for x in script.APPROVED_TEXTS if x])
+def test_fixed_lines_ai_truth_opt_out_and_email_are_never_touched(text):
+    assert words.protected(text)
+    assert words.tidy(text) == text
+
+
+def test_the_tidy_runs_on_robot_calls_by_default(ctx):
+    s = _session(ctx, "I appreciate that. Just to confirm, do you look after contractors?")
+    out = _say(s, "Yeah, I do, go on.")
+    assert "appreciate" not in out and "confirm" not in out
+    assert "Just to check" in out and "contractors?" in out
+
+
+def test_real_calls_keep_the_old_words_until_ray_says(ctx):
+    s = _session(ctx, "I appreciate that. Who looks after contractors there?", robot=False)
+    assert "I appreciate that" in _say(s, "Yeah, go on.")
+
+
+def test_the_switch_puts_it_on_every_call_or_off(ctx, limit):
+    limit("words_tidy", True)
+    s = _session(ctx, "I appreciate that. Who looks after contractors there?", robot=False)
+    assert "Thanks for that" in _say(s, "Yeah, go on.")
+    limit("words_tidy", False)
+    s = _session(ctx, "I appreciate that. Who looks after contractors there?")
+    assert "I appreciate that" in _say(s, "Yeah, go on.")
+
+
+def test_the_ai_answer_is_never_reworded(ctx, limit):
+    limit("words_tidy", True)
+    s = _session(ctx, "I appreciate that, I'm a real person.")
+    out = _say(s, "Are you a robot?")
+    assert script.AI_TRUTH.split(".")[0] in out or script.AI_DISCLOSURE.split(".")[0] in out
+
+
+# ---------------------------------------------------------------- 2. short sentences, like real people
+@pytest.mark.parametrize("text,want", [
+    ("We'd just like to get on your approved contractors list, would that be okay?",
+     "We'd just like to get on your approved contractors list. Would that be okay?"),
+    ("Um, it's just a quick one about contractors, so would now be alright?",
+     "Um, it's just a quick one about contractors. So would now be alright?"),
+    ("I'll keep it quick: would you be open to adding us to your contractor list?",
+     "I'll keep it quick. Would you be open to adding us to your contractor list?"),
+    ("We cover all of London \u2014 and we have our own van.", "We cover all of London. And we have our own van."),
+    ("So, um, we do the day-to-day repairs and maintenance, leaks, doors, that sort of thing.",
+     "So, um, we do the day-to-day repairs and maintenance. Leaks, doors, that sort of thing."),
+    ("We're a London repairs and maintenance firm, so leaks, damp, doors, that sort of thing.",
+     "We're a London repairs and maintenance firm. So leaks, damp, doors, that sort of thing."),
+])
+def test_long_sentences_are_said_as_two(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Is there a better time to try you, or would an email with our details be easier?",   # one question, never two
+    "If it's easier for you, could we just send our details over by email?",              # 'If ...' is no sentence
+    "We send before and after photos, an itemised invoice and a short report.",          # one list
+    "Yeah, um, we cover all London boroughs, plus Hertfordshire, Essex, Kent and Surrey.",  # the areas, whole
+    "Who's the best person at your end to look after contractors?",
+    "We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.",  # Ray's
+])
+def test_one_question_lists_and_rays_lines_stay_whole(text):
+    assert words.tidy(text) == text
+
+
+def test_her_turn_comes_in_short_sentences_on_a_robot_call(ctx):
+    s = _session(ctx, "We do the day-to-day repairs and maintenance, leaks, doors, that sort of thing. "
+                      "Who looks after contractors there?")
+    out = _say(s, "What sort of work do you do?")
+    assert "maintenance. Leaks, doors, that sort of thing." in out
+    assert out.count("?") == 1
+
+
+# ---------------------------------------------------------------- 3. British, never overdone
+@pytest.mark.parametrize("text,want", [
+    ("I'm calling about getting ConstFix on your contractor list.",
+     "I'm ringing about getting ConstFix on your contractor list."),
+    ("Do you have a contractor form we could fill in?", "Have you got a contractor form we could fill in?"),
+    ("I'll pass that along.", "I'll pass that on."),
+    ("Would a couple things help?", "Would a couple of things help?"),
+    ("Is the office open on the weekend?", "Is the office open at the weekend?"),
+])
+def test_the_british_office_word(text, want):
+    assert words.tidy(text) == want
+
+
+def test_one_british_marker_a_turn_and_the_reaction_is_left_to_acks():
+    t = words.Tidy([])
+    assert t.sentence("Brilliant, that's lovely, cheers.") == "Brilliant, that's great, thanks."   # 'Brilliant,' kept
+    t = words.Tidy([])
+    assert t.sentence("No worries at all.") == "No worries at all."
+    assert t.sentence("That's brilliant, thanks.") == "That's great, thanks."
+
+
+@pytest.mark.parametrize("before,text,want", [
+    ("Quick one, are you the person who looks after contractors?", "I'll keep it quick.", ""),
+    ("Quick one, are you the person who looks after contractors?", "Is now alright for a quick chat?",
+     "Is now alright for a chat?"),
+    ("So we do leaks, damp, that sort of thing.", "We cover leaks, damp, doors, that sort of thing.",
+     "We cover leaks, damp, doors."),
+    ("So basically, we do the repairs.", "So basically we take on the day-to-day repairs.",
+     "So we take on the day-to-day repairs."),
+    ("Ah, leaks, yeah, that's our bread and butter.", "Damp's our bread and butter too.", "Damp's our main work too."),
+])
+def test_each_set_phrase_once_a_call(before, text, want):
+    assert words.Tidy([{"who": "ai", "text": before}]).sentence(text) == want
+    assert words.Tidy([]).sentence(text) == text                 # the first time it's said as written
+
+
+def test_a_robot_call_never_says_its_set_phrase_twice(ctx):
+    s = _session(ctx, "I'll keep it quick. Who looks after contractors there?",
+                 history=[("them", "Hello?"), ("ai", "Quick one, I'll keep it quick, is now okay?")])
+    out = _say(s, "Yeah, go on then.")
+    assert "quick" not in out.lower() and "Who looks after contractors there?" in out
+
+
+# ---------------------------------------------------------------- 4. fewer 'sorry's (39.5 a hundred turns vs 2.1)
+@pytest.mark.parametrize("text,want", [
+    ("Sorry about the line, it's Sarah from ConstFix.", "It's Sarah from ConstFix."),     # never blame the line
+    ("Sorry, I'll keep it quick.", "I'll keep it quick."),
+    ("Okay, sorry, we do repairs across London.", "We do repairs across London."),
+])
+def test_a_sorry_in_front_of_a_plain_point_goes(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Sorry, what was that?", "Sorry?", "Sorry, didn't quite catch that, say again?",                  # asking again
+    "Ah, sorry to hear that.", "Oh no, sorry about the leak.",                                        # sympathy
+    "Sorry, my mistake.", "Sorry, I got that wrong.",                                                 # owning it
+    "Sorry to catch you at a busy moment. Is there a better time?",                                   # once a call
+])
+def test_asking_again_sympathy_owning_a_mistake_and_one_busy_sorry_stay(text):
+    assert words.tidy(text) == text
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Sorry to catch you mid-task. Is there a better time?", "Is there a better time?"),
+    ("Sure. Ah, I get that, sorry to add to the pile.", "Sure. Ah, I get that."),
+    ("Okay. Sorry, I've probably caught you at a busy moment.", "Okay."),
+])
+def test_sorry_for_calling_is_said_once_a_call(text, want):
+    assert words.Tidy([{"who": "ai", "text": "Sorry to bother you, is now okay?"}]).sentence(text) == want
+
+
+def test_one_sorry_a_turn():
+    t = words.Tidy([])
+    assert t.sentence("Sorry, what was that?") == "Sorry, what was that?"
+    assert t.sentence("Sorry, I'll be quick, who looks after contractors?") == \
+        "I'll be quick, who looks after contractors?"
+
+
+def test_a_robot_call_does_not_keep_apologising(ctx):
+    s = _session(ctx, "Sorry to catch you mid-task. Sorry, I'll keep it quick. Who looks after contractors there?",
+                 history=[("them", "Hello?"), ("ai", "Sorry to bother you, have you got two minutes?")])
+    out = _say(s, "I'm a bit busy to be honest.")
+    assert "sorry" not in out.lower()
+
+
+# ---------------------------------------------------------------- 5. asking again, short (people: 2 words, 90% <= 3)
+@pytest.mark.parametrize("text,want", [
+    ("Sorry, I didn't quite catch that last bit, could you say it again?", "Sorry?"),          # #285 / #294: 8-16
+    ("Sorry, I'm not sure I caught that last bit, what was it?", "Sorry?"),
+    ("Sorry, I think I've missed that.", "Sorry, didn't catch that."),            # a statement stays one: never a
+    ("Right, okay. Sorry, I didn't catch that last bit.", "Sorry, didn't catch that."),   # 2nd question in a turn
+    ("Sorry, I didn't quite catch that last bit, did you say you'd rather go, or something else?",
+     "Sorry, did you say you'd rather go, or something else?"),                                  # the check stays
+    ("Sorry, I didn't quite catch that. Is this the office for the property side?",
+     "Sorry, is this the office for the property side?"),
+])
+def test_asking_again_is_short(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Sorry, what was that?",                                    # already short
+    "Sorry, didn't quite catch that, say again?",               # Ray's own line (RAY_PROMPT)
+    "Sorry, could you spell that for me?",                      # an email / name ask is not a repeat
+    "Sorry, could you say the email address again?",
+    "Did you say Lewisham?",                                    # a check of what they said
+])
+def test_checks_spelling_and_rays_line_stay(text):
+    assert words.tidy(text) == text
+
+
+def test_never_the_same_short_ask_twice_running_and_one_ask_a_turn():
+    t = words.Tidy([{"who": "ai", "text": "Sorry?"}])
+    assert t.sentence("Sorry, I didn't quite catch that last bit, could you say it again?") == "Sorry, say again?"
+    assert t.sentence("Could you say it again, please?") == ""
+    t = words.Tidy([])
+    assert [t.sentence("Sorry, I didn't quite catch that last bit."), t.sentence("Could you say it again, please?")] \
+        == ["Sorry, didn't catch that.", ""]
+
+
+def test_a_robot_call_asks_again_in_a_word_or_two(ctx):
+    s = _session(ctx, "Sorry, I'm not sure I caught that last bit, could you say it again for me?")
+    out = _say(s, "Mm the flob thing yeah.")
+    assert len(out.split()) <= 3 and out.endswith("?"), out

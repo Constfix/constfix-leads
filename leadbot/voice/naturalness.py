@@ -242,7 +242,8 @@ def _ampm_spoken(m: re.Match) -> str:
 _ADDR_SYM = {".": " dot ", "_": " underscore ", "-": " dash ", "+": " plus "}
 _EMAIL = re.compile(r"(?<![\w.+-])([A-Za-z0-9][\w.+-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
 _TLD = r"(?:co|org|gov|ac|ltd|me|net)\.uk|com|net|org|uk|io|london"
-_WEB = re.compile(r"(?<![\w@.-])((?:www\.)?[A-Za-z0-9-]+)\.(" + _TLD + r")(?![\w-])", re.IGNORECASE)
+_WEB = re.compile(r"(?<![\w@.-])((?:www\.)?[A-Za-z0-9-]+)\.(" + _TLD + r")(?![\w-])((?:/[A-Za-z0-9-]+)*)/?",
+                  re.IGNORECASE)
 _SAID_EMAIL = re.compile(r"\b([\w]+) at ([\w-]+(?: dash [\w]+)*) dot (co dot uk|org dot uk|com|net|org)\b", re.IGNORECASE)
 _POSTCODE = re.compile(r"\b([A-Z]{1,2})(\d{1,2}|\d[A-Z]) ?(\d)([A-Z]{2})\b")
 _BRAND = re.compile(r"\bconstfix\b", re.IGNORECASE)
@@ -261,7 +262,8 @@ def _web_spoken(m: re.Match) -> str:
     name, tld = m.group(1), m.group(2)
     www = name.lower().startswith("www.")
     name = name[4:] if www else name
-    return ("w w w dot " if www else "") + _label_spoken(name) + " dot " + " dot ".join(tld.lower().split("."))
+    path = "".join(" slash " + _label_spoken(p) for p in (m.group(3) or "").split("/") if p)
+    return ("w w w dot " if www else "") + _label_spoken(name) + " dot " + " dot ".join(tld.lower().split(".")) + path
 
 
 def _postcode_spoken(m: re.Match) -> str:
@@ -300,6 +302,7 @@ _TAGQ = re.compile(r"(?i),\s*(?:is that right|is that okay|is that alright|isn't
                    r"does that work|does that sound okay|does that make sense|don't you|aren't you|haven't you|do you)"
                    r"\s*\.$")
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[\[A-Z\"'])")
+_IF_SHOULD = re.compile(r"(?i)^\W*should\s+(?:you|they|anyone)\s+(?:need|want|require|wish|have|like)\b")   # 'if
 
 
 def question_tune(text: str) -> str:
@@ -307,7 +310,8 @@ def question_tune(text: str) -> str:
     out = []
     for s in _SENT_SPLIT.split(text):
         st = s.rstrip()
-        if st.endswith(".") and not st.endswith("..") and (_YESNO.match(st) or _WHQ.match(st) or _TAGQ.search(st)):
+        if st.endswith(".") and not st.endswith("..") and not _IF_SHOULD.match(st) and (
+                _YESNO.match(st) or _WHQ.match(st) or _TAGQ.search(st)):
             s = st[:-1] + "?" + s[len(st):]
         out.append(s)
     return " ".join(out)

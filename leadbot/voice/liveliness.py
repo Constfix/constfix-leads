@@ -159,13 +159,45 @@ def _loud_runs(x) -> list[tuple[float, float]]:
     return runs
 
 
-def pace(segments, words: int) -> dict:
+def _ms_median(xs) -> int:
+    p = sorted(xs)
+    mid = len(p) // 2
+    return round(1000 * (p[mid] if len(p) % 2 else (p[mid - 1] + p[mid]) / 2))
+
+
+def sentence_gaps(segments, marks) -> dict:
+    """SARAH-VOICE lesson 5: every sentence is its own TTS run, so the pause BETWEEN her sentences was never inside a
+    run (lesson 1's pauses are within a sentence). For two runs of the same reply (marks equal): the quiet at the end
+    of the first + the quiet at the start of the next - the least silence the phone plays between them."""
+    if _np() is None or not segments or not marks:
+        return {}
+    edges = []                                           # (lead s, trail s) per run, None for a silent run
+    for i, seg in enumerate(segments):
+        rate, pcm = seg[0], seg[1]
+        x = to_8k(pcm, rate) if pcm else None
+        runs = _loud_runs(x) if x is not None and len(x) else []
+        edges.append((runs[0][0], len(x) / RATE - runs[-1][1]) if runs else None)
+    gaps = []
+    for i in range(min(len(edges), len(marks)) - 1):
+        a, b = edges[i], edges[i + 1]
+        if a and b and marks[i] is not None and marks[i] == marks[i + 1]:
+            gaps.append(min(3.0, max(0.0, a[1]) + max(0.0, b[0])))
+    if not gaps:
+        return {}
+    p = sorted(gaps)
+    return {"sentence_gap_ms_median": _ms_median(gaps), "sentence_gap_ms_p75": round(1000 * p[int(len(p) * 0.75)]),
+            "sentence_gaps": len(gaps)}
+
+
+def pace(segments, words: int, marks=None) -> dict:
     """[(rate, pcm), ...] of her TTS runs + how many words she said -> {'pace_wpm', 'pauses_per_100w',
-    'pause_ms_median', 'pause_ms_p75'} the way the human numbers were counted (HUMAN_PACE); {} when too little."""
+    'pause_ms_median', 'pause_ms_p75'} the way the human numbers were counted (HUMAN_PACE), + the pause between her
+    sentences (sentence_gaps, with marks); {} when too little."""
     if _np() is None or not words:
         return {}
     talk, pauses = 0.0, []
-    for rate, pcm in segments or []:
+    for seg in segments or []:
+        rate, pcm = seg[0], seg[1]
         if not pcm:
             continue
         runs = _loud_runs(to_8k(pcm, rate))
@@ -180,7 +212,8 @@ def pace(segments, words: int) -> dict:
                 pauses.append(gap)
     if words < 5 or talk < 1.0:
         return {}
-    out = {"pace_wpm": round(60 * words / talk), "pauses_per_100w": round(100 * len(pauses) / words, 1)}
+    out = {"pace_wpm": round(60 * words / talk), "pauses_per_100w": round(100 * len(pauses) / words, 1),
+           **sentence_gaps(segments, marks)}
     if pauses:
         p = sorted(pauses)
         mid = len(p) // 2
@@ -200,10 +233,13 @@ def pace_gaps(m: dict) -> list[str]:
     if isinstance(pp, (int, float)) and (pp < HUMAN_PACE["pauses_per_100w"] / 2.5 or
                                          pp > HUMAN_PACE["pauses_per_100w"] * 2.5):
         out.append(f"{pp:g} pauses per 100 words vs real people ~{HUMAN_PACE['pauses_per_100w']:g}")
+    sg = m.get("sentence_gap_ms_median")
+    if isinstance(sg, (int, float)) and (sg > 2 * HUMAN_PACE["stop_pause_ms"] + 100 or sg < 80):
+        out.append(f"{sg:g} ms between her sentences vs real people ~{HUMAN_PACE['stop_pause_ms']} ms")
     return out
 
 
-def benchmarks(reply_gaps, ai_texts: list[str], sarah_talk_s: float | None, segments=None) -> dict:
+def benchmarks(reply_gaps, ai_texts: list[str], sarah_talk_s: float | None, segments=None, marks=None) -> dict:
     """The call's numbers next to Erica's: reply gap median / fastest / max and the count over 3 s, the pitch spread
     per sentence (median, and how many sentences), words per second, ums per turn. None where not measured."""
     gaps = sorted(g for g in (reply_gaps or []) if isinstance(g, (int, float)))
@@ -226,7 +262,8 @@ def benchmarks(reply_gaps, ai_texts: list[str], sarah_talk_s: float | None, segm
     if words and sarah_talk_s and sarah_talk_s > 0.5:
         out["words_per_s"] = round(words / sarah_talk_s, 1)
     try:                                                 # SARAH-VOICE: her pace counted like real people's
-        out.update(pace(segments, sum(len(re.findall(r"[A-Za-z0-9']+", _TAGS.sub(" ", t or ""))) for t in ai_texts)))
+        out.update(pace(segments, sum(len(re.findall(r"[A-Za-z0-9']+", _TAGS.sub(" ", t or ""))) for t in ai_texts),
+                        marks))
     except Exception:                                    # noqa: BLE001 - a measurement never breaks a call
         pass
     if ai_texts:

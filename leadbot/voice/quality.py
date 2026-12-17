@@ -355,6 +355,10 @@ def erica_line(m: dict) -> str | None:
         lo, hi = HUMAN_PACE["wpm_mid"]
         bits.append(f"{m['pace_wpm']} words a minute, {m.get('pauses_per_100w')} pauses per 100 words (real people "
                     f"{lo}-{hi}, ~{HUMAN_PACE['pauses_per_100w']:g})")
+    if m.get("sentence_gap_ms_median") is not None:
+        from .liveliness import HUMAN_PACE
+        bits.append(f"{m['sentence_gap_ms_median']} ms between her sentences (real people ~"
+                    f"{HUMAN_PACE['stop_pause_ms']})")
     if m.get("ums_per_turn") is not None:
         bits.append(f"ums {m['ums_per_turn']} per turn")
     return ("vs Erica: " + " · ".join(bits)) if bits else None

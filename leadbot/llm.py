@@ -11,6 +11,12 @@ import httpx
 DEFAULT_PRICES = {"anthropic": (1.0, 5.0), "openai": (0.25, 2.0)}
 # BRAIN 18 Dec (Ray 00:04 'change to the best model'): the bigger models are priced as they are, so the monthly AI cap
 # and the robot day budget stay true (platform.claude.com pricing, 18 Dec 2026). Haiku keeps the conservative default.
+# SARAH-TIMING 18 Dec (Anthropic, 'What's new in Claude Opus 5.5'): thinking can't be switched off on these models -
+# thinking={'type': 'disabled'} gets a 400; adaptive thinking is always on, output_config.effort (low / medium / high /
+# xhigh / max, default medium) sets its depth, and max_tokens caps thinking and text together. Never asked for no
+# thinking (no wasted 400 round trip); a phone reply asks for low effort and leaves room (session.VoiceModel).
+ALWAYS_THINKS = ("claude-opus-5-5",)
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 MODEL_PRICES = {"claude-fable-5-2": (8.0, 40.0), "claude-opus-5-5": (4.0, 20.0), "claude-sonnet-5-5": (2.0, 10.0)}
 
 
@@ -45,7 +51,8 @@ class LLM:
         # used ~130-330 output tokens for a ~30-token JSON - the model thinks before answering and the thinking eats
         # the budget (no text block). Every call now asks for no thinking; an API that refuses the setting (HTTP 400
         # that stays after the prefill is dropped) is asked without it from then on (event llm_thinking_refused).
-        self.thinking_off_ok = True
+        self.thinking_off_ok = not self.always_thinks   # SARAH-TIMING: never 'disabled' to a model that refuses it
+        self.thinking_off_why: str | None = None      # SARAH-TIMING: the API's reason when it can't be switched off
         self.last_blocks: list[str] = []
         self.prewarm_zero_ok = True       # LATENCY: max_tokens 0 cache pre-warm (else 1 token, if the API refuses 0)
         self.last_used: float | None = None   # LATENCY: monotonic time this client last finished a request
@@ -65,6 +72,11 @@ class LLM:
     def monthly_cap_usd(self, value: float | None) -> None:
         self.__dict__["_cap"] = value
         self.__dict__["cap_fn"] = None      # a fixed cap set in code wins over the live one
+
+    @property
+    def always_thinks(self) -> bool:
+        """SARAH-TIMING: a model whose thinking can't be switched off (ALWAYS_THINKS)."""
+        return any(str(self.model or "").startswith(m) for m in ALWAYS_THINKS)
 
     @property
     def available(self) -> bool:
@@ -160,7 +172,7 @@ class LLM:
             parts = parts[:3] + ["".join(parts[3:])]
         return [{"type": "text", "text": p, "cache_control": {"type": "ephemeral"}} for p in parts]
 
-    def prewarm(self, system, purpose: str = "", spend_provider: str = "llm") -> dict | None:
+    def prewarm(self, system, purpose: str = "", spend_provider: str = "llm", effort: str | None = None) -> dict | None:
         """LATENCY 17 Dec: Anthropic's cache pre-warm - the call's system prompt is read and cached (max_tokens 0: no
         answer written) while the phone rings, and the connection is open before the caller's first words. Returns
         the usage ({'cache_read', 'cache_write', 'input', 'ms'}) or None (not Anthropic / refused). Never raises."""
@@ -173,6 +185,8 @@ class LLM:
                     "system": self.system_blocks(system, True), "messages": [{"role": "user", "content": "warmup"}]}
             if self.thinking_off_ok:                     # the same thinking setting as the calls it warms
                 body["thinking"] = {"type": "disabled"}
+            elif effort in EFFORTS and self.always_thinks:
+                body["output_config"] = {"effort": effort}
             headers = {"x-api-key": self.key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
             t0 = _t.monotonic()
             r = self.client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
@@ -201,7 +215,8 @@ class LLM:
             return None
 
     def stream(self, system, user: str, max_tokens: int = 160, purpose: str = "",
-               spend_provider: str = "llm", cache_system: bool = False, stats: dict | None = None):
+               spend_provider: str = "llm", cache_system: bool = False, stats: dict | None = None,
+               effort: str | None = None):
         """The model's answer as it is written: yields text pieces (B4 16 Dec, phone calls: the first sentence is
         spoken while the rest is still being written). Same cap check and spend record as complete() - the spend is
         written when the stream ends or is closed early (a caller who interrupts).
@@ -228,6 +243,9 @@ class LLM:
                         "messages": [{"role": "user", "content": user}]}
                 if self.thinking_off_ok:
                     body["thinking"] = {"type": "disabled"}
+                elif effort in EFFORTS and self.always_thinks:     # SARAH-TIMING: how much it thinks first
+                    body["output_config"] = {"effort": effort}
+                st["max_tokens"] = max_tokens
                 headers = {"x-api-key": self.key, "anthropic-version": "2023-06-01",
                            "content-type": "application/json"}
                 for attempt in (0, 1):
@@ -238,6 +256,11 @@ class LLM:
                             text = r.read().decode("utf-8", "replace")
                             if "thinking" in text.lower():
                                 self.thinking_off_ok = False
+                                # SARAH-TIMING 18 Dec: why (the API's own words, cut short) - with thinking left on
+                                # a 160-token phone reply can be eaten by the model's thinking (robot #310 #312)
+                                self.thinking_off_why = " ".join(text.split())[:200]
+                                self._note("llm_thinking_not_off", {"model": self.model,
+                                                                    "why": self.thinking_off_why})
                                 body.pop("thinking")
                                 continue
                         if r.status_code != 200:
@@ -250,6 +273,13 @@ class LLM:
                             except ValueError:
                                 continue
                             kind = ev.get("type")
+                            if kind == "content_block_start" and str((ev.get("content_block") or {}).get(
+                                    "type") or "").endswith("thinking"):
+                                st["thinking"] = st.get("thinking", 0) + 1      # SARAH-TIMING: thinking blocks
+                            elif kind == "content_block_delta" and (ev.get("delta") or {}).get("type") == \
+                                    "thinking_delta":
+                                st["thinking_chars"] = st.get("thinking_chars", 0) + len(
+                                    (ev.get("delta") or {}).get("thinking") or "")
                             if kind == "message_start":
                                 u = (ev.get("message") or {}).get("usage") or {}
                                 # cache writes cost 1.25x, cache reads 0.1x of an input token (spend in input units)
@@ -267,6 +297,7 @@ class LLM:
                             elif kind == "message_delta":
                                 tout = (ev.get("usage") or {}).get("output_tokens", tout)
                                 self.last_stop = (ev.get("delta") or {}).get("stop_reason")
+                                st["stop"] = self.last_stop             # SARAH-TIMING: per answer
                     break
             elif self.provider == "openai":
                 body = {"model": self.model, "max_completion_tokens": max_tokens, "stream": True,
@@ -298,6 +329,7 @@ class LLM:
                 raise LLMError(f"unknown provider {self.provider}")
         finally:
             self.last_used = _t.monotonic()
+            st["text_chars"] = chars                     # SARAH-TIMING: words actually written
             if self.db is not None and (tin or chars):
                 pin, pout = prices(self.provider, self.model)
                 tout = tout or chars // 4                # closed early: the words written so far

@@ -402,10 +402,21 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   barge_ignores_background: robot  # SARAH-INTERRUPT 18 Dec (SARAH-TIMING's bench 'background'): in her answer's first
                                    # second a voice whose loud end is background_db under the caller's own level (known
                                    # after 2 turns) no longer stops her. robot = robot calls only | true | false
+  echo_ignores_caller_words: robot # SARAH-INTERRUPT 18 Dec (robot calls #250 / #285: 'Hello? Hello?' 0.5 s into her
+                                   # opening, she talked the whole opening over it): a short word of theirs, too short
+                                   # to stop her, is no longer learned as her echo level (which then locked out every
+                                   # later barge-in). robot = robot calls only | true | false
+  resume_after_false_stop: robot   # SARAH-INTERRUPT 18 Dec: a barge-in whose words turn out to be no turn (noise, a
+                                   # background voice, her echo, a lone 'okay' / 'yeah') -> she picks up her cut line
+                                   # from the start of its sentence (her own words) instead of going silent until
+                                   # 'still there?' or answering 'Okay.' afresh. robot = robot calls only | true | false
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
                                    # | false (the old 'say it again, slowly')
+  who_short: robot                 # SARAH-FLOW 18 Dec (teacher's #1: people answer 'who's this?' in ~3 words): true = 'It's
+                                   # Sarah from ConstFix.' (the approved who line's first words), robot = robot calls only
+                                   # (measured first, Ray decides for real calls), false = the whole first sentence
   # stt_vocab_extra: "Name One, Name Two"   # more firm names / words (firm names only - never a person's name)
   ack_at_s: 1.2                    # STT-LATENCY: the 'Mm, okay.' clip only if nothing is ready 1.2 s after the
   ack_every: 3                     # caller's last sound, and at most one turn in 3 (9 in 14 turns sounded canned)
@@ -509,6 +520,16 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # question yet then says only its question - TIMING); 25 before. BRAIN2 17
                                          # Dec (robot calls: 18-25 words a turn, up to 40): style on or off, and one
                                          # sentence that alone runs past it is cut at a comma
+  # SARAH-OBJECTIONS 18 Dec: what she says after pushback (NOTES-sarahobjections.md). true | robot | false; 'robot'
+  # until Ray OKs the new lead-facing words. Lesson 1: 'send me something in writing' -> yes in a word or two, then the
+  # address (script.SEND_ADDRESS_ASK is added in code when her turn says we'll send it with nowhere to send it); a
+  # portal / main office / general inbox -> ask once where to find it, then let it go. Lesson 2: one try after a
+  # pushback; a second polite no ('No, we're fine, thanks.') gets no more asks or pitch - her thanks, then the close.
+  # Lesson 3: their direct question first, from the facts only ('Fixflo?' -> yes, we work through Fixflo, however it
+  # was heard; 'CIS?' -> no; Arthur / a framework / anything unknown -> not sure, the team will confirm by email).
+  # Lesson 4: the FIRST polite no gets one honest try - agree in a few words, one true reason, one easy ask, under
+  # 20 words, never the full pitch (the next no is let go, lesson 2).
+  objection_tips: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot
   # scorer's line (was 35, release 2131) - every word of the turn counted, the filler too; 35 undoes it.
@@ -519,6 +540,19 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   answer_tips: true                      # prompt guidance: script.ANSWER_TIPS (answer first, one reaction, three
                                          # examples at most, no talk about the call) + a note on the turn naming the
                                          # approved facts that answer their worry (script.concern_notes, facts only)
+  # SARAH-WORDS 18 Dec (NOTES-sarahwords.md): her own model sentences tidied after the reply shape - AI tells the
+  # earlier filters let through ('I appreciate that' -> 'Thanks for that', 'Just to confirm' -> 'Just to check',
+  # "That's a great question." goes); 2/ short sentences like real people (a statement glued to its question, a colon
+  # or dash between clauses, examples tacked on: said as two; never an either-or question, never the areas list);
+  # 3/ British, never overdone ("I'm ringing about", 'Have you got ...?'; one British marker a turn, each set phrase
+  # - 'a quick one', 'that sort of thing', 'basically' - once a call; her opening reaction is ACKS's, left alone);
+  # 4/ fewer 'sorry's: never for the line, 'sorry to catch you ...' once a call, no 'Sorry,' in front of a plain point,
+  # one sorry a turn; asking again ('Sorry, what was that?'), sympathy and owning a mistake stay; 5/ asking them to
+  # say it again in a word or two ('Sorry?', 'Sorry, say again?', 'Pardon?'; a statement: 'Sorry, didn't catch that.'),
+  # one ask a turn; a check of what they said, an email / spelling ask and Ray's own line stay.
+  # Never a fixed line, the AI truth / disclosure, the opt-out or the email.
+  # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
+  words_tidy: robot
   persuade_tips: true                    # honest persuasion from real callers (NOTES-sarahstyle.md sources):
                                          # script.PERSUADE_TIPS (reason first, one good question, one true fact tied
                                          # to it, agree-ask-answer on an objection, a small step: details by email /
@@ -590,6 +624,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     llm_usd_per_day: 10            # Sarah's + the robot's model spend on robot calls a day (spend provider llm_robot,
                                    # its own line: never counted in - nor blocked by - the checker / calls' AI cap)
     robot_model: claude-haiku-5-5  # the robots' own model (callers, judges) - BRAIN 18 Dec: kept cheap now Sarah is on Opus
+    sarah_model: claude-opus-5-5   # Ray 18 Dec 00:54-01:04 ('use the best ... brain like Opus 5.5', $600-800/month): robot calls
+                                   # try Opus first (SARAH-TIMING fix: no thinking field, effort low, 1024 tokens, Haiku backup).
+                                   # Real calls follow (voice.model) once robots show no cut replies and an OK reply speed.
     robot_voice: en_GB-northern_english_male-medium   # the robot's own local Piper voice (never ElevenLabs)
     max_call_s: 120                # the robot hangs up by then
     llm_calls_per_call: 6          # the 'llm' persona's model replies

@@ -198,7 +198,7 @@ def test_a_bare_okay_or_a_no_gets_no_advert(ctx):
 
 
 @pytest.mark.parametrize("said", ["We've already got contractors.", "We use a few local firms, to be honest.",
-                                  "Just send us an email.", "Are you insured?", "Why should we add you?"])
+                                  "Just send us an email.", "Are you insured?"])
 def test_pushback_is_left_to_its_own_notes(ctx, said):
     # SARAH-OBJECTIONS owns the answers after pushback: no pitch, no advert, no decider note from here
     s = _session(ctx, history=PITCHED + [("them", said)])
@@ -369,3 +369,113 @@ def test_myself_gets_the_address_ask_and_never_twice(ctx):
                      {"who": "them", "text": "Okay, the home manager signs off new firms."}]
     later = " ".join(s._notes())
     assert script.EMAIL_ASK not in later and "Then stop and let them talk." in later   # asked once: never again
+
+
+# ---------------------------------------------------------------- 10. Ray's own test call #20 (20:42 UTC), turn by turn
+RAY20 = [
+    ("ai", "Hi, it's Sarah from ConstFix, have you got two minutes?",
+     "team briefed (Ray): no assistant line; natural opening; interrupted"),
+    ("them", "Hello?", None),
+    ("ai", "Hi, sorry, it's Sarah from ConstFix.", "opening said again (the caller greeted over it)"),
+    ("them", "I said, um-", None),
+    ("ai", "Sorry, I didn't quite catch that. What was it you were going to say?", "trimmed"),
+    ("them", "I said hello, Sarah", None),
+    ("ai", "Hello, sorry about that. Is now an okay time for a quick word about getting ConstFix on your contractors "
+           "list?", "trimmed"),
+    ("them", "Yeah, sure.", None),                                                                       # T7
+    ("ai", "Sure. Brilliant, thanks. So, um, we do repairs and maintenance across London, things like leaks, damp and "
+           "doors. Who looks after your contractors at the moment?", "trimmed"),
+    ("them", "My self Mino", None),                                                                      # T9
+    ("ai", "Sorry, what was that?", "trimmed"),
+    ("them", "I look after...", None),                                                                   # T11
+    ("ai", "Got it, thanks, so you look after the contractors yourself.", None),
+    ("them", "Yes.", None),
+    ("ai", "That's really helpful. Um, what's the best email address for your contractor forms, so we can send our "
+           "details over?", "trimmed"),                                                                  # T14
+    ("them", "We have an agreement", None),
+    ("ai", "Mm, okay. Ah, so you've already got an arrangement in place with someone. Fair enough, most places do.",
+     "trimmed; interrupted"),
+    ("them", "No to what I said. I said, why should I agree with you? You haven't sold me the pitch", None),   # T17
+    ("ai", "Okay. Fair point, and sorry for not making the case properly. In short, we're insured with Zurich, CHAS "
+           "accredited.", "trimmed; interrupted"),                                                       # T18
+    ("them", "I never said you are insured or what. I never even asked you about that.", None),
+    ("ai", "Sorry, you're right, I got ahead of myself there. The team will confirm that for you.", "replaced"),
+    ("them", "What, what did you say? Repairs of?", None),
+    ("ai", "Sorry, I'll be quicker. We do repairs and maintenance across London, leaks, damp, doors and so on.",
+     "trimmed; interrupted"),
+    ("them", "You already said this.", None),
+    ("ai", "Right. Sorry, I'll not go over it again.", None),
+    ("them", "What we talking about? You want to be on the contractors list", None),
+    ("ai", "Yeah, um, that's right, I'm calling about getting ConstFix on your approved contractors list.", None),
+    ("them", "Yeah. So what's the benefits of ConstFix? Why should we choose them?", None),               # T27
+]
+
+
+def _ray20(ctx, monkeypatch, upto, reply="Okay."):
+    """Ray's own test phone (the 'test' line row, as live), the call's real turns up to and including index `upto`."""
+    monkeypatch.setenv("VOICE_TEST_NUMBER", "020 7946 0999")
+    calls.ensure(ctx.db)
+    consent.ensure(ctx.db)
+    cid = ctx.db.insert("INSERT INTO call_consent(number, company, state, test, line, team_briefed, consent_source, "
+                        "imported_at) VALUES ('+442079460999', 'Ray (test phone)', 'ok', 1, 'test', 1, 'x', "
+                        "datetime('now'))")
+    vid = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at) "
+                        "VALUES (?, ?, 'sip', 'c20', 1, 'dialing', datetime('now'))", (cid, f"tok-ray20-{upto}"))
+    replies = list(reply) if isinstance(reply, (list, tuple)) else [reply]
+    s = CallSession(ctx, vid, llm=lambda system, user: iter([replies.pop(0) if replies else "Okay."]))
+    s._first = {}
+    s.transcript = [{"who": w, "text": t, **({"note": n} if n else {})} for w, t, n in RAY20[:upto + 1]]
+    assert s.ray_test_phone() and s._pitch_coach()
+    return s
+
+
+def test_ray20_t7_after_his_yes_the_pitch_comes_before_any_email_ask(ctx, monkeypatch):
+    # live: T8 'we do repairs ... Who looks after your contractors?', then T14 the email ask - no pitch ever
+    notes = _ray20(ctx, monkeypatch, 7)._notes()
+    pitch = [n for n in notes if n.startswith(("Now the pitch", "You've said why you're calling"))]
+    assert pitch, notes                                  # her 'sorry?' lines before his yes are not pitch tries
+    assert "a London repairs and maintenance firm" in pitch[0] and "why that matters to them" in pitch[0]
+    assert pitch[0].index("who we are") < pitch[0].index("why that matters") < pitch[0].index("the ask")
+    assert script.EMAIL_ASK not in " ".join(notes)
+
+
+@pytest.mark.parametrize("i", [9, 11])
+def test_ray20_t9_t11_myself_gets_who_we_are_and_why_before_the_email_ask(ctx, monkeypatch, i):
+    said = RAY20[i][1]
+    assert script.decides_myself(said), said             # 'My self Mino' / 'I look after...' (cut off)
+    notes = _coach(_ray20(ctx, monkeypatch, i)._notes())
+    assert len(notes) == 1 and notes[0].startswith(script.DECIDER_NOTE)
+    n = notes[0]
+    assert "who we are (a London repairs and maintenance firm" in n and "why it matters to them" in n
+
+
+@pytest.mark.parametrize("i", [17, 27])
+def test_ray20_sell_me_and_why_choose_you_get_one_reason_one_proof_then_the_ask(ctx, monkeypatch, i):
+    # live T18: 'we're insured with Zurich, CHAS accredited' (he hadn't asked); T28: 'over thirty thousand jobs ... 24/7'
+    said = RAY20[i][1]
+    assert script.wants_the_pitch(said), said
+    notes = _ray20(ctx, monkeypatch, i)._notes()
+    why = [n for n in notes if n.startswith("They want the pitch")]
+    assert len(why) == 1, notes
+    w = why[0]
+    assert "no list of facts or numbers" in w and "One short reason tied to them" in w and "ONE proof" in w
+    assert "thirty thousand" not in " ".join(notes) and not [n for n in notes if n.startswith("They asked why us")]
+    assert not [n for n in notes if n.startswith("Advertise us")]
+    # she asked for the email at T14: the ask now is the list, never the email again
+    assert script.LIST_ASK in w and script.EMAIL_ASK not in w
+
+
+def test_ray20_t27_her_answer_keeps_its_ask(ctx, monkeypatch):
+    reply = ("Fair question. Every job gets photos and an itemised invoice, so you can see where the money went. "
+             "Would you be happy to add us to your approved list?")
+    s = _ray20(ctx, monkeypatch, 27, reply=reply)
+    said = " ".join(p for p, _end in s.hear_stream(RAY20[27][1]) if p)
+    assert "itemised invoice" in said and said.rstrip().endswith("Would you be happy to add us to your approved list?")
+    assert script.spoken_count(said) <= script.TURN_HARD_MAX_WORDS
+
+
+def test_a_firm_on_the_list_still_gets_the_released_why_us_note(ctx):
+    s = _session(ctx, robot=False, history=[("them", "Yeah, go on."), ("ai", "We're a London repairs firm."),
+                                             ("them", "So why should we choose you?")])
+    notes = s._notes()
+    assert [n for n in notes if n.startswith("They asked why us")] and not _coach(notes)
