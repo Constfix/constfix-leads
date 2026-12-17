@@ -42,6 +42,12 @@ REPEATS = frozenset({
     "answers_wiped",            # their page kept emptying our answers
     "box_too_small",            # message box too small (also permanent by its own rule)
     "site_said_try_again",      # their 'something went wrong' (after the fresh-page try): 0 of 4
+    # FORMRATE1 17 Dec: their page acted as if it sent (a thank-you / moved on / emptied the form) but no request was
+    # seen leaving. A second try repeats the same nothing - or, if a request slipped past us, sends it TWICE (live:
+    # ejstewartproperties, goldlandsurveyors, snedition, krisleakdetection, mdlettings, step4property, moritaestates
+    # were each tried twice in 3 days). Parked until a release changes how we see their requests.
+    "their_not_connected",
+    "page_moved_no_request",
 })
 
 BASE_MARK = "2026-12-16"
