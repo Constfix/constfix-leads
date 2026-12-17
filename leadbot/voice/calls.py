@@ -123,7 +123,9 @@ def cfg(ctx) -> dict:
     from collections.abc import Mapping
     from ..limits import thaw
     v = ctx.limits.get("voice", default=None)
-    return {**DEFAULTS, **(thaw(v) if isinstance(v, Mapping) else {})}
+    c = {**DEFAULTS, **(thaw(v) if isinstance(v, Mapping) else {})}
+    from .samples import apply_override                  # VOICE-SAMPLES: Ray's /voice pick (kv) over limits
+    return apply_override(ctx, c)
 
 
 def _hm(s: str) -> int:
