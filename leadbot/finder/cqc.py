@@ -16,7 +16,7 @@ individual or any column naming a person; no address lines are kept (postcode AR
 Kept (one firm per PROVIDER): a care home; not an NHS body or a local authority (type-sector or a public name);
 ownership 'Organisation' (never Individual / Partnership: PECR); a Companies House number (the checker confirms it is
 an active company - corporate subscribers only; charity-number-only providers are counted and skipped); a care-home
-location or the HQ in London + about an hour; 1-9 care homes (groups of 10+ are counted and skipped: Ray's big-group
+location in London + about an hour (the HQ only for a location with no postcode); 1-9 care homes (groups of 10+ are counted and skipped: Ray's big-group
 email route is his call); a website that is not a directory listing. -> Store.add(source 'cqc', segment 'operators',
 firm type 'care home operator (CQC)', hints homes / beds) -> the normal checker.
 The ODS is streamed with the standard library (zip + iterparse over content.xml), repeated cells capped.
@@ -73,7 +73,8 @@ GROUP_MAX = 9
 # homes in our area, so national chains split into several provider companies passed (Bupa, Signature, Bondcare,
 # Porthaven, Avery, Minster ...: 4-9 homes per company here). A group is now counted over ALL its care homes in England
 # - by provider, by CQC Brand ID and by the group's website domain (several provider companies, one site).
-RULES_VERSION = "2"                 # a change reads the current file once more (rows no longer kept are closed)
+RULES_VERSION = "3"                 # a change reads the current file once more (rows no longer kept are closed)
+                                    # v3 (SOURCES-ON3): the care home itself in our area (not the head office)
 NO_BRAND = {"", "-", "BD000", "N/A", "NA"}
 DEFAULTS = {"enabled": False, "max_mb": 40, "refresh_days": 28, "adds_per_run": 150, "file": None, "columns": COLUMNS}
 STEPS = ("care-home locations", "not NHS / council", "ownership Organisation", "Companies House number",
@@ -239,11 +240,14 @@ def read(path: Path, c: dict, counts: list[int] | None = None, skipped: dict | N
                 skipped["charity number only"] = skipped.get("charity number only", 0) + 1
             continue
         counts[3] += 1
+        # SOURCES-ON3 17 Dec (live: 10 of the first 88 checked were 'outside area' - e.g. a home in Chesterfield S40
+        # whose provider's head office is in Harrow): the CARE HOME must be in our area - that is where the repairs
+        # are. The head office counts only for a location with no postcode at all.
         area = ch_bulk.area_of(get("loc_postcode"))
-        if area not in guess.OUR_AREAS:
+        if not get("loc_postcode").strip():
             area = ch_bulk.area_of(get("hq_postcode"))
-            if area not in guess.OUR_AREAS:
-                continue
+        if area not in guess.OUR_AREAS:
+            continue
         counts[4] += 1
         pid = get("provider_id")
         p = provs.setdefault(pid, {"provider_id": pid, "name": " ".join(get("provider_name").split()),
