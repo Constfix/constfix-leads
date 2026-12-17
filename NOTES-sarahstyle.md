@@ -20,6 +20,8 @@ lines never pass through it.
 | 193a5ea (5/) | **Honest persuasion** (Ray 23:29: learn from real callers). PERSUADE_TIPS go in the cached prompt. A turn note fires when they sound open (offer the small step, ask where to send it) or unsure (make it easy, never push). Neither fires after a no or once we have their address. Their pain maps to the true fact that answers it: proving costs to leaseholders, damp and mould, leaks, compliance. | `voice.persuade_tips: true` |
 | 22cea78 (6/) | **Short sentences**, using the lead's numbers from 1,998 real home-service calls (median 5 words, 75% <= 10). A statement over 12 words joined by ', and we ...', ', so it's ...' or ', but they ...' is said as two sentences. Nothing is added; at most the joining 'and' goes. ANSWER_TIPS adds 'Short sentences, most under ten words. A plain Okay. or Right. is a fine reaction.' | under `reply_shape` |
 
+| de15cd9 (7/) | **Robot buyers judge like real buyers** (the lead asked for this). `robot_personas.BUYER_TASTE` goes into both buyer prompts. They warm to a plain reason for calling, one good question, a real fact tied to what they said, and a small easy step. They cool off at lists, vague or dodged answers, the same line twice, talk about the call, or a push after a no. It is the same for every card, and honest either way. | - |
+
 All switches take true, false or robot (`session._switch`).
 
 ## Before and after: the turns I read
