@@ -300,6 +300,28 @@ def out_of_area_hold(ctx, firm) -> str | None:
     return f"postcode district {d} ({where}) is outside our area - held until the re-check"
 
 
+def trade_name_hold(ctx, firm) -> str | None:
+    """TRADES1 17 Dec (live: Primelectrics Limited, verified as a 'managing agent', in the 17 Dec cold-email order): a
+    firm whose NAME is a trade contractor's (oddities.trade_name: electrician, plumber, builder, maintenance /
+    installation firm ...; no lets / manages word in it; never a finder / seller) is held at send time (every cold kind)
+    until the one-time re-judge of this version KEPT it (its own headline says it lets / manages property). Ray's own
+    past form firms (source forms_used) are his choice and never held here. Fail closed; nothing is changed on the
+    firm."""
+    if (firm["source"] if "source" in firm.keys() else "") == "forms_used":
+        return None
+    from . import oddities
+    word = oddities.trade_name(firm["name"], firm["segment"] if "segment" in firm.keys() else None)
+    if not word:
+        return None
+    try:
+        from .rejudge import KV
+        if ctx.db.kv_get(f"{KV}{firm['id']}") == "kept":
+            return None
+    except Exception:                                    # noqa: BLE001 - no re-judge record: held
+        pass
+    return f"name looks like a trade contractor ('{word}') - held until the re-check reads its own site"
+
+
 def _suppression(ctx, firm, contacts) -> str | None:
     db = ctx.db
     hit = rules.suppressed_domain(db, firm["domain"], firm["website"])
@@ -363,6 +385,9 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
     if firm["status"] not in ("verified", "contacted"):
         return False, f"firm status is {firm['status']}"
     why = out_of_area_hold(ctx, firm)              # EMAIL1 17 Dec: never contacted before the re-check reaches it
+    if why:
+        return False, why
+    why = trade_name_hold(ctx, firm)               # TRADES1 17 Dec: a trade contractor's name, until the re-check
     if why:
         return False, why
     from .records import verified_on_sic_only        # BLOCKB R8: never contacted on the SIC 68320 label alone
