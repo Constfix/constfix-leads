@@ -88,3 +88,4 @@
 2026-12-17T13:21:09Z {"tag": "release-20261217-1715", "result": "deployed", "title": "Release: Sarah keeps one voice for good (Grace lock, same-voice Flash backup only, calls pause if her voice can't speak) + ElevenLabs credit tracking"}
 2026-12-17T13:27:17Z {"result": "voice voice up", "tag": "release-20261217-1715"}
 2026-12-17T13:34:11Z {"tag": "release-20261217-1731", "result": "deployed", "title": "Release: Mini App redesign - ConstFix brand, dark by default, bottom tabs (Home/Live/Leads/Calls/More), decisions in the app"}
+2026-12-17T13:36:49Z {"result": "voice voice up", "tag": "release-20261217-1731"}
