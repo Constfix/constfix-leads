@@ -102,11 +102,11 @@ def test_the_prompt_no_longer_offers_it():
 # ---------------------------------------------------------------- 2. call 9 replayed through the real session
 def test_call9_replayed_never_says_the_claim_or_takes_a_yes_nobody_gave(ctx):
     seen = []
-    s = _session(ctx, CALL9_MODEL, seen)
+    s = _session(ctx, CALL9_MODEL[1:], seen)      # TIMING (merged): the 'Hello' after still-there is answered in code
     s.opening()
     s._say("ai", script.STILL_THERE, note="silence: still there?")
     first, _ = s.hear("Hello")
-    assert "behalf" not in first and first.startswith("Hi again, it's Sarah from ConstFix.")
+    assert "behalf" not in first and first == script.OPENING_BRIEFED   # Ray's short line, never the model's re-opening
     second, _ = s.hear("Okay.")
     assert not second.startswith("Brilliant") and second.startswith("Thanks.")      # a bare 'Okay.' is not a yes
     note = seen[-1][1]
