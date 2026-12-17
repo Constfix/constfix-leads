@@ -49,9 +49,9 @@ def _wrong(form_url: str | None, notes_json: str | None) -> str | None:
         return str(notes["wrong_form"])
     if notes.get("resident_repair_form"):
         return "residents' repair form"
-    from .inspect import WRONG_LINK
+    from .inspect import QUOTE_PATH, WRONG_LINK
     u = urlparse(form_url or "")
-    if WRONG_LINK.search(re.sub(r"[-_/=&?]+", " ", f"{u.path} {u.query}")):
+    if WRONG_LINK.search(re.sub(r"[-_/=&?]+", " ", f"{u.path} {u.query}")) or QUOTE_PATH.search(u.path):
         return f"address looks special-purpose ({(u.path + ('?' + u.query if u.query else ''))[:50]})"
     return None
 
