@@ -713,6 +713,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # theirs, one '[cheerfully]' pitch line a call, an even tune when rushed /
                                          # unsure (delivery.py). robot = robot calls + Ray's own test phone | true =
                                          # every call (OPEN DECISION for Ray) | false
+  light_pauses: robot                    # SARAH-VOICE 18 Dec (Teacher #12, Ray 'mumbling, bumbling'): no comma pause
+                                         # around a filler ('So, um, who' -> 'So um who') or after an opening marker
+                                         # ('Yeah, so, basically,'), a mid-sentence '...' -> ',' - the voice's text
+                                         # only. robot = robot calls + Ray's test phone | true (OPEN DECISION) | false
   voice_flow: robot                      # SARAH-VOICE 18 Dec: a reply's sentences go to v4 as ONE utterance (one
                                          # Text to Dialogue context, each sentence flushed the moment it's ready),
                                          # so her tone flows across the turn instead of starting afresh at every

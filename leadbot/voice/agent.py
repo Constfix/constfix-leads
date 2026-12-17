@@ -4895,6 +4895,13 @@ class VoicePolicy:
             return
         from .credits import multiplier
         tgt = self.sink if isinstance(self.sink, VoicePolicy) else self
+        try:                                             # SARAH-VOICE lesson 8: the pause cues the voice is given
+            from .naturalness import pause_cues
+            c, w = pause_cues(text)
+            tgt.stats["voice_cues"] = tgt.stats.get("voice_cues", 0) + c
+            tgt.stats["voice_words"] = tgt.stats.get("voice_words", 0) + w
+        except Exception:                                # noqa: BLE001 - a count never costs a word
+            pass
         tgt.stats["tts_chars"] = tgt.stats.get("tts_chars", 0) + n
         tgt.stats["tts_credits_est"] = round(tgt.stats.get("tts_credits_est", 0) + n * multiplier(self.model,
                                                                                                     self.cfg), 1)
@@ -4915,10 +4922,13 @@ class VoicePolicy:
             out["tts_voice"] = self.voice
         if self.fallback:
             out["tts_fallback"] = self.fallback
+        if self.stats.get("voice_words"):                # SARAH-VOICE lesson 8: cues per 100 words, next to pauses
+            out["voice_cues_per_100w"] = round(100 * self.stats.get("voice_cues", 0) / self.stats["voice_words"], 1)
         return out
 
 
-def speak_transforms(model: str | None = None, allow=None, skip: tuple = (), count=None, brand=None) -> list:
+def speak_transforms(model: str | None = None, allow=None, skip: tuple = (), count=None, brand=None,
+                     light: bool = False) -> list:
     """Pipecat's text_transforms: every piece of text goes through naturalness.speak_text on its way to the voice
     (never into the transcript, which keeps the approved wording). The last guard on tags: on a model without tags
     (Flash would read '[laughs]' out) every [tag] is removed; on v4 only allowlisted ones, one a sentence."""
@@ -4928,7 +4938,7 @@ def speak_transforms(model: str | None = None, allow=None, skip: tuple = (), cou
 
     async def spoken(text, text_type=None):
         try:
-            out = speak_text(voice_tags(text, can_tag, None, allow)[0], skip, brand)
+            out = speak_text(voice_tags(text, can_tag, None, allow)[0], skip, brand, light)
         except Exception:                                # noqa: BLE001 - the words as written beat silence
             from .naturalness import strip_tags
             out = strip_tags(text)
@@ -5036,13 +5046,14 @@ def spoken_voice(cls, cfg: dict, tts_model: str | None = None, skip_respell: tup
     """cls(**kw) with the spoken-form text transform (naturalness.speak_text) when limits voice.speak_normalise is
     on; a Pipecat without text_transforms builds the voice without it (the words as written beat no voice). The
     service carries .leadbot_voice (VoicePolicy): the model and whether emotion tags are spoken."""
-    from .naturalness import brand_said, settings
+    from .naturalness import brand_said, lesson_on, settings
     policy = VoicePolicy(tts_model, cfg)
     svc = None
     if settings(cfg).get("speak_normalise", True):
         try:
             svc = cls(**kw, text_transforms=speak_transforms(tts_model, policy.allow, skip_respell,
-                                                             count=policy.spoke, brand=brand_said(cfg)))
+                                                             count=policy.spoke, brand=brand_said(cfg),
+                                                             light=lesson_on(cfg, "light_pauses")))
         except TypeError:
             log.warning("%s takes no text_transforms: words go to the voice as written", getattr(cls, "__name__", "tts"))
     if svc is None:
