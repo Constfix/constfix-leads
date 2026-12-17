@@ -366,6 +366,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # follows emotion tags. Used only after a start-up check on Ray's key with
                                          # this voice (a short 'Hi there.' must come back as audio); refused or not
                                          # checked yet -> eleven_flash_v2_5 (proven live; tags then never spoken)
+  v4_transport: dialogue          # V4-TTD 17 Dec: v4 speaks on ElevenLabs' Text to Dialogue websocket (the TTS socket
+                                   # refuses v3 / v4), used only once its 'Hi there.' probe speaks; Flash same voice backs
+                                   # it up mid-call. 'off': Flash voices only
+  reresolve_s: 600                 # V4-TTD: re-check the voice this often while it isn't the wanted one (doubles to 2 h)
   emotion: true                          # false: no emotion tags at all
   emotion_tags: [warmly, cheerfully, laughs softly, chuckles, sympathetic, apologetically, curious, relieved,
                  thoughtful]             # take one out here if it sounds wrong on a test call (no code change)
