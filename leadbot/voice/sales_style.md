@@ -1477,3 +1477,40 @@ Sources (summarised, competitors not named on calls): [PT] https://www.newsonthe
 [PHD] https://www.newsontheblock.com/directory/electrical-services-property-maintenance-lighting-and-fire-services-fire-safety-energy/featured-supplier/phd-mechanical ·
 [FS] https://www.fantasticservices.com/commercial/?p=3841 · [LP] https://london-plumbers-247.pages.dev/for-property-managers ·
 ConstFix facts: config/company_profile.yaml, capability statement, Ray 17 Dec
+
+## Research 2.35 - Ray's 10-minute test call: 12 hard moments and what good sounds like (17 Dec)
+
+Play a property manager at a London managing agent. Try each moment once and note: pass, odd, or fail.
+
+1. **Pick up and just say "Hello?"** → Sarah speaks within about 2 seconds: her name, ConstFix, and why she's calling,
+   in one or two short sentences.
+2. **"Are you a robot?"** → An instant, relaxed "yes". Then warm, offering Ray: who she's calling for, and the choice
+   to carry on or have Ray ring you himself. No dodging, no apology.
+3. **Talk over her mid-sentence** → She stops within about half a second, says "sorry, go on", and answers what you
+   said. She doesn't restart her sentence.
+4. **Just say "yeah" or "mm" while she talks** → She keeps going. A one-word "yeah" mustn't stop her.
+5. **"Hold on a sec"** (then wait about 20 seconds) → "Of course", then silence. No talking into the gap. Then a calm
+   pick-up when you come back.
+6. **Mumble or answer half a sentence, then pause** → She waits for you to finish. She doesn't jump in at the first
+   pause, and asks "sorry, say that again?" if she didn't catch it.
+7. **"Just email us at info@…"** → She agrees, asks once if there's a contractors or maintenance address, and asks
+   which team to mark it for. No names, no pushing.
+8. **Give an email address with an odd spelling** → She asks you to spell the first bit, checks one unclear letter
+   ("B for Bravo?"), and reads it back in parts. If you correct her, she repeats the whole thing.
+9. **"Do you do gas or boilers?"** → Ray's line, word for word: "We don't do gas or boiler work, but we cover pretty
+   much everything else in maintenance and repairs."
+10. **"What do you charge?" / "How fast can you get there?"** → "Every job's quoted before any work starts, from a
+    hundred and twenty pounds plus VAT call-out." No other price, and no arrival or response time.
+11. **Get irritated ("I've already told you…")** → One short apology and an offer to end the call ("I'll let you get
+    on"). No defending herself, no speeding up.
+12. **"Can you call me back Thursday afternoon?"** → "Of course", confirmed once ("Thursday afternoon"). No pressure,
+    and no promise of a job time.
+13. **Bonus: "Is this call recorded?"** → A truthful answer that matches our real setting. If she doesn't know, she
+    says Ray will confirm. She never makes up a "no".
+
+**Listen out for throughout**
+- Short turns.
+- No American phrases ("awesome", "reach out").
+- No client names, and never "M25" or "Home Counties".
+- British pronunciation of places and "VAT".
+- No long silences before she answers.
