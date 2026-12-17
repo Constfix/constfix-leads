@@ -66,7 +66,7 @@ def _run(ctx, ftype, area, in_results, added, ts="2026-12-17 10:00:00", firm_ids
 
 def test_limits_file_switches_the_bank_on_for_accepted_segments_only(ctx):
     s = kwbank.settings(ctx.limits)
-    assert s["claude"] is True and s["new_segments"] is False
+    assert s["claude"] is True and s["brave"] is True and s["new_segments"] is False
 
 
 def test_bank_off_keeps_the_old_pairs(ctx):
@@ -191,3 +191,54 @@ def test_ticks_can_reach_rays_350_runs_a_day():
     assert C.runs_per_tick({"runs_per_day": 60}) == C.RUNS_PER_TICK          # small days: as before
     assert C.runs_per_tick({"runs_per_day": 350}) * 72 >= 350 + 72           # 288 a day was the old ceiling
     assert C.runs_per_tick({"runs_per_day": 350}) == 6
+
+
+# ---------------------------------------------------------------- Brave rows
+def test_brave_rows_cover_neighbourhoods_and_skip_repeats(on):
+    on.limits.bank["brave"] = True
+    towns = list(on.tunables.get("areas", "towns"))
+    k = keywords.ensure(on, f"leak detection specialists {towns[0]}", "brave", "finders", towns[0])
+    on.db.execute("UPDATE keywords SET runs=1 WHERE id=?", (k,))
+    added = kwbank.seed_brave(on)
+    assert added > 5000
+    qs = {r["query"] for r in on.db.all("SELECT query FROM keywords WHERE source='brave'")}
+    assert "leak detection company Clapham, London" in qs and "EICR testing company Harpenden" in qs
+    assert f"leak detection company {towns[0]}" not in qs                 # same words already ran: no repeat
+    assert not any(r["segment"] not in kwbank.ACCEPTED for r in
+                   on.db.all("SELECT DISTINCT segment FROM keywords WHERE source='brave' AND query LIKE '%, London'"))
+    assert kwbank.seed_brave(on) == 0                                       # once per bank
+
+
+def test_brave_bank_off_adds_nothing(on):
+    on.limits.bank["brave"] = False
+    assert kwbank.seed_brave(on) == 0
+    assert not on.db.one("SELECT 1 FROM keywords WHERE query LIKE '%, London'")
+
+
+def test_brave_weights_favour_the_measured_winners(on):
+    segs = on.tunables.get("segments")
+    rows = kwbank.brave_rows(on.tunables, segs)
+    w = {q.split(" Clapham")[0]: wt for q, _s, a, wt in rows if a == "Clapham, London"}
+    assert w["leak detection company"] > w["EICR testing company"] > w["party wall surveyor"]
+    assert min(kwbank.BRAVE_PHRASES, key=lambda x: x[2])[2] >= kwbank.BRAVE_MIN_PRIOR
+
+
+def test_brave_pick_draws_templates_that_find_form_firms(on):
+    on.limits.bank["brave"] = True
+    for i, a in enumerate(["Barnet", "Bexley", "Brent", "Bromley"]):        # one template found 3 form firms a search
+        on.db.execute("INSERT INTO keywords(query, segment, area, source, weight, runs, verified, last_run) "
+                      "VALUES (?,?,?,?,?,?,?,datetime('now','-30 days'))",
+                      (f"good phrase {a}", "finders", a, "brave", 1.0, 1, 3))
+        on.db.execute("INSERT INTO keywords(query, segment, area, source, weight, runs, verified, last_run) "
+                      "VALUES (?,?,?,?,?,?,?,datetime('now','-30 days'))",
+                      (f"dead phrase {a}", "finders", a, "brave", 1.0, 1, 0))
+    for a in ["Camden", "Croydon", "Ealing", "Enfield", "Harrow", "Hounslow"]:   # never run yet, same weight
+        for t in ("good phrase", "dead phrase"):
+            on.db.execute("INSERT INTO keywords(query, segment, area, source, weight) VALUES (?,?,?,?,?)",
+                          (f"{t} {a}", "finders", a, "brave", 1.0))
+    f = kwbank.brave_factors(on.db)
+    assert f["good phrase {area}"] > 2 and f["dead phrase {area}"] < 1
+    got = [r["query"] for r in keywords.pick(on, "brave", 400) if r["query"].startswith(("good", "dead"))
+           and r["runs"] == 0]
+    first = got[:6]
+    assert sum(q.startswith("good") for q in first) >= 4

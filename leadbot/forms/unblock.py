@@ -173,7 +173,13 @@ CAPTCHA_ERR = re.compile(
     r"(?:appears|seems)\s+(?:that\s+)?you\s+are\s+not\s+(?:a\s+)?human|you\s+are\s+not\s+(?:a\s+)?human\b|"
     # CONV1 (live 16 Dec #682 goodbyeasbestos, Contact Form 7 'validation_failed'): an anti-spam plugin's own refusal
     # under the first box, 'Spamming or your Javascript is disabled !!' - a bot check, never got round
-    r"spamming\W+(?:\w+\W+){0,3}?javascript|spam\w*\W+or\W+(?:your\W+)?javascript\W+is\W+(?:disabled|off)", re.I)
+    r"spamming\W+(?:\w+\W+){0,3}?javascript|spam\w*\W+or\W+(?:your\W+)?javascript\W+is\W+(?:disabled|off)|"
+    # FORMS-SPEED 17 Dec (live #824 fspm.co.uk, logged 'not sure: left the form page, the server took it'): after Send
+    # their server showed a picture of letters - 'To identify this submission as a genuine enquiry, please enter the
+    # above text and click proceed'. An image CAPTCHA: nothing was delivered, never typed in (the CAPTCHA route)
+    r"(?:enter|type)\s+the\s+(?:above|below)\s+(?:text|code|characters|letters|words?)\b|"
+    r"(?:enter|type)\s+the\s+(?:text|code|characters|letters|words?)\s+(?:shown|above|below|in\s+the\s+(?:image|picture))|"
+    r"identify\s+this\s+(?:submission|enquiry|message)\s+as\s+(?:a\s+)?genuine", re.I)
 # their own mail is broken: the message never reaches them (live 15 Dec: 'SMTP Error: Could not authenticate',
 # CF7 mail_failed, 'Something went wrong. Please ... email us directly at x@...', 'could not be sent. Please email ...')
 MAIL_BROKEN = re.compile(

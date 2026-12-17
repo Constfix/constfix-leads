@@ -134,9 +134,14 @@ def test_inbound_calls_are_refused_as_busy_never_603():
     ext = (ROOT / "deploy/voice/asterisk/extensions.conf").read_text()
     inbound = ext.split("[constfix-in]", 1)[1].split("\n[", 1)[0]
     rules = [ln for ln in inbound.splitlines() if ln.startswith("exten")]
-    assert rules and all(ln.endswith(",1,Hangup(17)") for ln in rules)          # 486 Busy: other phones keep ringing
+    # LOOPBACK 17 Dec: every inbound call goes through constfix-in-check, where anything but Sarah's own expected robot
+    # test call (from our own number) ends at Hangup(17) - 486 Busy: other phones keep ringing
+    assert rules and all(ln.endswith(",1,Goto(constfix-in-check,s,1)") for ln in rules)
     assert {ln.split(",")[0] for ln in rules} == {"exten => _X.", "exten => _+X.", "exten => s"}
-    assert "Answer" not in inbound and "603" not in inbound.replace("never 603", "")
+    check = ext.split("[constfix-in-check]", 1)[1].split("\n[", 1)[0]
+    assert "n(busy),Hangup(17)" in check
+    for part in (inbound, check):
+        assert "Answer" not in part and "603" not in part.replace("never 603", "")
 
 
 def test_the_registration_is_kept_by_default_and_left_out_on_no(tmp_path):

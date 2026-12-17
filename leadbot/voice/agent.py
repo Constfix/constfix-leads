@@ -1287,6 +1287,11 @@ def dialler_round(ctx) -> None:
     heartbeat(ctx)
     dial_queued(ctx)
     follow_lines(ctx)                                    # TC1: why a call never rang, and free the lock at once
+    try:                                                 # LOOPBACK: robot test calls, only when no real call is on
+        from . import loopback
+        loopback.dial_round(ctx)
+    except Exception as e:                               # noqa: BLE001 - never stops the real dialler
+        log.warning("robot test calls: %s", type(e).__name__)
 
 
 # TC1 17 Dec: Ray's first test call never rang and the app said 'another call is in progress' for 15 minutes.
@@ -4275,6 +4280,11 @@ def asterisk_app(transport_cls, on_call):
             log.warning("call connection failed: %s: %s", type(e).__name__, str(e)[:120])
 
     app.router.routes.append(WebSocketRoute(ASTERISK_PATH, asterisk_ws))   # FastAPI has no add_websocket_route
+    try:                                                 # LOOPBACK: the robot test caller (constfix-robot)
+        from . import loopback
+        app.router.routes.append(loopback.robot_route(lambda: _AGENT_CTX))
+    except Exception as e:                               # noqa: BLE001 - Sarah's own route never depends on it
+        log.warning("robot test caller route not added: %s", type(e).__name__)
     return app
 
 
@@ -4509,11 +4519,23 @@ def _run() -> int:
     async def on_call(transport, params: dict):
         from pipecat.frames.frames import EndFrame, TTSSpeakFrame
         loop = asyncio.get_running_loop()
+        from . import loopback                           # LOOPBACK: a robot test call runs on the robot database
+        robot = loopback.is_robot_token(params.get("token"))  # (same limits / voice / model; never a lead or attempt)
+        cctx = await asyncio.to_thread(loopback.call_ctx, ctx, params.get("token")) if robot else ctx
+        if robot and cctx is ctx:                        # a robot token never lands on a real call's row
+            log.warning("robot test call without the robot database: hung up")
+            return
         try:                                             # VOICE-B: database reads off the loop
-            bridge = await asyncio.to_thread(TurnBridge, ctx, params.get("token"), params.get("amd"),
-                                             amd_why=params.get("amd_why"))
+            bridge = await asyncio.to_thread(TurnBridge, cctx, params.get("token"), params.get("amd"),
+                                             amd_why=params.get("amd_why"),
+                                             **({"llm": loopback.sarah_llm(ctx)} if robot else {}))
         except LookupError:
             log.warning("audio arrived with no call being dialled: hung up")
+            return
+        if robot and not await asyncio.to_thread(loopback.robot_on_line, cctx, params.get("token")):
+            log.warning("robot test call: the robot never answered the other end - Sarah stays silent, hung up")
+            await asyncio.to_thread(bridge.session._end, "no_conversation")
+            bridge.close_lane()
             return
 
         def on_lane(fn, *a):                             # the call's own thread, in order
@@ -4524,7 +4546,10 @@ def _run() -> int:
         _WHISPER_STATS.update({"segments": 0, "kept": 0, "dropped_no_speech": 0})   # one call at a time
         from . import hearing
         hearing.ensure_checked(c)                        # DEEPGRAM-STT: a failed check is retried (10 min), never waited on
-        services = await build_services(c, ctx)          # model loading off the loop
+        if robot:                                        # LOOPBACK: a robot test call - her SAME voice, on Flash
+            services = await build_services(loopback.call_cfg(c, cctx, params.get("token")), ctx)
+        else:
+            services = await build_services(c, ctx)      # model loading off the loop
         bridge.hearing = getattr(services.get("stt"), "leadbot_hearing", None)
         bridge.stt_choice = _STT_ACTIVE.get("choice")
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))

@@ -258,3 +258,17 @@ def test_score_counts_what_ray_complained_about():
               {"said": "I feel you're perfect.", "garbled": True, "time_ok": True})]
     sc = sim.score(turns)
     assert sc["assumed"] == 1 and sc["invented"] == 1 and sc["stacked"] == 1 and sc["ignored_unclear"] == 1
+
+
+# ---------------------------------------------------------------- lead 17 Dec: a bare yes answers the opening
+def test_a_bare_yes_after_the_opening_is_an_answer_not_a_repeat(ctx):
+    """LATENCY's callbench: 'have you got two minutes?' -> 'Yes.' got the WHOLE opening again (just_greeting('Yes.'))."""
+    s = _session(ctx, ["Thanks. I'm calling to see whether we could go on your contractors list. Is that you?"])
+    opening = s.opening()
+    first, _ = s.hear("Yes.")
+    assert first != opening and "two minutes" not in first
+    for said in ("Yeah.", "Yep", "Yeah, go on."):
+        assert not script.didnt_hear_opening(said), said
+    for said in ("Hello?", "Sorry?", "Hi, yes?", "Pardon?"):
+        assert script.didnt_hear_opening(said), said
+    assert script.didnt_hear_opening("Sorry?") and not script.didnt_hear_opening("Yes.")

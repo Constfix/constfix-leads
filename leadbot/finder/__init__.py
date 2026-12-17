@@ -104,6 +104,11 @@ def run_discovery(ctx, max_new: int, topup: bool = False, free_only: bool = Fals
         return []
     ctx.db.kv_set("discovery_rest_logged", "")
     keywords.seed(ctx)
+    try:                                   # KEYWORDS 17 Dec: the bank's Brave rows (limits finder.keyword_bank.brave)
+        from . import kwbank
+        kwbank.seed_brave(ctx)
+    except Exception as e:                 # noqa: BLE001 - never stops discovery
+        ctx.db.log_event("source_error", source="keywords:bank", data={"error": type(e).__name__})
     keywords.refresh_stats(ctx)
     keywords.retire(ctx)
     keywords.add_variants(ctx)
