@@ -176,3 +176,51 @@ def test_the_pipeline_fixes_words_before_anything_reads_them():
     run = inspect.getsource(agent._run)
     assert "hearing.use_terms(services.get(\"stt\")" in run and "build_services(c, ctx)" in run
     assert json.dumps(hearing.vocab_terms({}))           # plain strings only
+
+
+# ---------------------------------------------------------------- 4) VOCAB2: Ray's call 14 - more ways Urang was heard
+def test_call14_yoorang_is_always_urang():
+    assert hearing.fix_words("YooRang, YooRang.") == ("Urang, Urang.", ["Urang", "Urang"])
+    assert hearing.fix_words("Yeah we use Yoo rang.")[0] == "Yeah we use Urang."
+
+
+def test_call14_youre_wrong_is_urang_only_where_a_firm_fits():
+    fix = hearing.fix_words
+    assert fix("You're wrong.", expect_firm=True)[0] == "Urang."             # the whole answer to 'who looks after...?'
+    assert fix("Mostly you're wrong, yeah.", expect_firm=True)[0] == "Mostly Urang, yeah."
+    assert fix("We use you're wrong for most things.")[0] == "We use Urang for most things."
+    assert fix("It's you're wrong mainly.")[0] == "It's Urang mainly."
+    assert fix("You're wrong do all our repairs.")[0] == "Urang do all our repairs."
+    assert fix("We've got your rang.")[0] == "We've got Urang."
+    assert fix("U rang.", expect_firm=True)[0] == "Urang."
+    assert fix("We got it all wrong.", expect_firm=True)[0] == "We got Urang."
+
+
+def test_call14_youre_wrong_as_an_objection_is_never_touched():
+    fix = hearing.fix_words
+    for text in ("You're wrong.", "You're wrong, do you know that?", "Well you're wrong there.",
+                 "That's not right, you're wrong.", "We got it all wrong.", "You are wrong."):
+        assert fix(text) == (text, []), text                              # after she stated a fact
+    for text in ("No, you're wrong, we do have a list.", "You're wrong about that.", "Actually you're wrong.",
+                 "But you're wrong.", "You're wrong, mate.", "We got it all wrong, honestly, last year."):
+        assert fix(text, expect_firm=True) == (text, []), text            # even right after 'who...?'
+    assert fix("You run, you know, on many different companies.", expect_firm=True)[1] == []   # too common to map
+
+
+def test_a_who_question_means_who_they_use_not_who_to_speak_to():
+    assert hearing.asks_for_firm("Who do you use for repairs?") and hearing.asks_for_firm("Who's your managing agent?")
+    assert hearing.asks_for_firm("And who handles that for you now?")
+    for said in ("Who do I speak to about contractors?", "Who should I send our details to?",
+                 "We do the day-to-day repairs and maintenance, leaks, doors, that sort of thing."):
+        assert not hearing.asks_for_firm(said), said
+
+
+def test_call14_on_the_bridge_after_a_question_and_after_a_fact(ctx):
+    from tests.test_phantom_hearing import Clock, _bridge
+    b = _bridge(ctx, Clock(5.0))
+    b.session.transcript.append({"who": "ai", "text": "So who looks after your contractors at the moment?"})
+    assert b.fix_words("You're wrong.") == "Urang."
+    assert b.fix_words("YooRang, YooRang.") == "Urang, Urang."
+    b.session.transcript.append({"who": "ai", "text": "We cover everything except gas and boilers."})
+    assert b.fix_words("You're wrong.") == "You're wrong."              # an objection to what she said
+    assert b.hearing_counts()["stt_fixed"] == ["Urang"]
