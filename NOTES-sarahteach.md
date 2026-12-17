@@ -148,3 +148,81 @@ What the teachers themselves need (my lane):
 - The robot callers already act out lessons 1-7: they ask "who's this?" and "what's it about?", say they're busy, and
   greet over her opening.
 - No teacher code changed in this pass.
+
+## ARCHIVE SWEEP (18 Dec ~02:00 Tbilisi): top 15 lessons, release by release
+
+### What was read
+
+**Our own calls**
+- Robot calls #266-#332: 58 calls with full transcripts, 11 release windows from 2335 to 0043. They came from diag
+  `sarahtiming-d5`, `sarahteach-l1` and `sarahteach-l2`.
+- The lead's summary of #343-#358 (releases 0122/0143; 15 scored): naturalness median 42, listening x12, slow
+  replies 5, phantom turns 4, no close 3, honesty 2.
+- Ray's test calls #20-#23 (diag `lead-raycall20b`, `0lead-raycall21..23`), with their quality reports.
+- Still to come:
+  - `sarahteach-l3` (#343-#367 in full) had not come back; the diag queue has been stuck since 21:57 UTC.
+  - Calls #1-#265 and Ray's #1-#19 come once the new `--report --archive` is released (commit a6688d34).
+  - The commands to run then are listed at the end of this section.
+
+**Real calls (counts only, `python3 -I`)**
+- `home_service_inbound`: 11,285-11,407 calls.
+- `insurance_outbound`: 4,004 calls, used for outbound mechanics only (openings, "who's this?", gatekeepers, turn-taking,
+  endings). Never its sales tactics, and nothing from it goes near Sarah.
+- Scripts are in /home/claude/scripts: `teach_moments2.py`, `teach_hello.py`, `teach_close.py`, `teach_email.py`,
+  `teach_pace.py`, `teach_outbound.py`, `teach_outbound2.py`.
+
+**Release by release.** Counts are per release window, from `tally.py` over #266-#332. "Keeps coming back" means the
+fault was still there after a release that said it was fixed.
+
+| fault | 2335 | 2341 | 2348 | 2353 | 0002 | 0010 | 0014 | 0017 | 0024 | 0030 | 0043 | total | after the fix |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| calls with a transcript | 5 | 5 | 6 | 8 | 10 | 2 | 1 | 7 | 3 | 3 | 8 | 58 | |
+| fallback "The team will confirm that for you." as a reply | | | | | 2 | 2 | 8 | 16 | 20 | 1 | 3 | 52 | **new at 0002**, peaked on Opus (0010-0024), fell after 0030, still there on 0043 (#325 T5, T7, T11) |
+| asks for time again | 1 | | 1 | 5 | 5 | 1 | | 4 | | 1 | 2 | 20 | **keeps coming back** (fixed at 1731 "no second time ask"); 0143 claims a fix |
+| re-open after their hello landed on her opening | | 1 | 2 | 2 | 4 | 1 | | 4 | 1 | 1 | 4 | 20 | **keeps coming back** (2335 "opens 1 s sooner", 0002 "no third intro") |
+| name + "two minutes?" again | 1 | 2 | 2 | 3 | 1 | 1 | 2 | 1 | 1 | 2 | 3 | 19 | **keeps coming back** (2325 "no repeated who-line") |
+| long "sorry, what?" (5+ words) | 1 | 2 | 4 | 5 | 3 | | | | 1 | 2 | 1 | 19 | falling, not gone |
+| FAIL phantom turns | 1 | | 1 | 5 | 2 | | 1 | 2 | 1 | | 4 | 17 | **keeps coming back**; still x4 since #343 |
+| FAIL slow replies | | 1 | 1 | | 2 | 1 | 1 | 4 | 3 | 2 | 2 | 17 | **keeps coming back**; x5 since #343, the top fail there |
+| whole close after their bye | 1 | 3 | 2 | 1 | 2 | 1 | | 1 | | 1 | 4 | 16 | **keeps coming back** (2327 "Goodbye instead of the whole close") |
+| long reply to a busy caller (13+ words) | | | 1 | | 3 | 1 | 1 | 3 | 1 | | 1 | 11 | **keeps coming back** (2325 "lets busy callers go kindly") |
+| FAIL talked over the caller | | 1 | | 1 | 1 | | | | 2 | 1 | 2 | 8 | steady |
+| FAIL no close | 1 | 1 | 1 | 2 | 1 | | | | 1 | | 1 | 8 | steady; x3 since #343 |
+| close said again (looping) | | | | 1 | | | | 2 | | | | 3 | in robots; Ray #20-#22 had it **4 times each**; fixed at 0122 (#23 didn't loop) |
+
+### The 15 lessons
+
+| # | lane | Ray? | lesson | real people (counts) | Sarah (calls / turns) |
+|---|---|---|---|---|---|
+| 1 | flow | **Ray: shorter close after their bye** | **Don't fire the goodbye on an "um", and never say it twice.** | A closing sentence is said twice near the end in 1.9% of calls (211 of 11,354). A "bye" gets a median 4-word reply (home service n=710; outbound n=43, also 4). | **Ray's calls:** the whole close 4 times in a row in #20, #21 and #22 (T30-T36), while Ray asked "why are you telling me your email?". It fired on a hesitation: "Okay. What has..." (#20 T29), "Okay, waiting." (#21 T29), "Um..." (#22 T29), "Here you have." (#23 T30). **Robots:** the whole close after their bye 16 times (#266 T7 ... #324 T9); looped in #314 (T11, T13, T15). The loop was fixed at 0122; firing on a hesitation was not (#23). |
+| 2 | pitch | | **"What's this about?" gets the reason, not her name again.** | Outbound: "what's this about?" is answered with the reason, median 22 words (n=89). Home service: the reason sentence is median 11 words (n=1,829). | Name + "two minutes?" again 19 times in 58 robot calls, in every release window (#272 T3, #275 T7, #309 T9, #310 T11, #317 T5, #322 T5, #326 T5). Ray #23 asked 3 times (T4, T26, T32). Ray #22 T31: "You should be pitching to me ... get me interested". Ray #20 T17: "You haven't sold me the pitch". |
+| 3 | qa | | **Stop the fallback "The team will confirm that for you." replacing real answers.** | A question is answered first: about half the turns after a question open with the answer (58,403 of 117,270). | 52 times in 58 robot calls. It was new at 0002 and peaked on Opus: #310, #312, #316, #318 and #319 each said it 6-10 times. Still on 0043: #325 T5, T7, T11 were "replaced (fire-door certification)" when nobody mentioned fire doors. #307 T7, T11 were "replaced (time or date)". Ray #20 T20 was "replaced (fire-door certification)". |
+| 4 | interrupt | **Ray picks the opening (A/B)** | **Let them say hello, then start about 1 s later with a short hello back.** | Outbound: the person called says hello first in 74% of calls (2,953 of 4,004). The caller starts 0.96 s after it (p75 1.44). Their first sentence back is usually one word (median 1; "Hi."). Openers that introduce are median 13 words (p90 19). | Her hello was talked over and she re-opened ("Hi, sorry, it's Sarah from ConstFix.") 20 times in 58 robot calls, in every window from 2341 to 0043; also Ray #20 T2 and #23 T1. First audio 2.6-2.8 s after pick-up; "opened 1.8 s after the hello" (#324). The robot-only openings 'list_reason' / 'who_sorts' are 20-21 words, over the real p90. |
+| 5 | flow | | **Ask for time once; a yes stands.** | "Who's this?" gets a name in about 3-5 words, then the call carries on (home service median 3, n=536; outbound median 5, n=106). | Asked for time again 20 times in 58 robot calls (#285 asked 4 times: T7, T13, T17, T19). Ray #22 T4 asked after "I have ten minutes"; #23 T3; #20 T6. 0143 claims a fix; check it on the next calls. |
+| 6 | objections | | **Answer what was asked; no facts nobody asked for.** | About half the turns after a question open with the answer itself (58,403 of 117,270). | **Ray:** #20 T18 insurance ("I never asked you about that"); #21 T16 DBS when told she was slow; #21 T18 photos ("I never said that"); #22 T16 warranty when he asked to just talk; #23 T19 and T39 ("Did I ask you for that?"). **Robots:** "Fixflo or Arthur?" unanswered 4 times (#277); CIS (#272 T12); photos after a spelling yes (#329 T13). |
+| 7 | words | | **Say sorry far less.** | "Sorry" comes 1.5 times per 1,000 words (6.4M words). A request to repeat is median 2 words; 90% are 3 or fewer (n=1,241). | 18.9 per 1,000 words on Ray's calls (22 in 1,163 words), 12x the real rate: "Sorry, I think I've been muddling things up, and that's on me" (#23 T25), "Sorry, that's my fault" (#23 T35). Long "sorry, what?" (5+ words) 19 times in 58 robot calls (#285 T13 has 16 words). |
+| 8 | hearing | | **Ask "Sorry?" only when it was unclear, and never "Got it" to nonsense.** | People ask "Sorry?" in about 1 call in 9 (1,241 of 11,285 calls). | Clear words treated as unclear: "Okay, waiting." (Ray #21 T28); "Do you want to talk?" (#22 T6). "Got it, thanks" to garbled lines: #266 T5, #282 T13, #285 T5, #300 T5. FAIL phantom turns: 17 in 58 robot calls, and 4 more since #343 (#344, #349, #350, #358). |
+| 9 | mood | | **A busy caller gets about 4 words and a kind exit.** | The reply to "hold on / I'm busy / call me back" is median 4 words; 66% are 6 or fewer (n=2,335). | 11 replies of 13+ words: #280 T5 (24), #298 T5 (25), #299 T5 (29), #306 T5 (25), #313 T3, #320 T3. They came back after 2325. |
+| 10 | acks | | **Fewer stock openers ("Got it", "Fair point", "Brilliant, thanks"); a plain "Okay" or straight in.** | "Okay" is 40% of reaction openers (24,568 of 61,524). Only 17% of turns open with a reaction-only sentence. | Ray #23 T28: "Why did you say 'Got it'?". "Fair point / question / enough" 8 times on Ray's calls. "Sure. Brilliant, thanks." (#20 T8, #22 T4, #304 T3). "Okay" opens only 7 of her 47 reaction-led turns (#266-#308). |
+| 11 | timing | | **Cut the slow tail of replies.** | Pauses between turns are median 1.2-1.24 s, p75 1.76-1.86 s (both sets). People answer "how can I help?" after 0.82 s. | FAIL slow replies in 17 of 58 robot calls and 5 of 15 since #343 (#350, #354, #356, #357, #358), the top fail now. Ray #21's worst gap was 6.1 s; Ray said "you take so much long time before replying back" (#21 T15, #23 T38). |
+| 12 | voice | | **Fewer little pauses inside her sentences.** | Pauses inside talk (150-700 ms) are median 6.1 per 100 words (p75 7.3; 1,996 calls). About 182 words a minute. | 9.5 and 10.6 per 100 words on Ray #21 and #22 (6.2 on #23); 174-182 words a minute. Ray: "mumbling, bumbling" (#23 T40). |
+| 13 | interrupt | | **Wait out "um" and half sentences.** | Pauses inside talk are normal (6.1 per 100 words). A pause of 1.8-1.9 s between turns is still p75. | She jumped in on "Well, I was..." (Ray #22 T20), "Okay Well, as-" (T24) and "Um..." (T30, which fired the close). FAIL talked over the caller: 8 in 58 robot calls, 1 since #343 (#355). |
+| 14 | smalltalk | | **"How's it going?" gets a short answer and the question back.** | "How are you?" gets a "fine" plus the question back in 52% of cases (166 of 320 in 4,000 calls). Outbound callers' first sentence after the hello is usually a one-word greeting. | Ray #21 T2: "not bad, thanks for asking" plus a 20-word company line, with no question back; Ray T5: "Can we have a normal conversation". #288 T11: two asks stacked after the weather. |
+| 15 | gatekeeper | | **When the front desk offers a message: one sentence (who, what, the email), then thanks.** | Message-taking comes up in 886 of 11,285 home-service calls. Outbound gatekeepers in 45 of 4,004. | #307 (school reception): fallback lines T7, T11; "Sure, um, I can pass it on." (T9), taking the receptionist's role; asked what the call was for 3 times. |
+
+Also seen:
+- **qa:** #327 T7 said her own note out loud ("Caller seems to be saying they don't have two minutes, or that's the
+  whole call.").
+- **flow, consistent with the rules:** on a restart on a briefed call, use the approved opening word for word. Ray #21
+  T22 added the AI line unasked. Every truthful answer to "are you an AI?" stays exactly as it is.
+- **diag scrubber:** "<app-password?>" appears inside two of her lines (#322 T7, #326 T17). It looks like the diag
+  scrubber's redaction, not her speech. Check before blaming her.
+
+**Ray decisions:**
+- **#1:** a shorter close after the caller has already said bye. The opt-out close is a hard line, so this is only his call.
+- **#4:** which opening wins the A/B (the 20-21-word ones are long next to real openers).
+
+**Next, once a6688d34 is released (3 diag requests are left for this):**
+- `leadbot voice.loopback --report --archive --since-id 1`, then `--since-id <next>`. Pages are 200 calls, and Ray's
+  calls are listed on every page.
+- Re-run `tally.py` over #1-#367 to finish the release-by-release table back to release 1755.
