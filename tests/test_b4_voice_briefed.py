@@ -164,18 +164,44 @@ def test_a_reply_claiming_or_implying_to_be_a_person_is_replaced_in_both(ctx, br
 def test_an_answerer_who_doesnt_know_constfix_hears_virtual_assistant_next(ctx, briefed, said):
     load(ctx)
     brief(ctx, "Oak Block Management Ltd", briefed)
-    s = CallSession(ctx, call(ctx), llm=lambda *a: pytest.fail("said in code, not by the model"))
+    model_said = "Yes, honestly, it's about getting us on your contractors list. Have you got two minutes?"
+    model = (lambda *a: model_said) if briefed and not script.who_confused(said) else \
+        (lambda *a: pytest.fail("said in code, not by the model"))
+    s = CallSession(ctx, call(ctx), llm=model)
     s.opening()
     reply, end = s.hear(said)
-    assert reply.startswith("I'm ConstFix's automated calling assistant, not a person.") and not end
-    assert "contractors list" in reply
-    assert s.transcript[-1]["note"] == "answerer didn't know ConstFix / Sarah: automated assistant said"
+    assert not end
+    if not briefed:                                  # Ray 16 Dec rule 4, unchanged: the full assistant line, in code
+        assert reply.startswith("I'm ConstFix's automated calling assistant, not a person.")
+        assert "contractors list" in reply
+        assert s.transcript[-1]["note"] == "answerer didn't know ConstFix / Sarah: automated assistant said"
+    elif script.who_confused(said):                  # SIM 17 Dec: a briefed firm asking who -> the short line
+        assert reply == script.BRIEFED_WHO
+        assert s.transcript[-1]["note"] == "asked who is calling (briefed): name + ConstFix"
+    else:                                            # a briefed firm: 'a sales call?' / 'what arrangement?' -> the model
+        assert reply == model_said and script.UNBRIEFED_LINE not in reply
+
+
+@pytest.mark.parametrize("said", ["I don't know who does contractors, to be honest. Try the general inbox.",
+                                  "I don't know, try the inbox.", "Yeah, go on, what's it about?",
+                                  "Who's that does contractors?", "What company do you use for repairs?",
+                                  "I don't know who looks after that."])
+def test_normal_answers_never_get_the_assistant_line_on_a_briefed_call(ctx, said):
+    load(ctx)
+    brief(ctx, "Oak Block Management Ltd", True)
+    s = CallSession(ctx, call(ctx), llm=lambda *a: "Ah, no worries. Which team looks after contractors there?")
+    s.opening()
+    reply, _ = s.hear(said)
+    assert not script.unbriefed_answerer(said), said
+    assert script.UNBRIEFED_LINE not in reply and script.BRIEFED_WHO not in reply
 
 
 def test_normal_answers_do_not_trigger_it():
     for said in ("Yes, Jane speaking.", "She's in a meeting, can I take a message?", "The leak is in flat 3",
                  "Hold on, I'll get her", "Who should I say is calling?", "Yes, what can I do for you?",
-                 "We manage 40 blocks in Croydon"):
+                 "We manage 40 blocks in Croydon", "I don't know who does contractors, to be honest.",
+                 "I don't know, try the general inbox.", "Yeah go on, what's it about?",
+                 "I'm not sure who handles that, sorry."):
         assert not script.unbriefed_answerer(said), said
 
 

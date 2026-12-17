@@ -69,6 +69,9 @@ APPROVED = {
         "Sorry, we can only send it to a company email address, such as contractors@ or maintenance@ your company. Is "
         "there one?",
     "email: not caught": "Sorry, I didn't catch that address. Could you say it again, slowly?",
+    # SIM 17 Dec (coordinator, Ray's step 1 + first fact): 'who is this?' on a briefed call
+    "who is calling, team briefed":
+        "It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?",
 }
 
 
@@ -84,7 +87,8 @@ def rendered():
         "voicemail, team briefed": script.voicemail(True, LIVE),
         "voicemail, not briefed": script.voicemail(False, LIVE),
         "email taken": script.EMAIL_THANKS, "email: named address": script.EMAIL_ROLE_ASK,
-        "email: free-mail": script.EMAIL_FREEMAIL, "email: not caught": script.EMAIL_UNCLEAR}
+        "email: free-mail": script.EMAIL_FREEMAIL, "email: not caught": script.EMAIL_UNCLEAR,
+        "who is calling, team briefed": script.briefed_who_line()}
 
 
 # ---------------------------------------------------------------- the approved texts, pinned
