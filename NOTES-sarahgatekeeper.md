@@ -10,7 +10,7 @@ Branch `wip/sarahgatekeeper`. One commit per lesson, each merged with origin/mai
 | 4 | ce4e37c6 (c346ac46) | The screener hears who and why in one short line. This is new wording, robot calls only. |
 | merge | 5f55ee10 | origin/main (release 0043) merged in. session.py imports both `acks` (main) and `gatekeeper` (mine). For test_sarahflow.py and NOTES-sarahflow.md (not my files) main's side was taken. |
 | 5 | 9a9908d4 (d3dedea2) | The desk passes the message on, not her. Her message is one sentence and keeps her name (SARAH-TEACH #10). |
-| 6 | see git log | SARAH-QA's "hold" robot (#366, #367): the rest of a hold line keeps her quiet on hold; the receptionist back from a hold is the front desk; no selling to a desk; never ask for an email twice. |
+| 6 | b73c5315 (c153ab45) | SARAH-QA's "hold" robot (#366, #367): the rest of a hold line keeps her quiet on hold; the receptionist back from a hold is the front desk; no selling to a desk; never ask for an email twice. |
 
 Goal: she gets through a front desk as smoothly as a good human caller. She gives a short, clear reason, waits on hold, restarts cleanly after a transfer, and leaves a brief message or asks for the best email. She never invents a name or reason and never pushes past a no.
 
