@@ -153,8 +153,10 @@ _MOOD_NOTE = {
 }
 
 
-def notes(said: str | None, small_talk_turns: int = 0, laughed: bool = False, cheered: bool = False) -> list[str]:
-    """The notes for the model on this turn (session._notes)."""
+def notes(said: str | None, small_talk_turns: int = 0, laughed: bool = False, cheered: bool = False,
+          smalltalk: bool = False) -> list[str]:
+    """The notes for the model on this turn (session._notes). smalltalk (limits voice.smalltalk): a plain 'how are
+    you?' gets session's greeting note (greeting_note) instead of the personal-question one."""
     out = []
     m = mood(said)
     if m:
@@ -165,6 +167,8 @@ def notes(said: str | None, small_talk_turns: int = 0, laughed: bool = False, ch
             n = n.replace("a touch brighter back", "friendly back (no [cheerfully] again)")
         out.append(n)
     p = personal(said)
+    if p == "how_are_you" and smalltalk and greeting_q(said):
+        p = None                                         # SARAH-SMALLTALK: a hello, answered the usual way
     if p:
         out.append("They asked about you personally: answer warmly and honestly - you're an AI, so no " +
                    (_THING.get(p, "life") if p != "how_are_you" else "life") + " of your own"
@@ -173,7 +177,7 @@ def notes(said: str | None, small_talk_turns: int = 0, laughed: bool = False, ch
     if sensitive(said):
         out.append("Politics or religion came up: no opinion at all - one neutral, friendly line ('Ha, I'll stay out "
                    "of that one.') and back to why you called.")
-    elif small_talk(said) and not p:
+    elif small_talk(said) and not personal(said):
         if small_talk_turns >= 2:
             out.append("More small talk: just a word back this time, then why you called.")
         else:
@@ -304,6 +308,207 @@ def prompt_block() -> str:
             + "".join(f"- {r}\n" for r in b["rules"])
             + ("Examples of the feel (your own words every time, never these lines):\n"
                + "".join(f"{v}\n" for v in b["examples"].values()) if b["examples"] else ""))
+
+
+# ---------------------------------------------------------------- SARAH-SMALLTALK 18 Dec: 'how are you?' and back
+# Real calls (AIxBlock home_service_inbound, 2,475 calls read, numbers only): 'how are you?' comes in the first turns
+# of 8% of calls; the answer is short ('Good.', 'I'm good.', 1-4 words; the whole turn median 7 words), 73% say good /
+# fine / well, about half ask it back, and nobody pitches in the same breath; after an ask-back the answer starts
+# 'good / fine' 84% of the time, and business follows within 2 turns (median). In Sarah's code the question counted as
+# a yes to 'have you got two minutes?' (session._time_ok: any question did), so the model was told to pitch now - three
+# notes pulling three ways - and the personal-question note ('you're an AI, so no life of your own') pushed a stiff
+# 'I'm an AI, so no days for me' at a plain hello. limits voice.smalltalk (default 'robot': robot calls only).
+_HAY = re.compile(
+    r"(?i)\b(?:how (?:are|r) (?:you|ya|u)(?: doing| keeping| getting on)?|how(?:'s| is) it going|how (?:you|ya) doing|"
+    r"how(?:'s| is| are) (?:things|life|your (?:day|morning|afternoon|week)(?: going)?)|how(?:'ve| have) you been|"
+    r"(?:are )?(?:you|ya|u) (?:alright|all right|ok|okay|keeping well)|are you (?:well|good)|"
+    r"(?:i )?hope (?:you'?re|you are) (?:well|ok|okay|good|keeping well))"
+    r"(?:,? (?:today|then|this morning|this afternoon|mate|love|sarah|there))*\s*(?:[?.!,]|$)")
+_FINE_CORE = (r"(?:good|fine|great|grand|lovely|brilliant|surviving|not (?:too )?bad|alright|all right|can'?t complain|"
+              r"(?:very|pretty|really|all|keeping|doing) (?:well|good|fine|alright|okay|ok)|i'?m (?:well|okay|ok)|"
+              r"not (?:great|so good|too good|brilliant)|could be better|(?:i'?ve )?been better)")
+_HOW_I_AM = re.compile(r"(?i)(?:^|[.,!?]\s*|\b(?:hi|hiya|hello|hey|yeah|yes|oh|ah|yep)\W+)(?:i'?m |i am |we'?re |"
+                       r"yeah,? |all )?(?:very |pretty |really )?" + _FINE_CORE +
+                       r"(?![ -](?:to|for|with|at|idea|question|time|news|morning|afternoon|evening|stuff|point|one))\b")
+_ASK_BACK_TAIL = re.compile(
+    r"(?i)(?:^|,\s*|\s+)(?:(?:and|so|but) )?(?:how (?:are|r) (?:you|ya)(?: doing)?(?: today)?|how about (?:you|yourself)|"
+    r"what about you|(?:and )?(?:you|yourself)|how(?:'s| is) (?:your day|things|it going)(?: going)?|"
+    r"(?:are )?you (?:alright|all right|well|okay|ok))\s*\?\s*$")
+_ANSWERS_HOW = re.compile(r"(?i)\b(?:good|fine|well|great|grand|lovely|brilliant|not bad|alright|all right|thanks|"
+                          r"thank you|cheers|ai|a\.i\.)\b")
+_ONLY_HELLO = re.compile(r"(?i)^\W*(?:(?:oh|ah|hi|hiya|hello|hey|there|again|good (?:morning|afternoon))\W*){1,4}$")
+# a day of her own, said in answer to 'how are you?' ('Good thanks, busy day here!', 'I've had a lovely morning')
+_OWN_DAY = re.compile(
+    r"(?i)\bmy (?:day|week|afternoon)\b|\b(?:i'?m|i am|i'?ve been|i have been) having an? (?:\w+ )?(?:day|morning|week|"
+    r"afternoon|one)\b|\bi(?:'ve| have) had an? (?:\w+ )?(?:day|morning|week|afternoon)\b|\b(?:it'?s|it has|it'?s been|"
+    r"it has been) (?:been )?an? (?:\w+ )?(?:day|morning|week|afternoon) (?:for me|here|so far|my end|this end|at my end)\b|"
+    r"\b(?:busy|long|good|great|lovely|quiet|mad|hectic|slow) (?:day|morning|week|afternoon) (?:for me|here|my end|this "
+    r"end|so far)\b")
+GOOD_THANKS = "Good, thanks."                           # said in code only when a 'how are you?' would go unanswered
+# lesson 4: a plain 'how are you?' answered in code at once (2-4 words + the ask-back, like the real calls); one per
+# call, picked by the call id so calls don't all sound the same
+HELLO_BACK = ("Good, thanks, and you?", "I'm good, thanks. How are you?", "Good thanks, you?")
+
+
+def hello_back(call_id: int | None) -> str:
+    return HELLO_BACK[int(call_id or 0) % len(HELLO_BACK)]
+
+
+def greeting_q(said: str | None) -> bool:
+    """'Hi Sarah, how are you?', 'How's it going?', 'You alright?', 'Hope you're well.' - a greeting asked of HER."""
+    return bool(_HAY.search(" ".join(str(said or "").split())))
+
+
+def real_question(said: str | None) -> bool:
+    """A question in their words besides the greeting ('Hi, how are you? What's this about?')."""
+    rest = _HAY.sub(" ", " ".join(str(said or "").split()))
+    return "?" in rest
+
+
+def says_how(said: str | None) -> bool:
+    """They said how they are ('Yeah, not bad, how are you?', 'Good thanks, what's it about?', 'Not great, to be
+    honest.')."""
+    t = " ".join(str(said or "").split())
+    return bool(_HOW_I_AM.search(_HAY.sub(" ", t)))
+
+
+def asks_how(text: str | None) -> bool:
+    """Her sentence asks how they are ('How are you?', 'Good thanks, and you?')."""
+    t = " ".join(str(text or "").split())
+    return bool(t) and (bool(_ASK_BACK_TAIL.search(t)) or (greeting_q(t) and t.rstrip().endswith("?")))
+
+
+def strip_ask_back(text: str | None) -> str:
+    """'Good thanks, and you?' -> 'Good thanks.'; 'How are you?' -> ''."""
+    t = " ".join(str(text or "").split())
+    rest = _ASK_BACK_TAIL.sub("", t).strip(" ,")
+    if rest == t:
+        rest = _HAY.sub(" ", t).strip(" ,")
+    if not re.search(r"[A-Za-z]", rest):
+        return ""
+    rest = re.sub(r"\s+([,.!?])", r"\1", rest)
+    return rest if rest[-1:] in ".!?" else rest + "."
+
+
+def answers_how(text: str | None) -> bool:
+    """Her sentence answers a 'how are you?' ('Good, thanks.', 'I'm well.', even an honest 'I'm an AI, ...')."""
+    return bool(_ANSWERS_HOW.search(str(text or "")))
+
+
+def only_hello(text: str | None) -> bool:
+    """'Hi!', 'Oh, hello there!' - a greeting and nothing else (the answer may still follow)."""
+    return bool(_ONLY_HELLO.match(str(text or "")))
+
+
+def own_day(text: str | None) -> bool:
+    """A day / week of her own ('busy day here', 'my week's been good', 'I've had a lovely morning'): she has none."""
+    return bool(_OWN_DAY.search(str(text or "")))
+
+
+def greeting_note(said: str | None, asked_before: bool, time_ok: bool) -> str:
+    """The note for a turn where they asked how she is (session._notes, voice.smalltalk on)."""
+    head = ("They asked how you are - a normal greeting, not a question about your life. Answer it the usual way in "
+            "two to four words, like people do ('Good, thanks.'); nothing about your day or what you've done, and no "
+            "need to bring up being an AI for a hello. ")
+    if real_question(said):
+        return head + "Then answer their question. Don't ask how they are."
+    if says_how(said) or asked_before:
+        return head + ("Don't ask it back. " + ("Then why you called, in one line." if time_ok else
+                                                "Then check it's a good time, in a few words."))
+    return head + ("Then ask it back in two or three words ('And you?' or 'How are you?') and stop there: no pitch "
+                   "and no other question this turn.")
+
+
+def after_greeting_note(said: str | None) -> str:
+    """The note for their answer to her 'and you?' (session._notes, voice.smalltalk on)."""
+    bad = re.search(r"(?i)\bnot (?:great|so good|too good|brilliant)\b|\bcould be better\b|\bbeen better\b|"
+                    r"\b(?:awful|terrible|rough|rubbish|shattered)\b", str(said or ""))
+    return ("They've answered your 'how are you?'. " +
+            ("They're not great: one kind word first ('Oh no, sorry to hear that.'). " if bad else
+             "A couple of warm words back ('Good stuff.' or 'Glad to hear it.'). ") +
+            "Don't ask how they are again. Then on to why you called.")
+
+
+# ---------------------------------------------------------------- SARAH-SMALLTALK 18 Dec: goodbyes
+# Real calls (same set, 2,499 read): 61% end with a bye in the last six sentences; those last sentences are tiny (median
+# 2 words, p90 6; the very last one 1 word), each side mirrors the other ('Thank you.' / 'Bye.'), and a wish ('have a
+# good day', 'take care') is wished back in the next sentence about a third of the time ('You too.'). Sarah's goodbye
+# turn opened straight on the close ('You can email us at ...') whatever they said - no thanks back, no wish back (the
+# robots' bug judge: 'rude_or_cold', #276) - and a wish said AFTER her close got silence and the line going down. The
+# close itself (Ray's words, the opt-out) is unchanged; only these few words are new (limits voice.smalltalk).
+_WISH = re.compile(
+    r"(?i)\b(?:have a (?:good|nice|lovely|great|wonderful|brilliant|good rest of the|merry|happy) (?:day|one|afternoon|"
+    r"evening|night|weekend|christmas|holiday|holidays|new year|rest of (?:the|your) (?:day|week))|enjoy (?:your|the) "
+    r"(?:day|weekend|christmas|holidays?|rest of (?:the|your) (?:day|week))|merry christmas|happy (?:christmas|new year|"
+    r"holidays)|(?:take care|all the best)(?=\W*(?:$|[.!,]|then\b|now\b|bye\b|love\b|mate\b)))\b(?!\W*\?)")
+_THANKS = re.compile(r"(?i)\b(?:thanks|thank you|cheers|ta)\b")
+YOU_TOO = "You too."
+BYE_BACK = "You too, bye!"
+
+
+def wishes(said: str | None) -> bool:
+    """'Have a good day.', 'Take care.', 'Merry Christmas!' - a wish to her (never a question: 'Have a good weekend?')."""
+    return bool(_WISH.search(" ".join(str(said or "").split())))
+
+
+def bye_lead(said: str | None) -> str:
+    """The few words before Ray's close when THEY say goodbye: their thanks / wish mirrored ('Thank you.', 'You too.',
+    'Thank you, you too.'), else 'No problem.' (a 'not today' or a plain 'bye')."""
+    th, wi = bool(_THANKS.search(str(said or ""))), wishes(said)
+    return ("Thank you, you too." if th and wi else YOU_TOO if wi else "Thank you." if th else "No problem.")
+
+
+# ---------------------------------------------------------------- SARAH-SMALLTALK 18 Dec: a remark / joke, then the
+# fixed line. Robot #292 (bug judge: missed_humour + ignored_question): 'who's this? Sorry, bad morning, my boiler's
+# packed in at home' got Ray's who-line in code ('It's Sarah from ConstFix ...') and nothing else - in-code answers
+# never see the model, so a joke or a rough day said in the same breath went unheard. Real calls (same set, 2,999 read):
+# after a trouble remark the other side opens with a short reaction or none (the reaction sentence median 3 words;
+# 'oh no / sorry' only 2%) - so a word or two, never a speech. Their own rough day (not MOOD's list: 'bad morning',
+# 'awful day') counts too.
+_ROUGH = re.compile(r"(?i)\b(?:bad|awful|terrible|horrible|rubbish|nightmare|stressful|manic|crazy|mad|long) "
+                    r"(?:day|morning|afternoon|week|one)\b|\b(?:packed in|gone|broken|died) at home\b")
+
+
+def react_first(said: str | None) -> str | None:
+    """The few words before an in-code line when they joked or told her about a rough day ('Ha!', 'Oh no.', 'Oh, I'm
+    sorry.'), or None. Never for annoyed / rushed callers (they want the point)."""
+    m = mood(said)
+    if m in ("annoyed", "rushed"):
+        return None
+    if m == "joking":
+        return "Ha!"
+    if m == "sad":
+        return "Oh, I'm sorry."
+    if m == "stressed" or _ROUGH.search(str(said or "")):
+        return "Oh no."
+    return None
+
+
+# ---------------------------------------------------------------- SARAH-SMALLTALK 18 Dec (Teacher's #14): one ask
+# Robot #288: 'Oh, the weather's dreadful today, isn't it?' got one line back (good), then 'I'll be quick: would you be
+# open to adding us to your contractor list, or who's the best email for our details?' - two asks in one question
+# (script.question_intents: 'adding us' + 'an email'). After small talk she makes ONE ask a turn: the second goes.
+_SECOND_ASK = re.compile(r"(?i),?\s+(?:or|and)\s+(?=(?:who|what|where|which|when|how|is|are|can|could|would|do|does|"
+                         r"shall|should|will|have|has)\b)")
+ONE_ASK_NOTE = ("After your line back: one ask only - a single short question about one thing, never two asks joined by "
+                "'or' / 'and'.")
+
+
+def one_ask(text: str | None) -> str:
+    """'Would you be open to adding us to your list, or who's the best email for our details?' -> 'Would you be open
+    to adding us to your list?'. Only a question holding two asks (script.question_intents) is cut; 'Is it leaks or
+    damp mostly?' stays."""
+    from . import script
+    t = " ".join(str(text or "").split())
+    if not t.endswith("?") or len(script.question_intents(t)) < 2:
+        return t
+    m = _SECOND_ASK.search(t)
+    if not m:
+        return t
+    first = t[:m.start()].rstrip(" ,;:")
+    if len(first.split()) < 3 or "?" in first or not script.question_intents(first + "?"):
+        return t
+    return first + "?"
 
 
 def on(cfg) -> bool:

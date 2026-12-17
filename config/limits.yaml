@@ -499,7 +499,11 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # moods and humour (leadbot/voice/social.yaml: rules + example bank in the
                                          # prompt's cached part); a sentence giving her a life of her own is never said
                                          # (script.LIFE_CLAIM). false: as before
-  persona:                               # Ray 17 Dec (everyone on the call list signed and knows Sarah is an AI;
+  smalltalk: robot                       # SARAH-SMALLTALK 18 Dec: 'how are you?' answered the usual way ('Good,
+                                         # thanks.'), asked back once, then stop; never counted as a yes to 'two
+                                         # minutes?'; never ignored (code puts 'Good, thanks.' first). 'robot' (robot
+                                         # calls only, until Ray OKs the words) | true (every call) | false: as before
+  persona:                            # Ray 17 Dec (everyone on the call list signed and knows Sarah is an AI;
     enabled: true                        # lawyers agreed): Sarah as a known character. BRIEFED calls only, off for the
     text: "Sarah is 34, married with two kids, originally from Chechnya and raised in London."   # rest of a call
                                          # once 'I'm an AI' / the assistant line was said; only when they ask something
