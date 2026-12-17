@@ -137,7 +137,8 @@ def test_real_calls_keep_the_old_behaviour_until_ray_decides(ctx):
 
 
 def test_the_switch_turns_it_off_and_on(ctx, limit):
-    limit("react_fit", False)
+    for key in ("react_fit", "react_vary", "react_filler", "react_sorry", "react_okay"):
+        limit(key, False)
     s = _session(ctx, "Got it. Could I send our details over to them?")
     assert _say(s, "It's the property manager who looks after that.").startswith("Got it.")
     limit("react_fit", True)
@@ -335,3 +336,41 @@ def test_in_the_call_asking_again_keeps_its_sorry(ctx):
 def test_real_calls_keep_the_sorry_until_ray_decides(ctx):
     s = _session(ctx, "Sorry, I'll keep it quick. We do repairs and maintenance across London.", robot=False)
     assert _say(s, "Look, I've only got a minute, so go on.").lower().startswith("sorry")
+
+
+# ---------------------------------------------------------------- lesson 5: 'Okay' is the plain reaction
+@pytest.mark.parametrize("text,kind,last,want", [
+    ("Got it. Could I send it over?", "info", None, "Okay. Could I send it over?"),
+    ("Mm, okay. Could I send it over?", "info", None, "Okay. Could I send it over?"),
+    ("I see, so who looks after it?", "info", None, "Okay, so who looks after it?"),
+    ("Right, okay. Could I send it over?", "info", None, "Okay. Could I send it over?"),
+    # left alone: not twice running, other kinds, British 'Right.' / 'Yeah', warm or sympathetic words
+    ("Mm, okay. Could I send it over?", "info", "Okay, so who is it?", "Mm, okay. Could I send it over?"),
+    ("Right. Could I send it over?", "info", None, "Right. Could I send it over?"),
+    ("Yeah, so we do repairs.", "info", None, "Yeah, so we do repairs."),
+    ("Mm, okay. Is there a better time?", "busy", None, "Mm, okay. Is there a better time?"),
+    ("Oh no. We do leaks.", "info", None, "Oh no. We do leaks.")])
+def test_plain_information_gets_okay(text, kind, last, want):
+    assert acks.okay_first(text, kind, last) == want
+
+
+def test_the_plain_filler_to_information_is_okay():
+    assert acks.okay_filler("Mm, okay.", "info") == "Okay."
+    assert acks.okay_filler("I see.", "info") == "Okay."
+    assert acks.okay_filler("Right, okay.", "info") == "Okay."
+    assert acks.okay_filler("Right.", "info") == "Right."
+    assert acks.okay_filler("Mm, okay.", "info", "Okay. Who is it?") == "Mm, okay."
+    assert acks.okay_filler("Mm, okay.", "yes") == "Mm, okay."
+    assert acks.okay_filler(None, "info") is None
+
+
+def test_in_the_call_plain_information_gets_okay(ctx):
+    s = _session(ctx, "I see. Could I send our details over to them?")
+    assert _say(s, "It's the property manager who looks after that.").startswith("Okay.")
+    s = _session(ctx, "Could I send our details over to them?")
+    assert _say(s, "It's the property manager who looks after that.", filler="Mm, okay.").startswith("Okay.")
+
+
+def test_real_calls_keep_i_see_until_ray_decides(ctx):
+    s = _session(ctx, "I see. Could I send our details over to them?", robot=False)
+    assert _say(s, "It's the property manager who looks after that.").startswith("I see.")

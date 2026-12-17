@@ -320,3 +320,41 @@ def sorry_less(text: str) -> str:
     if rest and len(rest.split()) < 3:
         return text                                      # too little left to stand alone
     return rest[:1].upper() + rest[1:] if rest else ""
+
+
+# ---------------------------------------------------------------- lesson 5: 'Okay' is the plain reaction
+# Teacher #12: 'Okay' opens 40% of real reaction-led turns but only 7 of Sarah's 47. In the 11,285 real calls 'Okay'
+# leads 56% of acknowledgement-led turns that go on after it (yes / no / well / thanks left out); after plain
+# information 'Okay' alone is 17% of all turns, more than every other reaction together. Her plain acknowledgements
+# ('Got it.', 'I see.', 'Mm, okay.', 'Oh, okay.', 'Right, okay.') to plain information become 'Okay.' - never twice
+# running (lesson 2), and 'Right.' / 'Yeah.' / the warm and sympathetic ones stay as they are.
+# The 'um' after her reaction (18 of 47) is NOT changed here: these transcripts keep almost no fillers (0.08 'um' /
+# 'uh' / 'mm' per 1,000 words; people say several per 100), so they can't say how often a person says 'Okay. Um, ...'.
+# It is Ray's 'Erica' benchmark (style.style_um_rate 0.6): see OPEN DECISIONS in NOTES-sarahacks.md.
+PLAIN_ACKS = {"got it", "i see", "ah i see", "mm okay", "oh okay", "ah okay", "right okay", "ok"}
+_PLAIN_LEAD = re.compile(r"(?i)^\s*(?P<r>right,? okay|mm+,? okay|ah,? okay|oh,? okay)(?P<p>[.!,]|$)(?=\s|$)")
+
+
+def okay_first(text: str, kind: str | None, last: str | None = None) -> str:
+    """'Got it. Could I send it over?' / 'Mm, okay. Could ...' after plain information -> 'Okay. Could ...'; never
+    when her last line opened with 'Okay'."""
+    if not text or kind != "info" or text in _FIXED or opener(last) == "okay":
+        return text
+    m = _PLAIN_LEAD.match(text) or style._REACT.match(text)
+    if not m or style._norm(m.group("r")) not in PLAIN_ACKS:
+        return text
+    rest = text[m.end():].lstrip(" ,.!-\u2013\u2014")
+    if not rest:
+        return "Okay."
+    if m.group("p") == ",":
+        return "Okay, " + style._lower_first(rest)
+    return "Okay. " + rest[:1].upper() + rest[1:]
+
+
+def okay_filler(filler: str | None, kind: str | None, last: str | None = None) -> str | None:
+    """The agent's plain filler to plain information is 'Okay.' (not 'Mm, okay.' / 'I see.' / 'Right, okay.'),
+    unless her last line opened with 'Okay'. None stays None."""
+    if not filler or kind != "info" or opener(last) == "okay":
+        return filler
+    m = _PLAIN_LEAD.match(filler) or style._REACT.match(filler)
+    return "Okay." if m and style._norm(m.group("r")) in PLAIN_ACKS else filler
