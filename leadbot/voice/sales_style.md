@@ -2035,3 +2035,37 @@ https://json2video.com/ai-voices/elevenlabs/voices/E4IXevHtHpKGh0bvrPPr/ ·
 https://json2video.com/ai-voices/elevenlabs/voices/kBag1HOZlaVBH7ICPE8x/ ·
 [j2v-grace] https://json2video.com/ai-voices/elevenlabs/voices/LZAcK8Cx5QjdQhfBsJQZ/ ·
 [EL-billing] https://elevenlabs.io/docs/overview/administration/billing
+
+### 3.4 Telephony audio: what reaches the caller's ear
+
+**Our path today:** ElevenLabs → `pcm_16000` → agent → Asterisk `Dial(WebSocket/...c(slin16))` → PJSIP
+`allow=alaw,ulaw` → Telnyx → UK PSTN. So whatever we synthesise, the caller hears **narrowband G.711 at 8 kHz** (300–3400 Hz).
+
+- **Does 8 kHz hurt realism?** Yes, in a specific way. A phone line carries nothing above about 4 kHz, so "s"/"f" hiss and
+  breathiness fade: words stay clear, but voices that rely on the upper range "sound thinner" [gradium]. Voices also
+  differ a lot: one voice that was excellent in the studio ranked near the bottom on the phone, and objective scores
+  (PESQ) didn't predict which listeners preferred [gradium]. This supports 2.38: intonation survives, but breathiness and soft laughs
+  don't.
+- **Sending higher quality doesn't help.** The network turns it into 8 kHz anyway; a bigger format only adds latency
+  [gradium]. Keep `pcm_16000` into Asterisk: the 16 kHz slin leg is already resampled once by Asterisk, and our STT and
+  Erica metrics expect 16 kHz. `ulaw_8000` straight from ElevenLabs would save a resample but buys no audible quality.
+  Not worth a change.
+- **Codec order:** UK PSTN is A-law. We already offer `alaw` first, so Telnyx shouldn't need to transcode μ-law to A-law
+  (one less lossy step). Keep it.
+- **Wideband (HD) calls aren't available to us.** Telnyx's HD Voice number feature works with AMR-WB, G.722 or Opus, but
+  "only +1 US longcode numbers are supported", and even then only to 4G/LTE handsets on supported carriers [telnyx-hd]. Its
+  HD SIP-trunking page lists HD on eligible local calls in AU, AT, DE, NL and US, not the UK [telnyx-trunk]. With a UK
+  caller ID to UK landlines, plan for narrowband.
+
+**What this means for Sarah:**
+1. **Choose the voice by phone, not by laptop.** Every A/B in 3.2 and 3.3 is judged on Ray's test phone (a real
+   PSTN call), never on studio previews [gradium].
+2. Prefer voices with clear mid-range warmth (500–3000 Hz) over breathy or airy ones. Breathy voices go thin on a phone.
+3. Keep emotion in intonation and pace rather than breath or laughter (2.38). Use a verbal reaction ("Ha, fair enough")
+   instead of an audio laugh if [laughs softly] turns to crackle.
+4. Steady loudness: keep voice settings that don't swing volume (stability ≥ 0.4).
+
+Sources: [gradium] https://gradium.ai/blog/phone-ready-voices ·
+[telnyx-hd] https://support.telnyx.com/en/articles/8394071-hd-voice-number-feature ·
+[telnyx-trunk] https://telnyx.com/resources/hd-voice-sip-trunking ·
+our config: deploy/voice/asterisk/pjsip.conf.tmpl (allow=alaw,ulaw), deploy/voice/asterisk/extensions.conf (slin16)
