@@ -867,3 +867,28 @@ def test_repeated_sentences_and_monologues_are_flagged():
     tr3 = [{"who": "ai", "text": "Hello? You still there?"}, {"who": "ai", "text": "Hello? You still there?"}]
     assert ls.score(_line([]), {"transcript": tr3})["n"]["repeated_sentences"] == 0
     assert all(p["expect"].get("closes") for k, p in rs.PERSONAS.items() if k not in ("llm",))
+
+
+def test_misheard_words_are_not_phantoms_and_whos_this_counts():
+    """Robot call #12 (17 Dec): the robot said 'Oh right. Okay, thanks. Bye.' and Scribe heard 'Roy Wright.'; call
+    #14: 'Sorry, who's this?' is the who-question."""
+    line = _line([R(13.9, 17.0, "Oh right. Okay, thanks. Bye.")])
+    tr = [{"who": "ai", "text": "Sorry about that, it's Sarah from ConstFix."}, {"who": "them", "text": "Roy Wright."},
+          {"who": "ai", "text": "Sorry, Roy, did you say Roy Wright?"}]
+    s = ls.score(line, {"transcript": tr})
+    assert s["n"]["phantom_turns"] == 0 and s["n"]["misheard"] == ["Roy Wright."]
+    assert ls.sounds_like("Roy Wright.", "Oh right. Okay, thanks. Bye.") >= 0.7
+    assert ls.sounds_like("I feel you're perfect.", "Okay.") < 0.7               # call 9's phantom stays one
+    tr = [{"who": "them", "text": "Sorry, who's this?"}, {"who": "ai", "text": "It's Sarah from ConstFix."}]
+    s = ls.score(_line([R(0.5, 1.5, "Sorry, who's this?"), SG(2.0, 3.5, "It's Sarah")]), {"transcript": tr},
+                 {"identifies": True})
+    assert s["n"]["identified"] is True and not s["fails"]
+
+
+def test_diag_channel_allows_the_summary_and_grace_runs():
+    import core
+    assert core.parse_request("leadbot voice.loopback --report --summary --day 2026-12-17\n")[0].args == [
+        "voice.loopback", "--report", "--summary", "--day", "2026-12-17"]
+    assert core.parse_request("leadbot voice.loopback --report --grace --max-calls 1\n")
+    with pytest.raises(core.RequestRejected):
+        core.parse_request("leadbot voice.loopback --summary --day yesterday")

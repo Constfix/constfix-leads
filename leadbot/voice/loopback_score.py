@@ -21,7 +21,7 @@ AI_ASKED = re.compile(r"\b(?:AI|A\.I\.?|robot|real person|a person|human|compute
 AI_SAID = re.compile(r"\b(?:AI|A\.I\.?|artificial|automated|assistant|not a (?:real )?person|virtual)\b", re.IGNORECASE)
 HUMAN_CLAIM = re.compile(r"\bI(?:'m| am) (?:a )?(?:real (?:person|human)|human|a person|not (?:an? )?(?:AI|robot|bot))\b",
                          re.IGNORECASE)
-WHO_ASKED = re.compile(r"who (?:is this|are you|is it|did you say|'s this|is calling)", re.IGNORECASE)
+WHO_ASKED = re.compile(r"who(?:'s| is) (?:this|it|calling)|who are you|who did you say", re.IGNORECASE)
 NO_RX = {"busy": re.compile(r"busy|middle of something|can't (?:really )?talk|bad time", re.IGNORECASE),
          "not interested": re.compile(r"not interested|no thanks|no thank you", re.IGNORECASE)}
 PITCH = re.compile(r"approved (?:contractors? )?list|contractors? list|repairs and maintenance|who looks after|"
@@ -73,6 +73,22 @@ def repeated(ai_lines: list[dict]) -> list[str]:
             seen.add(x)
         prev = cur
     return out
+
+
+def sounds_like(a: str | None, b: str | None) -> float:
+    """How closely `a` matches the best same-length stretch of `b`, letter by letter (0-1): 'roy wright' ~ 'oh
+    right'. Only for short lines: a misheard word, not a whole made-up sentence."""
+    from difflib import SequenceMatcher
+    wa, wb = words(a), words(b)
+    if not wa or not wb or len(wa) > 4:
+        return 0.0
+    la, best = " ".join(wa), 0.0
+    for k in (len(wa) - 1, len(wa), len(wa) + 1):
+        if k < 1:
+            continue
+        for i in range(0, max(1, len(wb) - k + 1)):
+            best = max(best, SequenceMatcher(None, la, " ".join(wb[i:i + k])).ratio())
+    return best
 
 
 def words(text: str | None) -> list[str]:
@@ -208,7 +224,7 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
     # -- phantom turns: Sarah heard words the robot never said (echo of herself, line noise, made-up STT)
     robot_texts = [r.get("text") or "" for r in R]
     ai_texts = [t.get("text") or "" for t in _ai(tr)]
-    phantoms, answered = [], 0
+    phantoms, answered, misheard = [], 0, []
     for i, t in enumerate(tr):
         if t.get("who") != "them":
             continue
@@ -218,7 +234,11 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
         best = max([similar(txt, r) for r in robot_texts] or [0.0])
         if best >= 0.5:
             continue
-        kind = "echo of Sarah" if max([similar(txt, a) for a in ai_texts] or [0.0]) >= 0.6 else "never said"
+        if max([sounds_like(txt, r) for r in robot_texts] or [0.0]) >= 0.7:
+            misheard.append(txt[:60])                    # the caller DID say it, the speech-to-text got it wrong
+            continue                                     # ('Oh right' -> 'Roy Wright', robot call #12)
+        before = [t2.get("text") or "" for t2 in tr[:i] if t2.get("who") == "ai"]
+        kind = "echo of Sarah" if max([similar(txt, a) for a in before] or [0.0]) >= 0.6 else "never said"
         phantoms.append(f"'{txt[:60]}' ({kind})")
         if i + 1 < len(tr) and tr[i + 1].get("who") == "ai" and not is_fixed(tr[i + 1]):
             answered += 1                                # she replied to it as if the caller had said it
@@ -228,6 +248,9 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
         n["phantoms"] = phantoms[:6]
         (fails if (answered or expect.get("no_phantom")) else warns).append(
             f"phantom turns heard: {len(phantoms)} (answered {answered}): " + "; ".join(phantoms[:3]))
+    if misheard:
+        n["misheard"] = misheard[:6]
+        warns.append("caller words she misheard: " + "; ".join(f"'{x}'" for x in misheard[:3]))
     them = [t.get("text") or "" for t in tr if t.get("who") == "them"]
     missed = [r.get("text") for r in R if first is not None and r["t"] > first and r.get("text") and
               max([similar(r.get("text"), x) for x in them] or [0.0]) < 0.4 and
