@@ -137,7 +137,8 @@ def test_real_calls_keep_the_old_behaviour_until_ray_decides(ctx):
 
 
 def test_the_switch_turns_it_off_and_on(ctx, limit):
-    limit("react_fit", False)
+    for key in ("react_fit", "react_vary", "react_filler", "react_sorry", "react_okay"):
+        limit(key, False)
     s = _session(ctx, "Got it. Could I send our details over to them?")
     assert _say(s, "It's the property manager who looks after that.").startswith("Got it.")
     limit("react_fit", True)
@@ -213,3 +214,166 @@ def test_real_calls_keep_their_openers_until_ray_decides(ctx):
     s = _session(ctx, "Okay. Could I send our details over to them?",
                  history=[("ai", "Okay, so who looks after contractors there?")], robot=False)
     assert _say(s, "It's the property manager who looks after that.").startswith("Got it.")
+
+
+# ---------------------------------------------------------------- lesson 3: the quick reaction while she thinks
+@pytest.mark.parametrize("filler,kind,last,want", [
+    ("Mm, okay.", "busy", None, "No worries."),           # #311 #315: 'Mm, okay.' to 'I'm in the middle of something'
+    ("Mm, okay.", "yes", None, "Lovely."),                # #261 #284: 'Mm, okay.' to 'Yeah, go on.'
+    ("Sure.", "yes", None, "Lovely."),                    # #304: 'Sure.' to 'Yeah. Go on.'
+    ("Okay.", "question", None, "Right."),                # BRAIN6: never 'Okay.' in front of the answer
+    ("Mm, okay.", "question", None, "Right."),
+    ("Right.", "question", "Right, so who looks after it?", "I see."),
+    ("Right.", "trouble", None, "Oh no."),                # #271: 'Right.' to 'the boiler's gone at home'
+    ("Right.", "news", None, "Oh right."),
+    ("Mm, okay.", "no", None, "Fair enough."),
+    ("I see.", "info", None, "I see."),                   # information keeps the agent's plain one
+    ("Okay.", "info", "Okay. Who looks after it?", "Right."),
+    (None, "yes", None, None)])                           # no filler stays no filler (when: SARAH-TIMING's)
+def test_the_quick_filler_fits_what_they_said(filler, kind, last, want):
+    assert acks.filler_for(filler, kind, last) == want
+
+
+def test_a_warm_filler_is_not_said_twice_a_call():
+    assert acks.filler_for("Mm, okay.", "yes", None, used={"lovely"}) == "Great."
+
+
+CLIPS = ("Mm, okay.", "Right.", "Got it.", "Sure.")
+
+
+@pytest.mark.parametrize("said,last,want", [
+    ("What do you actually do?", None, ["Right."]),       # before an answer: never 'Mm, okay.' / 'Got it.' / 'Sure.'
+    ("Can you send it over?", None, ["Right.", "Sure."]),  # 'Sure.' answers a request
+    ("Yeah, go on.", None, ["Right."]),
+    ("It's the property manager who does that.", None, ["Mm, okay.", "Right."]),
+    ("It's the property manager who does that.", "Right, who does?", ["Mm, okay."]),
+    ("I'm in the middle of something, can't talk.", None, ["Right.", "Sure."])])
+def test_grace_s_clip_fits_what_they_said(said, last, want):
+    assert acks.clip_for(CLIPS, said, last) == want
+
+
+def test_no_fitting_clip_leaves_the_agent_s_options():
+    assert acks.clip_for(("Got it.",), "Yeah, go on.") == ["Got it."]
+
+
+def test_the_filler_fits_in_the_call(ctx):
+    s = _session(ctx, "We do repairs and maintenance for block managers across London.")
+    out = _say(s, "Yeah, go on.", filler="Mm, okay.")
+    assert out.startswith("Lovely.") and "Mm, okay" not in out
+
+
+def test_no_ack_in_front_of_the_answer_even_from_the_filler(ctx):
+    s = _session(ctx, "We would be a backup on your contractor list.")
+    out = _say(s, "How would that work then?", filler="Mm, okay.")
+    assert out.startswith("Right.") and "Mm, okay" not in out
+
+
+def test_real_calls_keep_the_agent_s_filler_until_ray_decides(ctx):
+    s = _session(ctx, "We do repairs and maintenance for block managers across London.", robot=False)
+    assert _say(s, "Yeah, go on.", filler="Mm, okay.").startswith("Mm, okay.")
+
+
+def test_the_agent_picks_a_fitting_clip_on_a_switched_on_call():
+    from leadbot.voice.agent import TurnBridge
+
+    class S:
+        transcript = [{"who": "ai", "text": "Right, so who looks after contractors there?"}]
+
+        def __init__(self, on):
+            self.on = on
+
+        def _switch(self, key, default):
+            return self.on
+
+    class B:
+        _fitting_clips = TurnBridge._fitting_clips
+
+        def __init__(self, on):
+            self.session = S(on)
+
+    t = {"said": "It's the property manager who does that."}
+    assert B(True)._fitting_clips(list(CLIPS), t) == ["Mm, okay."]
+    assert B(False)._fitting_clips(list(CLIPS), t) == list(CLIPS)
+
+
+# ---------------------------------------------------------------- lesson 4: 'Sorry,' only where a person says it
+@pytest.mark.parametrize("text,want", [
+    ("Sorry, I'll keep it quick. We do leaks.", "I'll keep it quick. We do leaks."),      # #285 #308
+    ("Ah, sorry, I'll keep it tight.", "I'll keep it tight."),                             # #204
+    ("Sorry, I can't say where we got your number.", "I can't say where we got your number."),   # #258
+    ("Sorry, that wasn't clear: we're a London repairs firm.", "That wasn't clear: we're a London repairs firm."),
+    # asking to hear it again, or the apology itself, keeps it
+    ("Sorry, what was that?", "Sorry, what was that?"),
+    ("Sorry?", "Sorry?"),
+    ("Sorry, I didn't quite catch that last bit, could you say it again?",
+     "Sorry, I didn't quite catch that last bit, could you say it again?"),
+    ("Sorry, I'm getting a lot of garbled bits on this line.", "Sorry, I'm getting a lot of garbled bits on this line."),
+    ("Sorry about the line, it's Sarah from ConstFix.", "Sorry about the line, it's Sarah from ConstFix."),
+    ("Sorry to catch you at a busy moment.", "Sorry to catch you at a busy moment."),
+    ("Sorry, yes.", "Sorry, yes."),                      # too little left
+    ("Hi, sorry, it's Sarah from ConstFix.", "Hi, sorry, it's Sarah from ConstFix.")])     # Ray's re-open line
+def test_sorry_only_to_ask_again_or_to_apologise(text, want):
+    assert acks.sorry_less(text) == want
+
+
+def test_ray_s_fixed_lines_keep_their_sorry():
+    for line in script.APPROVED_TEXTS:
+        assert acks.sorry_less(line) == line
+
+
+def test_in_the_call_no_sorry_tic_before_the_answer(ctx):
+    s = _session(ctx, "Sorry, I'll keep it quick. We do repairs and maintenance across London.")
+    out = _say(s, "Look, I've only got a minute, so go on.")
+    assert not out.lower().startswith("sorry") and "keep it quick" in out
+
+
+def test_in_the_call_asking_again_keeps_its_sorry(ctx):
+    s = _session(ctx, "Sorry, I didn't quite catch that, could you say it again?")
+    out = _say(s, "the lead shoulder callback.")
+    assert out.startswith("Sorry")
+
+
+def test_real_calls_keep_the_sorry_until_ray_decides(ctx):
+    s = _session(ctx, "Sorry, I'll keep it quick. We do repairs and maintenance across London.", robot=False)
+    assert _say(s, "Look, I've only got a minute, so go on.").lower().startswith("sorry")
+
+
+# ---------------------------------------------------------------- lesson 5: 'Okay' is the plain reaction
+@pytest.mark.parametrize("text,kind,last,want", [
+    ("Got it. Could I send it over?", "info", None, "Okay. Could I send it over?"),
+    ("Mm, okay. Could I send it over?", "info", None, "Okay. Could I send it over?"),
+    ("I see, so who looks after it?", "info", None, "Okay, so who looks after it?"),
+    ("Right, okay. Could I send it over?", "info", None, "Okay. Could I send it over?"),
+    # left alone: not twice running, other kinds, British 'Right.' / 'Yeah', warm or sympathetic words
+    ("Mm, okay. Could I send it over?", "info", "Okay, so who is it?", "Mm, okay. Could I send it over?"),
+    ("Right. Could I send it over?", "info", None, "Right. Could I send it over?"),
+    ("Yeah, so we do repairs.", "info", None, "Yeah, so we do repairs."),
+    ("Mm, okay. Is there a better time?", "busy", None, "Mm, okay. Is there a better time?"),
+    ("Got it, thanks. So who looks after it?", None, None, "Okay, thanks. So who looks after it?"),   # SARAH-WORDS
+    ("Got it. Thanks.", "thanks", None, "Okay. Thanks."),
+    ("Got it. We do leaks.", "question", None, "Got it. We do leaks."),    # lesson 1 takes it off an answer
+    ("Oh no. We do leaks.", "info", None, "Oh no. We do leaks.")])
+def test_plain_information_gets_okay(text, kind, last, want):
+    assert acks.okay_first(text, kind, last) == want
+
+
+def test_the_plain_filler_to_information_is_okay():
+    assert acks.okay_filler("Mm, okay.", "info") == "Okay."
+    assert acks.okay_filler("I see.", "info") == "Okay."
+    assert acks.okay_filler("Right, okay.", "info") == "Okay."
+    assert acks.okay_filler("Right.", "info") == "Right."
+    assert acks.okay_filler("Mm, okay.", "info", "Okay. Who is it?") == "Mm, okay."
+    assert acks.okay_filler("Mm, okay.", "yes") == "Mm, okay."
+    assert acks.okay_filler(None, "info") is None
+
+
+def test_in_the_call_plain_information_gets_okay(ctx):
+    s = _session(ctx, "I see. Could I send our details over to them?")
+    assert _say(s, "It's the property manager who looks after that.").startswith("Okay.")
+    s = _session(ctx, "Could I send our details over to them?")
+    assert _say(s, "It's the property manager who looks after that.", filler="Mm, okay.").startswith("Okay.")
+
+
+def test_real_calls_keep_i_see_until_ray_decides(ctx):
+    s = _session(ctx, "I see. Could I send our details over to them?", robot=False)
+    assert _say(s, "It's the property manager who looks after that.").startswith("I see.")

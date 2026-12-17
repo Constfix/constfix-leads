@@ -1985,6 +1985,13 @@ class CallSession:
         prev_ai = next((t["text"] for t in reversed(self.transcript) if t["who"] == "ai"), None)
         if filler and vary_on:
             filler = acks.fresh_filler(filler, prev_ai)
+        okay_on = acks.on(self, "react_okay")            # SARAH-ACKS 5/: 'Okay.' is the plain reaction
+        if filler and (okay_on or acks.on(self, "react_filler")):
+            kind_f = acks.heard_kind(said, self._surely_misheard(self.transcript[-1]))
+            if acks.on(self, "react_filler"):            # SARAH-ACKS 3/: the quick reaction fits what they said
+                filler = acks.filler_for(filler, kind_f, prev_ai if vary_on else None, acks.used_in(self.transcript))
+            if okay_on:
+                filler = acks.okay_filler(filler, kind_f, prev_ai)
         if filler:
             self.gaps.append(self.clock() - t0)
             yield filler, False
@@ -2044,7 +2051,8 @@ class CallSession:
         # SARAH-ACKS 18 Dec: her first words react to what they said, like real people ('Okay.' to information,
         # 'Lovely.' to a yes, 'Oh no.' to a problem of theirs, nothing in front of an answer); limits voice.react_fit
         fit_on = acks.on(self)
-        heard = acks.heard_kind(said, unclear) if (fit_on or vary_on) else None
+        sorry_on = acks.on(self, "react_sorry")
+        heard = acks.heard_kind(said, unclear) if (fit_on or vary_on or okay_on) else None
         # HUMAN2 17 Dec: their mood (tags, no 'um' when annoyed / rushed / sad), one small-talk line a turn, Ray's
         # persona only on a briefed call and only when asked / in small talk, no life of her own otherwise
         soc = self._social_on()
@@ -2194,8 +2202,14 @@ class CallSession:
                                 words = acks.fit(words, heard, sty.used, acks.opener(last_ai) if vary_on else None)
                                 if not words:
                                     continue
+                            if okay_on and not filler:   # SARAH-ACKS 5/: plain information -> 'Okay.'
+                                words = acks.okay_first(words, heard, last_ai)
                             if vary_on and not filler:   # SARAH-ACKS 2/: not the word her last line opened with
                                 words = acks.not_again(words, last_ai, heard, sty.used)
+                                if not words:
+                                    continue
+                            if sorry_on:                 # SARAH-ACKS 4/: 'Sorry,' only to ask again / to apologise
+                                words = acks.sorry_less(words)
                                 if not words:
                                     continue
                             words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice

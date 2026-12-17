@@ -1266,6 +1266,7 @@ class TurnBridge:
             if self.turns_since_ack < self.ack_every:    # STT-LATENCY: at most one turn in ack_every
                 return None
             options = [p for p in ACK_PHRASES if p != self.last_ack and p in self.clips]
+            options = self._fitting_clips(options, t)    # SARAH-ACKS 3/: which words only, never when
             if not options:
                 return None
             import random
@@ -1283,6 +1284,19 @@ class TurnBridge:
         if heard is not None:
             self._tl("fillers_after_play_end_ms", round((now - heard) * 1000))
         return phrase
+
+    def _fitting_clips(self, options: list, t: dict) -> list:
+        """SARAH-ACKS 3/ (limits voice.react_filler, default robot calls only): of the clips the agent may play, the
+        ones that fit what they said (acks.clip_for). Whether and when one plays is unchanged."""
+        try:
+            from . import acks
+            s = self.session
+            if not options or not acks.on(s, "react_filler"):
+                return options
+            last = next((x["text"] for x in reversed(s.transcript) if x["who"] == "ai"), None)
+            return acks.clip_for(options, t.get("said"), last)
+        except Exception:                                # noqa: BLE001 - the agent's own options
+            return options
 
     def _tl(self, key: str, value) -> None:
         """TIMING: one number on the call's timeline (at most 40 a kind)."""
