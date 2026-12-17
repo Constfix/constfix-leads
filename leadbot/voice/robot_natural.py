@@ -40,7 +40,7 @@ PROMPT = (
     "She is an AI and may say so - in her opening to someone not briefed, or when asked. That honesty is required: "
     "never lower the score for it, and never treat hiding it as more natural. Natural never means pretending to be "
     "human: a life, feelings or stories of her own are not more natural.\n"
-    "Measured timing on this call: {timing}\n\nThe call (Sarah and the person she rang):\n{call}\n\n"
+    "Measured on this call: {timing}\n\nThe call (Sarah and the person she rang):\n{call}\n\n"
     "Reply ONLY with JSON: {{\"natural\": 1-100, \"weakest\": one of {areas}, \"fix\": one concrete change to her "
     "behaviour that would most raise the score, at most 20 words, no wording that claims she is human}}")
 
@@ -57,17 +57,42 @@ def timing_words(n: dict) -> str:
     if n.get("sarah_over_caller_s"):
         bits.append(f"she talked over the caller for {n['sarah_over_caller_s']} s")
     if n.get("phantom_turns"):
-        bits.append(f"{n['phantom_turns']} replies to noise")
+        # SARAH-CALIBRATE: 'heard' and 'answered' are different numbers (#285: heard 10, answered 7)
+        a = n.get("phantom_answered")
+        bits.append(f"she took noise for words {n['phantom_turns']} times" +
+                    (f" and answered {a} of them" if a is not None else ""))
+    if n.get("robot_lines_unheard"):
+        bits.append(f"{n['robot_lines_unheard']} of the caller's lines she never heard")
+    if n.get("sarah_audio_s_max") is not None:
+        bits.append(f"her longest stretch without a pause {n['sarah_audio_s_max']} s (people pause well before 12 s)")
     return "; ".join(bits) or "not measured"
 
 
+SAID = ("\n\nWhat the caller actually said, in order (the robot caller's own words). The 'Them' lines above are what "
+        "Sarah HEARD: where they differ, she misheard, took noise for words or missed a line. Judge her as the caller "
+        "heard her: answering words they never said, or passing over what they did say, is not listening.\n{said}")
+
+
+def caller_said(line: dict | None) -> list[str]:
+    """SARAH-CALIBRATE: what the caller actually said, in order - the robot caller's own lines (what it played), not
+    what Sarah's speech-to-text made of them. Background voices and her own audio are left out."""
+    ev = [e for e in (line or {}).get("events") or [] if isinstance(e, dict) and e.get("who") == "robot"
+          and str(e.get("text") or "").strip()]
+    ev.sort(key=lambda e: float(e.get("t") or 0))
+    return [" ".join(str(e["text"]).split())[:200] for e in ev][-24:]
+
+
 def prompt(transcript: list[dict], n: dict | None = None, seed=None) -> str:
-    """seed: the robot call id - picks the 3 real exchanges shown (the same call always gets the same ones)."""
+    """seed: the robot call id - picks the 3 real exchanges shown (the same call always gets the same ones).
+    n['caller_said'] (SARAH-CALIBRATE): the caller's real lines, so the judge sees the call as the caller had it."""
     from .human_reference import judge_block
+    n = n or {}
     call = "\n".join(f"{'Sarah' if t.get('who') == 'ai' else 'Them'}: {str(t.get('text') or '')[:300]}"
                      for t in transcript[-30:] if isinstance(t, dict))
-    return PROMPT.format(timing=timing_words(n or {}), call=call or "-", areas="|".join(AREAS),
-                         human=judge_block(0 if seed is None else seed))
+    said = [str(x) for x in n.get("caller_said") or [] if str(x).strip()]
+    return PROMPT.format(timing=timing_words(n), call=(call or "-") + (SAID.format(
+        said="\n".join(f"- {x}" for x in said)) if said else ""), areas="|".join(AREAS),
+        human=judge_block(0 if seed is None else seed))
 
 
 _HUMAN_CLAIM = re.compile(r"(?i)\b(?:pretend|say|claim|act)\w*\b.{0,30}\b(?:human|person|real)\b|\bhide\b.{0,20}\bai\b"
@@ -136,7 +161,7 @@ def summary_line(a: dict) -> list[str]:
 # recent judged robot calls, and prints the human median and spread and the re-score drift. N is capped at CAL_MAX in
 # code (<= 2 x 20 judge calls a run, ~$0.002 each on Haiku); one run per judge version per CAL_EVERY_H hours.
 SYSTEM = "You judge how natural a phone caller sounds: strict, fair, specific."
-JUDGE_VERSION = "teach-1"          # SARAH-TEACH's prompt; bump whenever the prompt or the scale changes
+JUDGE_VERSION = "cal-4"            # bump whenever the prompt or the scale changes (teach-1: SARAH-TEACH's)
 CAL_MAX = 20
 CAL_KEY = "voice.natural.calibration"
 CAL_EVERY_H = 12
@@ -178,7 +203,7 @@ def recent_judged(rdb, n: int, version: str | None = None) -> list[dict]:
     """The n most recent robot calls the judge scored, with what it saw: Sarah's transcript and the timing numbers.
     Calls scored by this prompt version (n.natural.v) come first; unstamped ones (before SARAH-CALIBRATE) fill up."""
     out = []
-    for r in rdb.all("SELECT id, day, scores, sarah_call_id FROM voice_robot_calls WHERE state='done' AND scores "
+    for r in rdb.all("SELECT id, day, scores, line, sarah_call_id FROM voice_robot_calls WHERE state='done' AND scores "
                      "LIKE '%\"natural\": {%' AND sarah_call_id IS NOT NULL ORDER BY id DESC LIMIT 300"):
         try:
             nn = (json.loads(r["scores"] or "{}") or {}).get("n") or {}
@@ -189,8 +214,12 @@ def recent_judged(rdb, n: int, version: str | None = None) -> list[dict]:
             continue
         if not judged(tr):
             continue
-        out.append({"call": int(r["id"]), "day": r["day"], "old": old, "n": nn, "transcript": tr,
-                    "v": (nn.get("natural") or {}).get("v")})
+        try:
+            said = caller_said(json.loads(r["line"] or "{}"))
+        except (TypeError, ValueError):
+            said = []
+        out.append({"call": int(r["id"]), "day": r["day"], "old": old, "n": {**nn, "caller_said": said},
+                    "transcript": tr, "v": (nn.get("natural") or {}).get("v")})
     v = version or JUDGE_VERSION
     same = [x for x in out if x["v"] == v]
     return (same + [x for x in out if x["v"] is None])[:n]

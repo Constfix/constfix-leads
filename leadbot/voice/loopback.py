@@ -1578,9 +1578,10 @@ def _natural(ctx, c: dict, rid: int, transcript: list, n: dict) -> dict | None:
     return rn.parse(text)
 
 
-def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None) -> None:
+def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None, line=None) -> None:
     """NATURAL (Ray 23:02): every robot call where both sides talked gets the naturalness judge - inside the day's
-    robot model budget (llm_usd_per_day / llm_calls_per_day), switch voice.loopback.natural_judge."""
+    robot model budget (llm_usd_per_day / llm_calls_per_day), switch voice.loopback.natural_judge.
+    SARAH-CALIBRATE: line = the robot's record; the judge also gets what the caller actually said (not stored)."""
     from . import robot_natural as rn
     tr = [t for t in (sarah or {}).get("transcript") or [] if isinstance(t, dict)]
     if natural is False or not c.get("natural_judge") or not rn.judged(tr):
@@ -1590,7 +1591,7 @@ def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None) 
         res["n"]["natural_skipped"] = "the day's robot model budget is used"
         return
     try:
-        got = (natural or _natural)(ctx, c, rid, tr, res.get("n") or {})
+        got = (natural or _natural)(ctx, c, rid, tr, {**(res.get("n") or {}), "caller_said": rn.caller_said(line)})
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         res["n"]["natural_skipped"] = f"failed: {type(e).__name__}"
         return
@@ -1693,7 +1694,7 @@ def score_row(ctx, rdb, row, judge=None, bug_judge=None, natural=None) -> dict:
         res["n"]["bugs"] = find_bugs(ctx, c, row, res, sarah, card if bughunt else None, line, bug_judge)
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         log.warning("robot bugs: %s", type(e).__name__)
-    natural_score(ctx, c, int(row["id"]), sarah, res, natural)
+    natural_score(ctx, c, int(row["id"]), sarah, res, natural, line)
     talk_measure(sarah, res)
     if spec.get("opening"):
         res["n"]["opening"] = spec["opening"]

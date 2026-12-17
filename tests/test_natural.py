@@ -307,3 +307,58 @@ def test_the_daily_coach_uses_the_stored_calibration(ctx):
     line = [x for x in lb.coach(ctx)["lines"] if x.startswith("Naturalness")][0]
     assert "real people score 91 on this judge). What keeps her 49 points below real people: 1) listening (2 calls)" \
            in line
+
+
+# ---------------------------------------------------------------- 6. SARAH-CALIBRATE: the judge sees the call as the
+# caller had it (its biggest blind spot: it read only Sarah's transcript, where the caller's words are what she heard)
+HEARD = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, who looks after your contractors there?"},
+         {"who": "them", "text": "either. Sorry."},                   # robot call #285: what her hearing made of it
+         {"who": "ai", "text": "Sorry, I didn't quite catch that, what was that?"},
+         {"who": "them", "text": "We'll step."},                      # never said: line noise
+         {"who": "ai", "text": "Got it, thanks. Would you be open to adding us to your contractor list?"}]
+LINE = {"events": [{"who": "robot", "t": 0.6, "end": 1.4, "text": "Hello?"},
+                   {"who": "sarah", "t": 2.5, "end": 9.6, "text": "Hi, it's Sarah from Const Fix."},
+                   {"who": "robot", "t": 10.2, "end": 12.9, "text": "Hello? Sorry, who's that?"},
+                   {"who": "sarah", "t": 13.4, "end": 16.2, "text": "Yes please, milk no sugar."},   # a background voice
+                   {"who": "robot", "t": 3.0, "end": 4.4, "text": "Hello?  Hello?"}]}
+
+
+def test_the_judge_gets_what_the_caller_actually_said_next_to_what_she_heard():
+    said = rn.caller_said(LINE)
+    assert said == ["Hello?", "Hello? Hello?", "Hello? Sorry, who's that?"]      # the robot's own lines, in order
+    p = rn.prompt(HEARD, {"caller_said": said}, seed=285)
+    block = p.split("What the caller actually said, in order (the robot caller's own words).")[1]
+    assert "Them: We'll step." in p and "- Hello? Sorry, who's that?" in block and "milk" not in p
+    assert "The 'Them' lines above are what Sarah HEARD" in block and "is not listening" in block
+    assert p.index("Them: We'll step.") < p.index("What the caller actually said") < p.index("Reply ONLY with JSON")
+    assert "What the caller actually said" not in rn.prompt(HEARD, {}, seed=285)      # no robot record: as before
+    # the AI honesty clause is untouched
+    assert "never lower the score for it" in p and "never treat hiding it as more natural" in p
+
+
+def test_the_judge_is_told_what_she_misheard_missed_and_how_long_she_talked_unbroken():
+    t = rn.timing_words({"gap_median_s": 1.1, "gap_max_s": 1.9, "phantom_turns": 10, "phantom_answered": 7,
+                         "robot_lines_unheard": 5, "sarah_audio_s_max": 16.3})
+    assert "she took noise for words 10 times and answered 7 of them" in t
+    assert "5 of the caller's lines she never heard" in t and "her longest stretch without a pause 16.3 s" in t
+    assert "replies to noise" not in t
+
+
+def test_a_scored_robot_call_sends_the_callers_real_lines_to_the_judge_but_does_not_store_them(ctx, monkeypatch):
+    rdb, rid = _robot_call(ctx, transcript=HEARD)
+    rdb.execute("UPDATE voice_robot_calls SET line=? WHERE id=?", (json.dumps({**LINE, "ended_s": 30}), rid))
+    sent = []
+
+    class Fake:
+        def complete(self, system, user, **k):
+            sent.append(user)
+            return '{"natural": 30, "weakest": "listening", "fix": "Ask again when what she heard makes no sense."}'
+    monkeypatch.setattr(lb, "_llm", lambda ctx, model=None: Fake())
+    res = lb.score_row(ctx, rdb, rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid,)))
+    assert "- Hello? Sorry, who's that?" in sent[0] and "Them: We'll step." in sent[0]
+    assert res["n"]["natural"]["natural"] == 30 and "caller_said" not in res["n"]
+    stored = json.loads(rdb.one("SELECT scores FROM voice_robot_calls WHERE id=?", (rid,))["scores"])
+    assert "caller_said" not in stored["n"]
+    # the calibration's re-score sees the same view
+    got = [x for x in rn.recent_judged(rdb, 5) if x["call"] == rid][0]
+    assert rn.prompt(got["transcript"], got["n"], seed=rid) == sent[0]
