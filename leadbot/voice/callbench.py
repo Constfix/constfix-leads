@@ -334,6 +334,12 @@ SCENARIOS: dict[str, Scenario] = {
         line=Line(noise_dbfs=-60.0), run_s=18.0, replies=[PITCH, SHORT],
         checks=("opening_said_once", "answers_after_caller", "on_with_the_call_after_yes", "one_turn_per_line",
                 "no_phantom_them")),
+    "goodbye": Scenario(
+        "goodbye", "'No thanks, we're not interested. Bye.' after her opening, then the caller waits",
+        says=[Say("hello", "Hello?", at=0.8), Say("no_bye", "No thanks, we're not interested. Bye.", after_turn=1,
+                                                  delay=1.0)],
+        line=Line(noise_dbfs=-60.0), run_s=40.0, replies=[PITCH, SHORT],
+        checks=("answers_after_caller", "no_pitch_after_no", "ends_after_no", "no_phantom_them")),
     # extra line conditions (not in the default set)
     "echo_strong": Scenario(
         "echo_strong", "strong echo (150 ms, -10 dB), callee silent after 'Hello?'",
@@ -346,7 +352,7 @@ SCENARIOS: dict[str, Scenario] = {
         checks=("no_echo_as_caller", "no_phantom_them")),
 }
 DEFAULT_SET = ("silent", "hello", "echo", "echo_strong", "waits", "barge", "backchannel", "barge_echo15",
-               "barge_echo10", "bare_yes")
+               "barge_echo10", "bare_yes", "goodbye")
 
 
 # ---------------------------------------------------------------- the bench: ground truth of what was audible
@@ -1401,6 +1407,27 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
             check("after a bare 'Yes.': on with the call (not the opening again, not still-there)",
                   nxt is not None and not again and not _is(nxt, "still"),
                   f"next: '{nxt['text'][:60]}'" if nxt else "she said nothing after the 'Yes.'")
+        elif name == "no_pitch_after_no":
+            no = next((c for c in caller if c["clip"] == "no_bye"), None)
+            after = [p for p in plays if no and p["start"] >= no["start"]]
+            pitch = [p for p in after if re.search(r"(?i)approved contractors|repairs and maintenance across|"
+                                                   r"who looks after|still there", p["text"])]
+            check("after a no + bye: no pitch, no question, no still-there", no is not None and not pitch,
+                  "; ".join(f"{p['start']:.1f}s '{p['text'][:50]}'" for p in pitch) or
+                  ("only: " + " | ".join(p["text"][:50] for p in after) if after else "nothing said"))
+        elif name == "ends_after_no":
+            no = next((c for c in caller if c["clip"] == "no_bye"), None)
+            after = [p for p in plays if no and p["start"] >= no["start"]]
+            hung = next((e for e in out["events"] if e["kind"] == "hangup"), None)
+            last = after[-1] if after else None
+            gap = round(hung["t"] - last["end"], 2) if hung and last and last["end"] is not None else None
+            ok = bool(last and hung and not last["cut"] and (hung["unplayed_s"] or 0) <= 0.3 and gap is not None
+                      and gap <= 2.5)
+            check("ends politely: goodbye fully heard, then hangs up within 2.5 s", ok,
+                  (f"last words '{last['text'][-50:]}' {'cut off' if last['cut'] else 'fully heard'}; " if last else
+                   "no words after their no; ") + (f"hangup {gap} s after her audio ended "
+                                                   f"({hung['unplayed_s']} s unplayed)" if hung and gap is not None
+                                                   else "no hangup by her" if not hung else "hangup before she spoke"))
         elif name == "one_turn_per_line":
             per: dict = {}
             for t in them:
