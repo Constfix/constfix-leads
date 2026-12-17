@@ -894,6 +894,14 @@ def job_voice_handoff(ctx):
     pending(ctx)
 
 
+def job_voice_followup(ctx):
+    """FOLLOWUP 17 Dec (Ray approved the idea 16:42 UK): a caller who gave (and confirmed) an email on an AI call gets
+    Ray's approved intro + the insurance certificate from sales@ about a minute after the call (leadbot/voice/
+    followup.py; sends nothing until Ray approves the new wording). Its own lane, so it never waits behind replies."""
+    from .voice.followup import run
+    run(ctx)
+
+
 def job_rotation_watch(ctx):
     """B4 (16 Dec, BOARD backlog #5) + lead 17 Dec (#2): the daily rotation watch - an event + ONE Telegram message to
     Ray when repeat forms bring complaints or more stops than first contacts (rules W1-W3, leadbot/rotation_watch.py;
@@ -1017,6 +1025,8 @@ def jobs(ctx=None) -> list[Job]:
         # Telegram alert to Ray only when a rule holds (no setting change); read-only, so it runs while paused too
         Job("voice_calls", job_voice_calls, every=timedelta(minutes=10)),    # B4: AI calls, OFF (voice.enabled)
         Job("voice_handoff", job_voice_handoff, every=timedelta(minutes=5)),  # B4: finished calls -> sales@
+        Job("voice_followup", job_voice_followup, every=timedelta(seconds=30), lane="voice"),   # FOLLOWUP: the
+        # details email to the caller's confirmed address ~60 s after the call (own lane: never behind replies / send)
         Job("reclassify", job_reclassify, every=timedelta(hours=6)),
         Job("ops", job_ops, at="03:15", pausable=False),
         Job("ray_sync", job_ray_sync, every=timedelta(hours=2), pausable=False),
@@ -1232,7 +1242,8 @@ def install_sigterm(stop: threading.Event) -> threading.Event:
     return term
 
 
-LANES = ("find", "check", "forms")      # slow jobs, each in its own thread so they never hold up sending/replies
+LANES = ("find", "check", "forms", "voice")   # slow jobs, each in its own thread so they never hold up sending/replies;
+# FOLLOWUP 17 Dec: 'voice' holds the details email after a call (every 30 s, so it goes ~60 s after the call)
 LANE_STOP_SECONDS = 180
 
 
@@ -1261,7 +1272,7 @@ class LaneCtx:
 # job that fell due during the restart in one pass. Now each lane waits its own few seconds before its first pass, and
 # for CATCH_UP_S after start a lane runs at most ONE job per pass (the next one on the following tick), so the
 # Companies House / site load of a restart is spread over minutes, not seconds.
-LANE_START_DELAY_S = {"check": 20, "find": 60, "forms": 10}
+LANE_START_DELAY_S = {"check": 20, "find": 60, "forms": 10, "voice": 5}
 CATCH_UP_S = 600
 
 

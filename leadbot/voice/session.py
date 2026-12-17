@@ -955,9 +955,25 @@ class CallSession:
         return None
 
     def _store_email(self, email: str, kind: str) -> None:
-        """The contractors' address for the hand-off (live database only; never an event or a log line)."""
+        """The contractors' address for the hand-off (live database only; never an event or a log line). FOLLOWUP 17
+        Dec: a new address is not confirmed yet (email_confirmed_at cleared until its read-back gets a clear yes)."""
         self.ctx.db.execute("UPDATE voice_calls SET email_given=?, email_kind=? WHERE id=?",
                             (email[:120], kind, self.call_id))
+        self._set_confirmed(None)
+
+    def _set_confirmed(self, when: str | None) -> None:
+        """FOLLOWUP 17 Dec: voice_calls.email_confirmed_at - the read-back of the stored address got a clear 'yes'
+        (the details email after the call goes only to a confirmed address). Columns made on first use."""
+        sql = "UPDATE voice_calls SET email_confirmed_at=? WHERE id=?"
+        try:
+            self.ctx.db.execute(sql, (when, self.call_id))
+        except Exception:                                # noqa: BLE001 - an old table: add the column, once
+            try:
+                from .followup import ensure
+                ensure(self.ctx.db)
+                self.ctx.db.execute(sql, (when, self.call_id))
+            except Exception:                            # noqa: BLE001 - never stops the call (no email then)
+                pass
 
     def _email(self, said: str) -> tuple[str, bool] | None:
         """Ray 23:19: a company / role address only; free-mail never; a named person's address -> one ask for a role
@@ -993,6 +1009,7 @@ class CallSession:
                 self._say("ai", script.EMAIL_UNCLEAR, note="email: not caught (read-back wrong)")
                 return script.EMAIL_UNCLEAR, False
             if script.confirms(said):
+                self._set_confirmed(_now())              # FOLLOWUP: the address they confirmed (details email)
                 return self._close(script.EMAIL_THANKS)
         if note.startswith("email: named address") and not script.email_in(said) and script.keeps_personal(said):
             r = self.ctx.db.one("SELECT email_given FROM voice_calls WHERE id=?", (self.call_id,))

@@ -106,6 +106,11 @@ def email_text(call, row, summary: dict, ctx=None) -> tuple[str, str]:
              f"Consent: {(row['consent_source'] if row else '') or '-'}"]
     if ctx is not None:
         lines.append(email_verdict(ctx, call, row))
+        keys = call.keys() if hasattr(call, "keys") else ()
+        if "email_given" in keys and call["email_given"]:   # FOLLOWUP 17 Dec: the bot's own details email to them
+            from .followup import words
+            lines.append("Details email from the bot: " + (words(call) or "not decided yet (it goes about a minute "
+                                                                         "after the call)"))
     lines.append("")
     if summary:
         lines += ["What they told us:"] + [f"  {k.replace('_', ' ')}: {v}" for k, v in summary.items() if v] + [""]

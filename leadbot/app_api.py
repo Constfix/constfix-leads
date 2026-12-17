@@ -139,7 +139,10 @@ def calls_summary(ctx, recent: int = 30) -> dict:
                         "AND COALESCE(ray_tag, auto_tag) IS NOT NULL GROUP BY tg", (since,)):
         if r["tg"] in today_tags:
             today_tags[r["tg"]] = int(r["n"])
+    from .voice import followup
+    followup.ensure(ctx.db)                              # FOLLOWUP: the details email columns
     rows = ctx.db.all("SELECT v.id, v.started_at, v.test, v.state, v.outcome, v.duration_s, v.auto_tag, v.ray_tag, "
+                      "v.details_state, v.details_why, v.details_emailed_at, "
                       "c.company FROM voice_calls v LEFT JOIN call_consent c ON c.id=v.consent_id "
                       "ORDER BY v.id DESC LIMIT ?", (int(recent),))
     out = []
@@ -154,7 +157,9 @@ def calls_summary(ctx, recent: int = 30) -> dict:
         out.append({"id": int(r["id"]), "when": when, "test": bool(r["test"]), "outcome": o,
                     "words": OUTCOME_WORDS.get(o, o), "duration_s": int(r["duration_s"] or 0),
                     "company": (r["company"] or "")[:80], "tag": tg, "tag_label": tags.LABEL.get(tg, ""),
-                    "auto_tag": r["auto_tag"] or "", "ray_tag": r["ray_tag"] or ""})
+                    "auto_tag": r["auto_tag"] or "", "ray_tag": r["ray_tag"] or "",
+                    # FOLLOWUP: 'details emailed at 14:02' / 'details not emailed: why' (never the address)
+                    "details": followup.words(r)[:120]})
     return {"today": int(today["n"] or 0) if today else 0, "today_talked": int(today["t"] or 0) if today else 0,
             "today_tags": today_tags, "tags": [[t, tags.LABEL[t]] for t in tags.TAGS], "recent": out}
 
@@ -166,8 +171,8 @@ def calls_summary(ctx, recent: int = 30) -> dict:
 # only set / not set (the udp/tcp-style choices, and the last 3 digits of Ray's own two numbers). Only these keys can
 # be written from the app - never the bot token, the AI key or any mailbox. Values never go into a log or an event.
 VOICE_KEYS = ("SIP_SERVER", "SIP_USER", "SIP_PASSWORD", "SIP_CALLER_ID", "SIP_TRANSPORT", "SIP_REGISTER",
-              "SIP_ROBOT_INBOUND", "VOICE_TEST_NUMBER", "ELEVENLABS_API_KEY", "CARTESIA_API_KEY", "DEEPGRAM_API_KEY",
-              "ASTERISK_ARI_PASSWORD")
+              "SIP_ROBOT_INBOUND", "VOICE_TEST_NUMBER", "VOICE_TEST_EMAIL", "ELEVENLABS_API_KEY", "CARTESIA_API_KEY",
+              "DEEPGRAM_API_KEY", "ASTERISK_ARI_PASSWORD")
 SHOW_END = ("SIP_CALLER_ID", "VOICE_TEST_NUMBER")     # Ray's own numbers: the last 3 digits, so he can check them
 TYPED_HIDDEN = ("SIP_USER",)                         # half of the line's login: typed like a password too
 GENERATE = ("ASTERISK_ARI_PASSWORD",)                # 'make one for me' (only the bot and its phone box use it)
@@ -244,6 +249,13 @@ def voice_keys_save(ctx, body: dict, by: str) -> tuple[int, dict]:
             from .voice import consent
             if not consent.norm_any_number(v):
                 return 400, {"error": f"{label}: your own phone with country code, like +995 5xx xxx xxx."}
+        if key == "VOICE_TEST_EMAIL":                    # FOLLOWUP: Ray's own address for test calls' details email
+            from .facts import identity_problem
+            v = v.lower()
+            if not re.fullmatch(r"[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}", v):
+                return 400, {"error": f"{label}: one email address, like you@example.com."}
+            if identity_problem(v):
+                return 400, {"error": f"{label}: info@ is never used."}
         new[key] = v
     for key in gen:
         if key not in GENERATE or key not in fields:

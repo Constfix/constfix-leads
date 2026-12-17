@@ -558,6 +558,21 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     telnyx_per_day: 3
     telnyx_gbp_per_day: 0.5        # estimate: both legs, each rounded up to the minute, at telnyx_gbp_per_leg_min
     telnyx_gbp_per_leg_min: 0.02
+  followup:                        # FOLLOWUP 17 Dec (Ray: idea 16:42 UK, wording + both PDFs 16:54 UK): a caller who gave an
+                                   # email on a REAL call, read back + confirmed, gets Ray's approved email ('Thanks for
+                                   # speaking with Sarah just now.' + his big-manager email) with the insurance certificate
+                                   # and capability statement from sales@ ~1 min after the call (leadbot/voice/followup.py;
+                                   # every email-lane rule, PECR corporate fail-closed, never robot calls)
+    enabled: true
+    send_hours: {days: [0, 1, 2, 3, 4, 5, 6], start: "08:00", end: "20:00"}   # OPEN DECISION (Ray): a requested
+                                   # follow-up goes at once in these hours (cold email: 08:00-12:00 weekdays); later than
+                                   # 30 min after the call it is never sent ('just now' must be true)
+    per_day: 30                    # details emails a day at most (= voice.per_day)
+    repeat_days: 14                # one details email a firm / address in this many days
+    attach_capability: true        # Ray 16:54 UK: the capability statement too ('£120 + VAT' is right); the insurance
+                                   # certificate always; never the SafeContractor certificate
+    test_to: ""                    # Ray's own address for test calls to his own phone (or VOICE_TEST_EMAIL on the
+                                   # Settings page); '' = test calls are never emailed
   speak_normalise: true                  # '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '31st' ->
                                          # 'thirty-first', 020 numbers digit by digit (the voice only; the
                                          # transcript and approved wording stay as written)
