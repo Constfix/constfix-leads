@@ -8,6 +8,8 @@ Branch `wip/sarahgatekeeper`. One commit per lesson, each merged with origin/mai
 | 2 | 8af59851 (1da0496a) | Quiet on hold: the real calls' hold phrases are recognised, and the same receptionist coming back is answered. |
 | 3 | 77128aa5 (nothing new on main to merge) | After a transfer, the new person gets a fresh short intro and her own questions. |
 | 4 | ce4e37c6 (c346ac46) | The screener hears who and why in one short line. This is new wording, robot calls only. |
+| merge | 5f55ee10 | origin/main (release 0043) merged in. session.py imports both `acks` (main) and `gatekeeper` (mine). For test_sarahflow.py and NOTES-sarahflow.md (not my files) main's side was taken. |
+| 5 | see git log | The desk passes the message on, not her. Her message is one sentence and keeps her name (SARAH-TEACH #10). |
 
 Goal: she gets through a front desk as smoothly as a good human caller. She gives a short, clear reason, waits on hold, restarts cleanly after a transfer, and leaves a brief message or asks for the best email. She never invents a name or reason and never pushes past a no.
 
@@ -123,9 +125,24 @@ The line is "It's Sarah from ConstFix, a London repairs firm. It's about getting
 
 "And what's it regarding?" on its own (no who-question) gets a note: one short reason, no "two minutes?", no pitch.
 
+### Lesson 5: the desk passes the message on, not her (SARAH-TEACH #10)
+
+Robot #307 T9: "Sure, um, I can pass it on." She took the receptionist's role. The teacher counted 886 real calls where a front desk takes a message; the caller gives the message in a sentence.
+
+My own count (`/home/claude/scripts/gatekeeper/gk_message.py`) found 408 clear message offers in 11,405 calls. After them:
+- the caller's reply is median 15 words (p75 20)
+- it is one sentence in 46% of cases and two in 21%
+- in 0 of 408 did the caller say "I'll pass it on / take a message / let him know" back
+
+What changed:
+- **The desk note** now asks for the message in ONE sentence of about 15 words, then the best email, then thanks. It also says plainly that they pass it on, not her.
+- **On a desk turn, her sentences that take the desk's role are dropped** ("I can pass it on", "I'll let her know", "I'll take a message"; `gatekeeper.takes_role`). Asking them to pass it on ("Could you pass on that ...?") is kept.
+- **Her name stays in the message.** When the desk has offered to take a message, SARAH-FLOW's "intro already heard" cut no longer removes "It's Sarah from ConstFix" from it. Without that, the #307-style message had no name or firm in it.
+- `SCREENS` also catches "what the call is about".
+
 ## Tests
 
-`tests/test_sarahgatekeeper.py` has 51 tests. Each lesson's behaviour tests were run against the commit before that lesson (a detached worktree with the module copied in):
+`tests/test_sarahgatekeeper.py` has 61 tests (51 after lesson 4, 10 more in lesson 5). Each lesson's behaviour tests were run against the commit before that lesson (a detached worktree with the module copied in):
 
 | lesson | tests that fail on the code before it |
 |---|---|
@@ -133,10 +150,11 @@ The line is "It's Sarah from ConstFix, a London repairs firm. It's about getting
 | 2 | 8 (5 hold phrases, hold over "who's calling?", same receptionist back, hold again) |
 | 3 | 1 (transfer note + asked-questions reset) |
 | 4 | 5 (3 screening lines, the who-loop guard, the regarding note) |
+| 5 | 1 (#307 T9: no "I can pass it on"; the message keeps her name; the one-sentence note) |
 
 The rest are detector tests and regression guards: ordinary lines are not desk lines, a turn that wants her answer is never a hold, the switches off give the old flow, and real calls keep BRIEFED_WHO.
 
-As the task asked, I ran only `tests/test_sarahgatekeeper.py`, `tests/test_b4_voice_briefed.py` and `tests/test_loopback.py`: 248 passed after the last merge with origin/main. I also ran the hold tests in `tests/test_humana_turns.py` (`-k hold ...`) and `tests/test_openingfix.py -k hold`, because lesson 2 changes `hold_turn`; all pass. `script.wording_approved()` is still True. I did not run the full suite or the call bench.
+As the task asked, I ran only `tests/test_sarahgatekeeper.py`, `tests/test_b4_voice_briefed.py` and `tests/test_loopback.py`, plus `tests/test_sarahflow.py`: its conflict was resolved to main's side, and lesson 5 touches the intro cut. After the 0043 merge and lesson 5: 320 passed. I also ran the hold tests in `tests/test_humana_turns.py` (`-k hold ...`) and `tests/test_openingfix.py -k hold`, because lesson 2 changes `hold_turn`; all pass. `script.wording_approved()` is still True. I did not run the full suite or the call bench.
 
 ## Numbers before and after
 

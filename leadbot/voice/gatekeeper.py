@@ -109,6 +109,22 @@ def pushes(words: str | None) -> bool:
     return bool(PUSH.search(" ".join(str(words or "").split())))
 
 
+# Lesson 5 (SARAH-TEACH #10; robot #307 T9 'Sure, um, I can pass it on.'): the front desk passes the message on, not
+# her. Real calls: after a desk offers to take a message (408 offers found in 11,405 calls) the caller's reply is
+# median 15 words (p75 20), one sentence in 46% and two in 21%, and NEVER says 'I'll pass it on / take a message /
+# let him know' back (0 of 408). Asking THEM to pass it on ('Could you pass on that ...?') is fine.
+ROLE = re.compile(
+    r"(?i)\bi(?:'ll|'d| will| can| could| would| am happy to|'m happy to)? (?:just |gladly |happily )?"
+    r"(?:pass (?:it|that|this|the message|that message|your message|them)(?: \w+)? (?:on|along|over)|"
+    r"pass on (?:the|your|that|a) message|take (?:a|the|your) message|leave (?:it|that) with me|"
+    r"let (?:him|her|them) know|tell (?:him|her|them) you (?:called|rang)|make sure (?:he|she|they) gets? (?:it|this|that))\b")
+
+
+def takes_role(words: str | None) -> bool:
+    """A sentence of hers that takes the front desk's role ('I can pass it on.', 'I'll let her know.')."""
+    return bool(ROLE.search(" ".join(str(words or "").split())))
+
+
 def desk_note(said: str, email_taken: bool = False) -> str | None:
     """What the model is told on a front-desk turn (None: not one)."""
     if refuses(said):
@@ -123,9 +139,10 @@ def desk_note(said: str, email_taken: bool = False) -> str | None:
         return (head + ", and you already have an email for our details. Thank them in a few words and add [END]. "
                 "No pitch, no new question.")
     return (head + ". Don't pitch, don't ask who looks after contractors, to speak to anyone else, when they're back "
-            "or when to ring again. Leave a short message in your own words, one or two short sentences: Sarah from "
-            "ConstFix, London repairs and maintenance, hoping to get on their approved contractor list. Then ask for "
-            "the best email to send our details to. Never a day or a time, and never ask for anyone's name.")
+            "or when to ring again. They pass the message on, not you: never say you'll pass it on, take a message or "
+            "let them know. Give the message in ONE sentence of about 15 words, your own words: Sarah from ConstFix, "
+            "London repairs and maintenance, hoping to get on their approved contractor list. Then ask for the best "
+            "email to send our details to, and thank them. Never a day or a time, and never ask for anyone's name.")
 
 
 # ---------------------------------------------------------------- screening: who's calling and what's it regarding?
@@ -139,6 +156,7 @@ SCREEN_WHO = "It's Sarah from ConstFix, a London repairs firm. It's about gettin
 SCREENS = re.compile(
     r"(?i)\bwhat(?:'s| is| was) (?:it|this|the call|that) (?:about|regarding|in (?:connection|relation|regards?) "
     r"(?:with|to)|concerning|for)\b|\b(?:may|can) i (?:ask|say) what (?:it'?s|it is|this is) (?:about|regarding)\b|"
+    r"\bwhat (?:the call|this call|this|it)(?:'s| is) (?:about|regarding|for)\b|"
     r"\b(?:reception|front desk|switchboard|front office)\b|\bhow (?:can|may) i direct your call\b|"
     r"\bwho (?:shall|should) i say\b")
 

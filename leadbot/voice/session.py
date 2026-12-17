@@ -1757,7 +1757,9 @@ class CallSession:
         client_dropped = False
         # SARAH-FLOW (Ray's test call #18): never her intro again once it was heard (unless they ask who / her name);
         # never a saying-back of what they just confirmed
-        intro_known = self._intro_heard() and not (script.who_confused(said) or re.search(r"(?i)\bname\b", said))
+        intro_known = self._intro_heard() and not (script.who_confused(said) or re.search(r"(?i)\bname\b", said)
+                                                   or (desk and gatekeeper.offers_message(said)))   # GATEKEEPER 5: a
+        # message to pass on says who it's from ('It's Sarah from ConstFix, ...'), even though the desk heard her name
         confirmed = self._confirmed_her(said)
         max_sent = 1 if unclear or wrap else None
         mw = script.turn_max_words(self.ctx.limits)      # BRAIN2: limits voice.turn_max_words, style on or off
@@ -1894,10 +1896,11 @@ class CallSession:
                         continue
                     if not why and words and ((busy and script.keeps_going(words)) or
                                               (who_again and script.same_line(words, script.BRIEFED_WHO)) or
-                                              (desk and gatekeeper.pushes(words))):
-                        self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
-                            "call": self.call_id, "why": "kept going after 'can't talk'" if busy else
-                            "pushed past the front desk" if desk and gatekeeper.pushes(words) else "who line again"})
+                                              (desk and (gatekeeper.pushes(words) or gatekeeper.takes_role(words)))):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice", {   # GATEKEEPER 5: never the
+                            "call": self.call_id, "why": "kept going after 'can't talk'" if busy else   # desk's role
+                            "pushed past the front desk" if desk and gatekeeper.pushes(words) else
+                            "took the front desk's role" if desk else "who line again"})
                         continue
                     if why in ("invented", "human life", "client named") or \
                             (not why and unclear and script.takes_compliment(words)) or \

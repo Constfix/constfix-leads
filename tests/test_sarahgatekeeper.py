@@ -304,3 +304,32 @@ def test_whats_it_regarding_alone_gets_a_one_line_reason_note(ctx):
     s.opening()
     s.hear("And what's it regarding?")
     assert "what the call is about" in seen[-1][1] and "two minutes" in seen[-1][1]
+
+
+# ---------------------------------------------------------------- lesson 5: the desk passes it on, not her
+# SARAH-TEACH #10 (886 real calls where a front desk takes a message; the caller gives it in a sentence) and robot
+# #307 T9: 'Sure, um, I can pass it on.' - she took the receptionist's role. My count (gk_message.py, 408 clear offers
+# in 11,405 calls): the reply is median 15 words (p75 20), one sentence in 46%, and never 'I'll pass it on' back (0).
+@pytest.mark.parametrize("words,role", [("Sure, um, I can pass it on.", True), ("I'll let her know.", True),
+                                        ("I'll take a message.", True), ("I'd pass that along.", True),
+                                        ("Could you pass on that Sarah from ConstFix called?", False),
+                                        ("Could you pass it on to her?", False), ("I'll leave it with you.", False),
+                                        ("We do repairs for blocks in London.", False)])
+def test_taking_the_front_desks_role(words, role):
+    assert gatekeeper.takes_role(words) is role
+
+
+def test_robot_307_t9_she_never_says_she_will_pass_it_on(ctx):
+    seen = []
+    s = _session(ctx, ["Sure, um, I can pass it on. It's Sarah from ConstFix, we do repairs for London blocks and "
+                       "would love a spot on your contractor list. What's the best email for our details?"], seen)
+    s.opening()
+    reply, end = s.hear("Could you tell me what the call is about? and what you're with. I'll pass it on.")
+    assert "pass it on" not in reply                       # before: 'Sure, um, I can pass it on.' said first
+    assert reply.startswith("It's Sarah from ConstFix") and reply.endswith("best email for our details?")
+    note = seen[-1][1]
+    assert "ONE sentence" in note and "never say you'll pass it on" in note
+
+
+def test_the_screener_asking_what_the_call_is_about_counts_as_screening():
+    assert gatekeeper.screens("Could you tell me what the call is about, and which firm you're with?")
