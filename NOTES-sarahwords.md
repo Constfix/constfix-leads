@@ -25,11 +25,14 @@ Nothing is invented: words are only dropped, split, or swapped for a plainer wor
 
 ## What changed (one commit per lesson; all behind `voice.words_tidy`, default `robot`)
 
+Lesson 5 is the Teacher's #5, sent by the lead after the first four.
+
 | commit | lesson |
 |---|---|
 | 5b88bf03 (1/) | **AI tells the earlier filters let through.** New `leadbot/voice/words.py`; `words.Tidy` runs in `session.hear_stream` straight after the reply shape. Swaps: 'I appreciate that / your time / you taking ...' -> 'Thanks for that / your time / taking ...'; 'Just to confirm' -> 'Just to check'; 'I (completely) understand.' -> 'That makes sense.'; 'makes total sense' -> 'makes sense'; 'feel free to' -> 'you can'; "don't hesitate to" -> 'just'; 'thank you for sharing' -> 'thanks for that'; 'ensure / assist / regarding / prior to / in order to' -> plain words; 'That being said / Additionally / Furthermore / However,' -> 'But / Also / And'. Dropped: "That's a great question.", 'rest assured', 'happy to help, ...'. Also fixed a bug in `script.british`: it turns 'Totally fair.' into 'Really fair.' and "totally fine" into "really fine"; these now become 'Fair enough.' and 'fine'. |
 | b436059f (2/) | **Short sentences, like real people.** A statement glued to its question ('Sorry, I didn't quite catch that last bit, could you say it again?'), a colon or dash between two clauses, and examples tacked onto a statement ('We do the day-to-day repairs and maintenance, leaks, doors, that sort of thing.') are each said as two sentences. A statement over 10 words joined by ', and we ...' uses SARAH-STYLE's `split_long` at 10 rather than 12. Never split: an either-or question (that would make two questions, which the scorer FAILs), the areas list, an object list ('photos, an invoice and a report'), or Ray's lines. |
 | d7b7c501 (3/) | **British, never overdone.** The British office word where the meaning is the same: "I'm ringing about", 'Have you got a form?', 'pass that on', 'at the weekend', 'a couple of things'. At most one British marker a turn (brilliant, lovely, cheers, no worries, to be honest ...); a second one becomes the plain word. Each set phrase once a call: 'a quick one', 'quick chat', 'I'll keep it quick', 'that sort of thing', 'basically', 'bread and butter'. A repeat goes. |
+| (5/, after the 0043 merge) | **Asking them to say it again, in a word or two** (the Teacher's #5: people use 2 words, 90% 3 or fewer; hers median 8, up to 16 - #285 T13, #294 T5). A question that only asks for a repeat becomes 'Sorry?', 'Sorry, say again?', 'Sorry, what was that?' or 'Pardon?', never the one she said last. A statement becomes 'Sorry, didn't catch that.', so it stays a statement and never adds a second question to the turn. A long lead before a real check goes: 'Sorry, I didn't quite catch that last bit, did you say ...?' -> 'Sorry, did you say ...?'. One ask a turn. These stay as written: a check of what they said, an email / name / spelling ask, and Ray's own 'Sorry, didn't quite catch that, say again?' (RAY_PROMPT). |
 | e6298413 (4/) | **Fewer 'sorry's (the biggest wording gap in the data).** Never sorry for the line (HOUSE_RULES already say never blame the line). 'Sorry to catch you / bother you / add to the pile' at most once a call. No 'Sorry,' in front of a plain point ('Sorry, I'll keep it quick.' -> "I'll keep it quick."). One sorry a turn. These stay: asking again (Ray's 'Sorry, didn't quite catch that'), sympathy ('sorry to hear that') and owning a mistake ('Sorry, my mistake.'). |
 
 The switch, `config/limits.yaml` `voice.words_tidy`, takes true, false or robot (`session._switch`).
@@ -66,6 +69,9 @@ The switch, `config/limits.yaml` `voice.words_tidy`, takes true, false or robot 
 | set phrases repeated in a call | - | 2 | 0 |
 | turns with 2+ British markers | - | 3 | 2 |
 | "calling about" -> "ringing about" | - | 2 / 1 | 0 / 3 |
+| asking again (17 sentences), words median / max | 2 (90% <= 3) | 6 / 13 | 4 / 9 (the 9 is a specific check, 'the platform names'; Ray's line is 7) |
+| asking again in 3 words or fewer | 90% | 0% | 29% |
+| turns with 2+ questions | - | 0 | 0 |
 
 Other gaps measured, but left to other lanes:
 - 'Got it' 11.1 vs 0.5 a hundred turns (ACKS).
@@ -84,7 +90,12 @@ Other gaps measured, but left to other lanes:
   - lesson 4: 8 failed
   - The guard tests pass on both: fixed / AI / opt-out / email lines never touched, real calls unchanged, one
     question kept.
-- With tests/test_b4_voice_briefed.py and tests/test_loopback.py: 303 passed, after each merge of origin/main.
+  - lesson 5: 9 failed on the lesson-4 commit.
+- With tests/test_b4_voice_briefed.py, tests/test_loopback.py and (after the 0043 merge, which brought ACKS into
+  session.py) tests/test_sarahacks.py: 375 passed.
+- **Merge note:** the 0043 bundle conflicted only on session.py's import line; both are kept (`acks` and
+  `words as wording`). NOTES-sarahflow.md and tests/test_sarahflow.py conflicted only because of the shallow
+  history. I never edited them, so main's versions were taken.
 - Nothing else was run (the box is shared).
 
 ## OPEN DECISIONS (for Ray, via the lead)
@@ -98,6 +109,9 @@ Other gaps measured, but left to other lanes:
 4. **The 'Totally fair.' -> 'Really fair.' bug in `script.british`** is only fixed inside the switch (on robots). If
    Ray wants it fixed on real calls now, the one-line fix is in BRITISH itself: `totally fair` -> `fair enough`
    before the `totally -> really` rule.
+
+5. **Short asks ('Sorry?', 'Pardon?')** (lesson 5) are her own words, not a fixed line. Ray's own 'Sorry, didn't
+   quite catch that, say again?' is left as he wrote it (7 words). If he wants it shorter, that's his wording.
 
 ## For the lead
 

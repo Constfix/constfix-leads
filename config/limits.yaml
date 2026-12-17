@@ -526,7 +526,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # 3/ British, never overdone ("I'm ringing about", 'Have you got ...?'; one British marker a turn, each set phrase
   # - 'a quick one', 'that sort of thing', 'basically' - once a call; her opening reaction is ACKS's, left alone);
   # 4/ fewer 'sorry's: never for the line, 'sorry to catch you ...' once a call, no 'Sorry,' in front of a plain point,
-  # one sorry a turn; asking again ('Sorry, what was that?'), sympathy and owning a mistake stay.
+  # one sorry a turn; asking again ('Sorry, what was that?'), sympathy and owning a mistake stay; 5/ asking them to
+  # say it again in a word or two ('Sorry?', 'Sorry, say again?', 'Pardon?'; a statement: 'Sorry, didn't catch that.'),
+  # one ask a turn; a check of what they said, an email / spelling ask and Ray's own line stay.
   # Never a fixed line, the AI truth / disclosure, the opt-out or the email.
   # robot = robot calls only (an OPEN DECISION for Ray: true puts it on real calls).
   words_tidy: robot

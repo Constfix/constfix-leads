@@ -119,8 +119,8 @@ def test_the_ai_answer_is_never_reworded(ctx, limit):
 
 # ---------------------------------------------------------------- 2. short sentences, like real people
 @pytest.mark.parametrize("text,want", [
-    ("Sorry, I didn't quite catch that last bit, could you say it again?",
-     "Sorry, I didn't quite catch that last bit. Could you say it again?"),
+    ("We'd just like to get on your approved contractors list, would that be okay?",
+     "We'd just like to get on your approved contractors list. Would that be okay?"),
     ("Um, it's just a quick one about contractors, so would now be alright?",
      "Um, it's just a quick one about contractors. So would now be alright?"),
     ("I'll keep it quick: would you be open to adding us to your contractor list?",
@@ -209,7 +209,7 @@ def test_a_sorry_in_front_of_a_plain_point_goes(text, want):
 
 
 @pytest.mark.parametrize("text", [
-    "Sorry, what was that?", "Sorry?", "Sorry, I didn't quite catch that. Could you say it again?",   # asking again
+    "Sorry, what was that?", "Sorry?", "Sorry, didn't quite catch that, say again?",                  # asking again
     "Ah, sorry to hear that.", "Oh no, sorry about the leak.",                                        # sympathy
     "Sorry, my mistake.", "Sorry, I got that wrong.",                                                 # owning it
     "Sorry to catch you at a busy moment. Is there a better time?",                                   # once a call
@@ -239,3 +239,44 @@ def test_a_robot_call_does_not_keep_apologising(ctx):
                  history=[("them", "Hello?"), ("ai", "Sorry to bother you, have you got two minutes?")])
     out = _say(s, "I'm a bit busy to be honest.")
     assert "sorry" not in out.lower()
+
+
+# ---------------------------------------------------------------- 5. asking again, short (people: 2 words, 90% <= 3)
+@pytest.mark.parametrize("text,want", [
+    ("Sorry, I didn't quite catch that last bit, could you say it again?", "Sorry?"),          # #285 / #294: 8-16
+    ("Sorry, I'm not sure I caught that last bit, what was it?", "Sorry?"),
+    ("Sorry, I think I've missed that.", "Sorry, didn't catch that."),            # a statement stays one: never a
+    ("Right, okay. Sorry, I didn't catch that last bit.", "Sorry, didn't catch that."),   # 2nd question in a turn
+    ("Sorry, I didn't quite catch that last bit, did you say you'd rather go, or something else?",
+     "Sorry, did you say you'd rather go, or something else?"),                                  # the check stays
+    ("Sorry, I didn't quite catch that. Is this the office for the property side?",
+     "Sorry, is this the office for the property side?"),
+])
+def test_asking_again_is_short(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Sorry, what was that?",                                    # already short
+    "Sorry, didn't quite catch that, say again?",               # Ray's own line (RAY_PROMPT)
+    "Sorry, could you spell that for me?",                      # an email / name ask is not a repeat
+    "Sorry, could you say the email address again?",
+    "Did you say Lewisham?",                                    # a check of what they said
+])
+def test_checks_spelling_and_rays_line_stay(text):
+    assert words.tidy(text) == text
+
+
+def test_never_the_same_short_ask_twice_running_and_one_ask_a_turn():
+    t = words.Tidy([{"who": "ai", "text": "Sorry?"}])
+    assert t.sentence("Sorry, I didn't quite catch that last bit, could you say it again?") == "Sorry, say again?"
+    assert t.sentence("Could you say it again, please?") == ""
+    t = words.Tidy([])
+    assert [t.sentence("Sorry, I didn't quite catch that last bit."), t.sentence("Could you say it again, please?")] \
+        == ["Sorry, didn't catch that.", ""]
+
+
+def test_a_robot_call_asks_again_in_a_word_or_two(ctx):
+    s = _session(ctx, "Sorry, I'm not sure I caught that last bit, could you say it again for me?")
+    out = _say(s, "Mm the flob thing yeah.")
+    assert len(out.split()) <= 3 and out.endswith("?"), out

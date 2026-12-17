@@ -21,6 +21,12 @@ the set is used anywhere): see NOTES-sarahwords.md. What this does, one lesson a
      ('Sorry, my mistake.') stay. Sorry for the line goes (never blame the line). 'Sorry to catch you at a busy
      moment' is said once a call at most. A 'Sorry,' in front of a plain point ('Sorry, I'll keep it quick.') goes,
      and so does any second sorry in a turn.
+  5. Asking them to say it again, short (real people: 2 words, 90% use 3 or fewer; hers: median 8, up to 16 -
+     #285 T13, #294 T5): a question that only asks for a repeat becomes 'Sorry?', 'Sorry, say again?', 'Sorry, what
+     was that?' or 'Pardon?' (not the one she said last), a statement 'Sorry, didn't catch that.'; a long lead before a real check goes ('Sorry, I didn't
+     quite catch that last bit, did you say ...?' -> 'Sorry, did you say ...?'); a second ask in a turn goes. A check
+     of what they said, an email / name / spelling ask and Ray's own 'Sorry, didn't quite catch that, say again?'
+     stay as written.
 
 Never touched (the sentence is returned as it came): Ray's fixed lines (APPROVED_TEXTS, RAY_PROMPT - they never pass
 through here anyway), anything about being an AI / automated / an assistant / a real person, the opt-out and do-not-
@@ -55,7 +61,7 @@ def protected(text: str | None) -> bool:
         return False
     from . import script
     fixed = [_norm(x) for x in tuple(script.APPROVED_TEXTS) + (script.RAY_PROMPT,) if x]
-    return any(n == x or (len(n.split()) >= 3 and n in x) for x in fixed)
+    return any(n == x or (len(n.split()) >= 6 and n in x) for x in fixed)
 
 
 # ---------------------------------------------------------------- 1. AI tells
@@ -229,7 +235,7 @@ _REPAIR = re.compile(r"(?i)\b(?:didn'?t|did not|not|couldn'?t|can'?t|never) (?:q
                      r"get)\b|\b(?:caught|catch|heard|hear|missed) (?:that|it|all|what|the last|the end|your)\b|"
                      r"\bsay (?:that|it) again\b|\bwhat was (?:that|it)\b|\bcome again\b|\brepeat\b|\bpardon\b|"
                      r"\blost you\b|\bcut out\b|\bbroke up\b|\bmistake\b|\bgot (?:that|it) wrong\b|\bmy fault\b|"
-                     r"\bmisheard\b|\bspell\b|^\W*sorry\W*$|^\W*sorry,? (?:what|who|which|where|how)\b")
+                     r"\bmisheard\b|\bspell\b|\bsay (?:\w+ ){0,3}again\b|\bdid you (?:say|mean)\b|\bdo you mean\b|^\W*sorry\W*$|^\W*sorry,? (?:what|who|which|where|how)\b")
 _SYMPATHY = re.compile(r"(?i)\bsorry (?:to hear|about (?:that|your|the (?:leak|damp|trouble|hassle|wait|mess)))\b|"
                        r"\bsorry (?:you'?ve|you'?re|it'?s been)\b")
 _LINE_SORRY = re.compile(r"(?i)(?:^|,\s*|(?<=[.!?])\s+)(?:(?:oh|ah|and),?\s+)?(?:I'?m\s+)?(?:so\s+)?sorry (?:about|for) "
@@ -237,6 +243,32 @@ _LINE_SORRY = re.compile(r"(?i)(?:^|,\s*|(?<=[.!?])\s+)(?:(?:oh|ah|and),?\s+)?(?
 _INTRUDE = re.compile(r"(?i)(?:^|,\s*|(?<=[.!?])\s+)(?:(?:oh|ah|okay|mm|and),?\s+)*(?:I'?m\s+)?(?:so\s+|really\s+)?"
                       r"sorry,? (?:to|for|I'?ve|I) (?:have )?(?:probably |just )?(?:bother|troubl|catch|caught|disturb|interrupt|"
                       r"call|ring|add|keep|hold|drag|grab|jump)\w*[^.,;!?]*[,.;!?]?\s*")
+
+
+# ---------------------------------------------------------------- 5. asking again, short
+_UNIT = (r"(?:i\s+)?(?:didn'?t|did not|couldn'?t)\s+(?:quite\s+|really\s+|properly\s+)?(?:catch|hear|get)\s+(?:that|it|"
+         r"all of that|(?:that|the) last (?:bit|part)|what you said|you)(?:\s+(?:last bit|there|properly|then))?|"
+         r"i'?m not (?:quite |totally |really )?sure i (?:caught|heard|got) (?:that|it|all of that|(?:that|the) last "
+         r"(?:bit|part))|i (?:think i(?:'ve)? |might have |may have )?missed (?:that|it|(?:that|the) last (?:bit|part))|"
+         r"what was (?:that|it)(?: (?:last bit|again|you said))?|what did you say|(?:could|can|would) you (?:just )?"
+         r"(?:say|repeat) (?:that|it)(?: (?:again|once more))?(?: for me)?(?:,? please)?|say (?:that |it )?again(?: for "
+         r"me)?(?:,? please)?|come again|you (?:cut|broke) (?:out|up)(?: (?:there|a bit))?|pardon(?: me)?")
+_LEAD = r"(?:(?:oh|ah|right|okay|ok|sorry|um|er|so|yeah|mm|hmm)[,.!]?\s+)*"
+_PURE_ASK = re.compile(r"(?i)^" + _LEAD + r"(?:" + _UNIT + r")(?:\s*(?:,|\band\b|[.?]\s)\s*(?:" + _UNIT +
+                       r"))*\s*[.?!]*$")
+_ASK_LEAD = re.compile(r"(?i)^" + _LEAD + r"(?:" + _UNIT + r")\s*(?:,|\.|-|\u2014)\s+(?=\S)")
+_NOT_A_REPEAT = re.compile(r"(?i)\b(?:spell|e-?mail|address|name|number|postcode|dot)\b")
+SHORT_ASKS = ("Sorry?", "Sorry, say again?", "Sorry, what was that?", "Pardon?")
+
+
+def _short_ask(said: list[str], sorry_said: bool) -> str:
+    if sorry_said:
+        return "Say again?"
+    last = [a for x in said for a in SHORT_ASKS if _norm(a) == _norm(x)[-len(_norm(a)):]]
+    for a in SHORT_ASKS:
+        if a not in last[-1:]:
+            return a
+    return SHORT_ASKS[0]
 
 
 # ---------------------------------------------------------------- the tidy step
@@ -262,6 +294,7 @@ class Tidy:
         self.turn_markers: set = set()
         self.intruded = any(_INTRUDE.search(x) for x in self.mine)     # 'sorry to catch you ...' said on this call
         self.turn_sorry = False
+        self.asked_again = self.kept_sorry = False
         self.first = True
         self.changed = 0
 
@@ -289,7 +322,8 @@ class Tidy:
     def _sorry(self, t: str) -> str:
         """Lesson 4: "Sorry about the line, it's Sarah from ConstFix." -> "It's Sarah from ConstFix."; 'Sorry, I'll
         keep it quick.' -> "I'll keep it quick."; a second 'sorry to catch you ...' in a call goes."""
-        if not _SORRY.search(t):
+        if not _SORRY.search(t) or self.kept_sorry:
+            self.kept_sorry = False
             return t
         if _SYMPATHY.search(t) or (_REPAIR.search(t) and not self.turn_sorry):
             self.turn_sorry = True                       # asking again, sympathy, owning a mistake: kept
@@ -309,6 +343,35 @@ class Tidy:
             self.turn_sorry = True
         return t
 
+    def _ask_again(self, t: str) -> str:
+        """Lesson 5: 'Sorry, I didn't quite catch that last bit, could you say it again?' -> 'Sorry?' (or another
+        short ask, not the one she said last); 'Sorry, I didn't quite catch that, did you say X?' -> 'Sorry, did you
+        say X?'"""
+        if _NOT_A_REPEAT.search(t):
+            return t
+        if _PURE_ASK.match(t):
+            if self.asked_again:
+                return ""                                # one ask a turn
+            self.asked_again = True
+            if _n(t) <= 4:
+                out = t                                  # already short ('Sorry, what was that?')
+            elif not t.rstrip().endswith("?"):           # a statement stays one (its turn may still ask something)
+                out = "Didn't catch that." if self.turn_sorry else "Sorry, didn't catch that."
+            else:
+                out = _short_ask(self.mine, self.turn_sorry)
+            if "sorry" in out.lower():
+                self.turn_sorry = self.kept_sorry = True
+            return out
+        m = _ASK_LEAD.match(t)
+        rest = t[m.end():] if m else ""
+        if m and rest.rstrip().endswith("?") and _n(rest) >= 3 and not _PURE_ASK.match(rest):
+            self.asked_again = True
+            if self.turn_sorry:
+                return rest
+            self.turn_sorry = self.kept_sorry = True     # 'Sorry, is this the office ...?': lesson 4 keeps it
+            return "Sorry, " + (rest if re.match(r"I\b|I'", rest) else rest[:1].lower() + rest[1:])
+        return t
+
     def sentence(self, words: str) -> str:
         """The sentence as she says it ('' = nothing of it is said)."""
         first, self.first = self.first, False
@@ -319,6 +382,10 @@ class Tidy:
         t = ai_tells(words)
         if t != words:
             t = _clean(t)
+        t = self._ask_again(t) if t else t
+        if not t:
+            self.changed += 1
+            return ""
         t = self._british(t, first) if t else t
         t = _clean(self._sorry(t)) if t else t
         t = shorter(_clean(t)) if t else t
