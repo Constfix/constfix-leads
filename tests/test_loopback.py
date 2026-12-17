@@ -445,10 +445,12 @@ def test_agent_call_context_voice_and_hearing_for_robot_calls(ctx):
     assert rctx is not ctx and rctx.db is rdb and rctx.limits is ctx.limits
     ctx.db.kv_set("voice.locked", "LZAcK8Cx5QjdQhfBsJQZ")
     assert rctx.db.kv_get("voice.locked") == "LZAcK8Cx5QjdQhfBsJQZ"           # her locked voice reads through
-    for t in (t_piper, t_flash, t_v4):                                         # hearing: local whisper, never Scribe
-        assert lb.call_cfg({"stt_provider": "auto"}, rctx, t)["stt_provider"] == "whisper"
+    for t in (t_piper, t_flash, t_v4):     # hearing: local whisper (HEARING-10: Scribe only for loopback.scribe_share)
+        assert lb.call_cfg({"stt_provider": "auto", "loopback": {"scribe_share": 0}}, rctx, t)["stt_provider"] == \
+            "whisper"
     from leadbot.voice import hearing
-    assert hearing.choice(lb.call_cfg({"stt_provider": "auto", "stt_monthly_cap_gbp": 10}, rctx, t_piper),
+    assert hearing.choice(lb.call_cfg({"stt_provider": "auto", "stt_monthly_cap_gbp": 10,
+                                       "loopback": {"scribe_share": 0}}, rctx, t_piper),
                           env={"ELEVENLABS_API_KEY": "k"})["provider"] == "whisper"
     c = lb.call_cfg({"elevenlabs_voice": "grace"}, rctx, t_flash)               # Grace sound check: Flash, same voice
     assert c["elevenlabs_voice"] == "grace" and credits.cheap_reason(ctx, c).startswith("robot test call: Flash")

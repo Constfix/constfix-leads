@@ -70,7 +70,7 @@ DEFAULTS = {"enabled": True, "per_day": 1000, "auto": True, "parallel": 1, "teln
             "llm_calls_per_day": 60, "queued_max_min": 15, "keep_days": 14, "robot_stt_model": "tiny.en",
             "pause_after_failures": 5, "pause_min": 30, "recycle_mb": 2300,
             "llm_share": 0.4, "background_share": 0.5, "accents": True, "persona_gen_per_day": 8, "voices_loaded": 3,
-            "voices_disk_mb": 1200}
+            "voices_disk_mb": 1200, "scribe_share": 0.2, "scribe_s_per_day": 1800}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_robot_calls (
   id INTEGER PRIMARY KEY,
@@ -222,15 +222,46 @@ def robot_on_line(rctx, token: str | None, wait_s: float = 3.0, sleep=time.sleep
         sleep(0.1)
 
 
+def scribe_s_today(rdb, since_utc: str) -> float:
+    """Seconds of robot-call audio Sarah heard with Scribe since since_utc (the robot database's call metrics)."""
+    try:
+        return float(rdb.scalar("SELECT SUM(COALESCE(json_extract(metrics,'$.scribe_s'), 0)) FROM voice_calls "
+                                "WHERE started_at >= ?", (since_utc,), 0.0) or 0.0)
+    except Exception:                                    # noqa: BLE001
+        return 0.0
+
+
+def robot_scribe(c: dict, rctx, token: str | None) -> bool:
+    """HEARING-10 17 Dec: a share of robot calls (voice.loopback.scribe_share, default 0.2) hear with Scribe like real
+    calls, so the robot's results reflect live hearing - picked by the call's token (the same answer every time it is
+    asked), and only while today's Scribe audio on robot calls is under scribe_s_per_day (default 30 min, ~$0.14)."""
+    lc = {**DEFAULTS, **((c or {}).get("loopback") or {})}
+    try:
+        share = max(0.0, min(1.0, float(lc.get("scribe_share") or 0)))
+        cap = float(lc.get("scribe_s_per_day") or 0)
+    except (TypeError, ValueError):
+        return False
+    if share <= 0 or cap <= 0 or not token:
+        return False
+    import hashlib
+    if int(hashlib.sha256(str(token).encode()).hexdigest()[:8], 16) % 1000 >= share * 1000:
+        return False
+    try:
+        return scribe_s_today(rctx.db, _day_start_utc(rctx)) < cap
+    except Exception:                                    # noqa: BLE001
+        return False
+
+
 def call_cfg(c: dict, rctx, token: str | None) -> dict:
-    """Sarah's config for a robot call: hearing on local whisper (never Scribe); her voice is the robot path's own
-    (tts_factory) - Grace on Flash (credits.cheap_reason reads flash_reason) only for a sound check, v4 only when the
-    batch asked. Nothing else changes, and nothing here reaches a real call."""
+    """Sarah's config for a robot call: hearing on local whisper - or, for a share of them (robot_scribe), Scribe as on
+    a real call; her voice is the robot path's own (tts_factory) - Grace on Flash (credits.cheap_reason reads
+    flash_reason) only for a sound check, v4 only when the batch asked. Nothing else changes, and nothing here reaches
+    a real call."""
     try:
         row = row_for_token(rctx.db, token)
     except Exception:                                    # noqa: BLE001
         row = None
-    out = {**c, "stt_provider": "whisper"}
+    out = {**c} if robot_scribe(c, rctx, token) else {**c, "stt_provider": "whisper"}
     tts = (row["tts"] if row is not None else None) or "piper"
     if tts == "flash":
         out["flash_reason"] = "robot test call: Flash, same voice (limits voice.loopback.grace_per_day)"

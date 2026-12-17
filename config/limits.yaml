@@ -540,7 +540,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # this, no new robot call, and once the line is free it restarts itself in place
     keep_days: 14                  # robot calls kept this long, then deleted (~1,000 a day)
     robot_stt_model: tiny.en       # the robot's own ears (local whisper; ~2-3x less CPU than base.en); Sarah hears robot
-                                   # calls with her local whisper too - never Scribe (it costs money)
+                                   # calls with her local whisper ...
+    scribe_share: 0.2              # HEARING-10 17 Dec: ... except this share, heard with Scribe like real calls (so robot
+    scribe_s_per_day: 1800         # results reflect live hearing), at most this much Scribe audio a day (30 min ~$0.14)
     telnyx_enabled: false          # OFF: Sarah -> our own Telnyx number -> back in to the robot (real network). Needs
                                    # the number's inbound routed to this line + Settings 'AI calls: robot test calls
                                    # ring back in' = yes (OPEN DECISION for Ray), then true here

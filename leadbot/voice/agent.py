@@ -5239,13 +5239,11 @@ def _run() -> int:
             services = await build_services(c, ctx)      # model loading off the loop
         bridge.hearing = getattr(services.get("stt"), "leadbot_hearing", None)
         bridge.stt_choice = _STT_ACTIVE.get("choice")
-        if not robot:                                    # HEARING-VOCAB: + the firm being called (before it connects)
-            terms = getattr(bridge, "vocab", None)
-            hearing.use_terms(services.get("stt"), terms, hearing.whisper_prompt(STT_PROMPT, terms or ())
-                              if hearing.vocab_on(c) else STT_PROMPT)
-            hearing.use_kind(services.get("stt"), lambda: hearing.turn_kind(next(   # HEARING-10: what Sarah asked
-                (str(t.get("text") or "") for t in reversed(list(bridge.session.transcript)) if t.get("who") == "ai"),
-                "")))
+        terms = getattr(bridge, "vocab", None)           # HEARING-VOCAB: + the firm being called (before it connects);
+        hearing.use_terms(services.get("stt"), terms,    # HEARING-10: robot calls on Scribe too (loopback scribe_share)
+                          hearing.whisper_prompt(STT_PROMPT, terms or ()) if hearing.vocab_on(c) else STT_PROMPT)
+        hearing.use_kind(services.get("stt"), lambda: hearing.turn_kind(next(       # HEARING-10: what Sarah asked
+            (str(t.get("text") or "") for t in reversed(list(bridge.session.transcript)) if t.get("who") == "ai"), "")))
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
         from .naturalness import tts_choice
 
