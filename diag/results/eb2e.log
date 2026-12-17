@@ -1,0 +1,28 @@
+== diag eb2e at 2026-12-17T02:37:06Z (server time UTC) ==
+
+$ sql: SELECT f.domain, substr(json_extract(f.form_notes,'$.fields'),280,300) a, substr(json_extract(f.form_notes,'$.fields'),580,300) b, substr(json_extract(f.form_notes,'$.fields'),880,300) c FROM firms f WHERE f.domain IN ('claughtons.net','huntpropertyservices.co.uk','lreo.co.uk','easthomesestates.co.uk')
+domain	a	b	c
+claughtons.net	quired":true},{"label":"Message *","type":"textarea","role":"message","required":true},{"label":"I agree to the Privacy Policy and consent to being contacted about my enquiry. *","type":"checkbox","role":"privacy","required":true}]		
+easthomesestates.co.uk	red":true},{"label":"Subject","type":"text","role":"subject","required":false},{"label":"Your Message","type":"textarea","role":"message","required":true},{"label":"I have read and agree to the Terms and Conditions and Privacy Policy","type":"checkbox","role":"privacy","required":false}]		
+huntpropertyservices.co.uk	bel":"I agree to the terms set out in Privacy Policy.","type":"checkbox","role":"privacy","required":true},{"label":"Yes No","type":"radio","role":"choice","required":false}]		
+lreo.co.uk	lse}]		
+(4 row(s))
+
+$ sql: SELECT f.domain, substr(json_extract(f.form_notes,'$.fields'),1180,300) d, substr(json_extract(f.form_notes,'$.fields'),1480,300) e, substr(json_extract(f.form_notes,'$.fields'),1780,300) g FROM firms f WHERE f.domain IN ('claughtons.net','huntpropertyservices.co.uk','lreo.co.uk','easthomesestates.co.uk')
+domain	d	e	g
+claughtons.net			
+easthomesestates.co.uk			
+huntpropertyservices.co.uk			
+lreo.co.uk			
+(4 row(s))
+
+$ sql: SELECT f.domain, substr(f.form_notes,280,300) a, substr(f.form_notes,580,300) b FROM firms f WHERE f.domain IN ('easthomesestates.co.uk','lreo.co.uk')
+domain	a	b
+easthomesestates.co.uk	 false, "booking_form": null, "careers": false, "unfillable_required": [], "blockers": [], "fields": [{"label": "Full Name", "type": "text", "role": "first_name", "required": true}, {"label": "Email Address", "type": "email", "role": "email", "required": true}, {"label": "Contact number", "type": "t	el", "role": "phone", "required": true}, {"label": "Dropdown", "type": "select-one", "role": "unknown", "required": true}, {"label": "Subject", "type": "text", "role": "subject", "required": false}, {"label": "Your Message", "type": "textarea", "role": "message", "required": true}, {"label": "I have
+lreo.co.uk	"tenant_form": false, "booking_form": null, "careers": false, "unfillable_required": [], "blockers": [], "fields": [{"label": "Full name", "type": "text", "role": "name", "required": false}, {"label": "Email address", "type": "email", "role": "email", "required": false}, {"label": "Telephone", "type	": "text", "role": "phone", "required": false}, {"label": "Message...", "type": "textarea", "role": "message", "required": false}], "choice_last_resort": [], "multi_step": false, "signup_form": false, "consent_ticks": [], "marketing_ticked": [], "widget": false, "auto_answers": [], "captcha_type": "
+(2 row(s))
+
+$ sql: SELECT e.ts, substr(e.data,1,280) a, substr(e.data,280,280) b FROM events e JOIN firms f ON f.id=e.firm_id WHERE f.domain='lreo.co.uk' AND e.type IN ('form_failed','form_filled','form_attempt') ORDER BY e.id DESC LIMIT 3
+ts	a	b
+2026-12-16 14:57:52	{"message_id": 865, "url": "https://londonrealestateoffice.co.uk/contact/", "detail": "error or validation message: 'Please select an interest'", "submitted": true, "filled_shot": "/data/screenshots/forms/2026-12-16/4226-lreo.co.uk-filled-proof.jpg", "after_shot": "/data/screensh	hots/forms/2026-12-16/4226-lreo.co.uk-after-proof.jpg", "kind": "first", "proof": "failed", "net": "", "fixes": [], "send_button": {"found": true, "text": "Send Message", "inside": true, "count": 3, "aspnet": false}, "auto_answered": [], "dwell": 4.2, "tokens": [], "tokens_empty"
+(1 row(s))

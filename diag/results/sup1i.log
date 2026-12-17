@@ -1,0 +1,86 @@
+== diag sup1i at 2026-12-17T02:37:06Z (server time UTC) ==
+
+$ sql: SELECT substr(json_extract(e.data,'$.ndp'),1,90) ndp, COUNT(*) n FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-24 hours') AND json_extract(e.data,'$.reason')='not confirmed corporate (PECR)' AND f.company_no IS NOT NULL AND f.company_no != '' GROUP BY 1 ORDER BY n DESC LIMIT 20
+ndp	n
+no postcode on the site (no other page to read)	247
+name matches, but no postcode on the site is its registered office / officer address	57
+no postcode on the site (one more page read)	43
+no active company with exactly the website's name	30
+only a virtual-office postcode on the site (no other page to read)	12
+only a virtual-office postcode on the site (one more page read)	5
+no postcode on the site (one more page could not be read)	3
+another entity / sole trader: the site says 'sole trader'	3
+only a virtual-office postcode on the site (one more page could not be read)	1
+another entity / sole trader: the finder had company 17589957 for this firm, not SC839863	1
+another entity / sole trader: the finder had company 15006931 for this firm, not 05045727	1
+another entity / sole trader: the finder had company 14605409 for this firm, not 07649903	1
+another entity / sole trader: the finder had company 13319076 for this firm, not 10617533	1
+(13 row(s))
+
+$ sql: SELECT substr(json_extract(e.data,'$.ndp'),1,90) ndp, COUNT(*) n FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-24 hours') AND json_extract(e.data,'$.reason')='not confirmed corporate (PECR)' AND (f.company_no IS NULL OR f.company_no = '') GROUP BY 1 ORDER BY n DESC LIMIT 15
+ndp	n
+no active company with exactly the website's name	161
+name matches, but no postcode on the site is its registered office / officer address	55
+no postcode on the site (no other page to read)	45
+no postcode on the site (one more page read)	4
+another entity / sole trader: the site says 'sole trader'	4
+only a virtual-office postcode on the site (no other page to read)	3
+no website name to match	1
+no postcode on the site (one more page could not be read)	1
+name matches, but its registered office is a virtual office	1
+another entity / sole trader: the site says 'are a partnership'	1
+another entity / sole trader: 'owned by' on https://www.specialistleakdetection.com/privac	1
+another entity / sole trader: 'Wilder Coe and Stevenage Packaging Ltd.' on https://stevena	1
+another entity / sole trader: 'Testing Westminster I Want A Local Safetech LTD' on https:/	1
+another entity / sole trader: 'Red Clam Ltd' on https://grantley.co.uk/lettings/landlord-r	1
+another entity / sole trader: 'MBlue Ltd' on https://abelectricalbasildon.co.uk/	1
+(15 row(s))
+
+$ sql: SELECT f.source, f.segment, COUNT(*) n FROM firms f WHERE f.status='rejected' AND f.checked_at >= datetime('now','-24 hours') AND f.reject_reason='not confirmed corporate (PECR)' GROUP BY 1,2 ORDER BY n DESC LIMIT 15
+source	segment	n
+ch_bulk	core	121
+companies_house	core	116
+directory:safeagent	core	87
+ico	core	52
+claude_ws	finders	38
+forms_used	None	38
+brave	core	28
+brave	finders	23
+ch_bulk	finders	19
+ch_bulk	operators	18
+claude_ws	core	11
+claude_ws	operators	11
+directory:rics	finders	7
+directory:tpo	core	6
+brave	sellers	3
+(15 row(s))
+
+$ sql: SELECT substr(COALESCE(sent_at,created_at),1,10) d, COUNT(*) n FROM messages WHERE channel='email' AND status='sent' AND COALESCE(sent_at,created_at) >= '2026-12-14' GROUP BY 1 ORDER BY 1
+d	n
+2026-12-15	32
+2026-12-16	24
+(2 row(s))
+
+$ sql: SELECT status, channel, COUNT(*) n FROM firms GROUP BY 1,2 ORDER BY n DESC LIMIT 20
+status	channel	n
+rejected	None	2612
+verified	email	939
+contacted	form	556
+verified	none	276
+rejected	email	99
+verified	form	73
+contacted	email	63
+rejected	none	36
+rejected	form	17
+contacted	none	15
+dup	email	13
+excluded	email	12
+dup	none	7
+dup	form	6
+dnc	form	5
+replied	form	4
+replied	email	3
+excluded	form	2
+dnc	email	1
+dup	ray	1
+(20 row(s))
