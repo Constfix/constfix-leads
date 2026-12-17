@@ -738,9 +738,30 @@ class CallSession:
 
     def _unclear(self, entry: dict | None) -> bool:
         """The caller's line may be misheard: the hearing said so ('unsure'), or script.maybe_misheard (a soft flag:
-        the model is asked to check the words fit)."""
-        return bool(entry and (entry.get("note") == "unsure" or
+        the model is asked to check the words fit). SARAH-FLOW: never a firm's name given as the answer (#19)."""
+        return bool(entry and not self._firm_answer(entry) and (entry.get("note") == "unsure" or
                                script.maybe_misheard(entry.get("text"), self._her_last(entry))))
+
+    # SARAH-FLOW (Ray's test call #19: 'who are you using at the moment for repairs?' -> 'Urang.' -> 'Sorry, what was
+    # that name again?' -> 'Urang.'): a name given to her question about who they use / which firm is their answer
+    _ASKS_FIRM = re.compile(r"(?i)\bwho (?:are|do|does|is) (?:you|your|they)\b[^?]*\b(?:use|using|go to|call|have)\b|"
+                            r"\b(?:which|what) (?:firm|company|contractors?|companies|firms)\b|\bwho(?:'s| is) your "
+                            r"(?:usual|current|main)\b|\bwhat was (?:that|the) name\b|\bwho (?:was|is) (?:that|it)\b|"
+                            r"\bwho do you (?:usually|normally|currently)?\s*(?:use|go to|call)\b")
+    _COMMON = {"Yes", "Yeah", "No", "Nope", "Okay", "Ok", "Sorry", "Hello", "Hi", "Um", "Er", "Erm", "Well", "We", "I",
+               "The", "It", "Its", "It's", "Oh", "Ah", "Right", "Sure", "Just", "Mostly", "Mainly", "Usually", "Our",
+               "They", "Them", "That", "This", "A", "An", "And", "Bye", "Thanks", "Thank", "What", "Who", "Why", "Not"}
+
+    def _firm_answer(self, entry: dict | None) -> bool:
+        """Their 1-4 word answer names a firm ('Urang.', 'Mostly Rendall.', 'We use Kestrel.') right after she asked
+        who they use / which firm / that name again."""
+        if not entry or entry.get("who") != "them":
+            return False
+        text = str(entry.get("text") or "")
+        her = self._her_last(entry) or ""
+        if not self._ASKS_FIRM.search(her) or len(re.findall(r"[A-Za-z0-9']+", text)) > 4:
+            return False
+        return any(w not in self._COMMON for w in re.findall(r"\b[A-Z][A-Za-z'&-]+", text))
 
     _ASKED_REPEAT = re.compile(r"(?i)\b(?:catch|say (?:that |it )?again|what was that|come again|bad line|breaking "
                                r"up|spell (?:that|it))\b")
@@ -794,7 +815,7 @@ class CallSession:
         text = str(entry.get("text") or "")
         i = next((i for i in range(len(self.transcript) - 1, -1, -1) if self.transcript[i] is entry), None)
         before = next((t for t in reversed(self.transcript[:i or 0]) if t["who"] == "ai"), None)
-        if before is not None and script.is_check(before.get("text")):
+        if (before is not None and script.is_check(before.get("text"))) or self._firm_answer(entry):
             return False
         return bool(entry.get("note") == "unsure" or script.blah(text) or
                     script.maybe_misheard(text, (before or {}).get("text")))
@@ -896,8 +917,9 @@ class CallSession:
         return said_now
 
     def _surely_misheard(self, entry: dict | None) -> bool:
-        """For the hard guards: the hearing said 'unsure', or script.surely_misheard."""
-        return bool(entry and (entry.get("note") == "unsure" or
+        """For the hard guards: the hearing said 'unsure', or script.surely_misheard (SARAH-FLOW: never a firm's name
+        given as their answer, #19)."""
+        return bool(entry and not self._firm_answer(entry) and (entry.get("note") == "unsure" or
                                script.surely_misheard(entry.get("text"), self._asked_to_repeat(),
                                                       self._her_last(entry))))
 
@@ -995,6 +1017,10 @@ class CallSession:
         if script.greeted_her(said) and self._intro_heard():   # SARAH-FLOW (Ray's test call #18)
             notes.append("They've just greeted you by name, so they know who you are: don't say your name or ConstFix "
                          "again, and no 'Got it'. A quick 'Hi!', then why you're calling in one line.")
+        if self._firm_answer(last):                      # SARAH-FLOW (Ray's test call #19)
+            notes.append("They told you the firm they use: that's their answer. Don't ask them to repeat it, don't say "
+                         "the name back and say nothing about that firm. Move on: do they ever need a backup, or how do "
+                         "new firms get added?")
         if self._confirmed_her(said):
             notes.append("They've confirmed it: don't say it back to them or check it again. Move straight on to your "
                          "next question.")
@@ -1593,6 +1619,7 @@ class CallSession:
         who_again = script.who_confused(said) and self._who_again()
         gas_seen = self._gas_said()
         gas_dropped = False
+        client_dropped = False
         # SARAH-FLOW (Ray's test call #18): never her intro again once it was heard (unless they ask who / her name);
         # never a saying-back of what they just confirmed
         intro_known = self._intro_heard() and not (script.who_confused(said) or re.search(r"(?i)\bname\b", said))
@@ -1810,6 +1837,11 @@ class CallSession:
                             elif n_said:                 # said something real already: this one is not started
                                 trimmed = True
                                 break
+                    if why == "client named":            # SARAH-FLOW (Ray's test call #19: 'Got it, thanks. The team
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # will confirm that for you.'
+                                              {"call": self.call_id, "why": why})       # after 'Urang.'): only that
+                        why, moved_on, client_dropped = None, True, True               # sentence goes - the rest is
+                        continue                                                       # said, then the next step
                     if busy and why and why not in ("empty", "gas"):   # SARAH-FLOW (robot #256: a call-back time
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # for a caller who can't talk
                                               {"call": self.call_id, "why": why})       # -> 'The team will confirm that
@@ -1895,7 +1927,8 @@ class CallSession:
                 spoken.append(words)
                 tail.append(words)
                 trimmed = True
-            if not any(len(x.split()) > 3 for x in more) or getattr(self, "_move_on_ended", False):
+            if getattr(self, "_move_on_ended", False) or (not any(len(x.split()) > 3 for x in more) and
+                                                          not client_dropped):
                 end = True                               # BRAIN5: nothing left to ask - the close, never FALLBACK
         if gas_dropped and not gas_lead and not end and not any(len(x.split()) > 3 for x in spoken if x != filler):
             spoken.append(script.GAS_LINE)               # SARAH-FLOW: nothing else to say but a gas offer (dropped):
@@ -1930,6 +1963,10 @@ class CallSession:
             spoken.append(honest)
             tail.append(honest)
             why = None if personal_q else "claimed a life of her own"
+        if client_dropped and not end and (not spoken or (filler and len(spoken) == 1)):
+            ack = script.vary_reaction("Got it.", script.reaction_of(filler) or script.reaction_of(last_ai))
+            spoken.append(ack)                           # SARAH-FLOW (#19): never 'The team will confirm that for
+            tail.append(ack)                             # you.' for a name she may not say - 'Got it.' and go on
         if gas_lead and not spoken and not end:         # SARAH-FLOW: Ray's gas line was the turn - nothing to add
             return
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable

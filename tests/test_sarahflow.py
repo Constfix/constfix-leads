@@ -387,3 +387,37 @@ def test_her_intro_stays_when_they_ask_who_or_her_name_and_an_ai_line_is_never_t
     s = _session(ctx, ["It's Sarah, from ConstFix."])
     s.opening()
     assert s.hear("Sorry, what was your name again?")[0] == "It's Sarah, from ConstFix."
+
+
+# ---------------------------------------------------------------- 8. Ray's test call #19 (live, 19:59 UTC, Scribe)
+def test_ray_19_urang_is_their_answer_not_a_mishearing(ctx):
+    seen = []
+    s = _session(ctx, ["Right. Who are you using at the moment for repairs?",                       # [4]
+                       "Ah, right. Do you ever need a backup for when they can't get out?"], seen)
+    s.opening()
+    s.hear("Yeah, go on.")
+    reply, _ = s.hear("Urang.")                                      # [5] (it was 'what was that name again?')
+    assert "may be misheard" not in seen[-1][1] and "the firm they use" in seen[-1][1]
+    assert reply == "Ah, right. Do you ever need a backup for when they can't get out?"
+
+
+def test_ray_19_a_blocked_client_name_drops_only_that_sentence_never_the_fallback(ctx):
+    s = _session(ctx, ["Right. Who are you using at the moment for repairs?",                       # [4]
+                       "Sorry, what was that name again?",                                          # [6]
+                       "Got it, thanks. We do a lot of work alongside Urang, actually.",            # [8] as written
+                       "Do you ever need a backup for when they can't get out?"])                   # the next step
+    s.opening()
+    s.hear("Yeah, go on.")
+    s.hear("Urang.")
+    reply, end = s.hear("Urang.")                                    # [7]
+    assert script.FALLBACK not in reply and "Urang" not in reply and not end
+    assert reply == "Got it, thanks. Do you ever need a backup for when they can't get out?"
+
+
+def test_ray_19_nothing_left_but_the_client_name_is_a_plain_got_it(ctx):
+    s = _session(ctx, ["Right. Who are you using at the moment for repairs?", "We work with Urang too.",
+                       "Urang are great."])                          # the move-on try names them again
+    s.opening()
+    s.hear("Yeah, go on.")
+    reply, end = s.hear("Urang.")
+    assert reply == "Got it." and not end and not s.done             # never 'The team will confirm that for you.'
