@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import re
 import time
 
 from .session import CallSession
@@ -41,15 +42,76 @@ def find_call(ctx, token: str | None):
 # 'MACHINE (INITIALSILENCE)' and Sarah would have left a voicemail and hung up on him. Voicemail greetings talk; a
 # person who picks up and waits is silent - so silence alone never means a machine. Only AMD's greeting-based verdicts
 # (a long greeting, too many words, one word too long) do, and never on Ray's own test calls.
-MACHINE_CAUSES = ("LONGGREETING", "MAXWORDS", "MAXWORDLENGTH")
+# HUMAN-A 17 Dec (Ofcom): if AMD() is ever run again, only a clear machine counts - one unbroken sound over
+# AMD's maximum word length (a tone / fax / music). A long greeting or many words is how receptionists answer
+# business lines: NOTSURE, LONGGREETING, MAXWORDS, TOOLONG and silence are a person, and Sarah speaks.
+MACHINE_CAUSES = ("MAXWORDLENGTH",)
 
 
 def is_machine(amd: str | None, why: str | None = None, test: bool = False) -> bool:
-    """Leave a voicemail and hang up? MACHINE with a greeting-based cause (or no cause given) on a real call only."""
+    """Leave a voicemail and hang up? Only AMD's clear machine (MACHINE_CAUSES) on a real call; anything uncertain
+    (no cause, NOTSURE, a long greeting, many words, silence) is a person and hears Sarah (HUMAN-A 17 Dec, Ofcom)."""
     if test or str(amd or "").upper() != "MACHINE":
         return False
-    cause = str(why or "").upper().split("-")[0]
-    return not cause or cause in MACHINE_CAUSES
+    return str(why or "").upper().split("-")[0] in MACHINE_CAUSES
+
+
+# HUMAN-A 17 Dec (Ray's benchmark, a demo agent that answers ~0.9-1 s after the caller stops and covers longer
+# thinking with 'Got it. Um,'): if Sarah's real reply is not ready ACK_AT_S after the caller's last sound, a short
+# pre-recorded acknowledgement in her own voice plays at once; if still nothing by HOLD_AT_S, one holding line. Never
+# over the opening, the AI disclosure, an opt-out, a greeting, or while the caller talks (barge-in wins).
+ACK_PHRASES = ("Mm, okay.", "Right.", "Got it.", "Sure.")
+HOLD_PHRASE = "Bear with me one sec."
+ACK_AT_S = 0.85                                          # caller's last sound -> acknowledgement (if nothing ready)
+HOLD_AT_S = 3.0                                          # ... -> the holding line, once per turn
+_ACKS: dict = {}                                         # phrase -> 16 kHz PCM (ack_clips, at agent start)
+_REACTION = re.compile(r"(?i)^\s*(?:(?:got it|okay|ok|right|sure|mm+|mm-?hm|alright|all right)\b(?:,\s*okay\b)?[.,!]\s*)+")
+
+
+_BACKCHANNEL_ONLY = re.compile(r"(?i)^\W*(?:(?:yeah|yep|yes|yeh|mm+|mm-?hm+|uh-?huh|right|okay|ok|sure|aha|ah|oh|"
+                               r"i see|got it|cool|great|lovely|fine)\W*){1,3}$")
+
+
+def strip_reaction(text: str) -> str:
+    """After an acknowledgement played, the reply's own leading 'Got it.' / 'Okay.' / 'Right.' is dropped (no 'Got it.
+    Got it.'). Only that opening reaction: the rest is said as written."""
+    rest = _REACTION.sub("", text or "", count=1)
+    return rest[:1].upper() + rest[1:] if rest else ""
+
+
+# HUMAN-A 17 Dec (Ofcom: silent / abandoned calls; answering-machine detection must never hang up on a person): the
+# dialplan no longer runs AMD() (it held the line silent up to ~2.5-5 s and called receptionists' long greetings
+# machines). A machine is recognised from what it says - its greeting's words - and only then gets the voicemail.
+VOICEMAIL_WORDS = re.compile(
+    r"(?i)\b(?:leave (?:a|your|me a|us a) (?:brief |short )?message|after the (?:tone|beep)|at the (?:tone|beep)|"
+    r"voice ?mail|mailbox|record your message|(?:can'?t|cannot|unable to) (?:take|answer|get to) (?:your|the|my) "
+    r"(?:call|phone)|(?:the )?(?:person|number) you (?:are|have) (?:calling|called|dialled|dialed)|"
+    r"please (?:leave|record))\b")
+NOT_AVAILABLE = re.compile(r"(?i)\b(?:is|am|are|'?s|'?re|'?m) (?:currently |not |un)?(?:not )?available\b")
+HUMAN_OFFER = re.compile(r"(?i)\b(?:can|could|shall) i (?:take|pass on|help)|who'?s calling|how can i help\b")
+
+# HUMAN-A 17 Dec (hold / put through, SALES-RESEARCH 2.18): 'can you hold?' -> 'Yes, of course.' and silence; hold music
+# and recorded queue messages are never answered; a new person who picks up hears Sarah's opening again (who she is,
+# incl. the assistant line); after ~3 min on hold the call ends ('held_too_long').
+HOLD_ASK = re.compile(
+    r"(?i)\b(?:(?:can|could|would|will) you (?:just )?hold|hold (?:on|the line|please)|bear with me|"
+    r"(?:one|just a|give me a) (?:moment|minute|min|sec|second)|"
+    r"(?:i'?ll|let me|i will|i'?m going to|i'?m just going to) (?:just )?(?:put you through|transfer you|"
+    r"connect you|pass you (?:over|through|on)|see if (?:he|she|they|someone)'?s? (?:is |are )?(?:free|in|around|"
+    r"available))|putting you through|transferring you)\b")
+HOLD_NOISE = re.compile(
+    r"(?i)^\W*$|^\W*[\[(]?(?:music|instrumental|ringing|beep(?:ing)?|silence|hold music)[\])]?\W*$|\u266a|"
+    r"your call is important|please (?:continue to )?hold|calls? (?:may|will|are) (?:be )?recorded|"
+    r"you are (?:now )?(?:number|caller)|in the queue|(?:all )?(?:of )?our (?:agents|advisers|advisors|operators|"
+    r"lines|team) are (?:currently )?(?:busy|helping)|thank you for (?:holding|waiting|your patience)")
+NEW_PERSON = re.compile(r"(?i)\b(?:speaking|how (?:can|may) i help|this is \w+|hello|hiya|hi|good (?:morning|afternoon))\b")
+HOLD_OK = "Yes, of course."
+HOLD_MAX_S = 180
+
+
+# HUMAN-A 17 Dec: how long the caller must keep talking over Sarah (after the VAD's own start delay) before she stops:
+# ~0.55 s of speech in all, so a 'mm' / 'yeah' / cough no longer cuts her off, a real 'sorry, can I stop you' does.
+BARGE_IN_S = 0.35
 
 
 class TurnBridge:
@@ -66,15 +128,42 @@ class TurnBridge:
         if call is None:
             raise LookupError("no call is being dialled")
         self.session = CallSession(ctx, call["id"], llm=llm, clock=clock)
-        self.machine = is_machine(amd, amd_why, test=bool(call["test"]))
+        vcfg = cfg if cfg is not None else voice_cfg(ctx)
+        # Ray 17 Dec ~10:40: voicemail OFF (limits voice.leave_voicemail, default false). Off, a machine gets no
+        # message and the call ends at once - so AMD's verdict alone never ends a call: Sarah speaks, and only the
+        # machine's own words (voicemail_greeting) end it
+        self.leave_voicemail = bool((vcfg or {}).get("leave_voicemail", False))
+        self.voicemail_left = False
+        self.machine = is_machine(amd, amd_why, test=bool(call["test"])) and self.leave_voicemail
         self.clock = clock
         self.heard_at: float | None = None
         self.gaps: list[float] = []
-        self.nat = settings(cfg if cfg is not None else voice_cfg(ctx))
+        self.nat = settings(vcfg)
         self.fillers = FillerPolicy(float(self.nat["fillers"]), rng)
         self.backchannel = Backchannel(clock, rng=rng, on=bool(self.nat["backchannels"]))
         self.latency = Latency(clock)
         self.speaking = False                            # Sarah's audio is playing
+        self.vad_segments = 0                            # HUMAN-A: the caller's speech segments the VAD heard
+        self.transcripts = 0                             # ... and how many came back as words (log + metrics)
+        self.barge_at: float | None = None               # HUMAN-A: the caller began talking over Sarah at
+        self.caller_talking = False                      # HUMAN-A: the VAD hears the caller right now
+        self.test = bool(call["test"])
+        self.amd = str(amd or "").upper() or None        # what AMD said, if the dialplan ran it (it no longer does)
+        self.levels: list[float] = []                    # HUMAN-A: the caller's audio level per frame (dBFS)
+        self.machine_by = "amd" if self.machine else None    # HUMAN-A: 'amd' | 'transcript' (its greeting's words)
+        self.human_after_machine = 0                     # words like a person's after a machine decision (false?)
+        self.spoke = False                               # any of Sarah's audio went out on this call
+        self.on_hold: float | None = None                # HUMAN-A: put on hold at (clock)
+        self.held_s = 0.0
+        self.backchannels_heard = 0                      # 'mm-hm's over Sarah, not answered
+        self._over_sarah = False                         # this speech began while Sarah talked (not a barge-in)
+        self.turn: dict | None = None                    # this turn's timings (caller's last sound -> audio)
+        self.turn_log: list[dict] = []
+        self.last_ack: str | None = None
+        self.clips = _ACKS                               # the acknowledgement clips (empty: no acknowledgements)
+        self.ack_rng = rng
+        self.media_at: float | None = None               # HUMAN-A: MEDIA_START -> Sarah's first audio (target < 1 s)
+        self.first_word_ms: int | None = None
         self.cut = False                                 # barge-in during the current reply
         self.media_on = False                            # Asterisk's MEDIA_START seen (audio can flow both ways)
         self.on_media = None                             # callback (the call's asyncio.Event.set)
@@ -102,16 +191,151 @@ class TurnBridge:
         on it, and audio written before is dropped, so the opening waits for this."""
         if not self.media_on:
             self.media_on = True
+            self.media_at = getattr(self, "clock", time.monotonic)()
             if self.on_media:
                 self.on_media()
 
     def first_words(self) -> tuple[str, bool]:
         """What to say when the line connects: the voicemail (then hang up) or the opening."""
         if self.machine:
-            return self.session.voicemail(), True
+            return self.machine_hangup(), True
         return self.session.opening(), False
 
     # ---- events from the speech pipeline
+    def vad_started(self, wait: bool = True) -> bool:
+        """HUMAN-A 17 Dec: the VAD hears the caller. While Sarah speaks it is only a possible barge-in: a 'mm' or
+        'yeah' must not stop her dead mid-sentence (people don't), so she stops once the caller has kept talking
+        BARGE_IN_S (vad_speaking). wait=False (no 'still speaking' frames in this Pipecat): stop at once.
+        True = interrupt her audio now."""
+        self.vad_segments += 1
+        self.caller_talking = True
+        self._over_sarah = self.speaking
+        self.backchannel.caller_started()
+        if self.speaking and wait:
+            self.barge_at = self.clock()
+            return False
+        was = self.speaking
+        self.caller_started()
+        return was
+
+    def vad_speaking(self) -> bool:
+        """The caller is still talking (Pipecat's UserSpeakingFrame, ~every 0.2 s). True = a real barge-in: stop."""
+        if self.barge_at is None:
+            return False
+        if not self.speaking:                            # she finished on her own: an ordinary turn
+            self.barge_at = None
+            return False
+        if self.clock() - self.barge_at < BARGE_IN_S:
+            return False
+        self.barge_at = None
+        self._over_sarah = False                         # a real barge-in: their words are a turn of their own
+        self.caller_started()
+        return True
+
+    def vad_stopped(self) -> None:
+        self.barge_at = None                             # a short 'mm' over her: she carries on
+        self.caller_talking = False
+        self._new_turn()
+        self.caller_stopped()
+
+    def backchannel_only(self, text: str) -> bool:
+        """A 'yeah' / 'mm' / 'right' said over Sarah that did not stop her, and she is still talking: not a turn to
+        answer (people don't reply to 'mm-hm'). If she has finished by now it may have answered her question: it
+        counts."""
+        t = self.turn
+        if t is None or not t.get("over_sarah") or not self.speaking:
+            return False
+        return bool(_BACKCHANNEL_ONLY.match(" ".join(str(text or "").split())))
+
+    # ---- HUMAN-A: the gap after the caller stops (acknowledgement, holding line, timings)
+    def _new_turn(self) -> None:
+        from .naturalness import pipeline_settings
+        if self.turn is not None and self.turn.get("heard"):
+            self.turn_log.append(self.turn)
+        pause = pipeline_settings(self.nat)["vad_stop_s"]            # the VAD reports the end of a turn this late
+        self.turn = {"end": self.clock() - pause, "over_sarah": self._over_sarah, "no_ack": self._over_sarah}
+        self._over_sarah = False
+
+    def turn_heard(self, text: str) -> None:
+        """The caller's words for this turn arrived. In-code answers (the AI disclosure, an opt-out, a greeting said
+        again) never get an acknowledgement in front of them."""
+        from . import script
+        t = self.turn
+        if t is None:
+            return
+        t["heard"] = True
+        said = " ".join(str(text or "").split())
+        if (script.asks_if_human(said) or script.wants_out(said) or script.just_greeting(said)
+                or getattr(self.session, "done", False)):
+            t["no_ack"] = True
+
+    def due_in(self, at_s: float) -> float:
+        """Seconds until `at_s` after the caller's last sound (<= 0: now)."""
+        return (self.turn["end"] + at_s - self.clock()) if self.turn else 0.0
+
+    def gap_filler(self, kind: str) -> str | None:
+        """The acknowledgement ('ack') or holding line ('hold') to play now, or None: never once the reply is on its
+        way, while either side talks, without a clip, or twice in a turn."""
+        t = self.turn
+        if t is None or not t.get("heard") or t.get("no_ack") or t.get("ready") or t.get(kind):
+            return None
+        if self.speaking or self.caller_talking or getattr(self.session, "done", False) or self.on_hold is not None:
+            return None
+        if kind == "hold":
+            phrase = HOLD_PHRASE if t.get("ack") else None
+        else:
+            options = [p for p in ACK_PHRASES if p != self.last_ack and p in self.clips]
+            if not options:
+                return None
+            import random
+            phrase = (self.ack_rng or random).choice(options)
+            self.last_ack = phrase
+        if phrase is None or phrase not in self.clips:
+            return None
+        t[kind] = True
+        return phrase
+
+    def answer_chunk(self, chunk: str) -> str:
+        """The reply's next piece on its way to the voice: marks the turn answered (no acknowledgement after this)
+        and, after one played, drops the reply's own opening 'Got it.' / 'Okay.'."""
+        t = self.turn
+        if t is None or not chunk:
+            return chunk
+        first = not t.get("ready")
+        t["ready"] = True
+        return strip_reaction(chunk) if first and t.get("ack") else chunk
+
+    def answer_audio(self) -> None:
+        """The voice's first audio of the reply (a TTS audio frame), for the timings."""
+        t = self.turn
+        if t is not None and t.get("ready") and "answer_at" not in t:
+            t["answer_at"] = self.clock()
+
+    def turn_summary(self) -> dict:
+        """Per call: caller's last sound -> first audio (with / without an acknowledgement) and -> the real answer's
+        audio, in ms (medians, worst, over the 0.7 s / 1.5 s targets). Never words."""
+        turns = self.turn_log + ([self.turn] if self.turn and self.turn.get("heard") else [])
+
+        def ms(t, k):
+            return round((t[k] - t["end"]) * 1000) if k in t else None
+
+        def med(v):
+            v = sorted(x for x in v if x is not None)
+            return v[len(v) // 2] if v else None
+        first_ack = [ms(t, "first_at") for t in turns if t.get("ack")]
+        first_plain = [ms(t, "first_at") for t in turns if not t.get("ack")]
+        answer = [x for x in (ms(t, "answer_at") for t in turns) if x is not None]
+        firsts = [x for x in first_ack + first_plain if x is not None]
+        out = {"gap_turns": len(turns), "acks": sum(1 for t in turns if t.get("ack")),
+               "holds": sum(1 for t in turns if t.get("hold")),
+               "gap_first_audio_ack_ms_median": med(first_ack), "gap_first_audio_noack_ms_median": med(first_plain),
+               "gap_first_audio_ms_median": med(firsts), "gap_first_audio_ms_max": max(firsts) if firsts else None,
+               "gap_first_audio_over_700": sum(1 for x in firsts if x > 700),
+               "gap_silence_over_3000": sum(1 for x in firsts if x > 3000),
+               "gap_answer_audio_ms_median": med(answer), "gap_answer_audio_ms_max": max(answer) if answer else None,
+               "gap_answer_audio_over_1500": sum(1 for x in answer if x > 1500)}
+        return {k: v for k, v in out.items() if v is not None}
+
     def caller_started(self) -> None:
         """The VAD hears the caller. While Sarah speaks this is a barge-in: Pipecat cuts her audio (interruptions on,
         VAD start <= 0.2 s -> within ~300 ms) and the rest of the reply is dropped here."""
@@ -129,18 +353,96 @@ class TurnBridge:
 
     def audio_started(self) -> None:
         self.speaking = True
+        self.spoke = True
+        if self.first_word_ms is None and self.media_at is not None:
+            self.first_word_ms = round((self.clock() - self.media_at) * 1000)
+        t = self.turn
+        if t is not None and t.get("heard") and "first_at" not in t:
+            t["first_at"] = self.clock()
         self.latency.first_audio()
 
     def audio_stopped(self) -> None:
         self.speaking = False
 
     def backchannel_due(self) -> str | None:
-        """'Mm.' / 'Yeah.' while the caller has been talking a while (not while Sarah speaks)."""
-        return None if self.speaking or self.session.done else self.backchannel.due()
+        """'Mm.' / 'Yeah.' while the caller has been talking a while (not while Sarah speaks, never on hold)."""
+        return None if self.speaking or self.session.done or self.on_hold is not None else self.backchannel.due()
 
     def tick(self) -> tuple[str, bool] | None:
-        """Once a second: the 5-minute cap and 'Goodbye.' after 15 s of silence following the close (session.tick)."""
+        """Once a second: the 5-minute cap and 'Goodbye.' after 15 s of silence following the close (session.tick).
+        On hold: silence (never a line over hold music), and the call ends after HOLD_MAX_S."""
+        if self.on_hold is not None:
+            if self.clock() - self.on_hold < HOLD_MAX_S or self.session.done:
+                return None
+            self.held_s += self.clock() - self.on_hold
+            self.on_hold = None
+            self.session.add_metrics({"held_s": round(self.held_s)})
+            self.session._end("held_too_long")
+            return "", True
         return self.session.tick()
+
+    # ---- HUMAN-A: machines by their words; hold / put through
+    def voicemail_greeting(self, text: str) -> bool:
+        """The caller's words are an answering machine's greeting ('leave a message', 'after the tone'; 'not
+        available' only as the very first thing heard, and never with a person's offer 'can I take a message?')."""
+        if self.machine or self.session.done:
+            return False
+        said = " ".join(str(text or "").split())
+        if HUMAN_OFFER.search(said):
+            return False
+        if VOICEMAIL_WORDS.search(said):
+            return True
+        return self.transcripts <= 1 and bool(NOT_AVAILABLE.search(said)) and len(said.split()) >= 6
+
+    def machine_heard(self) -> str:
+        """A machine answered (its greeting's words): hang up - with the voicemail first only when
+        voice.leave_voicemail is on."""
+        self.machine, self.machine_by = True, "transcript"
+        self.on_hold = None
+        return self.machine_hangup()
+
+    def machine_hangup(self) -> str:
+        """The words before hanging up on an answering machine: Ray's approved voicemail (name, reason, how to reach
+        us) when voice.leave_voicemail is on; '' (hang up at once, outcome 'voicemail', no message left) when off."""
+        if self.leave_voicemail:
+            self.voicemail_left = True
+            return self.session.voicemail()
+        self.session._say("ai", "", note="answering machine: hung up, no message left (voice.leave_voicemail off)")
+        self.session._end("voicemail")
+        return ""
+
+    def after_machine(self, text: str) -> None:
+        """Words after a machine decision that sound like a person ('Hello?', a short question): counted, so a
+        wrong machine decision shows in the report."""
+        from . import script
+        said = " ".join(str(text or "").split())
+        if self.machine and said and not VOICEMAIL_WORDS.search(said) and (
+                script.just_greeting(said) or len(said.split()) <= 6 or said.endswith("?")):
+            self.human_after_machine += 1
+
+    def hold_turn(self, text: str) -> tuple[str, bool] | None:
+        """Hold / put through (runs on the call's lane: it writes the transcript). (words, end) to say - '' says
+        nothing - or None: an ordinary turn."""
+        from . import script
+        said = " ".join(str(text or "").split())[:600]
+        if self.on_hold is None:
+            if not said or not HOLD_ASK.search(said) or self.session.done or script.wants_out(said):
+                return None
+            self.session._say("them", said)
+            self.session._say("ai", HOLD_OK, note="asked to hold: silent until someone speaks")
+            self.on_hold = self.clock()
+            return HOLD_OK, False
+        if HOLD_NOISE.search(said):                      # music, a recorded queue message: silence
+            return "", False
+        self.held_s += self.clock() - self.on_hold
+        self.on_hold = None
+        words = said.split()
+        if NEW_PERSON.search(said) and len(words) <= 12 and not script.asks_if_human(said):
+            self.session._say("them", said)              # someone new picked up: who she is, again (disclosure)
+            text2 = script.opening(self.session.briefed())
+            self.session._say("ai", text2, note="opening said again after being put through")
+            return text2, False
+        return None                                      # the same person back: an ordinary turn
 
     def heard_stream(self, text: str):
         """The caller's words -> yields (sentence to speak now, end); stops at a barge-in."""
@@ -402,14 +704,24 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                                 getattr(F, "VADUserStartedSpeakingFrame", None)) if c)
     stopped = tuple(c for c in (getattr(F, "UserStoppedSpeakingFrame", None),
                                 getattr(F, "VADUserStoppedSpeakingFrame", None)) if c)
+    speaking = getattr(F, "UserSpeakingFrame", None)     # VADProcessor: 'still talking', ~every 0.2 s
+    # an acknowledgement clip goes out as voice audio + 'voice stopped' (so the output marks Sarah speaking, then
+    # stopped once Asterisk has played it); Watch tells it apart from the answer's own audio
+    tts_audio = getattr(F, "TTSAudioRawFrame", None)
+    tts_stopped = getattr(F, "TTSStoppedFrame", None)
+    clip_cls = type("AckAudio", (tts_audio,), {}) if tts_audio is not None else getattr(F, "OutputAudioRawFrame")
 
     class Bridge(FrameProcessor):
         async def process_frame(self, frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if started and isinstance(frame, started):
-                bridge.caller_started()
+                if bridge.vad_started(wait=speaking is not None):
+                    await interrupt(self)                # HUMAN-A: a barge-in really stops her audio now
+            elif speaking is not None and isinstance(frame, speaking):
+                if bridge.vad_speaking():                # the caller kept talking over her: stop
+                    await interrupt(self)
             elif stopped and isinstance(frame, stopped):
-                bridge.caller_stopped()
+                bridge.vad_stopped()
             elif isinstance(frame, BotStartedSpeakingFrame):
                 bridge.audio_started()
             elif isinstance(frame, BotStoppedSpeakingFrame):
@@ -417,7 +729,30 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             elif is_media_start(frame):                  # passed on below: the output transport needs it too
                 bridge.media_started()
             if isinstance(frame, TranscriptionFrame):
-                loop, q = asyncio.get_running_loop(), asyncio.Queue()
+                bridge.transcripts += 1
+                loop = asyncio.get_running_loop()
+                if bridge.machine:                       # HUMAN-A: the voicemail is being left; words that sound
+                    bridge.after_machine(frame.text)     # like a person are counted (report: false machine rate)
+                    return
+                if bridge.voicemail_greeting(frame.text):    # a machine, by its greeting's words
+                    if bridge.speaking:
+                        await interrupt(self)
+                    words = await loop.run_in_executor(bridge.lane, bridge.machine_heard)
+                    if words:                            # the voicemail only when voice.leave_voicemail is on
+                        await self.push_frame(TTSSpeakFrame(words))
+                    await self.push_frame(EndFrame())
+                    return
+                if bridge.backchannel_only(frame.text):  # HUMAN-A: 'mm-hm' over her while she talks on: no reply
+                    bridge.backchannels_heard += 1
+                    return
+                held = await loop.run_in_executor(bridge.lane, bridge.hold_turn, frame.text)
+                if held is not None:                     # hold / put through: 'Yes, of course.', silence, or the
+                    if held[0]:                          # opening again for a new person
+                        await self.push_frame(TTSSpeakFrame(held[0]))
+                    return
+                bridge.turn_heard(frame.text)
+                fill = asyncio.create_task(fill_gap(self, bridge.turn)) if bridge.clips else None
+                q = asyncio.Queue()
 
                 def produce():                           # the model streams in a thread; sentences come back here
                     try:
@@ -426,21 +761,65 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     finally:
                         loop.call_soon_threadsafe(q.put_nowait, None)
                 fut = loop.run_in_executor(bridge.lane, produce)     # the call's lane: in order with its writes
-                # HUMAN-B: whole sentences to the voice; a reaction ('Right.') goes with the first sentence
+                # HUMAN-B: whole sentences to the voice; a reaction ('Right.') goes with the first sentence;
+                # HUMAN-A: answer_chunk drops a leading reaction after an acknowledgement clip (an emotion tag in
+                # front stays in front)
                 voice = getattr(tts, "leadbot_voice", None)
-                await speak_turn(q, lambda chunk: self.push_frame(TTSSpeakFrame(chunk)),
-                                 lambda: self.push_frame(EndFrame()), cut=lambda: bridge.cut, voice=voice)
-                if voice is not None:                    # model + emotion tags spoken so far -> the call's metrics
-                    m = voice.metrics()
-                    (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.add_metrics(m))
-                await fut
+
+                async def say(chunk):
+                    lead = re.match(r"\s*(?:\[(?!END\])[^\[\]]{1,40}\]\s*)?", chunk).group(0)
+                    rest = bridge.answer_chunk(chunk[len(lead):])     # no acknowledgement after this
+                    if rest:
+                        await self.push_frame(TTSSpeakFrame((lead.strip() + " " + rest).strip()))
+                try:
+                    await speak_turn(q, say, lambda: self.push_frame(EndFrame()), cut=lambda: bridge.cut,
+                                     voice=voice)
+                    if voice is not None:                # model + emotion tags spoken so far -> the call's metrics
+                        m = voice.metrics()
+                        (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.add_metrics(m))
+                    await fut
+                finally:
+                    if fill is not None:
+                        fill.cancel()
                 return
+            await self.push_frame(frame, direction)
+
+    async def fill_gap(proc, turn) -> None:
+        """HUMAN-A: nothing to say yet ACK_AT_S after the caller stopped -> a short acknowledgement clip; still
+        nothing by HOLD_AT_S -> the holding line, once. Clips skip the TTS: they play at once."""
+        for kind, at in (("ack", ACK_AT_S), ("hold", HOLD_AT_S)):
+            await asyncio.sleep(max(0.0, bridge.due_in(at)))
+            if bridge.turn is not turn:                  # the caller spoke again: a new turn
+                return
+            phrase = bridge.gap_filler(kind)
+            if phrase is None:
+                if kind == "ack":
+                    return
+                continue
+            await proc.push_frame(clip_cls(audio=bridge.clips[phrase], sample_rate=AUDIO_RATE, num_channels=1))
+            if tts_stopped is not None:
+                await proc.push_frame(tts_stopped())
+
+    audio_in = getattr(F, "InputAudioRawFrame", None)
+
+    class Ear(FrameProcessor):                           # HUMAN-A: the caller's line level (for the VAD's floor)
+        async def process_frame(self, frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+            if audio_in is not None and isinstance(frame, audio_in) and len(bridge.levels) < 20000:
+                bridge.levels.append(dbfs(frame.audio))
+            await self.push_frame(frame, direction)
+
+    class Watch(FrameProcessor):                         # after the voice: when the real answer's audio starts
+        async def process_frame(self, frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+            if tts_audio is not None and isinstance(frame, tts_audio) and not isinstance(frame, clip_cls):
+                bridge.answer_audio()
             await self.push_frame(frame, direction)
 
     stt = (services or {}).get("stt") or make_stt(ps)
     tts = (services or {}).get("tts") or tts_service(cfg)
     vad = vad_stage(cfg)
-    return Pipeline([transport.input(), *([vad] if vad is not None else []), stt, Bridge(), tts,
+    return Pipeline([transport.input(), Ear(), *([vad] if vad is not None else []), stt, Bridge(), tts, Watch(),
                      transport.output()])
 
 
@@ -488,9 +867,261 @@ async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: Fa
         await say(held)
 
 
+async def interrupt(proc) -> None:
+    """HUMAN-A 17 Dec: Pipecat 1.x no longer cuts the bot's audio by itself when the caller talks (that moved to the
+    LLM user aggregator's turn strategies, which this pipeline does not use) - Sarah talked over people. A barge-in
+    broadcasts an interruption: TTS and the transport drop the rest of her sentence at once."""
+    fn = getattr(proc, "broadcast_interruption", None) or getattr(proc, "push_interruption_task_frame_and_wait", None)
+    if fn is None:
+        return
+    try:
+        await fn()
+    except Exception as e:                               # noqa: BLE001 - never breaks the call
+        log.warning("barge-in: %s", type(e).__name__)
+
+
+# HUMAN-A 17 Dec (Ray's test call 5): every call built its own WhisperSTTService, which loads faster-whisper and asks
+# Hugging Face over the network - ~8 s of silence after the answer. One model is loaded (and warmed) when the agent
+# starts and every call shares it; transcription runs beam 1, no timestamps, no carry-over between utterances.
+NO_SPEECH_MAX = 0.8        # pipecat drops a segment whose no_speech_prob is >= this (its default 0.4 dropped phone speech)
+_WHISPER: dict = {}
+_WHISPER_STATS = {"segments": 0, "kept": 0, "dropped_no_speech": 0}
+
+
+# Whisper's stock inventions on noise (it was trained on subtitled video). Dropped only when whisper itself was unsure
+# the segment held speech (no_speech_prob >= NO_SPEECH_SURE), so a caller's real 'Thank you.' still counts.
+NO_SPEECH_SURE = 0.4
+PHANTOMS = frozenset({"you", "thank you", "thanks for watching", "thank you for watching", "thank you very much for "
+                      "watching", "please subscribe", "subtitles by the amara.org community", ""})
+
+
+def phantom(text: str, no_speech_prob: float) -> bool:
+    import re
+    t = re.sub(r"[^a-z. ]", "", str(text or "").lower()).strip(" .")
+    return no_speech_prob >= NO_SPEECH_SURE and t in PHANTOMS
+
+
+class _Seg:
+    def __init__(self, seg, drop: bool):
+        self._s, self.text = seg, getattr(seg, "text", "")
+        self.no_speech_prob = 1.0 if drop else (getattr(seg, "no_speech_prob", 0.0) or 0.0)
+
+    def __getattr__(self, name):
+        return getattr(self._s, name)
+
+
+class _FastWhisper:
+    """faster-whisper's model with one-utterance phone settings; counts what pipecat will keep or drop."""
+
+    def __init__(self, model, beam: int = 1):
+        self._m, self._beam = model, beam
+
+    def transcribe(self, audio, **kw):
+        kw.setdefault("beam_size", self._beam)
+        kw.setdefault("without_timestamps", True)
+        kw.setdefault("condition_on_previous_text", False)
+        segs, info = self._m.transcribe(audio, **kw)
+
+        def counted():
+            _WHISPER_STATS["segments"] += 1
+            for seg in segs:
+                p = getattr(seg, "no_speech_prob", 0.0) or 0.0
+                out = _Seg(seg, phantom(getattr(seg, "text", ""), p))
+                _WHISPER_STATS["kept" if out.no_speech_prob < NO_SPEECH_MAX else "dropped_no_speech"] += 1
+                yield out
+        return counted(), info
+
+    def __getattr__(self, name):
+        return getattr(self._m, name)
+
+
+def whisper_cached(name: str) -> bool:
+    """Is faster-whisper's model for this name already on disk (HF_HOME, a volume kept across rebuilds)?"""
+    if name.startswith((".", "/")):
+        return False                                     # a local path: faster-whisper reads it directly
+    try:
+        from huggingface_hub import try_to_load_from_cache
+        repo = name if "/" in name else f"Systran/faster-whisper-{name}"
+        return isinstance(try_to_load_from_cache(repo, "model.bin"), str)
+    except Exception:                                    # noqa: BLE001
+        return False
+
+
+def shared_whisper(name: str, device: str = "cpu", compute_type: str = "int8", beam: int = 1):
+    """The one faster-whisper model for every call (loaded on first use, normally at agent start)."""
+    import threading
+    lock = _WHISPER.setdefault("_lock", threading.Lock())
+    key = (str(name), device, compute_type)
+    with lock:
+        m = _WHISPER.get(key)
+        if m is None:
+            from faster_whisper import WhisperModel
+            t, local = time.monotonic(), whisper_cached(str(name))
+            try:                                         # cached in the HF_HOME volume: no Hugging Face round trip
+                m = WhisperModel(str(name), device=device, compute_type=compute_type, local_files_only=local)
+            except Exception:                            # noqa: BLE001 - a partial cache: download it once
+                if not local:
+                    raise
+                m = WhisperModel(str(name), device=device, compute_type=compute_type)
+            _WHISPER[key] = m
+            log.info("speech-to-text: whisper %s loaded in %.1f s (%s, shared by every call)", name,
+                     time.monotonic() - t, "from the local cache" if local else "downloaded")
+    return _FastWhisper(m, beam)
+
+
 def make_stt(ps: dict):
     from pipecat.services.whisper.stt import WhisperSTTService
-    return WhisperSTTService(model=ps["stt_model"], device="cpu", compute_type="int8", beam_size=ps["stt_beam_size"])
+
+    class SharedWhisperSTT(WhisperSTTService):
+        def _load(self):                                 # the agent's one model, not a fresh load per call
+            st = getattr(self, "_settings", None)
+            name = getattr(st, "model", None) or ps["stt_model"]
+            name = getattr(name, "value", name)
+            self._model = shared_whisper(str(name), getattr(self, "_device", "cpu"),
+                                         getattr(self, "_compute_type", "int8"), int(ps["stt_beam_size"]))
+            check = getattr(self, "_unsupported_language", None)
+            why = check() if callable(check) else None
+            if why:
+                raise ValueError(why)
+
+    kw = {"device": "cpu", "compute_type": "int8"}
+    settings_cls = getattr(WhisperSTTService, "Settings", None)
+    if settings_cls is not None:
+        try:
+            return SharedWhisperSTT(settings=settings_cls(model=ps["stt_model"], no_speech_prob=NO_SPEECH_MAX), **kw)
+        except TypeError:
+            pass
+    return SharedWhisperSTT(model=ps["stt_model"], no_speech_prob=NO_SPEECH_MAX, **kw)
+
+
+def warm_models(cfg: dict) -> None:
+    """At agent start (not per call): load whisper and run it once on silence, and load the Silero VAD model, so the
+    first call's first word is not seconds late. Never stops the agent."""
+    from .naturalness import pipeline_settings
+    ps = pipeline_settings(cfg)
+    t = time.monotonic()
+    try:
+        m = shared_whisper(ps["stt_model"], "cpu", "int8", int(ps["stt_beam_size"]))
+        try:                                             # half a second of silence: the first real turn is warm
+            import numpy as np
+            silence = np.zeros(8000, dtype="float32")
+        except ImportError:                              # (tests: no numpy)
+            silence = [0.0] * 8000
+        segs, _ = m.transcribe(silence)
+        list(segs)
+        _WHISPER_STATS.update({"segments": 0, "kept": 0, "dropped_no_speech": 0})
+    except Exception as e:                               # noqa: BLE001
+        log.warning("warm-up: whisper %s", type(e).__name__)
+    try:
+        vad_analyzer(cfg)
+    except Exception as e:                               # noqa: BLE001
+        log.warning("warm-up: VAD %s", type(e).__name__)
+    try:                                                 # HUMAN-A: Sarah's acknowledgement clips, once per voice
+        _ACKS.clear()
+        _ACKS.update(ack_clips(cfg))
+    except Exception as e:                               # noqa: BLE001
+        log.warning("warm-up: acknowledgements %s", type(e).__name__)
+    log.info("warm-up: speech models ready in %.1f s", time.monotonic() - t)
+
+
+def trim_silence(pcm: bytes, rate: int = 16000, floor: int = 300) -> bytes:
+    """A clip's leading silence costs time before the first sound: cut it (keep 20 ms before, 80 ms after the
+    voice). 16-bit mono PCM."""
+    from array import array
+    a = array("h")
+    a.frombytes(pcm[: len(pcm) // 2 * 2])
+    loud = [i for i in range(len(a)) if abs(a[i]) > floor]
+    if not loud:
+        return pcm
+    start = max(0, loud[0] - rate // 50)
+    end = min(len(a), loud[-1] + rate * 8 // 100)
+    return a[start:end].tobytes()
+
+
+def _eleven_fetch(voice: str, model: str, voice_settings: dict | None, key: str):
+    def fetch(text: str) -> bytes:
+        import httpx
+        body = {"text": text, "model_id": model, **({"voice_settings": voice_settings} if voice_settings else {})}
+        r = httpx.post(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}", params={"output_format": "pcm_16000"},
+                       headers={"xi-api-key": key}, json=body, timeout=20)
+        r.raise_for_status()
+        return r.content
+    return fetch
+
+
+def ack_clips(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> dict:
+    """HUMAN-A 17 Dec: the acknowledgement and holding-line clips in Sarah's current ElevenLabs voice (same voice,
+    model and voice settings as the calls), made once and kept on disk by voice + settings + text (a changed voice
+    makes new ones). {} - no acknowledgements - for another voice provider, no key, or any failure. Never logs the key."""
+    import hashlib
+    import json
+    import os
+    from pathlib import Path
+
+    from . import naturalness as nat
+    env = os.environ if env is None else env
+    ch = nat.tts_choice(cfg, env)
+    if ch["provider"] != "elevenlabs":
+        log.info("acknowledgements: off (voice provider %s)", ch["provider"])
+        return {}
+    voice = getattr(nat, "elevenlabs_voice_id", lambda v: v)(ch["voice"])
+    model = str(nat.settings(cfg).get("elevenlabs_model") or "eleven_flash_v2_5")
+    vs_fn = getattr(nat, "elevenlabs_voice_settings", None)
+    vs = vs_fn(cfg) if callable(vs_fn) else None
+    if fetch is None:
+        fetch = _eleven_fetch(voice, model, vs, str(env.get(ch["key_env"] or "", "")))
+    base = Path(cache_dir or env.get("XDG_CACHE_HOME") or os.path.join(env.get("LEADBOT_DATA_DIR", "/data"),
+                                                                        "voice-cache")) / "acks" / voice
+    clips, made = {}, 0
+    for text in (*ACK_PHRASES, HOLD_PHRASE):
+        h = hashlib.sha1(json.dumps([voice, model, vs, text], sort_keys=True).encode()).hexdigest()[:16]
+        f = base / f"{h}.pcm"
+        try:
+            if f.is_file() and f.stat().st_size > 0:
+                clips[text] = f.read_bytes()
+                continue
+            pcm = trim_silence(fetch(text))
+            if not pcm:
+                continue
+            base.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_suffix(".tmp")
+            tmp.write_bytes(pcm)
+            tmp.replace(f)
+            clips[text] = pcm
+            made += 1
+        except Exception as e:                           # noqa: BLE001 - that clip is skipped, never the call
+            log.warning("acknowledgements: clip %d failed (%s)", ACK_PHRASES.index(text) + 1
+                        if text in ACK_PHRASES else 0, type(e).__name__)
+    log.info("acknowledgements: %d clips ready (%d made now, %d from disk)", len(clips), made, len(clips) - made)
+    return clips
+
+
+def call_hearing(bridge) -> dict:
+    """What the call heard (log + metrics): the caller's speech segments, words back, segments dropped as no speech."""
+    out = {"speech_segments": int(getattr(bridge, "vad_segments", 0)),
+           "transcripts": int(getattr(bridge, "transcripts", 0)),
+           "stt_dropped_no_speech": int(_WHISPER_STATS.get("dropped_no_speech", 0))}
+    if getattr(bridge, "first_word_ms", None) is not None:
+        out["first_word_ms"] = int(bridge.first_word_ms)
+    if getattr(bridge, "backchannels_heard", 0):
+        out["caller_backchannels"] = int(bridge.backchannels_heard)
+    out["sarah_spoke"] = bool(getattr(bridge, "spoke", False))              # HUMAN-A / Ofcom: never a silent call
+    out["amd_result"] = getattr(bridge, "amd", None) or "off"
+    lv = sorted(getattr(bridge, "levels", None) or [])
+    if lv:                                               # the caller's line level, to tune the VAD's loudness floor
+        out["caller_dbfs_p50"] = round(lv[len(lv) // 2], 1)
+        out["caller_dbfs_p95"] = round(lv[min(len(lv) - 1, len(lv) * 95 // 100)], 1)
+    out["machine_by"] = getattr(bridge, "machine_by", None)                 # 'amd' | 'transcript' | None (a person)
+    if getattr(bridge, "machine", False):
+        out["voicemail_left"] = bool(getattr(bridge, "voicemail_left", False))
+    if getattr(bridge, "human_after_machine", 0):
+        out["human_after_machine"] = int(bridge.human_after_machine)
+    if getattr(bridge, "held_s", 0):
+        out["held_s"] = round(bridge.held_s)
+    summary = getattr(bridge, "turn_summary", None)
+    if callable(summary):
+        out.update(summary())
+    return out
 
 
 async def build_services(cfg: dict, ctx=None) -> dict:
@@ -1020,7 +1651,39 @@ def vad_analyzer(cfg: dict):
 
     from .naturalness import pipeline_settings
     ps = pipeline_settings(cfg)
-    return SileroVADAnalyzer(params=VADParams(start_secs=ps["vad_start_s"], stop_secs=ps["vad_stop_s"]))
+    gate = vad_gate(cfg)
+    return SileroVADAnalyzer(params=VADParams(start_secs=ps["vad_start_s"], stop_secs=ps["vad_stop_s"],
+                                              confidence=gate["confidence"], min_volume=gate["min_volume"]))
+
+
+def vad_gate(cfg: dict | None) -> dict:
+    """HUMAN-A 17 Dec: Pipecat's VAD also gates on loudness (min_volume 0.6, about -50 LUFS on its 0-1 scale): a quiet
+    phone line can stay under it, so the caller is never 'heard' (call 5: 0 turns). limits voice.vad_min_volume
+    (default 0.3) / voice.vad_confidence (default 0.6); Silero's speech confidence does the real gating."""
+    c = cfg or {}
+
+    def num(key, default, lo, hi):
+        try:
+            v = float(c.get(key, default))
+        except (TypeError, ValueError):
+            v = default
+        return min(max(v, lo), hi)
+    return {"min_volume": num("vad_min_volume", 0.3, 0.0, 0.9), "confidence": num("vad_confidence", 0.6, 0.3, 0.95)}
+
+
+def dbfs(pcm: bytes) -> float:
+    """16-bit PCM -> RMS level in dBFS (-96 for silence)."""
+    import math
+    try:
+        import numpy as np
+        a = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype=np.int16).astype(np.float64)
+        ms = float((a * a).mean()) if a.size else 0.0
+    except ImportError:
+        from array import array
+        a = array("h")
+        a.frombytes(pcm[: len(pcm) // 2 * 2])
+        ms = sum(x * x for x in a) / len(a) if len(a) else 0.0
+    return max(-96.0, 20 * math.log10(math.sqrt(ms) / 32768.0)) if ms > 0 else -96.0
 
 
 # The Asterisk WebSocket media transport: the community package's module / class name is not known until the package
@@ -1213,10 +1876,40 @@ def selftest() -> list[str]:
     """Read-only: no network, no call, no secrets - the installed voice package versions and the importable transport
     / service class names. Logged on every startup (so a crash loop shows it via the diag logs) and printed by
     `python -m leadbot.voice.agent --selftest`."""
-    lines = ["versions: " + ", ".join(_pkg_versions())] + _transport_report() + _import_checks() + _offload_report()
+    lines = (["versions: " + ", ".join(_pkg_versions())] + _transport_report() + _import_checks() + _offload_report()
+             + _hearing_report())
     for ln in lines:
         log.info("selftest | %s", ln)
     return lines
+
+
+def _hearing_report(cfg: dict | None = None) -> list[str]:
+    """HUMAN-A 17 Dec: how Sarah hears - the VAD model (Pipecat ships Silero's ONNX file itself, so the separate
+    'silero-vad' pip package showing MISSING is expected), the endpointing pause, and whether the whisper model is
+    already on disk (no Hugging Face download at start)."""
+    from .naturalness import pipeline_settings
+    try:
+        ps = pipeline_settings(cfg or {})
+    except Exception:                                    # noqa: BLE001
+        ps = pipeline_settings(None)
+    out = []
+    try:
+        import importlib.resources as ir
+        ok = ir.files("pipecat.audio.vad.data").joinpath("silero_vad.onnx").is_file()
+        out.append("hearing: VAD silero (pipecat built-in model) " + ("ok" if ok else "MISSING model file")
+                   + "; the 'silero-vad' pip package is not needed")
+    except Exception as e:                               # noqa: BLE001
+        out.append(f"hearing: VAD model check failed ({type(e).__name__})")
+    gate = vad_gate(cfg)
+    out.append(f"hearing: VAD speech confidence >= {gate['confidence']}, loudness >= {gate['min_volume']} "
+               "(Pipecat's 0.6 could miss a quiet phone line)")
+    out.append(f"hearing: caller noticed after {ps['vad_start_s']:.2f} s of speech, turn ends after "
+               f"{ps['vad_stop_s']:.2f} s of silence; whisper {ps['stt_model']} beam 1, shared by every call, "
+               f"segments kept below no-speech {NO_SPEECH_MAX}")
+    name = str(ps["stt_model"])
+    out.append(f"hearing: whisper {name} " + ("cached on disk (loaded offline at start)" if whisper_cached(name) else
+                                              "NOT cached - downloaded once at start, not per call"))
+    return out
 
 
 def _configure_logging() -> None:
@@ -1263,6 +1956,7 @@ def _run() -> int:
     _tpath, Transport = resolve_transport(str(c.get("agent_transport") or "").strip() or None)
 
     Worker, Runner, Params = pipeline_runtime()
+    warm_models(c)                                       # HUMAN-A: once, before the first call (not per call)
 
     async def on_call(transport, params: dict):
         from pipecat.frames.frames import EndFrame, TTSSpeakFrame
@@ -1278,7 +1972,8 @@ def _run() -> int:
             return loop.run_in_executor(bridge.lane, fn, *a)
         bridge.defer = lambda fn: on_lane(fn)            # a barge-in's transcript note, queued (not awaited)
         on_lane(bridge.session.add_metrics, {"amd": params.get("amd"), "amd_why": params.get("amd_why"),   # VOICE-A
-                                             "voicemail_left": bridge.machine or None})
+                                             "voicemail_left": bridge.voicemail_left or None})
+        _WHISPER_STATS.update({"segments": 0, "kept": 0, "dropped_no_speech": 0})   # one call at a time
         services = await build_services(c, ctx)          # model loading off the loop
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
         from .naturalness import tts_choice
@@ -1300,7 +1995,7 @@ def _run() -> int:
             except asyncio.TimeoutError:
                 log.warning("no MEDIA_START from Asterisk within %ss: speaking anyway", MEDIA_WAIT_S)
             first, end = await on_lane(bridge.first_words)           # writes the transcript: off the loop
-            await task.queue_frames([TTSSpeakFrame(first)] + ([EndFrame()] if end else []))
+            await task.queue_frames(([TTSSpeakFrame(first)] if first else []) + ([EndFrame()] if end else []))
         open_task = asyncio.create_task(opening())
 
         async def ticker():                              # 5-minute cap; 'Goodbye.' after 15 s of silence post-close;
@@ -1323,6 +2018,16 @@ def _run() -> int:
         finally:
             tick_task.cancel()
             open_task.cancel()
+            heard = call_hearing(bridge)                 # HUMAN-A: was the caller heard at all?
+            log.info("call ended: caller line level p50 %s / p95 %s dBFS; VAD starts %d", heard.get("caller_dbfs_p50"),
+                     heard.get("caller_dbfs_p95"), heard["speech_segments"])
+            log.info("call ended: heard %d speech segments, %d transcribed, %d dropped as no speech; first word %s ms "
+                     "after MEDIA_START; caller stopped -> first audio median %s ms (%d acknowledgements, %d holding "
+                     "lines), -> answer audio median %s ms", heard["speech_segments"], heard["transcripts"],
+                     heard["stt_dropped_no_speech"], heard.get("first_word_ms", "n/a"),
+                     heard.get("gap_first_audio_ms_median", "n/a"), heard.get("acks", 0), heard.get("holds", 0),
+                     heard.get("gap_answer_audio_ms_median", "n/a"))
+            on_lane(bridge.session.add_metrics, heard)
             try:                                         # outcome + metrics: off the loop, after every queued write
                 await on_lane(bridge.closed)
             except Exception as e:                       # noqa: BLE001 - never stops the agent
