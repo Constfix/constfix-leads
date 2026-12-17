@@ -1454,8 +1454,8 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
             # caller heard: one caller turn holding both halves, at most one reply played after the first half
             a = next((c for c in caller if c["clip"] == "pause_a"), None)
             tr = [t for t in out["transcript"] if t.get("who") == "them" and
-                  (_overlap(t.get("text", ""), "We do use a couple of firms") >= 0.6 or
-                   _overlap(t.get("text", ""), "but only for the bigger blocks") >= 0.6)]
+                  (_overlap("We do use a couple of firms", t.get("text", "")) >= 0.6 or
+                   _overlap("but only for the bigger blocks", t.get("text", "")) >= 0.6)]
             both = [t for t in tr if _overlap("couple firms bigger blocks", t.get("text", "")) >= 0.99 or
                     ("firms" in _norm(t.get("text")) and "blocks" in _norm(t.get("text")))]
             replies = [p for p in plays if a and p["start"] >= a["start"] and not _is(p, "ack")]
