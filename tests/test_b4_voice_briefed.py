@@ -373,12 +373,13 @@ def test_interested_a_role_address_is_taken_then_the_close_then_goodbye(ctx):
     assert s.hear("Send it to contractors at oak block dot co dot uk please") == (
         "So that's contractors, at, oakblock, dot co dot uk. Is that right?", False)
     reply, end = s.hear("Yes, that's right.")
-    assert not end and reply == ("Thank you, we'll email the details to that address. Thanks for your time. You can "
-                                 "reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If "
-                                 "you'd rather we didn't call again, just say and we'll take you off our list.")
+    # BRAIN2: Ray's short close (17 Dec 15:10 UK) - its own thanks left out after 'Thank you, ...' (never twice)
+    assert not end and reply == ("Thank you, we'll email the details to that address. You can email us at sales at "
+                                 "constfix dot co dot uk, and if you'd rather we didn't call again, just say and "
+                                 "we'll take you off our list. Bye.")
     c = ctx.db.one("SELECT * FROM voice_calls WHERE id=?", (s.call_id,))
     assert c["email_given"] == "contractors@oakblock.co.uk" and c["email_kind"] == "role"
-    assert s.hear("Lovely, thanks.") == ("Goodbye.", True) and s.outcome == "talked"
+    assert s.hear("Lovely, thanks.") == ("", True) and s.outcome == "talked"   # BRAIN2: the close said 'Bye.'
     assert not any("oakblock" in (e["data"] or "") for e in ctx.db.all("SELECT data FROM events"))   # never logged
 
 
@@ -426,8 +427,7 @@ def test_not_interested_still_hears_who_we_are_and_dont_call_goes_on_the_list(ct
     load(ctx)
     s = _talk(ctx, replies=("No problem at all. [END]",))
     reply, end = s.hear("Maybe another time, we're busy.")
-    assert reply.startswith("No problem at all. Thanks for your time. You can reach us at sales@constfix.co.uk or 71 "
-                            "to 75 Shelton Street") and not end
+    assert reply == "No problem at all. " + script.close(ctx.limits) and not end     # BRAIN2: Ray's short close
     assert s.hear("Actually please don't call us again.") == (script.opt_out_close(ctx.limits), True)
     assert row(ctx, "Oak Block Management Ltd")["state"] == "withdrawn"
     assert ctx.db.is_suppressed("phone", "442079460000")
@@ -438,9 +438,11 @@ def test_not_interested_still_hears_who_we_are_and_dont_call_goes_on_the_list(ct
 
 
 def test_every_ending_says_who_we_are_and_the_address_comes_from_config(ctx):
-    for text in (script.close(ctx.limits), script.opt_out_close(ctx.limits), script.error_close(ctx.limits),
+    for text in (script.contact_line(ctx.limits), script.opt_out_close(ctx.limits), script.error_close(ctx.limits),
                  script.voicemail(True, ctx.limits), script.voicemail(False, ctx.limits)):
         assert "71 to 75 Shelton Street, London WC2H 9JQ" in text and "8144" not in text and "info@" not in text
+    # BRAIN2 (Ray 17 Dec 15:10 / 15:18 UK): the close gives our email and the opt-out; the address only when asked
+    assert "sales at constfix dot co dot uk" in script.close(ctx.limits) and "Shelton" not in script.close(ctx.limits)
 
     class _Id:
         def get(self, *keys, default=None):
@@ -448,7 +450,7 @@ def test_every_ending_says_who_we_are_and_the_address_comes_from_config(ctx):
                 return {"form_address": {"number": "10", "street": "Test Road", "town": "London",
                                          "postcode": "E1 1AA"}}
             return default
-    assert "10 Test Road, London E1 1AA" in script.close(_Id())                   # the forms' address, from config
+    assert "10 Test Road, London E1 1AA" in script.contact_line(_Id())            # the forms' address, from config
     from leadbot.forms.answers import office_for
     assert office_for(dict(ctx.limits.get("identity"))).get("street") == "Shelton Street"
 

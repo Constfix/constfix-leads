@@ -44,9 +44,15 @@ APPROVED = {
         "I'm ConstFix's automated calling assistant, not a person. ConstFix is a London repairs and maintenance "
         "company, and I'm calling on behalf of the management team to ask whether you'd like to add us to your "
         "contractors list. If you'd rather we didn't call, just say so.",
+    # Ray 17 Dec 2026 15:10 UK ('yes short version much better'; 15:18 UK the lawyer: no address unless asked) - the
+    # email said out loud; the address only when asked ('address when asked')
     "close":
+        "You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and "
+        "we'll take you off our list. Thanks, bye.",
+    "close with the address (limits voice.close_with_address)":
         f"Thanks for your time. You can reach us at sales@constfix.co.uk or {ADDR}. If you'd rather we didn't call "
         "again, just say and we'll take you off our list.",
+    "address when asked": f"You can reach us at sales@constfix.co.uk or {ADDR}.",
     "goodbye": "Goodbye.",
     "fallback": "The team will confirm that for you.",                     # Ray 14:44: 'say the team will confirm'
     "silence": "Hello? You still there?",                                   # Ray 14:44
@@ -75,6 +81,12 @@ APPROVED = {
 }
 
 
+class _WithAddress:
+    """LIVE limits with voice.close_with_address on (the earlier approved close)."""
+    def get(self, *keys, default=None):
+        return True if keys == ("voice", "close_with_address") else LIVE.get(*keys, default=default)
+
+
 def rendered():
     return {
         "opening, team briefed": script.opening(True), "opening, not briefed": script.opening(False),
@@ -82,6 +94,8 @@ def rendered():
         "truth when asked if a person": script.AI_TRUTH, "email read back": script.read_back("maintenance@oak blocks.co.uk"),
         "recorded?": script.RECORDING_NO, "written down?": script.NOTES_KEPT, "gas": script.GAS_LINE,
         "close": script.close(LIVE), "goodbye": script.GOODBYE, "fallback": script.FALLBACK,
+        "close with the address (limits voice.close_with_address)": script.close(_WithAddress()),
+        "address when asked": script.contact_line(LIVE),
         "silence": script.STILL_THERE,
         "do-not-call close": script.opt_out_close(LIVE), "line failure": script.error_close(LIVE),
         "voicemail, team briefed": script.voicemail(True, LIVE),
@@ -209,7 +223,8 @@ def test_the_close_by_4m15_then_goodbye_after_15s_of_silence(ctx):
     clk.t += 14
     assert s.tick() is None                                         # still waiting for 'don't call'
     clk.t += 1
-    assert s.tick() == ("Goodbye.", True) and s.done and s.outcome == "talked"
+    # BRAIN2: Ray's close already ends 'Thanks, bye.' - the line goes down without a second goodbye
+    assert s.tick() == ("", True) and s.done and s.outcome == "talked"
     assert session.MAX_CALL_S == 300 and session.CLOSE_SILENCE_S == 15
 
 
@@ -220,7 +235,7 @@ def test_silence_alone_brings_the_close_at_the_cap(ctx):
     clk.t = session.CLOSE_AT_S
     assert s.tick() == (script.close(ctx.limits), False)
     clk.t += session.CLOSE_SILENCE_S
-    assert s.tick() == ("Goodbye.", True)
+    assert s.tick() == ("", True)                                   # BRAIN2: 'Thanks, bye.' was in the close
 
 
 def test_dont_call_after_the_close_still_goes_on_the_list(ctx):
@@ -269,7 +284,7 @@ def test_the_relay_hangs_up_after_15s_of_silence_following_the_close(ctx, monkey
     threading.Thread(target=run, daemon=True).start()
     assert done.wait(5), "the relay never hung up"
     got = b.recv(65536)
-    assert b'"token": "Goodbye."' in got and b'"type": "end"' in got
+    assert b'"type": "end"' in got and b'"token": "Goodbye."' not in got   # BRAIN2: the close said 'Thanks, bye.'
     assert ctx.db.scalar("SELECT outcome FROM voice_calls WHERE id=?", (cid,)) == "no_conversation"
     a.close()
     b.close()
