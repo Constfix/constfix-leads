@@ -1,6 +1,7 @@
 """CONTRACTOR LEAD TYPE: repairs / maintenance / FM firms that SUBCONTRACT (LEAD3 16 Dec; research R1 card A1).
 
-Ray approved the lead type on 16 Dec. His MESSAGE WORDING IS NOT APPROVED YET, so the whole lane is built OFF.
+Ray approved the lead type on 16 Dec ('yes target' 17 Dec 14:26 UK: contact_rules.subcontract_lane on) and his
+message wording (writer.SUBCONTRACT_DRAFT, exactly as written) on 17 Dec 14:28 UK. First messages only.
 
 Today the checker drops every site it reads as a 'repair contractor that competes with us' (live: 47 in the last
 7 days). Some of them give work out: maintenance / facilities companies with their own clients that take
@@ -23,9 +24,11 @@ House accounts type (one profile call the corporate check then reuses):
 Switch: limits contact_rules.subcontract_lane (false). While it is off nothing changes anywhere: the competitor reject
 stays and no firm gets segment 'subcontract_partner'. On: a firm that passes becomes segment 'subcontract_partner'
 (firm_type FIRM_TYPE) and goes through every other check as usual (area, PECR, still alive, contact form).
-Sending to the lane needs the switch AND outreach_mail.writer.SUBCONTRACT_WORDING_APPROVED (Ray's draft is in
-writer.SUBCONTRACT_DRAFT, marked NOT APPROVED - lane off); first messages only; only a general contact form - never
-their subcontractor APPLICATION / supply-chain registration form (checker, send gate and registrations lane).
+Sending to the lane needs the switch AND outreach_mail.writer.SUBCONTRACT_WORDING_APPROVED with the text unchanged
+(writer.SUBCONTRACT_APPROVED_SHA; approved by Ray 17 Dec 14:28 UK); first messages only (rotations / follow-ups need
+Ray's OK); only a general contact form - never their subcontractor APPLICATION / supply-chain registration form
+(checker, send gate and registrations lane). Every other rule is the normal one (PECR corporate only, area,
+do-not-contact, caps, opt-out line, CAPTCHA never solved).
 Read-only dry run (allowlisted): python -m leadbot.checker.subcontract --report [--days 7] [--ch-max 0..60]
 """
 from __future__ import annotations
@@ -127,8 +130,10 @@ def lane_on(ctx) -> bool:
 
 
 def sending_allowed(ctx) -> bool:
-    from leadbot.outreach_mail.writer import SUBCONTRACT_WORDING_APPROVED
-    return lane_on(ctx) and bool(SUBCONTRACT_WORDING_APPROVED)
+    """The lane is on AND Ray's wording is approved, byte-for-byte (writer.subcontract_text_approved: Ray approved
+    SUBCONTRACT_DRAFT as written on 17 Dec 14:28 UK; an edited text is not approved until he reads it again)."""
+    from leadbot.outreach_mail.writer import subcontract_text_approved
+    return lane_on(ctx) and subcontract_text_approved()
 
 
 def application_form(url: str | None) -> bool:
@@ -304,7 +309,7 @@ def at_check(ctx, firm, site, text: str) -> Verdict | None:
 def gate_block(ctx, firm, channel: str, kind: str) -> str | None:
     """send_gate for segment 'subcontract_partner' firms. -> why it may not be sent, or None."""
     if not sending_allowed(ctx):
-        return "subcontract lane is off (Ray's wording not approved)"
+        return "subcontract lane is off (switch off, or the wording is not the text Ray approved)"
     if kind != "first":
         return "subcontract lane: first message only"
     if channel == "form" and application_form(firm["form_url"]):

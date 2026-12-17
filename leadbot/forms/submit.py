@@ -2696,6 +2696,9 @@ def rotation_due(ctx, limit: int) -> list:
         " FROM firms f WHERE f.status IN ('verified','contacted') AND f.form_url IS NOT NULL AND f.is_corporate=1 "
         "   AND (? OR NOT COALESCE(json_extract(f.form_notes, '$.tickbox'), 0)) "
         f"   AND {_NOT_PARKED} "                                                # CONV1: retry held back (retry_gate)
+        # SOURCES-ON 17 Dec: the subcontract lane is FIRST MESSAGE ONLY (Ray approved one message; the send gate
+        # refuses its rotations) - never picked here, so it never takes a rotation slot
+        "   AND COALESCE(f.segment, '') != 'subcontract_partner' "
         "   AND NOT EXISTS (SELECT 1 FROM kv d WHERE d.key='rot_defer:'||f.id AND d.value > ?) "   # spread (hygiene)
         # BLOCKB P2: a firm with any reply on record (Ray's conversations included) never gets a rotation form - left
         # out here, so the limit*3 window is never spent on firms touches() would skip anyway

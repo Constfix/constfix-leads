@@ -1,10 +1,12 @@
-"""LEAD3 16 Dec (research R1 card A1; Ray approved the lead type, NOT the wording): contractors that SUBCONTRACT.
+"""LEAD3 16 Dec (research R1 card A1; Ray approved the lead type, and on 17 Dec 14:28 UK the wording as written):
+contractors that SUBCONTRACT.
 
 The checker drops every 'repair contractor that competes with us' (live: 47 in 7 days). checker/subcontract.py judges
 whether such a firm gives work out (subcontractor / supply-chain page, own clients, several trades, CHAS /
 SafeContractor / ISO, accounts larger than micro) or is a one-man / consumer trader ('no job too small', one trade,
-Checkatrade badges). Switch limits contact_rules.subcontract_lane (false): while off NOTHING changes. Sending also needs
-writer.SUBCONTRACT_WORDING_APPROVED (Ray's draft, NOT APPROVED); never their subcontractor application form."""
+Checkatrade badges). Switch limits contact_rules.subcontract_lane (ON since SOURCES-ON 17 Dec; while off NOTHING
+changes). Sending also needs writer.SUBCONTRACT_WORDING_APPROVED + the exact approved text (SHA); first messages only;
+never their subcontractor application form."""
 import json
 
 import pytest
@@ -96,7 +98,7 @@ def test_lane_off_nothing_changes(ctx, web, monkeypatch):
     _fm_site(web)
     calls = []
     monkeypatch.setattr(S, "judge", lambda *a, **k: calls.append(a) or S.Verdict(True, 9, "x"))
-    assert not S.lane_on(ctx)                                                      # limits: off by default
+    monkeypatch.setattr(S, "lane_on", lambda ctx: False)                          # the switch off (the file: on)
     fid = add_firm(ctx, "Brightwell Property Services", "brightwellps.co.uk")
     assert check_firm(ctx, fid) == "rejected"
     assert firm(ctx, fid)["reject_reason"] == "repair contractor that competes with us"
@@ -115,9 +117,10 @@ def test_lane_on_contractor_that_subcontracts_is_checked_as_a_lead(ctx, web, mon
     assert f["form_url"].endswith("/contact-us") and f["channel"] == "form"        # never /subcontractors
     ev = json.loads(ctx.db.scalar("SELECT data FROM events WHERE type='verified' AND firm_id=?", (fid,)))
     assert ev["subcontract"]["lead"] and "accounts: small" in ev["subcontract"]["signals"]
-    # ... and nothing is sent: Ray's wording is NOT approved
+    # Ray approved the wording (17 Dec 14:28 UK): the subcontract rules no longer hold a first form
+    assert S.gate_block(ctx, f, "form", "first") is None
     ok, why = gate.send_gate(ctx, fid, "form", "first")
-    assert not ok and why == "subcontract lane is off (Ray's wording not approved)"
+    assert "subcontract lane" not in why, why
     ok, why = gate.send_gate(ctx, fid, "form", "registration")
     assert not ok and "never their subcontractor application" in why
 
@@ -145,32 +148,65 @@ def _verified_sub(ctx, form_url="https://brightwellps.co.uk/contact-us", domain=
                     form_notes=json.dumps({"has_form": True, "inspected": True}))
 
 
-def test_gate_and_writer_block_until_ray_approves_the_wording(ctx, monkeypatch):
+def test_lane_and_wording_are_on_in_the_files(ctx):
+    # SOURCES-ON 17 Dec: Ray 14:26 UK 'yes target' (limits) + 14:28 UK "approve" to the exact text (writer)
+    assert S.lane_on(ctx) is True
+    assert writer.SUBCONTRACT_WORDING_APPROVED is True and writer.subcontract_text_approved()
+    assert S.sending_allowed(ctx)
+
+
+@pytest.mark.quotes_off                               # the live setting: contact_rules.firm_quotes false
+def test_gate_and_writer_send_rays_approved_text_first_messages_only(ctx, monkeypatch):
     fid = _verified_sub(ctx)
-    for lane in (False, True):                       # the switch alone is not enough: the wording isn't approved
-        monkeypatch.setattr(S, "lane_on", lambda ctx, v=lane: v)
-        assert gate.send_gate(ctx, fid, "form", "first") == (False, "subcontract lane is off (Ray's wording not approved)")
-    assert writer.SUBCONTRACT_WORDING_APPROVED is False
+    monkeypatch.setattr(S, "lane_on", lambda ctx: False)          # the switch off: nothing goes, whatever the wording
+    assert gate.send_gate(ctx, fid, "form", "first") == (
+        False, "subcontract lane is off (switch off, or the wording is not the text Ray approved)")
     mid = writer.write_message(ctx, fid, "first", "form")
     m = ctx.db.one("SELECT * FROM messages WHERE id=?", (mid,))
-    assert m["status"] == "blocked" and "NOT APPROVED" in m["blocked_reason"]
-    assert m["variant"] == "sub-draft" and "subcontractor list for overflow or London jobs" in m["body"]
-    assert "approved contractor list" not in m["body"]                    # never the property-manager wording
-    # once Ray approves (a code change) AND the lane is on: first messages only, never an application form
-    monkeypatch.setattr(writer, "SUBCONTRACT_WORDING_APPROVED", True)
-    assert S.gate_block(ctx, firm(ctx, fid), "form", "rotation") == "subcontract lane: first message only"
-    app = _verified_sub(ctx, "https://brightwell2.co.uk/subcontractor-application", "brightwell2.co.uk")
-    assert "never a subcontractor application" in S.gate_block(ctx, firm(ctx, app), "form", "first")
+    assert m["status"] == "blocked" and "subcontract lane is off" in m["blocked_reason"]
+    monkeypatch.setattr(S, "lane_on", lambda ctx: True)           # on (as in limits.yaml): Ray's approved text goes
+    assert S.gate_block(ctx, firm(ctx, fid), "form", "first") is None
+    ok, why = gate.send_gate(ctx, fid, "form", "first")
+    assert ok, why                                                # the normal rules (PECR, area, ...) all passed
     mid = writer.write_message(ctx, fid, "first", "form")
     m = ctx.db.one("SELECT * FROM messages WHERE id=?", (mid,))
     assert m["status"] == "drafted", m["blocked_reason"]
-    assert m["body"].count("12-month warranty") == 1 and "reply" in m["body"]          # Ray's draft + opt-out line
+    assert m["variant"] == "sub-draft" and "subcontractor list for overflow or London jobs" in m["body"]
+    assert "approved contractor list" not in m["body"]                    # never the property-manager wording
+    assert m["body"].count("12-month warranty") == 1 and "reply" in m["body"]          # Ray's text + opt-out line
+    # first messages only (Ray approved one message), never an application form
+    for kind in ("rotation", "followup"):
+        assert S.gate_block(ctx, firm(ctx, fid), "form", kind) == "subcontract lane: first message only"
+    mid = writer.write_message(ctx, fid, "rotation", "form")
+    assert "first message only" in ctx.db.scalar("SELECT blocked_reason FROM messages WHERE id=?", (mid,))
+    app = _verified_sub(ctx, "https://brightwell2.co.uk/subcontractor-application", "brightwell2.co.uk")
+    assert "never a subcontractor application" in S.gate_block(ctx, firm(ctx, app), "form", "first")
+    # the do-not-contact rules still hold the lane (PECR: corporate only)
+    ctx.db.execute("UPDATE firms SET is_corporate=0 WHERE id=?", (fid,))
+    assert gate.send_gate(ctx, fid, "form", "first") == (False, "not confirmed corporate (PECR)")
 
 
-def test_draft_is_rays_text_marked_not_approved():
+def test_an_edited_text_is_not_approved(ctx, monkeypatch):
+    fid = _verified_sub(ctx)
+    monkeypatch.setattr(S, "lane_on", lambda ctx: True)
+    p1, p2 = writer.SUBCONTRACT_DRAFT
+    monkeypatch.setattr(writer, "SUBCONTRACT_DRAFT", (p1, p2.replace("12-month", "24-month")))
+    assert not writer.subcontract_text_approved() and not S.sending_allowed(ctx)
+    assert not gate.send_gate(ctx, fid, "form", "first")[0]
+    mid = writer.write_message(ctx, fid, "first", "form")
+    assert ctx.db.scalar("SELECT status FROM messages WHERE id=?", (mid,)) == "blocked"
+    monkeypatch.setattr(writer, "SUBCONTRACT_DRAFT", (p1, p2))
+    monkeypatch.setattr(writer, "SUBCONTRACT_WORDING_APPROVED", False)               # or the flag taken back
+    assert not S.sending_allowed(ctx)
+
+
+def test_draft_is_rays_approved_text_byte_for_byte():
+    import hashlib
     import inspect
     src = inspect.getsource(writer)
-    assert "NOT APPROVED - lane off" in src
+    assert "NOT APPROVED" not in src.split("SUBCONTRACT LANE")[1].split("SUBCONTRACT_MAX_WORDS")[0]
+    assert "APPROVED by Ray 17 Dec 14:28 UK" in src
+    assert hashlib.sha256("\n".join(writer.SUBCONTRACT_DRAFT).encode()).hexdigest() == writer.SUBCONTRACT_APPROVED_SHA
     p1, p2 = writer.SUBCONTRACT_DRAFT
     assert p1 == "I'm Ray, Manager at ConstFix Ltd, a London repairs and maintenance contractor."
     assert p2.startswith("We take on subcontract work for maintenance and facilities companies across London")
@@ -186,9 +222,10 @@ def test_registrations_lane_never_looks_at_subcontract_firms(ctx):
 
 
 # ---------------------------------------------------------------- read-only dry run
-def test_dry_run_report_reads_the_crawl_cache_only(ctx, web, tmp_path):
+def test_dry_run_report_reads_the_crawl_cache_only(ctx, web, tmp_path, monkeypatch):
     from leadbot.tools.reject_sample import CacheFetcher
     _fm_site(web)
+    monkeypatch.setattr(S, "lane_on", lambda ctx: False)
     fid = add_firm(ctx, "Brightwell Property Services", "brightwellps.co.uk")
     check_firm(ctx, fid)                                       # lane off: rejected as a competitor, pages cached
     web["sites"]["plumbfix.co.uk"] = {"/": "<html><head><title>Plumbfix | Emergency plumber</title></head><body>"
@@ -272,6 +309,7 @@ def test_load_and_pick_only_while_the_lane_is_on(day, tmp_path, monkeypatch):
     rows = [_row("01000001", "THINK FM SOLUTIONS LTD"), _row("01000002", "WORKPLACE FM LTD", accounts="MICRO ENTITY"),
             _row("01000003", "ACME BLOCK MANAGEMENT LTD", sic="68320")]
     p = _zip(tmp_path, rows)
+    monkeypatch.setattr(S, "lane_on", lambda ctx: False)                          # the switch off (the file: on)
     n = ch_bulk.parse_zip(p, "2026-12-01", ctx.db, codes=ch_bulk.wanted_codes(subcontract=False))
     assert n["kept"] == 1                                                           # lane off: as before
     n = ch_bulk.parse_zip(p, "2026-12-01", ctx.db, codes=ch_bulk.wanted_codes(subcontract=True))
@@ -297,6 +335,8 @@ def test_load_and_pick_only_while_the_lane_is_on(day, tmp_path, monkeypatch):
 
 def test_switching_the_lane_on_reads_the_snapshot_once_more(day, monkeypatch):
     ctx = day
+    monkeypatch.setattr(S, "lane_on", lambda ctx: False)                          # the switch off (the file: on)
+    ctx.db.kv_set(ch_bulk.SUB_RULES_KEY, "")                                       # a database from before the lane
     ctx.db.kv_set("ch_bulk_snapshot", "2026-12-01")
     ch_bulk.ensure_table(ctx)
     assert ctx.db.kv_get("ch_bulk_snapshot") == "2026-12-01"                        # lane off: nothing happens
@@ -323,6 +363,7 @@ def test_register_contractor_with_no_target_words_judged_only_with_the_lane(ctx,
     web["ch"]["07654321"] = {**CH_FM, "company_name": "KILTUIR BUILDING SERVICES LTD", "company_number": "07654321"}
     fid = add_firm(ctx, "KILTUIR BUILDING SERVICES LTD", "kiltuir.co.uk", segment="subcontract_partner",
                    company_no="07654321", source="ch_bulk")
+    monkeypatch.setattr(S, "lane_on", lambda ctx: False)                          # the switch off (the file: on)
     assert check_firm(ctx, fid) == "rejected"                                      # lane off: as before
     assert firm(ctx, fid)["reject_reason"].startswith("no target segment fit")
     monkeypatch.setattr(S, "lane_on", lambda ctx: True)

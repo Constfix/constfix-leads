@@ -1,6 +1,7 @@
 """DfE register of schools (Get Information about Schools, republished by planning.data.gov.uk): independent schools
 - and, on a second switch, academies - as a firm source (SOURCES, 17 Dec; Ray's goal 1,000 accepted forms a day,
-supply dry). OFF until Ray says yes: config/limits.yaml finder.schools.enabled (academies: finder.schools.academies).
+supply dry). config/limits.yaml finder.schools.enabled (academies: finder.schools.academies) - both ON since Ray's
+'switch on' (17 Dec 14:26 UK, SOURCES-ON).
 
 Independent schools own and run their buildings and order repairs through a bursar / estates manager; academies are
 run by academy trusts (charitable companies) whose estates budgets pay for repairs. The checker already counts

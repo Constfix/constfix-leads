@@ -26,6 +26,7 @@ FINGERPRINTS = {
     18: "2ea363699ff1f073",       # LEAD3: Brave templates by measured yield + trial client-profile phrases (v17 BLOCKB)
     19: "7f0b5bb13b5236db",       # LEAD3: ICO backlog runs 20 min / 900 Companies House searches
     21: "18cda837d49dc88b",       # BLOCKLINE: finder.rmc_self.lookups_per_day 3000 -> 200 (1 form-capable / 2,153)
+    23: "68256483d15df349",       # SOURCES-ON: finder.cqc on + finder.member_search.prs on (v22 is VALUE1's)
 }
 
 

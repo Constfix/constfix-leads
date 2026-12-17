@@ -108,6 +108,7 @@ def candidates(ctx, limit: int) -> list[tuple[int, str]]:
     not_blocked_today = "NOT EXISTS (SELECT 1 FROM messages b WHERE b.firm_id=f.id AND b.status='blocked' AND b.created_at>=?)"
     followups = ctx.db.all(
         "SELECT f.id FROM firms f WHERE f.status IN ('contacted','verified') "
+        "AND COALESCE(f.segment, '') != 'subcontract_partner' "   # SOURCES-ON: that lane is first message only
         "AND EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=f.id AND m.kind IN ('first','prospect') AND m.status='sent') "
         "AND (SELECT MAX(m.sent_at) FROM messages m WHERE m.firm_id=f.id AND m.status='sent') <= ? "
         f"AND NOT EXISTS (SELECT 1 FROM messages x WHERE x.firm_id=f.id AND x.kind='followup' AND x.status IN ({ph})) "

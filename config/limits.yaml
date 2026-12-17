@@ -112,11 +112,12 @@ contact_rules:
   block_count_line_rotation: false # BLOCKLINE (16 Dec): the same line in the 2-week ROTATION forms too (same rules: the
                                    # switch above, 3+ block companies, firm link or strict match, within 105 words).
                                    # OFF: whether rotations carry it is Ray's call (research R1 round 8 (3))
-  subcontract_lane: false          # LEAD3 (16 Dec): contractors that SUBCONTRACT as leads (checker/subcontract.py). Ray
-                                   # approved the lead type; his wording is NOT approved: OFF. false = the checker drops
-                                   # them as competitors as before. true = they become segment 'subcontract_partner';
-                                   # sending also needs writer.SUBCONTRACT_WORDING_APPROVED. Dry run first:
-                                   # 'leadbot checker.subcontract --report'.
+  subcontract_lane: true           # LEAD3 (16 Dec): contractors that SUBCONTRACT as leads (checker/subcontract.py).
+                                   # ON: Ray 17 Dec 14:26 UK 'yes target' (SOURCES-ON); his wording (writer.
+                                   # SUBCONTRACT_DRAFT) approved as written 17 Dec 14:28 UK - first messages only.
+                                   # false = the checker drops them as competitors as before. true = they become segment
+                                   # 'subcontract_partner'; sending also needs writer.SUBCONTRACT_WORDING_APPROVED + the
+                                   # unchanged text. Dry run: 'leadbot checker.subcontract --report'.
   hold_for_ray:                    # BUG2 email pre-flight (16 Dec, coordinator): firms no cold message goes to until Ray
                                    # decides (held, never deleted); send_gate says the reason. Remove a line to release.
     britishland.com: "held for Ray: FTSE-100 landlord"
@@ -271,9 +272,10 @@ finder:
     claude: true                   # places for the AI firm search (claude: ~45 types x ~450 places instead of 12 x 77,
     brave: true                    # ordered by measured form-capable firms per run) and Brave (brave: the same types'
                                    # phrases x places as keyword rows). Only segments the checker accepts today.
-    new_segments: false            # OPEN DECISION (Ray): FM / subcontracting contractors, nursery and dental groups,
-                                   # gyms, academy trusts, co-working, hotels, restaurant groups - the checker rejects
-                                   # them today, so searching for them only makes rejects until Ray says yes
+    new_segments: false            # OPEN DECISION (Ray): nursery and dental groups, gyms, academy trusts, co-working,
+                                   # hotels, restaurant groups - the checker rejects them today, so searching for them
+                                   # only makes rejects until Ray says yes. (FM / maintenance contractors that
+                                   # SUBCONTRACT follow contact_rules.subcontract_lane instead - SOURCES-ON 17 Dec.)
   relook:                          # LEAD3 16 Dec: rows the website finder looked up before without a site, looked up once
     enabled: true                  # more with today's finder (wide shapes, existing proofs, no remembered dead domains;
     rows_per_day: 1500             # finder/relook.py). ON at 300 rows a day (lead, 16 Dec): with release 7's hardened
@@ -315,11 +317,13 @@ finder:
     results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables
                                    # sources.mojeek > 0. Never 'startup' (1-hour cache only).
   schools:                         # SOURCES 17 Dec: DfE schools register (GIAS) as republished by planning.data.gov.uk
-    enabled: false                 # (OGL v3.0; GIAS's own download is robots-disallowed, so never read there) ->
-    academies: false               # independent schools (+ academies only with academies: true) within max_km of
-    max_km: 60                     # London, the register's own website -> the checker (finder/schools.py). OFF until
-    adds_per_run: 150              # Ray says yes. Dry run: 'leadbot finder.schools --report' (expected new firms,
-                                   # 20 example domains, nothing stored). Job every 12 h (every 2 h while rows wait).
+    enabled: true                  # (OGL v3.0; GIAS's own download is robots-disallowed, so never read there) ->
+    academies: true                # independent schools (+ academies only with academies: true) within max_km of
+    max_km: 60                     # London, the register's own website -> the checker (finder/schools.py). ON: Ray 17
+    adds_per_run: 150              # Dec 14:26 UK 'switch on' (independent schools AND academies; SOURCES-ON). Segment
+                                   # 'operators' -> Ray's approved 'pro' form set. Dry run: 'leadbot finder.schools
+                                   # --report' (expected new firms, 20 example domains, nothing stored). Job every
+                                   # 12 h (every 2 h while rows wait).
   block_secretaries:               # SOURCES 17 Dec: the managing agent at the 1,552 SHARED block-company offices (17,710
     enabled: false                 # RMC / RTM companies, no agent named), from Companies House corporate secretaries /
     calls_per_day: 400             # directors (companies only, never a person) -> its own website -> the checker
