@@ -1,0 +1,110 @@
+# SARAH-WORDS (18 Dec 2026, wip/sarahwords)
+
+Goal: Sarah's own sentences should sound like a friendly British office caller, not a US call centre or a chatbot.
+That means no AI tells, short spoken sentences, British words used lightly, and no needless apologies. She stays
+honest about being an AI.
+
+**Hard lines are unchanged.** All of these are untouched:
+- the unbriefed AI opening
+- AI_DISCLOSURE / AI_TRUTH and their detection
+- the persona gates
+- the opt-out close and do-not-call handling
+- Ray's rules
+- APPROVED_TEXTS / RAY_PROMPT (APPROVED_SHA unchanged)
+- the voice
+
+The new step works only on her MODEL sentences, after `check_reply` and the SARAH-STYLE reply shape.
+`words.protected()` returns a sentence unchanged when it is any of these:
+- anything about being an AI, automated, an assistant, a robot or a real person
+- the opt-out or do-not-call words
+- the sales email
+- a fixed line, or a piece of one
+
+The opening reaction of a reply ('Fair enough.', 'Got it.') belongs to the ACKS lane. This step never changes it.
+Nothing is invented: words are only dropped, split, or swapped for a plainer word with the same meaning.
+
+## What changed (one commit per lesson; all behind `voice.words_tidy`, default `robot`)
+
+| commit | lesson |
+|---|---|
+| 5b88bf03 (1/) | **AI tells the earlier filters let through.** New `leadbot/voice/words.py`; `words.Tidy` runs in `session.hear_stream` straight after the reply shape. Swaps: 'I appreciate that / your time / you taking ...' -> 'Thanks for that / your time / taking ...'; 'Just to confirm' -> 'Just to check'; 'I (completely) understand.' -> 'That makes sense.'; 'makes total sense' -> 'makes sense'; 'feel free to' -> 'you can'; "don't hesitate to" -> 'just'; 'thank you for sharing' -> 'thanks for that'; 'ensure / assist / regarding / prior to / in order to' -> plain words; 'That being said / Additionally / Furthermore / However,' -> 'But / Also / And'. Dropped: "That's a great question.", 'rest assured', 'happy to help, ...'. Also fixed a bug in `script.british`: it turns 'Totally fair.' into 'Really fair.' and "totally fine" into "really fine"; these now become 'Fair enough.' and 'fine'. |
+| b436059f (2/) | **Short sentences, like real people.** A statement glued to its question ('Sorry, I didn't quite catch that last bit, could you say it again?'), a colon or dash between two clauses, and examples tacked onto a statement ('We do the day-to-day repairs and maintenance, leaks, doors, that sort of thing.') are each said as two sentences. A statement over 10 words joined by ', and we ...' uses SARAH-STYLE's `split_long` at 10 rather than 12. Never split: an either-or question (that would make two questions, which the scorer FAILs), the areas list, an object list ('photos, an invoice and a report'), or Ray's lines. |
+| d7b7c501 (3/) | **British, never overdone.** The British office word where the meaning is the same: "I'm ringing about", 'Have you got a form?', 'pass that on', 'at the weekend', 'a couple of things'. At most one British marker a turn (brilliant, lovely, cheers, no worries, to be honest ...); a second one becomes the plain word. Each set phrase once a call: 'a quick one', 'quick chat', 'I'll keep it quick', 'that sort of thing', 'basically', 'bread and butter'. A repeat goes. |
+| e6298413 (4/) | **Fewer 'sorry's (the biggest wording gap in the data).** Never sorry for the line (HOUSE_RULES already say never blame the line). 'Sorry to catch you / bother you / add to the pile' at most once a call. No 'Sorry,' in front of a plain point ('Sorry, I'll keep it quick.' -> "I'll keep it quick."). One sorry a turn. These stay: asking again (Ray's 'Sorry, didn't quite catch that'), sympathy ('sorry to hear that') and owning a mistake ('Sorry, my mistake.'). |
+
+The switch, `config/limits.yaml` `voice.words_tidy`, takes true, false or robot (`session._switch`).
+
+## Data and method
+
+- **Sarah:** her model turns on robot calls #266-#308, taken from diag logs already on `diag-results`
+  (sarahtiming-d5, sarahteach-l1, sarahstyle-r3, sarahflow-9, sarahtiming-d3). That is 35 calls and 81 model
+  turns; fixed lines are not counted (`style.model_turn`).
+  - These calls are almost all from before the Opus 5.5 switch.
+  - My diag request for the Opus calls (`sarahwords-d1`: `--summary --since-id 305` + `--call 309..332`) was
+    pushed at ~20:31 UTC. It had not come back by the time I finished.
+- **Real calls:** AIxBlock `home_service_inbound`, read with `python3 -I` scripts in /home/claude/scripts/words/
+  (outside the data folder). Samples were 800 or 1,500 random calls. Turns were split on pauses of 600 ms or more,
+  or after a '?' (the set has no speaker labels).
+  - Only counts were taken. No sentence from the set is in her prompt, lines, code or tests.
+  - The calls are American, so they are the yardstick for rhythm and tells, not for British words.
+- **After:** a replay of the same 81 turns through `words.Tidy`, sentence by sentence (offline, no model). The
+  replay shows what lessons 2-4 do. It can't show lesson 1, because the logged turns were already cleaned by
+  `script.british` / `style.plain`, so the model's raw tells are not in the log.
+
+## Before and after
+
+| measure | real calls | Sarah before | Sarah after (replay) |
+|---|---|---|---|
+| task-list tells on the line ('Absolutely!', 'Great question', 'I understand your concern', "I'd be happy to", 'Certainly'), a hundred turns | 0.01-0.33 each | 0 (already rewritten in code) | 0 |
+| tells still passing the old filters (found by feeding the list through check_reply + style): 'I appreciate', 'just to confirm', "that's a great question", 'makes total sense', 'rest assured', 'feel free', 'Really fair.' ... | 0.5 / 0.4 / ~0 ... a hundred turns | not measurable from logs | rewritten (tests) |
+| sentence words, median / p75 / p90 | 4 / 8 / 14 | 8 / 12 / 17 | 7 / 11 / 15 |
+| sentences over 10 words | 17% | 35% | 28% |
+| sentences over 16 words | 6% | 12% | 8% |
+| contraction share (contracted vs could-be) | 78% | 100% | 100% (no fix needed) |
+| 'sorry', a hundred turns | 2.1 | 39.5 | ~30 (the rest are Ray's 'didn't quite catch that') |
+| 'sorry' not asking again, a hundred turns | 1.9 | 12.3 | 3.7 |
+| set phrases repeated in a call | - | 2 | 0 |
+| turns with 2+ British markers | - | 3 | 2 |
+| "calling about" -> "ringing about" | - | 2 / 1 | 0 / 3 |
+
+Other gaps measured, but left to other lanes:
+- 'Got it' 11.1 vs 0.5 a hundred turns (ACKS).
+- Either-or questions ('Is there a better time to try you, or would an email ... be easier?') 9.9 vs 0.01. Splitting
+  them would make two questions, which the scorer FAILs; that is for FLOW / TIMING.
+- 'Would you be open to ...?' 7.4 vs 0 (PITCH).
+- "didn't quite catch that" in 12% of her turns (HEARING / FLOW; it is Ray's own wording).
+
+## Tests
+
+- `tests/test_sarahwords.py` has 106 tests. Each lesson's tests were checked against a detached worktree of the
+  commit before that lesson:
+  - lesson 1: ImportError on main (new module)
+  - lesson 2: 7 failed
+  - lesson 3: 12 failed
+  - lesson 4: 8 failed
+  - The guard tests pass on both: fixed / AI / opt-out / email lines never touched, real calls unchanged, one
+    question kept.
+- With tests/test_b4_voice_briefed.py and tests/test_loopback.py: 303 passed, after each merge of origin/main.
+- Nothing else was run (the box is shared).
+
+## OPEN DECISIONS (for Ray, via the lead)
+
+1. **`voice.words_tidy: robot`.** Robot calls only for now. `true` puts all four lessons on real calls. The tidy is
+   all lead-facing wording, so it is Ray's call.
+2. **"I'm ringing about" for "I'm calling about"**, and 'Have you got ...?' for 'Do you have ...?' (lesson 3). These
+   are British-register swaps of her own model words, not fixed lines.
+3. **One 'sorry to catch you' a call** (lesson 4). The first is kept as normal British politeness. Say if Ray wants
+   none at all.
+4. **The 'Totally fair.' -> 'Really fair.' bug in `script.british`** is only fixed inside the switch (on robots). If
+   Ray wants it fixed on real calls now, the one-line fix is in BRITISH itself: `totally fair` -> `fair enough`
+   before the `totally -> really` rule.
+
+## For the lead
+
+- ACKS: the reaction slot is left alone. Two things are worth a look there: 'Really fair.' (above), and 'Got it' at
+  11 a hundred turns.
+- After a robot run with this branch: `--summary` (NATURAL's score, the "vs real people" line: sentence median and
+  % over 10) and `--call N`.
+- Rerun the counts: `python3 -I /home/claude/scripts/words/words_collect.py <min_id> out.json <diag logs>`, then
+  `words_count.py sarah out.json`, `words_rates.py out.json <min_id> <zip>`, and
+  `words_replay.py <repo> out.json <min_id>`.
