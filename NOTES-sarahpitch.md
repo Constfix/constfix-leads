@@ -1,0 +1,89 @@
+# SARAH-PITCH (18 Dec 2026, wip/sarahpitch)
+
+Ray's own test call #19 (17 Dec 19:59 UTC) went 'Yeah, sure' -> 'Who looks after contractors?' -> 'Myself' -> 'who are
+you using?' -> 'Urang' -> 'what was that name again?'. She never said why ConstFix is worth adding. Ray: "why is she not
+advertising ConstFix to convince them to use us?", "what kind of sales is that". This task makes the opening pitch and
+the ask strong: honest, short, confident and specific to the firm she's calling.
+
+**Lane:** SARAH-PITCH owns the opening pitch and the ask. The answers after pushback ('we've got contractors', 'just
+email us', a worry, 'not sure') belong to SARAH-OBJECTIONS (persuade_tips / answer_tips). From here, a pushback turn
+gets no note, only their step note when there is one.
+
+**Hard lines unchanged.** RAY_PROMPT and APPROVED_TEXTS stay word for word (`wording_approved()` is pinned in the
+tests). The unbriefed AI opening, AI_DISCLOSURE / AI_TRUTH, the persona gates, the opt-out close and do-not-call are
+untouched. Everything here is guidance (turn notes and a prompt block after Ray's text), never a fixed spoken line.
+Every fact comes from RAY_FACTS / COMPANY_FACTS: no price, no time, no client name.
+
+## Finding before any change (told to the lead at once)
+
+`release/20261218-0010` was an empty commit on top of BRAIN. It did NOT contain SARAH-STYLE's PITCH_NOTE /
+ASK_NOTE / ASK_NOW_NOTE, although its message said so. The lead confirmed it (the release command had failed silently)
+and shipped them in 0014 (c882e6e).
+
+## What changed (one push per lesson)
+
+| lesson | commit (pushed merge) | what |
+|---|---|---|
+| 1 | b69d2bd2 (c4d7e573) | **Pitch by firm type.** `script.firm_type()` maps the call list's 'what they do' (else the company name) to the 7 ROBOT-KNOWLEDGE types. `PITCH_ANGLES` gives each type one short true 'why us': block manager (proof for leaseholders: photos, report, itemised invoice; 24/7 leaks); letting agent (one firm, 24/7, photos and an invoice to pass to the landlord); RMC/RTM director (quoted first, photos, report, invoice, 12-month warranty); housing provider (damp, mould and leaks with Awaab's Law; DBS); care home (DBS, CHAS + SafeContractor, RAMS, 24/7); school estates (DBS, CHAS + SafeContractor, RAMS, out of hours); FM (30 of our own plus subcontractors, eight vans, all London plus eight counties). After yes / go on the turn note asks for who we are, then why that matters to THEM, then the ask ("how does that work their side?"), with no question about them first. At most two tries, never a third. **'Myself' / 'I'm the one who decides' / 'That'd be me'** go straight to the ask (DECIDER_NOTE, plus one line on why it matters if no proof has been said yet). **Once they engage** (no pushback, no worry, not a bare 'okay'): ONE new proof a turn from `PROOFS`, in their firm type's order and never one she already said, then the small step. **The ask is never cut:** before this, the 20-word 'one idea a turn' rule skipped the 'why it matters' sentence and kept only the question. Now a pitch/proof/decider turn gets the scorer's 30 words, and its statements stop `PITCH_ASK_ROOM` (8) short so the ask fits. **Robot game calls** now ring the persona's own invented 'Example …' firm. `loopback._consent_row(rdb, spec)` gives one call_consent row per invented firm, what_they_do = the persona's type, so Sarah knows who she's calling, as she does on a real call. Before this, every game call was 'Oakfield Block Management' whatever the persona was. |
+| 2 | 82b98a70 (8a82dfcf) | **The feel of the pitch and the ask** (`PITCH_EXAMPLES`, in the prompt after Ray's text, SPOKEN/ANSWER/PERSUADE tips, before TALK_EXAMPLES). Four rules plus seven exchanges: three pitches (generic, block manager, backup for busy spells and out of hours), two proofs tied to what they said, 'I decide' -> the ask, 'send them over' -> the address. Each is under 30 words, ends on the ask and passes check_reply. |
+| 3 | 443d8503 (dea2aa47) | **Ray hears it first.** `voice.pitch_coach` now defaults to `test`: robot calls plus Ray's own test phone (`session.ray_test_phone`). No firm on the list hears it until the switch is set to `true`. `robot` means robot calls only. |
+
+Switch: `config/limits.yaml voice.pitch_coach: test` (true / test / robot / false). It also needs `company_facts` on,
+because the proofs are COMPANY_FACTS lines. Off -> the released PITCH_NOTE path exactly as before.
+
+## Lessons from the 11,400 real calls (AIxBlock home_service_inbound, read-only, counts only)
+
+Scripts in /tmp/pitchscripts (outside the data folder, `python3 -I`). Sample: 3,000 transcripts (no speaker labels, so
+sentences were classified by pattern). No line was copied into her prompt or code.
+- Saying what the firm does is short: 2,098 'we do / we're a / we cover' sentences, median **8 words**, 75% at or
+  under 16. Hence 'what we do in about eight words'.
+- 71% of calls have an explicit next-step move. Asking for the details the next step needs is the shortest kind (median
+  **7 words**); offers ('we can have someone …') run to median 15.
+- The next step names what happens next. Few give a reason (7% contain 'so that / because'). Hence the ask is short and
+  concrete: our details to whoever adds contractors, or their supplier form.
+- Choices offered are routes (email, text, portal), never pressure. Sarah never offers times (Ray's rule).
+
+## Before / after
+
+**Before** (live on release 0002, robot calls #266-#316, the lead's diag lead-board1): 51 robot calls; game persona 5
+calls, 0/5 won; likeability 3.2/10; concerns answered 0.0; naturalness median 42 (34 judged). 'Lost because' includes
+"Vague and muddled pitch" and "Vague on trades and areas". In #274 (a game call) the buyer said "you haven't said what
+you do" and "you've been all over the place".
+
+**After:** NOT MEASURED YET. The lead was holding releases until the voice agent caught up with 0024, and the
+ElevenLabs robot budget was 7444/8000 for the day, so robot calls may pause until UK midnight. I could no longer
+message the lead. After the release, run this (one diag file):
+```
+leadbot voice.loopback --report --summary --since-id <first robot call after the release>
+leadbot voice.loopback --report --call <game call 1>     (3-4 game calls; per-firm-type rows show which types)
+```
+Compare game won / likeability / concerns answered / naturalness against the numbers above. On `--call`, check that:
+- right after 'yes / go on' she says who we are, then why it matters to that firm type, then the ask;
+- 'Myself' gets the ask;
+- no pitch turn is 'trimmed' before its question;
+- each proof is said only once;
+- no pitch comes after a no or 'can't talk'.
+
+## Tests
+
+- `tests/test_sarahpitch.py` (47). The lesson-1 tests fail on main before it (39 of 41; the 2 that pass are guards: a
+  too-long pitch still ends on the ask, and a bare 'okay' or a 'no' gets no advert). The 5 lesson-2 tests fail on the
+  lesson-1 code. The lesson-3 test fails on the lesson-2 code. Each was checked in a detached worktree.
+- 25 voice files: 944 passed (sarahpitch, sarahstyle, sarahflow, loopback, b4_voice, b4_voice_natural, brain2-6,
+  brain_listen, company_facts, human2_social, prompt35, humanc_callflow/style/opening, sarahteach, b4_voice_approved/
+  briefed/trial, timing2/3, openingfix), with the four rule deselects. The call bench was not run (as asked).
+
+## OPEN DECISIONS (for Ray, via the lead)
+
+1. **Flip `voice.pitch_coach` to `true`** (every briefed call) once the robots and Ray's own test call look right.
+   It is new lead-facing guidance, though every fact in it is already approved.
+2. **The seven firm-type angles** (`script.PITCH_ANGLES`) are Ray's to check. The housing one mentions Awaab's Law
+   (from his approved seasonal line). The school one says we work 24/7 'so jobs can be done out of hours'.
+3. **Robot game calls now name the persona's own invented 'Example …' firm** instead of Oakfield. This is robot-only.
+   It also changes what Sarah's prompt says about the firm on those calls, so the numbers after the release mix both
+   changes.
+
+## Remember (for the main session)
+
+- The lead's board for Ray: artifact 8f789f12-…, docs agents/pitch and lessons/pitch-<n>. Lessons 1-3 are logged.
+- Since 0017 the model is back on Haiku (BRAIN-ROLLBACK 00:40: Opus gave empty replies on robots #309-#315).
