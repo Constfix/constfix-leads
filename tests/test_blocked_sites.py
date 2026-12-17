@@ -42,7 +42,9 @@ def test_what_counts_as_blocked(ctx, status, body, blocked, why):
 
 
 def test_checker_names_the_refusal(ctx):
-    mock(ctx, _site({"b.test": 403, "c.test": 404}, {"c.test": "<p>gone</p> captcha"}))
+    # NET1: a 404 now tries the site's other spellings too - all of them 404 here
+    mock(ctx, _site({"b.test": 403, "c.test": 404, "www.c.test": 404}, {"c.test": "<p>gone</p> captcha",
+                                                                        "www.c.test": "<p>gone</p>"}))
     assert crawl(ctx.fetcher, "https://b.test/", "b.test").error == "blocked HTTP 403"
     assert crawl(ctx.fetcher, "https://c.test/", "c.test").error == "HTTP 404"      # not 'blocked' any more
 
