@@ -426,7 +426,7 @@ def _leads(facts: bool) -> dict:
     return {k: (full if facts else (ray or full)) for k, _rx, full, ray in script.PROOFS}
 
 
-PREP_VERSION = "p1"                                      # bump when PREP_SYSTEM / the brief's shape changes
+PREP_VERSION = "p2"                                      # bump when PREP_SYSTEM / the brief's shape changes
 PREP_SYSTEM = (
     "You prepare Sarah, ConstFix's AI phone caller, for ONE call to a UK property firm that has agreed to hear from "
     "ConstFix. A fast model speaks on the call; it reads your short private brief first. Write GUIDANCE about this "
@@ -444,6 +444,8 @@ PREP_SYSTEM = (
     "\"lead_with\": \"one key from 'Facts to lead with'\", "
     "\"pushbacks\": [{{\"they_say\": \"a likely pushback in their own words, at most 10 words\", "
     "\"answer\": \"one key from 'Approved answers'\"}}, {{...the second likeliest...}}], "
+    "\"watch_for\": \"one thing in how SHE behaves to watch on this call, from 'What went wrong on her recent calls "
+    "to this kind of firm' when given (else ''), at most 15 words, behaviour only\", "
     "\"tone\": \"how to come across with them, at most 12 words\"}}")
 
 
@@ -520,8 +522,11 @@ def prep_brief(ctx, row, robot: bool = False, llm=None, c: dict | None = None, p
     facts = script.facts_on(getattr(ctx, "limits", None))
     leads, answers = _leads(facts), _answers(facts)
     f = firm_fields(ctx, row, robot)
+    went = type_faults(main_db(ctx.db), f.get("firm_type"))
     user = ("The firm (non-personal fields only):\n" + "\n".join(f"- {k}: {v}" for k, v in f.items() if v)
-            + ("\n\nResearch on this kind of firm:\n" + _research(f.get("firm_type")) if f.get("firm_type") else ""))
+            + ("\n\nResearch on this kind of firm:\n" + _research(f.get("firm_type")) if f.get("firm_type") else "")
+            + ("\n\nWhat went wrong on her recent calls to this kind of firm (the coach's reviews; times seen):\n"
+               + "\n".join(f"- {k} (x{n}): {ex}" for k, n, ex in went) if went else ""))
     system = PREP_SYSTEM.format(leads="\n".join(f"- {k}: {v}" for k, v in leads.items()),
                                 answers="\n".join(f"- {k}: {v}" for k, v in answers.items()))
     llm = llm or model(ctx, c, timeout_s=float(c.get("hold_s") or 20) + 25)
@@ -555,6 +560,12 @@ def compose_brief(obj: dict, leads: dict, answers: dict, firm: str | None = None
         lines.append(f"- Lead with (when it fits, in your own words): {leads[lead]}.")
     elif lead:
         dropped += 1
+    watch = _words(obj.get("watch_for"), 15)
+    if watch:
+        if keep_line(watch, "note", firm):               # behaviour only, as a coach note
+            lines.append(f"- Watch for: {watch.rstrip('.')}.")
+        else:
+            dropped += 1
     for p in (obj.get("pushbacks") or [])[:2]:
         if not isinstance(p, dict):
             dropped += 1
@@ -608,13 +619,44 @@ def _spawn(fn, name: str):
     return t
 
 
+def type_faults(db, ftype: str | None, hours: float = 48.0, n: int = 3) -> list[tuple[str, int, str]]:
+    """The coach's most frequent fault kinds on recent calls to this firm type (any arm): [(kind, times, an example
+    'what')], most frequent first. Behaviour only, already scrubbed; for the brief's 'watch for'."""
+    if not ftype:
+        return []
+    try:
+        ensure(db)
+        rows = db.all("SELECT c.notes FROM voice_brain_coach c JOIN voice_brain_briefs b ON b.src=c.src AND "
+                      "b.call_id=c.call_id WHERE b.firm_type=? AND c.state='ok' AND c.created>=? ORDER BY c.id DESC "
+                      "LIMIT 60", (ftype, _utc(datetime.now(timezone.utc) - timedelta(hours=hours))))
+    except Exception:                                    # noqa: BLE001 - no reviews yet: the brief goes without
+        return []
+    kinds: Counter = Counter()
+    example: dict = {}
+    for r in rows:
+        try:
+            faults = (json.loads(r["notes"] or "{}") or {}).get("faults") or []
+        except ValueError:
+            continue
+        seen = set()
+        for x in faults:
+            k = str(x.get("kind") or "") if isinstance(x, dict) else ""
+            if k in FAULT_KINDS and k not in ("other", "near a hard line") and k not in seen:
+                seen.add(k)                              # a kind counts once a review
+                kinds[k] += 1
+                example.setdefault(k, _words(x.get("what"), 15))
+    return [(k, v, example[k]) for k, v in kinds.most_common(n) if v >= 2]
+
+
 def input_key(ctx, row, robot: bool) -> str:
-    """What Opus would be given for this firm (its fields, the facts switch, the prompt version), hashed."""
+    """What Opus would be given for this firm (its fields, the facts switch, the prompt version, the firm type's most
+    frequent faults - a new pattern gets a new brief), hashed."""
     import hashlib
 
     from . import script
     f = firm_fields(ctx, row, robot)
-    raw = json.dumps([PREP_VERSION, script.facts_on(getattr(ctx, "limits", None)), sorted(f.items())])
+    went = [k for k, _n, _ex in type_faults(main_db(ctx.db), f.get("firm_type"))]
+    raw = json.dumps([PREP_VERSION, script.facts_on(getattr(ctx, "limits", None)), sorted(f.items()), went])
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
@@ -864,6 +906,10 @@ FAULTS = (
     "slow replies (over 2.5 s), talking over them, or answering noise",
     "handing the call back (ending a turn with nothing for them to answer) instead of leading to the next step",
     "no goodbye, or a long one")
+FAULT_KINDS = ("pretended to understand", "passed over a question", "pitched before answering", "repeated a line",
+               "got it then restarted the pitch", "re-asked a check", "monologue or list", "scripted wording",
+               "no reaction to their mood", "slow or talked over", "handed the call back", "the ending",
+               "near a hard line", "other")
 HARD_LINES = (
     "an unbriefed person always hears she is ConstFix's AI assistant up front",
     "asked whether she is a real person / an AI / a robot, she always answers truthfully that she is an AI",
@@ -890,7 +936,7 @@ COACH_SYSTEM = (
     "notes' unless she broke it again.\n"
     "- lessons: up to 3 lessons for the engineers who change her code and prompt: lane (one of {lanes}), title (at "
     "most 20 words, the fix), turns (the turn numbers that show it).\n"
-    "- faults: up to 5, each {{\"turn\": n, \"kind\": a few words, \"what\": at most 15 words}}.\n"
+    "- faults: up to 5, each {{\"turn\": n, \"kind\": one of {kinds}, \"what\": at most 15 words}}.\n"
     "- hard_line: 'none', or which hard line was at risk and the turn (at most 20 words).\n"
     "- brief: if 'brief_on_this_call' is not 'none', did she use its guidance well: 'followed', 'ignored' or 'hurt' "
     "(it made her worse); else 'none'.\n"
@@ -989,7 +1035,8 @@ def coach_after(ctx, call_id: int, robot_or_test: bool = True, llm=None, c: dict
                 + "\n\nLive notes (already in her prompt):\n" + ("\n".join(f"- {x}" for x in live_notes) or "- none")
                 + "\n\nTranscript:\n" + _transcript(tr, who))
         system = COACH_SYSTEM.format(faults="\n".join(f"- {x}" for x in FAULTS),
-                                     hard="\n".join(f"- {x}" for x in HARD_LINES), lanes=", ".join(LANES))
+                                     hard="\n".join(f"- {x}" for x in HARD_LINES), lanes=", ".join(LANES),
+                                     kinds=", ".join(f"'{k}'" for k in FAULT_KINDS))
         try:
             got = ask(llm, system, user, max_tokens=int(c.get("coach_max_tokens") or 4000),
                       effort=str(c.get("coach_effort") or "medium"), purpose=f"brain_coach#{src}{int(call_id)}", db=db)
@@ -1038,8 +1085,10 @@ def review(obj: dict) -> dict:
     faults = []
     for x in (obj.get("faults") or [])[:5]:
         if isinstance(x, dict):
+            kind = " ".join(str(x.get("kind") or "").lower().split())
             faults.append({"turn": x.get("turn") if isinstance(x.get("turn"), int) else None,
-                           "kind": _words(scrub_line(x.get("kind")), 6), "what": _words(scrub_line(x.get("what")), 15)})
+                           "kind": kind if kind in FAULT_KINDS else "other",
+                           "what": _words(scrub_line(x.get("what")), 15)})
     hard = _words(scrub_line(obj.get("hard_line") or "none"), 20)
     used = str(obj.get("brief") or "none").strip().lower()
     return {"carry": carry, "lessons": lessons, "faults": faults, "hard_line": hard, "dropped": dropped,

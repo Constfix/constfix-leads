@@ -116,6 +116,17 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
   review arrives, or every 10 minutes. With 200 reviews, building the notes took 165 ms before and takes about
   3 ms warm. It runs once per answered call, while the opening plays.
 
+### Step 4 (lesson brain-4): briefs learn per firm type from the coach
+- **Fixed fault kinds.** The coach now labels each fault with one of `FAULT_KINDS`: "pitched before answering",
+  "repeated a line", "got it then restarted the pitch", "re-asked a check", "handed the call back" and the rest.
+  That makes faults countable.
+- **Faults per firm type.** `type_faults()` finds the fault kinds seen on 2 or more reviewed calls to the same firm
+  type in the last 48 h. That covers both A/B arms, since control calls have a brief row with their firm type.
+- **What the brief gets.** Opus's prep prompt gets those faults ("What went wrong on her recent calls to this kind
+  of firm"). Opus writes a `watch_for` line: behaviour only, filtered as a coach note, rendered "- Watch for: ...".
+- **New pattern, new brief.** The reuse key includes the firm type's top fault kinds, so a new pattern gets a new
+  brief and an unchanged one keeps reusing. `PREP_VERSION` is now p2.
+
 ### Switches (`config/limits.yaml` voice.brain)
 - `prep: robot`, `coach: robot`. "robot" means robot calls plus Ray's own test phone (the `_robot_or_test`
   convention from 0143). `true` means every call, `false` means off.
@@ -139,7 +150,7 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
 - `loopback.py` +4 lines in `dial_round`.
 
 ## Tests
-`tests/test_sarahbrain.py`: 51 tests.
+`tests/test_sarahbrain.py`: 52 tests.
 - **Filter:** keeps behaviour notes; drops each hard-line break (22 cases); the only email allowed is sales@.
 - **Brief by key:** unknown keys and invented facts are dropped.
 - **Test phone end to end:**
@@ -173,6 +184,8 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
   off).
 - **The coach and the brief:** the coach sees the brief used on the call, and its verdict reaches the report.
 - **Ranking:** a note raised by several calls beats the newest one-off.
+- **Per firm type:** the firm type's frequent faults reach Opus and come back as "Watch for", and a new pattern means
+  a new brief.
 
 On old code (origin/main f525a046) the file doesn't import at all. With `brain.py` copied in but no hooks, 8 tests
 fail: the dial hold, the prompt injection, the late brief, the coach session hook, the robot A/B, the robot dial

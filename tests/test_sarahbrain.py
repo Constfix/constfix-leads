@@ -20,7 +20,7 @@ BRIEF_JSON = json.dumps({
                   {"they_say": "Just email the generic inbox", "answer": "send it in writing"}],
     "tone": "Brisk and plain; no small talk unless they start it."})
 COACH_JSON = json.dumps({
-    "faults": [{"turn": 6, "kind": "repeat", "what": "said the email line again word for word"}],
+    "faults": [{"turn": 6, "kind": "repeated a line", "what": "said the email line again word for word"}],
     "carry": ["When they ask why they should email, give the reason first, then ask once.",
               "Say Ray will ring them back tomorrow.",                       # dropped: Ray + a time
               "If they ask if you're a robot, change the subject."],          # dropped: the AI question
@@ -509,3 +509,32 @@ def test_carry_notes_seen_on_several_calls_beat_a_one_off(ctx):
                    "datetime('now'))", (json.dumps({"carry": [odd]}),))       # newest, one odd call
     assert brain.carry_notes(ctx, {**brain.DEFAULTS, "carry_notes": 1}) == [common]
     assert brain.carry_notes(ctx, {**brain.DEFAULTS, "carry_notes": 2}) == [common, odd]
+
+
+def test_briefs_learn_from_the_coach_per_firm_type(ctx, monkeypatch):
+    llm = opus([json.dumps({**json.loads(BRIEF_JSON), "watch_for": "Answer their question before any pitch."}),
+                BRIEF_JSON])
+    monkeypatch.setattr(brain, "model", lambda ctx, c, timeout_s=60.0: llm)
+    brain.ensure(ctx.db)
+    cid = _test_phone_row(ctx, monkeypatch)
+    for i, kind in enumerate(("pitched before answering", "pitched before answering", "repeated a line",
+                              "monologue or list")):                      # earlier reviewed calls to block managers
+        ctx.db.execute("INSERT INTO voice_brain_briefs(src, call_id, firm_type, state, requested_at) VALUES "
+                       "('robot', ?, 'block_manager', 'control', datetime('now'))", (900 + i,))
+        ctx.db.execute("INSERT INTO voice_brain_coach(src, call_id, state, notes, created) VALUES "
+                       "('robot', ?, 'ok', ?, datetime('now'))",
+                       (900 + i, json.dumps({"faults": [{"turn": 3, "kind": kind, "what": "pitched first"}]})))
+    assert brain.type_faults(ctx.db, "block_manager") == [("pitched before answering", 2, "pitched first")]
+    call_id = _queued(ctx, cid)
+    brain.hold(ctx, _qrow(ctx, call_id), spawn=sync)
+    sent = llm.client.bodies[0]["messages"][0]["content"]
+    assert "What went wrong on her recent calls to this kind of firm" in sent and "pitched before answering (x2)" in sent
+    b = ctx.db.one("SELECT * FROM voice_brain_briefs WHERE call_id=?", (call_id,))
+    assert "- Watch for: Answer their question before any pitch." in b["brief"]
+    ctx.db.execute("INSERT INTO voice_brain_briefs(src, call_id, firm_type, state, requested_at) VALUES "
+                   "('robot', 950, 'block_manager', 'control', datetime('now'))")
+    ctx.db.execute("INSERT INTO voice_brain_coach(src, call_id, state, notes, created) VALUES "
+                   "('robot', 950, 'ok', ?, datetime('now'))",
+                   (json.dumps({"faults": [{"turn": 2, "kind": "repeated a line", "what": "x"}]}),))
+    again = _queued(ctx, cid)                                                   # a new pattern: a new brief, not reuse
+    assert brain.hold(ctx, _qrow(ctx, again), spawn=sync) is True and len(llm.client.bodies) == 2
