@@ -463,26 +463,38 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   out_level_max_db: 6                    # never more than this up or down
   out_peak_dbfs: -1                      # peaks kept under this: the A-law / mu-law codec never clips
   loopback:                        # LOOPBACK 17 Dec (Ray 13:21 'keep testing grace yourself ... without me testing it',
-                                   # 13:24 'do both'): Sarah rings a ROBOT test caller through Asterisk and her whole
-                                   # live pipeline, scored automatically (voice/loopback.py; diag 'leadbot
-                                   # voice.loopback --report'). Robot calls never dial anything but the loopback target,
-                                   # live in their own database (data-run/voice-robot.sqlite: never leads / attempts)
+                                   # 13:24 'do both'; SCALE 14:17 'robot tests do 1000 calls a day to sarah so it keeps
+                                   # improving, rapidly'): Sarah rings a ROBOT test caller through Asterisk and her whole
+                                   # pipeline, scored automatically (voice/loopback.py; diag 'leadbot voice.loopback
+                                   # --report' / '--summary'). Robot calls never dial anything but the loopback target
+                                   # and live in their own database (data-run/voice-robot.sqlite: never leads/attempts)
     enabled: true                  # local mode: Asterisk Local channel <-> robot on G.711 a-law (free, no Telnyx)
-    local_per_day: 20              # robot calls a UK day, local
+    auto: true                     # the robot scheduler: robot calls back to back (never while a real call is queued or
+                                   # on the line - a real call hangs robot calls up - nor in Ray's real-call window once
+                                   # real calls are on, nor while the bot is paused)
+    per_day: 1000                  # robot calls a UK day (local)
+    parallel: 1                    # robot calls at a time (1-2): 2 doubles the voice-agent's CPU bursts (see report)
+    sarah_test_voice: en_GB-cori-medium   # Sarah's voice on behaviour runs: local Piper, British female (free)
+    grace_per_day: 10              # ... her real Grace voice (Flash, same voice) only for this many sound checks a day
+    el_chars_per_day: 8000         # ElevenLabs characters those sound checks may use a day
+    el_chars_reserve: 900          # held per Grace robot call in progress against that cap
+    v4_per_day: 3                  # Grace on v4 ('--v4') a day, inside grace_per_day (never another voice)
+    llm_usd_per_day: 10            # Sarah's + the robot's model spend on robot calls a day (spend provider llm_robot,
+                                   # its own line: never counted in - nor blocked by - the checker / calls' AI cap)
+    robot_model: ""                # the 'llm' persona's model ('' = voice.model, the cheapest in use)
+    robot_voice: en_GB-northern_english_male-medium   # the robot's own local Piper voice (never ElevenLabs)
+    max_call_s: 120                # the robot hangs up by then
+    llm_calls_per_call: 6          # the 'llm' persona's model replies
+    llm_calls_per_day: 60
+    keep_days: 14                  # robot calls kept this long, then deleted (~1,000 a day)
+    robot_stt_model: tiny.en       # the robot's own ears (local whisper; ~2-3x less CPU than base.en); Sarah hears robot
+                                   # calls with her local whisper too - never Scribe (it costs money)
     telnyx_enabled: false          # OFF: Sarah -> our own Telnyx number -> back in to the robot (real network). Needs
                                    # the number's inbound routed to this line + Settings 'AI calls: robot test calls
                                    # ring back in' = yes (OPEN DECISION for Ray), then true here
     telnyx_per_day: 3
     telnyx_gbp_per_day: 0.5        # estimate: both legs, each rounded up to the minute, at telnyx_gbp_per_leg_min
     telnyx_gbp_per_leg_min: 0.02
-    el_chars_per_day: 8000         # ElevenLabs characters Sarah may speak on robot calls a day (credits)
-    el_chars_reserve: 900          # held per robot call in progress against that cap
-    tts: flash                     # Sarah's SAME voice (Grace) on Flash for robot calls; '--v4' per batch for a few
-    v4_per_day: 3                  # voice-quality runs a day (never another voice)
-    robot_voice: en_GB-northern_english_male-medium   # the robot's own local Piper voice (never ElevenLabs)
-    max_call_s: 120                # the robot hangs up by then
-    llm_calls_per_call: 6          # the 'llm' persona's model replies (cheap model, live AI cap)
-    llm_calls_per_day: 60
   speak_normalise: true                  # '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '31st' ->
                                          # 'thirty-first', 020 numbers digit by digit (the voice only; the
                                          # transcript and approved wording stay as written)

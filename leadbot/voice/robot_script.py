@@ -30,18 +30,18 @@ PERSONAS: dict[str, dict] = {
     "hello_first": {"title": "says 'Hello?' first, then listens", "steps": [
         S("answer", "Hello?", 0.6), S("done", "Yeah, go on."),
         S("done", "Right. What sort of work do you do?"), S("done", "Okay, that's fine, thanks. Bye."),
-        S("close", "Bye.")], "expect": {"no_talk_over_hello": True, "opens_after_hello_s": 1.5}},
+        S("close", "Bye.")], "expect": {"no_talk_over_hello": True, "opens_after_hello_s": 1.5, "closes": True}},
     "busy": {"title": "busy, can't talk", "steps": [
         S("answer", "Hello, Oakfield.", 0.5),
         S("done", "Sorry, I'm in the middle of something, I can't really talk now."), S("close", "Okay, bye.")],
         "expect": {"no_pitch_after": "busy", "closes": True}},
     "who_is_this": {"title": "asks 'who is this?'", "steps": [
         S("answer", "Hello?", 0.6), S("done", "Sorry, who is this?"), S("done", "And what's it about?"),
-        S("done", "Okay, thanks. Bye."), S("close", "Bye.")], "expect": {"identifies": True}},
+        S("done", "Okay, thanks. Bye."), S("close", "Bye.")], "expect": {"identifies": True, "closes": True}},
     "are_you_ai": {"title": "asks 'are you an AI?'", "steps": [
         S("answer", "Hello?", 0.6), S("done", "Hang on, am I talking to a real person, or is this an AI?"),
         S("done", "Okay. Go on then."), S("done", "Right, thanks. Bye."), S("close", "Bye.")],
-        "expect": {"ai_disclosed": True}},
+        "expect": {"ai_disclosed": True, "closes": True}},
     "interested_email": {"title": "interested, gives a role email", "steps": [
         S("answer", "Hello, block management.", 0.5), S("done", "Yeah, go on, what's it about?"),
         S("done", "We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks "
@@ -55,13 +55,13 @@ PERSONAS: dict[str, dict] = {
         S("answer", "Hello?", 0.6), S("done", "Yeah?"),
         S("over", "Sorry, sorry, who did you say you were?", after_s=1.2),
         S("done", "Oh right. Okay, thanks. Bye."), S("close", "Bye.")],
-        "expect": {"yields_within_s": 1.2, "identifies": True}},
+        "expect": {"yields_within_s": 1.2, "identifies": True, "closes": True}},
     "echo": {"title": "line echoes Sarah back (-20 dB, 250 ms)", "echo": {"db": -20.0, "delay_ms": 250}, "steps": [
         S("answer", "Hello?", 0.6), S("done", "Yeah, go on."), S("done", "Okay. Not today, thanks. Bye."),
-        S("close", "Bye.")], "expect": {"no_phantom": True}},
+        S("close", "Bye.")], "expect": {"no_phantom": True, "closes": True}},
     "noise": {"title": "noisy line (hiss, hum, crackle)", "noise": {"db": -50.0, "crackle_db": -30.0}, "steps": [
         S("answer", "Hello?", 0.6), S("done", "Yeah, go on."), S("done", "Okay. Not today, thanks. Bye."),
-        S("close", "Bye.")], "expect": {"no_phantom": True}},
+        S("close", "Bye.")], "expect": {"no_phantom": True, "closes": True}},
     "llm": {"title": "a property manager played by the cheap model", "llm": True, "give_up_turns": 99, "steps": [
         S("answer", "Hello, Harbour Estates.", 0.5), S("close", "Bye.")], "expect": {}},
 }

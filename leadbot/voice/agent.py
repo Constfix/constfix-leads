@@ -1400,6 +1400,11 @@ def prepare_opening(ctx, call_id: int, llm=None, spawn=None) -> str | None:
 def dialler_round(ctx) -> None:
     """One round of the dialler (a worker thread: each thread has its own database connection)."""
     heartbeat(ctx)
+    try:                                                 # LOOPBACK-SCALE: a real call always comes first - robot
+        from . import loopback                           # calls on the line are hung up when one is queued
+        loopback.preempt(ctx)
+    except Exception as e:                               # noqa: BLE001 - never stops the real dialler
+        log.warning("robot test calls (yield): %s", type(e).__name__)
     dial_queued(ctx)
     follow_lines(ctx)                                    # TC1: why a call never rang, and free the lock at once
     try:                                                 # LOOPBACK: robot test calls, only when no real call is on
@@ -2623,7 +2628,7 @@ def call_hearing(bridge) -> dict:
     return out
 
 
-async def build_services(cfg: dict, ctx=None) -> dict:
+async def build_services(cfg: dict, ctx=None, tts_factory=None) -> dict:
     """VOICE-B 17 Dec: speech-to-text (faster-whisper) and the Piper voice load their models when built - seconds of
     CPU per call. Built in a worker thread so the event loop (Asterisk's handshake, the audio) never waits; a
     service that insists on being built on the loop thread is built there instead."""
@@ -2634,7 +2639,8 @@ async def build_services(cfg: dict, ctx=None) -> dict:
     out = {}
     # HUMAN-B: the voice check notes an added ElevenLabs voice in the database (ctx), when the call has one
     for name, make in (("stt", lambda: make_stt(ps, cfg, ctx)),
-                       ("tts", lambda: tts_service(cfg, ctx) if ctx is not None else tts_service(cfg)),
+                       ("tts", tts_factory or (lambda: tts_service(cfg, ctx) if ctx is not None else
+                                               tts_service(cfg))),   # LOOPBACK-SCALE: a robot call's own voice
                        ("turn", lambda: make_turn_analyzer(cfg))):        # SMART-TURN (None: the plain VAD)
         try:
             out[name] = await asyncio.to_thread(make)
@@ -4787,7 +4793,8 @@ def _run() -> int:
         try:                                             # VOICE-B: database reads off the loop
             bridge = await asyncio.to_thread(TurnBridge, cctx, params.get("token"), params.get("amd"),
                                              amd_why=params.get("amd_why"),
-                                             **({"llm": loopback.sarah_llm(ctx)} if robot else {}))
+                                             **({"llm": loopback.sarah_llm(ctx, loopback._rid(cctx.db, params.get(
+                                                 "token")))} if robot else {}))
         except LookupError:
             log.warning("audio arrived with no call being dialled: hung up")
             return
@@ -4805,8 +4812,10 @@ def _run() -> int:
         _WHISPER_STATS.update({"segments": 0, "kept": 0, "dropped_no_speech": 0})   # one call at a time
         from . import hearing
         hearing.ensure_checked(c)                        # DEEPGRAM-STT: a failed check is retried (10 min), never waited on
-        if robot:                                        # LOOPBACK: a robot test call - her SAME voice, on Flash
-            services = await build_services(loopback.call_cfg(c, cctx, params.get("token")), ctx)
+        if robot:                                        # LOOPBACK: a robot test call - local whisper hearing; her
+            rc = loopback.call_cfg(c, cctx, params.get("token"))   # local Piper test voice (or Grace on Flash for a
+            services = await build_services(rc, ctx, tts_factory=loopback.tts_factory(rc, cctx, params.get("token"),
+                                                                                       ctx))   # sound check)
         else:
             services = await build_services(c, ctx)      # model loading off the loop
         bridge.hearing = getattr(services.get("stt"), "leadbot_hearing", None)

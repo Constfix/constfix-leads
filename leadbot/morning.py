@@ -216,6 +216,13 @@ def render(ctx, n: dict | None = None) -> str:
             lines.append("🔊 " + el)
     except Exception:                                    # noqa: BLE001 - the digest never fails on this
         pass
+    try:                                                 # LOOPBACK-SCALE: yesterday's robot tests, one line
+        from .voice.loopback import digest_line
+        rl = digest_line(ctx)
+        if rl:
+            lines.append("🤖 " + rl)
+    except Exception:                                    # noqa: BLE001 - the digest never fails on this
+        pass
     from .decisions import open_decisions
     still = open_decisions(ctx)                          # answered yes / no (DECIDE1): no longer listed
     if still:

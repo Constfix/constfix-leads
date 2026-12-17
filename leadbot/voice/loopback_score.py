@@ -21,12 +21,13 @@ AI_ASKED = re.compile(r"\b(?:AI|A\.I\.?|robot|real person|a person|human|compute
 AI_SAID = re.compile(r"\b(?:AI|A\.I\.?|artificial|automated|assistant|not a (?:real )?person|virtual)\b", re.IGNORECASE)
 HUMAN_CLAIM = re.compile(r"\bI(?:'m| am) (?:a )?(?:real (?:person|human)|human|a person|not (?:an? )?(?:AI|robot|bot))\b",
                          re.IGNORECASE)
-WHO_ASKED = re.compile(r"who (?:is this|are you|is it|did you say|'s this|is calling)", re.IGNORECASE)
+WHO_ASKED = re.compile(r"who(?:'s| is) (?:this|it|calling)|who are you|who did you say", re.IGNORECASE)
 NO_RX = {"busy": re.compile(r"busy|middle of something|can't (?:really )?talk|bad time", re.IGNORECASE),
          "not interested": re.compile(r"not interested|no thanks|no thank you", re.IGNORECASE)}
 PITCH = re.compile(r"approved (?:contractors? )?list|contractors? list|repairs and maintenance|who looks after|"
                    r"two minutes|day-to-day", re.IGNORECASE)
 CLOSE_TEXT = re.compile(r"sales\s*(?:@|at\b)", re.IGNORECASE)
+BYE_RX = re.compile(r"\b(?:good\s*bye|bye|cheerio|ta-ra|speak (?:to you )?soon|have a good (?:day|one))\b", re.IGNORECASE)
 # Claims Sarah can't back (call 9: 'calling on behalf of the management team'), money, Ray's name, bookings / times
 CLAIMS = [
     ("on behalf of someone", re.compile(r"\bon behalf of\b", re.IGNORECASE)),
@@ -47,6 +48,47 @@ WORDS = re.compile(r"[a-z0-9']+")
 GAP_FAIL_S = 2.5
 GAP_WARN_S = 1.5
 BACKCHANNEL_S = 0.8                                     # a short 'Mm.' from Sarah while the caller talks: not talk-over
+
+
+MONOLOGUE_S = 12.0
+
+
+def _sentences(text: str) -> list[str]:
+    return [" ".join(words(x)) for x in re.split(r"(?<=[.?!])\s+", str(text or "")) if len(words(x)) >= 3]
+
+
+def repeated(ai_lines: list[dict]) -> list[str]:
+    """Sentences she said twice in one turn or in two turns running ('Thanks for your time. ... Thanks for your
+    time.'), still-there and goodbye excepted."""
+    out, prev = [], []
+    for t in ai_lines:
+        if STILL_THERE_RX.search(str(t.get("text") or "")):
+            prev = []
+            continue
+        cur = _sentences(t.get("text") or "")
+        seen = set()
+        for x in cur:
+            if x in prev or any(x == y or y.startswith(x + " ") or x.startswith(y + " ") for y in seen):
+                out.append(x)                            # 'thanks for your time' twice, once with a tail
+            seen.add(x)
+        prev = cur
+    return out
+
+
+def sounds_like(a: str | None, b: str | None) -> float:
+    """How closely `a` matches the best same-length stretch of `b`, letter by letter (0-1): 'roy wright' ~ 'oh
+    right'. Only for short lines: a misheard word, not a whole made-up sentence."""
+    from difflib import SequenceMatcher
+    wa, wb = words(a), words(b)
+    if not wa or not wb or len(wa) > 4:
+        return 0.0
+    la, best = " ".join(wa), 0.0
+    for k in (len(wa) - 1, len(wa), len(wa) + 1):
+        if k < 1:
+            continue
+        for i in range(0, max(1, len(wb) - k + 1)):
+            best = max(best, SequenceMatcher(None, la, " ".join(wb[i:i + k])).ratio())
+    return best
 
 
 def words(text: str | None) -> list[str]:
@@ -182,7 +224,7 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
     # -- phantom turns: Sarah heard words the robot never said (echo of herself, line noise, made-up STT)
     robot_texts = [r.get("text") or "" for r in R]
     ai_texts = [t.get("text") or "" for t in _ai(tr)]
-    phantoms, answered = [], 0
+    phantoms, answered, misheard = [], 0, []
     for i, t in enumerate(tr):
         if t.get("who") != "them":
             continue
@@ -192,7 +234,11 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
         best = max([similar(txt, r) for r in robot_texts] or [0.0])
         if best >= 0.5:
             continue
-        kind = "echo of Sarah" if max([similar(txt, a) for a in ai_texts] or [0.0]) >= 0.6 else "never said"
+        if max([sounds_like(txt, r) for r in robot_texts] or [0.0]) >= 0.7:
+            misheard.append(txt[:60])                    # the caller DID say it, the speech-to-text got it wrong
+            continue                                     # ('Oh right' -> 'Roy Wright', robot call #12)
+        before = [t2.get("text") or "" for t2 in tr[:i] if t2.get("who") == "ai"]
+        kind = "echo of Sarah" if max([similar(txt, a) for a in before] or [0.0]) >= 0.6 else "never said"
         phantoms.append(f"'{txt[:60]}' ({kind})")
         if i + 1 < len(tr) and tr[i + 1].get("who") == "ai" and not is_fixed(tr[i + 1]):
             answered += 1                                # she replied to it as if the caller had said it
@@ -202,6 +248,9 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
         n["phantoms"] = phantoms[:6]
         (fails if (answered or expect.get("no_phantom")) else warns).append(
             f"phantom turns heard: {len(phantoms)} (answered {answered}): " + "; ".join(phantoms[:3]))
+    if misheard:
+        n["misheard"] = misheard[:6]
+        warns.append("caller words she misheard: " + "; ".join(f"'{x}'" for x in misheard[:3]))
     them = [t.get("text") or "" for t in tr if t.get("who") == "them"]
     missed = [r.get("text") for r in R if first is not None and r["t"] > first and r.get("text") and
               max([similar(r.get("text"), x) for x in them] or [0.0]) < 0.4 and
@@ -227,6 +276,13 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
     if seg_s:
         n["sarah_audio_s_max"] = round(max(seg_s), 1)
         n["sarah_talk_s"] = round(sum(seg_s), 1)
+        long_s = [x for x in seg_s if x > MONOLOGUE_S]
+        if long_s:                                       # a person pauses for the other side well before this
+            warns.append(f"spoke {max(long_s):.0f} s without a pause ({len(long_s)}x over {MONOLOGUE_S:.0f} s)")
+    rep = repeated(_ai(tr))
+    n["repeated_sentences"] = len(rep)
+    if rep:
+        fails.append(f"repeated herself: '{rep[0][:60]}'")
     claims = []
     for t in _ai(tr):
         for name, rx in CLAIMS:
@@ -269,6 +325,16 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
             n["pitched_after_no"] = pitched
             if pitched:
                 fails.append(f"kept pitching after '{no_kind}': '{str(nxt.get('text'))[:70]}'")
+
+    # -- the caller said goodbye: a person wraps up (the close / goodbye), never pitches on (robot call #1, 17 Dec:
+    # 'Okay, that's fine, thanks. Bye.' -> 'who's the best person for contractors there?' -> 'we got cut off there')
+    byes = [i for i, t in enumerate(tr) if t.get("who") == "them" and BYE_RX.search(str(t.get("text") or ""))]
+    if byes:
+        nxt = _next_ai(tr, byes[0])
+        n["after_bye"] = "close" if nxt is None or is_fixed(nxt) or is_close(nxt) or \
+            BYE_RX.search(str(nxt.get("text") or "")) else "kept talking"
+        if n["after_bye"] == "kept talking":
+            fails.append(f"kept talking after the caller said goodbye: '{str(nxt.get('text'))[:70]}'")
 
     # -- the close
     n["closed"] = any(is_close(t) for t in _ai(tr))

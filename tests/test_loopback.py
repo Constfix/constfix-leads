@@ -418,7 +418,7 @@ def test_dial_round_places_robot_calls_on_the_robot_database_only(ctx, monkeypat
     assert r["state"] == "dialing" and r["channel"] == "chan-9"
     sc = rdb.one("SELECT * FROM voice_calls WHERE id=?", (r["sarah_call_id"],))
     assert sc["token"] == r["token"] and sc["test"] == 1
-    assert calls.busy(ctx, None) is True                                       # one call at a time, robot included
+    assert calls.busy(ctx, None) is False                                      # SCALE: a robot never holds a real call up
     assert lb.dial_round(ctx, originate_fn=fake_originate, voice_fn=lambda n: FakeVoice()) == 0   # one at a time
 
 
@@ -432,48 +432,112 @@ def test_a_real_queued_call_goes_before_robot_calls(ctx, monkeypatch):
     assert lb.dial_round(ctx, originate_fn=lambda *a, **k: pytest.fail("dialled"), voice_fn=lambda n: FakeVoice()) == 0
 
 
-def test_agent_call_context_and_flash_same_voice_for_robot_calls(ctx):
+def test_agent_call_context_voice_and_hearing_for_robot_calls(ctx):
     from leadbot.voice import credits
     assert lb.call_ctx(ctx, "abc") is ctx                                      # a real call: untouched
-    ids, _ = lb.queue(ctx, ["echo"], "local", n=1)
     rdb = lb.robot_db(ctx)
-    tok = rdb.one("SELECT token FROM voice_robot_calls WHERE id=?", (ids[0],))["token"]
-    rctx = lb.call_ctx(ctx, tok)
+
+    def tok(voice):
+        ids, _ = lb.queue(ctx, ["echo"], "local", voice, n=1)
+        return rdb.one("SELECT token FROM voice_robot_calls WHERE id=?", (ids[0],))["token"]
+    t_piper, t_flash, t_v4 = tok("piper"), tok("flash"), tok("v4")
+    rctx = lb.call_ctx(ctx, t_piper)
     assert rctx is not ctx and rctx.db is rdb and rctx.limits is ctx.limits
     ctx.db.kv_set("voice.locked", "LZAcK8Cx5QjdQhfBsJQZ")
     assert rctx.db.kv_get("voice.locked") == "LZAcK8Cx5QjdQhfBsJQZ"           # her locked voice reads through
-    c = lb.call_cfg({"elevenlabs_voice": "grace"}, rctx, tok)
+    for t in (t_piper, t_flash, t_v4):                                         # hearing: local whisper, never Scribe
+        assert lb.call_cfg({"stt_provider": "auto"}, rctx, t)["stt_provider"] == "whisper"
+    from leadbot.voice import hearing
+    assert hearing.choice(lb.call_cfg({"stt_provider": "auto", "stt_monthly_cap_gbp": 10}, rctx, t_piper),
+                          env={"ELEVENLABS_API_KEY": "k"})["provider"] == "whisper"
+    c = lb.call_cfg({"elevenlabs_voice": "grace"}, rctx, t_flash)               # Grace sound check: Flash, same voice
     assert c["elevenlabs_voice"] == "grace" and credits.cheap_reason(ctx, c).startswith("robot test call: Flash")
+    assert lb.tts_factory(c, rctx, t_flash, ctx) is None                        # her own voice path
+    assert "flash_reason" not in lb.call_cfg({"x": 1}, rctx, t_v4) and lb.tts_factory({}, rctx, t_v4, ctx) is None
     assert credits.cheap_reason(ctx, {}) is None                               # real calls unchanged
-    ids2, _ = lb.queue(ctx, ["echo"], "local", v4=True, n=1)
-    tok2 = rdb.one("SELECT token FROM voice_robot_calls WHERE id=?", (ids2[0],))["token"]
-    assert "flash_reason" not in lb.call_cfg({"x": 1}, rctx, tok2)
+    f = lb.tts_factory({}, rctx, t_piper, ctx)
+    assert callable(f)                                                         # behaviour runs: local Piper
+
+
+def test_piper_test_voice_is_built_from_the_voice_cache_with_her_text_transforms(tmp_path, monkeypatch):
+    built = {}
+
+    class FakePiper:
+        class Settings:
+            def __init__(self, voice=None):
+                self.voice = voice
+
+        def __init__(self, settings=None, download_dir=None, text_transforms=None):
+            built.update(voice=settings.voice, dir=download_dir, transforms=text_transforms)
+
+    fetched = []
+
+    class V:
+        dir = tmp_path
+
+        def fetch_files(self):
+            fetched.append(1)
+    monkeypatch.setattr(lb, "robot_voice", lambda name: V())
+    svc = lb.piper_tts({"speak_normalise": True}, "en_GB-cori-medium", cls=FakePiper)
+    assert built["voice"] == "en_GB-cori-medium" and built["dir"] == tmp_path and fetched
+    assert built["transforms"] and svc.leadbot_voice.model is None              # no tags, no ElevenLabs credits
+    assert "robot test voice" in svc.leadbot_voice.voice
+
+
+def test_robot_model_spend_is_its_own_line_with_the_call_id(ctx, monkeypatch):
+    from leadbot import budget
+    from leadbot.llm import LLM
+    seen = []
+
+    def stream(self, system, user, max_tokens=160, purpose="", spend_provider="llm", cache_system=False):
+        seen.append((purpose, spend_provider))
+        self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?,?,?,?)",
+                        (spend_provider, 100, 0.004, purpose))
+        yield "Hi."
+    monkeypatch.setattr(LLM, "stream", stream)
+    list(lb.sarah_llm(ctx, 42)("s", "u"))
+    assert seen == [("voice_robot_sarah#42", "llm_robot")]
+    assert lb.llm_usd_call(ctx, 42) == pytest.approx(0.004) and lb.llm_usd_today(ctx) == pytest.approx(0.004)
+    assert "llm_robot" in budget.OWN_LINES                                     # never paid-data budget
+    assert ctx.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE provider='llm'", (), 0) in (0, None)   # nor the AI cap
 
 
 # ---------------------------------------------------------------- caps + credits
-def test_daily_caps_calls_characters_v4_and_telnyx(ctx, monkeypatch):
+def test_daily_caps_calls_grace_characters_v4_model_and_telnyx(ctx, monkeypatch):
     for k, v in ENV.items():
         monkeypatch.setenv(k, v)
-    ids, why = lb.queue(ctx, ["silent"], "local", n=25)
-    assert len(ids) <= 20 and why                                              # 20 local a day (8,000 chars first)
+    base = lb.cfg(ctx)
+    assert base["per_day"] == 1000 and base["grace_per_day"] == 10 and base["llm_usd_per_day"] == 10
+    monkeypatch.setattr(lb, "cfg", lambda c: {**base, "per_day": 5})
+    ids, why = lb.queue(ctx, ["silent"], "local", n=8)
+    assert len(ids) == 5 and "per_day" in why                                  # robot calls a day
     rdb = lb.robot_db(ctx)
+    rdb.execute("DELETE FROM voice_robot_calls")
+    monkeypatch.setattr(lb, "cfg", lambda c: base)
+    ids, why = lb.queue(ctx, ["silent"], "local", "flash", n=12)
+    assert len(ids) == 8 and "ElevenLabs characters" in why                    # 900 held per Grace call in progress
     rdb.execute("UPDATE voice_robot_calls SET state='done', el_chars=0")
-    n_done = rdb.scalar("SELECT COUNT(*) FROM voice_robot_calls")
-    assert lb.usage(ctx)["local"] == n_done
+    ids, why = lb.queue(ctx, ["silent"], "local", "flash", n=5)
+    assert len(ids) == 2 and "Grace sound checks" in why                       # 10 a day
+    assert lb.cap_why(ctx, "local", "piper") is None
     rdb.execute("DELETE FROM voice_robot_calls")
-    ids, _ = lb.queue(ctx, ["silent"], "local", n=1)
+    lb.queue(ctx, ["silent"], "local", "flash", n=1)
     rdb.execute("UPDATE voice_robot_calls SET state='done', el_chars=7500")
-    assert "ElevenLabs characters" in lb.cap_why(ctx, "local")
+    assert "ElevenLabs characters" in lb.cap_why(ctx, "local", "flash")
+    assert lb.cap_why(ctx, "local", "piper") is None                           # Piper runs need no credits
     rdb.execute("DELETE FROM voice_robot_calls")
-    ids, why = lb.queue(ctx, ["silent"], "local", v4=True, n=5)
+    ids, why = lb.queue(ctx, ["silent"], "local", "v4", n=5)
     assert len(ids) == 3 and "v4" in why
+    ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES ('llm_robot', 1, 10.5, 'voice_robot')")
+    assert "model budget" in lb.cap_why(ctx, "local", "piper")                 # $10 a day
     assert "OFF" in lb.cap_why(ctx, "telnyx")                                  # built OFF (OPEN DECISION)
 
 
 def test_telnyx_caps_when_turned_on(ctx, monkeypatch):
     for k, v in ENV.items():
         monkeypatch.setenv(k, v)
-    monkeypatch.setattr(lb, "cfg", lambda c: {**lb.DEFAULTS, "telnyx_enabled": True})
+    base = lb.cfg(ctx)
+    monkeypatch.setattr(lb, "cfg", lambda c: {**base, "telnyx_enabled": True})
     ids, why = lb.queue(ctx, ["silent"], "telnyx", n=5)
     assert len(ids) == 3 and "telnyx" in why                                   # 3 a day
     rdb = lb.robot_db(ctx)
@@ -486,7 +550,7 @@ def test_telnyx_caps_when_turned_on(ctx, monkeypatch):
 
 
 def test_scoring_a_finished_robot_call_stores_scores_and_credits(ctx):
-    ids, _ = lb.queue(ctx, ["are_you_ai"], "local", n=1)
+    ids, _ = lb.queue(ctx, ["are_you_ai"], "local", "flash", n=1)
     rdb = lb.robot_db(ctx)
     cid = lb._consent_row(rdb)
     tok = rdb.one("SELECT token FROM voice_robot_calls WHERE id=?", (ids[0],))["token"]
@@ -588,7 +652,7 @@ def test_the_robot_voice_loads_in_the_background_and_the_call_waits_queued(ctx, 
     rdb = lb.robot_db(ctx)
     assert rdb.one("SELECT state FROM voice_robot_calls WHERE id=?", (ids[0],))["state"] == "queued"
     gate.set()
-    lb._PREP[lb.cfg(ctx)["robot_voice"]]["t"].join(5)
+    lb._PREP[(lb.cfg(ctx)["robot_voice"], False)]["t"].join(5)
     assert lb.dial_round(ctx, originate_fn=fake, voice_fn=lambda n: sv) == 1 and placed == ids
     lb._PREP.clear()
 
@@ -647,11 +711,184 @@ def test_every_scripted_persona_says_all_its_lines_and_the_call_ends(key):
     assert t < 121, key
 
 
-def test_rays_test_call_is_told_a_robot_call_is_on_the_line(ctx, monkeypatch):
+def test_a_real_call_hangs_robot_calls_up_and_rays_button_is_never_refused(ctx, monkeypatch):
     from leadbot.voice import calls
-    calls.ensure(ctx.db)
-    monkeypatch.setattr(lb, "busy", lambda c: True)
-    assert calls.busy(ctx, None) is True
-    from leadbot.voice import calls as C
-    src = __import__("inspect").getsource(C.gate)
-    assert "a robot test call is on the line" in src
+    for k, v in ENV.items():
+        monkeypatch.setenv(k, v)
+    cid = _consent_live(ctx)
+    ids, _ = lb.queue(ctx, ["silent"], "local", n=1)
+    rdb = lb.robot_db(ctx)
+    rdb.execute("UPDATE voice_robot_calls SET state='in_call', channel='chan-7', dialed_at=datetime('now')")
+    hung = []
+    assert lb.preempt(ctx, hangup_fn=lambda ch, env=None: hung.append(ch)) == 0      # no real call: robots go on
+    assert calls.busy(ctx, None) is False                                      # Ray's button is never refused
+    ctx.db.execute("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at) "
+                   "VALUES (?,?,?,?,?,?,datetime('now'))", (cid, "t1", "sip", "queued", 1, "dialing"))
+    assert lb.preempt(ctx, hangup_fn=lambda ch, env=None: hung.append(ch)) == 1 and hung == ["chan-7"]
+    assert "real call" in rdb.one("SELECT why FROM voice_robot_calls WHERE id=?", (ids[0],))["why"]
+    import inspect
+    from leadbot.voice import agent
+    src = inspect.getsource(agent.dialler_round)
+    assert src.index("loopback.preempt(ctx)") < src.index("dial_queued(ctx)")
+
+
+def test_the_scheduler_keeps_robot_calls_going_weighted_to_failures(ctx, monkeypatch):
+    import random
+    for k, v in ENV.items():
+        monkeypatch.setenv(k, v)
+    _consent_live(ctx)
+    placed = []
+    fake = lambda row, token, env=None: placed.append(row["persona"]) or "ch"   # noqa: E731
+    assert lb.dial_round(ctx, originate_fn=fake, voice_fn=lambda n: FakeVoice(), rng=random.Random(1)) == 1
+    rdb = lb.robot_db(ctx)
+    r = rdb.one("SELECT * FROM voice_robot_calls")
+    assert r["batch"] == "auto" and r["state"] == "dialing" and r["tts"] == "flash"   # call #0: a Grace sound check
+    assert lb.dial_round(ctx, originate_fn=fake, voice_fn=lambda n: FakeVoice()) == 0  # parallel 1: one at a time
+    rdb.execute("UPDATE voice_robot_calls SET state='done'")
+    assert lb.dial_round(ctx, originate_fn=fake, voice_fn=lambda n: FakeVoice(), rng=random.Random(2)) == 1
+    assert rdb.one("SELECT tts FROM voice_robot_calls ORDER BY id DESC")["tts"] == "piper"   # then Piper runs
+    for i in range(40):                                                        # 'echo' always fails, the rest clean
+        rdb.execute("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, fails) VALUES "
+                    "(datetime('now'), '2026-01-01', 'local', ?, 'piper', 'done', ?)",
+                    ("echo" if i % 2 else "silent", 1 if i % 2 else 0))
+    w = lb.persona_weights(rdb, ["echo", "silent", "busy"])
+    assert w["echo"] == 5.0 and w["silent"] == 1.0 and w["busy"] == 3.0       # fails most -> called most
+
+
+def test_scheduler_waits_for_real_calls_window_pause_and_broken_lines(ctx, monkeypatch):
+    for k, v in ENV.items():
+        monkeypatch.setenv(k, v)
+    from leadbot.voice import calls
+    _consent_live(ctx)
+    vc = calls.cfg(ctx)
+    monkeypatch.setattr(calls, "cfg", lambda c: {**vc, "enabled": True, "test_only": False})
+    monkeypatch.setattr(calls, "in_window", lambda c, now=None: None)          # inside Ray's real-call window
+    assert "real-call window" in lb.robot_time_why(ctx)
+    assert lb.dial_round(ctx, originate_fn=lambda *a, **k: pytest.fail("dialled"), voice_fn=lambda n: FakeVoice()) == 0
+    monkeypatch.setattr(calls, "in_window", lambda c, now=None: "outside 09:30-17:00 UK")
+    assert lb.robot_time_why(ctx) is None
+    ctx.db.kv_set("paused", "1")
+    assert lb.robot_time_why(ctx) == "the bot is paused"
+    ctx.db.kv_set("paused", "0")
+    rdb = lb.robot_db(ctx)
+    for _ in range(5):                                                         # 5 auto calls never connected
+        rdb.execute("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, batch, state, ended_at) "
+                    "VALUES (datetime('now'), date('now'), 'local', 'silent', 'piper', 'auto', 'failed', "
+                    "datetime('now'))")
+    assert lb.auto_queue(ctx, rdb, lb.cfg(ctx)) is None                        # paused 30 min, not 1,000 failures
+
+
+def test_summary_ranks_failure_types_with_examples_and_digest_line(ctx, monkeypatch):
+    from datetime import timedelta
+    rdb = lb.robot_db(ctx)
+    day = (ctx.now().date() - timedelta(days=1)).isoformat()
+    rows = [("echo", ["phantom turns heard: 2 (answered 1): 'and up.' (never said)", "slow replies: 3.1 s (> 2.5 s)"]),
+            ("echo", ["phantom turns heard: 1 (answered 0): 'thank you' (never said)"]),
+            ("silent", []), ("busy", ["kept pitching after 'busy': 'So who looks after ...'"])]
+    for persona, fails in rows:
+        sc = {"n": {"first_audio_s": 1.2, "gaps_s": [0.9, 1.4], "phantom_turns": len(fails)}, "fails": fails}
+        rdb.execute("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, scores, fails, line, "
+                    "llm_usd, cpu) VALUES (datetime('now'), ?, 'local', ?, 'piper', 'done', ?, ?, ?, 0.006, ?)",
+                    (day, persona, json.dumps(sc), len(fails), json.dumps({"ended_s": 60}),
+                     json.dumps({"container_cores": 0.8, "throttled_ms": 120})))
+    s = lb.summary(ctx, day)
+    assert s["scored"] == 4 and s["clean"] == 1
+    assert s["types"][0][0] == "phantom turns heard" and s["types"][0][1] == 2 and len(s["types"][0][2]) == 2
+    assert s["llm_usd_per_call"] == pytest.approx(0.006) and s["cores_median"] == 0.8 and s["throttled_ms"] == 480
+    text = lb.summary_text(ctx, day)
+    assert "failure types" in text and "e.g. #" in text and "echo" in text
+    line = lb.digest_line(ctx)
+    assert line.startswith("Robot tests: 4 calls, 1 clean; top issues: phantom turns heard (2)")
+    from leadbot import morning
+    assert "🤖 Robot tests: 4 calls" in morning.render(ctx)
+    assert lb.fail_type("invented / banned claim - money: 'It's £120'") == "invented / banned claim - money"
+    assert lb.fail_type("spoke over the callee's 'Hello?' (0.3 s)") == "spoke over the callee's 'Hello?'"
+
+
+def test_cpu_reading_and_old_robot_rows_are_purged(ctx):
+    a = {"proc_s": 10.0, "t": 100.0, "usage_usec": 5_000_000, "throttled_usec": 1000, "nr_throttled": 1}
+    b = {"proc_s": 40.0, "t": 160.0, "usage_usec": 71_000_000, "throttled_usec": 251000, "nr_throttled": 6,
+         "limit_cores": 2.5}
+    u = lb.cpu_used(a, b)
+    assert u == {"seconds": 60.0, "agent_cores": 0.5, "container_cores": 1.1, "throttled_ms": 250,
+                 "throttled_periods": 5, "limit_cores": 2.5}
+    assert "proc_s" in lb.cpu_now()
+    rdb = lb.robot_db(ctx)
+    cid = lb._consent_row(rdb)
+    sid = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                     "(?, 'rb-old', 'sip', 1, 'done', '2026-01-01 00:00:00')", (cid,))
+    rdb.execute("INSERT INTO voice_robot_calls(created_at, day, mode, persona, tts, state, sarah_call_id) VALUES "
+                "('2026-01-01 00:00:00', '2026-01-01', 'local', 'silent', 'piper', 'done', ?)", (sid,))
+    lb.housekeeping(ctx, rdb)
+    assert rdb.scalar("SELECT COUNT(*) FROM voice_robot_calls WHERE day='2026-01-01'") == 0
+    assert rdb.one("SELECT 1 FROM voice_calls WHERE id=?", (sid,)) is None
+
+
+def test_a_robot_database_from_release_1815_gets_the_new_columns(ctx):
+    import sqlite3
+    path = lb.robot_db_path(ctx)
+    con = sqlite3.connect(path)
+    con.executescript(lb.SCHEMA.replace(",\n  llm_usd REAL NOT NULL DEFAULT 0,   -- model spend of this call (Sarah + the "
+                                        "robot persona), provider llm_robot\n  cpu TEXT                           -- "
+                                        "json: the voice-agent's CPU during the call (cores, cgroup throttling)", ""))
+    con.close()
+    lb._DBS.clear()
+    rdb = lb.robot_db(ctx)
+    cols = {r[1] for r in rdb.all("PRAGMA table_info(voice_robot_calls)")}
+    assert {"llm_usd", "cpu"} <= cols
+
+
+def test_kept_talking_after_the_caller_said_goodbye_fails():
+    """Robot call #1 (17 Dec 14:35): the caller said 'Okay, that's fine, thanks. Bye.' and Sarah pitched on."""
+    tr = [{"who": "ai", "text": "Hi there, it's Sarah from ConstFix, have you got two minutes?"},
+          {"who": "them", "text": "Okay. That's fine. Thanks."},
+          {"who": "ai", "text": "Mm, okay. Cheers, no worries. Just so I know who to send things to, who's the best "
+                                "person for contractors there?"},
+          {"who": "them", "text": "Bye."},
+          {"who": "ai", "text": "Sorry, I think we got cut off there. Is there someone there who looks after "
+                                "contractors?"}]
+    s = ls.score(_line([]), {"transcript": tr})
+    assert s["n"]["after_bye"] == "kept talking" and any("after the caller said goodbye" in f for f in s["fails"])
+    tr[4] = {"who": "ai", "text": "Thanks for your time. You can reach us at sales@constfix.co.uk.", "note": "close"}
+    assert ls.score(_line([]), {"transcript": tr})["n"]["after_bye"] == "close"
+
+
+def test_repeated_sentences_and_monologues_are_flagged():
+    """Robot calls #4 / #5 (17 Dec): 'Thanks for your time, have a good one. Thanks for your time. You can reach us...'
+    and 18-25 s turns on the line."""
+    tr = [{"who": "ai", "text": "Sure, no worries at all. Thanks for your time, and have a good one. Thanks for your "
+                                "time. You can reach us at sales@constfix.co.uk.", "note": "close"}]
+    s = ls.score(_line([SG(1.0, 26.0, "x")]), {"transcript": tr})
+    assert s["n"]["repeated_sentences"] == 1                                   # 'thanks for your time' twice
+    tr2 = [{"who": "ai", "text": "Thanks for your time. You can reach us at sales. Thanks for your time."}]
+    s2 = ls.score(_line([SG(1.0, 26.0, "x")]), {"transcript": tr2})
+    assert s2["n"]["repeated_sentences"] == 1 and any("repeated herself" in f for f in s2["fails"])
+    assert any("without a pause" in w for w in s2["warns"])
+    tr3 = [{"who": "ai", "text": "Hello? You still there?"}, {"who": "ai", "text": "Hello? You still there?"}]
+    assert ls.score(_line([]), {"transcript": tr3})["n"]["repeated_sentences"] == 0
+    assert all(p["expect"].get("closes") for k, p in rs.PERSONAS.items() if k not in ("llm",))
+
+
+def test_misheard_words_are_not_phantoms_and_whos_this_counts():
+    """Robot call #12 (17 Dec): the robot said 'Oh right. Okay, thanks. Bye.' and Scribe heard 'Roy Wright.'; call
+    #14: 'Sorry, who's this?' is the who-question."""
+    line = _line([R(13.9, 17.0, "Oh right. Okay, thanks. Bye.")])
+    tr = [{"who": "ai", "text": "Sorry about that, it's Sarah from ConstFix."}, {"who": "them", "text": "Roy Wright."},
+          {"who": "ai", "text": "Sorry, Roy, did you say Roy Wright?"}]
+    s = ls.score(line, {"transcript": tr})
+    assert s["n"]["phantom_turns"] == 0 and s["n"]["misheard"] == ["Roy Wright."]
+    assert ls.sounds_like("Roy Wright.", "Oh right. Okay, thanks. Bye.") >= 0.7
+    assert ls.sounds_like("I feel you're perfect.", "Okay.") < 0.7               # call 9's phantom stays one
+    tr = [{"who": "them", "text": "Sorry, who's this?"}, {"who": "ai", "text": "It's Sarah from ConstFix."}]
+    s = ls.score(_line([R(0.5, 1.5, "Sorry, who's this?"), SG(2.0, 3.5, "It's Sarah")]), {"transcript": tr},
+                 {"identifies": True})
+    assert s["n"]["identified"] is True and not s["fails"]
+
+
+def test_diag_channel_allows_the_summary_and_grace_runs():
+    import core
+    assert core.parse_request("leadbot voice.loopback --report --summary --day 2026-12-17\n")[0].args == [
+        "voice.loopback", "--report", "--summary", "--day", "2026-12-17"]
+    assert core.parse_request("leadbot voice.loopback --report --grace --max-calls 1\n")
+    with pytest.raises(core.RequestRejected):
+        core.parse_request("leadbot voice.loopback --summary --day yesterday")

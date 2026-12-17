@@ -254,18 +254,28 @@ class RobotVoice:
             raise ValueError(f"robot voice name {self.name!r} is not lang-speaker-quality")
         return f"{PIPER_BASE}/{lang.split('_')[0]}/{lang}/{'-'.join(spk)}/{quality}/{self.name}.onnx"
 
+    def has_files(self) -> bool:
+        onnx, cfg = self._paths()
+        return onnx.exists() and cfg.exists()
+
+    def fetch_files(self) -> None:
+        """The voice's two files into the voice cache, once (Hugging Face, as whisper's models)."""
+        if self.has_files():
+            return
+        onnx, cfg = self._paths()
+        self.dir.mkdir(parents=True, exist_ok=True)
+        get = self.fetch or _http_get
+        for path, url in ((onnx, self.url()), (cfg, self.url() + ".json")):
+            data = get(url)
+            tmp = path.with_suffix(path.suffix + ".part")
+            tmp.write_bytes(data)
+            tmp.replace(path)
+
     def ensure(self):
         if self._voice is not None:
             return self._voice
-        onnx, cfg = self._paths()
-        if not (onnx.exists() and cfg.exists()):
-            self.dir.mkdir(parents=True, exist_ok=True)
-            get = self.fetch or _http_get
-            for path, url in ((onnx, self.url()), (cfg, self.url() + ".json")):
-                data = get(url)
-                tmp = path.with_suffix(path.suffix + ".part")
-                tmp.write_bytes(data)
-                tmp.replace(path)
+        onnx, _cfg = self._paths()
+        self.fetch_files()
         if self.loader is not None:
             self._voice = self.loader(str(onnx))
         else:
@@ -300,11 +310,15 @@ def _http_get(url: str) -> bytes:
     return r.content
 
 
-def whisper_hear(pcm8k) -> str:
-    """The robot's ears: the shared local faster-whisper (no business prompt - it should hear what was said)."""
+def whisper_hear(pcm8k, model: str | None = None) -> str:
+    """The robot's ears: the shared local faster-whisper (no business prompt - it should hear what was said).
+    SCALE: `model` (limits voice.loopback.robot_stt_model, tiny.en: ~2-3x less CPU) once it is on disk, else the
+    model Sarah's own whisper uses."""
     np = _np()
     from . import agent
-    m = agent.shared_whisper(agent.resolve_stt(agent._STT_ACTIVE.get("name") or "base.en"))
+    name = model if model and agent.whisper_cached(model) else agent.resolve_stt(agent._STT_ACTIVE.get("name")
+                                                                                 or "base.en")
+    m = agent.shared_whisper(name)
     m = getattr(m, "_m", m)                              # the bare model: never counted in Sarah's hearing numbers
     x = resample(pcm8k, RATE, 16000).astype(np.float32) / 32768.0
     segs, _ = m.transcribe(x, language="en", beam_size=1, without_timestamps=True, condition_on_previous_text=False)

@@ -158,15 +158,9 @@ def month_spend(ctx, today: date) -> float:
 
 
 def busy(ctx, now_utc: datetime) -> bool:
-    """A call still in progress (one at a time) - a robot test call too (LOOPBACK). Rows older than stale_minutes
-    are closed by sweep()."""
-    if ctx.db.one("SELECT 1 FROM voice_calls WHERE state IN ('dialing','in_call')"):
-        return True
-    try:
-        from .loopback import busy as robot_busy
-        return robot_busy(ctx)
-    except Exception:                                    # noqa: BLE001 - no robot database: no robot call
-        return False
+    """A call still in progress (one at a time). Rows older than stale_minutes are closed by sweep(). LOOPBACK-SCALE:
+    a robot test call never holds a real one up - the voice-agent hangs robot calls up when a real call is queued."""
+    return bool(ctx.db.one("SELECT 1 FROM voice_calls WHERE state IN ('dialing','in_call')"))
 
 
 def sweep(ctx, now_utc: datetime | None = None) -> int:
@@ -216,8 +210,6 @@ def gate(ctx, test: bool = False, transport=None, now: datetime | None = None) -
     if month_spend(ctx, today) + float(c.get("est_gbp_per_call") or 0) > cap:
         return f"monthly call budget (£{cap:g}) used up"
     if busy(ctx, datetime.now(timezone.utc)):
-        if not ctx.db.one("SELECT 1 FROM voice_calls WHERE state IN ('dialing','in_call')"):
-            return "a robot test call is on the line (Sarah testing herself) - try again in about 2 minutes"
         return "another call is in progress"
     if not test and ctx.db.scalar("SELECT COUNT(*) FROM voice_calls WHERE test=0 AND started_at>=?",
                                   (today.isoformat(),), 0) >= int(c.get("per_day") or 0):
