@@ -531,3 +531,40 @@ def test_robot_call_reports_show_every_reply_stage_uncut():
     assert got["answer_ms_p90"] == 1700 and got["ahead_used"] == 3 and got["llm_cache_hits"] == 4
     s = loopback_score.summary([{"n": n, "fails": []}, {"n": {**n, "sarah_answer_ms_median": 1050}, "fails": []}])
     assert s["answer_ms_median_of_calls"] == 1150 and s["ahead_used_missed"] == [6, 2]
+
+
+@pytest.mark.parametrize("partial, final", [
+    ("what sort of work do you do", "what sort of work do you do?"), ("Do you do gas", "Do you do gas?"),
+    ("yeah go on", "yeah go on."), ("We use a couple of firms.", "We use a couple of firms."),
+    ("Is that right?", "Is that right?"), ("", "")])
+def test_partial_words_get_their_likely_ending(partial, final):
+    assert S.guess_final(partial) == final
+
+
+def test_a_question_without_its_question_mark_still_matches_the_final_words(ctx):
+    seen = []
+    s = _session(ctx, ["We do all the day-to-day repairs, leaks, doors. Who looks after that for you?"], seen)
+    s.ahead("what sort of work do you do")                                       # Scribe's partial: no '?'
+    said, _ = s.hear("What sort of work do you do?")
+    assert len(seen) == 1 and s.ahead_counts["used"] == 1                         # the early answer was the right one
+
+
+def test_every_missed_early_answer_says_why(ctx):
+    now = [100.0]
+    seen = []
+    s = _session(ctx, ["A.", "B, who looks after it?", "C.", "D, who?", "E.", "F, who?", "G.", "H?"], seen,
+                 clock=lambda: now[0])
+    s.ahead("we use a couple")
+    s.hear("We use a couple of firms.")                                           # the partial was the start: lag
+    s.ahead("blue sky")
+    s.hear("Green fields.")                                                       # other words
+    s.ahead("are you a robot")
+    s.hear("Are you a robot?")                                                    # an in-code answer
+    s.ahead("fine thanks")
+    now[0] += S.AHEAD_MAX_AGE_S + 1
+    s.hear("Fine, thanks.")                                                       # too old
+    s.ahead("hello")
+    s.cancel_ahead("new_turn")
+    m = s.model_metrics()
+    assert m["ahead_miss"] == {"words_lag": 1, "words": 1, "fixed": 1, "stale": 1, "new_turn": 1}
+    assert m["ahead_missed"] == 5 and m["ahead_used"] == 0
