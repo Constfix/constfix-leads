@@ -203,7 +203,7 @@ function callList(C) {
       `<button class="tg tg-${esc(t)}${t === r.tag ? " mine" : ""}" role="radio" aria-checked="${t === r.tag}" data-app="ctagset" data-id="${+r.id}" data-t="${esc(t)}">${esc(l)}</button>`).join("")}</div>
       <div class="sub" style="margin-top:6px">Your tag is kept beside the automatic one${r.auto_tag ? ` (${esc((TG.find(x => x[0] === r.auto_tag) || [, r.auto_tag])[1])})` : ""}; nothing is booked or sent.</div>` : "";
     return `<div class="call" id="call-${+r.id}"><div class="ct"><span class="n"><b>${esc(r.company || "?")}</b>
-      <span class="sub">${esc(r.when)}${r.duration_s ? " · " + dur(r.duration_s) : ""}${r.test ? " · test call" : ""}${mine ? " · your tag" : ""}</span></span>${chip}</div>${pick}</div>`;
+      <span class="sub">${esc(r.when)}${r.duration_s ? " · " + dur(r.duration_s) : ""}${r.test ? " · test call" : ""}${mine ? " · your tag" : ""}${r.details ? " · " + esc(r.details) : ""}</span></span>${chip}</div>${pick}</div>`;
   }).join("") || `<div class="sub">No calls with this outcome.</div>`;
   return filt + rows;
 }

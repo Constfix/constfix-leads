@@ -461,6 +461,8 @@ MODULES: dict[str, dict] = {
     # B4 16 Dec: AI calls (OFF) - counts only (consent rows by state, calls by outcome, the reply gap); never a number.
     # No --test-calls here: calls are never placed from the diag channel.
     "voice.calls": {"pos": set(), "flags": {"--report": None}},
+    # FOLLOWUP 17 Dec: details emails after AI calls - states, the documents on the server, wording gate (read-only)
+    "voice.followup": {"pos": set(), "flags": {"--report": None}},
     "voice.quality": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 50)}},   # HUMAN-D: how human calls sound
     # V4-TTD 17 Dec: sets kv voice.reresolve only (the voice-agent re-checks Sarah's ElevenLabs voice) + prints it
     "voice.reresolve": {"pos": set(), "flags": {"--report": None}},

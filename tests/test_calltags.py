@@ -123,7 +123,8 @@ def test_calls_tab_data_has_tags_and_today_counts_but_no_numbers_names_or_words(
     first = next(r for r in s["recent"] if r["id"] == a)
     assert first["tag"] == "interested" and first["tag_label"] == "Interested" and first["company"] == "Acme Blocks Ltd"
     assert set(first) == {"id", "when", "test", "outcome", "words", "duration_s", "company", "tag", "tag_label",
-                          "auto_tag", "ray_tag"}
+                          "auto_tag", "ray_tag", "details"}     # FOLLOWUP: 'details emailed at 14:02' (no address)
+    assert first["details"] == ""                                # no address given on this call: nothing to say
     blob = json.dumps(s)
     assert "07700" not in blob and "Jane" not in blob and "7946" not in blob and "add you" not in blob
     assert [t for t, _ in s["tags"]] == list(tags.TAGS)

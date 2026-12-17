@@ -78,18 +78,20 @@ BANK_HOLIDAYS = {"2026-01-01", "2026-04-03", "2026-04-06", "2026-05-04", "2026-0
                  "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30",
                  "2027-12-27", "2027-12-28"}
 MAX_TEST_CALLS = 10
+FOLLOWUP_COLS = (("email_confirmed_at", "TEXT"), ("details_state", "TEXT"), ("details_why", "TEXT"),
+                 ("details_emailed_at", "TEXT"), ("details_msg_id", "INTEGER"), ("details_tries", "INTEGER"))
 
 
 def ensure(db) -> None:
     consent.ensure(db)
     db.executescript(SCHEMA)
     have = {r[1] for r in db.all("PRAGMA table_info(voice_calls)")}
-    # Ray 23:19: the contractors' address; HUMAN-D2: Ray's taps 'on their list' / 'first job' (added to old tables)
-    # EMAILFIX 17 Dec: email_confirmed_at - they said yes to her read-back of the address kept (a follow-up mails only
-    # a confirmed address)
-    for col in ("email_given", "email_kind", "ray_list_at", "ray_job_at", "email_confirmed_at"):
+    # Ray 23:19: the contractors' address; HUMAN-D2: Ray's taps 'on their list' / 'first job' (added to old tables);
+    # FOLLOWUP 17 Dec: the read-back confirmed + the details email after the call (voice/followup.py)
+    for col, typ in (("email_given", "TEXT"), ("email_kind", "TEXT"), ("ray_list_at", "TEXT"), ("ray_job_at", "TEXT"),
+                     *FOLLOWUP_COLS):
         if col not in have:
-            db.execute(f"ALTER TABLE voice_calls ADD COLUMN {col} TEXT")
+            db.execute(f"ALTER TABLE voice_calls ADD COLUMN {col} {typ}")
     from . import tags                                   # CALL-TAGS 17 Dec: auto_tag / ray_tag / ray_tag_at
     tags.ensure(db)
     scrub_names(db)
