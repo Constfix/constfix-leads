@@ -1,0 +1,90 @@
+== diag pecr2a at 2026-12-17T03:28:26Z (server time UTC) ==
+
+$ sql: SELECT substr(COALESCE(json_extract(data,'$.reason'),''),1,120) r, COUNT(DISTINCT firm_id) firms FROM events WHERE type='rejected' AND ts >= datetime('now','-2 days') AND json_extract(data,'$.reason') LIKE 'not confirmed corporate%' GROUP BY 1 ORDER BY 2 DESC LIMIT 30
+r	firms
+not confirmed corporate (PECR)	1016
+not confirmed corporate (PECR): Companies House HTTP 429, retry later	33
+not confirmed corporate (PECR): company number on site is not an active Companies House record	8
+not confirmed corporate (PECR): several Companies House matches	2
+not confirmed corporate (PECR): Companies House 14564719 is dissolved ltd	1
+not confirmed corporate (PECR): Companies House 13947215 is dissolved ltd	1
+not confirmed corporate (PECR): Companies House 10632932 is dissolved ltd	1
+not confirmed corporate (PECR): Companies House 08512376 is liquidation ltd	1
+not confirmed corporate (PECR): Companies House 06660179 is dissolved ltd	1
+not confirmed corporate (PECR): Companies House 05773214 is dissolved ltd	1
+(10 row(s))
+
+$ sql: SELECT substr(COALESCE(json_extract(data,'$.ndp'),'-'),1,90) ndp, substr(COALESCE(json_extract(data,'$.ndp_more'),'-'),1,60) more, COUNT(DISTINCT firm_id) firms FROM events WHERE type='rejected' AND ts >= datetime('now','-2 days') AND json_extract(data,'$.reason') LIKE 'not confirmed corporate%' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 30
+ndp	more	firms
+-	-	758
+no postcode on the site (no other page to read)	-	246
+no active company with exactly the website's name	-	181
+name matches, but no postcode on the site is its registered office / officer address	-	105
+only a virtual-office postcode on the site (no other page to read)	-	12
+another entity / sole trader: the site says 'sole trader'	-	8
+another entity / sole trader: 'Certificate Contact LOGIN Privacy Policy Brit Bricks Ltd' o	-	1
+another entity / sole trader: 'Delta Services Group Ltd' on https://kennettelectrics.com/p	-	1
+another entity / sole trader: 'MBlue Ltd' on https://abelectricalbasildon.co.uk/	-	1
+another entity / sole trader: 'Red Clam Ltd' on https://grantley.co.uk/lettings/landlord-r	-	1
+another entity / sole trader: 'Testing Westminster I Want A Local Safetech LTD' on https:/	-	1
+another entity / sole trader: 'Wilder Coe and Stevenage Packaging Ltd.' on https://stevena	-	1
+another entity / sole trader: 'owned by' on https://www.specialistleakdetection.com/privac	-	1
+another entity / sole trader: company number 00491724 on the site is not an active company	-	1
+another entity / sole trader: company number 01065639 on the site is not an active company	-	1
+another entity / sole trader: company number 01345584 on the site is not an active company	-	1
+another entity / sole trader: company number 02299421 on the site is not an active company	-	1
+another entity / sole trader: company number 06660179 on the site is not an active company	-	1
+another entity / sole trader: company number 08512376 on the site is not an active company	-	1
+another entity / sole trader: company number 13947215 on the site is not an active company	-	1
+another entity / sole trader: company number 14564719 on the site is not an active company	-	1
+another entity / sole trader: the finder had company 13319076 for this firm, not 10617533	-	1
+another entity / sole trader: the finder had company 14605409 for this firm, not 07649903	-	1
+another entity / sole trader: the finder had company 15006931 for this firm, not 05045727	-	1
+another entity / sole trader: the finder had company 17589957 for this firm, not SC839863	-	1
+another entity / sole trader: the site says 'are a partnership'	-	1
+name matches, but its registered office is a virtual office	-	1
+name matches, but no postcode on the site is its registered office / officer address	{"url":"https://astapropertymanagement.co.uk/contact-us","re	1
+name matches, but no postcode on the site is its registered office / officer address	{"url":"https://www.bigstoragecompany.com/contact-us","read"	1
+name matches, but no postcode on the site is its registered office / officer address	{"url":"https://www.inter-property.co.uk/contact-us","read":	1
+(30 row(s))
+
+$ sql: SELECT group_concat(k, ',') FROM (SELECT DISTINCT j.key k FROM events e, json_each(e.data) j WHERE e.type='rejected' AND e.ts >= datetime('now','-2 days') AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%')
+group_concat(k, ',')
+pages,phones,segment,segment_score,competitor_score,postcodes,closeness,reason,finder_segment,legal_pages,firm_type_rank,portals,segment_by,segment_record,segment_from,relabel,ndp,ndp_more,area_how,area_more,postcodes_more,firm_type_kept,secs,sic_record,landlord,ch_agent
+(1 row(s))
+
+$ leadbot tools.reject_sample --reason pecr --summary --n 600 --hours 48
+600 most recent 'pecr' rejects in the last 48 h, by what the site looks like (crawl cache, no AI; Companies House off).
+     n  past it now  form-ready  kind
+   123           98           0  ch_bulk: name only
+   100           56           0  companies_house: name only
+    85           33           0  directory:safeagent: name only
+    57           50           0  claude_ws: name only
+    54           46           0  brave: name only
+    46           20           0  ico: name only
+    35           32           0  ch_bulk: registered at a virtual office, no number on the site
+    28           24           0  forms_used: name only
+    17           13           0  companies_house: registered at a virtual office, no number on the site
+     7            3           0  directory:rics: name only
+     6            6           0  directory:tpo: name only
+     6            4           0  ico: registered at a virtual office, no number on the site
+     6            6           0  claude_ws: a company number on the site
+     4            4           0  claude_ws: a legal name on the site, no number
+     3            3           0  companies_house: a legal name on the site, no number
+     3            3           0  directory:ipla: name only
+     3            3           0  directory:tpi: name only
+     2            1           0  directory:lca: name only
+     2            2           0  brave: a legal name on the site, no number
+     2            1           0  osm: name only
+     1            0           0  member_list:arco: name only
+     1            0           0  agent_relink: name only
+     1            1           0  rmc_self: name only
+     1            0           0  directory:fia: registered at a virtual office, no number on the site
+     1            1           0  rmc_self: a legal name on the site, no number
+     1            1           0  rsh: name only
+     1            1           0  directory:rics: registered at a virtual office, no number on the site
+     1            1           0  directory:safeagent: a company number on the site
+     1            1           0  directory:safeagent: registered at a virtual office, no number on the site
+     1            1           0  directory:safeagent: a legal name on the site, no number
+     1            0           0  forms_used: a company number on the site
+   600          415           0  total
