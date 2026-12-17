@@ -1868,7 +1868,7 @@ class CallSession:
                     if not want_q and not why and words:     # BRAIN2: one sentence that alone runs past the turn's
                         n = len(words.split())               # words is cut at a comma (a question keeps its last
                         if n > mw and not script.turn_done(words, 0, 0):            # clause)
-                            words = script.shorten(words, max(mw - n_words, 12))
+                            words = (moodread.cut if room else script.shorten)(words, max(mw - n_words, 12))
                         elif script.turn_done(words, 0, 0) and n_words + n > mw + 8:
                             words = script.shorten(words, max(mw - n_words, TRIM_Q_MAX_WORDS))
                     if md.asked >= 2 and md.mood == "rushed" and not why and words and n_said and \

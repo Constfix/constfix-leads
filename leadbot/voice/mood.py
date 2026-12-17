@@ -157,16 +157,26 @@ _AI_WORDS = re.compile(r"(?i)\b(?:ai|a\.i\.|assistant|automated|robot|artificial
 _LIST_NEXT = re.compile(r"^\s*,\s*(?:and |or )?[\w'-]+(?:\s+[\w'-]+){0,2}\s*(?:,|\band\b|\bor\b)")
 
 
+_LIST_TAIL = re.compile(r"(?i)^\s*,?\s*(?:and |or |plus )?(?:that (?:sort|kind) of (?:thing|stuff|work)|and so on|all that|"
+                        r"stuff like that|things like that|the usual|you name it)\b")
+_PLACE = re.compile(r"(?i)\b(?:london|hertfordshire|herts|essex|kent|surrey|sussex|berkshire|berks|buckinghamshire|bucks|"
+                    r"bedfordshire|beds|middlesex|boroughs?)\b")
+
+
 def cut(sentence: str, max_words: int) -> str:
     """script.shorten (cut at a comma, never a fragment), but never inside a list: '..., so we do leaks.' (with
-    ', damp and doors' after it) goes back to the comma before the list."""
+    ', damp and doors' or ', that sort of thing' after it) goes back to the comma before the list. A sentence naming
+    the areas we cover (two places or more) is never cut: that is their answer (SARAH-STYLE keeps it whole too)."""
     t = " ".join(str(sentence or "").split())
+    if len(_PLACE.findall(t)) >= 2:
+        return t
     out = script.shorten(t, max_words)
     while out != t:
         head = out[:-1]
         last = re.split(r"\s*[,;]\s*", head)[-1]          # the head ends on a list's first item(s) only when its
-        if not t.startswith(head) or len(last.split()) > 4 or not _LIST_NEXT.match(t[len(head):]):   # last part is
-            return out                                    # short and more items follow
+        rest = t[len(head):]                              # last part is short and more items follow
+        if not t.startswith(head) or len(last.split()) > 4 or not (_LIST_NEXT.match(rest) or _LIST_TAIL.match(rest)):
+            return out
         shorter = script.shorten(t, len(head.split()) - 1)
         if shorter == out:
             return out

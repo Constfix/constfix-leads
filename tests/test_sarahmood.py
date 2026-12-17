@@ -271,3 +271,15 @@ def test_a_rushed_caller_still_hears_a_question_when_she_had_nothing_else(ctx):
     s = _started(ctx, ["Who's the best person to send our details to?"])
     said, _ = s.hear("I've got about two minutes. What do you need from me, and how long will it take?")
     assert said.rstrip().endswith("?")
+
+
+@pytest.mark.parametrize("sentence, n, want", [                     # replay of robot #296 / #284 / #272
+    ("Yeah, so basically, we cover leaks, damp, doors and that sort of day-to-day repair work.", 12,
+     "Yeah, so basically, we cover leaks, damp, doors and that sort of day-to-day repair work."),
+    ("So basically we take on the day-to-day repairs, leaks, damp, doors, that sort of thing.", 12,
+     "So basically we take on the day-to-day repairs."),
+    ("Yeah, we cover all London boroughs, plus the towns around it like Hertfordshire, Essex, Kent and Surrey.", 8,
+     "Yeah, we cover all London boroughs, plus the towns around it like Hertfordshire, Essex, Kent and Surrey."),
+])
+def test_the_short_turn_cut_keeps_lists_and_the_areas_whole(sentence, n, want):
+    assert mood.cut(sentence, n) == want
