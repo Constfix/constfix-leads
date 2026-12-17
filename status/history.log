@@ -45,3 +45,4 @@
 2026-12-16T22:24:56Z {"tag": "release-20261217-0210", "result": "rolled back", "why": "no 'started' event after 247 s", "rollback": "PROBLEM: no 'started' event after 247 s"}
 2026-12-17T01:40:00Z {"tag": "release-20261217-0535", "result": "deployed", "title": "Release: Sarah opens 'Hi, it's Sarah from ConstFix' for firms with a signed contract and always confirms she's an AI when asked; Ray's contract list now\u2026"}
 2026-12-17T01:42:11Z {"result": "voice voice up", "tag": "release-20261217-0535"}
+2026-12-17T01:44:29Z {"result": "voice unhealthy", "tag": "release-20261217-0535", "why": "voice-agent crash-looping (status restarting, exit 1, 11 restarts)"}
