@@ -1,0 +1,127 @@
+# SARAH-FLOW - the shape of a call (17 Dec 2026, evening)
+
+Branch `wip/sarahflow`. Each fix was pushed as its own commit and released by the lead as it landed.
+Goal: Sarah handles the shape of a call the way a good human caller does:
+- she notices someone is busy and wraps up fast and politely
+- she always reaches a proper close (her contact line + the opt-out offer, PECR)
+- she never loops or repeats herself
+- she handles "who is this?" naturally
+
+Evidence: robot calls #14-#245, read through the diag channel (`--report --call N`, 4 requests).
+
+## What changed
+
+### 4c0cfcd2: busy callers, who-loops, gas (released 2325)
+
+**1. Busy callers.** A caller who can't talk ("I'm in the middle of something, I can't really talk now", "bad time", "I'm driving", "I'm at work") gets `script.cant_talk`.
+- She never pitches and never says "I'll be quick" (`keeps_going` drops those sentences). Her one kind question, a better time or an email for our details, is kept.
+- With no question left, she says "I'll let you go." + Ray's close.
+- A second "can't talk" means "I'll let you go." + the close, in code.
+- Silence after her question means the close, not "still there?" twice (`wrapped_up` / `busy_wrapped`).
+- Their answer to her question gets a note telling the model to add [END].
+- A rushed caller who still listens ("make it quick", "go on", "I've only got a minute") is not `cant_talk`.
+- Before: busy 5/5 calls had no close (#175 #203 #205 #212).
+
+**2. No who-loop.** A who-question asked again right after her who line goes to the model. Its note says why she's calling, in plain words, and a repeat of the who line is dropped.
+- Before: "Sorry, what?" x3 got the same line x3 (#189 #234 #241 #245), and "Who's this, and what's it regarding?" got it again (#195).
+
+**3. Bad line.** Three caller turns in a row that didn't get her words ("Sorry, what?", "who's this?", "the line's rubbish") end the call with "I'll let you go." + the close.
+- An AI question in that turn is still answered first.
+- Before: a bad-line loop with no close (#198).
+
+**4. Misheard who-questions** now get her name in code: "What is this?", "who did you say/see ...", "did you say you were" (#199 #207 #229).
+
+**5. Gas line not fired by passing mentions.** It is no longer said for a boiler of the caller's own mentioned in passing ("boiler man due", "the boiler's gone at home", "a boiler clanking in the back") (#201 #208 #218).
+- It is also not said again when they only say it back ("Right, so no gas.") (#206).
+- A gas offer the model writes after the line was said is dropped, not replaced by the line again (#208).
+- A gas question still gets Ray's line in code, every time.
+
+### 929c953b: scorer, robot and judge (released 2325)
+
+**6. "No close" is a WARN, not a FAIL, when the robot left her no turn.**
+- When the robot's own 120 s limit ended the call mid-conversation (#193 #198 #200 #206 #208).
+- When the robot hung up less than 1.5 s after its own last words with no Sarah audio after them (#173 #178).
+- When she had a turn and didn't close, it is still a FAIL (busy #205-type calls).
+
+**7. Repeats on request.** Saying a line again once after "Sorry, what?" / "say that again" / "I can't hear you" is not "repeated herself"; three times in a row still is.
+
+**8. Robot goodbye.** After its own goodbye the robot waits up to 3 s for her reply, then hangs up when she stops.
+- It used to hang up 0.5-0.8 s after its own words.
+- A model-played caller says "Sorry, I've got to go. Bye." 15 s before its limit, so it is never cut off mid-call.
+- An abrupt hang-up with no goodbye still happens at once.
+
+**9. Bug judge.** Its rule now knows Ray's approved short close. Who she is was said in the opening, so no "no_close" for the approved close (#179 T6, #218 T6).
+
+### e44c1fd7: interrupted close (released, d4288fe9)
+
+**10.** Talked over near the end of her close, after the opt-out offer had gone out (by the transport's cautious estimate of heard words), she says "Goodbye." and the call ends. Before, the whole close was said again (#165 #235).
+- Cut before the opt-out offer, the close is still said again (PECR).
+- Scorer: her line said again once after being talked over is not a repeat.
+
+### f00f1b1c: never the same sentence twice in one turn (released, 4fa4284d)
+
+**11.** #235 ("Got it, thanks. Got it, thanks. Is it you who ..."): after a dropped check, `_move_on`'s note told the model to say "Got it, thanks.", so it said it again after hers. The move-on reply's opening reaction is dropped when she already reacted, and any sentence already said in the turn is dropped.
+
+### 09a59091: gas line plus another question
+
+**12.** A gas mention that comes with another question ("No gas or boilers. Do you cover Essex too?" #206; "... Then you? Same chap about the boiler contract" #241) is handled in two parts:
+- Ray's gas line first, in code, as its own transcript line.
+- Then the model answers the rest, with a note not to mention gas again. A gas offer in that answer is dropped; no FALLBACK.
+- A gas question on its own is still the line in code.
+
+### ab830047: robot hearing (robot only)
+
+**13.** The robot no longer takes a lone "Bye." heard from Sarah before her close as her close. In #196 its whisper heard her 0.3 s "Mm." as "Bye.", and it hung up.
+
+### Files
+- `leadbot/voice/script.py`: cant_talk, still_listening, keeps_going, cant_hear, didnt_get_her, same_line, said_in, opt_out_offered, gas_aside, gas_recap, more_than_gas, mentions_gas; WHO_CONFUSED + 3 mishearings.
+- `leadbot/voice/session.py`: `_fixed` (busy again / unheard streak / who again / gas lead / heard close), `_notes`, `hear_stream` filters, `wrapped_up` / `busy_wrapped`.
+- `leadbot/voice/agent.py`: one change. The silence close after a busy caller starts "I'll let you go." and has its own note.
+- `leadbot/voice/loopback_score.py`: `cut_off`, `repeated` on request / after being talked over.
+- `leadbot/voice/robot_script.py`: the robot's goodbye wait, its pre-limit "got to go", and the lone-bye rule.
+- `leadbot/voice/robot_bugs.py`: the judge's close rule.
+
+## Tests
+- `tests/test_sarahflow.py` (47) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
+- `tests/test_loopback.py::test_a_game_caller_that_decides_to_go_says_it_then_hangs_up` was updated: the robot now waits for her close after "Not interested. Bye."
+- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 1878 passed, 1 skipped.
+  - 2 tests fail the same way on main, both network-only (huggingface blocked here): test_smartturn.py::test_the_session_loader_records_why_and_never_raises and test_voiceb_loop_free.py::test_models_load_in_a_worker_thread_and_fall_back_to_the_loop.
+- `script.wording_approved()` is still True: no approved text changed, and no new fixed wording. Sarah only uses LET_GO, CLOSE_SHORT, BRIEFED_WHO, GAS_LINE, GOODBYE; the rest is the model's own words under notes.
+
+## Numbers
+Before (robot calls #190-#245, release 2204, from the lead and the summaries):
+- no close: 18 (busy 5/5, bughunt 8/17, game 5/8)
+- repeated herself: 7 (#195 #206 #208 #234 #235)
+- bug-hunt: no_close x22, repeated_line x9, loop x2, ignored_question x3
+
+Where the cause was found in the transcripts:
+- busy 5/5: her flow. Fixed (1).
+- Game/bughunt no-close: mostly the robot's 120 s limit or its 0.8 s hang-up, so a scorer/robot artifact. Fixed (6, 8).
+- 4 of the 7 repeats were the who line x3; 2 were the gas line; 1 was "Got it, thanks." twice. Fixed (2, 5, 11). Plus #165/#235's close repeat (10).
+- Judge no_close on the approved close: judge rule (9).
+
+After (calls since #246): see the end of this file (filled in from the diag summary when it came back).
+
+## Hearing, for the timing / hearing agent (not flow)
+- "Who is this?" often doesn't reach her transcript as itself. Whisper gives "SOTY What is this?", "Who did you see where?", "sorry if he did you say you were", "Yeah. Hello. He's safe." (#14 #26-#28 #179 #199 #207). The first three are now caught in code (4); the last is hearing only.
+- Split caller lines ("Sorry, I'm in the middle of something." / "I can't really talk now.") arrive as two turns (#175 #203). The flow now copes, but a rejoin would be cleaner.
+- Robot phantoms such as "Five." and the answered background voice (#212) belong to the hearing / room agents.
+
+## Open decisions (for Ray / the lead)
+1. **Busy.** She asks one question (a better time, or an email) as Ray's prompt says, then closes on silence, their answer, or a second "can't talk". The alternative is to close at once on the first "can't talk": faster, but it skips Ray's "agree a better time".
+2. **"Hello? You still there?" twice.** It is said twice verbatim before the close on a dead line; the bug judge flags it as repeated_line/loop (#179 T5, #218 T5). Options: the second silence goes straight to the close, or a second, different approved check-in line (new wording, so Ray's call). Unchanged for now; the timing agent owns STILL_THERE_MAX.
+3. **Gas line narrowed.** It is no longer said for a boiler of their own mentioned in passing, or for "so no gas" after it was said; with a second question, the model answers that after the line. Ray's rule ("gas line in code") still holds for every gas question. Please confirm the narrowing.
+4. **Bug judge close rule.** The judge now accepts Ray's short close (lawyer OK'd), which doesn't repeat "who we are"; ConstFix's name was said in the opening. If the lawyers want the name in every ending, CLOSE_SHORT itself would change (Ray's wording).
+5. **Robot behaviour (robot only, no spend).**
+   - A model-played caller says it has to go 15 s before the 120 s limit.
+   - After its own goodbye the robot waits up to 3 s for her reply.
+   - A raised limit would test longer calls, but means more spend per call.
+
+## Hard lines
+None crossed:
+- AI disclosure is answered first on every new close path.
+- Unbriefed openings are unchanged.
+- No persona change.
+- The opt-out offer is in every close and is never cut: an interrupted close is still said again unless the opt-out offer had gone out.
+- No approved text changed.
+- No new spend, no outward actions, no phone numbers.
