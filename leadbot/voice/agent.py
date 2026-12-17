@@ -1078,7 +1078,12 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     stt = (services or {}).get("stt") or make_stt(ps)
     tts = (services or {}).get("tts") or tts_service(cfg)
     vad = vad_stage(cfg)
-    return Pipeline([transport.input(), Ear(), *([vad] if vad is not None else []), stt, Bridge(), tts, Watch(), Tap(),
+    bp = Bridge()
+    if hasattr(tts, "leadbot_resay"):                    # V4-TTD: sentences the v4 voice owed, said again on Flash
+        async def resay(text: str) -> None:
+            await bp.push_frame(TTSSpeakFrame(text))
+        tts.leadbot_resay = resay
+    return Pipeline([transport.input(), Ear(), *([vad] if vad is not None else []), stt, bp, tts, Watch(), Tap(),
                      transport.output()])
 
 
@@ -1452,18 +1457,42 @@ class ElevenRefused(Exception):
 
 
 def _eleven_fetch(voice: str, model: str, voice_settings: dict | None, key: str):
-    def fetch(text: str) -> bytes:
+    def refused(r):
+        try:
+            code = eleven_error(r.json())
+        except ValueError:
+            code = ""
+        return ElevenRefused(r.status_code, code)
+
+    def tts(text: str, m: str) -> bytes:
         import httpx
-        body = {"text": text, "model_id": model, **({"voice_settings": voice_settings} if voice_settings else {})}
+        body = {"text": text, "model_id": m, **({"voice_settings": voice_settings} if voice_settings else {})}
         r = httpx.post(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}", params={"output_format": "pcm_16000"},
                        headers={"xi-api-key": key}, json=body, timeout=20)
         if r.status_code != 200:                         # 12:06: 'clip failed (HTTPStatusError)' said nothing useful
-            try:
-                code = eleven_error(r.json())
-            except ValueError:
-                code = ""
-            raise ElevenRefused(r.status_code, code)
+            raise refused(r)
         return r.content
+
+    def ttd(text: str) -> bytes:                         # V4-TTD: v3 / v4 only on Text to Dialogue (POST, PCM 16 kHz)
+        import httpx
+        body = {"inputs": [{"text": text, "voice_id": voice}], "model_id": model}
+        if ttd_voice_settings(voice_settings):
+            body["settings"] = ttd_voice_settings(voice_settings)
+        r = httpx.post(f"{ELEVEN_API}/v1/text-to-dialogue", params={"output_format": "pcm_16000"},
+                       headers={"xi-api-key": key}, json=body, timeout=20)
+        if r.status_code != 200:
+            raise refused(r)
+        return r.content
+
+    def fetch(text: str) -> bytes:
+        if not is_dialogue_model(model):
+            return tts(text, model)
+        try:
+            return ttd(text)
+        except ElevenRefused as e:                       # the clip in the same voice on Flash (tags never read out)
+            log.warning("acknowledgements: %s clip refused (%s): Flash, same voice", model, e)
+            from .naturalness import strip_tags
+            return tts(strip_tags(text), ELEVEN_DEFAULT_MODEL)
     return fetch
 
 
@@ -1843,7 +1872,69 @@ def prewarm_voice(cfg: dict, ctx=None, start=None) -> None:
             eleven_resolved(cfg, key, ch["voice"], ctx=ctx)
         except Exception:                                # noqa: BLE001 - the first call checks again
             log.warning("ElevenLabs voice check at start-up failed")
+        if start is None:                                # V4-TTD: re-checked without a restart (not in tests)
+            voice_refresh_loop(cfg, ctx, key, ch["voice"])
     (start or _in_background)(run)
+
+
+# ---------------------------------------------------------------- V4-TTD: the voice re-checked without a restart
+# Ray upgrades his ElevenLabs plan / key while the agent runs: the spoken chain runs again - when kv voice.reresolve is
+# set (python -m leadbot.voice.reresolve --report, allowed on the diag channel) or, while the call voice is NOT the
+# wanted one, every voice.reresolve_s (default 10 min), doubling up to 2 h while nothing changes (each round speaks
+# 'Hi there.' a few times - ElevenLabs credits). A new pick also remakes the acknowledgement clips in that voice.
+KV_RERESOLVE = "voice.reresolve"
+RERESOLVE_S, RERESOLVE_MAX_S = 600, 7200
+
+
+def reresolve_once(cfg: dict, key: str, voice: str, ctx=None, now=time.time, chain=None, remake=None):
+    """Run the spoken chain again now (inline). (old pick, new pick); a change remakes the clips."""
+    from .naturalness import elevenlabs_voice_id, settings
+    want = elevenlabs_voice_id(voice)
+    model = str(settings(cfg).get("elevenlabs_model") or ELEVEN_DEFAULT_MODEL).strip()
+    with _pick_lock():
+        old = _RESOLVED.get((want, model)) or _kv_resolved(ctx, want, model)
+        _CHAIN_PENDING.add((want, model))
+        try:
+            new = (chain or resolve_chain)(cfg, key, want, model, ctx)
+        finally:
+            _CHAIN_PENDING.discard((want, model))
+    if new != old:
+        log.info("ElevenLabs voice re-check: %s -> %s", _name(old) if old else "none", _name(new))
+        try:
+            (remake or _remake_acks)(cfg)
+        except Exception as e:                           # noqa: BLE001
+            log.warning("ElevenLabs voice re-check: clips not remade (%s)", type(e).__name__)
+    return old, new
+
+
+def _remake_acks(cfg: dict) -> None:
+    clips = ack_clips(cfg)
+    _ACKS.clear()
+    _ACKS.update(clips)
+
+
+def voice_refresh_loop(cfg: dict, ctx, key: str, voice: str, sleep=time.sleep, now=time.time, rounds=None,
+                       once=None) -> None:
+    """The background re-check (see above). rounds: stop after that many polls (tests)."""
+    from .naturalness import elevenlabs_voice_id, settings
+    base = float((cfg or {}).get("reresolve_s") or RERESOLVE_S)
+    interval, next_at, n = base, now() + base, 0
+    want = (elevenlabs_voice_id(voice), str(settings(cfg).get("elevenlabs_model") or ELEVEN_DEFAULT_MODEL).strip())
+    while rounds is None or n < rounds:
+        n += 1
+        sleep(60)
+        try:
+            flag = _kv_get(ctx, KV_RERESOLVE)
+            on_wanted = (_RESOLVED.get(want) or _kv_resolved(ctx, *want)) == want
+            if not flag and (on_wanted or now() < next_at):
+                continue
+            if flag:
+                _kv_set(ctx, KV_RERESOLVE, "")
+            old, new = (once or reresolve_once)(cfg, key, voice, ctx)
+            interval = base if (flag or new != old) else min(interval * 2, RERESOLVE_MAX_S)
+            next_at = now() + interval
+        except Exception as e:                           # noqa: BLE001 - never stops the agent
+            log.warning("ElevenLabs voice re-check failed (%s)", type(e).__name__)
 
 
 def _pick_lock():
@@ -1991,6 +2082,7 @@ def _recheck_scoped(api, vid: str, now=time.time, spawn=None, every: float = 60.
             _RECHECK["busy"] = False
     (spawn or _in_background)(run)
 _RESOLVED: dict = {}                                     # (wanted voice, wanted model) -> (voice, model) this process
+_RESOLVED_AT: dict = {}                                  # (wanted voice, wanted model) -> when the chain last ran
 _CHAIN_PENDING: set = set()
 KV_RESOLVED = "voice.elevenlabs_resolved"                # json: want, voice, model, how, at
 KV_PERM_ASKED = "voice.elevenlabs_perm_asked"            # the day Ray was last asked to widen the key
@@ -2050,7 +2142,7 @@ def _kv_resolved(ctx, want: str, model: str):
 
 
 def resolve_chain(cfg: dict, key: str, want: str, model: str, ctx=None, probe=None, hprobe=None,
-                  now=time.time) -> tuple[str, str]:
+                  now=time.time, tprobe=None) -> tuple[str, str]:
     """The first (voice, model) of _chain that speaks: remembered for the process and in kv voice.elevenlabs_resolved;
     every step logged (status / ElevenLabs' reason, never the key). Grace refused on every model -> Ray is told what
     to change on the key (log + his queue, once a day)."""
@@ -2062,6 +2154,22 @@ def resolve_chain(cfg: dict, key: str, want: str, model: str, ctx=None, probe=No
     tried = []
     pick = (ELEVENLABS_VOICES["lily"], ELEVEN_DEFAULT_MODEL)
     for vid, m in _chain(cfg, want, model):
+        if is_dialogue_model(m):                         # V4-TTD: v3 / v4 speak only on the Text to Dialogue socket
+            if v4_transport(cfg) == "off":
+                tried.append(f"{names.get(vid, vid)} on {m}: skipped (voice.v4_transport off)")
+                continue
+            ok, why = (tprobe or probe or ttd_probe)(key, vid, m, vs)
+            if not ok:
+                tried.append(f"{names.get(vid, vid)} on {m}: text-to-dialogue {why}")
+                continue
+            tried.append(f"{names.get(vid, vid)} on {m}: ok (text-to-dialogue)")
+            pick = (vid, m)
+            _ELEVEN_OK[("voice", vid)] = True
+            _ELEVEN_OK[("model", m, vid)] = True
+            _kv_set(ctx, KV_RESOLVED, json.dumps({"want": f"{want}|{model}", "voice": vid, "model": m,
+                                                  "how": "spoken check (text-to-dialogue websocket)",
+                                                  "transport": "dialogue", "at": int(now())}))
+            break
         ok, why = (probe or ws_probe)(key, vid, m, vs)
         how = "spoken check (websocket)"
         if not ok:
@@ -2079,6 +2187,7 @@ def resolve_chain(cfg: dict, key: str, want: str, model: str, ctx=None, probe=No
                                               else "http", "at": int(now())}))
         break
     _RESOLVED[(want, model)] = pick
+    _RESOLVED_AT[(want, model)] = now()
     _CHAIN_PENDING.discard((want, model))
     _WHY[(want, model)] = ("spoken check: " + " | ".join(tried))[:300] if pick != (want, model) else None
     log.info("ElevenLabs voice chain (spoken check%s): %s -> using %s on %s",
@@ -2210,6 +2319,194 @@ def ws_probe(key: str, vid: str, model: str, vs: dict, timeout: float = 6.0) -> 
         return False, f"{type(e).__name__}{' HTTP ' + str(status) if status else ''}{': ' + reason[:60] if reason else ''}"
 
 
+
+# ---------------------------------------------------------------- V4-TTD 17 Dec (Ray: 'our sarah should have emotions')
+# ElevenLabs docs (TTS vs TTD websockets; TTD websocket reference): the text-to-speech stream-input / multi-stream-input
+# websockets the calls used do NOT take eleven_v3 / eleven_v4 (the 12:06 HTTP 400); those models speak on the Text to
+# Dialogue websocket only - first message registers 'voices', then 'inputs': [{text, voice_id, new_turn}], 'flush';
+# 'is_final' ends a context; 20 s inactivity limit (keep_alive). Pipecat 1.18 ships ElevenLabsDialogueTTSService
+# (pipecat.services.elevenlabs.dialogue.tts) on wss://api.elevenlabs.io/v1/text-to-dialogue/multi-stream-input with
+# context_id per message, default model eleven_v4_turbo - the probe below speaks exactly that protocol, so a pair is
+# used on a call only once it has spoken the way the call will speak it.
+DIALOGUE_STALL_S = 1.5                                   # no audio this long after a sentence -> Flash for the call
+
+
+def is_dialogue_model(model: str | None) -> bool:
+    """eleven_v3* / eleven_v4* - the models only the Text to Dialogue endpoints serve."""
+    return str(model or "").strip().lower().startswith(("eleven_v3", "eleven_v4"))
+
+
+def v4_transport(cfg: dict | None) -> str:
+    """limits voice.v4_transport: 'dialogue' (default - v4 through Text to Dialogue, only if its probe speaks) |
+    'off' (v4 never tried: Flash voices only)."""
+    v = str((cfg or {}).get("v4_transport") or "dialogue").strip().lower()
+    return v if v in ("dialogue", "off") else "dialogue"
+
+
+def ttd_url(model: str) -> str:
+    return (f"wss://api.elevenlabs.io/v1/text-to-dialogue/multi-stream-input?model_id={model}"
+            "&output_format=pcm_16000")
+
+
+def ttd_voice_settings(vs: dict | None) -> dict:
+    """Text to Dialogue reads 'stability' only (Pipecat's build_elevenlabs_ttd_voice_settings; clone_strength is
+    for professional clones): the other text-to-speech settings would suggest an effect they don't have."""
+    st = (vs or {}).get("stability")
+    return {"stability": float(st)} if st is not None else {}
+
+
+def ttd_probe(key: str, vid: str, model: str, vs: dict, timeout: float = 6.0) -> tuple[bool, str]:
+    """('Hi there.' came back as audio on the Text to Dialogue websocket?, why not) - Pipecat's
+    ElevenLabsDialogueTTSService protocol: a context registers the voice, one input, a flush. ~10 characters."""
+    import asyncio
+    import json
+
+    async def go():
+        import websockets
+        try:
+            conn = websockets.connect(ttd_url(model), additional_headers={"xi-api-key": key}, open_timeout=timeout)
+        except TypeError:                                # older websockets: extra_headers
+            conn = websockets.connect(ttd_url(model), extra_headers={"xi-api-key": key}, open_timeout=timeout)
+        async with conn as ws:
+            init = {"context_id": "probe", "voices": [vid]}
+            if ttd_voice_settings(vs):
+                init["voice_settings"] = ttd_voice_settings(vs)
+            for msg in (init, {"context_id": "probe", "inputs": [{"text": "Hi there. ", "voice_id": vid,
+                                                                  "new_turn": True}]},
+                        {"context_id": "probe", "flush": True}):
+                await ws.send(json.dumps(msg))
+            while True:
+                got = json.loads(await asyncio.wait_for(ws.recv(), timeout))
+                if got.get("audio"):
+                    try:
+                        await ws.send(json.dumps({"close_socket": True}))
+                    except Exception as e:               # noqa: BLE001 - it spoke; closing is a courtesy
+                        log.debug("text-to-dialogue probe close: %s", type(e).__name__)
+                    return True, "audio"
+                err = got.get("error") or (got.get("message") if got.get("code") or got.get("error") else None)
+                if err:
+                    return False, (str(got.get("error") or "") + " " + str(got.get("message") or "")).strip()[:80]
+                if got.get("is_final"):
+                    return False, "no audio before is_final"
+    try:
+        return asyncio.run(asyncio.wait_for(go(), timeout * 2))
+    except Exception as e:                               # noqa: BLE001 - refused: why (never the key)
+        rcvd = getattr(e, "rcvd", None)
+        reason = getattr(rcvd, "reason", "") or getattr(e, "reason", "") or ""
+        status = getattr(getattr(e, "response", None), "status_code", None) or getattr(e, "status_code", None)
+        return False, f"{type(e).__name__}{' HTTP ' + str(status) if status else ''}{': ' + reason[:60] if reason else ''}"
+
+
+def dialogue_watchdog(base, stall_s: float | None = None):
+    """A subclass of Pipecat's ElevenLabsDialogueTTSService (base) that gives up on v4 for the rest of the call - and
+    says the stuck sentence again on Flash - when Text to Dialogue errors or sends no audio within stall_s of a
+    sentence. It marks itself unusable (Pipecat's ServiceSwitcher failover moves to the Flash service) and keeps the
+    sentences still waiting in leadbot_pending; the switcher's on_service_switched hands them to the Flash voice."""
+    import asyncio
+    stall = DIALOGUE_STALL_S if stall_s is None else float(stall_s)
+
+    class LeadbotDialogueTTS(base):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            self.leadbot_failed = None                   # why, once given up on
+            self.leadbot_pending: list = []              # sentences to say again on Flash
+            self.leadbot_on_fail = None                  # callback(why) - the call's VoicePolicy goes to Flash
+            self._lb_wait: dict = {}                     # context id -> (monotonic t, text) until its first audio
+
+        async def run_tts(self, text, context_id):
+            if self.leadbot_failed is None:
+                self._lb_wait.setdefault(context_id, (time.monotonic(), text))
+                self._lb_watch_spawn(context_id)
+            async for frame in super().run_tts(text, context_id):
+                yield frame
+
+        def _lb_watch_spawn(self, context_id):
+            mk = getattr(self, "create_task", None)
+            coro = self._lb_watch(context_id)
+            if callable(mk):
+                mk(coro)
+            else:                                        # (stand-ins)
+                asyncio.ensure_future(coro)
+
+        async def _lb_watch(self, context_id):
+            await asyncio.sleep(stall)
+            got = self._lb_wait.get(context_id)
+            if got is not None and self.leadbot_failed is None:
+                await self.push_error(f"text-to-dialogue: no audio {stall:.1f} s after a sentence")
+
+        async def _handle_message(self, msg):
+            if isinstance(msg, dict) and msg.get("audio") and msg.get("context_id"):
+                self._lb_wait.pop(msg["context_id"], None)
+            await super()._handle_message(msg)
+
+        async def on_audio_context_interrupted(self, context_id):
+            self._lb_wait.pop(context_id, None)          # a barge-in: that sentence is not owed any more
+            await super().on_audio_context_interrupted(context_id)
+
+        async def push_error(self, error_msg, exception=None, **kw):
+            if self.leadbot_failed is None:              # the first error: v4 is done for this call
+                self.leadbot_failed = str(error_msg)[:120]
+                self.leadbot_pending = [t for _, t in sorted(self._lb_wait.values(), key=lambda x: x[0])]
+                self._lb_wait.clear()
+                log.warning("ElevenLabs v4 (Text to Dialogue) %s: Flash for the rest of this call%s",
+                            self.leadbot_failed, f", {len(self.leadbot_pending)} sentence(s) said again"
+                            if self.leadbot_pending else "")
+                if callable(self.leadbot_on_fail):
+                    try:
+                        self.leadbot_on_fail(self.leadbot_failed)
+                    except Exception as e:               # noqa: BLE001
+                        log.warning("ElevenLabs v4: policy not switched to Flash (%s)", type(e).__name__)
+                kw["force_treat_as_permanent"] = True
+            try:
+                await super().push_error(error_msg, exception, **kw)
+            except TypeError:                            # an older Pipecat without force_treat_as_permanent
+                kw.pop("force_treat_as_permanent", None)
+                await super().push_error(error_msg, exception, **kw)
+                if hasattr(self, "set_usable"):
+                    await self.set_usable(False)
+    LeadbotDialogueTTS.__name__ = "LeadbotDialogueTTS"
+    return LeadbotDialogueTTS
+
+
+def failover_voice(dialogue, flash, switcher_cls=None, failover_cls=None):
+    """Pipecat's ServiceSwitcher with the failover strategy: the v4 dialogue voice first, the Flash voice (same
+    voice id) as the backup. The switcher carries the call's VoicePolicy (.leadbot_voice); on a switch the policy
+    becomes Flash's (no tags), and the sentences the dialogue voice owed are said on Flash (leadbot_resay, bound by
+    build_pipeline to the Bridge). No switcher in this Pipecat -> the Flash voice alone (never a silent call)."""
+    if switcher_cls is None or failover_cls is None:
+        try:
+            from pipecat.pipeline.service_switcher import ServiceSwitcher, ServiceSwitcherStrategyFailover
+            switcher_cls, failover_cls = switcher_cls or ServiceSwitcher, failover_cls or ServiceSwitcherStrategyFailover
+        except ImportError:
+            log.warning("ElevenLabs v4: this Pipecat has no ServiceSwitcher - Flash voice")
+            return flash
+    sw = switcher_cls(services=[dialogue, flash], strategy_type=failover_cls)
+    pol = getattr(dialogue, "leadbot_voice", None)
+    fpol = getattr(flash, "leadbot_voice", None)
+    sw.leadbot_voice = pol
+    sw.leadbot_resay = None
+    sw.leadbot_dialogue, sw.leadbot_flash = dialogue, flash
+
+    def on_fail(why: str) -> None:
+        if isinstance(pol, VoicePolicy):
+            pol.model = getattr(fpol, "model", None) or ELEVEN_DEFAULT_MODEL
+            pol.can_tag, pol.allow = False, ()
+            pol.fallback = f"v4 (text-to-dialogue) gave up mid-call: {why}"[:200]
+    dialogue.leadbot_on_fail = on_fail
+
+    async def switched(_strategy, service):
+        if service is not flash:
+            return
+        owed, dialogue.leadbot_pending = list(getattr(dialogue, "leadbot_pending", []) or []), []
+        for text in owed:
+            if callable(sw.leadbot_resay):
+                await sw.leadbot_resay(text)
+    strat = getattr(sw, "strategy", None) or getattr(sw, "_strategy", None)
+    add = getattr(strat, "add_event_handler", None)
+    if callable(add):
+        add("on_service_switched", switched)
+    return sw
+
 class VoicePolicy:
     """What the built voice can do (on the TTS service as .leadbot_voice): its model, whether it follows emotion
     tags, which tags, and this call's counts (tags spoken / dropped) for voice_calls.metrics."""
@@ -2256,7 +2553,8 @@ def speak_transforms(model: str | None = None, allow=None) -> list:
     return [("*", spoken)]
 
 
-def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None, spawn=None, probe=None):
+def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None, spawn=None, probe=None, dcls=None,
+                   switcher=None):
     """ElevenLabs through Pipecat 1.18's Settings API (voice_id= / model= are deprecated): the natural phone-voice
     settings from limits (naturalness.elevenlabs_voice_settings), PCM at exactly the pipeline's 16 kHz (the rate
     Asterisk's slin16 carries: one resample, Asterisk's to the 8 kHz phone line, never two) and the spoken-form
@@ -2276,11 +2574,52 @@ def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None
     else:
         kw = {"api_key": key, "sample_rate": AUDIO_RATE, "voice_id": vid, "model": model}
     log.info("ElevenLabs voice %s, model %s%s", vid, model, f" (wanted {_name(want)}: {why})" if why else "")
+    if is_dialogue_model(model):                         # V4-TTD: v4 speaks on Text to Dialogue, Flash as backup
+        return dialogue_tts(cfg, key, vid, model, vs, cls, why, dcls=dcls, switcher=switcher)
     svc = spoken_voice(cls, cfg, tts_model=model, **kw)
     pol = getattr(svc, "leadbot_voice", None)
     if isinstance(pol, VoicePolicy):
         pol.voice, pol.fallback = _name((vid, model)).split(" on ")[0], why
     return svc
+
+
+def dialogue_tts(cfg: dict, key: str, vid: str, model: str, vs: dict, flash_cls, why=None, dcls=None, switcher=None):
+    """V4-TTD: the call's voice when the resolver picked a v3 / v4 model - Pipecat's ElevenLabsDialogueTTSService
+    (with dialogue_watchdog) in front of the same voice on Flash, inside a failover ServiceSwitcher. Anything
+    missing in this Pipecat -> the Flash voice alone, so a call is never silent."""
+    def flash():
+        S = getattr(flash_cls, "Settings", None)
+        kw = ({"api_key": key, "sample_rate": AUDIO_RATE,
+               "settings": S(**_only_known(S, {"voice": vid, "model": ELEVEN_DEFAULT_MODEL, **vs}))}
+              if S is not None else {"api_key": key, "sample_rate": AUDIO_RATE, "voice_id": vid,
+                                     "model": ELEVEN_DEFAULT_MODEL})
+        svc = spoken_voice(flash_cls, cfg, tts_model=ELEVEN_DEFAULT_MODEL, **kw)
+        pol = getattr(svc, "leadbot_voice", None)
+        if isinstance(pol, VoicePolicy):
+            pol.voice = _name((vid, model)).split(" on ")[0]
+        return svc
+    backup = flash()
+    try:
+        if dcls is None:
+            from pipecat.services.elevenlabs.dialogue.tts import ElevenLabsDialogueTTSService as dcls
+        D = dialogue_watchdog(dcls)
+        S = getattr(D, "Settings", None)
+        dkw = {"api_key": key, "sample_rate": AUDIO_RATE}
+        if S is not None:
+            dkw["settings"] = S(**_only_known(S, {"voice": vid, "model": model, **ttd_voice_settings(vs)}))
+        lead = spoken_voice(D, cfg, tts_model=model, **dkw)
+    except Exception as e:                               # noqa: BLE001 - no dialogue service here: Flash, same voice
+        log.warning("ElevenLabs v4: dialogue voice unavailable (%s) - Flash for this call", type(e).__name__)
+        pol = getattr(backup, "leadbot_voice", None)
+        if isinstance(pol, VoicePolicy):
+            pol.fallback = f"v4 dialogue service unavailable ({type(e).__name__})"
+        return backup
+    pol = getattr(lead, "leadbot_voice", None)
+    if isinstance(pol, VoicePolicy):
+        pol.voice, pol.fallback = _name((vid, model)).split(" on ")[0], why
+    sw = failover_voice(lead, backup, *(switcher or (None, None)))
+    log.info("ElevenLabs voice %s on %s through Text to Dialogue (Flash, same voice, as the backup)", vid, model)
+    return sw
 
 
 def voice_metrics(services: dict | None) -> dict:

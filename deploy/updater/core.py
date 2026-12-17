@@ -457,6 +457,8 @@ MODULES: dict[str, dict] = {
     # No --test-calls here: calls are never placed from the diag channel.
     "voice.calls": {"pos": set(), "flags": {"--report": None}},
     "voice.quality": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 50)}},   # HUMAN-D: how human calls sound
+    # V4-TTD 17 Dec: sets kv voice.reresolve only (the voice-agent re-checks Sarah's ElevenLabs voice) + prints it
+    "voice.reresolve": {"pos": set(), "flags": {"--report": None}},
     # B4 16 Dec: rotation watch (rules W1-W3 over the 7-day rotation forms) - read-only numbers + which rule holds
     "rotation_watch": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
