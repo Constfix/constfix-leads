@@ -263,32 +263,38 @@
    "tag": "release-20261217-0550",
    "result": "deployed",
    "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T02:27:43Z",
+   "tag": "release-20261217-0623",
+   "result": "deployed",
+   "why": "healthy"
   }
  ],
  "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
- "last_tick": "2026-12-17T01:53:31Z",
+ "last_tick": "2026-12-17T02:23:24Z",
  "pending": null,
- "waiting_since": "2026-12-17T01:51:19Z",
+ "waiting_since": "2026-12-17T02:25:36Z",
  "alerted_wait": false,
- "previous": "release-20261217-0535",
- "deployed": "release-20261217-0550",
+ "previous": "release-20261217-0550",
+ "deployed": "release-20261217-0623",
  "waiting_for": null,
  "voice": {
-  "built_for": "release-20261217-0535",
-  "heavy_key": "28454888d97c7267",
+  "built_for": "release-20261217-0550",
+  "heavy_key": "06d34d897ebbc0ea",
   "failed_for": null,
-  "error": "voice-agent crash-looping (status restarting, exit 1, 15 restarts)",
+  "error": null,
   "up": "voice",
-  "started_for": "release-20261217-0535",
-  "since": "2026-12-17T01:42:08Z",
+  "started_for": "release-20261217-0550",
+  "since": "2026-12-17T01:56:26Z",
   "keys_at": 1797457345
  },
  "self_update": {
   "ok": true,
-  "at": "2026-12-17T01:53:25Z",
+  "at": "2026-12-17T02:27:43Z",
   "files": [
    "updater.py"
   ]
  },
- "updated": "2026-12-17T01:56:29Z"
+ "updated": "2026-12-17T02:27:46Z"
 }

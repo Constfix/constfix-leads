@@ -50,3 +50,4 @@
 2026-12-17T01:48:59Z {"result": "voice unhealthy", "tag": "release-20261217-0535", "why": "voice-agent crash-looping (status restarting, exit 1, 15 restarts)"}
 2026-12-17T01:53:29Z {"tag": "release-20261217-0550", "result": "deployed", "title": "Release: AI calls - the voice agent starts properly; a polite 'no' stops a firm in every lane; releases no longer roll back by mistake"}
 2026-12-17T01:56:29Z {"result": "voice voice up", "tag": "release-20261217-0550"}
+2026-12-17T02:27:46Z {"tag": "release-20261217-0623", "result": "deployed", "title": "Release: Telegram /help /stop (several at once) /replies /calls; no quote-request forms; rotation alert on Telegram; AI-call phone line fixed"}
