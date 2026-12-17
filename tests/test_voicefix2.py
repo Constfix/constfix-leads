@@ -199,3 +199,47 @@ def test_rollback_is_the_deployed_releases_own_image(tmp_path):
     u3 = _updater(tmp_path / "c", Runner())
     u3.st["deployed"] = None
     assert u3.rollback_source() == f"{u3.image}:latest"
+
+
+# ---------------------------------------------------------------- VF3 17 Dec (live: agent up; Asterisk side + timing)
+def test_asterisk_dials_the_agent_with_a_per_call_connection_and_comma_separated_params():
+    conf = (ROOT / "deploy/voice/asterisk/websocket_client.conf").read_text()
+    assert "connection_type=per_call_config" in conf          # chan_websocket supports only per-call connections
+    dial = next(ln for ln in (ROOT / "deploy/voice/asterisk/extensions.conf").read_text().splitlines()
+                if "Dial(WebSocket/" in ln and not ln.lstrip().startswith(";"))
+    assert "v(token=${CALL_TOKEN},amd=${AMDSTATUS})" in dial and "&" not in dial   # '&' splits Dial's destinations
+    assert agent.call_params({"token": "tok1", "amd": "HUMAN"}) == {"token": "tok1", "amd": "HUMAN"}
+
+
+def test_media_start_is_recognised_and_signalled_once():
+    class F:
+        def __init__(self, message):
+            self.message = message
+    assert agent.is_media_start(F({"event": "MEDIA_START", "format": "slin16", "ptime": 20}))
+    assert not agent.is_media_start(F({"event": "STATUS"})) and not agent.is_media_start(F("MEDIA_START"))
+    assert not agent.is_media_start(object())
+    b = agent.TurnBridge.__new__(agent.TurnBridge)            # only the media flag / callback are exercised
+    b.media_on, hits = False, []
+    b.on_media = lambda: hits.append(1)
+    b.media_started()
+    b.media_started()
+    assert b.media_on and hits == [1]
+
+
+def test_workers_are_added_before_run_on_new_pipecat_and_passed_to_run_on_old():
+    import asyncio
+    seen = []
+
+    class New:
+        async def add_workers(self, *w):
+            seen.append(("add", w))
+
+        async def run(self, worker=None):
+            seen.append(("run", worker))
+
+    class Old:
+        async def run(self, worker):
+            seen.append(("old", worker))
+    asyncio.run(agent.run_worker(New(), "w"))
+    asyncio.run(agent.run_worker(Old(), "w"))
+    assert seen == [("add", ("w",)), ("run", None), ("old", "w")]
