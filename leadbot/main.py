@@ -379,6 +379,17 @@ def job_report(ctx):
     ctx.notifier.send(daily_report(ctx, health, caps), kind="report")
 
 
+def job_morning_digest(ctx):
+    """DAILY1 17 Dec: Ray's morning digest of yesterday + his open decisions, at 09:00 Tbilisi (limits morning_digest)."""
+    from .morning import run
+    run(ctx)
+
+
+def _morning_due(ctx) -> bool:
+    from .morning import due
+    return due(ctx)
+
+
 def job_brain(ctx):
     from .brain import weekly
     ctx.notifier.send(weekly(ctx), kind="report")
@@ -946,6 +957,8 @@ def jobs(ctx=None) -> list[Job]:
         Job("tracking", job_tracking, every=timedelta(minutes=15), pausable=False),
         Job("ack_rates", job_ack_rates, at="06:50", pausable=False),
         Job("report", job_report, at="18:00", pausable=False),
+        Job("morning_digest", job_morning_digest, every=timedelta(minutes=10), when=_morning_due,
+            pausable=False),                                                 # DAILY1: 09:00 Ray's time, yesterday
         Job("failure_report", job_failure_report, at="06:45", pausable=False),   # IMP3: yesterday's failures grouped
         Job("ai_guard", job_ai_guard, every=timedelta(hours=1), pausable=False),   # IMP3: AI budget warnings
         Job("variants", job_variants, at="18:05"),

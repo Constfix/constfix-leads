@@ -306,6 +306,10 @@ checker:
     per_run: 30                    # checker.team_page --report' has been read; then up to per_run firms an hour.
 
 daily_report_time: "18:00"
+morning_digest:                    # DAILY1 17 Dec: one Telegram message to Ray a morning - yesterday's numbers (UK day:
+  "on": true                       # forms, emails, replies by type, warm leads, AI calls) + the decisions waiting for
+  time: "09:00"                    # him (leadbot/morning.py OPEN_DECISIONS). time is in tz (Ray lives in Tbilisi).
+  tz: Asia/Tbilisi                 # Read-only; kind 'morning' in Settings -> Notifications (ping by default).
 voice:                             # B4 16 Dec: AI phone calls to firms that agreed to hear from ConstFix (leadbot/voice/).
   enabled: true                    # TEST CALLS ONLY (lead 17 Dec, test_only below). Ray (16 Dec 20:46 Tbilisi): 159 firms consented to AI calls
   monthly_cap_gbp: 5               # lead 17 Dec: test-call budget only. from ConstFix; he keeps the agreements. Calls need ALL of: enabled, a cap > 0,

@@ -93,6 +93,8 @@ NOTIFY_KINDS: dict[str, tuple[str, str, str]] = {      # kind: (label, default m
     "warm": ("Reminders about replies", "silent", "inbox"),
     "pulse": ("Hourly pulse and midday check", "silent", "live"),
     "report": ("Daily and weekly reports", "silent", "inbox"),
+    # DAILY1 17 Dec: one message a morning (09:00 Tbilisi) - yesterday's numbers + the decisions waiting for Ray
+    "morning": ("Morning digest (yesterday + your decisions)", "ping", "inbox"),
     "failures": ("06:45 form failure report", "silent", "reports:failures"),
     "ai": ("AI spend warnings", "silent", "reports:ai"),
     "supply": ("Supply / forecast alerts", "silent", "reports:supply"),
