@@ -1111,7 +1111,7 @@ BANNED = (
                               r"(?:rubbish|bad|poor|useless|terrible|slow|unreliable)\b")),
     # topic 21: never 'always on time' / 'we never miss'
     ("promise", re.compile(r"(?i)\balways (?:on time|there|available|reliable)\b|\bnever (?:miss|late|let you down)\b|"
-                           r"\bevery time, on time\b")),
+                           r"\bevery time, on time\b|\bmeet (?:your|the|all|any) deadlines?\b")),
     # topic 14: a service we don't list (heating / air conditioning) is never offered
     ("not our service", re.compile(r"(?i)\bhvac\b|\bair[- ]?con(?:ditioning)?\b")),
     ("prior contact", re.compile(r"(?i)\breturning (?:your|a|the|her|his) call\b|\b(?:you're|you are|they're|they are|"
@@ -1161,6 +1161,8 @@ _NOT_A_FIRM = {"i", "we", "they", "you", "london", "constfix", "ray", "sarah", "
                "that", "it", "this", "there", "do", "does", "is", "are", "who", "what", "which", "how", "many", "most",
                "some", "lots", "a", "an", "at", "as", "like", "mostly", "mainly", "also", "just", "not", "ok", "okay",
                "fine", "good", "perfect", "certainly", "honestly", "if", "when", "for", "with", "all", "any", "both"}
+_NOT_A_FIRM |= {"awaab", "law"}                         # SEASONAL: 'Awaab's Law' is not a firm
+
 _WORK_DETAIL = re.compile(r"(?i)\b(?:do (?:a lot|lots|loads|plenty|most|all|the)|fix\w*|repair\w*|maintain\w*|"
                           r"look(?:ing|s|ed)? after|handl\w*|refurb\w*|"
                           r"jobs?|projects?|contracts?|blocks?|buildings?|sites?|propert\w*|tenants?|since|years?|"
@@ -1821,6 +1823,93 @@ def unasked_detail(words: str | None, said: str | None) -> str | None:
     if _REVIEW_NUMBERS.search(w) and not _ASKS_REVIEWS.search(t):
         return "review numbers not asked for"
     return None
+
+
+# ---------------------------------------------------------------- SEASONAL HOOK (Ray 17 Dec 16:53 UK: '1 do it')
+# One seasonal line a call, at most once, only where it fits (they ask what we do, her value line, a related job they
+# mention) - never in the opening, never twice, never when they're closing or busy. The lines live in limits
+# voice.seasonal (months -> line; 'housing' for housing associations / councils / social housing, any month); a month
+# with no line gets none. No time promises and no prices: check_reply still checks every sentence.
+SEASONAL_DEFAULT = {
+    "enabled": True,
+    "months": {12: "With the cold weather and the holidays, we're covering burst pipes and leaks right through, "
+                   "Christmas included.",
+               1: "With the cold weather and the holidays, we're covering burst pipes and leaks right through, "
+                  "Christmas included.",
+               2: "With the cold weather and the holidays, we're covering burst pipes and leaks right through, "
+                  "Christmas included."},
+    "housing": "We do a lot of damp, mould and leak work for housing providers, which matters a lot with Awaab's Law "
+               "now.",
+}
+_HOUSING = re.compile(r"(?i)\bhousing\b|\bcouncil\b|\bsocial (?:housing|landlord)\b|\bregistered provider\b|"
+                      r"\blocal authority\b|\balmo\b")
+# where a seasonal line fits: they ask what we do, why us, or mention a related job
+_SEASON_FITS = re.compile(
+    r"(?i)\bwhat (?:sort|kind|type)s? of (?:work|things|jobs|stuff)\b|\bwhat (?:do|does) (?:you|constfix) (?:do|cover|"
+    r"offer)\b|\bwhat services\b|\bleaks?\b|\bburst\b|\bpipes?\b|\bfrozen\b|\bfreez\w*|\bcold\b|\bwinter\b|"
+    r"\bdamp\b|\bmould\b|\bcondensation\b|\bescape of water\b|\bwater (?:coming|everywhere|damage)\b|\bflood\w*|"
+    r"\bemergenc\w*|\bchristmas\b|\bholidays?\b|\bawaab\b")
+_SEASON_STOP = set("a an the to of and or for on in at is are be do does you your we us our i it that this there so "
+                   "with which now lot lots right through".split())
+
+
+def seasonal_cfg(limits=None) -> dict:
+    """limits voice.seasonal merged over SEASONAL_DEFAULT (month keys as numbers)."""
+    try:
+        c = limits.get("voice", "seasonal", default=None) if limits is not None else None
+    except Exception:                                    # noqa: BLE001
+        c = None
+    out = {"enabled": SEASONAL_DEFAULT["enabled"], "months": dict(SEASONAL_DEFAULT["months"]),
+           "housing": SEASONAL_DEFAULT["housing"]}
+    if isinstance(c, dict):
+        if "enabled" in c:
+            out["enabled"] = not (c["enabled"] is False or str(c["enabled"]).strip().lower() in ("false", "off", "0"))
+        if isinstance(c.get("months"), dict):
+            out["months"] = {}
+            for k, v in c["months"].items():
+                try:
+                    out["months"][int(k)] = " ".join(str(v or "").split())
+                except (TypeError, ValueError):
+                    continue
+        if "housing" in c:
+            out["housing"] = " ".join(str(c.get("housing") or "").split())
+    return out
+
+
+def is_housing(*texts) -> bool:
+    """The firm is a housing association / council / social housing provider (its list row's type or name)."""
+    return bool(_HOUSING.search(" ".join(str(t or "") for t in texts)))
+
+
+def seasonal_line(limits=None, month: int = 12, housing: bool = False) -> str:
+    """This call's seasonal line ('' none): the housing variant for housing providers (any month), else the month's."""
+    c = seasonal_cfg(limits)
+    if not c["enabled"]:
+        return ""
+    if housing and c.get("housing"):
+        return c["housing"]
+    return c["months"].get(int(month), "") or ""
+
+
+def _content(text: str) -> set:
+    return {w for w in re.findall(r"[a-z']+", str(text or "").lower()) if w not in _SEASON_STOP and len(w) > 2}
+
+
+def is_seasonal(text: str | None, line: str | None) -> bool:
+    """Her sentence says the seasonal line (in her own words): most of its words, or its key phrase."""
+    if not text or not line:
+        return False
+    if re.search(r"(?i)\bawaab\b", line) and re.search(r"(?i)\bawaab\b", text):
+        return True
+    if re.search(r"(?i)\bburst pipes?\b", line) and re.search(r"(?i)\bburst pipes?\b", text):
+        return True
+    a, b = _content(text), _content(line)
+    return bool(b) and len(a & b) / len(b) >= 0.5
+
+
+def seasonal_fits(said: str | None) -> bool:
+    """Their words open the door: what we do, a related job, the weather / holidays."""
+    return bool(_SEASON_FITS.search(said or "")) or asks_why_us(said)
 
 
 # ---------------------------------------------------------------- turn length (BRAIN2 owns it; STYLE reads the same key)
