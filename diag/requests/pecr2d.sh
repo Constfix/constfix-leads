@@ -1,0 +1,1 @@
+sql: SELECT date(e.ts) d, f.source, COUNT(DISTINCT e.firm_id) firms FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-2 days') AND json_extract(e.data,'$.ndp') LIKE 'no active company with exactly%' AND f.company_no IS NOT NULL AND f.company_no<>'' GROUP BY 1,2 ORDER BY 1,3 DESC
