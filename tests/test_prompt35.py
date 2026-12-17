@@ -17,8 +17,8 @@ def test_tips_sit_after_rays_text_and_before_emotion_and_rays_text_is_verbatim()
         assert want in script.SPOKEN_TIPS, want
     # about 2,000 words at most; BRAIN 17 Dec: + ~190 for the listening rules (Ray's call 9: 'dont even listen');
     # STYLE 17 Dec: + ~35 (a short reaction then one point in 8-18 words; the tag goes on the reaction)
-    assert len(p.split()) <= 2290          # BRAIN2 17 Dec: + ~20 for wrap-ups and names (robot calls); BRAIN4: + ~15
-                                           # for firms they mention (Ray's call 13)
+    assert len(p.split()) <= 2320          # BRAIN2 17 Dec: + ~20 for wrap-ups and names (robot calls); BRAIN4: + ~15
+                                           # for firms they mention (Ray's call 13); BRAIN5: + ~30 (why-us, checks)
     assert script.wording_approved()                                                  # no approved text changed
 
 

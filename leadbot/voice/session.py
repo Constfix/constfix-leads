@@ -677,12 +677,64 @@ class CallSession:
         return bool(prev and not str(prev.get("note") or "").startswith(("silence", "close", "email"))
                     and (self._ASKED_REPEAT.search(txt) or script.asks_to_clarify(txt)))
 
-    def _drop_why(self, words: str, clarified: bool, unclear: bool, callers, company, given=()) -> str | None:
-        """BRAIN4 (Ray's call 13): why a model sentence is not said, or None."""
+    _NOT_MODEL = ("email", "close", "silence", "asked if a person", "asked about", "asked who", "gas", "answerer",
+                  "opening", "team briefed", "virtual assistant", "after 'still there?'", "they asked her")
+
+    def _checks_used(self) -> int:
+        """BRAIN5 (Ray's call 14: five checks in five phrasings): her turns so far that checked what they said."""
+        return sum(1 for t in self.transcript if t["who"] == "ai" and script.is_check(t.get("text"))
+                   and not str(t.get("note") or "").startswith(self._NOT_MODEL))
+
+    def _asked_questions(self) -> list[str]:
+        """BRAIN5: every question she has asked on this call (her own words; 'still there?' aside)."""
+        out = []
+        for t in self.transcript:
+            if t["who"] != "ai" or str(t.get("note") or "").startswith("silence"):
+                continue
+            sentences, rest = naturalness.split_sentences(naturalness.strip_tags(str(t.get("text") or "")) + " ")
+            out += [x.strip() for x in sentences + [rest] if x.strip().endswith("?")]
+        return out
+
+    def _odd(self, entry: dict | None) -> bool:
+        """BRAIN5: a caller turn that makes no sense here - 'blah blah', words the hearing doubts, or words that may be
+        misheard - but not their answer to her check (taken at face value)."""
+        if not entry or entry.get("who") != "them":
+            return False
+        text = str(entry.get("text") or "")
+        i = next((i for i in range(len(self.transcript) - 1, -1, -1) if self.transcript[i] is entry), None)
+        before = next((t for t in reversed(self.transcript[:i or 0]) if t["who"] == "ai"), None)
+        if before is not None and script.is_check(before.get("text")):
+            return False
+        return bool(entry.get("note") == "unsure" or script.blah(text) or
+                    script.maybe_misheard(text, (before or {}).get("text")))
+
+    def _odd_pair(self) -> bool:
+        """BRAIN5 (call 14): their last two turns both made no sense - the call can't go on."""
+        them = [t for t in self.transcript if t["who"] == "them"]
+        return len(them) >= 2 and self._checks_used() >= 1 and self._odd(them[-1]) and self._odd(them[-2])
+
+    def expects_check(self, said: str | None) -> bool:
+        """BRAIN5 (call 14: 'Mm, okay.' then 'Sorry, I didn't quite catch that'): her answer will likely be a check -
+        no acknowledgement clip in front of it (agent.turn_heard)."""
+        t = " ".join(str(said or "").split())
+        her = next((x.get("text") for x in reversed(self.transcript) if x["who"] == "ai"), None)
+        return bool(t) and (script.blah(t) or script.says_say_again(t) or script.maybe_misheard(t, her) or
+                            script.surely_misheard(t, False, her))
+
+    def _drop_why(self, words: str, clarified: bool, unclear: bool, callers, company, given=(), check_ok=True,
+                  asked=(), why_us=False) -> str | None:
+        """BRAIN4 (Ray's call 13): why a model sentence is not said, or None. BRAIN5 (call 14): a check once the
+        call's checks are used up, a question already asked, a question back to 'why should I add you?'."""
         if script.blames_line(words) and not self.line_poor:
             return "line excuse"
         if clarified and script.asks_to_clarify(words):
             return "asked again"
+        if script.is_check(words) and (not check_ok or clarified):
+            return "check budget used"
+        if not script.is_check(words) and any(script.same_question(words, q) for q in asked):
+            return "asked before"                        # (checks have their own budget)
+        if why_us and script.question_intents(words) & {"who they use", "how the list works"}:
+            return "a question back to 'why should I add you?'"
         if (clarified or unclear) and script.offers_call_back(words):
             return "call-back over a missed word"
         if script.presses_for_firm(words):
@@ -691,14 +743,19 @@ class CallSession:
             return "said a firm's name back"
         return None
 
-    def _move_on(self, clarified: bool, callers, company, unclear: bool) -> list[str]:
+    def _move_on(self, clarified: bool, callers, company, unclear: bool, check_ok: bool = True, asked=(),
+                 why_us: bool = False, sty=None, said: str = "") -> list[str]:
         """BRAIN4: every sentence of her reply was dropped (asked again, blamed the line, pressed for a firm): the
         model once more, told to move on - its sentences through the same checks, up to its question. [] if none."""
+        done = sorted({i for q in asked for i in script.question_intents(q)} - {"a good time"})
         note = ("You already asked once what they said: don't ask again. Say 'Got it, thanks.' and ask one question that "
                 "moves on: would they be open to adding us to their contractor list, who handles that, or an email for "
-                "our details." if clarified else
+                "our details." if clarified or not check_ok else
                 "If you didn't catch something, say only 'Sorry, I didn't catch that.' and ask once. Never repeat or "
                 "check a firm's name; if they use several firms, ask if they'd be open to adding us to their list.")
+        if done:
+            note += (" Already asked on this call (never again): " + ", ".join(done) + ". If nothing is left to ask, "
+                     "add [END].")
         try:
             out = self.llm(self._system(), self._prompt() + "\nNote: " + note + " Never mention the line or offer "
                            "to call back.")
@@ -707,15 +764,24 @@ class CallSession:
             return []
         said_now, n = [], 0
         sentences, rest = naturalness.split_sentences(naturalness.strip_tags(text))
+        self._move_on_ended = False
         for snt in sentences + ([rest.strip()] if rest.strip() else []):
             if script.ends(snt):
+                self._move_on_ended = True                # BRAIN5: nothing left to ask - the close follows
                 break
             words, why = script.check_reply(snt, company)
             if why or not words:
                 continue
             words = script.drop_unclear_name(words, callers)
-            if self._drop_why(words, clarified, unclear, callers, company, script.names_given(callers)):
+            if self._drop_why(words, clarified, unclear, callers, company, script.names_given(callers),
+                              check_ok, asked, why_us):
                 continue
+            if not said_now:                             # BRAIN5: the same first-sentence rules as her reply
+                words = script.unasked_sure(script.calm_reaction(words, said, unclear), said)
+                if not words:
+                    continue
+            if sty is not None:
+                words = sty.sentence(words, None)[0]     # STYLE: contractions, plain words, fresh reactions
             said_now.append(words)
             n += len(words.split())
             if words.rstrip().endswith("?") or len(said_now) >= 2 or n >= script.turn_max_words(self.ctx.limits):
@@ -736,6 +802,16 @@ class CallSession:
             return []
         said = str(last.get("text") or "")
         notes = []
+        if script.asks_why_us(said):                     # BRAIN5 (call 14: 'Why should I add you?' got a question)
+            notes.append("They asked why they should add us: answer with one or two facts from the list that fit "
+                         "(Zurich insurance, CHAS, before-and-after photos and an itemised invoice, our own van), then "
+                         "ask if they'd add us to their list. Never answer with a question about them.")
+        if self._checks_used() >= script.CHECKS_PER_CALL:   # BRAIN5: at most two checks a call
+            notes.append("You've checked what they meant twice already on this call: never again. Take their words at "
+                         "face value, or ask for an email for our details, or add [END].")
+        asked = sorted({i for q in self._asked_questions() for i in script.question_intents(q)} - {"a good time"})
+        if asked:
+            notes.append("Already asked on this call (never ask again): " + ", ".join(asked) + ".")
         if self._clarified_recently():                   # BRAIN4 (call 13: she asked four times running)
             notes.append("You already asked once what they said: don't ask again and don't mention the line. 'Got it, "
                          "thanks.' and move on to what you need (would they be open to adding us to their contractor "
@@ -976,6 +1052,11 @@ class CallSession:
             self._say("ai", text, note="close: the caller said goodbye")
             self._end("talked")
             return text, True
+        if self._odd_pair():                             # BRAIN5 (call 14): two turns running that make no sense
+            text = f"{script.LET_GO} {script.close_and_bye(self.ctx.limits)}"
+            self._say("ai", text, note="close: two unclear turns running")
+            self._end("talked")
+            return text, True
         if last is not None and str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
                 script.didnt_hear_opening(said):         # VOICE-A: 'Hello?' over the opening -> the opening again
             # (lead 17 Dec: a bare 'Yes.' / 'Yeah.' answers 'have you got two minutes?' - never the opening again)
@@ -990,6 +1071,12 @@ class CallSession:
             back = self._back_after_still_there()        # TIMING 17 Dec (call 9): never the model's 'Hi again ...'
             if back is not None:
                 return back
+        if script.says_say_again(said) and not script.just_greeting(said) and last is not None and \
+                not str(last.get("note") or "").startswith(self._NOT_MODEL):
+            q = self._last_question()                    # BRAIN5 (call 14: 'Say that again.' got a new check): her
+            if q:                                        # own last question again, word for word
+                self._say("ai", q, note="they asked her to say it again: her last question")
+                return q, False
         if script.asks_recorded(said) or script.asks_noted(said):   # Ray 17 Dec ~10:40 UK: the truth, in code
             text = " ".join(x for x in ((script.RECORDING_NO if script.asks_recorded(said) else ""),
                                         (script.NOTES_KEPT if script.asks_noted(said) else "")) if x)
@@ -1137,6 +1224,9 @@ class CallSession:
         soft_unclear = self._unclear(self.transcript[-1])
         company = self.row["company"] if self.row else None
         moved_on = False                                 # BRAIN4: a sentence was dropped for asking again / the line
+        check_ok = self._checks_used() < script.CHECKS_PER_CALL      # BRAIN5: at most two checks a call
+        asked = self._asked_questions()                  # BRAIN5: never the same question twice in a call
+        why_us = script.asks_why_us(said)                # BRAIN5: facts + the ask, never a question back
         # STYLE 17 Dec: fresh reactions, an 'um' after the reaction on about half her turns (never two running),
         # contractions, plain words, a light tag on a reaction now and then - per sentence, as it streams
         sty = self._style(said, self._unclear(self.transcript[-1]))
@@ -1159,7 +1249,10 @@ class CallSession:
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None)
                     if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
                         words = script.drop_unclear_name(words, callers, given)
-                        drop = self._drop_why(words, clarified, soft_unclear, callers, company, given)
+                        drop = self._drop_why(words, clarified, soft_unclear, callers, company, given, check_ok,
+                                              asked, why_us)
+                        if not drop and script.winds_down(words):
+                            end = True                   # BRAIN5 (call 14): 'this isn't a great moment ...' -> the close
                         if drop:                         # BRAIN4: asked again / a made-up bad line / a firm's name
                             self.ctx.db.log_event("voice_reply_filtered", None, "voice",
                                                   {"call": self.call_id, "why": drop})
@@ -1276,11 +1369,17 @@ class CallSession:
             if hasattr(pieces, "close"):
                 pieces.close()                           # an early stop: the model stops writing (spend recorded)
         tail = []
-        if moved_on and not end and held is None and (not spoken or (filler and len(spoken) == 1)):
-            for words in self._move_on(clarified, callers, company, soft_unclear):   # BRAIN4: move on, don't loop
+        if moved_on and not end and held is None and all(x == filler or len(x.split()) <= 3 for x in spoken):
+            # BRAIN4/5: nothing of substance left ('I see. Right, thanks.' after a dropped check): move on, don't loop
+            more = self._move_on(clarified, callers, company, soft_unclear, check_ok, asked, why_us, sty, said)
+            if spoken and not any(len(x.split()) > 3 for x in more):
+                more = []                                # a reaction of its own after hers: never 'Right, thanks.
+            for words in more:                           # Got it, thanks.
                 spoken.append(words)
                 tail.append(words)
                 trimmed = True
+            if not any(len(x.split()) > 3 for x in more) or getattr(self, "_move_on_ended", False):
+                end = True                               # BRAIN5: nothing left to ask - the close, never FALLBACK
         if held is not None and not end:                 # BRAIN2: no close follows - her thanks is said after all
             spoken.append(held[1])
             tail.append(naturalness.with_tag(held[0], held[1]))

@@ -94,6 +94,9 @@ ERROR_CLOSE = "Sorry, I'm having trouble on this line. " + CONTACT + " Goodbye."
 CONTACT_EMAIL = "You can email us at {email}."
 OPT_OUT_CLOSE_SHORT = "Of course. I'm sorry to have troubled you. We won't call again. " + CONTACT_EMAIL + " Goodbye."
 ERROR_CLOSE_SHORT = "Sorry, I'm having trouble on this line. " + CONTACT_EMAIL + " Goodbye."
+# BRAIN5 17 Dec - coordinator ~16:20 UK (Ray's call 14: two unclear turns running -> 'wrap up politely in code: one
+# line + the short close ("I'll let you go - you can email us at ... Bye.")'): said before the close then
+LET_GO = "I'll let you go."
 # Ray 16 Dec: voicemail 'Sarah, ConstFix's assistant' (name + reason + how to reach us); a firm whose team was not
 # briefed hears 'virtual assistant', as in its opening. The address is there for PECR reg 24 (our number is not free).
 VOICEMAIL_BRIEFED = ("Hello, this is Sarah, ConstFix's assistant, calling on behalf of the management team about our "
@@ -299,7 +302,7 @@ APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSUR
                   GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
                   EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR, GAS_LINE, AI_TRUTH, READ_BACK, RECORDING_NO,
                   NOTES_KEPT, STILL_THERE, BRIEFED_WHO, CLOSE_SHORT, CONTACT_EMAIL, OPT_OUT_CLOSE_SHORT,
-                  ERROR_CLOSE_SHORT)
+                  ERROR_CLOSE_SHORT, LET_GO)
 # Re-pinned 17 Dec 2026 (HUMAN-C): + GAS_LINE, approved by Ray in chat ~14:25 Tbilisi (relayed by the coordinator);
 # every other text unchanged (was c004b51191f9e69753ad78b742411b1de9b491ba088ef1f54a5ced1537ceddc7)
 # Re-pinned 17 Dec 2026 (HUMAN-C), Ray's decisions in chat relayed by the coordinator: AI_DISCLOSURE (SALES 2.26
@@ -320,7 +323,9 @@ APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSUR
 # every ending): + CONTACT_EMAIL "You can email us at {email}.", OPT_OUT_CLOSE_SHORT / ERROR_CLOSE_SHORT (Ray's
 # approved opt-out / line-failure words with the email alone in place of CONTACT); every other text unchanged
 # (was c03971300c8bd69c14006ef436d7453c4924756f946d6621746e61d09fd12664)
-APPROVED_SHA = "2f7ef6eb72e097be4c756fe3a6146f375e124d2c000d9a6a7c207f4521298ff9"
+# Re-pinned 17 Dec 2026 (BRAIN5, coordinator ~16:20 UK on Ray's call 14): + LET_GO "I'll let you go." (before the close
+# when two unclear turns run); every other text unchanged (was 2f7ef6eb72e097be4c756fe3a6146f375e124d2c000d9a6a7c207f4521298ff9)
+APPROVED_SHA = "c5cc0b90e925fab292db283b98db80f97f99ab43095107b80b6565b8db76e13b"
 
 
 def texts_sha() -> str:
@@ -679,6 +684,9 @@ HOUSE_RULES = (
     # BRAIN4 17 Dec (Ray's call 13: 'tell me the one you use most often', 'did you say ReactiQ?' four times)
     "- Firms they mention: just acknowledge; never repeat, check or ask for a firm's name. They use several? 'Fair "
     "enough' and ask if they'd be open to adding us to their list.\n"
+    # BRAIN5 17 Dec (Ray's call 14)
+    "- 'Why should I add you?': one or two facts from the list (Zurich insurance, CHAS, photos and an itemised "
+    "invoice, our own van), then ask to be added. At most two checks a call; never ask the same question twice.\n"
     # STYLE 17 Dec (Ray's benchmark 'Erica'; code backs it: style.py)
     "- A relaxed colleague, not a salesperson: a short reaction ('[warmly] Oh, fair enough.'), never the same one "
     "twice, then one point in about 8 to 18 words. No '!'.\n")
@@ -1342,6 +1350,11 @@ _I_SEND = re.compile(r"(?i)\bI(?:'ll| will) (email|e-mail|send|forward|post)\b")
 # anywhere in their words -> the close now and the call ends; 'not today' (no call-back asked) the same; a bare 'okay,
 # thanks' after she has talked is a likely wrap-up: she checks, never pitches on (session).
 _BYE = re.compile(r"(?i)\b(?:bye(?:[\s-]?bye)?|goodbye|good-bye|cheerio|ta[\s-]?ra)\b|"
+                  # BRAIN5 (Ray's call 14: 'I'm outta here' got 'Sounds like this isn't a great moment ...' and more)
+                  r"\bi'?m (?:out of|outta) here\b|\bi'?m off\b(?!\s+(?:sick|work|today|on|to|for|at))|"
+                  r"\b(?:i'?ve |i |we'?ve |we )?(?:got|gotta|have|need|must) (?:to )?go\b(?!\s+(?:through|to|and|with|"
+                  r"via|over|back|ahead|for|by|into|on|out|round|in)\b)|\bgotta go\b|\bend (?:the|this) call\b|"
+                  r"\b(?:let'?s |i'?ll |we'?ll )leave it (?:there|at that)\b|\bi'?m (?:going to|gonna) (?:hang up|go)\b|"
                   r"\b(?:see (?:you|ya)(?: later| soon)?|speak (?:to you )?soon|talk (?:to you )?(?:soon|later)|take "
                   r"care|have a (?:good|nice|lovely|great) (?:day|one|afternoon|evening|weekend|christmas))\W*$")
 # ('not now' / 'not right now' is a bad time - the model offers a call back, Ray's prompt - not an ending)
@@ -1394,6 +1407,16 @@ def asks_address(said: str | None) -> bool:
 
 _ASKS_REPEAT = re.compile(r"(?i)^\W*(?:sorry|pardon|what|come again|say (?:that|it) again|what was (?:that|the email|"
                           r"it|the address)|can you (?:repeat|say) (?:that|it)(?: again)?)\b.{0,25}$")
+
+
+_SAY_AGAIN = re.compile(r"(?i)^\W*(?:sorry\W*|pardon\W*)?(?:say (?:that|it) again|come again|what was that|what did you "
+                        r"say|can you (?:repeat|say) (?:that|it)(?: again)?|repeat that|pardon|sorry|what|you what)"
+                        r"(?:\W+please)?\W*$")
+
+
+def says_say_again(said: str | None) -> bool:
+    """BRAIN5: only 'Say that again.' / 'Sorry?' / 'What was that?' - a request to hear her last words again."""
+    return bool(_SAY_AGAIN.match(" ".join(str(said or "").split())))
 
 
 def asks_repeat(said: str | None) -> bool:
@@ -1532,7 +1555,11 @@ def names_other_firm(text: str | None, caller_lines=(), called: str | None = Non
 
 _SURE = re.compile(r"(?i)^\W*(?:sure(?: thing)?|of course|course|absolutely|certainly)\b[.,!]?\s*")
 _SURE_ONLY = re.compile(r"(?i)^\W*sure(?: thing)?\b")
-_ASKED = re.compile(r"(?i)\?|\b(?:can|could|would|will) you\b|\bplease\b|\b(?:send|tell|give|email|call|ring|let me|"
+# BRAIN5 (call 14: 'Why should I add you?' -> 'Sure. Fair question.'): a question is not a request - only 'can you
+# ...', 'could you ...', 'send me ...', 'please', 'hold on' are
+_ASKED = re.compile(r"(?i)\b(?:can|could|would|will) you\b|\bplease\b|\b(?:have|has) you got\b|\bdo you have\b|"
+                    r"\b(?:can|could|may) i\b|\bmind if\b|\bis it (?:ok|okay|alright) if\b|"
+                    r"\b(?:send|tell|give|email|call|ring|let me|"
                     r"hold on|hang on|one sec|wait)\b")
 
 
@@ -1545,6 +1572,98 @@ def unasked_sure(text: str, said: str | None) -> str:
         return text                                      # 'Of course.' to 'We're busy, sorry.' is an acknowledgement
     rest = _SURE.sub("", text, count=1).lstrip(" ,.")
     return rest[:1].upper() + rest[1:] if rest else ""
+
+
+# ---------------------------------------------------------------- checks, questions, odd turns (BRAIN5, call 14)
+# Ray's call 14 ('sooo many errors'): five checks in one call in five phrasings ('didn't quite catch that', 'not
+# quite sure I've got that right', 'are you asking ...?', 'is it about ... or something else?', 'lost the thread'),
+# 'who do you usually go to?' asked twice, 'Sure.' before an answer to 'why should I add you?', and a wind-down
+# ('Sounds like this isn't a great moment ...') with no close after it.
+CHECKS_PER_CALL = 2
+_CHECK = re.compile(
+    r"(?i)\bnot (?:quite |really )?sure (?:i'?ve|i have|i) (?:got|understood|follow)\b|\bare you (?:asking|saying|"
+    r"telling me)\b|\bis (?:it|that|this) about\b[^?]*\bor\b|\bor something else\b|\blost the thread\b|\bdid you "
+    r"mean\b|\bjust to (?:check|be clear)\b|\bto clarify\b|\byou mean\b[^.?!]*\?|\bif i'?ve got (?:that|it|you) right\b|"
+    r"\bwhat (?:was|is) it you said\b|\bwhat did you say\b|\bnot (?:quite )?following\b|"
+    r"\b(?:is|was) (?:that|it|this) about\b[^?]*\?")
+
+
+def is_check(text: str | None) -> bool:
+    """A check / clarification in any phrasing ('Did you say ...?', 'Are you asking whether ...?', 'Is it about X or
+    something else?', 'I've lost the thread', 'Sorry, what was that?')."""
+    return asks_to_clarify(text) or bool(_CHECK.search(text or ""))
+
+
+# what a question asks, so one is never asked twice in a call (call 14: 'Who usually looks after repairs on your
+# side?' at turn 5, 'Who do you usually go to for that?' at 13)
+_Q_INTENTS = (
+    ("who they use", re.compile(
+        r"(?i)\bwho (?:do you |does your \w+ |do they |you )?(?:usually |normally |currently |tend to |mostly )?(?:use|"
+        r"go to|call|rely on|look(?:s)? after|handle[s]?|deal[s]? with|sort[s]? out|do(?:es)?)\b|\bwho(?:'s| is) your "
+        r"(?:usual|current|main)\b|\b(?:what|which) (?:contractors?|firms?|companies) (?:do you )?(?:use|have)\b")),
+    ("adding us", re.compile(r"(?i)\b(?:open to|happy to|like to|want to|consider)\b[^?]{0,40}\badd(?:ing)?\b|\badd(?:ing)?"
+                             r" us\b[^?]{0,30}\blist\b|\bget(?:ting)? (?:us|constfix) on (?:your|the|to)\b")),
+    ("an email", re.compile(r"(?i)\b(?:best|right|an?|which|what) (?:email|e-mail)(?: address)?\b|\bemail address\b")),
+    ("how the list works", re.compile(r"(?i)\bhow (?:does|do|would) (?:that|it|getting on|the list|your list|adding|new "
+                                      r"firms)\b[^?]*\b(?:work|happen|get added)\b|\bprocess for\b")),
+    ("a good time", re.compile(r"(?i)\btwo minutes\b|\b(?:good|okay|alright) time\b")),
+)
+_REPEATABLE = {"a good time"}                            # the opening's own question may be asked again (still there?)
+
+
+def question_intents(text: str | None) -> set[str]:
+    """What her question asks ('who they use', 'adding us', 'an email', 'how the list works', 'a good time')."""
+    t = str(text or "")
+    if "?" not in t:
+        return set()
+    return {name for name, rx in _Q_INTENTS if rx.search(t)}
+
+
+_STOP = set("a an the to of and or for on in at is are be do does you your we us our i it that this there so um "
+            "right okay ok just at the moment usually normally currently".split())
+
+
+def same_question(a: str | None, b: str | None) -> bool:
+    """The same question in other words: a shared intent, or most of the content words."""
+    if "?" not in str(a or "") or "?" not in str(b or ""):
+        return False
+    shared = (question_intents(a) & question_intents(b)) - _REPEATABLE
+    if shared:
+        return True
+    if question_intents(a) & _REPEATABLE:
+        return False
+    wa = {w for w in re.findall(r"[a-z']+", str(a).lower()) if w not in _STOP}
+    wb = {w for w in re.findall(r"[a-z']+", str(b).lower()) if w not in _STOP}
+    return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= 0.6
+
+
+_BLAH = re.compile(r"(?i)\bblah\b|\bla la\b|\bwhatever\b\W*$|\bgibberish\b")
+
+
+def blah(said: str | None) -> bool:
+    return bool(_BLAH.search(said or ""))
+
+
+# a wind-down she says without a question ('Sounds like this isn't a great moment, and I don't want to hold you up.')
+# - the close follows in the same turn, never a dangling sentence
+_WINDS_DOWN = re.compile(r"(?i)\b(?:isn'?t|not) (?:a )?(?:great|good|the best) (?:moment|time)\b|\bdon'?t want to (?:hold "
+                         r"you up|keep you)\b|\bi'?ll let you (?:go|get on|get back)\b|\bleave you to it\b|\blet you get "
+                         r"(?:on|back)\b")
+
+
+def winds_down(text: str | None) -> bool:
+    t = str(text or "")
+    return bool(_WINDS_DOWN.search(t)) and "?" not in t
+
+
+# 'Why should I add you?' deserves facts (Ray's list) and the one ask, never a question back
+_WHY_US = re.compile(r"(?i)\bwhy (?:should|would|do|must) (?:i|we)\b[^?]*\b(?:add|use|choose|pick|go with|bother|"
+                     r"want|need)\b|\bwhat makes you (?:different|better|special|stand out)\b|\bwhy (?:you|constfix)\b|"
+                     r"\bwhat'?s in it for\b|\bwhat do you offer\b")
+
+
+def asks_why_us(said: str | None) -> bool:
+    return bool(_WHY_US.search(said or ""))
 
 
 # ---------------------------------------------------------------- turn length (BRAIN2 owns it; STYLE reads the same key)
@@ -1669,7 +1788,10 @@ _KNOWN_SHORT = re.compile(
     r"i see|i don'?t know|no idea|hang on|hold on|(?:one|a) sec(?:ond)?|wait|please|it is|that'?s (?:right|it|fine|"
     r"correct)|not interested|busy|i'?m busy|we do|we don'?t|i do|i don'?t|it'?s me|me|yes please|no thanks?|"
     r"no thank you|sounds good|why not|who'?s (?:this|that|calling)|what'?s (?:this|it|that) about|who is (?:this|it)|"
-    r"you there|i'?m here|still here|can you hear me|i can hear you)\W*)+$")
+    r"you there|i'?m here|still here|can you hear me|i can hear you|"
+    # BRAIN5: everyday acknowledgements are answers, not mishearings (two 'odd' turns running now end the call)
+    r"then|fair enough|i suppose|i guess|not sure|exactly|true|indeed|interesting|wow|cool|nice|good|ok then|"
+    r"say (?:that|it) again|come again|you what)\W*)+$")
 # words a short real answer on this call uses ('We've already got contractors.', 'Mostly blocks in Croydon.',
 # 'Okay, Thursday then.') - a short line with none of them, and nothing from her last line, may be a mishearing
 _ON_TOPIC = re.compile(
