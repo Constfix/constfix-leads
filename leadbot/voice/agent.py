@@ -417,8 +417,12 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                         loop.call_soon_threadsafe(q.put_nowait, None)
                 fut = loop.run_in_executor(bridge.lane, produce)     # the call's lane: in order with its writes
                 # HUMAN-B: whole sentences to the voice; a reaction ('Right.') goes with the first sentence
+                voice = getattr(tts, "leadbot_voice", None)
                 await speak_turn(q, lambda chunk: self.push_frame(TTSSpeakFrame(chunk)),
-                                 lambda: self.push_frame(EndFrame()), cut=lambda: bridge.cut)
+                                 lambda: self.push_frame(EndFrame()), cut=lambda: bridge.cut, voice=voice)
+                if voice is not None:                    # model + emotion tags spoken so far -> the call's metrics
+                    m = voice.metrics()
+                    (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.add_metrics(m))
                 await fut
                 return
             await self.push_frame(frame, direction)
@@ -430,15 +434,21 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                      transport.output()])
 
 
-async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: False) -> None:
+async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: False, voice=None) -> None:
     """One reply from the queue ((sentence, end) items, None when done) to the voice: each whole sentence as one
     TTSSpeakFrame (the voice gets the full sentence, so its pitch falls at the end and a question rises). A short
     reaction first ('Right.', 'Got it. Um,' - naturalness.is_reaction) waits up to REACTION_JOIN_S for the first
-    sentence and is said with it in one breath; if the sentence is slower, the reaction goes alone, at once."""
+    sentence and is said with it in one breath; if the sentence is slower, the reaction goes alone, at once.
+    voice (VoicePolicy): emotion tags at most two this turn (one a sentence), none on a voice without tags."""
     import asyncio
 
-    from .naturalness import REACTION_JOIN_S, is_reaction
+    from .naturalness import REACTION_JOIN_S, TAGS_PER_TURN, is_reaction, strip_tags
     wait = REACTION_JOIN_S if join_s is None else join_s
+    budget = [TAGS_PER_TURN]
+    _say = say
+
+    async def say(text):                                 # noqa: F811 - every piece through the tag policy
+        await _say(voice.turn(text, budget) if voice is not None else strip_tags(text) if "[" in text else text)
     held, first = None, True
     while True:
         if held is None:
@@ -456,7 +466,7 @@ async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: Fa
         chunk, end = item
         if held is not None:
             chunk, held = (held + " " + chunk).strip() if chunk else held, None
-        elif chunk and first and not end and is_reaction(chunk):
+        elif chunk and first and not end and is_reaction(strip_tags(chunk)):
             held, first = chunk, False
             continue
         if chunk:
@@ -712,12 +722,14 @@ def _usable_voice(api, vid: str, ctx=None, spawn=None, now=time.time) -> str | N
     return (spawn or _in_background)(lambda: add_library_voice(api, vid, ctx, now))
 
 
-def eleven_pick(cfg: dict, key: str, voice: str, api=None, ctx=None, spawn=None, now=time.time) -> tuple[str, str]:
+def eleven_pick(cfg: dict, key: str, voice: str, api=None, ctx=None, spawn=None, now=time.time,
+                probe=None) -> tuple[str, str]:
     """(voice id, model) the call uses. Lily on eleven_flash_v2_5 (the live, proven pair) is used as is; any other
     voice (limits voice.elevenlabs_voice: a name from naturalness.ELEVENLABS_VOICES or an id) or model is checked
     once against Ray's key (GET /v1/voices/<id>, GET /v1/models) and falls back to Lily / flash when the key can't
     use it, so a wrong pick never leaves Sarah silent. A chosen Voice Library voice missing from the account is added
-    (add_library_voice, Ray approved 17 Dec) for the next call."""
+    (add_library_voice, Ray approved 17 Dec) for the next call. A model other than Flash (eleven_v4_turbo) is used
+    only once verify_model passed for this voice - checked at start-up (prewarm_voice); a call before that: Flash."""
     from .naturalness import ELEVENLABS_VOICES, elevenlabs_voice_id, settings
     lily = ELEVENLABS_VOICES["lily"]
     vid = elevenlabs_voice_id(voice)
@@ -727,33 +739,125 @@ def eleven_pick(cfg: dict, key: str, voice: str, api=None, ctx=None, spawn=None,
     if vid != lily:
         vid = _usable_voice(api, vid, ctx, spawn, now) or lily
     if model != ELEVEN_DEFAULT_MODEL:
-        ok = _ELEVEN_OK.get(("model", model))
-        if ok is None:
-            st, body = api.get("/v1/models")
-            ok = st == 200 and any(isinstance(m, dict) and m.get("model_id") == model
-                                   and m.get("can_do_text_to_speech", True) for m in (body or []))
-            if st == 200:
-                _ELEVEN_OK[("model", model)] = ok
-            if not ok:
-                log.warning("ElevenLabs model %s not available (HTTP %s): using %s", model, st, ELEVEN_DEFAULT_MODEL)
-        model = model if ok else ELEVEN_DEFAULT_MODEL
+        ok = _ELEVEN_OK.get(("model", model, vid))
+        if ok is None and ("model", model, vid) not in _MODEL_PENDING:
+            _MODEL_PENDING.add(("model", model, vid))
+            from .naturalness import elevenlabs_voice_settings
+            vs = elevenlabs_voice_settings(cfg)
+            ok = (spawn or _in_background)(lambda: verify_model(api, key, vid, model, vs, probe=probe))
+        if not ok:                                       # refused, or not checked yet (this call): Flash
+            model = ELEVEN_DEFAULT_MODEL
     return vid, model
 
 
-def speak_transforms() -> list:
+_MODEL_PENDING: set = set()
+
+
+def verify_model(api, key: str, vid: str, model: str, vs: dict | None = None, probe=None) -> bool:
+    """HUMAN-B 17 Dec: may this call's voice speak on `model` (e.g. eleven_v4_turbo) through the same WebSocket
+    Pipecat uses? GET /v1/models (on the account, can do text to speech), then a 'Hi there.' probe in that voice
+    with the call's voice settings that must come back as audio. Cached per model + voice; any refusal -> Flash,
+    with the reason logged (HTTP status / ElevenLabs' close reason, never the key)."""
+    def done(ok: bool, why: str) -> bool:
+        _ELEVEN_OK[("model", model, vid)] = ok
+        _MODEL_PENDING.discard(("model", model, vid))
+        (log.info if ok else log.warning)("ElevenLabs model %s with voice %s: %s%s", model, vid,
+                                          "ok" if ok else "refused - using " + ELEVEN_DEFAULT_MODEL + ": ", "" if ok
+                                          else why)
+        return ok
+    st, body = api.get("/v1/models")
+    if st != 200:
+        _MODEL_PENDING.discard(("model", model, vid))    # no answer: not remembered, checked again later
+        log.warning("ElevenLabs models list: HTTP %s %s - using %s", st, eleven_error(body), ELEVEN_DEFAULT_MODEL)
+        return False
+    m = next((m for m in body or [] if isinstance(m, dict) and m.get("model_id") == model), None)
+    if m is None:
+        return done(False, "not on this account")
+    if m.get("can_do_text_to_speech") is False:
+        return done(False, "not for text to speech (dialogue only)")
+    ok, why = (probe or ws_probe)(key, vid, model, vs or {})
+    return done(ok, why)
+
+
+def ws_probe(key: str, vid: str, model: str, vs: dict, timeout: float = 6.0) -> tuple[bool, str]:
+    """('Hi there.' came back as audio?, why not): ElevenLabs' multi-context WebSocket (the one Pipecat's
+    ElevenLabsTTSService streams on), PCM 16 kHz, this voice, model and voice settings. ~10 characters."""
+    import asyncio
+    import json
+
+    async def go():
+        import websockets
+        url = (f"wss://api.elevenlabs.io/v1/text-to-speech/{vid}/multi-stream-input?model_id={model}"
+               "&output_format=pcm_16000")
+        try:
+            conn = websockets.connect(url, additional_headers={"xi-api-key": key}, open_timeout=timeout)
+        except TypeError:                                # older websockets: extra_headers
+            conn = websockets.connect(url, extra_headers={"xi-api-key": key}, open_timeout=timeout)
+        async with conn as ws:
+            for msg in ({"text": " ", "voice_settings": vs, "context_id": "probe"},
+                        {"text": "Hi there. ", "context_id": "probe"}, {"context_id": "probe", "flush": True}):
+                await ws.send(json.dumps(msg))
+            while True:
+                got = json.loads(await asyncio.wait_for(ws.recv(), timeout))
+                if got.get("audio"):
+                    try:
+                        await ws.send(json.dumps({"close_socket": True}))
+                    except Exception:                    # noqa: BLE001
+                        pass
+                    return True, "audio"
+                err = got.get("error") or got.get("message") or (got.get("detail") if isinstance(got, dict) else None)
+                if err:
+                    return False, str(err)[:80]
+    try:
+        return asyncio.run(asyncio.wait_for(go(), timeout * 2))
+    except Exception as e:                               # noqa: BLE001 - refused: why (never the key)
+        rcvd = getattr(e, "rcvd", None)
+        reason = getattr(rcvd, "reason", "") or getattr(e, "reason", "") or ""
+        status = getattr(getattr(e, "response", None), "status_code", None) or getattr(e, "status_code", None)
+        return False, f"{type(e).__name__}{' HTTP ' + str(status) if status else ''}{': ' + reason[:60] if reason else ''}"
+
+
+class VoicePolicy:
+    """What the built voice can do (on the TTS service as .leadbot_voice): its model, whether it follows emotion
+    tags, which tags, and this call's counts (tags spoken / dropped) for voice_calls.metrics."""
+
+    def __init__(self, model: str | None, cfg: dict | None = None):
+        from .naturalness import emotion_tags, model_takes_tags
+        self.model = model or None
+        self.can_tag = model_takes_tags(model)
+        self.allow = emotion_tags(cfg) if self.can_tag else ()
+        self.stats = {"tags_spoken": 0, "tags_dropped": 0}
+
+    def turn(self, text: str, budget: list) -> str:
+        """A turn's piece for the voice: tags kept per naturalness.voice_tags (counted), all removed on Flash."""
+        from .naturalness import voice_tags
+        out, kept, dropped = voice_tags(text, self.can_tag, budget, self.allow)
+        self.stats["tags_spoken"] += kept
+        self.stats["tags_dropped"] += dropped
+        return out
+
+    def metrics(self) -> dict:
+        return {"tts_model": self.model, **self.stats}
+
+
+def speak_transforms(model: str | None = None, allow=None) -> list:
     """Pipecat's text_transforms: every piece of text goes through naturalness.speak_text on its way to the voice
-    (never into the transcript, which keeps the approved wording)."""
-    from .naturalness import speak_text
+    (never into the transcript, which keeps the approved wording). The last guard on tags: on a model without tags
+    (Flash would read '[laughs]' out) every [tag] is removed; on v4 only allowlisted ones, one a sentence."""
+    from .naturalness import EMOTION_TAGS, model_takes_tags, speak_text, voice_tags
+    can_tag = model_takes_tags(model)
+    allow = EMOTION_TAGS if allow is None else allow
 
     async def spoken(text, text_type=None):
         try:
-            return speak_text(text)
+            return speak_text(voice_tags(text, can_tag, None, allow)[0])
         except Exception:                                # noqa: BLE001 - the words as written beat silence
-            return text
+            from .naturalness import strip_tags
+            return strip_tags(text)
     return [("*", spoken)]
 
 
-def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None, spawn=None):
+def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None, spawn=None, probe=None):
     """ElevenLabs through Pipecat 1.18's Settings API (voice_id= / model= are deprecated): the natural phone-voice
     settings from limits (naturalness.elevenlabs_voice_settings), PCM at exactly the pipeline's 16 kHz (the rate
     Asterisk's slin16 carries: one resample, Asterisk's to the 8 kHz phone line, never two) and the spoken-form
@@ -761,7 +865,7 @@ def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None
     from .naturalness import elevenlabs_voice_settings
     if cls is None:
         from pipecat.services.elevenlabs.tts import ElevenLabsTTSService as cls
-    vid, model = eleven_pick(cfg, key, voice, api=api, ctx=ctx, spawn=spawn)
+    vid, model = eleven_pick(cfg, key, voice, api=api, ctx=ctx, spawn=spawn, probe=probe)
     vs = elevenlabs_voice_settings(cfg)
     S = getattr(cls, "Settings", None)
     if S is not None:
@@ -769,19 +873,37 @@ def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None
               "settings": S(**_only_known(S, {"voice": vid, "model": model, **vs}))}
     else:
         kw = {"api_key": key, "sample_rate": AUDIO_RATE, "voice_id": vid, "model": model}
-    return spoken_voice(cls, cfg, **kw)
+    log.info("ElevenLabs voice %s, model %s", vid, model)
+    return spoken_voice(cls, cfg, tts_model=model, **kw)
 
 
-def spoken_voice(cls, cfg: dict, **kw):
+def voice_metrics(services: dict | None) -> dict:
+    """{'tts_model': ...} of the call's built voice (VoicePolicy); {} when unknown."""
+    v = getattr((services or {}).get("tts"), "leadbot_voice", None)
+    return v.metrics() if isinstance(v, VoicePolicy) else {}
+
+
+def spoken_voice(cls, cfg: dict, tts_model: str | None = None, **kw):
     """cls(**kw) with the spoken-form text transform (naturalness.speak_text) when limits voice.speak_normalise is
-    on; a Pipecat without text_transforms builds the voice without it (the words as written beat no voice)."""
+    on; a Pipecat without text_transforms builds the voice without it (the words as written beat no voice). The
+    service carries .leadbot_voice (VoicePolicy): the model and whether emotion tags are spoken."""
     from .naturalness import settings
+    policy = VoicePolicy(tts_model, cfg)
+    svc = None
     if settings(cfg).get("speak_normalise", True):
         try:
-            return cls(**kw, text_transforms=speak_transforms())
+            svc = cls(**kw, text_transforms=speak_transforms(tts_model, policy.allow))
         except TypeError:
             log.warning("%s takes no text_transforms: words go to the voice as written", getattr(cls, "__name__", "tts"))
-    return cls(**kw)
+    if svc is None:
+        if policy.can_tag:                               # no transform to strip tags: the voice gets none at all
+            policy.can_tag, policy.allow = False, ()
+        svc = cls(**kw)
+    try:
+        svc.leadbot_voice = policy
+    except (AttributeError, TypeError):
+        pass
+    return svc
 
 
 def _fields(cls) -> set[str] | None:
@@ -1134,7 +1256,8 @@ def _run() -> int:
         services = await build_services(c, ctx)          # model loading off the loop
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
         from .naturalness import tts_choice
-        on_lane(bridge.session.add_metrics, {"tts": tts_choice(c)["provider"]})   # which voice (never the key)
+        on_lane(bridge.session.add_metrics, {"tts": tts_choice(c)["provider"],     # which voice (never the key)
+                                             **voice_metrics(services)})         # HUMAN-B: model, tags
         ready = asyncio.Event()
         bridge.on_media = ready.set
         on_event = getattr(transport, "event_handler", None)

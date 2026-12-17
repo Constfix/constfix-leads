@@ -349,8 +349,13 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   #   default: casual, calm, conversational), ophelia (clear customer support), olivia (conversational), ella (warm,
   #   friendly). ElevenLabs default voices: lily (until 17 Dec), alice - default voices expire 31 Dec 2026. A voice
   #   the key can't use falls back to lily, so a wrong pick never silences Sarah.
-  elevenlabs_model: eleven_flash_v2_5    # ~75-100 ms, the lowest latency (proven live). eleven_v4_turbo: more
-                                         # expressive, similar latency - checked at call start, else flash
+  elevenlabs_model: eleven_v4_turbo      # 17 Dec (Ray: 'emotions'): Eleven v4 Turbo, ~150 ms to first speech,
+                                         # follows emotion tags. Used only after a start-up check on Ray's key with
+                                         # this voice (a short 'Hi there.' must come back as audio); refused or not
+                                         # checked yet -> eleven_flash_v2_5 (proven live; tags then never spoken)
+  emotion: true                          # false: no emotion tags at all
+  emotion_tags: [warmly, cheerfully, laughs softly, chuckles, sympathetic, apologetically, curious, relieved,
+                 thoughtful]             # take one out here if it sounds wrong on a test call (no code change)
   elevenlabs_stability: 0.4              # 0-1: lower = more expressive / varied (ElevenLabs default 0.5)
   elevenlabs_similarity: 0.75            # 0-1: closeness to the original voice
   elevenlabs_style: 0.0                  # style exaggeration: 0 keeps the latency down

@@ -296,7 +296,7 @@ class CallSession:
                     sentences, buf = naturalness.split_sentences(buf)
                 else:
                     sentences, buf = ([buf.strip()] if buf.strip() else []), ""
-                for snt in sentences:
+                for tag, snt in naturalness.tagged(sentences):   # HUMAN-B: an emotion tag is for the voice only
                     if script.ends(snt):
                         end = True
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None)
@@ -314,7 +314,7 @@ class CallSession:
                             self.gaps.append(self.clock() - t0)
                         total += len(words)
                         pending = words
-                        yield words, False
+                        yield (words if why else naturalness.with_tag(tag, words)), False   # never on a fixed line
                         spoken.append(words)
                         pending = None
                     if why or not words:

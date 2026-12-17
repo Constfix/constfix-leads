@@ -28,7 +28,7 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             "first_audio_target_ms": 800, "tts_provider": "auto",
             "cartesia_voice": "79a125e8-cd45-4c13-8a67-188112f4dd22",     # Cartesia 'British Lady'
             "elevenlabs_voice": "LZAcK8Cx5QjdQhfBsJQZ",                    # ElevenLabs 'Grace' (British, conversational)
-            "elevenlabs_model": "eleven_flash_v2_5",                      # the low-latency model
+            "elevenlabs_model": "eleven_v4_turbo",                        # 17 Dec: expressive; else flash v2.5
             "deepgram_voice": "aura-2-pandora-en",                        # Deepgram Aura-2 'Pandora' (British)
             # HUMAN-B 17 Dec (Ray 09:42: 'really robotic'): ElevenLabs voice settings for a natural phone voice -
             # a little less stable than the default 0.5 = more expressive; style 0 keeps latency down
@@ -307,6 +307,102 @@ def split_sentences(buf: str) -> tuple[list[str], str]:
     if not done and start == 0:
         return [], buf
     return done, buf[start:]
+
+
+# ---------------------------------------------------------------- emotion (Ray 17 Dec 10:33: 'our sarah should have
+# emotions'). Eleven v4 Turbo follows inline audio tags ('[warmly] Oh, lovely.'), each colouring the next ~4-5 words;
+# Flash reads them out loud, so on any other model every tag is removed before the voice. Only this allowlist is ever
+# spoken; never next to a number, price or email address; at most one a sentence and two a turn; never in the
+# transcript, never what check_reply sees, never on Ray's fixed lines. limits voice.emotion_tags narrows the list
+# (a tag that sounds wrong on a test call is taken out there, no code change); voice.emotion: false turns tags off.
+EMOTION_TAGS = ("[warmly]", "[cheerfully]", "[laughs softly]", "[chuckles]", "[sympathetic]", "[apologetically]",
+                "[curious]", "[relieved]", "[thoughtful]")
+TAGS_PER_TURN = 2
+_TAG = re.compile(r"\[(?!END\])([^\[\]]{0,40})\]")
+_FACT = re.compile(r"\d|£|@|\bdot\b|\bpounds?\b", re.IGNORECASE)
+
+
+def model_takes_tags(model: str | None) -> bool:
+    """Eleven v4 / v4 Turbo (and v3) follow audio tags; Flash, Turbo v2.5, Multilingual v2 read them out."""
+    return str(model or "").strip().lower().startswith(("eleven_v4", "eleven_v3"))
+
+
+def emotion_tags(cfg: dict | None = None) -> tuple:
+    """The tags this deployment speaks: EMOTION_TAGS, narrowed by limits voice.emotion_tags, none if voice.emotion
+    is false. Never anything outside EMOTION_TAGS."""
+    c = dict(cfg or {})
+    if c.get("emotion") is False or str(c.get("emotion", "")).lower() in ("false", "off", "0"):
+        return ()
+    want = c.get("emotion_tags")
+    if not want:
+        return EMOTION_TAGS
+    norm = {"[" + " ".join(str(w).strip("[] ").lower().split()) + "]" for w in want}
+    return tuple(t for t in EMOTION_TAGS if t in norm)
+
+
+def _allowed(tag: str, allow=EMOTION_TAGS) -> str | None:
+    t = "[" + " ".join(tag.lower().split()) + "]"
+    return t if t in allow else None
+
+
+def strip_tags(text: str | None) -> str:
+    """Every [tag] gone ('[END]' stays for the session), and any stray bracket; spacing tidied."""
+    t = _TAG.sub(" ", str(text or ""))
+    if "[" in t or "]" in t:
+        t = t.replace("[END]", "\x00").replace("[", " ").replace("]", " ").replace("\x00", "[END]")
+    return re.sub(r"\s+([,.!?])", r"\1", " ".join(t.split()))
+
+
+def take_tag(sentence: str, allow=EMOTION_TAGS) -> tuple[str | None, str]:
+    """('[warmly]', the sentence without any tag): the first allowlisted tag of a model sentence, for the voice only;
+    the bare sentence is what check_reply, the transcript and the rest of the call see."""
+    tag = next((a for a in (_allowed(m.group(1), allow) for m in _TAG.finditer(sentence or "")) if a), None)
+    return tag, strip_tags(sentence)
+
+
+def tagged(sentences):
+    """(tag, bare sentence) for each model sentence (session.hear_stream)."""
+    for snt in sentences:
+        yield take_tag(snt)
+
+
+def with_tag(tag: str | None, words: str) -> str:
+    """The checked words with their tag in front, for the voice (no tag next to a number / price / email)."""
+    return f"{tag} {words}" if tag and words and not _FACT.search(words) else words
+
+
+def voice_tags(text: str, can_tag: bool, budget: list | None = None, allow=EMOTION_TAGS) -> tuple[str, int, int]:
+    """(text for the voice, tags kept, tags dropped). Not can_tag (Flash...): every tag removed. Else: allowlisted
+    tags only, at most one a sentence, none in a sentence with a number / price / email, and only while the turn's
+    budget ([n left]) lasts."""
+    text = str(text or "")
+    if "[" not in text and "]" not in text:
+        return text, 0, 0
+    found = len(_TAG.findall(text)) or 1
+    if not can_tag or not allow:
+        return strip_tags(text), 0, found
+    out, kept = [], 0
+    done, rest = split_sentences(text + " ")
+    for snt in [*done, rest.strip()]:
+        if not snt:
+            continue
+        tag, bare = take_tag(snt, allow)
+        if tag and not _FACT.search(bare) and (budget is None or budget[0] > 0):
+            if budget is not None:
+                budget[0] -= 1
+            kept += 1
+            bare = f"{tag} {bare}"
+        out.append(bare)
+    return " ".join(out), kept, max(0, found - kept)
+
+
+ACK_TAGGED = {"Mm, okay.": "[warmly]", "Got it.": "[warmly]"}
+
+
+def ack_tts_text(text: str, model: str | None, cfg: dict | None = None) -> str:
+    """What an acknowledgement clip is made from: 'Mm, okay.' / 'Got it.' warmly on a tag model, else as written."""
+    tag = ACK_TAGGED.get(text)
+    return f"{tag} {text}" if tag and model_takes_tags(model) and tag in emotion_tags(cfg) else text
 
 
 REACTION_JOIN_S = 0.3                                    # a reaction waits this long for the sentence after it
