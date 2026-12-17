@@ -366,8 +366,15 @@ def summary(scores: list[dict]) -> dict:
         for f in s.get("fails") or []:
             c[re.sub(r"[\d.]+", "#", f.split(":")[0])[:60]] += 1
     gaps = [g for s in scores for g in (s.get("n") or {}).get("gaps_s") or []]
+    ns = [s.get("n") or {} for s in scores]
+    answers = [x["sarah_answer_ms_median"] for x in ns if x.get("sarah_answer_ms_median") is not None]
+    used = sum(int(x.get("sarah_ahead_used") or 0) for x in ns)
+    missed = sum(int(x.get("sarah_ahead_missed") or 0) for x in ns)
     return {"calls": len(scores), "clean": sum(1 for s in scores if not s.get("fails")),
             "gap_median_s": round(statistics.median(gaps), 2) if gaps else None,
             "gap_max_s": max(gaps) if gaps else None,
+            # LATENCY: her own answer time (caller's last sound -> her reply's audio) and the early-start match rate
+            "answer_ms_median_of_calls": round(statistics.median(answers)) if answers else None,
+            "ahead_used_missed": [used, missed] if used or missed else None,
             "phantoms": sum((s.get("n") or {}).get("phantom_turns") or 0 for s in scores),
             "top_fails": c.most_common(6)}

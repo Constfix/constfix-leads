@@ -513,3 +513,21 @@ def test_whisper_gets_the_turns_voice_not_the_held_silence():
     assert raw == pcm.tobytes()[int(0.2 * rate) * 2: int(0.2 * rate) * 2 + len(raw)]   # samples kept as they were
     quiet = np.zeros(rate, np.float32)
     assert agent.trim_turn_audio(quiet) is quiet                                 # nothing voiced: unchanged
+
+
+def test_robot_call_reports_show_every_reply_stage_uncut():
+    from leadbot.voice import loopback, loopback_score
+    n = {"call_s": 60, "gaps_s": [0.8], "sarah_reply_gaps_s": [0.7], "sarah_stt_provider": "scribe",
+         "sarah_tts_model": "eleven_flash_v2_5", "own_sarah_talk_s": 30.0, "sarah_turn_detector": "smart",
+         "sarah_stt_ms_median": 150, "sarah_stt_commit_ms_median": 140, "sarah_eot_ms_median": 310,
+         "sarah_llm_first_ms_median": 700, "sarah_llm_ttft_ms_median": 590, "sarah_tts_first_ms_median": 90,
+         "sarah_answer_ms_median": 1250, "sarah_answer_ms_p90": 1700, "sarah_ahead_used": 3, "sarah_ahead_missed": 1,
+         "sarah_llm_cache_hits": 4, "sarah_llm_requests": 5, "sarah_first_word_ms": 2000}
+    row = {"id": 1, "mode": "local", "persona": "hello_first", "tts": "flash", "created_at": "x", "state": "done",
+           "why": None, "scores": json.dumps({"n": n, "fails": [], "warns": []}), "line": None, "sarah_call_id": None}
+    lines = loopback._fmt_call(None, row)
+    st = next(x for x in lines if x.startswith("  reply stages: "))
+    got = json.loads(st.split(": ", 1)[1])
+    assert got["answer_ms_p90"] == 1700 and got["ahead_used"] == 3 and got["llm_cache_hits"] == 4
+    s = loopback_score.summary([{"n": n, "fails": []}, {"n": {**n, "sarah_answer_ms_median": 1050}, "fails": []}])
+    assert s["answer_ms_median_of_calls"] == 1150 and s["ahead_used_missed"] == [6, 2]

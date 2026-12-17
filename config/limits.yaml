@@ -475,7 +475,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     per_day: 1000                  # robot calls a UK day (local)
     parallel: 1                    # robot calls at a time (1-2): 2 doubles the voice-agent's CPU bursts (see report)
     sarah_test_voice: en_GB-cori-medium   # Sarah's voice on behaviour runs: local Piper, British female (free)
-    grace_per_day: 10              # ... her real Grace voice (Flash, same voice) only for this many sound checks a day
+    grace_per_day: 3               # lead 17 Dec: 10 a day = ~75% of the Creator plan a month; 3 = ~23% (LOOPBACK)
+                                   # ... her real Grace voice (Flash, same voice) only for this many sound checks a day
     el_chars_per_day: 8000         # ElevenLabs characters those sound checks may use a day
     el_chars_reserve: 900          # held per Grace robot call in progress against that cap
     v4_per_day: 3                  # Grace on v4 ('--v4') a day, inside grace_per_day (never another voice)
