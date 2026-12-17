@@ -1,0 +1,89 @@
+== diag 0lead-raycall23 at 2026-12-17T21:39:17Z (server time UTC) ==
+
+$ sql: SELECT id, started_at, ended_at, state, outcome, test FROM voice_calls ORDER BY id DESC LIMIT 2
+id	started_at	ended_at	state	outcome	test
+23	2026-12-17 21:34:12	2026-12-17 21:37:50	done	talked	1
+22	2026-12-17 21:25:50	2026-12-17 21:29:38	done	talked	1
+(2 row(s))
+
+$ sql: SELECT j.key AS n, json_extract(j.value,'$.who') AS who, json_extract(j.value,'$.text') AS text, substr(json_extract(j.value,'$.note'),1,90) AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id=(SELECT max(id) FROM voice_calls WHERE test=1)
+n	who	text	note
+0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening; interrupted
+1	ai	Hi, sorry, it's Sarah from ConstFix.	opening said again (the caller greeted over it)
+2	them	Hi, Sarah	None
+3	ai	Sure. Hi. Um, is now alright for a quick two minutes?	trimmed (stopped at the question / turn length)
+4	them	Yeah, sure. What is this call about?	None
+5	ai	Got it. So we're a London repairs and maintenance firm. How does that work on your side?	trimmed (stopped at the question / turn length)
+6	them	What do you mean?	None
+7	ai	No worries. Um, we fix things in blocks of flats: leaks, damp, doors, electrics, that kind of thing, for managing agents.	trimmed (stopped at the question / turn length)
+8	them	Okay.	None
+9	ai	Mm, okay. So I'm calling to see about getting us on your approved contractor list. Who would be the best person to look at that?	trimmed (stopped at the question / turn length)
+10	them	Me.	None
+11	ai	Great, um, so you're the one who decides. What's the best email address to send our details to?	trimmed (stopped at the question / turn length); interrupted
+12	them	Yeah, this Saturday, we'll see	None
+13	ai	Ah, fair enough, no rush at all. For when your usual lot can't get out?	trimmed (stopped at the question / turn length)
+14	them	What did you mean?	None
+15	ai	Sorry, I was rambling there. We're a backup for when your usual lot can't get out. So you've got someone on the list when it's needed.	trimmed (stopped at the question / turn length)
+16	them	What did he say?	unsure
+17	ai	Sorry, what was that you said there?	trimmed (stopped at the question / turn length)
+18	them	No, I didn't understand. What did you say?	None
+19	ai	Right, thanks. So, we're CHAS and SafeContractor accredited, and all our operatives are DBS checked. Would you be open to adding us to your list?	trimmed (stopped at the question / turn length); interrupted
+20	them	Why did you tank me?	None
+21	ai	Sorry, that came out wrong, I didn't mean to take up your time.	trimmed (stopped at the question / turn length)
+22	them	What did you take out my time for?	None
+23	ai	You're the one who decides, so I'll keep it short.	trimmed (stopped at the question / turn length)
+24	them	Okay.	None
+25	ai	Mm, okay. Sorry, I think I've been muddling things up, and that's on me. Shall I just send our details over so you can have a look when you're free?	trimmed (stopped at the question / turn length)
+26	them	I don't even know what the call is about.	None
+27	ai	Got it. So, um, we're a London repairs and maintenance firm. I'm calling to see about getting us on your approved list. Does that make sense?	trimmed (stopped at the question / turn length); interrupted
+28	them	Why did you say, "Got it"? Why did you say, "Got it"? Why could you not say something else, like, "Okay, let me explain to you," or something, or something, you know? Why can't you be like... I don't know, be more humanly like we agreed, you know?	None
+29	ai	You're right, I'm sorry. I said "Got it" and I still haven't told you what this call is about.	trimmed (stopped at the question / turn length)
+30	them	Here you have.	None
+31	ai	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.	interrupted close
+32	them	Why you talking about an email?	None
+33	ai	We're a London repairs firm and I'm calling to get ConstFix on your approved contractor list, as a backup for when your usual lot can't get out.	interrupted
+34	them	And why did I ask you for that?	None
+35	ai	Sorry, that's my fault. I've been muddling this up.	trimmed (stopped at the question / turn length)
+36	them	You are.	None
+37	ai	Sorry, I'm not sure what you meant by that. Could you tell me what's on your mind?	trimmed (stopped at the question / turn length); interrupted
+38	them	So, why you taking long to reply back, like, you know?	None
+39	ai	Quick version: we're a London repairs firm, our own team plus trusted subcontractors.	interrupted
+40	them	Did I ask you for that? Why are you taking your time mumbling, bumbling all these things? Why can you not like Be more human, like a queen.	None
+41	ai	You asked what this is about, so, quickly: we're a London repairs and maintenance firm. I'm calling to see about getting us on your approved list.	None
+(42 row(s))
+
+$ sql: SELECT id, substr(metrics,1,1500) AS m FROM voice_calls WHERE id=(SELECT max(id) FROM voice_calls WHERE test=1)
+id	m
+23	{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Down", "Ringing"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 4, "tags_dropped": 0, "tts_voice": "grace", "tts_chars": 2179, "tts_credits_est": 1089.5, "sp
+(1 row(s))
+
+$ leadbot voice.quality --report --n 1
+Conversion funnel (real calls, by UTC day, last 14 days; target 80% next step agreed among decision-makers reached; 'on their list' and 'first job' are Ray's taps)
+  no real calls yet
+Test calls (Ray's phone, not counted above): next step agreed with 0% of decision-makers reached (0 of 3; target 80%) · dialled 23 → reached 20 → decision-maker 3 → next step agreed 0 → on their list (Ray) 0 → first job (Ray) 0
+
+AI call quality (last 1 calls; numbers only)
+#23 test 2026-12-17 21:34:12 -> 2026-12-17 21:37:50 done/talked
+   result: talked, no next step
+   vs Erica: reply gap median 1.24 s, fastest 0.41 s, max 2.63 s, over 3 s: 0 (Erica ~2 / 0.9 / <=3 s / 0) · pitch 8.7 st in a sentence over 57 sentences (Erica 5-8; flat under 4) · pace 3.2 words/s (Erica 3-4) · 174 words a minute, 6.2 pauses per 100 words (real people 183-206, ~5) · 280 ms between her sentences (real people ~300) · ums 0.18 per turn
+   line open -> audio start (ms): 286
+   audio start -> Sarah's first word (ms): 1758
+   reply gap median (ms): 1094
+   reply gap worst (ms): 2084
+   reply gaps (s): [2.23, 1.84, 1.21, 2.63, 1.22, 1.67, 1.25, 1.12, 1.44, 1.11, 1.82, 0.7, 2.13, 1.04, 0.41, 1.24, 1.1, 1.0, 1.29, 0.86, 1.61]
+   caller speech segments: 24
+   turns: 20
+   barge-ins: 9
+   speech-to-text empty: 0
+   caller talked (s): 52.5
+   Sarah talked (s): 125.1
+   backchannels: 3
+   voice: elevenlabs
+   voice model: eleven_v4_turbo
+   segments dropped as Sarah's echo: 0
+   segments dropped as line noise: 2
+   caller line silenced under Sarah (s): 114.5
+   echo bursts kept from the VAD: 14
+   line under Sarah p90 (dBFS): -69.3
+   PROBLEM: 1.8 s of silence before Sarah's first word
+   PROBLEM: the caller talked over Sarah 9 times
