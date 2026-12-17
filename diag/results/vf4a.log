@@ -1,0 +1,94 @@
+== diag vf4a at 2026-12-17T02:34:51Z (server time UTC) ==
+
+$ uptime
+ 02:34:51 up  4:20,  0 user,  load average: 0.57, 0.32, 0.22
+
+$ ps
+NAME                           IMAGE                      COMMAND                  SERVICE       CREATED         STATUS                   PORTS
+constfix-leads-asterisk-1      constfix-asterisk:latest   "/bin/sh /usr/local/…"   asterisk      4 minutes ago   Up 4 minutes (healthy)   
+constfix-leads-caddy-1         caddy:2                    "caddy run --config …"   caddy         38 hours ago    Up 4 hours               0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest      "python -m leadbot.m…"   leadbot       9 minutes ago   Up 9 minutes             
+constfix-leads-settings-1      constfix-leads:latest      "python -m leadbot.s…"   settings      9 minutes ago   Up 9 minutes             127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest      "python -m leadbot.v…"   voice-agent   4 minutes ago   Up 4 minutes             
+constfix-leads-webapp-1        constfix-leads:latest      "python -m leadbot.w…"   webapp        9 minutes ago   Up 9 minutes             8080/tcp
+
+$ logs voice-agent --since 1h --tail 120
+voice-agent-1  | 2026-12-17 02:30:22,773 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.pipeline.worker:PipelineWorker: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.workers.runner:WorkerRunner: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.pipeline.task:PipelineTask: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.pipeline.runner:PipelineRunner: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | fastapi:FastAPI: ok
+voice-agent-1  | 2026-12-17 02:30:22,774 INFO leadbot.voice.agent: selftest | uvicorn:Server: ok
+voice-agent-1  | 2026-12-17 02:30:23,030 INFO leadbot.voice.agent: voice transport: using pipecat_asterisk:AsteriskWebsocketTransport
+
+$ logs asterisk --since 1h --tail 80
+asterisk-1  | [0mPBX UUID: 5180c9e1-b7bc-448a-b2df-fa93631d30a5
+asterisk-1  | Could not find option 'minimum_size' with type 'threadpool' in module 'stasis'
+asterisk-1  | [Dec 17 02:30:21] [1;33mNOTICE[0m[1]: [1;37mloader.c[0m:[1;37m2568[0m [1;37mload_modules[0m: 342 modules will be loaded.
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mres_config_ldap.c[0m:[1;37m1881[0m [1;37mparse_config[0m: No directory user found, anonymous binding as default.
+asterisk-1  | [Dec 17 02:30:22] [1;31mERROR[0m[1]: [1;37mres_config_ldap.c[0m:[1;37m1907[0m [1;37mparse_config[0m: No directory URL or host found.
+asterisk-1  | [Dec 17 02:30:22] [1;31mERROR[0m[1]: [1;37mres_config_ldap.c[0m:[1;37m1769[0m [1;37mload_module[0m: Cannot load LDAP RealTime driver.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mres_config_pgsql.c[0m:[1;37m1468[0m [1;37mparse_config[0m: PostgreSQL RealTime: No database user found, using 'asterisk' as default.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mres_config_pgsql.c[0m:[1;37m1480[0m [1;37mparse_config[0m: PostgreSQL RealTime: No database password found, using 'asterisk' as default.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mres_config_pgsql.c[0m:[1;37m1492[0m [1;37mparse_config[0m: PostgreSQL RealTime: No database host found, using localhost via socket.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mres_config_pgsql.c[0m:[1;37m1499[0m [1;37mparse_config[0m: PostgreSQL RealTime: No database name found, using 'asterisk' as default.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mres_config_pgsql.c[0m:[1;37m1512[0m [1;37mparse_config[0m: PostgreSQL RealTime: No database port found, using 5432 as default.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mres_config_pgsql.c[0m:[1;37m1538[0m [1;37mparse_config[0m: PostgreSQL RealTime: No database socket found, using '/tmp/.s.PGSQL.5432' as default.
+asterisk-1  | [Dec 17 02:30:22] [1;31mERROR[0m[1]: [1;37mres_config_pgsql.c[0m:[1;37m1636[0m [1;37mpgsql_reconnect[0m: PostgreSQL RealTime: Failed to connect database asterisk on : 
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mres_config_pgsql.c[0m:[1;37m1574[0m [1;37mparse_config[0m: PostgreSQL RealTime: Couldn't establish connection. Check debug.
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mcdr.c[0m:[1;37m4656[0m [1;37mcdr_toggle_runtime_options[0m: CDR simple logging enabled.
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mindications.c[0m:[1;37m1100[0m [1;37mload_indications[0m: Default country for indication tones: us
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mindications.c[0m:[1;37m424[0m [1;37mast_set_indication_country[0m: Setting default indication country to 'us'
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mres_smdi.c[0m:[1;37m1430[0m [1;37mload_module[0m: No SMDI interfaces are available to listen on, not starting SMDI listener.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mres_phoneprov.c[0m:[1;37m1255[0m [1;37mget_defaults[0m: Unable to find a valid server address or name.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mres_musiconhold.c[0m:[1;37m2334[0m [1;37mload_module[0m: No music on hold classes configured, disabling music on hold.
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mconfbridge/conf_config_parser.c[0m:[1;37m2637[0m [1;37mverify_default_profiles[0m: Adding default_menu menu to app_confbridge
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mcdr_pgsql.c[0m:[1;37m541[0m [1;37mconfig_module[0m: cdr_pgsql configuration contains no global section, skipping module load.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mcel_pgsql.c[0m:[1;37m476[0m [1;37mprocess_my_load_module[0m: CEL pgsql config file missing global section.
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mcdrel_custom/config.c[0m:[1;37m1079[0m [1;37mload_database_config_file[0m: cel_sqlite3_custom.conf: Loaded 0 configs
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mcdrel_custom/config.c[0m:[1;37m1352[0m [1;37mload_text_file_config_file[0m: cel_custom.conf: Loaded 0 configs
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mcdrel_custom/config.c[0m:[1;37m1079[0m [1;37mload_database_config_file[0m: cdr_sqlite3_custom.conf: Loaded 0 configs
+asterisk-1  | [Dec 17 02:30:22] [1;33mNOTICE[0m[1]: [1;37mcdrel_custom/config.c[0m:[1;37m1352[0m [1;37mload_text_file_config_file[0m: cdr_custom.conf: Loaded 0 configs
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mloader.c[0m:[1;37m2572[0m [1;37mload_modules[0m: Some non-required modules failed to load.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mloader.c[0m:[1;37m2666[0m [1;37mload_modules[0m: Module 'res_adsi' has been loaded but may be removed in a future release.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mloader.c[0m:[1;37m2666[0m [1;37mload_modules[0m: Module 'app_getcpeid' has been loaded but may be removed in a future release.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[1]: [1;37mloader.c[0m:[1;37m2666[0m [1;37mload_modules[0m: Module 'app_adsiprog' has been loaded but may be removed in a future release.
+asterisk-1  | [Dec 17 02:30:22] [1;31mERROR[0m[1]: [1;37mloader.c[0m:[1;37m2687[0m [1;37mload_modules[0m: Error loading module 'format_ogg_vorbis.so': libvorbisenc.so.2: cannot open shared object file: No such file or directory
+asterisk-1  | [Dec 17 02:30:22] [1;31mERROR[0m[1]: [1;37mloader.c[0m:[1;37m2687[0m [1;37mload_modules[0m: cdr_pgsql declined to load.
+asterisk-1  | [Dec 17 02:30:22] [1;31mERROR[0m[1]: [1;37mloader.c[0m:[1;37m2687[0m [1;37mload_modules[0m: cel_sqlite3_custom declined to load.
+asterisk-1  | [Dec 17 02:30:22] [1;31mERROR[0m[1]: [1;37mloader.c[0m:[1;37m2687[0m [1;37mload_modules[0m: cel_custom declined to load.
+asterisk-1  | [Dec 17 02:30:22] [1;31mERROR[0m[1]: [1;37mloader.c[0m:[1;37m2687[0m [1;37mload_modules[0m: cdr_sqlite3_custom declined to load.
+asterisk-1  | [Dec 17 02:30:22] [1;31mERROR[0m[1]: [1;37mloader.c[0m:[1;37m2687[0m [1;37mload_modules[0m: cdr_custom declined to load.
+asterisk-1  | [Dec 17 02:30:22] [1;31mWARNING[0m[81]: [1;37mpbx_config.c[0m:[1;37m2013[0m [1;37mstartup_event_cb[0m: users.conf is deprecated and will be removed in a future version of Asterisk
+asterisk-1  | [1;32mAsterisk Ready.[0m
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'voice%' ORDER BY key
+key	value
+voice_agent_seen	2026-12-17T02:34:43.062406+00:00
+(1 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,250) FROM events WHERE type LIKE 'voice%' ORDER BY id DESC LIMIT 10
+ts	type	substr(data,1,250)
+2026-12-16 21:42:25	voice_keys_saved	{"keys": ["SIP_PASSWORD"], "by": "Richard Milly (6908597865)"}
+2026-12-16 21:36:36	voice_test_call	{"placed": false, "why": "the voice-agent / Asterisk containers are not running (compose profile 'voice')"}
+2026-12-16 21:36:25	voice_test_call	{"placed": false, "why": "the voice-agent / Asterisk containers are not running (compose profile 'voice')"}
+2026-12-16 21:35:09	voice_test_call	{"placed": false, "why": "the voice-agent / Asterisk containers are not running (compose profile 'voice')"}
+2026-12-16 21:35:07	voice_consent_mark	{"id": 1, "test": true, "by": "Richard Milly (6908597865)"}
+2026-12-16 21:35:06	voice_consent_mark	{"id": 1, "test": false, "by": "Richard Milly (6908597865)"}
+2026-12-16 21:33:58	voice_keys_saved	{"keys": ["ASTERISK_ARI_PASSWORD"], "by": "Richard Milly (6908597865)"}
+2026-12-16 21:32:50	voice_test_call	{"placed": false, "why": "SIP line not set up (ASTERISK_ARI_PASSWORD missing)"}
+2026-12-16 21:32:49	voice_consent_mark	{"id": 1, "test": true, "by": "Richard Milly (6908597865)"}
+2026-12-16 21:32:48	voice_consent_mark	{"id": 1, "test": false, "by": "Richard Milly (6908597865)"}
+(10 row(s))

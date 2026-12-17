@@ -1,0 +1,23 @@
+== diag eb2d at 2026-12-17T02:34:51Z (server time UTC) ==
+
+$ sql: SELECT id, firm_id, status, substr(mailbox,1,80), created_at, substr(blocked_reason,1,120) FROM messages WHERE firm_id IN (722, 4336, 748, 3560) AND channel='form' ORDER BY id DESC LIMIT 12
+id	firm_id	status	substr(mailbox,1,80)	created_at	substr(blocked_reason,1,120)
+1041	748	blocked	https://easthomesestates.co.uk/	2026-12-17 00:05:42	not sent: RuntimeError: tick box could not be ticked
+1001	3560	failed	https://resadore.com/contact	2026-12-17 00:00:50	no confirmation and the form is unchanged
+921	748	blocked	https://easthomesestates.co.uk/	2026-12-16 15:26:21	not sent: RuntimeError: tick box could not be ticked
+715	3560	failed	https://resadore.com/contact	2026-12-16 05:23:58	no confirmation and the form is unchanged
+(4 row(s))
+
+$ sql: SELECT e.ts, e.firm_id, json_extract(e.data,'$.message_id') mid, json_extract(e.data,'$.proof') proof, substr(json_extract(e.data,'$.net'),1,200) net, substr(json_extract(e.data,'$.detail'),1,120) d FROM events e WHERE e.type IN ('form_sent','form_sent_unconfirmed') AND e.ts >= datetime('now','-2 days') AND json_extract(e.data,'$.net') LIKE '%framer%' ORDER BY e.id DESC LIMIT 8
+ts	firm_id	mid	proof	net	d
+2026-12-17 00:03:10	1992	1025	page	carrier: api.framer.com (HTTP 201)	success message seen on their Send button ('Thank you. We will be in contact.') after their server took our message
+2026-12-16 17:42:55	4353	949	page	carrier: api.framer.com (HTTP 201)	success message seen on their Send button ('Thank you') after their server took our message
+2026-12-16 15:25:15	482	907	page	carrier: api.framer.com (HTTP 201)	success message seen
+(3 row(s))
+
+$ sql: SELECT json_extract(e.data,'$.proof') proof, COUNT(*) n FROM events e WHERE e.type='form_sent' AND e.ts >= datetime('now','-2 days') GROUP BY proof
+proof	n
+None	33
+page	264
+server	226
+(3 row(s))
