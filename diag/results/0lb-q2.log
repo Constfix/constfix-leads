@@ -1,0 +1,17 @@
+== diag 0lb-q2 at 2026-12-17T14:43:32Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --persona core --max-calls 5 --wait 0
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 4 robot call(s): hello_first, silent, are_you_ai, talks_over - stopped: today's ElevenLabs characters for robot calls used (4314/8000)
+
+#7 local hello_first (Sarah on Flash, same voice) 2026-12-17 14:43:33 UTC - queued
+
+#8 local silent (Sarah on Flash, same voice) 2026-12-17 14:43:33 UTC - queued
+
+#9 local are_you_ai (Sarah on Flash, same voice) 2026-12-17 14:43:33 UTC - queued
+
+#10 local talks_over (Sarah on Flash, same voice) 2026-12-17 14:43:33 UTC - queued
+
+still running / waiting: [7, 8, 9, 10] - run --max-calls 0 for their scores
+
+credits today (UK 2026-12-17): robot calls local 10/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 4314/8000 (~2157 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60

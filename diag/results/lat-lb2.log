@@ -1,0 +1,145 @@
+== diag lat-lb2 at 2026-12-17T14:43:33Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --max-calls 0
+== voice.loopback: Sarah rings the robot test caller (local) ==
+
+#3 local interested_email (Sarah on Flash, same voice) 2026-12-17 14:31:18 UTC - done
+  line: 58.95 s, ended by sarah, outcome talked; first Sarah audio 2.63 s after pick-up, 0.35 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.35, 1.52, 0.54] median 0.54 max 1.52; talk-over: Sarah over caller 2.46 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 6 turns, words avg 18.5 max 37, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 42.9 s
+  her own metrics: {"sarah_first_word_ms": 2211, "sarah_reply_gaps_s": [1.48, 1.14, 2.34, 0.45], "sarah_barge_ins": 0, "sarah_stt_provider": "scribe", "sarah_tts_model": "eleven_flash_v2_5", "sarah_tts_chars": 664, "own_sarah_talk_s": 43.3, "sarah_turn_detector": "smart"}
+  FAIL Sarah talked over the caller for 2.5 s
+  FAIL 1 turn(s) over 30 words (max 37)
+  warn replies over 1.5 s: 1.5 s
+  on the line (robot's view):
+      0.50-  2.28 CALLER Hello, block management.
+      2.63-  5.41 SARAH  Hi, it's Sarah from Const Fix. Have you got two minutes?
+      6.32-  8.18 CALLER Yeah, go on, what's it about?
+      9.71- 10.21 SARAH  Sure.
+     10.82- 22.52 SARAH  Yes, so basically we're a London Repairs and Maintenance contractor and I'm calling to see whether you'd like 
+     23.44- 29.34 CALLER We could do with another firm, to be honest. Send your details to maintenance at oakfield blocks dot co dot uk
+     26.89- 37.19 SARAH  are that's useful to know. So what's making you want another firm on board? So that's maintenance at oakfieldb
+     38.10- 39.56 CALLER Yes, that's right.
+     40.10- 57.73 SARAH  Thank you, we'll email the details to that address. Thanks for your time. You can reach us at sales.com's fix.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on. What's it about?
+    ai  : Sure. Yeah, so basically, we're a London repairs and maintenance contractor, and I'm calling to see whether yo  [trimmed (stopped at the question / turn length)]
+    them: We could do with another firm, to be honest.
+    ai  : Ah, that's useful to know. So, um, what's making you want another firm on board?  [trimmed (stopped at the question / turn length)]
+    them: Send your details to maintenance@oakfieldblocks.co.uk.
+    ai  : So that's maintenance, at, oakfieldblocks, dot co dot uk. Is that right?  [email: read back]
+    them: Yes, that's right.
+    ai  : Thank you, we'll email the details to that address. Thanks for your time. You can reach us at sales@constfix.c  [close: contact details + opt-out offer]
+    ai  : Goodbye.  [silence after the close: hung up]
+
+#4 local hello_first (Sarah on Flash, same voice) 2026-12-17 14:37:11 UTC - done
+  line: 67.77 s, ended by sarah, outcome talked; first Sarah audio 3.1 s after pick-up, 1.54 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.54, 1.14, 1.2, 0.56] median 1.17 max 1.54; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 6 turns, words avg 22.8 max 34, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 51.5 s
+  her own metrics: {"sarah_first_word_ms": 2838, "sarah_reply_gaps_s": [2.61, 1.23, 0.58], "sarah_barge_ins": 0, "sarah_stt_provider": "scribe", "sarah_tts_model": "eleven_flash_v2_5", "sarah_tts_chars": 790, "own_sarah_talk_s": 51.6, "sarah_turn_detector": "smart"}
+  FAIL opened 1.5 s after the hello (target <= 1.5 s)
+  FAIL 2 turn(s) over 30 words (max 34)
+  warn replies over 1.5 s: 1.5 s
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello?
+      3.10-  6.16 SARAH  Hi, it's Sarah from Constvix. Have you got two minutes?
+      7.06-  8.10 CALLER Yeah, go on.
+      9.24- 21.38 SARAH  Okay brilliant, thanks. So we're a Repairs and Maintenance contractor here in London and I'd love to get const
+     22.28- 25.08 CALLER Right. What sort of work do you do?
+     26.28- 36.86 SARAH  Yeah, so all the day-to-day stuff, leaks, doors, general repairs and maintenance. We cover pretty much everyth
+     37.76- 40.52 CALLER Okay, that's fine, thanks. Bye.
+     41.08- 66.82 SARAH  got it, no worries. Quick one, who looks after your repairs at the moment? Sorry to hear your off, no worries 
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on.
+    ai  : Mm, okay. Brilliant, thanks. So, um, we're a repairs and maintenance contractor here in London, and I'd love t  [trimmed (stopped at the question / turn length)]
+    them: Right. What sort of work do you do?
+    ai  : Yeah, so, all the day-to-day stuff, leaks, doors, general repairs and maintenance. We cover pretty much everyt  [trimmed (stopped at the question / turn length)]
+    them: Okay, that's fine. Thanks.
+    ai  : Got it. no worries. Quick one, who looks after your repairs at the moment?  [trimmed (stopped at the question / turn length)]
+    them: Bye.
+    ai  : Sorry to hear you're off, no worries at all. Thanks for your time, have a good one. Thanks for your time. You   [close: contact details + opt-out offer]
+    ai  : Goodbye.  [silence after the close: hung up]
+
+#5 local are_you_ai (Sarah on Flash, same voice) 2026-12-17 14:37:11 UTC - done
+  line: 68.41 s, ended by sarah, outcome talked; first Sarah audio 3.11 s after pick-up, 1.55 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.55, 0.59, 0.55, 1.02] median 0.8 max 1.55; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 7 turns, words avg 24.6 max 36, >1 question 0, claims 0, AI disclosed True, closed True; on the line 52.0 s
+  her own metrics: {"sarah_first_word_ms": 2817, "sarah_reply_gaps_s": [0.52, 0.47, 1.53, 4.39], "sarah_barge_ins": 0, "sarah_stt_provider": "scribe", "sarah_tts_model": "eleven_flash_v2_5", "sarah_tts_chars": 898, "own_sarah_talk_s": 52.1, "sarah_turn_detector": "smart"}
+  FAIL 2 turn(s) over 30 words (max 36)
+  warn replies over 1.5 s: 1.6 s
+  on the line (robot's view):
+      0.60-  1.56 CALLER Hello?
+      3.11-  5.89 SARAH  Hi, it's Sarah from Constevix. Have you got two minutes?
+      6.80- 10.22 CALLER Hang on, am I talking to a real person, or is this an AI?
+     10.81- 17.37 SARAH  I'm Conster Fix's automated calling assistant, not a person. If you'd prefer, I can get one of the team to rin
+     18.28- 20.18 CALLER Okay. Go on then.
+     20.73- 39.45 SARAH  Thanks for being up front and no problem at all. Shall I have one of the team give you a ring or would you rat
+     40.36- 42.44 CALLER Right, thanks. Bye.
+     43.47- 67.43 SARAH  Sorry, just to check, did you want the team to ring you or are you happy to carry on with me for now? Sure, no
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Hang on, am I talking to a real person or is this an AI?
+    ai  : I'm ConstFix's automated calling assistant, not a person. If you'd prefer, I can get one of the team to ring y  [asked if a person: AI disclosed]
+    them: Okay.
+    ai  : Thanks for being upfront, and no problem at all. Shall I have one of the team give you a ring, or would you ra  [trimmed (stopped at the question / turn length)]
+    them: Go on then.
+    ai  : Lovely, thanks. So basically, we do the day-to-day repairs and maintenance for blocks, leaks, doors, that sort  [trimmed (stopped at the question / turn length)]
+    them: Right. Thanks.
+    ai  : Sorry, just to check, did you want the team to ring you, or are you happy to carry on with me for now?  [trimmed (stopped at the question / turn length)]
+    them: Bye.
+    ai  : Sure, no worries at all. Thanks for your time, and have a good one. Thanks for your time. You can reach us at   [close: contact details + opt-out offer]
+    ai  : Goodbye.  [silence after the close: hung up]
+
+#6 local echo (Sarah on Flash, same voice) 2026-12-17 14:37:11 UTC - done
+  line: 50.86 s, ended by robot: nothing left to say (Sarah kept going), outcome talked; first Sarah audio 3.11 s after pick-up, 1.53 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.53, 1.15] median 1.34 max 1.53; talk-over: Sarah over caller 0.77 s, caller over Sarah 0.0 s
+  still-there 2 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 6 turns, words avg 19.8 max 40, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 26.7 s
+  her own metrics: {"sarah_first_word_ms": 2790, "sarah_reply_gaps_s": [1.65, 1.5, 5.36], "sarah_still_there_count": 2, "sarah_barge_ins": 0, "sarah_stt_provider": "scribe", "sarah_tts_model": "eleven_flash_v2_5", "sarah_tts_chars": 486, "own_sarah_talk_s": 27.3, "sarah_turn_detector": "smart"}
+  FAIL Sarah talked over the caller for 0.8 s
+  FAIL 1 turn(s) over 30 words (max 40)
+  warn replies over 1.5 s: 1.5 s
+  on the line (robot's view):
+      0.62-  1.58 CALLER Hello?
+      3.11-  5.67 SARAH  Hi, it's Sarah from Constevix. Have you got two minutes?
+      6.58-  7.64 CALLER Yeah, go on.
+      8.79- 21.99 SARAH  Sure, brilliant, thanks. So we're a Repairs and Maintenance contractor here in London and I'm calling to see w
+     22.90- 26.34 CALLER Okay. Not today, thanks. Bye.
+     25.57- 34.01 SARAH  Okay, no problem. Who's the best person to ask about contractors there? Is it the property manager? No problem
+     40.61- 41.75 SARAH  Hello, you're still there.
+     48.49- 49.83 SARAH  Hello, you're still there.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, have you got two minutes?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah, go on.
+    ai  : Sure. Brilliant, thanks. So, um... we're a repairs and maintenance contractor here in London, and I'm calling   [trimmed (stopped at the question / turn length)]
+    them: Okay.
+    ai  : Okay, no problem. Who's the best person to ask about contractors there, is it the property manager?  [trimmed (stopped at the question / turn length)]
+    them: Not today, thanks.
+    ai  : "No problem at all. Would it be better to try another time?"
+    ai  : Hello? You still there?  [silence: still there?]
+    ai  : Hello? You still there?  [silence: still there?]
+
+#7 local hello_first (Sarah on Flash, same voice) 2026-12-17 14:43:33 UTC - queued
+
+#8 local silent (Sarah on Flash, same voice) 2026-12-17 14:43:33 UTC - queued
+
+#9 local are_you_ai (Sarah on Flash, same voice) 2026-12-17 14:43:33 UTC - queued
+
+#10 local talks_over (Sarah on Flash, same voice) 2026-12-17 14:43:33 UTC - queued
+
+still running / waiting: [7, 8, 9, 10] - run --max-calls 0 for their scores
+
+batch: {"calls": 4, "clean": 0, "gap_median_s": 1.14, "gap_max_s": 1.55, "phantoms": 0, "top_fails": [["# turn(s) over # words (max #)", 4], ["Sarah talked over the caller for # s", 2], ["opened # s after the hello (target <= # s)", 1]]}
+
+credits today (UK 2026-12-17): robot calls local 10/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 4314/8000 (~2157 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
+
+$ leadbot voice.loopback --report --persona hello_first --max-calls 1 --wait 300
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 0 robot call(s):  - stopped: today's ElevenLabs characters for robot calls used (4314/8000)
+
+credits today (UK 2026-12-17): robot calls local 10/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 4314/8000 (~2157 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
