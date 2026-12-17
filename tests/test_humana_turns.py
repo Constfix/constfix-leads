@@ -242,3 +242,19 @@ def test_without_still_speaking_frames_a_barge_in_stops_her_at_once(ctx):
     now = [10.0]
     b = _talking_bridge(ctx, now)
     assert b.vad_started(wait=False) is True and b.cut is True
+
+
+def test_whispers_noise_inventions_are_dropped_but_real_thanks_count():
+    assert agent.phantom(" Thank you.", 0.6) and agent.phantom(" you", 0.5) and agent.phantom("Thanks for watching!", 0.45)
+    assert not agent.phantom(" Thank you.", 0.1)        # whisper was sure it was speech: the caller said it
+    assert not agent.phantom(" Hello?", 0.7) and not agent.phantom(" No thanks.", 0.6)
+
+
+def test_phantom_segments_are_marked_no_speech(fake_whisper, monkeypatch):
+    class M(FakeWhisperModel):
+        def transcribe(self, audio, **kw):
+            return iter([FakeSeg(" Thank you.", 0.6), FakeSeg(" Yes, go on.", 0.5)]), None
+    monkeypatch.setattr(sys.modules["faster_whisper"], "WhisperModel", M)
+    segs, _ = agent.shared_whisper("base.en").transcribe([0.0])
+    got = [(s.text, s.no_speech_prob) for s in segs]
+    assert got == [(" Thank you.", 1.0), (" Yes, go on.", 0.5)]

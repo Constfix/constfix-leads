@@ -504,6 +504,28 @@ _WHISPER: dict = {}
 _WHISPER_STATS = {"segments": 0, "kept": 0, "dropped_no_speech": 0}
 
 
+# Whisper's stock inventions on noise (it was trained on subtitled video). Dropped only when whisper itself was unsure
+# the segment held speech (no_speech_prob >= NO_SPEECH_SURE), so a caller's real 'Thank you.' still counts.
+NO_SPEECH_SURE = 0.4
+PHANTOMS = frozenset({"you", "thank you", "thanks for watching", "thank you for watching", "thank you very much for "
+                      "watching", "please subscribe", "subtitles by the amara.org community", ""})
+
+
+def phantom(text: str, no_speech_prob: float) -> bool:
+    import re
+    t = re.sub(r"[^a-z. ]", "", str(text or "").lower()).strip(" .")
+    return no_speech_prob >= NO_SPEECH_SURE and t in PHANTOMS
+
+
+class _Seg:
+    def __init__(self, seg, drop: bool):
+        self._s, self.text = seg, getattr(seg, "text", "")
+        self.no_speech_prob = 1.0 if drop else (getattr(seg, "no_speech_prob", 0.0) or 0.0)
+
+    def __getattr__(self, name):
+        return getattr(self._s, name)
+
+
 class _FastWhisper:
     """faster-whisper's model with one-utterance phone settings; counts what pipecat will keep or drop."""
 
@@ -520,8 +542,9 @@ class _FastWhisper:
             _WHISPER_STATS["segments"] += 1
             for seg in segs:
                 p = getattr(seg, "no_speech_prob", 0.0) or 0.0
-                _WHISPER_STATS["kept" if p < NO_SPEECH_MAX else "dropped_no_speech"] += 1
-                yield seg
+                out = _Seg(seg, phantom(getattr(seg, "text", ""), p))
+                _WHISPER_STATS["kept" if out.no_speech_prob < NO_SPEECH_MAX else "dropped_no_speech"] += 1
+                yield out
         return counted(), info
 
     def __getattr__(self, name):
