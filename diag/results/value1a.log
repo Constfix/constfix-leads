@@ -1,0 +1,50 @@
+== diag value1a at 2026-12-17T03:40:26Z (server time UTC) ==
+
+$ leadbot finder.value --report
+Source value (R3 card A) - OFF (finder.value.enabled: false); value = form-ready per unit x sum(kind mix x positives per 100 accepted)
+Positives per 100 accepted, by kind (prior -> with the bot's own 60 days): block 2.5 -> 1.515 (0+/0- of 26), finder 1.2 -> 0.766 (1+/1- of 88), prop_mgmt 0.8 -> 0.547 (1+/1- of 110), housing 0.8 -> 0.508 (0+/0- of 23), letting 0.3 -> 0 (0+/2- of 207), other 0.2 -> 0.071 (0+/0- of 73)
+Budget ch_requests: weight 0.5-2.0 vs the median, 1.0 below 30 form-ready in 30 days; shares with a 10% floor
+  source:agent_relink: form-ready 7d 3 / 30d 3 | 0.5 per firm found | mix block 3 | E 0.351/100 | value 0.1755 | weight x1 | share 22%
+  source:rsh: form-ready 7d 2 / 30d 2 | 0.125 per firm found | mix housing 1, letting 1 | E 0.351/100 | value 0.04387 | weight x1 | share 22%
+  source:companies_house: form-ready 7d 120 / 30d 120 | 0.15 per firm found | mix letting 48, prop_mgmt 41, other 20, finder 5 | E 0.281/100 | value 0.04215 | weight x1 | share 22%
+  source:ico: form-ready 7d 36 / 30d 36 | 0.0168 per unit | mix letting 26, prop_mgmt 6, other 2, finder 2 | E 0.138/100 | value 0.00232 | weight x0.5 | share 11%
+  source:rmc_self: form-ready 7d 1 / 30d 1 | 0.0028 per unit | mix block 1 | E 0.351/100 | value 0.00099 | weight x1 | share 22%
+Budget directory_pages: weight 0.5-2.0 vs the median, 1.0 below 30 form-ready in 30 days; shares with a 10% floor
+  dir:rics: form-ready 7d 3 / 30d 3 | 0.0909 per firm found | mix finder 3 | E 0.263/100 | value 0.02391 | weight x1 | share 14%
+  dir:tpo: form-ready 7d 12 / 30d 12 | 0.0545 per firm found | mix letting 9, prop_mgmt 2, block 1 | E 0.263/100 | value 0.01435 | weight x1 | share 14%
+  dir:fia: form-ready 7d 1 / 30d 1 | 0.0526 per firm found | mix housing 1 | E 0.263/100 | value 0.01384 | weight x1 | share 14%
+  dir:lca: form-ready 7d 5 / 30d 5 | 0.05 per firm found | mix finder 2, housing 2, other 1 | E 0.263/100 | value 0.01315 | weight x1 | share 14%
+  dir:tpi: form-ready 7d 3 / 30d 3 | 0.0417 per firm found | mix prop_mgmt 2, block 1 | E 0.263/100 | value 0.01096 | weight x1 | share 14%
+  dir:safeagent: form-ready 7d 29 / 30d 29 | 0.0871 per firm found | mix letting 23, prop_mgmt 6 | E 0.113/100 | value 0.00984 | weight x1 | share 14%
+  dir:ipla: form-ready 7d 0 / 30d 0 | 0 per firm found | mix - | E 0.263/100 | value 0 | weight x1 | share 14%
+Never split: CH bulk (x1.0, every run), robots, per-host delays, cooldowns, quota.py's low rule, gates.
+Brave templates (x on LEAD3's run weight when on): managing agent x1.978, rtm managing agent x1.978, leasehold management x1.978, residential block management x1.978, rtm company managing agent x1.978, estate management company x1.978, contractor registration form block management x1.978, block of flats insurance broker x1.978, block management service charge x1.978, managing agent residents management company x1.978, report a repair block management x1.978, fire risk assessor x1
+
+$ leadbot finder.source_score --report --days 14
+Sources, last 14 days (firms): found -> checked -> leads -> sent -> accepted -> auto-reply -> person replied -> positive (opted out) | weight
+ALL: 4778 -> 4778 -> 1637 -> 654 -> 527 -> 40 -> 10 -> 2 (5)  (weights from priors (2 positives so far; measured from 10))
+source:ch_bulk: 1172 -> 1172 -> 471 -> 279 -> 215 (77%) -> 16 -> 5 (2%) -> 1 (2) | x1.034
+sic:68320: 638 -> 638 -> 244 -> 156 -> 120 (77%) -> 10 -> 3 (2%) -> 1 (1) | x0.877
+source:companies_house: 800 -> 800 -> 241 -> 134 -> 109 (81%) -> 14 -> 2 (2%) -> 0 (1) | x0.801
+source:forms_used: 1081 -> 1081 -> 466 -> 98 -> 84 (86%) -> 3 -> 1 (1%) -> 0 (1) | x1.08
+source:directories: 781 -> 781 -> 239 -> 60 -> 48 (80%) -> 3 -> 1 (2%) -> 0 (1) | x0.8
+source:ico: 253 -> 253 -> 98 -> 35 -> 31 (89%) -> 2 -> 0 (0%) -> 0 (0) | x0.8
+sic:68310: 106 -> 106 -> 57 -> 29 -> 21 (72%) -> 1 -> 1 (5%) -> 0 (1) | x0.8
+dir:safeagent: 333 -> 333 -> 113 -> 28 -> 27 (96%) -> 1 -> 0 (0%) -> 0 (0) | x0.8
+sic:74909: 102 -> 102 -> 49 -> 25 -> 23 (92%) -> 2 -> 0 (0%) -> 0 (0) | x1.25
+source:brave: 347 -> 347 -> 60 -> 23 -> 18 (78%) -> 1 -> 1 (6%) -> 1 (0) | x1.25
+source:claude_ws: 257 -> 257 -> 42 -> 19 -> 17 (89%) -> 1 -> 0 (0%) -> 0 (0) | x1.25
+sic:68201: 101 -> 101 -> 28 -> 18 -> 12 (67%) -> 0 -> 0 (0%) -> 0 (0) | x0.98
+sic:68209: 71 -> 71 -> 30 -> 17 -> 14 (82%) -> 1 -> 1 (7%) -> 0 (0) | x0.8
+dir:tpo: 220 -> 220 -> 89 -> 16 -> 11 (69%) -> 1 -> 0 (0%) -> 0 (0) | x0.8
+dir:tpi: 72 -> 72 -> 13 -> 7 -> 3 (43%) -> 1 -> 1 (33%) -> 0 (1) | x0.8
+sic:98000: 43 -> 43 -> 17 -> 7 -> 1 (14%) -> 0 -> 0 (0%) -> 0 (0) | x1.034
+sic:70229: 20 -> 20 -> 9 -> 7 -> 7 (100%) -> 0 -> 0 (0%) -> 0 (0) | x1.034
+sic:71122: 11 -> 11 -> 6 -> 6 -> 6 (100%) -> 1 -> 0 (0%) -> 0 (0) | x1.034
+dir:lca: 100 -> 100 -> 13 -> 5 -> 4 (80%) -> 0 -> 0 (0%) -> 0 (0) | x0.8
+sic:74902: 23 -> 23 -> 11 -> 5 -> 5 (100%) -> 1 -> 0 (0%) -> 0 (0) | x1.034
+sic:71129: 17 -> 17 -> 10 -> 4 -> 3 (75%) -> 0 -> 0 (0%) -> 0 (0) | x1.034
+dir:rics: 33 -> 33 -> 5 -> 3 -> 2 (67%) -> 0 -> 0 (0%) -> 0 (0) | x0.8
+source:agent_relink: 6 -> 6 -> 4 -> 3 -> 3 (100%) -> 0 -> 0 (0%) -> 0 (0) | x1.0
+sic:71200: 14 -> 14 -> 2 -> 2 -> 2 (100%) -> 0 -> 0 (0%) -> 0 (0) | x1.034
+sic:66210: 5 -> 5 -> 3 -> 2 -> 1 (50%) -> 0 -> 0 (0%) -> 0 (0) | x1.034

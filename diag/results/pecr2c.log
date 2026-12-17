@@ -1,0 +1,436 @@
+== diag pecr2c at 2026-12-17T03:39:56Z (server time UTC) ==
+
+$ leadbot tools.reject_sample --reason pecr --n 40 --hours 30
+702 firms rejected 'pecr' in the last 30 h; showing the latest 40. Companies House: off (--ch to look up)
+    675  not confirmed corporate (PECR)
+     18  not confirmed corporate (PECR): Companies House HTTP 429, retry later
+      4  not confirmed corporate (PECR): company number on site is not an active Companies House r…
+      1  not confirmed corporate (PECR): several Companies House matches
+      1  not confirmed corporate (PECR): Companies House 08512376 is liquidation ltd
+      1  not confirmed corporate (PECR): Companies House 14564719 is dissolved ltd
+
+#1 DIVA PROPERTY SERVICES LTD  divapropertyservices.uk  source=ico  checked 2026-12-17 03:39:56
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, about
+   legal/footer: Diva Property Services LTD Home Sales Sales London Sydenham SE26 Sales London, Nine Elms, SW8 Sales London Marylebone W1U Sales London Camberwell SE5 Sales Inte
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'DIVA PROPERTY SERVICES LTD' | now 'DIVA PROPERTY SERVICES LTD' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#2 REMIDUS ESTATES LTD  remidus.com  source=ico  checked 2026-12-17 03:39:55
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home
+   legal/footer: purposes. © 2026 Remidus Ltd. All rights reserved. Remidus Ltd is a company registered in England and Wales | Company Number: 15130513 Registered office: 167-1
+   company numbers: old pattern 15130513 | new 15130513
+   society/CIO/charter/charity statements: none
+   postcodes on site: NW1 9LN, W1W 5PF
+   Companies House names tried: before 'REMIDUS ESTATES LTD' | now 'REMIDUS ESTATES LTD' (name), 'Remidus' (legal)
+   with the fixes: stops at 'segment' (score 0)
+
+#3 ARCHERY ESTATES LIMITED  archeryestates.co.uk  source=ico  checked 2026-12-17 03:39:50
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact, about
+   legal/footer: -
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'ARCHERY ESTATES LIMITED' | now 'ARCHERY ESTATES LIMITED' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#4 CHESWORTHS ESTATES LIMITED  chesworths.com  source=ico  checked 2026-12-17 03:39:06
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact, about, about
+   legal/footer: ax, Horsham, West Sussex, RH12 1EE Chesworths Estate Agents Ltd. Registered in England No 09642894. VAT Registration No: 285199752 Terms and Conditions Complain
+   company numbers: old pattern 09642894 | new 09642894
+   society/CIO/charter/charity statements: none
+   postcodes on site: RH12 1EE
+   Companies House names tried: before 'CHESWORTHS ESTATES LIMITED' | now 'CHESWORTHS ESTATES LIMITED' (name), 'RH12 1EE Chesworths Estate Agents' (legal_tail)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#5 HOLLIS PROPERTY SERVICES LTD  hollispropertyservices.com  source=ico  checked 2026-12-17 03:39:04
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home
+   legal/footer: -
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'HOLLIS PROPERTY SERVICES LTD' | now 'HOLLIS PROPERTY SERVICES LTD' (name)
+   with the fixes: stops at 'segment' (score 0)
+
+#6 SOUTH COAST LETS LTD  southcoastlets.co.uk  source=ico  checked 2026-12-17 03:39:03
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact
+   legal/footer: -
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'SOUTH COAST LETS LTD' | now 'SOUTH COAST LETS LTD' (name)
+   with the fixes: stops at 'segment' (score 0)
+
+#7 OLIVER MITCHELL ESTATES LTD  olivermitchellestates.com  source=ico  checked 2026-12-17 03:38:57
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home
+   legal/footer: etitive rate when booking directly with us. Connect with us © 2026
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'OLIVER MITCHELL ESTATES LTD' | now 'OLIVER MITCHELL ESTATES LTD' (name)
+   with the fixes: stops at 'segment' (score 0)
+
+#8 UPPER CLASS ESTATES LTD  upperclassestates.co.uk  source=ico  checked 2026-12-17 03:38:54
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact, about, about
+   legal/footer: veral buses are right in front of the flat. ALL BILLS AND UNLIMITED WI-FI INCLUDED Property Features: * Nice bathroom * Spacious kitchen equipped with all neces
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: N16 7HU
+   Companies House names tried: before 'UPPER CLASS ESTATES LTD' | now 'UPPER CLASS ESTATES LTD' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#9 DREAM PROPERTY SERVICES LIMITED  dreampropertyservices.co.uk  source=ico  checked 2026-12-17 03:38:45
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home
+   legal/footer: e team will be in touch soon. Submit Thanks for submitting! © Dream Property Services Ltd 2022-23 E&OE bottom of page
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'DREAM PROPERTY SERVICES LIMITED' | now 'DREAM PROPERTY SERVICES LIMITED' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#10 DIVINE WILL ESTATES LTD  divinewillestates.co.uk  source=ico  checked 2026-12-17 03:38:42
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact, about
+   legal/footer: LU12BD ✉️ [email] 📞 [phone] © Divine Will Estates . All rights reserved. Designed by Precious-Anne
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: LU1 2BD
+   Companies House names tried: before 'DIVINE WILL ESTATES LTD' | now 'DIVINE WILL ESTATES LTD' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#11 EIGHTH HEAVEN ESTATES LTD  eighthheavenestates.com  source=ico  checked 2026-12-17 03:38:38
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact, about
+   legal/footer: r bed, fully equipped kitchen, Smart TV with Netflix, and unlimited Wi-Fi. 👤 3 guests 🛏 1 bed 🚿 1 bath From £89 / night View property Leeds Riverside 1-Bed Apar
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'EIGHTH HEAVEN ESTATES LTD' | now 'EIGHTH HEAVEN ESTATES LTD' (name)
+   with the fixes: stops at 'segment' (score 0)
+
+#12 EVERBLOOM ESTATES LIMITED  everbloomestates.com  source=ico  checked 2026-12-17 03:38:36
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home
+   legal/footer: estates.com LinkedIn (opens in a new tab) Everbloom Estates Ltd · Company No. 15331891 · Registered office: 71-75 Shelton Street, Covent Garden, London WC2H 9JQ
+   company numbers: old pattern 15331891 | new 15331891
+   society/CIO/charter/charity statements: none
+   postcodes on site: WC2H 9JQ
+   Companies House names tried: before 'EVERBLOOM ESTATES LIMITED' | now 'EVERBLOOM ESTATES LIMITED' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#13 MALLOW PROPERTY SERVICES LIMITED  mallowpropertyservices.co.uk  source=ico  checked 2026-12-17 03:38:35
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home
+   legal/footer: .co.uk Tel: [phone] Click below for our Facebook page Copyright © 2026 Mallow Property Services Ltd Scroll to Top
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'MALLOW PROPERTY SERVICES LIMITED' | now 'MALLOW PROPERTY SERVICES LIMITED' (name)
+   with the fixes: stops at 'segment' (score 0)
+
+#14 BRIXMONT LTD  brixmont.co.uk  source=ico  checked 2026-12-17 03:38:32
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact, contact2, contact2, about
+   legal/footer: reviews Checkatrade reviews Customer Portal © Brixmont Ltd. Company no. 16289379. VAT registered. Brixmont Property Services is a trading name of Brixmont Ltd.
+   company numbers: old pattern 16289379 | new 16289379
+   society/CIO/charter/charity statements: none
+   postcodes on site: BR5 4HJ
+   Companies House names tried: before 'BRIXMONT LTD' | now 'BRIXMONT LTD' (name), 'Brixmont Property Services Brixmont' (legal_tail), 'Swanley Bexley Dartford Brixmont Property Services Brixmont' (legal_tail)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#15 LINCOLN JAMES (PROPERTY SERVICES) LIMITED  lincolnjames.co.uk  source=ico  checked 2026-12-17 03:38:32
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact, contact_link
+   legal/footer: ing Contact Us Contact Us Lincoln James (Property Services) Ltd London House Thames Road Crayford Kent DA1 4SL Telephone: [phone] [email]
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: DA1 4SL
+   Companies House names tried: before 'LINCOLN JAMES (PROPERTY SERVICES) LIMITED' | now 'LINCOLN JAMES (PROPERTY SERVICES) LIMITED' (name), 'Lincoln James' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#16 ELLIS PROPERTY SERVICES LTD  ellispropertyservices.co.uk  source=ico  checked 2026-12-17 03:38:22
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact, about
+   legal/footer: one: [phone] E-mail: [email] ©Copyright. All rights reserved. We need your consent to load the translations We use a third-party
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'ELLIS PROPERTY SERVICES LTD' | now 'ELLIS PROPERTY SERVICES LTD' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#17 CLASSICAL PROPERTY SERVICES LTD.  classicalpropertyservices.co.uk  source=ico  checked 2026-12-17 03:38:15
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact, about
+   legal/footer: -
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'CLASSICAL PROPERTY SERVICES LTD.' | now 'CLASSICAL PROPERTY SERVICES LTD.' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#18 GC ELITE ESTATES LTD  gceliteestates.com  source=ico  checked 2026-12-17 03:38:12
+   reason: not confirmed corporate (PECR): Companies House HTTP 429, retry later
+   pages read: home, contact, about
+   legal/footer: Privacy policy Terms & Conditions Cookie policy Disclaimer © 2026 GC Elite estates | Property management with a personal touch Home About us Landlord Contact u
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: E14 9NN
+   Companies House names tried: before 'GC ELITE ESTATES LTD' | now 'GC ELITE ESTATES LTD' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#19 asbestos-surveys-essex.co.uk  asbestos-surveys-essex.co.uk  source=claude_ws  checked 2026-12-17 02:47:02
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, contact2, about  | with the fixes: home, contact, contact2, about, services, services
+   legal/footer: a survey quotation. These commonly include (but may not be limited to): The size of the property. Its configuration. The number of rooms. Its age and when the
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'asbestos-surveys-essex.co.uk' | now 'asbestos-surveys-essex.co.uk' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#20 shamsenvironmental.co.uk  shamsenvironmental.co.uk  source=claude_ws  checked 2026-12-17 02:35:47
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about
+   legal/footer: al asbestos surveying and consultancy from Basildon, Essex. © Shams Environmental.
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: SS15 4HY
+   Companies House names tried: before 'shamsenvironmental.co.uk' | now 'shamsenvironmental.co.uk' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#21 asbestossurveybasildon.co.uk  asbestossurveybasildon.co.uk  source=claude_ws  checked 2026-12-17 02:35:47
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about
+   legal/footer: le, and fully compliant solutions to protect your property. © 2026 Valora Asbestos Survey basildon Ltd [email] Our Services
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'asbestossurveybasildon.co.uk' | now 'asbestossurveybasildon.co.uk' (name)
+   with the fixes: stops at 'area' (area unknown)
+
+#22 wattselectricalea.uk  wattselectricalea.uk  source=claude_ws  checked 2026-12-17 01:55:05
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact  | with the fixes: home, contact, services
+   legal/footer: -
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'wattselectricalea.uk' | now 'wattselectricalea.uk' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#23 pssinstallations.co.uk  pssinstallations.co.uk  source=claude_ws  checked 2026-12-17 01:55:01
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about, about
+   legal/footer: vices PSS Installations is part of Project Skills Solutions Ltd. Established in 2004, we are privately owned with our head office in Essex. The company is uniqu
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: SS13 1QD
+   Companies House names tried: before 'pssinstallations.co.uk' | now 'pssinstallations.co.uk' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#24 abelectricalbasildon.co.uk  abelectricalbasildon.co.uk  source=claude_ws  checked 2026-12-17 01:54:58
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact  | with the fixes: home, contact, services
+   legal/footer: box, and was very helpful. Would highly recommend.‘’ MBlue Ltd ‘’I needed an electrician urgently but was let down by many others. I called Adam from A & B Ele
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: SS13 1TE
+   Companies House names tried: before 'abelectricalbasildon.co.uk' | now 'abelectricalbasildon.co.uk' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#25 pst-group.co.uk  pst-group.co.uk  source=claude_ws  checked 2026-12-17 01:54:49
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about
+   legal/footer: Wandsworth EICR Testing Westminster I Want A Local Safetech LTD © 2025 PST Group. All Rights Reserved. Website by Safetech LTD Close Menu Home About Us Services
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: CO5 9SE
+   Companies House names tried: before 'pst-group.co.uk' | now 'pst-group.co.uk' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#26 VELVET KEY ESTATES LTD  velvetkey.co.uk  source=ico  checked 2026-12-17 01:39:46
+   reason: not confirmed corporate (PECR)
+   pages read: home, about
+   legal/footer: sex [phone] [email] Mon - Fri: 9AM - 6PM © 2026 Velvet Key Estates. All rights reserved.
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'VELVET KEY ESTATES LTD' | now 'VELVET KEY ESTATES LTD' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#27 SARRE ESTATES LTD  sarreestates.com  source=ico  checked 2026-12-17 01:39:17
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact
+   legal/footer: -
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'SARRE ESTATES LTD' | now 'SARRE ESTATES LTD' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#28 BATES PROPERTY SERVICES LLP  batesps.co.uk  source=ico  checked 2026-12-17 01:39:10
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about
+   legal/footer:  Telephone [phone] or [phone]  Address Bates PS LLP, Walkers House, School Road Essex CM77 6ST Bates PS LLP Walkers House, School Road Essex CM77 6S
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: CM77 6ST
+   Companies House names tried: before 'BATES PROPERTY SERVICES LLP' | now 'BATES PROPERTY SERVICES LLP' (name)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#29 ARCHMARK ABODES LIMITED  archmarkabodes.co.uk  source=companies_house  checked 2026-12-17 01:01:52
+   reason: not confirmed corporate (PECR)
+   pages read: home
+   legal/footer: [email] Learn More → Subscribe Email Sign up Copyright © 2025 ARCHMARK ABODES - All Rights Reserved. Powered by This website uses cookies. We use
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'ARCHMARK ABODES LIMITED' | now 'ARCHMARK ABODES LIMITED' (name)
+   register firm: company 16784415, bulk 2026-12-16 'Private Limited Company', registered postcode RM14 2RS; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'segment' (score 0)
+
+#30 AVALON PRIME LTD  avalonprime.co.uk  source=companies_house  checked 2026-12-17 01:01:48
+   reason: not confirmed corporate (PECR)
+   pages read: home  | with the fixes: home, services
+   legal/footer: We aim to respond to all support requests within 24 hours. © 2026 Avalon Prime — Merthyr Tydfil, Wales, United Kingdom
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'AVALON PRIME LTD' | now 'AVALON PRIME LTD' (name)
+   register firm: company 07370305, bulk 2026-12-16 'Private Limited Company', registered postcode KT12 3PD; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'segment' (score 0)
+
+#31 TONBRIDGE IT LTD  tonbridgeit.co.uk  source=companies_house  checked 2026-12-17 01:01:42
+   reason: not confirmed corporate (PECR)
+   pages read: home, about  | with the fixes: home, about, services, services
+   legal/footer: ge West Malling and Kings Hill Hildenborough Privacy policy © 2026 Tonbridge IT [phone] · WhatsApp · Facebook · Review us on Google Website and email host
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'TONBRIDGE IT LTD' | now 'TONBRIDGE IT LTD' (name)
+   register firm: company 16189164, registered postcode TN9 2PJ; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'segment' (score 0)
+
+#32 ZORBA SOLUTIONS LTD  zorbasolutions.com  source=companies_house  checked 2026-12-17 01:01:40
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about  | with the fixes: home, contact, about, services
+   legal/footer: cs/development. Contact us for all your queries. Contact us Copyright © 2021 Zorba Solutions Inc. All rights reserved.
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'ZORBA SOLUTIONS LTD' | now 'ZORBA SOLUTIONS LTD' (name)
+   register firm: company 16448611, bulk 2026-12-16 'Private Limited Company', registered postcode EN2 8NW; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'segment' (score 0)
+
+#33 KAIROS MANAGEMENT LIMITED  kairosmanagement.com  source=companies_house  checked 2026-12-17 01:01:39
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, services
+   legal/footer: agement.com Legal Legal Notice Privacy Policy Cookie Policy © 2026 Kairos Management. All rights reserved. Barcelona
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'KAIROS MANAGEMENT LIMITED' | now 'KAIROS MANAGEMENT LIMITED' (name)
+   register firm: company 16797323, bulk 2026-12-16 'Private Limited Company', registered postcode RM14 2AP; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'segment' (score 0)
+
+#34 GREEN REACH LTD  greenreach.com  source=companies_house  checked 2026-12-17 01:01:34
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about
+   legal/footer: l Plaza 34 Jalan Sultan Ismail, Kuala Lumpur 50250 Malaysia © 2024 by Green Reach bottom of page
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'GREEN REACH LTD' | now 'GREEN REACH LTD' (name)
+   register firm: company 15916547, bulk 2026-12-16 'Private Limited Company', registered postcode TN9 1RA; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'segment' (score 0)
+
+#35 ALBY HOUSE LIMITED  holidayletportrush.com  source=companies_house  checked 2026-12-17 01:01:31
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about
+   legal/footer: , Magheraboy, Portrush, County Antrim, N. Ireland. BT56 8GP Copyright © 2026 Alby House Portrush Manage Consent To provide the best experiences, we use technolo
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: BT56 8GP
+   Companies House names tried: before 'ALBY HOUSE LIMITED' | now 'ALBY HOUSE LIMITED' (name)
+   register firm: company 10742601, bulk 2026-12-16 'Private Limited Company', registered postcode KT12 3PD; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#36 MILLIGAN LIMITED  milligan.com  source=companies_house  checked 2026-12-17 01:00:59
+   reason: not confirmed corporate (PECR)
+   pages read: home
+   legal/footer: ) A town in Nebraska. Privacy Policy - Terms & Conditions - Copyright © 2026 Digimedia.com, L.P.
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'MILLIGAN LIMITED' | now 'MILLIGAN LIMITED' (name)
+   register firm: company 04360849, bulk 2026-12-16 'Private Limited Company', registered postcode HP9 1QL; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'segment' (score 0)
+
+#37 LDN PROPERTY MANAGEMENT LIMITED  ldnpropertymanagement.co.uk  source=companies_house  checked 2026-12-17 01:00:51
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about
+   legal/footer: [email] LDN PROPERTY MANAGEMENT © 2025 LDN Property Management. Powered and secured by Wix Home ​ Properties ​ About ​ ​ ​ ​ ​ ​ Con
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'LDN PROPERTY MANAGEMENT LIMITED' | now 'LDN PROPERTY MANAGEMENT LIMITED' (name)
+   register firm: company 11207772, bulk 2026-12-16 'Private Limited Company', registered postcode HA1 2EN; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'corporate (needs Companies House)' (not confirmed corporate (PECR): Companies House ConnectError, retry later)
+
+#38 OSKA CONSTRUCTION SERVICES LTD  oskaconstruction.com  source=companies_house  checked 2026-12-17 01:00:49
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact  | with the fixes: home, contact, services
+   legal/footer: rk. finish carpentry,. deck work. finish basement Subscribe Copyright © 2021 Oska construction - All Rights Reserved. Powered by GoDaddy
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'OSKA CONSTRUCTION SERVICES LTD' | now 'OSKA CONSTRUCTION SERVICES LTD' (name)
+   register firm: company 08116796, registered postcode DA1 5UW; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'segment' (score 0)
+
+#39 TONBRIDGE LTD  kentlive.news  source=companies_house  checked 2026-12-17 01:00:47
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about, about  | with the fixes: home, contact, about, about, about, about
+   legal/footer: ds Local World Privacy Choices Do not sell or share my data © 2026 a Reach plc subsidiary ‌ At Reach and across our entities we and our partners use information
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: E14 5AP
+   Companies House names tried: before 'TONBRIDGE LTD' | now 'TONBRIDGE LTD' (name)
+   register firm: company 03810612, registered postcode HA1 4QA; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'segment' (score 0)
+
+#40 U4S SOLUTIONS LTD  u4s.co.uk  source=companies_house  checked 2026-12-17 01:00:46
+   reason: not confirmed corporate (PECR)
+   pages read: home, contact, about
+   legal/footer: orkforce Supply Get In Touch [phone] [email] © 2026 All Rights Reserved.
+   company numbers: old pattern none | new none
+   society/CIO/charter/charity statements: none
+   postcodes on site: none
+   Companies House names tried: before 'U4S SOLUTIONS LTD' | now 'U4S SOLUTIONS LTD' (name)
+   register firm: company 14921469, registered postcode DA2 6QD; website lookup proof: not recorded
+   hard proof on the site now: none (name only: the name match decides)
+   with the fixes: stops at 'segment' (score 0)
+
+With the fixes, these firms would stop at: corporate (needs Companies House) 23, segment 16, area 1
