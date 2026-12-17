@@ -1441,6 +1441,237 @@ def next_step_note(said: str | None, email_done: bool = False) -> str | None:
     return None
 
 
+# SARAH-OBJECTIONS 18 Dec, lesson 1. 'Send me something in writing' / 'just email it' was the pushback the robots used
+# most (10 times in 7 logged calls). She asked where to send it only 3 times out of 10. Three times she said it was on
+# its way with no address to send it to (#223 'Sure, I'll get that sent over.', #250 'I'll get the team to send it to
+# the main office', #258 'Yes, we'll send it over.'). Once she gave up without asking where their portal is (#226).
+# Real callers say yes in a word or two and get on with it (11,407 real home-service calls: after 'send me ...' the
+# reply's first sentence has a median of 4 words). For a cold caller, getting on with it means asking for the address.
+# Turn notes plus one code check, all under limits voice.objection_tips (true / robot / false; default 'robot').
+_SEND_IT = re.compile(
+    r"(?i)\b(?:send|e-?mail|pop|drop|forward) (?:me|us|it|that|them|something|some ?thing|some info|(?:the |your |some )?"
+    r"(?:details|info(?:rmation)?|brochure|bits)|(?:it |something |that )?over)\b|\bin writing\b|"
+    r"\be-?mail(?:'s| is| would be| would do) (?:fine|best|easier|better|great|good)\b|\bjust e-?mail\b|"
+    r"\b(?:put|stick) it in (?:an )?e-?mail\b")
+_THEY_SEND = re.compile(r"(?i)\b(?:i'?ll|we'?ll|i will|we will|let me|i can|we can|i'?m going to|we'?re going to) "
+                        r"(?:just )?(?:send|e-?mail|forward|drop|pop)\b")
+_ELSEWHERE = re.compile(
+    r"(?i)\bnot (?:giving|handing) (?:you |out )?(?:a |an |my |our |the |any )?(?:direct |personal |procurement )?"
+    r"(?:e-?mail|address)|\b(?:main|head|general|central) (?:office|inbox|e-?mail|address|enquiries)\b|"
+    r"\b(?:supplier|registration|procurement|contractor|vendor|onboarding) (?:portal|form|page)\b|\bportal\b|"
+    r"\bgeneral enquiries\b")
+_PLACE_GIVEN = re.compile(r"(?i)\b(?:it'?s|they'?re|that'?s|all|everything'?s|details are) on (?:our|the) (?:web ?site|site)\b|"
+                          r"\bon our web ?site\b|\binfo ?@|\binfo at\b")
+_PROMISE_SEND = re.compile(
+    r"(?i)\b(?:we'?ll|we will|the team(?:'ll| will)|i'?ll (?:get|have|ask) (?:the team|someone|one of the team))"
+    r"(?: to)? (?:get (?:it|that|them|something|those|our details) )?(?:send|sent|e-?mail|pop|get (?:it|that|them) over)|"
+    r"\b(?:i'?ll|we'?ll) get (?:it|that|them|something|those) (?:sent|over|off)\b|\bon (?:its|it's) way\b")
+_SEND_NOT = re.compile(r"(?i)\b(?:don'?t|do not|never|no need to|rather not|won'?t|not going to)\b[^.?!]{0,20}\b(?:e-?mail|"
+                       r"send)|\bno e-?mails?\b|\bnot by e-?mail\b|\bnot (?:giving|handing)\b")
+SEND_ADDRESS_ASK = "What's the best email address for that?"   # robot calls only until Ray says (OPEN DECISIONS)
+
+
+def asks_us_to_send(said: str | None) -> bool:
+    """Their words ask us to send / email something ('send me something in writing', 'just email it', 'email's
+    best') - not a no ('don't email me'), not an opt-out, not them sending to us ('I'll email you our form')."""
+    t = " ".join(str(said or "").split())
+    return bool(_SEND_IT.search(t)) and not _SEND_NOT.search(t) and not wants_out(t) and not _THEY_SEND.search(t)
+
+
+def points_elsewhere(said: str | None) -> bool:
+    """They won't give a direct address and point somewhere else: a portal, the main office, a general inbox."""
+    t = " ".join(str(said or "").split())
+    return bool(_ELSEWHERE.search(t)) and not _PLACE_GIVEN.search(t) and not _THEY_SEND.search(t)
+
+
+def place_given(said: str | None) -> bool:
+    """They said where it can go without saying an address: 'it's on our website', 'info@ on the site'."""
+    return bool(_PLACE_GIVEN.search(" ".join(str(said or "").split())))
+
+
+def promises_to_send(text: str | None) -> bool:
+    """Her sentence says we'll send it / it's on its way ('Course, I'll get the team to send it over.')."""
+    return bool(_PROMISE_SEND.search(str(text or "")))
+
+
+SEND_NOTE = ("They want it by email: say yes in a word or two, then ask for the best email address for it, in one "
+             "short question. Don't say it's on its way, or that the team will send it, until you have an address.")
+SEND_AGAIN_NOTE = ("They still want it sent, but you have no address yet: say we'll gladly send it, we just need an "
+                   "address for it, and ask for it once more in a few words. If they won't give one, thank them and add "
+                   "[END] (the close gives them our email).")
+ELSEWHERE_NOTE = ("They won't give a direct address and point you somewhere else (a portal, the main office, a general "
+                  "inbox): that's fine. Ask once, in a few words, where to find it, like whether it's on their website. "
+                  "If they still won't say, thank them and add [END]. Never say we'll send it somewhere you don't have.")
+
+
+def send_notes(said: str | None, address_asked: int = 0, email_done: bool = False) -> list[str]:
+    """SARAH-OBJECTIONS lesson 1: the turn's note when they ask us to send something / point us elsewhere.
+    address_asked: how many times she has asked for an address on this call. None once we have an address, when
+    their words hold one, after a no, or once she has asked twice."""
+    t = " ".join(str(said or "").split())
+    if not t or email_done or email_in(t) or wants_out(t) or place_given(t) or address_asked >= 2:
+        return []
+    if points_elsewhere(t):
+        return [ELSEWHERE_NOTE]
+    if asks_us_to_send(t):
+        return [SEND_AGAIN_NOTE if address_asked else SEND_NOTE]
+    return []
+
+
+# SARAH-OBJECTIONS 18 Dec, lesson 2: one push, then let it go. Real callers (11,407 home-service calls): after an offer
+# is turned down, the other side lets it go about 9 times in 10. When they do try once more, it is one try, tied to
+# the worry the person just gave. After a second no, nobody in the sample tried a third time. Ray's prompt says the
+# same ('Push back gently once at most'). In code nothing remembered her one try: a repeated 'we don't need anyone'
+# brought back the turn note with the backup pitch, and 'unsure' brought back 'our details on file?'. Now a second
+# no after her one try gets a let-go note, any ask / pitch sentence is dropped, and the close follows.
+_SOFT_NO = re.compile(
+    r"(?i)^\W*(?:no|nah|nope)\W*$|"
+    r"^\W*(?:(?:um+|er+|erm|well|look|honestly|sorry|oh|yeah)\W+){0,2}(?:no|nah|nope)\b\W*(?:thanks?\b|thank you\b|"
+    r"sorry\b|really\b|honestly\b|not really\b|we'?re\b|i'?m\b|we don'?t\b|i don'?t\b|we have\b|we'?ve got\b|"
+    r"it'?s fine\b|that'?s fine\b|that'?s okay\b|we'?re good\b|we'?re fine\b|we'?re alright\b)|"
+    r"\bwe'?re (?:fine|good|ok|okay|alright|all right|sorted|covered|all set)\b|"
+    r"\b(?:i|we) (?:really |honestly )?(?:don'?t|do not) (?:really )?need (?:anyone|anybody|anything|another|more|any more|"
+    r"it|that|you|them)\b|"
+    r"\bnot (?:really|at the moment|right now|just now|at this time|looking|adding (?:anyone|anybody|any)|"
+    r"taking (?:on|anyone|anybody))\b|"
+    r"\b(?:i )?don'?t think so\b|\bprobably not\b|\bwe'?ll pass\b|\bno need\b|"
+    r"\bwe(?:'ve| have)(?: got)? (?:enough|plenty|all (?:we need|the (?:contractors|people) we need))\b")
+_PUSH_LINE = re.compile(r"(?i)\bbackup\b|\bback-up\b|\bon file\b|\bon (?:your|the) (?:list|books|panel)\b|\badd(?:ing)? "
+                        r"us\b|\bsend (?:our|you our|over our|you) (?:details|info)\b")
+LET_GO_NOTE = ("That's a second no, after your one try: let it go now. Thank them in a few words, with no reason and no "
+               "question, and add [END].")
+
+
+def soft_no(said: str | None) -> bool:
+    """'No, we're fine, thanks.' / 'We don't need anyone.' / 'Not really.' - a polite no that is not an opt-out (those
+    are OPT_OUT's) and has no question in it (a question gets its answer)."""
+    t = " ".join(str(said or "").split())
+    return bool(t) and bool(_SOFT_NO.search(t)) and not asks_question(t) and not email_go_ahead(t)
+
+
+def pushback(said: str | None) -> bool:
+    """Their line pushes back without a question: a polite no, 'we've already got contractors', 'not sure, maybe'."""
+    t = " ".join(str(said or "").split())
+    if not t or asks_question(t) or wants_out(t):
+        return False
+    contractors = next(rx for name, rx, _f, _r in _CONCERNS if name == "already having contractors")
+    return soft_no(t) or bool(contractors.search(t)) or bool(_UNSURE.search(t))
+
+
+def her_one_try(text: str | None) -> bool:
+    """Her line after their pushback tried once more: an ask, or the backup / on-file pitch with a question."""
+    t = str(text or "")
+    return "?" in t and (made_the_ask(t) or bool(_PUSH_LINE.search(t)))
+
+
+_PUSH_NOTE = re.compile(r"(?i)\bpitch\b|\bthe ask\b|\bsmall step\b|\bbackup\b|\bon file\b|\bour details\b|\bproof\b|"
+                        r"^They raised already having contractors|^They sound open|^They're unsure|^They want it by email|"
+                        r"^They still want it sent")
+
+
+def push_note(note: str | None) -> bool:
+    """A turn note that would have her try again (the backup line, the small step, the pitch, the ask, a proof)."""
+    return bool(_PUSH_NOTE.search(str(note or "")))
+
+
+# SARAH-OBJECTIONS 18 Dec, lesson 4: the FIRST polite no ('No, we're fine, thanks.', 'We don't need anyone right now.')
+# drew the full pitch note ('pitch now ... two or three short sentences') or no note at all. A good, honest salesperson
+# agrees in a few words, gives one true reason, makes one easy ask - and that is the one try (lesson 2 lets the next no
+# go). Real people (11,407 calls): the reply to a refusal starts with a short acknowledgement (first sentence median 3
+# words, the whole reply median 12-15 words), and any further ask is one, tied to what was said.
+def first_no_note(facts: bool = True) -> str:
+    reason = ("a backup for when their usual firm can't get out" +
+              ("; or 24/7, Christmas included" if facts else ""))
+    return ("A polite no. Agree in two or three words (like 'Fair enough.'), then ONE true reason it could still help, "
+            f"tied to what they said ({reason}), and one easy question: could the team email our details over to keep "
+            "on file? Under 20 words in all, no pitch. If it's still no after that, let it go.")
+
+
+def pushes_again(text: str | None) -> bool:
+    """A sentence that would be a second try after a second no: any question, the ask, the pitch, a promise to send."""
+    t = str(text or "")
+    return "?" in t or made_the_ask(t) or pitches(t) or bool(_PUSH_LINE.search(t)) or promises_to_send(t)
+
+
+# SARAH-OBJECTIONS 18 Dec, lesson 3 (the teacher's #7): answer their direct question first. Robot #277: 'are you on
+# Fixflo or Arthur?' was asked four times, heard as 'Fick's Low or Arthur', 'thick slow or arter', 'Fickslow or Arthur'
+# and 'fixed flow or R2'. She asked 'Do you mean Fixflo, or something else?' and talked about being a backup, but never
+# answered. Robot #272: 'are you CIS registered?' (heard 'our UCIS registered') was never answered. The true answers
+# are in the facts: we already work through Fixflo (COMPANY_FACTS), and we're not CIS registered (RAY_FACTS: only if
+# asked). Anything the facts don't cover gets 'not sure, the team will confirm by email', never a guessed yes. Real
+# people confirm a detail once and then move on (99.3% in 11,389 real calls, SARAH-FLOW).
+_FIXFLO_HEARD = re.compile(r"(?i)\bfix ?flo\w*|\bfixed? ?flows?\b|\bfick'?s? ?(?:low|flow|slow)\b|\bfickslow\b|"
+                           r"\bthick ?slow\b|\bfix ?slow\b|\bfix ?low\b")
+_OTHER_PORTALS = (("Arthur", re.compile(r"(?i)\barthur(?: online)?\b|\barter\b")),
+                  ("Dwellant", re.compile(r"(?i)\bdwellant\b")), ("Reapit", re.compile(r"(?i)\breapit\b")),
+                  ("Qube", re.compile(r"(?i)\bqube\b")), ("PropertyFile", re.compile(r"(?i)\bproperty ?file\b")),
+                  ("Goodlord", re.compile(r"(?i)\bgood ?lord\b")), ("Plentific", re.compile(r"(?i)\bplentific\b")),
+                  ("BlockMan", re.compile(r"(?i)\bblock ?man\b")))
+_CIS_HEARD = re.compile(r"(?i)\b(?:u ?)?cis\b|\bc\.? ?i\.? ?s\b\.?(?= ?regist)|\bconstruction industry scheme\b")
+_FRAMEWORK = re.compile(r"(?i)\bframeworks?\b|\bdynamic purchasing\b")
+_DIRECT_Q = re.compile(r"(?i)\b(?:are|r) (?:you|u|ye) (?:guys |lot |all )?(?:on|in|with|part of|registered|accredited|"
+                       r"approved|a member|members|signed up|listed|certified)\b|\bdo (?:you|u) (?:guys |lot )?(?:use|"
+                       r"work (?:with|through|on)|have|hold|carry)\b|\bhave you (?:got|signed up)\b|"
+                       r"\bour \w*cis registered\b")
+FIXFLO_ANSWER = "yes, we already work through Fixflo"
+CIS_NOTE = ("They asked about CIS: answer that first, plainly - no, we're not CIS registered. No excuse, then carry "
+            "on.")
+DIRECT_NOTE = ("They asked you a direct question: answer it in your first sentence, from the facts only. If the facts "
+               "don't say, say so in a few words: you're not sure, the team will confirm that by email. Never guess a "
+               "yes. Then carry on.")
+ASKED_BEFORE = " They've asked this before and didn't get an answer: answer it now, first, before anything else."
+
+
+def _asked_topics(said: str, facts: bool) -> dict:
+    t = " ".join(str(said or "").split())
+    out = {}
+    if _FIXFLO_HEARD.search(t):
+        out["fixflo"] = True
+    others = [name for name, rx in _OTHER_PORTALS if rx.search(t)]
+    if others:
+        out["others"] = others
+    if _CIS_HEARD.search(t) and (asks_question(t) or re.search(r"(?i)\bregist", t)):
+        out["cis"] = True
+    if _FRAMEWORK.search(t):
+        out["framework"] = True
+    return out
+
+
+def question_notes(said: str | None, facts: bool = True, earlier: list[str] | None = None,
+                   answered: bool = False) -> list[str]:
+    """SARAH-OBJECTIONS lesson 3: their direct question about us, answered first and only from the facts.
+    facts: COMPANY_FACTS on (Fixflo is one of them; off -> Fixflo is 'not sure' too). earlier: their earlier lines on
+    this call (the same thing asked again -> 'answer it now'). answered: another note already names the facts that
+    answer it (a concern note) - then no generic note."""
+    t = " ".join(str(said or "").split())
+    if not t or wants_out(t):
+        return []
+    topics = _asked_topics(t, facts)
+    if not topics and not (asks_question(t) and _DIRECT_Q.search(t)):
+        return []
+    again = bool(earlier) and any(set(_asked_topics(e, facts)) & set(topics) for e in earlier if e)
+    notes = []
+    unsure = list(topics.get("others", []))
+    if topics.get("framework"):
+        unsure.append("a framework")
+    if topics.get("fixflo"):
+        if facts:
+            notes.append("Fixflo came up (a name like 'Fick's low', 'fixed flow' or 'thick slow' is Fixflo: take it "
+                         f"as that, don't ask which): say that first, plainly - {FIXFLO_ANSWER}.")
+        else:
+            unsure.insert(0, "Fixflo")
+    if unsure:
+        notes.append(f"They asked about {' and '.join(unsure)}: the facts don't say, so answer that first in a few "
+                     "words - you're not sure, the team will confirm by email. Never a yes you don't know.")
+    if topics.get("cis"):
+        notes.append(CIS_NOTE)
+    if not notes and not answered:
+        notes.append(DIRECT_NOTE)
+    if notes and again:
+        notes[0] += ASKED_BEFORE
+    return notes
+
+
 def concern_notes(said: str | None, facts: bool = True, most: int = 2) -> list[str]:
     """SARAH-STYLE: the turn's notes for the worries in their words (at most `most`): what answers each, from the
     approved facts only - COMPANY_FACTS' lines when they are on, else RAY_FACTS' (a worry RAY_FACTS can't answer gets

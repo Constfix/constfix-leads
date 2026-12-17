@@ -1168,6 +1168,11 @@ class CallSession:
         if self._email_follow_through(said):             # SARAH-STYLE (robot #178 T9): she offered an email, they
             asked = [i for i in asked if i != "an email"]    # said yes - the address is the next question, not a repeat
             notes.append("They've said yes to an email: ask, in a few words, for the best address to send it to.")
+        elif self._switch("objection_tips", "robot"):    # SARAH-OBJECTIONS 1: 'send me something in writing' -> yes,
+            send = script.send_notes(said, self._address_asks(), self._email_taken())   # then the address, never a
+            if script.SEND_AGAIN_NOTE in send:           # promise with nowhere to send it; they ask again with no
+                asked = [i for i in asked if i != "an email"]   # address given -> once more, with the reason
+            notes += send
         if asked:
             notes.append("Already asked on this call (never ask again): " + ", ".join(asked) + ".")
         told = sorted(self._answered())                 # SARAH-FLOW lesson 5
@@ -1234,6 +1239,19 @@ class CallSession:
                          (f" ('{said[:40]}' is not a yes)" if script.weak_answer(said) else "") +
                          ". No 'Brilliant' and no pitch yet: answer what they said; at most say in a few words what "
                          "it's about, and check now's alright.")
+        if self._switch("objection_tips", "robot"):      # SARAH-OBJECTIONS 3 (robot #277 'are you on Fixflo or
+            earlier = [str(t.get("text") or "") for t in self.transcript[:-1] if t["who"] == "them"]   # Arthur?' x4,
+            notes = script.question_notes(said, script.facts_on(self.ctx.limits), earlier,   # #272 'CIS registered?'):
+                                          answered=any(str(n).startswith("They raised ") for n in notes)) + notes
+        send = [n for n in notes if n in (script.SEND_NOTE, script.SEND_AGAIN_NOTE, script.ELSEWHERE_NOTE)]
+        if send:                                         # SARAH-OBJECTIONS 1: 'send it' / 'not giving a direct email'
+            notes = [n for n in notes if n in send or not script.push_note(n)]   # is not a moment to pitch
+        if self._switch("objection_tips", "robot") and self._second_no(said):   # SARAH-OBJECTIONS 2: one try after a
+            notes = [script.LET_GO_NOTE] + [n for n in notes if not script.push_note(n)]   # pushback, then a second
+        elif self._switch("objection_tips", "robot") and script.soft_no(said) and self._time_ok() and \
+                not self._email_taken():                 # no is let go. 4: the first polite no -> agree, one true
+            notes = [n for n in notes if not script.push_note(n)] + \
+                [script.first_no_note(script.facts_on(self.ctx.limits))]   # reason, one easy ask (never the pitch)
         return notes
 
     def _wrap_up(self, entry: dict | None) -> bool:
@@ -1574,6 +1592,34 @@ class CallSession:
                                                                               "email: kept"))
                    for t in self.transcript) or bool(self.call["email_given"] if "email_given" in self.call.keys()
                                                      else None)
+
+    def _second_no(self, said: str | None) -> bool:
+        """SARAH-OBJECTIONS lesson 2: their line is a polite no (no question in it), and earlier on this call she has
+        already had her one try after a pushback (they pushed back, her next line asked again). Then she lets it go."""
+        if not script.soft_no(said) and not script.pushback(said):
+            return False
+        ts = self.transcript[:-1] if self.transcript and self.transcript[-1]["who"] == "them" else self.transcript
+        for i, t in enumerate(ts[:-1]):
+            if t["who"] == "them" and script.pushback(t.get("text")):
+                nxt = next((x for x in ts[i + 1:] if x["who"] == "ai"), None)
+                if nxt is not None and script.her_one_try(nxt.get("text")):
+                    return True
+        return False
+
+    def _address_asks(self) -> int:
+        """SARAH-OBJECTIONS: how many times she has asked where to send it (an email address) on this call."""
+        return sum(1 for t in self.transcript if t["who"] == "ai" and script.asks_email_address(t.get("text")))
+
+    def _send_ask_due(self, spoken: list[str], said: str) -> bool:
+        """SARAH-OBJECTIONS lesson 1 (robot #223 #250 #258: 'Sure, I'll get that sent over.' with no address): her turn
+        says we'll send it, but there is nowhere to send it yet - no address on the call, none in their words, no
+        place they named (their website), they didn't point elsewhere (a portal: the note asks where), she has never
+        asked for one, and her turn has no question. Then the address question ends her turn."""
+        if not any(script.promises_to_send(x) for x in spoken) or any("?" in x for x in spoken):
+            return False
+        if self._email_taken() or self._address_asks() or script.email_in(said) or script.points_elsewhere(said):
+            return False
+        return not any(t["who"] == "them" and script.place_given(t.get("text")) for t in self.transcript)
 
     def _email_follow_through(self, said: str | None, asked=None) -> bool:
         """SARAH-STYLE (robot call #178 T9): she offered an email ('would an email with our details be easier?'), they
@@ -2012,6 +2058,8 @@ class CallSession:
         # SARAH-FLOW 17 Dec: 'I can't talk now' -> no pitch, no 'I'll be quick' (#175, #203, #212); asked who again
         # straight after her who line -> never that line again (#189, #195); Ray's gas line once a call (#206, #208)
         busy = script.cant_talk(said)
+        # SARAH-OBJECTIONS 2: a second no after her one try - no more asks or pitch; thanks, then the close
+        let_go = self._switch("objection_tips", "robot") and self._second_no(said)
         who_again = script.who_confused(said) and self._who_again()
         gas_seen = self._gas_said()
         gas_aside = script.gas_aside(said)
@@ -2157,6 +2205,11 @@ class CallSession:
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # just goes (never twice)
                                               {"call": self.call_id, "why": "gas line again"})
                         why, gas_dropped = None, True
+                        continue
+                    if let_go and not why and words and script.pushes_again(words):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-OBJECTIONS 2: never a
+                                              {"call": self.call_id, "why": "pushed after a second no"})   # 2nd try
+                        end = True
                         continue
                     if not why and words and ((busy and script.keeps_going(words)) or
                                               (who_again and script.same_line(words, script.BRIEFED_WHO))):
@@ -2344,6 +2397,8 @@ class CallSession:
                     pass
             if hasattr(pieces, "close"):
                 pieces.close()                           # an early stop: the model stops writing (spend recorded)
+        if let_go:
+            end = True                                   # SARAH-OBJECTIONS 2: a second no -> the close follows
         tail = []
         if moved_on and not end and not busy and held is None and \
                 all(x == filler or len(x.split()) <= 3 for x in spoken):
@@ -2371,6 +2426,11 @@ class CallSession:
         if held is not None and not end:                 # BRAIN2: no close follows - her thanks is said after all
             spoken.append(held[1])
             tail.append(naturalness.with_tag(held[0], held[1]))
+        if not end and not busy and spoken and self._switch("objection_tips", "robot") and \
+                self._send_ask_due(spoken, said) and (not ceiling or sum(script.spoken_count(x) for x in spoken) +
+                                                      script.spoken_count(script.SEND_ADDRESS_ASK) <= ceiling):
+            spoken.append(script.SEND_ADDRESS_ASK)       # SARAH-OBJECTIONS 1: 'we'll send it over' -> where to
+            tail.append(script.SEND_ADDRESS_ASK)         # (robot calls only until Ray says - OPEN DECISIONS)
         if busy and not end and not any("?" in x for x in spoken):
             # SARAH-FLOW (#175, #203, #205): they can't talk and she had no question for them (her pitch / 'I'll be
             # quick' dropped): she lets them go - the close (contact + opt-out + 'Thanks, bye.'), never more
