@@ -26,6 +26,7 @@ An annoyed, rushed or busy caller always gets a way out.
 | b2497051 | 4b: the short-turn cut never stops inside a list, before "that sort of thing", or in an answer naming the areas we cover (found by an offline replay). |
 | f7d2e85a | Merge with the 0043 bundle (the lead: it conflicted in session.py). Both sides kept: see "Pitch turn" below. |
 | 824ae6a8 | **5/ "Hold on" / "I'm busy"** (Teacher's #6). Busy: one tiny reaction (5 words at most) and one plain question. An either/or keeps its first option, a better time. The apology and any extra statement go. SARAH-FLOW's flow is unchanged (one question, then the close). Hold on: one short sentence, no question, then she waits. If she has nothing short, she says "No worries." (an existing REACTIONS line). |
+| 0fee4b38 | Merge with release 0122, resolved as the lead did. Two fixes so the rules still hold. First, WORDS / STYLE now hand over two sentences in one piece, so the short-turn cut keeps whole sentences while they fit. Second, the busy either/or is now picked before BRAIN6's "asked for time again" filter, which had dropped the whole question; the email option is kept when they already said yes to the time. 587 pass across test_sarahmood, test_sarahwords, test_sarahacks, test_sarahpitch, test_b4_voice_briefed and test_loopback. |
 
 ## Numbers
 
@@ -131,8 +132,8 @@ None crossed:
    to hear that", the re-open line and AI lines are never touched.
 3. **Annoyed twice:** no pitch, one sentence, then Ray's close (contact + opt-out). This matches FLOW's "can't talk"
    twice.
-4. **Busy either/or:** it keeps "a better time", because Ray's prompt says to agree a better time. The other choice is
-   to keep the email option.
+4. **Busy either/or:** it keeps "a better time", because Ray's prompt says to agree a better time. If they already said yes to
+   the time, it keeps the email option, because BRAIN6 would drop a second time ask.
 5. **Rushed with two or more questions:** she answers and asks nothing back that turn.
 6. **Hold on:** after her word ("No worries." or her own short one) she waits. The still-there check (TIMING's
    STILL_THERE) may say "Hello? You still there?" too soon during a real hold. This is for TIMING.
