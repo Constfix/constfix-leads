@@ -65,7 +65,7 @@ def pushed_back(said: str) -> bool:
 def check(tr: list[dict], n: dict, fails: list, warns: list) -> None:
     """The checks above; FAILs name the turn (T<n>) and her words."""
     o = {"pushbacks": 0, "first_tries": 0, "tries_ok": 0, "second_nos": 0, "let_go": 0, "direct_qs": 0,
-         "answered_first": 0, "apologies": 0, "weak_asks": 0}
+         "answered_first": 0, "apologies": 0, "weak_asks": 0, "unasked_facts": 0}
     tried = False                                        # she has had her one try after a pushback
     for i, t in enumerate(tr):
         if t.get("who") == "ai" and not _is_close(t) and script.gives_up(t.get("text")):
@@ -79,6 +79,12 @@ def check(tr: list[dict], n: dict, fails: list, warns: list) -> None:
         if j is None or tr[j].get("who") != "ai":
             continue                                     # no reply of hers to this line
         reply = str(tr[j].get("text") or "")
+        last = next((str(x.get("text") or "") for x in reversed(tr[:i]) if x.get("who") == "ai"), "")
+        extra = [x for x in _sents(reply) if not _is_close(tr[j]) and script.unasked_fact(x, said, last)]
+        if extra:                                        # lesson 7 (Ray's #20 T18: 'I never even asked you about
+            o["unasked_facts"] += 1                      # that'): a fact about us their line didn't ask for
+            if o["unasked_facts"] == 1:
+                fails.append(f"a fact nobody asked for: T{j + 1} '{extra[0][:55]}' (after T{i + 1} '{said[:40]}')")
         if script._asked_topics(said, True) and not script.wants_out(said):
             o["direct_qs"] += 1
             if answers_first(said, reply):
@@ -120,7 +126,7 @@ def aggregate(items: list[dict]) -> dict:
     """Across calls: how many had pushback, and how each check went."""
     agg = {k: sum(int((x or {}).get(k) or 0) for x in items) for k in
            ("pushbacks", "first_tries", "tries_ok", "second_nos", "let_go", "direct_qs", "answered_first", "apologies",
-            "weak_asks")}
+            "weak_asks", "unasked_facts")}
     agg["calls"] = len(items)
     agg["calls_with_pushback"] = sum(1 for x in items if (x or {}).get("pushbacks"))
     return agg
@@ -133,4 +139,5 @@ def summary_line(agg: dict) -> list[str]:
     return [f"pushback (SARAH-OBJECTIONS): {agg['calls_with_pushback']}/{agg['calls']} calls had some; one clear "
             f"honest try {tries}/{agg['first_tries']}; second no let go {agg['let_go']}/{agg['second_nos']}; their "
             f"direct question answered first {agg['answered_first']}/{agg['direct_qs']}; apologies for herself "
-            f"{agg['apologies']}; weak / exit asks {agg['weak_asks']}"]
+            f"{agg['apologies']}; weak / exit asks {agg['weak_asks']}; facts nobody asked for "
+            f"{agg.get('unasked_facts', 0)}"]

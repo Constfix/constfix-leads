@@ -1404,11 +1404,19 @@ class CallSession:
                 not send:                                # 5 (Ray's #22 / #23): doubt or 'what's this about?' -> the
             kind = script.doubts_or_lost(said)           # plain, confident why-us and one clear ask, no apology.
             notes = [n for n in notes if not n.startswith("They're not sure what this is about")]
-            if any(script.push_note(n) for n in notes):  # SARAH-PITCH's pitch / hook note leads: the manner only
-                notes.append(script.steady_note(kind))
-            else:
+            if any(script.push_note(n) or n.startswith("They still don't know what this is about") for n in notes):
+                notes.append(script.steady_note(kind))   # SARAH-PITCH's pitch / SARAH-FLOW's fuller answer leads:
+            else:                                        # the manner and the one clear ask only
                 notes.append(script.confident_note(kind, script.facts_on(self.ctx.limits),
-                                                   ask=self._clear_ask_ok(said) or self._address_unanswered()))
+                                                   ask=self._clear_ask_ok(said) or self._address_unanswered(),
+                                                   described=self._desc_said()))
+        if self._switch("objection_tips", "robot"):      # SARAH-OBJECTIONS 7 (teacher's #6, Ray's #20-#23): answer
+            what = script.asked_kind(said)               # what was asked; no fact nobody asked for
+            note = script.answer_what_was_asked_note(what)
+            if note and what == "meta":                  # about the call itself: no pitch / proof note either
+                notes = [n for n in notes if not script.push_note(n)] + [note]
+            elif note:
+                notes.append(note)
         return notes
 
     def _wrap_up(self, entry: dict | None) -> bool:
@@ -2372,6 +2380,7 @@ class CallSession:
         objection = self._switch("objection_tips", "robot")   # SARAH-OBJECTIONS 5: no apology for herself, no
         clear_ok = objection and self._clear_ask_ok(said)        # exit offer; a weak ask -> the clear address ask
         gave_up = False                                  # SARAH-OBJECTIONS 5: an apology / exit offer was dropped
+        fact_dropped = False                             # SARAH-OBJECTIONS 7: a fact nobody asked for was dropped
         who_again = script.who_confused(said) and self._who_again()
         # SARAH-GATEKEEPER (robot #307: 'I'm on reception, so I can take a message, but the premises side is out ...'
         # got 'The team will confirm that for you.' twice and 'Who looks after contractors there?'): never pushed past
@@ -2601,6 +2610,14 @@ class CallSession:
                                               {"call": self.call_id, "why": "apologised for herself"})   # 'that's on me')
                         gave_up = True
                         continue
+                    if objection and not why and words and (script.unasked_fact(words, said, last_ai) or (
+                            fact_dropped == "just" and script.follows_on(words))):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-OBJECTIONS 7 (Ray's #20
+                                              {"call": self.call_id, "why": "a fact nobody asked for"})   # T18: 'I
+                        fact_dropped = "just"                                            # never even asked you
+                        continue                                                         # about that'); its 'So
+                    if fact_dropped == "just":                                           # you're covered ...' too
+                        fact_dropped = True
                     if objection and not why and words and (script.exit_ask(words) or script.weak_ask(words)):
                         ask = self._clear_ask_fits(spoken, held, ceiling) if clear_ok else None
                         if ask:
@@ -2855,11 +2872,16 @@ class CallSession:
         if let_go:
             end = True                                   # SARAH-OBJECTIONS 2: a second no -> the close follows
         tail = []
-        if gave_up and not end and not busy and all(x == filler or len(x.split()) <= 3 for x in spoken):
+        sold_nothing = bool(fact_dropped) and script.asked_kind(said) == "sell"   # 7: 'sell me' and only compliance
+        if fact_dropped and not sold_nothing and not end and not any(x != filler for x in spoken):
+            moved_on = True                              # SARAH-OBJECTIONS 7: the fact was all she had - move on
+        if (gave_up or sold_nothing) and not end and not busy and \
+                all(x == filler or len(x.split()) <= 3 for x in spoken):
             # SARAH-OBJECTIONS 5 (Ray's #23 T21 / T25 / T35): her apology or exit offer was all she had - never the
             # close or FALLBACK for it: the plain why-us (once a call) and the clear ask when it may be made
-            fill = [] if any(script.RESTATE in str(t.get("text") or "") for t in self.transcript
-                             if t["who"] == "ai") else [script.RESTATE]
+            restate = script.RESTATE_BACKUP if self._desc_said() else script.RESTATE   # SARAH-FLOW: what we are
+            fill = [] if any(x in str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"   # once
+                             for x in (script.RESTATE, script.RESTATE_BACKUP)) else [restate]
             ask = self._clear_ask_fits(spoken + fill, held, ceiling) if clear_ok or self._address_unanswered() else None
             fill += [ask] if ask else []
             for words in fill:

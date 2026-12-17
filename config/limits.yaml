@@ -545,6 +545,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # Lesson 5 (Ray's #22 / #23): after pushback, doubt or 'what's this about?' - no apology for herself, no exit offer
   # ('Shall I just send our details over ...?'), a weak ask becomes the clear address ask; an apology that was all she
   # had becomes script.RESTATE (once a call) + the clear ask. 'robot' includes Ray's test phone (release 0143).
+  # Lesson 7 (teacher's #6, Ray's #20-#23): answer what was asked - on a line about the call itself (a complaint,
+  # 'start again', 'let's chat', 'what did you say?') no fact about us; on 'sell me' benefits, not compliance facts
+  # nobody asked about; a dropped fact takes its 'So you're covered ...' with it.
   objection_tips: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot
