@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS voice_calls (
   email_given TEXT,                 -- the contractors' address the caller gave (company / role, or a named one held)
   email_kind TEXT,                  -- role | person (the email lane's director check decides at hand-off)
   ray_list_at TEXT,                 -- HUMAN-D2: Ray tapped 'on their list' (never inferred)
-  ray_job_at TEXT                   -- HUMAN-D2: Ray tapped 'first job' (never inferred)
+  ray_job_at TEXT,                  -- HUMAN-D2: Ray tapped 'first job' (never inferred)
+  firm_brief TEXT                   -- FIRM-BRIEF: json {brief, contacted, how} - what Sarah knew about the firm
 );
 """
 DEFAULTS = {"enabled": False, "transport": "sip", "monthly_cap_gbp": 0, "est_gbp_per_call": 0.05,
@@ -84,7 +85,7 @@ def ensure(db) -> None:
     db.executescript(SCHEMA)
     have = {r[1] for r in db.all("PRAGMA table_info(voice_calls)")}
     # Ray 23:19: the contractors' address; HUMAN-D2: Ray's taps 'on their list' / 'first job' (added to old tables)
-    for col in ("email_given", "email_kind", "ray_list_at", "ray_job_at"):
+    for col in ("email_given", "email_kind", "ray_list_at", "ray_job_at", "firm_brief"):
         if col not in have:
             db.execute(f"ALTER TABLE voice_calls ADD COLUMN {col} TEXT")
     scrub_names(db)
@@ -260,8 +261,11 @@ def place(ctx, r, transport, test: bool = False) -> dict:
     token = secrets.token_urlsafe(18)
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     est = float(cfg(ctx).get("est_gbp_per_call") or 0)
-    cid = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at, est_gbp) "
-                        "VALUES (?,?,?,?,?,?,?)", (r["id"], token, transport.name, int(test), "dialing", stamp, est))
+    from . import firmbrief                              # FIRM-BRIEF 17 Dec: what Sarah knows about the firm, frozen
+    brief = firmbrief.for_call(ctx, r)                   # with the call (prebuilt; else held data only, no network)
+    cid = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at, est_gbp, "
+                        "firm_brief) VALUES (?,?,?,?,?,?,?,?)", (r["id"], token, transport.name, int(test), "dialing",
+                                                                 stamp, est, json.dumps(brief) if brief else None))
     ctx.db.execute("UPDATE call_consent SET attempts=attempts+1, last_attempt_at=? WHERE id=?",
                    (ctx.now().strftime("%Y-%m-%d %H:%M:%S"), r["id"]))
     try:

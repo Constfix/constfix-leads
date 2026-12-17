@@ -888,6 +888,13 @@ def job_voice_calls(ctx):
     run(ctx)
 
 
+def job_firm_briefs(ctx):
+    """FIRM-BRIEF 17 Dec (Ray 16:41 UK): a short brief for every firm on the call list (call_consent) from our own data,
+    refreshed weekly; a firm with little data gets one polite read of its own home / about page (voice/firmbrief.py)."""
+    from .voice.firmbrief import run
+    run(ctx)
+
+
 def job_voice_handoff(ctx):
     """B4: finished AI calls -> summary + transcript to sales@ and a Telegram alert (leadbot/voice/handoff.py)."""
     from .voice.handoff import pending
@@ -1017,6 +1024,7 @@ def jobs(ctx=None) -> list[Job]:
         # Telegram alert to Ray only when a rule holds (no setting change); read-only, so it runs while paused too
         Job("voice_calls", job_voice_calls, every=timedelta(minutes=10)),    # B4: AI calls, OFF (voice.enabled)
         Job("voice_handoff", job_voice_handoff, every=timedelta(minutes=5)),  # B4: finished calls -> sales@
+        Job("firm_briefs", job_firm_briefs, every=timedelta(hours=6), lane="find"),   # FIRM-BRIEF: call list briefs
         Job("reclassify", job_reclassify, every=timedelta(hours=6)),
         Job("ops", job_ops, at="03:15", pausable=False),
         Job("ray_sync", job_ray_sync, every=timedelta(hours=2), pausable=False),
