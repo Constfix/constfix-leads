@@ -1818,6 +1818,8 @@ CLEAR_ASK = "What's the best email to send our details to, for your approved lis
 CLEAR_ASK_SHORT = "What's the best email to send our details to?"     # when the turn has no room for the whole ask
 RESTATE = ("We're ConstFix, a London repairs and maintenance firm, and we'd like a place on your approved contractor "
            "list.")                                      # said only when her apology was all she had (robot calls)
+RESTATE_BACKUP = ("We'd just like a place on your approved list, as a backup for when your usual lot can't get "
+                  "out.")                                # the same, once what we are was said (SARAH-FLOW: never again)
 _GIVES_UP = re.compile(
     r"(?i)\bthat'?s on me\b|\b(?:that'?s |it'?s )?(?:all )?my fault\b|\bmy bad\b|\bmuddl(?:ing|ed) (?:things|this|it|"
     r"everything) up\b|\bi(?:'ve| have) been muddling\b|\bi was (?:rambling|waffling)\b|\bi'?m (?:rambling|waffling)\b|"
@@ -1864,6 +1866,10 @@ def weak_ask(text: str | None) -> bool:
     return "?" in str(text or "") and bool(_WEAK_ASK.search(str(text or "")))
 
 
+_REPEAT_ASK = re.compile(r"(?i)\bwhat did you (?:just )?say\b|\bsay (?:that|it) again\b|\bdidn'?t (?:catch|hear)\b|"
+                         r"\bcome again\b|\bpardon\b")
+
+
 def doubts_or_lost(said: str | None) -> str | None:
     """'doubt' (they challenge it: 'Did they even say you're going to get approved?'), 'lost' ('I don't even know what
     the call is about' / 'what do you mean?'), else None."""
@@ -1872,8 +1878,109 @@ def doubts_or_lost(said: str | None) -> str | None:
         return None
     if _DOUBT.search(t):
         return "doubt"
-    if _WHAT_ABOUT.search(t) or confused(t):
-        return "lost"
+    if (_WHAT_ABOUT.search(t) or confused(t)) and not _REPEAT_ASK.search(t):   # 'what did you say?' is a repeat
+        return "lost"                                                            # request (lesson 7), not lost
+    return None
+
+
+# SARAH-OBJECTIONS 18 Dec, lesson 7 (the teacher's #6): answer what was asked, and add no facts nobody asked for.
+# Ray's test calls:
+#  - #20 T17 'Why should I agree with you? You haven't sold me the pitch.' got 'we're insured with Zurich, CHAS
+#    accredited', and T19 was 'I never said you are insured or what. I never even asked you about that.'
+#  - #21 T15 (you're slow) got 'our operatives are all DBS checked'; T17 (sound like a person, start again) got 'every
+#    job gets before-and-after photos and an itemised invoice'. T19: 'I never said that.'
+#  - #22 T15 "Let's have a conversation first." got 'a 12-month workmanship warranty'.
+#  - #23 T18 "What did you say?" got CHAS + DBS; T38 'why you taking long to reply?' got 'our own team plus trusted
+#    subcontractors'.
+# Robot #277: the Fixflo question went unanswered four times (lesson 3). Real people answer the thing asked (SARAH-FLOW:
+# a confirmed detail is never said again, 99.3%). So: on a line about the call itself (a complaint, 'start again',
+# 'let's chat', 'what did you say?', 'you're slow') no fact about us; on 'sell me' / 'why should I' the benefits
+# to them, not compliance facts nobody asked about. Under voice.objection_tips (robot calls + Ray's test phone).
+_COMPLIANCE_FACT = re.compile(r"(?i)\binsur(?:ed|ance|er)\b|\bzurich\b|\bchas\b|\bsafe ?contractor\b|\bdbs\b|"
+                              r"\baccredit\w*|\brams\b|\bwaste carrier\b|\bniceic\b|\bpublic liability\b")
+_PROOF_FACT = re.compile(r"(?i)\bphotos?\b|\bitemi[sz]ed invoice\b|\bwarranty\b|\bthirty thousand\b|\b30,?000\b|"
+                         r"\bthirty tradespeople\b|\b30 (?:of our own|tradespeople)\b|\beight vans\b|\b24/7\b|"
+                         r"\btwenty-four seven\b|\btrustpilot\b|\bown team plus\b|\btrusted subcontractors\b|"
+                         r"\bchristmas (?:day )?included\b")
+_META = re.compile(r"(?i)\blet'?s (?:have (?:a |the )?|just )?(?:chat|talk|conversation|start (?:again|over|it again)|"
+                   r"go back|try (?:it |that )?again|get back to)\b|\bstart (?:again|over|from the (?:start|beginning)|"
+                   r"everything over)\b|\bgo back (?:to|all the way)\b|\bsound (?:more )?(?:human|like (?:an? )?(?:actual |"
+                   r"real )?person)\b|\bbe more human\b|\b(?:so|too) (?:long|slow)\b|\btak(?:e|es|ing) (?:so |too )?(?:much "
+                   r")?(?:long|time)\b|\bwhat did you (?:just )?say\b|\bi didn'?t (?:understand|catch|hear)\b|"
+                   r"\bsay (?:that|it) again\b|\bwhy did you (?:say|tell|thank|tank)\b|\byou(?:'ve| have)? already "
+                   r"(?:said|told me)\b|\bi never (?:said|asked)\b|\bnever even asked\b|\bi didn'?t (?:say|ask) (?:that|"
+                   r"for|about)\b|\byou(?:'re| are) not listening\b|\bwhy (?:on earth )?(?:are )?you (?:telling me|talking "
+                   r"about|going on about)\b|\byou keep (?:talking|going on|saying|asking|bringing)\b|\btest call\b")
+_SELL_ME_OBJ = re.compile(r"(?i)\byou haven'?t sold me\b|\bsell (?:it|me|yourself)\b|\bwhy should (?:i|we) (?:agree|accept|"
+                      r"listen|trust|bother|choose|pick|go with)\b|\bconvince me\b|\bwhat'?s the benefits?\b|"
+                      r"\bwhy should (?:we|i) choose\b")
+_OPEN_ASK = re.compile(r"(?i)\bwhat else\b|\btell me (?:more|everything|about)\b|\banything else\b|\bmore about "
+                       r"(?:constfix|you|your)\b|\bwhat (?:do|can) you (?:do|offer)\b")
+_COMPLIANCE_ASKED = re.compile(r"(?i)\binsur|\bliabilit|\bchas\b|\bsafe ?contractor\b|\baccredit|\bdbs\b|\bvetted\b|"
+                               r"\bbackground check|\bcompliance\b|\bcompliant\b|\bhealth and safety\b|\brams\b|"
+                               r"\bssip\b|\bcertificat|\bqualified\b|\bniceic\b")
+
+
+def asked_kind(said: str | None) -> str | None:
+    """What their line is: 'meta' (about the call or how she's doing: a complaint, 'start again', 'let's chat', 'what
+    did you say?'), 'sell' ('you haven't sold me', 'why should I choose you?'), 'open' ('what else?', 'tell me more'),
+    else None (a normal line - other lanes decide what fits there)."""
+    t = " ".join(str(said or "").split())
+    if not t:
+        return None
+    if _SELL_ME_OBJ.search(t):
+        return "sell"
+    if _META.search(t):                                  # 'why you taking so long?' is about the call, not why-us
+        return "meta"
+    if asks_why_us(t):
+        return "sell"
+    if _OPEN_ASK.search(t):
+        return "open"
+    return None
+
+
+def unasked_fact(sentence: str | None, said: str | None, last: str | None = None) -> str | None:
+    """Her sentence states a fact about us that their line didn't ask for: 'compliance' (insurance, CHAS, DBS ...) or
+    'proof' (photos, warranty, 30,000 jobs, 24/7 ...); None when it fits what they asked (or they named the topic).
+    last: her line before theirs - asked to say it again, the same fact again is an answer, not a new one."""
+    s, t = str(sentence or ""), " ".join(str(said or "").split())
+    if last and _REPEAT_ASK.search(t):
+        said_before = {m.group(0).lower() for rx in (_COMPLIANCE_FACT, _PROOF_FACT) for m in rx.finditer(str(last))}
+        now = {m.group(0).lower() for rx in (_COMPLIANCE_FACT, _PROOF_FACT) for m in rx.finditer(s)}
+        if now and now <= said_before:
+            return None
+    kind = asked_kind(t)
+    if kind in (None, "open") or concern_notes(t):
+        return None                                      # a normal / open line, or their own worry: facts fit
+    comp, proof = bool(_COMPLIANCE_FACT.search(s)), bool(_PROOF_FACT.search(s))
+    if kind == "meta" and (comp or proof):
+        return "compliance" if comp else "proof"
+    if kind == "sell" and comp and not _COMPLIANCE_ASKED.search(t):
+        return "compliance"
+    return None
+
+
+_FOLLOW_ON = re.compile(r"(?i)^\W*(?:(?:um+|so|and)\W+)*(?:so (?:you(?:'ve| have| are|'re| can| get| know)?|that|they)|"
+                        r"which means|that way|meaning|that means)\b")
+
+
+def follows_on(sentence: str | None) -> bool:
+    """'So you've got that covered on site.' / 'So you're covered if anything comes back.' - the sentence that only
+    finishes the fact before it (said only with it)."""
+    return bool(_FOLLOW_ON.search(str(sentence or "")))
+
+
+def answer_what_was_asked_note(kind: str | None) -> str | None:
+    """The turn's note for a meta / sell-me line (None otherwise)."""
+    if kind == "meta":
+        return ("They're talking about the call itself, not asking about ConstFix: answer exactly what they said, in "
+                "a few words. Add no fact about us they didn't ask for (no insurance, CHAS, DBS, warranty, photos or "
+                "numbers).")
+    if kind == "sell":
+        return ("They want the case for ConstFix: one or two benefits to THEM, in plain words (a backup for when "
+                "their usual firm can't get out; 24/7 including Christmas; photos and an itemised invoice so they can "
+                "show leaseholders where the money went). No compliance facts they didn't ask about (insurance, CHAS, "
+                "DBS).")
     return None
 
 
@@ -1885,16 +1992,19 @@ def steady_note(kind: str) -> str:
               "clear ask. Never offer to just send something and go.")
 
 
-def confident_note(kind: str, facts: bool = True, ask: bool = True) -> str:
-    """SARAH-OBJECTIONS lesson 5: after doubt or confusion, the plain confident why-us and one clear ask."""
+def confident_note(kind: str, facts: bool = True, ask: bool = True, described: bool = False) -> str:
+    """SARAH-OBJECTIONS lesson 5: after doubt or confusion, the plain confident why-us and one clear ask. described:
+    what we are was said already on this call (SARAH-FLOW: never 'a London repairs and maintenance firm' again)."""
     points = ("24/7 including Christmas; CHAS and SafeContractor accredited; before-and-after photos and an itemised "
               "invoice on every job; over thirty thousand jobs done" if facts else
               "CHAS accredited; insured with Zurich; before-and-after photos and an itemised invoice after every job")
     first = ("They doubt it: answer their question honestly first, in a few words (it's their decision; nothing is "
              "agreed yet). Then, " if kind == "doubt" else "They've lost what this is about: ")
+    who = ("we'd like a place on their approved contractor list (don't say again what we are)" if described else
+           "we're ConstFix, a London repairs and maintenance firm, and we'd like a place on their approved contractor "
+           "list")
     return (first + "no apology and no talk about the call or how you're explaining. Say it plainly and confidently: "
-            "we're ConstFix, a London repairs and maintenance firm, and we'd like a place on their approved contractor "
-            f"list because of one or two true points that fit them ({points}). "
+            f"{who} because of one or two true points that fit them ({points}). "
             + ("Then one clear ask: what's the best email to send our details to, for their approved list? "
                if ask else "Then stop and let them talk. ")
             + "Never offer to just send something and go.")
