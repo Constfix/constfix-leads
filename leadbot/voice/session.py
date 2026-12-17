@@ -2004,6 +2004,11 @@ class CallSession:
         if held is not None and not end:                 # BRAIN2: no close follows - her thanks is said after all
             spoken.append(held[1])
             tail.append(naturalness.with_tag(held[0], held[1]))
+        if not end and not busy and spoken and self._switch("objection_tips", "robot") and \
+                self._send_ask_due(spoken, said) and (not ceiling or sum(script.spoken_count(x) for x in spoken) +
+                                                      script.spoken_count(script.SEND_ADDRESS_ASK) <= ceiling):
+            spoken.append(script.SEND_ADDRESS_ASK)       # SARAH-OBJECTIONS 1: 'we'll send it over' -> where to
+            tail.append(script.SEND_ADDRESS_ASK)         # (robot calls only until Ray says - OPEN DECISIONS)
         if busy and not end and not any("?" in x for x in spoken):
             # SARAH-FLOW (#175, #203, #205): they can't talk and she had no question for them (her pitch / 'I'll be
             # quick' dropped): she lets them go - the close (contact + opt-out + 'Thanks, bye.'), never more
@@ -2036,11 +2041,6 @@ class CallSession:
             tail.append(ack)                             # you.' for a name she may not say - 'Got it.' and go on
         if gas_lead and not spoken and not end:         # SARAH-FLOW: Ray's gas line was the turn - nothing to add
             return
-        if not end and not busy and spoken and self._switch("objection_tips", "robot") and \
-                self._send_ask_due(spoken, said) and (not ceiling or sum(script.spoken_count(x) for x in spoken) +
-                                                      script.spoken_count(script.SEND_ADDRESS_ASK) <= ceiling):
-            spoken.append(script.SEND_ADDRESS_ASK)       # SARAH-OBJECTIONS 1: 'we'll send it over' -> where to
-            tail.append(script.SEND_ADDRESS_ASK)         # (robot calls only until Ray says - OPEN DECISIONS)
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)
