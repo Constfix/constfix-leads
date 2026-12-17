@@ -42,6 +42,15 @@ from .site import POSTCODE_RE, company_numbers, fetch_more, loose_postcodes
 
 PROOF = "name+domain+postcode"
 FLAG = "name_domain_postcode"
+# PECR1 17 Dec - OPEN DECISION for Ray, built OFF: a firm the finder took from the Companies House register (it has
+# that company's number) whose site shows NO usable postcode may still pass when its own site shows the company's
+# exact registered name WITH its legal form ('Smith & Jones Lettings Ltd' / 'Limited' / 'LLP' / 'PLC'), the website's
+# own name is that company (test 1 above), no other active company has that name, and nothing on the site names
+# another entity or a sole trader / partnership (test 3 above). False = the strict ENH1 rule (postcode required).
+REGISTER_NAME_PROOF = False
+PROOF_REGISTER = "register firm: exact registered name on its own site"
+REGISTER_SOURCES = ("companies_house", "ch_bulk")      # the Companies House register (API search / bulk snapshot)
+REG_FORMS = re.compile(r"(?i)^(?P<base>.*?)[\s,.]*\b(?P<form>ltd|limited|llp|plc)\.?\s*$")
 MORE_FLAG = "ndp_more_page"     # ENH1 2nd step: one more page of the firm's own site when only the postcode is missing
 FORM_WORDS = {"ltd", "limited", "llp", "plc", "cic"}
 MAX_SEARCHES = 3            # Companies House name searches per firm
@@ -364,6 +373,9 @@ def decide(ctx, firm, site, pages=(), pace=None, more_fetcher=None) -> Verdict:
                 pcs.setdefault(norm_pc(pc), page.url)
             real = {pc: url for pc, url in pcs.items() if not is_virtual_office(pc, virtual)}
     if not real:
+        reg = register_name_verdict(firm, site, pages, named, calls, more)
+        if reg is not None:
+            return reg
         return Verdict(False, ("no postcode on the site" if not pcs else "only a virtual-office postcode on the site")
                        + (" (one more page read)" if more and more.get("read") else
                           " (one more page could not be read)" if more else " (no other page to read)"),
@@ -404,6 +416,88 @@ def decide(ctx, firm, site, pages=(), pace=None, more_fetcher=None) -> Verdict:
     if more:
         ev["more_page"] = more["url"]
     return Verdict(True, PROOF, rec=r, evidence=ev, calls=calls, named=True, pc_before=pc_before, more=more)
+
+
+# ---------------------------------------------------------------- PECR1: register firm, name only (OFF)
+def _own_host(url: str, mine: set[str]) -> bool:
+    from urllib.parse import urlsplit
+    h = (urlsplit(url or "").hostname or "").lower().removeprefix("www.")
+    return bool(h) and any(h == d or h.endswith("." + d) for d in mine)
+
+
+def _norm_text(t: str) -> str:
+    t = (t or "").lower().replace("&", " and ").replace("'", "").replace("’", "")
+    return " " + " ".join(re.sub(r"[^a-z0-9]+", " ", t).split()) + " "
+
+
+def registered_name_on_site(ch_name: str, site, pages=(), domain: str | None = None) -> str | None:
+    """The URL of a page of the firm's OWN domain that shows the company's exact registered name with its legal form
+    ('Smith & Jones Lettings Ltd' = 'smith and jones lettings limited'; case, '&' / 'and', punctuation, Ltd / Limited
+    ignored), else None. A name without its legal form, or made only of trade words, never counts."""
+    m = REG_FORMS.match(" ".join(str(ch_name or "").split()))
+    if not m or plain(ch_name):
+        return None
+    form = m.group("form").lower()
+    forms = ("ltd", "limited") if form in ("ltd", "limited") else (form,)
+    base = " ".join(tokens(m.group("base")))
+    bases = {base, " ".join(x for x in base.split() if x != "and")} - {""}
+    if not bases:
+        return None
+    mine = {d.lower().strip().removeprefix("www.") for d in [domain or "", *(getattr(site, "domains", None) or ())]
+            if d and "." in d}
+    if not mine:
+        return None
+    for page in [*getattr(site, "pages", ()), *(pages or ())]:
+        url = getattr(page, "url", "") or ""
+        if not _own_host(url, mine):
+            continue
+        text = _norm_text(getattr(page, "text", "") or "")
+        if any(f" {b} {f} " in text for b in bases for f in forms):
+            return url
+    return None
+
+
+def register_name_verdict(firm, site, pages, named: dict, calls: int, more) -> Verdict | None:
+    """REGISTER_NAME_PROOF (OFF until Ray decides): pass a Companies House register firm whose site shows no postcode
+    on its exact registered name, else None (the strict rule's reject stands). Never for a firm from any other
+    source, a firm without the register's company number, a domain that is free-mail / a directory / a public body,
+    a name two active companies share, or a site that names another entity or a sole trader / partnership."""
+    if not REGISTER_NAME_PROOF:
+        return None
+    if str(_get(firm, "source") or "") not in REGISTER_SOURCES:
+        return None
+    def _n(x) -> str:
+        return re.sub(r"\s+", "", str(x or "")).upper().lstrip("0")
+    no = _n(_get(firm, "company_no"))
+    if not no or len(named) != 1 or _n(next(iter(named))) != no:
+        return None                                   # not the register's company, or the name isn't unique
+    r, how = next(iter(named.values()))
+    if not apis.is_corporate_record(r) or r.get("type") not in ("ltd", "plc", "llp", "old-public-company",
+                                                                 "private-limited-guarant-nsc",
+                                                                 "private-limited-guarant-nsc-limited-exemption",
+                                                                 "private-limited-shares-section-30-exemption"):
+        return None
+    domain = str(_get(firm, "domain") or "").lower().removeprefix("www.")
+    if not domain or domain in rules.FREEMAIL or apis.is_public_body(domain) or _directory(domain):
+        return None
+    url = registered_name_on_site(r["name"], site, pages, domain)
+    if not url:
+        return None
+    why = conflict(firm, site, pages, r)
+    if why:
+        return Verdict(False, f"another entity / sole trader: {why}", rec=r, calls=calls, named=True, more=more)
+    ev = {"proof": PROOF_REGISTER, "match": PROOF_REGISTER, "companies_house": r["name"], "company_no": r["number"],
+          "name": how, "name_url": url, "source": "companies_house"}
+    return Verdict(True, PROOF_REGISTER, rec=r, evidence=ev, calls=calls, named=True, more=more)
+
+
+def _directory(domain: str) -> bool:
+    """A directory / portal / platform site (never a firm's own site)."""
+    try:
+        from ..finder.store import site_blocked
+        return bool(site_blocked(domain))
+    except Exception:                                    # noqa: BLE001 - no list: treat as not proven
+        return True
 
 
 def _max_searches(ctx) -> int:
