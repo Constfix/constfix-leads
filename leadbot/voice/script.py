@@ -1173,6 +1173,8 @@ PROOFS = (
     ("insurance", re.compile(r"(?i)\bzurich\b|\binsured\b"), "insured with Zurich", "insured with Zurich"),
     ("damp", re.compile(r"(?i)\bfind the cause\b|\bredecorat"),
      "damp and mould: we find the cause, fix it, treat it and redecorate", None),
+    ("portal", re.compile(r"(?i)\bfixflo\b|\btheir portal\b|\byour portal\b"),
+     "jobs can come through their portal - we already work through Fixflo", None),
 )
 # which proof fits which firm type first (the rest follow in PROOFS' order)
 PROOF_ORDER = {
@@ -1269,8 +1271,9 @@ _HOOK_Q = re.compile(r"(?i)\bhow (?:do|did) (?:you|your [a-z ]{1,30}) (?:find|co
                      r"\b(?:looking|going)\b|\bis that (?:a|the) (?:headache|problem|pain)\b")
 # their answer -> the proofs that answer it (PROOFS keys), first match first; a happy answer -> the backup proofs
 PAIN_PROOFS = (
-    (re.compile(r"(?i)\bturn(?:s|ing)? up\b|\bshow(?:s|ing)? up\b|\bno-?shows?\b|\breport(?:s|ing)? back\b|\bupdat|"
-                r"\bchas\w*|\bhear back\b|\bcommunicat|\breliab|\blet (?:us|me) down\b|\bslow\b|\bages\b|\bwaiting\b"),
+    (re.compile(r"(?i)\bupdat|\bchas\w*|\bportal\b|\bfixflo\b|\bhear back\b"), ("photos", "portal")),
+    (re.compile(r"(?i)\bturn(?:s|ing)? up\b|\bshow(?:s|ing)? up\b|\bno-?shows?\b|\breport(?:s|ing)? back\b|"
+                r"\bcommunicat|\breliab|\blet (?:us|me) down\b|\bslow\b|\bages\b|\bwaiting\b|\bmiss\w*"),
      ("photos", "team", "fast")),
     (re.compile(r"(?i)\bleaks?\b|\bdamp\b|\bmou?ld\b|\bcondensation\b|\bawaab|\bwater\b|\bburst\b"),
      ("damp", "hours", "fast")),
@@ -1287,6 +1290,63 @@ PAIN_PROOFS = (
 _MORE = re.compile(r"(?i)\bwhat else\b|\btell me (?:more|everything|about)\b|\bmore about\b|\binteresting\b|\bgo on\b|"
                    r"\bcarry on\b|\bkeep going\b|\bi'?m listening\b|\blet'?s have a (?:conversation|chat)\b|"
                    r"\bconversation first\b")
+
+
+# Ray's #22 T18 / T20 / T28: 'is there anything in particular you'd like to know about how we work?', 'Did you want to
+# ask about something in particular?', 'What would you like to know?' - she handed the call back ('You should be
+# pitching to me. Why are you asking me what you'd like to know?'). Such a sentence is never said (session._drop_why).
+_HAND_BACK = re.compile(
+    r"(?i)\bwhat (?:else )?would you like to (?:know|ask|hear)\b|\bwhat (?:else )?do you want to know\b|"
+    r"\banything (?:else )?(?:in particular )?(?:you'?d|you would|you) (?:like|want) to (?:know|ask|hear)\b|"
+    r"\bdid you want to (?:ask|know) (?:about )?(?:something|anything)\b|\bwhat (?:else )?can i tell you\b|"
+    r"\b(?:do you have|have you got|got) any questions\b|\bany questions(?: for me)?\?|"
+    r"\bwhere would you like (?:me )?to start\b|\banything (?:else )?i can (?:tell you|help (?:you )?with)\b|"
+    r"\bwhat (?:would|do) you want me to (?:tell you|go through|cover)\b")
+
+
+def hands_back(text: str | None) -> bool:
+    """Her sentence hands the call back to them ('What would you like to know?') instead of leading it."""
+    return bool(_HAND_BACK.search(str(text or "")))
+
+
+# SARAH-PITCH 9/ (robot buyers since #266, 0 won: 'vague on areas and trades', 'pitch is a bit scattered and vague on
+# details', 'muddled answers, no straight reply'). Asked where we cover or what we do, she answers straight, in one
+# clean sentence, with the whole answer from COMPANY_FACTS / facts.py - never 'leaks, damp, that sort of thing'.
+AREAS_ANSWER = ("all London boroughs, plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
+                "Bedfordshire")
+TRADES_ANSWER = ("pretty much every repair and maintenance trade except gas and boilers: plumbing, electrics, carpentry, "
+                 "roofing, damp and mould, decorating")
+TRADES_MAX_ITEMS = 6
+_ASKS_AREAS = re.compile(r"(?i)\bwhere (?:do|d'?you) (?:you )?(?:actually )?(?:cover|work|go)\b|\bwhich areas?\b|"
+                         r"\bwhat areas?\b|\b(?:all of|whole of) london\b|\bjust central\b|\binside the m25\b|"
+                         r"\byour (?:coverage|patch|area)\b|\bwhat'?s your coverage\b|\bdo you (?:cover|go (?:to|out to)|work in) "
+                         r"(?:all of |the whole of )?(?:london|essex|kent|surrey|sussex|herts|hertfordshire|berkshire|"
+                         r"berks|bucks|buckinghamshire|bedfordshire|beds|outside london|north|south|east|west|central)\b")
+_ASKS_TRADES = re.compile(r"(?i)\bwhat (?:sort|kind|type)s? of (?:work|jobs?|repairs?|trades?)\b|\bwhat trades?\b|"
+                          r"\bwhich trades?\b|\bwhat (?:else )?(?:do|can) you (?:actually |guys )?do\b|"
+                          r"\bwhat do you cover\b|\btell me everything\b|\bwhat services\b")
+
+
+def asks_areas(said: str | None) -> bool:
+    return bool(_ASKS_AREAS.search(str(said or "")))
+
+
+def asks_trades(said: str | None) -> bool:
+    return bool(_ASKS_TRADES.search(str(said or "")))
+
+
+def straight_note(said: str | None) -> str | None:
+    """Their question about where we cover / what we do -> the whole answer, straight, in one clean sentence."""
+    t = str(said or "")
+    parts = []
+    if asks_areas(t):
+        parts.append(f"where we cover: {AREAS_ANSWER} (a place they named: yes or no for it first)")
+    if asks_trades(t):
+        parts.append(f"what we do: {TRADES_ANSWER} (up to six, the ones that fit them)")
+    if not parts:
+        return None
+    return ("Answer straight, first, one clean sentence each, nothing vague and no other fact: " + "; and ".join(parts)
+            + ". Then stop, or one short question that goes back to their problem or the ask.")
 
 
 def pain_hook(ftype: str | None, i: int = 0) -> tuple[str, str]:
@@ -1446,7 +1506,7 @@ def why_us_note(ftype: str | None, facts: bool, proofs: list[str], ask: str | No
 
 # the coach notes whose line ends on the ask (session: that turn gets the whole 30 words, the ask is never cut)
 ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors",
-               "They want the pitch", "Lead the call", "They've told you about their problem")
+               "They want the pitch", "Lead the call", "They've told you about their problem", "Answer straight")
 
 
 # SARAH-PITCH 4/ (the lead: every proof or angle she can say must trace to a line in COMPANY_FACTS or Ray's approved
@@ -1512,6 +1572,12 @@ PITCH_CLAIMS = (
      "FACTS (facts.py / approved email copy)", "no extra charge for evenings, weekends or bank holidays", True),
     ("subcontracting for trade partners", r"\bworking as their subcontractor\b", "FACTS (facts.py)",
      "and trade partners", False),
+    ("jobs through their portal (Fixflo)", r"\bjobs can come through their portal\b|\bwe already work through "
+                                           r"Fixflo\b", "COMPANY_FACTS send_a_job", "we already work through Fixflo",
+     False),
+    ("the trades", r"\bpretty much every repair and maintenance trade except gas and boilers\b|\bplumbing, electrics, "
+                   r"carpentry, roofing, damp and mould, decorating\b",
+     "FACTS (facts.py)", "plumbing, electrics, carpentry", False),
     ("a backup on their list", r"\bhandy as a backup\b|\bas a backup\b", "RAY_PROMPT",
      "handy having a backup on the list for when your usual lot can't get out", False),
 )
@@ -1557,6 +1623,7 @@ def pitch_texts() -> list[str]:
     out += [GENERIC_ANGLE[1], GENERIC_ANGLE[2], *WHO_WE_ARE]
     out += [p[2] for p in PROOFS] + [p[3] for p in PROOFS if p[3]]
     out += [ln.split(" / You: ", 1)[1] for ln in PITCH_EXAMPLES.splitlines() if " / You: " in ln]
+    out += [AREAS_ANSWER, TRADES_ANSWER]                 # 9/: the straight answers
     return out
 
 

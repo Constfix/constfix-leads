@@ -89,12 +89,24 @@ def test_on_rays_test_phone_why_gets_the_pitch_coach_not_the_playbook(ctx):
     assert any("They want the pitch" in u for u in seen) and not any("What's hardest to get covered" in u for u in seen)
 
 
-def test_a_confused_caller_gets_what_we_do_without_self_talk(ctx):
+def test_a_confused_caller_gets_what_we_do_without_self_talk(ctx, monkeypatch):
+    # SARAH-PITCH 9/: on Ray's test phone the pitch coach's leading pitch (who we are + the list + a hook) carries
+    # 'what we do' on a confused turn, so this BRAIN6 note is checked with the coach off
+    from leadbot.voice import session as session_mod
+    real = session_mod._vlimit
+    monkeypatch.setattr(session_mod, "_vlimit", lambda c, k, d: False if k == "pitch_coach" else real(c, k, d))
     s, out, seen = _replay(ctx)
     ans = out["Um, you know, you don't know. I don't know what it is. I don't know. What? Tell you I don't know what."]
     assert "circles" not in ans and "Let me be clearer" not in ans
     assert ans.startswith("We're a London repairs and maintenance firm.")
     assert any("We fix things in blocks of flats" in u for u in seen)
+
+
+def test_on_rays_test_phone_a_confused_caller_gets_the_leading_pitch(ctx):
+    s, out, seen = _replay(ctx)
+    ans = out["Um, you know, you don't know. I don't know what it is. I don't know. What? Tell you I don't know what."]
+    assert "circles" not in ans and ans.startswith("We're a London repairs and maintenance firm.")
+    assert any("who we are (a London repairs and maintenance firm" in u for u in seen)
 
 
 def test_no_ack_clip_before_answering_a_question(ctx):
