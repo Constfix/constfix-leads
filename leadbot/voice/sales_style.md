@@ -2069,3 +2069,47 @@ Sources: [gradium] https://gradium.ai/blog/phone-ready-voices ·
 [telnyx-hd] https://support.telnyx.com/en/articles/8394071-hd-voice-number-feature ·
 [telnyx-trunk] https://telnyx.com/resources/hd-voice-sip-trunking ·
 our config: deploy/voice/asterisk/pjsip.conf.tmpl (allow=alaw,ulaw), deploy/voice/asterisk/extensions.conf (slin16)
+
+### 3.5 Prompting the model for spoken naturalness (Claude Haiku-class), without sounding fake
+
+Where the published voice-agent guides agree (LiveKit, AssemblyAI, OpenAI's voice prompting guide), checked against what Sarah
+already does:
+
+1. **Show, don't tell.** Concrete example lines, ideally from real human calls, beat abstract goals like "be
+   conversational" [livekit]. → Ray's prompt already gives his own lines. After the next test calls, take 3–5 of
+   Sarah's *best* real turns from transcripts as few-shots, and drop the made-up ones.
+2. **Personality as audible behaviour.** Describe traits as things she *says* (starting with "So" or "And", "anyway")
+   rather than adjectives [livekit]. → Ray's "yeah, so basically…", "it's, well, it's pretty simple really" do exactly
+   this. Keep them.
+3. **Short, concrete length rule.** Set a number, not "be concise" [openai-voice]. LiveKit goes to about one sentence
+   [livekit]. → Already done: 25 words / 2 sentences in code, "most replies under 20 words" in the prompt.
+4. **Fillers with restraint.** Plain words between commas ("so, um, …"), no stretched letters, about one stumble per reply
+   at most, varied in type [assemblyai]. **Never** in numbers, names, email addresses, compliance text, or when the caller
+   is rushed or frustrated [assemblyai]. → Matches tidy_um and 2.13/2.19. Keep the cap and the no-um-next-to-facts rule.
+   Overusing pause examples makes pauses appear in every sentence [livekit], so 1 filler in about 3 turns is right.
+5. **Punctuation does the acting.** "?" lifts the end, a comma or "…" adds a short pause, "--" gives a cut-off, and don't
+   stack marks ("!!!", "……") [assemblyai]. Sentence structure matters more than punctuation: start mid-thought ("Yeah,
+   so…") rather than with polished, policy-style text [assemblyai]. → Allow a model "--" restart ("we can, -- well, the
+   team can send it"), kept rare.
+6. **No bracketed stage directions** like "[pause]": they get read aloud [assemblyai]. → spoken() strips them already.
+   Emotion tags are the only brackets, and only on v4 (which strips them on Flash).
+7. **Variety.** Models over-use sample phrases and openers, so add an explicit "don't reuse the same opener or sentence
+   across turns" rule, exempting required wording [openai-voice]. → Code blocks a repeated reaction. Add the same line
+   to the prompt for openers ("So…", "Yeah…") too.
+8. **Unclear audio.** Don't guess from partial audio: ask one short clarification and don't repeat the same one twice
+   [openai-voice]. → Ray's "Sorry, didn't quite catch that, say again?" Add "never ask it twice in a row; the second time,
+   check what you think they said instead".
+9. **Calm baseline emotion.** A calm, steady baseline with stronger emotion saved for specific moments; big emotions
+   "can sound unstable" [livekit]. → Matches 2.37/2.40 and the tag caps.
+10. **State key rules more than once.** Repeat critical rules in more than one section [livekit]. → Our critical rules
+    are enforced in code (check_reply), which is stronger than repetition. Prompt repetition is only needed for style.
+
+**Small prompt additions to make (TALK owner):**
+- "Don't start two replies in a row the same way (So / Yeah / Right / Ah)."
+- "If you didn't catch it twice, say what you think they said and check it, instead of asking again."
+- "Now and then, restart a sentence like people do: 'we can, well, the team can send that over'. Never in facts or numbers."
+- Replace the invented few-shots with 3–5 of Sarah's best real turns once there are real transcripts.
+
+Sources: [livekit] https://livekit.com/blog/prompting-voice-agents-to-sound-more-realistic ·
+[assemblyai] https://www.assemblyai.com/blog/tts-prompting-natural-speech ·
+[openai-voice] https://developers.openai.com/api/docs/guides/voice-prompting
