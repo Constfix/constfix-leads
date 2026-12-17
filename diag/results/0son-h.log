@@ -1,0 +1,54 @@
+== diag 0son-h at 2026-12-17T16:16:21Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,400) v FROM kv WHERE key IN ('job_last:cqc','job_last:schools','schools_loaded_on','schools_last_load')
+key	v
+job_last:cqc	2026-12-17T15:14:52.400085+00:00
+job_last:schools	2026-12-17T16:02:55.934603+00:00
+schools_last_load	{"on": "2026-12-17", "steps": {"rows read": 47047, "open (status 1, no end date)": 24986, "independent / non-maintained (academies: if on)": 13431, "London borough or within max_km": 3189, "website given (the school's own)": 898, "one per website": 864}, "by_kind": {"academy": 707, "independent": 15
+schools_loaded_on	2026-12-17
+(4 row(s))
+
+$ sql: SELECT f.source, m.variant, m.status, substr(m.blocked_reason,1,120) why FROM messages m JOIN firms f ON f.id=m.firm_id WHERE f.source IN ('cqc','schools','directory:prs') AND m.status IN ('blocked','failed')
+source	variant	status	why
+directory:prs	form-pro-3	blocked	multi-step form: page 1 wouldn't move on (their check stopped it: Full name * (first and last name) ('Please match the r
+directory:prs	form-pro-1	blocked	skipped: no box for our message on this form
+cqc	form-pro-1	blocked	required fields we can't fill honestly: their form insists on ticking 'Berkeley Lodge', 'Blatchington Manor', 'Eastridge
+directory:prs	form-pro-2	failed	not sent: their page kept emptying our answers before Send (Your Name, Email Address) even when typed key by key - Send 
+(4 row(s))
+
+$ sql: SELECT source, status, COALESCE(channel,'-') ch, COUNT(*) n FROM firms WHERE source IN ('cqc','schools','directory:prs') OR segment='subcontract_partner' GROUP BY source, status, ch ORDER BY source, n DESC
+source	status	ch	n
+ch_bulk	rejected	-	201
+ch_bulk	verified	email	5
+ch_bulk	contacted	form	2
+ch_bulk	found	-	1
+cqc	found	-	87
+cqc	rejected	-	49
+cqc	verified	email	9
+cqc	checking	-	3
+cqc	contacted	form	1
+cqc	verified	none	1
+directory:prs	verified	email	9
+directory:prs	rejected	-	7
+directory:prs	contacted	form	3
+directory:prs	verified	form	2
+directory:prs	verified	none	2
+schools	found	-	150
+(16 row(s))
+
+$ sql: SELECT source, substr(reject_reason,1,60) why, COUNT(*) n FROM firms WHERE source IN ('cqc','schools') AND status='rejected' GROUP BY source, why ORDER BY n DESC LIMIT 20
+source	why	n
+cqc	site unreachable or blocks bots (ConnectError)	12
+cqc	outside area (London and the towns within about an hour of i	9
+cqc	not confirmed corporate (PECR)	7
+cqc	site unreachable or blocks bots (blocked HTTP 403)	5
+cqc	area unknown	4
+cqc	site unreachable or blocks bots (blocked challenge page)	3
+cqc	looks inactive: Companies House shows a proposal to strike t	2
+cqc	no usable form without CAPTCHA, no email (form has a CAPTCHA	2
+cqc	group-owned ('part of Integrum Care Group')	1
+cqc	no target segment fit (site doesn't show a target type)	1
+cqc	parked or for-sale website	1
+cqc	site unreachable or blocks bots (ConnectTimeout)	1
+cqc	site unreachable or blocks bots (HTTP 404)	1
+(13 row(s))
