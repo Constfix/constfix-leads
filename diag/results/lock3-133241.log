@@ -1,0 +1,13 @@
+== diag lock3-133241 at 2026-12-17T13:36:31Z (server time UTC) ==
+
+$ leadbot voice.reresolve --report
+voice re-check: requested - the voice-agent runs it within about a minute
+current: grace on eleven_v4_turbo (dialogue; spoken check (text-to-dialogue websocket)), checked 36 min ago
+wanted: grace on eleven_v4_turbo
+
+$ logs voice-agent --since 12m --tail 20 --grep scribe|Scribe|hosted|speech-to-text|locked|lock
+voice-agent-1  | 2026-12-17 13:27:16,288 INFO leadbot.voice.agent: speech-to-text: whisper base.en loaded in 0.6 s (from the local cache, 8 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 13:27:17,158 INFO leadbot.voice.agent: speech-to-text: scribe reachable (session_started) - calls hear the caller with it
+voice-agent-1  | 2026-12-17 13:27:17,936 INFO leadbot.voice.agent: speech-to-text: whisper small.en loaded in 1.1 s (from the local cache, 8 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 13:27:23,743 INFO leadbot.voice.agent: speech-to-text: whisper distil-small.en loaded in 0.9 s (from the local cache, 8 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 13:27:29,593 INFO leadbot.voice.agent: speech-to-text benchmark (~3 s of speech, 8 CPU threads, budget 350 ms): small.en 1202 ms, distil-small.en 991 ms, base.en 473 ms -> calls use base.en

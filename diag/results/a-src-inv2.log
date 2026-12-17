@@ -1,0 +1,349 @@
+== diag a-src-inv2 at 2026-12-17T13:36:26Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN source LIKE 'directory:%' THEN source ELSE substr(source,1,instr(source||':',':')-1) END AS s, COUNT(*) n, SUM(status IN ('verified','contacted','replied')) good, SUM(status IN ('verified','contacted','replied') AND (channel='form' OR EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=firms.id AND m.channel='form' AND m.status='sent')) AND COALESCE(form_notes,'') NOT LIKE '%"captcha": true%') forms, SUM(status='rejected') rej, SUM(status IN ('found','checking')) waiting, substr(MIN(created_at),1,10) first, substr(MAX(created_at),1,16) last FROM firms GROUP BY s ORDER BY n DESC LIMIT 80
+s	n	good	forms	rej	waiting	first	last
+ch_bulk	1174	575	251	588	0	2026-12-15	2026-12-17 08:24
+forms_used	1081	515	145	554	0	2026-12-15	2026-12-15 12:38
+companies_house	800	303	125	488	0	2026-12-15	2026-12-16 13:00
+brave	422	89	30	329	0	2026-12-15	2026-12-17 12:16
+directory:safeagent	333	131	29	199	0	2026-12-16	2026-12-16 14:52
+claude_ws	330	58	24	271	0	2026-12-16	2026-12-17 13:14
+ico	281	133	44	147	0	2026-12-15	2026-12-17 05:38
+directory:tpo	220	102	13	114	0	2026-12-15	2026-12-16 14:50
+directory:lca	100	14	5	86	0	2026-12-15	2026-12-15 18:35
+directory:tpi	72	15	3	53	0	2026-12-15	2026-12-15 14:13
+directory:rics	33	8	3	25	0	2026-12-15	2026-12-16 14:51
+osm	22	1	0	20	0	2026-12-15	2026-12-16 02:15
+directory:fia	19	5	1	14	0	2026-12-15	2026-12-15 18:50
+rsh	16	7	2	9	0	2026-12-16	2026-12-16 18:21
+rmc_self	13	6	1	7	0	2026-12-16	2026-12-17 00:55
+network	8	0	0	8	0	2026-12-15	2026-12-16 20:57
+award	8	0	0	8	0	2026-12-15	2026-12-15 20:17
+member_list	7	2	1	5	0	2026-12-15	2026-12-15 20:51
+agent_relink	6	4	3	2	0	2026-12-16	2026-12-17 00:57
+rmc_agent	4	2	1	2	0	2026-12-16	2026-12-16 19:54
+directory:ipla	4	1	0	3	0	2026-12-15	2026-12-15 19:14
+rates	3	0	0	3	0	2026-12-16	2026-12-16 19:43
+(22 row(s))
+
+$ sql: SELECT CASE WHEN source LIKE 'directory:%' THEN source ELSE substr(source,1,instr(source||':',':')-1) END AS s, COUNT(*) n, SUM(status IN ('verified','contacted','replied')) good, SUM(status IN ('verified','contacted','replied') AND (channel='form' OR EXISTS (SELECT 1 FROM messages m WHERE m.firm_id=firms.id AND m.channel='form' AND m.status='sent')) AND COALESCE(form_notes,'') NOT LIKE '%"captcha": true%') forms, SUM(status='rejected') rej FROM firms WHERE created_at >= datetime('now','-3 days') GROUP BY s ORDER BY n DESC LIMIT 60
+s	n	good	forms	rej
+ch_bulk	1174	575	251	588
+forms_used	1081	515	145	554
+companies_house	800	303	125	488
+brave	422	89	30	329
+directory:safeagent	333	131	29	199
+claude_ws	330	58	24	271
+ico	281	133	44	147
+directory:tpo	220	102	13	114
+directory:lca	100	14	5	86
+directory:tpi	72	15	3	53
+directory:rics	33	8	3	25
+osm	22	1	0	20
+directory:fia	19	5	1	14
+rsh	16	7	2	9
+rmc_self	13	6	1	7
+network	8	0	0	8
+award	8	0	0	8
+member_list	7	2	1	5
+agent_relink	6	4	3	2
+rmc_agent	4	2	1	2
+directory:ipla	4	1	0	3
+rates	3	0	0	3
+(22 row(s))
+
+$ sql: SELECT substr(json_extract(value,'$.sources'),1,600) src, json_extract(value,'$.version') v FROM tunables WHERE key='all'
+src	v
+{"ch_bulk":1.5,"companies_house":0.3,"osm":0.3,"places":1.0,"brave":1.0,"directories":0.8,"case_studies":0.3,"hunter":0.5}	21
+(1 row(s))
+
+$ sql: SELECT k, substr(v,1,160) FROM (SELECT key k, value v FROM json_each((SELECT json_extract(value,'$.finder') FROM tunables WHERE key='all'))) ORDER BY k
+k	substr(v,1,160)
+agent_fold	{"enabled":true}
+brave_fallback_per_day	8
+bulk_load_seconds_per_run	240
+bulk_minutes_per_run	5
+cc_files	{"enabled":false,"max_requests":80}
+ch_requests_per_day	8000
+ch_requests_per_run	300
+ctlog	{"enabled":false,"add_per_run":60,"blocklist":[]}
+directory_pages_per_day	1800
+gap_fill	{"enabled":true,"gap_rows":50,"agent_brave_per_day":10,"agent_min_blocks":5,"backfill_days":21,"new_blocks_every_days":1}
+guess_workers	16
+guess_workers_topup	24
+ico	1
+ico_ch_requests_backlog	900
+ico_minutes_backlog	20
+ico_minutes_per_run	8
+portal_repair_pages	{"enabled":true,"per_run":40}
+portal_search_first	1
+rewatch	{"on":true,"per_day":300,"per_run":50,"spacing_days":60}
+rmc_self	{"enabled":true,"lookups_per_day":200,"minutes_per_run":4,"scan_requests_per_run":40,"rescan_days":30}
+rsh	1
+rsh_every_days	28
+rsh_minutes_per_run	6
+safeagent	1
+safeagent_calls_per_run	30
+second_chance_blocked	0
+topup_hours	00:00-24:00
+topup_queue	300
+yield_quota	{"enabled":true,"days":7,"remeasure_days":7,"min_checked":50,"min_yield":0.05,"metric":"form","low_factor":0.25,"low_every_hours":6}
+(29 row(s))
+
+$ sql: SELECT type, COUNT(*) n, substr(MAX(ts),1,16) last FROM events WHERE ts >= datetime('now','-2 days') AND (type LIKE '%_run' OR type LIKE 'source_%' OR type LIKE '%measure%') GROUP BY type ORDER BY n DESC LIMIT 60
+type	n	last
+discovery_run	905	2026-12-17 13:35
+forms_run	559	2026-12-17 13:15
+ch_bulk_run	413	2026-12-17 08:26
+ch_run	377	2026-12-17 08:26
+source_error	128	2026-12-17 03:38
+ctlog_run	40	2026-12-16 11:21
+warm_run	38	2026-12-17 13:32
+refind_run	34	2026-12-17 06:36
+registrations_run	31	2026-12-17 13:33
+rmc_self_run	24	2026-12-17 12:57
+relook_run	23	2026-12-17 02:33
+ico_run	13	2026-12-17 11:37
+safeagent_run	13	2026-12-17 11:24
+form_dry_run	12	2026-12-15 14:33
+agents_run	8	2026-12-16 18:55
+rsh_run	7	2026-12-17 06:23
+source_backoff	6	2026-12-17 09:26
+awards_run	3	2026-12-17 07:40
+ch_relook_run	3	2026-12-17 01:16
+hygiene_run	3	2026-12-17 02:30
+legal_relook_run	3	2026-12-17 01:18
+refact_run	3	2026-12-15 20:00
+source_health	3	2026-12-17 00:01
+agent_link_recheck_run	2	2026-12-16 19:41
+agent_relink_run	2	2026-12-17 00:57
+contact_names_run	2	2026-12-17 02:50
+rates_run	2	2026-12-17 07:42
+tenders_run	2	2026-12-17 07:00
+agent_link_recheck_ch_run	1	2026-12-16 19:41
+portals_run	1	2026-12-15 14:18
+(30 row(s))
+
+$ sql: SELECT source, COUNT(*) n, substr(group_concat(DISTINCT substr(json_extract(data,'$.error'),1,40)),1,200) errs FROM events WHERE type='source_error' AND ts >= datetime('now','-2 days') GROUP BY source ORDER BY n DESC LIMIT 40
+source	n	errs
+companies_house	105	InvalidURL
+osm	15	# 502 Gateway Timeout
+
+This Overpass API,runtime error: open64: 2 No such file or,runtime error: open64: 0 Success /osm3s_
+ctlog	6	None
+safeagent	1	HTTP 0
+ch_bulk	1	InvalidURL
+(5 row(s))
+
+$ sql: SELECT key, substr(value,1,300) FROM kv WHERE key LIKE 'source_runs:2026-12-1%' ORDER BY key DESC LIMIT 3
+key	substr(value,1,300)
+source_runs:2026-12-17	{"directories": {"runs": 374, "errors": 0, "seconds": 0.0, "new": 0}, "osm": {"runs": 374, "errors": 0, "seconds": 0.0, "new": 0}, "brave": {"runs": 39, "errors": 0, "seconds": 226.4, "new": 75}, "ch_bulk": {"runs": 8, "errors": 0, "seconds": 230.6, "new": 40}, "companies_house": {"runs": 8, "errors
+source_runs:2026-12-16	{"companies_house": {"runs": 357, "errors": 83, "seconds": 18373.7, "new": 209}, "ch_bulk": {"runs": 356, "errors": 0, "seconds": 620.9, "new": 53}, "directories": {"runs": 482, "errors": 0, "seconds": 4475.5, "new": 202}, "osm": {"runs": 478, "errors": 6, "seconds": 242.6, "new": 3}, "brave": {"run
+source_runs:2026-12-15	{"ch_bulk": {"runs": 48, "errors": 1, "seconds": 7558.9, "new": 972}, "directories": {"runs": 45, "errors": 0, "seconds": 1564.8, "new": 174}, "osm": {"runs": 45, "errors": 0, "seconds": 249.5, "new": 5}, "companies_house": {"runs": 44, "errors": 19, "seconds": 19685.8, "new": 360}, "brave": {"runs"
+(3 row(s))
+
+$ sql: SELECT sic, state, COUNT(*) n, SUM(site IS NOT NULL) site FROM ch_bulk GROUP BY sic, state ORDER BY sic, state
+sic	state	n	site
+55900	done	159	8
+66210	done	51	5
+66220	done	92	8
+66290	done	14	3
+68201	done	6335	106
+68209	done	2918	79
+68310	done	885	128
+68320	done	18566	692
+70229	done	216	20
+71122	done	111	12
+71129	done	208	17
+71200	done	148	15
+74901	done	28	4
+74902	done	177	23
+74909	done	949	104
+98000	done	4076	62
+(16 row(s))
+
+$ sql: SELECT segment, substr(firm_type,1,40) ft, COUNT(*) n, SUM(status IN ('verified','contacted','replied')) good FROM firms WHERE segment='operators' OR firm_type LIKE '%school%' OR firm_type LIKE '%care home%' GROUP BY segment, ft ORDER BY n DESC LIMIT 25
+segment	ft	n	good
+operators	serviced accommodation operator	105	58
+operators	letting operator (SIC 68209)	31	0
+operators	HMO manager	14	14
+operators	serviced accommodation management	10	0
+operators	PBSA operator	8	7
+operators	care home	8	6
+operators	accommodation operator (SIC 55900)	7	0
+operators	retirement community operator (ARCO memb	5	0
+operators	co-living operator	2	2
+operators	HMO and co-living investor-operator	1	0
+operators	furnished room-letting operator (HMO/co-	1	1
+operators	holiday cottage / serviced accommodation	1	1
+operators	holiday villa rental operator (Languedoc	1	1
+operators	independent school	1	1
+operators	residential letting and management compa	1	1
+operators	serviced accommodation operator (boutiqu	1	1
+operators	short-stay accommodation arranger (servi	1	1
+operators	short-stay serviced accommodation operat	1	1
+operators	supported accommodation provider for you	1	1
+operators	supported and temporary accommodation op	1	1
+operators	supported shared housing operator (HMO)	1	1
+(21 row(s))
+
+$ sql: SELECT COUNT(*) n, SUM(domain LIKE '%.sch.uk') sch FROM firms WHERE name LIKE '%school%' OR name LIKE '%academy%' OR name LIKE '%college%'
+n	sch
+4	0
+(1 row(s))
+
+$ leadbot finder.source_score --report --days 14
+Sources, last 14 days (firms): found -> checked -> leads -> sent -> accepted -> auto-reply -> person replied -> positive (opted out) | weight
+ALL: 4956 -> 4956 -> 1676 -> 695 -> 544 -> 43 -> 14 -> 5 (7)  (weights from priors (5 positives so far; measured from 10))
+source:ch_bulk: 1174 -> 1174 -> 469 -> 283 -> 215 (76%) -> 18 -> 6 (3%) -> 2 (3) | x1.023
+sic:68320: 638 -> 638 -> 242 -> 159 -> 120 (75%) -> 10 -> 3 (2%) -> 1 (2) | x0.8
+source:companies_house: 800 -> 800 -> 240 -> 136 -> 109 (80%) -> 14 -> 2 (2%) -> 0 (1) | x0.8
+source:forms_used: 1081 -> 1081 -> 466 -> 99 -> 84 (85%) -> 3 -> 1 (1%) -> 0 (1) | x1.016
+source:directories: 781 -> 781 -> 238 -> 71 -> 48 (68%) -> 4 -> 2 (4%) -> 1 (1) | x0.8
+source:ico: 281 -> 281 -> 114 -> 44 -> 36 (82%) -> 2 -> 1 (3%) -> 0 (1) | x0.8
+source:brave: 422 -> 422 -> 76 -> 33 -> 27 (82%) -> 1 -> 1 (4%) -> 1 (0) | x1.25
+dir:safeagent: 333 -> 333 -> 113 -> 32 -> 27 (84%) -> 1 -> 0 (0%) -> 0 (0) | x0.8
+sic:68310: 106 -> 106 -> 57 -> 29 -> 21 (72%) -> 1 -> 1 (5%) -> 0 (1) | x0.8
+sic:74909: 102 -> 102 -> 49 -> 25 -> 23 (92%) -> 2 -> 0 (0%) -> 0 (0) | x1.25
+source:claude_ws: 330 -> 330 -> 53 -> 23 -> 20 (87%) -> 1 -> 1 (5%) -> 1 (0) | x1.25
+dir:tpo: 220 -> 220 -> 88 -> 23 -> 11 (48%) -> 2 -> 1 (9%) -> 1 (0) | x0.8
+sic:68201: 101 -> 101 -> 28 -> 18 -> 12 (67%) -> 0 -> 0 (0%) -> 0 (0) | x0.805
+sic:68209: 71 -> 71 -> 30 -> 17 -> 14 (82%) -> 1 -> 1 (7%) -> 0 (0) | x0.8
+sic:98000: 45 -> 45 -> 17 -> 8 -> 1 (12%) -> 1 -> 1 (100%) -> 1 (0) | x1.023
+dir:tpi: 72 -> 72 -> 13 -> 7 -> 3 (43%) -> 1 -> 1 (33%) -> 0 (1) | x0.8
+sic:70229: 20 -> 20 -> 9 -> 7 -> 7 (100%) -> 0 -> 0 (0%) -> 0 (0) | x1.023
+sic:71122: 11 -> 11 -> 6 -> 6 -> 6 (100%) -> 2 -> 0 (0%) -> 0 (0) | x1.023
+dir:lca: 100 -> 100 -> 13 -> 5 -> 4 (80%) -> 0 -> 0 (0%) -> 0 (0) | x0.8
+sic:74902: 23 -> 23 -> 11 -> 5 -> 5 (100%) -> 1 -> 0 (0%) -> 0 (0) | x1.023
+sic:71129: 17 -> 17 -> 10 -> 4 -> 3 (75%) -> 0 -> 0 (0%) -> 0 (0) | x1.023
+dir:rics: 33 -> 33 -> 5 -> 3 -> 2 (67%) -> 0 -> 0 (0%) -> 0 (0) | x0.8
+source:agent_relink: 6 -> 6 -> 4 -> 3 -> 3 (100%) -> 0 -> 0 (0%) -> 0 (0) | x1.0
+sic:71200: 14 -> 14 -> 2 -> 2 -> 2 (100%) -> 0 -> 0 (0%) -> 0 (0) | x1.023
+sic:66210: 5 -> 5 -> 3 -> 2 -> 1 (50%) -> 0 -> 0 (0%) -> 0 (0) | x1.023
+
+$ leadbot finder.cqc --report
+CQC care directory: care-home operators (companies, 1-9 homes, our area) - source 'cqc'. This service uses CQC information (Care Quality Commission, Open Government Licence v3.0).
+Last load: none yet (off until finder.cqc.enabled)
+  table not created yet
+
+$ leadbot finder.charities --report
+Charity Commission register: housing charities (bodies corporate, our area, website, income) - source 'charities'
+Last load: none yet (off until finder.charities.enabled)
+  table not created yet
+Firms added: none
+
+$ leadbot finder.coops --report
+Co-operatives UK open data: housing co-ops (bodies corporate, our area, website) - source 'coops'. Contains data from Co-operatives UK (open data, ODC-by v1.0).
+Last load: none yet (off until finder.coops.enabled)
+  table not created yet
+Firms added: none
+
+$ leadbot finder.member_search --report
+Member-search registers (PRS / client money protection)
+Property Redress Scheme (prs): never searched
+Client Money Protect (cmp): never searched
+Money Shield (moneyshield): never searched
+
+$ leadbot finder.licensing --report
+Council licence registers (company holders / managers)
+  nothing yet
+
+$ leadbot finder.rsh --report
+Regulator of Social Housing - registered providers (not local authorities; registered in our area)
+Last load: 2026-12-16: 1,578 rows, 233 local authorities left out, 1,345 kept, 1,345 new
+File: https://assets.publishing.service.gov.uk/media/6b0029fee43662b58d1075f6/List_of_registered_providers_18_November_2026.xlsx
+Providers: done 1121 · out 224
+  no website found (no site names the firm): 494
+  charity with no Companies House record: not shown to be a corporate body (PECR): 238
+  no website found (time box): 126
+  no website found (no domain resolves): 124
+  already a firm we know (same name): 50
+  registered office unknown (society / CIO) and its website shows no postcode of ours: 33
+  no Companies House record with this exact name (registered address unknown): 30
+  website loads a CAPTCHA everywhere: 25
+  registered office outside our area (B): 18
+  added as a firm (checker next): 16
+Firms added from the list: rejected 9 · verified 6 · contacted 1
+  rejected: outside area (London and the towns within about an hour of it) (3)
+  rejected: area unknown (2)
+  rejected: not confirmed corporate (PECR) (1)
+  rejected: no usable form without CAPTCHA, no email (form has a CAPTCHA: human check) (1)
+  rejected: looks inactive: the website is an unfinished template ('lorem ipsum' placeholder text) (1)
+  forms sent to them: 1
+
+$ leadbot finder.safeagent --report
+SafeAgent member agents (London + ~1 h)
+Sweep: 2026-12-16; refused until: -
+Points: 248/248 searched, 18152 answers, 18048 in area
+Members: done 831
+  added as a firm (checker next): 333
+  name on the do-not-contact / client / chain list: 227
+  website already known / in contact history / duplicate name: 137
+  already a firm we know (same name): 95
+  no website found (no site names the firm): 30
+  no website found (time box): 4
+  website loads a CAPTCHA everywhere: 3
+  no website found (no domain resolves): 2
+Firms added: rejected 199 · verified 99 · contacted 32 · dup 2 · excluded 1
+
+$ leadbot finder.rmc_self --report
+Self-managed residents' block companies (RMC / RTM) with their own website - source 'rmc_self'
+Scan round 2026-12-16: slice 382, finished 2026-12-17
+Block companies in our area (London + ~1 h): 48,143
+  17,710  at an office 3+ block companies use (an agent or accountant not named) (RTM 1917)
+  12,408  registered at the block itself (a director's flat there) (RTM 1289)
+   9,649  registered elsewhere (an accountant, a director's own address, an agent not named) (RTM 656)
+   7,692  care of / at a managing agent's office -> the AGENT is the lead (agent path) (RTM 1064)
+     684  at a formation agent's / virtual office (RTM 42)
+  self-managed or unknown, house names: 14,455
+  self-managed or unknown, plain names: 13,858
+  self-managed or unknown, building names: 12,138
+  found under SIC 81100 (block-company names only): 376, not agent-run 345, own website proved 0
+Own-website lookups: 2,519 done, 22 websites proved (0.9%)
+   2,497  no website of its own found
+   1,701  its managing agent: Companies House lists blocks care of it: the agent path looks it up
+   1,226  its managing agent: excluded name
+     603  its managing agent: a firm with exactly its name at its office postcode
+     259  its managing agent: no website found / already known
+     254  run by a managing agent the finder already knows
+     216  its managing agent: a firm by its company number
+      55  its managing agent: not a managing agent (an LLP with no property word: law / accountancy firm)
+      36  its managing agent: not a managing agent (accountant / solicitor / registered-office service)
+      32  its managing agent: looked up before (agent path)
+      13  own website found: added as a firm (checker next)
+      11  its managing agent's site not added (CAPTCHA / elsewhere / known)
+      10  name on the do-not-contact / client / chain list
+       8  own website loads a CAPTCHA everywhere
+       7  its managing agent added as a firm (checker next)
+       4  its managing agent: excluded name (lane residential)
+       3  its managing agent: excluded name (space management)
+       3  its managing agent: excluded name (principia estate asset management)
+       1  own website already known / in contact history / duplicate name
+  proof postcode: 9
+  proof name: 9
+  proof company_no: 4
+Waiting for a lookup: 37,922
+No website of their own (not leads for this bot; post would be the only legal route - Ray's call, not built): 2,497 looked up, + those still waiting found the same way
+Lookups 2026-12-17: 200
+Lookups 2026-12-16: 2319
+Firms added: rejected 7 · verified 5 · contacted 1
+  rejected: not confirmed corporate (PECR) (2)
+  rejected: looks inactive: files dormant accounts at Companies House (not trading) (2)
+  rejected: no usable form without CAPTCHA, no email (1)
+  rejected: looks inactive: confirmation statement overdue at Companies House (1)
+  rejected: block run by a managing agent (the agent is the lead, not the block) (1)
+Verified by channel: email 4 · form 1 · none 1
+Forms sent to them: 1
+  agent-run blocks, agent from care_of: 2,502
+  agent-run blocks, agent from address_line: 1,220
+  agent-run blocks, agent from care_of (register file): 780
+  agent-run blocks, agent from agent office (postcode, 2 block companies care of it): 368
+  agent-run blocks, agent from agent office (postcode, 7 block companies care of it): 345
+  agent-run blocks, agent from agent office (postcode, 3 block companies care of it): 278
+  agent-run blocks, agent from agent office (postcode, 41 block companies care of it): 257
+  agent-run blocks, agent from agent office (postcode, 6 block companies care of it): 256
+Their agents added as firms (not listed care of them at Companies House): rejected 2 · verified 2
+Agents of agent-run blocks, 2+ in our area: 353 (6,948 blocks); new to us (a website lookup next): 0
+  not handled yet: agent_path 107
+  handled: agent_path 112, skip 58, known 43, its managing agent 21, looked 6, its managing agent's site not added 4, its managing agent added as a firm 1, excluded name 1
+  added as firms (source rmc_agent, card B): 1
