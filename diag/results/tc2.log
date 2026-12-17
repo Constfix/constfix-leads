@@ -1,0 +1,43 @@
+== diag tc2 at 2026-12-17T08:04:14Z (server time UTC) ==
+
+$ leadbot voice.calls --report
+AI calls (OFF unless limits voice.enabled + wording approved + line set up + budget)
+  consent rows: ok 1
+  calls (test): dialing 1
+
+$ listening
+Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                                                  
+udp   UNCONN 0      0         127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=617,fd=16))               
+udp   UNCONN 0      0      127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=617,fd=14))               
+udp   UNCONN 0      0          127.0.0.1:1721       0.0.0.0:*    users:(("monarx-agent",pid=739,fd=10))                  
+udp   UNCONN 0      0            0.0.0.0:4520       0.0.0.0:*    users:(("asterisk",pid=225731,fd=17))                   
+udp   UNCONN 0      0            0.0.0.0:4569       0.0.0.0:*    users:(("asterisk",pid=225731,fd=16))                   
+udp   UNCONN 0      0            0.0.0.0:5000       0.0.0.0:*    users:(("asterisk",pid=225731,fd=19))                   
+udp   UNCONN 0      0            0.0.0.0:5062       0.0.0.0:*    users:(("asterisk",pid=225731,fd=12))                   
+udp   UNCONN 0      0            0.0.0.0:38318      0.0.0.0:*    users:(("asterisk",pid=225731,fd=10))                   
+udp   UNCONN 0      0               [::]:47581         [::]:*    users:(("asterisk",pid=225731,fd=11))                   
+tcp   LISTEN 0      5            0.0.0.0:5062       0.0.0.0:*    users:(("asterisk",pid=225731,fd=13))                   
+tcp   LISTEN 0      4096       127.0.0.1:8765       0.0.0.0:*    users:(("docker-proxy",pid=222868,fd=8))                
+tcp   LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=617,fd=15))               
+tcp   LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=27903,fd=3),("systemd",pid=1,fd=189))
+tcp   LISTEN 0      4096         0.0.0.0:80         0.0.0.0:*    users:(("docker-proxy",pid=8553,fd=8))                  
+tcp   LISTEN 0      4096         0.0.0.0:443        0.0.0.0:*    users:(("docker-proxy",pid=8566,fd=8))                  
+tcp   LISTEN 0      4096       127.0.0.1:65529      0.0.0.0:*    users:(("monarx-agent",pid=739,fd=12))                  
+tcp   LISTEN 0      4096      127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=617,fd=17))               
+tcp   LISTEN 0      10         127.0.0.1:18088      0.0.0.0:*    users:(("asterisk",pid=225731,fd=8))                    
+tcp   LISTEN 0      2048       127.0.0.1:18765      0.0.0.0:*    users:(("python",pid=225686,fd=12))                     
+tcp   LISTEN 0      4096         0.0.0.0:8787       0.0.0.0:*    users:(("docker-proxy",pid=8392,fd=8))                  
+tcp   LISTEN 0      4096         0.0.0.0:8788       0.0.0.0:*    users:(("docker-proxy",pid=8470,fd=8))                  
+tcp   LISTEN 0      4096            [::]:22            [::]:*    users:(("sshd",pid=27903,fd=4),("systemd",pid=1,fd=190))
+tcp   LISTEN 0      4096            [::]:80            [::]:*    users:(("docker-proxy",pid=8560,fd=8))                  
+tcp   LISTEN 0      4096            [::]:443           [::]:*    users:(("docker-proxy",pid=8576,fd=8))                  
+tcp   LISTEN 0      4096            [::]:8787          [::]:*    users:(("docker-proxy",pid=8403,fd=8))                  
+tcp   LISTEN 0      4096            [::]:8788          [::]:*    users:(("docker-proxy",pid=8477,fd=8))                  
+
+$ firewall
+Status: inactive
+
+$ sql: SELECT key, substr(value,1,120) FROM kv WHERE key LIKE 'voice%' OR key LIKE 'decision:%'
+key	substr(value,1,120)
+voice_agent_seen	2026-12-17T08:04:11.593106+00:00
+(1 row(s))
