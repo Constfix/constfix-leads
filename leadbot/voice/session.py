@@ -337,6 +337,11 @@ class CallSession:
         self.ctx.db.execute("UPDATE voice_calls SET outcome=COALESCE(outcome, ?), state='done', ended_at=?, "
                             "metrics=? WHERE id=?", (outcome, _now(), json.dumps(merged), self.call_id))
         self.ctx.db.execute("UPDATE call_consent SET last_outcome=? WHERE id=?", (outcome, self.call["consent_id"]))
+        try:                                             # CALL-TAGS: the call's outcome tag for the app, at once
+            from . import tags
+            tags.stamp(self.ctx.db, self.call_id)
+        except Exception as e:                           # noqa: BLE001 - a tag never breaks the end of a call
+            self.ctx.db.log_event("voice_error", None, "voice", {"call": self.call_id, "tag": type(e).__name__})
 
     # ---------------------------------------------------------------- the conversation
     def briefed(self) -> bool:
