@@ -64,3 +64,4 @@
 2026-12-17T04:37:23Z {"result": "voice voice up", "tag": "release-20261217-0830"}
 2026-12-17T04:50:19Z {"tag": "release-20261217-0846", "result": "deployed", "title": "Release: trade contractors' names are no longer leads; electricians, builders and maintenance firms held until re-checked"}
 2026-12-17T04:52:51Z {"result": "voice voice up", "tag": "release-20261217-0846"}
+2026-12-17T08:15:28Z {"tag": "release-20261217-1211", "result": "deployed", "title": "Release: AI calls - a call the phone line refuses ends at once with the reason; Asterisk's log and the line's status readable"}
