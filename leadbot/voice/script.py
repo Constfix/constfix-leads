@@ -342,10 +342,57 @@ _SPOKEN = ((r"\s+(?:at|@)\s+", "@"), (r"\s+(?:dot|\.)\s+", "."), (r"\s+underscor
            (r"\s+(?:dash|hyphen)\s+", "-"))
 
 
-def email_in(text: str | None) -> str | None:
-    """An email address the caller said ('contractors at oak block dot co dot uk' / 'contractors@oakblock.co.uk'),
-    lower case, else None. Spaces inside the domain are dropped (speech-to-text splits words)."""
+def email_in_v0(text: str | None) -> str | None:
+    """The address parser before HEARING-10 (kept for the hearing bench's before / after)."""
     t = " " + " ".join(str(text or "").lower().split()) + " "
+    for rx, rep in _SPOKEN:
+        t = re.sub(rx, rep, t)
+    t = re.sub(r"\s*@\s*", "@", t)
+    m = re.search(r"([a-z0-9][a-z0-9._%+-]{0,63})@([a-z0-9][a-z0-9 -]{0,60}(?:\.[a-z0-9-]{1,30})+)", t)
+    if not m:
+        return None
+    dom = m.group(2).replace(" ", "").strip(".-")
+    return f"{m.group(1).strip('.')}@{dom}"
+
+
+# HEARING-10 17 Dec: how people really give an address on the phone - letters spelled out ('B, L, O, C, K, S'), the
+# phonetic alphabet ('hotel, alpha, lima, echo'), a word then its spelling ('admin, A, D, M, I, N'), 'double L',
+# 'all one word', 'at sign', commas around 'at' / 'dot' (speech-to-text puts them in)
+_NATO = {"alpha": "a", "alfa": "a", "bravo": "b", "charlie": "c", "delta": "d", "echo": "e", "foxtrot": "f",
+         "golf": "g", "hotel": "h", "india": "i", "juliet": "j", "juliett": "j", "kilo": "k", "lima": "l", "mike": "m",
+         "november": "n", "oscar": "o", "papa": "p", "quebec": "q", "romeo": "r", "sierra": "s", "tango": "t",
+         "uniform": "u", "victor": "v", "whiskey": "w", "whisky": "w", "x-ray": "x", "xray": "x", "yankee": "y",
+         "zulu": "z"}
+_NATO_RUN = re.compile(r"\b(?:" + "|".join(sorted(_NATO, key=len, reverse=True)) + r")(?:[\s,.;-]+(?:" +
+                       "|".join(sorted(_NATO, key=len, reverse=True)) + r"))+\b")
+_LETTER_RUN = re.compile(r"(?<![a-z0-9'])[a-z](?:(?:[\s,.;]+|-)[a-z])+(?![a-z0-9'])")
+
+
+def _spelled(t: str) -> str:
+    """Spelled-out letters / phonetic words joined into the word they spell; a word followed by its own spelling kept
+    once ('admin, a, d, m, i, n' -> 'admin')."""
+    t = _NATO_RUN.sub(lambda m: "".join(_NATO[w] for w in re.split(r"[\s,.;]+|(?<!x)-", m.group(0)) if w in _NATO),
+                      t)
+    t = re.sub(r"\bdouble ([a-z])\b", r"\1\1", t)
+
+    def join(m):
+        letters = re.findall(r"[a-z]", m.group(0))
+        return "".join(letters) if len(letters) >= 3 or len(m.group(0).replace(" ", "")) > 2 else m.group(0)
+    t = _LETTER_RUN.sub(join, t)
+    return re.sub(r"\b([a-z]{2,})[\s,;]+\1\b", r"\1", t)        # 'admin, admin' -> 'admin'
+
+
+def email_in(text: str | None) -> str | None:
+    """An email address the caller said ('contractors at oak block dot co dot uk' / 'contractors@oakblock.co.uk' /
+    'B, L, O, C, K, S at hallmark dot co dot uk'), lower case, else None. Spaces inside the domain are dropped
+    (speech-to-text splits words)."""
+    t = " " + " ".join(str(text or "").lower().replace("’", "'").split()) + " "
+    t = re.sub(r"\b(?:all one word|one word|all lower ?case|lower ?case)\b", " ", t)
+    t = re.sub(r"\bat (?:sign|symbol)\b", " at ", t)
+    if " at " in t or "@" in t:
+        t = _spelled(t)
+    t = re.sub(r"[\s,;]+(?:at|@)[\s,;]+", "@", t)
+    t = re.sub(r"[\s,;]+(?:dot|\.)[\s,;]+", ".", t)
     for rx, rep in _SPOKEN:
         t = re.sub(rx, rep, t)
     t = re.sub(r"\s*@\s*", "@", t)
