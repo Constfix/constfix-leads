@@ -473,3 +473,50 @@ config/company_profile.yaml (from Ray's certificates and docs/MEMORY.md)
 Sources (summarised): [CLO] https://close.com/blog/send-more-info · [SG]
 https://salesgravy.com/the-best-way-to-handle-an-email-brush-off/ · [ANT]
 https://antropy.co.uk/blog/why-email-new-requests-to-our-info-email · ICO B2B rules as cited in 2.4
+
+## Research 2.10 - From "added to the list" to the FIRST job (for Ray's hand-off, not Sarah's lines) (17 Dec)
+
+**What managers and trade guides say wins and keeps the work**
+- Managers want consistent quality on every job whatever the size, prompt replies, nothing overpromised, and prompt,
+  thorough invoices with before and after photos as the record [WHICH].
+- Agree at the start how jobs are reported: how completions are confirmed, how fast paperwork follows, and who
+  authorises work over a set value. Send certificates and paperwork quickly, not days later [T2B-PM]. This is from a
+  software vendor, so its figures are illustrative.
+- Being easy to work with means communicating proactively, being honest about what you can and can't deliver,
+  following up after each job for feedback, and keeping regular but light contact [TC][WHICH].
+- New firms usually get in through small reactive jobs (Section 20, see 2.1). The first job is the audition.
+
+**Ray's onboarding email (same day they say we're added)**
+- Thank them, and confirm what's set up: the portal login done, or the list form returned.
+- **How to instruct us,** short:
+  - who to email or call;
+  - what we need from them: address, access arrangements, a photo of the problem if they have one;
+  - every job is quoted before work starts, from the £120 + VAT call-out.
+- **What they get after each job:**
+  - before and after photos;
+  - an itemised invoice;
+  - our 12-month warranty.
+- Our documents attached: insurance, CHAS and the capability statement.
+- One light ask: which blocks or areas, and which kinds of repair, they most often struggle to get covered.
+- No response-time promises and no prices other than the call-out. Name ConstFix clearly and include an opt-out
+  line (2.4).
+
+**The first job**
+- Confirm the instruction and access in writing. Attend as agreed for that job.
+- Send photos and a short completion note the same day if possible, and the invoice promptly.
+- Ask one feedback question ("anything you'd like done differently next time?"). Fix anything raised.
+
+**If no job arrives**
+- About 2 weeks after onboarding: one useful touch. For example, check our details are right on their system, or
+  send a short seasonal note about work we actually do (capability statement only; never gas, boilers or fire doors).
+- After that, at most one useful touch a month. Stop at once if asked.
+
+**What to track**
+- The date we were added, the date of the first job, and the gap between them.
+- Jobs per agency per month.
+- Any feedback.
+- Which agencies go quiet, so Ray can ask honestly whether we're still useful to them.
+
+Sources (summarised): [WHICH] https://for-traders.which.co.uk/advice/how-to-get-regular-work-with-landlords ·
+[T2B-PM] https://www.trade2base.com/blog/property-maintenance-contracts · [TC]
+https://www.tenantcloud.com/property-management/vendor-for-property-managers
