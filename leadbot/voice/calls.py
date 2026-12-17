@@ -62,6 +62,12 @@ DEFAULTS = {"enabled": False, "transport": "sip", "monthly_cap_gbp": 0, "est_gbp
             "per_day": 30, "consent_max_days": 183, "stale_minutes": 15, "test_only": True,
             # HUMAN-D 17 Dec: what Ray's own test phone hears - 'briefed' (what signed firms hear) | 'unbriefed'
             "test_opening": "briefed",
+            # OPENING-FIX 17 Dec (Ray 14:44: 'Silence for a few seconds? "Hello? You still there?"'): seconds of the
+            # caller's silence after Sarah finished speaking -> STILL_THERE (twice at most), then the close
+            "still_there_s": 6,
+            # OPENING-FIX 17 Dec (call #7: the opening came 0.19 s after pick-up, before Ray's 'Hello'): seconds to
+            # wait for the callee's first words before opening anyway (Ofcom: never silent beyond ~2 s)
+            "open_wait_s": 1.5,
             # HUMAN-C 17 Dec: the opening - 'natural' (the model, from what it knows; guarded in code) or 'classic'
             # (Ray's fixed line). Test calls natural now; real calls stay classic until Ray says go (proposed: natural)
             "opening_style": "classic", "opening_style_test": "natural"}
@@ -291,8 +297,10 @@ def sync_test_phone(ctx) -> int | None:
             "state, imported_at, imported_by) VALUES (?,?,?,?,?,?,?,?,?,datetime('now'),?)",
             (num, "Ray (test phone)", "test calls", "Ray", "Ray's own phone (Settings: test calls only)",
              date.today().isoformat(), "test", 1, "ok", "Settings"))
-    if r["state"] != "withdrawn" and not r["test"]:
-        ctx.db.execute("UPDATE call_consent SET test=1 WHERE id=?", (r["id"],))
+    if r["state"] != "withdrawn" and (not r["test"] or r["line"] != "test"):
+        # OPENING-FIX 17 Dec: Ray's own test phone is the 'test' line (briefed opening, never the normal dialler),
+        # also for a row that held this number before it was set on the Settings page
+        ctx.db.execute("UPDATE call_consent SET test=1, line='test' WHERE id=?", (r["id"],))
     return r["id"]
 
 
