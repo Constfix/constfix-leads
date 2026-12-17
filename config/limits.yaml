@@ -297,6 +297,12 @@ finder:
     plan: ""                       # NOT signed up and the bot never signs up. Only 'business' (the plan whose terms
     results: 40                    # allow keeping results) lets it run, with MOJEEK_KEY, budget and tunables
                                    # sources.mojeek > 0. Never 'startup' (1-hour cache only).
+  schools:                         # SOURCES 17 Dec: DfE schools register (GIAS) as republished by planning.data.gov.uk
+    enabled: false                 # (OGL v3.0; GIAS's own download is robots-disallowed, so never read there) ->
+    academies: false               # independent schools (+ academies only with academies: true) within max_km of
+    max_km: 60                     # London, the register's own website -> the checker (finder/schools.py). OFF until
+    adds_per_run: 150              # Ray says yes. Dry run: 'leadbot finder.schools --report' (expected new firms,
+                                   # 20 example domains, nothing stored). Job every 12 h (every 2 h while rows wait).
 
 llm:
   monthly_cap_usd: 50              # Ray (15 Dec 17:36): "ai this month cost increase it its okey" - was 5
