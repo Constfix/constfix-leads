@@ -6,8 +6,8 @@ Branch `wip/sarahgatekeeper`. One commit per lesson, each merged with origin/mai
 |---|---|---|
 | 1 | fa2005d4 (b52568da) | The person is out or a message is offered: a short message or the best email. Never the FALLBACK, never pushed past. |
 | 2 | 8af59851 (1da0496a) | Quiet on hold: the real calls' hold phrases are recognised, and the same receptionist coming back is answered. |
-| 3 | 77128aa5 | After a transfer, the new person gets a fresh short intro and her own questions. |
-| 4 | c346ac46 | The screener hears who and why in one short line. This is new wording, robot calls only. |
+| 3 | 77128aa5 (nothing new on main to merge) | After a transfer, the new person gets a fresh short intro and her own questions. |
+| 4 | ce4e37c6 (c346ac46) | The screener hears who and why in one short line. This is new wording, robot calls only. |
 
 Goal: she gets through a front desk as smoothly as a good human caller. She gives a short, clear reason, waits on hold, restarts cleanly after a transfer, and leaves a brief message or asks for the best email. She never invents a name or reason and never pushes past a no.
 
