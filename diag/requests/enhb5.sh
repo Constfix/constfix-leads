@@ -1,0 +1,2 @@
+sql: SELECT f.id, f.domain, f.firm_type, f.segment, json_extract(f.form_notes,'$.fields') FROM firms f WHERE f.domain IN ('hertscompliance.co.uk','allaspectslettingservices.co.uk')
+sql: SELECT f.domain, json_extract(f.form_notes,'$.fields') FROM firms f JOIN events e ON e.firm_id=f.id WHERE e.type='form_skipped' AND e.ts >= '2026-12-16 02:00' AND e.data LIKE '%never books%' AND (e.data LIKE '%Subject *%' OR e.data LIKE '%General%' OR e.data LIKE '%Service%' OR e.data LIKE '%ENQUIRY ABOUT%' OR e.data LIKE '%it asks ''Yes''%')
