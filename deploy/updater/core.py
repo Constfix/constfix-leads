@@ -510,7 +510,8 @@ SERVICES = ("leadbot", "webapp", "settings", "caddy", "voice-agent", "asterisk")
 # URL), but a call's phone number reaches a log line - httpx's INFO request log of the ARI originate URL
 # (?endpoint=PJSIP/+44...&callerId=+44...) and Asterisk's own channel names. The project never logs a called number
 # (voice/calls.py), so core.redact below masks phone numbers from ALL diag output before it is pushed.
-BUILTINS = ("ps", "status", "df", "uptime", "free", "version", "nproc", "stats", "firewall", "listening")   # nproc / stats: SPEED1 16 Dec,
+BUILTINS = ("ps", "status", "df", "uptime", "free", "version", "nproc", "stats", "firewall", "listening",
+            "sipreg", "sipcontacts", "asterisklog")   # TC1 17 Dec: why an AI call never rang (read-only)   # nproc / stats: SPEED1 16 Dec,
 # CPUs of the server and each container's CPU / memory right now (read-only, no arguments)
 SAFE_TOKEN = re.compile(r"^[A-Za-z0-9_.,:=/@%+-]{1,120}$")
 BAD_CHARS = re.compile(r"[;|&$`<>\\(){}\[\]!*?~\"']")
@@ -542,6 +543,12 @@ class Cmd:
                               "{{.Name}} cpu {{.CPUPerc}} mem {{.MemUsage}} ({{.MemPerc}}) pids {{.PIDs}}"],
                     # B4 16 Dec (AI calls): is a host firewall active, and what listens (SIP 5062, RTP 10000-10100)
                     "firewall": ["ufw", "status", "verbose"], "listening": ["ss", "-lntup"],
+                    # TC1 17 Dec: the line's registration and contact status, and Asterisk's own log (call
+                    # progress, hang-up causes). No passwords are printed; numbers are masked by redact.
+                    "sipreg": compose + ["exec", "-T", "asterisk", "asterisk", "-rx", "pjsip show registrations"],
+                    "sipcontacts": compose + ["exec", "-T", "asterisk", "asterisk", "-rx", "pjsip show contacts"],
+                    "asterisklog": compose + ["exec", "-T", "asterisk", "tail", "-n", "150",
+                                              "/var/log/asterisk/messages"],
                     }.get(self.args[0])
         return None
 

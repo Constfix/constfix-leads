@@ -174,6 +174,56 @@ def dial_queued(ctx, originate=None) -> int:
     return n
 
 
+# TC1 17 Dec: Ray's first test call never rang and the app said 'another call is in progress' for 15 minutes.
+LINE_WHY = {
+    "refused": "the phone line ended the call before it rang - the provider refused it (check the SIP line on the "
+               "Settings page: login, credit, caller ID, number format)",
+    "no_answer": "it rang but nobody answered",
+    "no_audio": "it was answered but the audio never reached Sarah (Asterisk to voice-agent connection)",
+}
+
+
+def follow_lines(ctx, state=None) -> int:
+    """Calls Asterisk accepted (its channel id in provider_ref) that the agent has not taken yet (still 'dialing'):
+    follow the line's channel. Once Asterisk no longer has it, the call ends at once with why - never rang: 'failed'
+    (provider refused); rang: 'no_answer'; answered without audio reaching Sarah: 'no_conversation' - so the app
+    shows the reason and the one-call-at-a-time lock frees now, not after stale_minutes. -> calls ended."""
+    import json
+    from .transports import ari_channel_state
+    state = state or ari_channel_state
+    n = 0
+    for c in ctx.db.all("SELECT id, provider_ref, metrics FROM voice_calls WHERE transport='sip' AND state='dialing' "
+                        "AND provider_ref IS NOT NULL AND provider_ref NOT IN ('queued', 'asterisk')"):
+        st = state(c["provider_ref"])
+        if st == "":                                     # Asterisk can't be asked now: try again next round
+            continue
+        try:
+            m = json.loads(c["metrics"] or "{}") or {}
+        except ValueError:
+            m = {}
+        seen = list(m.get("line_seen") or [])
+        if st is not None:                               # still on the line: note each new state ('Ringing', 'Up')
+            if not seen or seen[-1] != st:
+                seen.append(st)
+                m["line_seen"] = seen[-8:]
+                ctx.db.execute("UPDATE voice_calls SET metrics=? WHERE id=?", (json.dumps(m), c["id"]))
+            continue
+        if "Up" in seen:
+            kind, vstate, outcome = "no_audio", "done", "no_conversation"
+        elif any(x in ("Ring", "Ringing") for x in seen):
+            kind, vstate, outcome = "no_answer", "no_answer", "no_answer"
+        else:
+            kind, vstate, outcome = "refused", "failed", "failed"
+        m["line_end"] = kind
+        cur = ctx.db.execute("UPDATE voice_calls SET state=?, outcome=?, ended_at=datetime('now'), metrics=? "
+                             "WHERE id=? AND state='dialing'", (vstate, outcome, json.dumps(m), c["id"]))
+        if cur.rowcount:
+            ctx.db.log_event("voice_call_failed" if kind != "no_answer" else "voice_call_no_answer", None, "voice",
+                             {"call": c["id"], "why": LINE_WHY[kind], "line_seen": seen[-8:]})
+            n += 1
+    return n
+
+
 # ---------------------------------------------------------------- Pipecat wiring (voice-agent container only)
 def is_media_start(frame) -> bool:
     """pipecat-asterisk hands Asterisk's first message (MEDIA_START: format, ptime, frame size) to the pipeline as an
@@ -608,9 +658,10 @@ def _run() -> int:
             try:
                 heartbeat(ctx)
                 dial_queued(ctx)
+                follow_lines(ctx)                        # TC1: why a call never rang, and free the lock at once
             except Exception as e:                       # noqa: BLE001 - never stops the agent
                 log.warning("dialler: %s", type(e).__name__)
-            await asyncio.sleep(10)
+            await asyncio.sleep(3)                       # TC1: often enough to see 'Ringing' (was 10 s)
 
     serve_kw = {}
     try:                                                 # an older server-style transport may take the VAD itself

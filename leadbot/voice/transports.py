@@ -115,6 +115,24 @@ def ari_originate(number: str, token: str, http: httpx.Client | None = None, ari
         return ""
 
 
+def ari_channel_state(channel_id: str, http: httpx.Client | None = None, ari: str = ARI_URL) -> str | None:
+    """TC1 17 Dec: the line's channel as Asterisk sees it now: its state ('Down', 'Ring', 'Ringing', 'Up' ...), None
+    when Asterisk no longer has it (the call ended), '' when Asterisk can't be asked (leave the call alone)."""
+    http = http or httpx.Client(timeout=5)
+    try:
+        r = http.get(f"{ari.rstrip('/')}/channels/{channel_id}", auth=("constfix", _env("ASTERISK_ARI_PASSWORD")))
+    except httpx.HTTPError:
+        return ""
+    if r.status_code == 404:
+        return None
+    if r.status_code != 200:
+        return ""
+    try:
+        return str((r.json() or {}).get("state") or "?")
+    except ValueError:
+        return ""
+
+
 class TwilioTransport:
     name = "twilio"
     KEYS = ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM")
