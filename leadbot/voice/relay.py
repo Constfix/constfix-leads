@@ -237,6 +237,9 @@ def converse(ctx, token: str, rfile, wfile, llm=None, sock=None, tick_s: float =
                     gen.close()                          # the rest of this reply is never sent
                     s.interrupted()
                     break
+                if chunk and "[" in chunk:               # STYLE 17 Dec: emotion tags are for ElevenLabs v4 only -
+                    from .naturalness import strip_tags  # Twilio's voice would read '[warmly]' out
+                    chunk = strip_tags(chunk)
                 if chunk:
                     lat.first_words()
                     send({"type": "text", "token": chunk + " ", "last": False})

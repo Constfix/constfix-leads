@@ -37,13 +37,16 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import consent, naturalness, script
+from . import consent, naturalness, script, style
 
 MAX_TURNS = 14
 # TIMING 17 Dec: a turn over length without a question says only the question that follows (at most this many
 # words, looked for in the next TRIM_Q_LOOKAHEAD sentences), so every long turn still ends by handing over
 TRIM_Q_MAX_WORDS = 16
 TRIM_Q_LOOKAHEAD = 2
+# STYLE 17 Dec (one idea a turn): once this many words are said, a further statement that would take the turn past
+# limits voice.turn_max_words is not said - only the question after it (TIMING's rule above)
+STYLE_IDEA_WORDS = 10
 # lead 16 Dec: a call lasts at most 5 minutes (Twilio TimeLimit too); the close starts by CLOSE_AT_S so it and the wait
 # after it fit inside; after the close, CLOSE_SILENCE_S of silence -> 'Goodbye.' and hang up (tick(), every second)
 MAX_CALL_S = 300
@@ -761,6 +764,14 @@ class CallSession:
         self._say("ai", q, note="after 'still there?' they're back: her last question again")
         return q, False
 
+    def _style(self, said: str, unclear: bool) -> style.TurnStyle:
+        """STYLE 17 Dec: this model turn's style (limits voice.style*), from the call's transcript so far."""
+        try:
+            cfg = dict(self.ctx.limits.get("voice", default={}) or {})
+        except Exception:                                # noqa: BLE001 - a context without limits: the defaults
+            cfg = {}
+        return style.TurnStyle(cfg, self.transcript[:-1], said, unclear, naturalness.emotion_tags(cfg))
+
     def _last_question(self) -> str | None:
         """The question Sarah last asked (her own words), from her last turn before 'still there?'."""
         for t in reversed(self.transcript):
@@ -812,12 +823,15 @@ class CallSession:
         want_q, skipped = False, 0                       # TIMING: long enough but no question yet -> its question only
         last_ai = next((t["text"] for t in reversed(self.transcript) if t["who"] == "ai"), None)
         last_reaction = script.reaction_of(filler) or script.reaction_of(last_ai)   # never the same twice running
-        um_free = True                                   # one 'um' a turn at most
         first = True
         # BRAIN 17 Dec: words that may be misheard get one sentence back (a check, not a pitch), never a 'thank you'
         # for a compliment nobody paid; a bare 'okay' never gets 'Brilliant'
         unclear = self._surely_misheard(self.transcript[-1])
         max_sent = 1 if unclear else None
+        # STYLE 17 Dec: fresh reactions, an 'um' after the reaction on about half her turns (never two running),
+        # contractions, plain words, a light tag on a reaction now and then - per sentence, as it streams
+        sty = self._style(said, self._unclear(self.transcript[-1]))
+        um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
@@ -834,9 +848,11 @@ class CallSession:
                     if script.ends(snt):
                         end = True
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None)
-                    if why == "invented" or (not why and unclear and script.takes_compliment(words)):
-                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",
-                                              {"call": self.call_id, "why": why or "compliment on unclear words"})
+                    if why == "invented" or (not why and unclear and script.takes_compliment(words)) or \
+                            (not why and sty.on and style.fake(words)):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
+                            "call": self.call_id, "why": why or ("fake familiarity / urgency" if style.fake(words)
+                                                                 else "compliment on unclear words")})
                         why = None                       # BRAIN: that sentence is not said; her next one may be
                         continue
                     if not why and words:
@@ -848,10 +864,14 @@ class CallSession:
                             words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice
                         first = False
                         words, kept = script.tidy_um(words, um_free)
-                        um_free = um_free and not kept
+                        words, tag = sty.sentence(words, tag)        # STYLE (fixed lines never come here)
+                        um_free = um_free and not kept and not style.has_um(words)
                     if why == "empty":
                         why = None
                         continue
+                    if sty.max_words and not want_q and not why and words and not end and n_words >= STYLE_IDEA_WORDS \
+                            and n_words + len(words.split()) > sty.max_words and not script.turn_done(words, 0, 0):
+                        want_q = True                    # STYLE: one idea a turn - a 2nd statement that would run past
                     if want_q:                           # TIMING 17 Dec (call 9: her turn stopped after two long
                         is_q = not why and words and script.turn_done(words, 0, 0) and \
                             len(words.split()) <= TRIM_Q_MAX_WORDS   # statements, its question cut - the caller
@@ -880,7 +900,7 @@ class CallSession:
                         pending = None
                         n_words += len(words.split())
                         n_said += len(words.split()) > 3          # 'Oh, lovely.' / 'Sure.' don't count
-                        trimmed = script.turn_done(words, n_words, n_said, max_sent)
+                        trimmed = script.turn_done(words, n_words, n_said, max_sent, sty.max_words)
                         if want_q:
                             trimmed = True               # the question: her turn ends here
                         elif trimmed and not end and not script.turn_done(words, 0, 0):

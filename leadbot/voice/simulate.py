@@ -22,6 +22,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import style
+
 MAX_MODEL_CALLS = 120
 EVERY_S = 15 * 60
 KV_LAST = "voice.simulate_last"
@@ -273,6 +275,7 @@ def report(ctx, which: str = "all", cap: int = MAX_MODEL_CALLS, now: float | Non
         db, cid = _sim_db(Path(d) / "sim.sqlite")
         sim_ctx = dataclasses.replace(ctx, db=db) if dataclasses.is_dataclass(ctx) else _shadow(ctx, db)
         totals: dict = {}
+        styled: list = []                                # STYLE 17 Dec: her model turns per call, for style counts
         for k in keys:
             if counter["n"] >= cap:
                 out.append(f"\n-- {k}: skipped (model-call cap {cap} reached)")
@@ -285,12 +288,29 @@ def report(ctx, which: str = "all", cap: int = MAX_MODEL_CALLS, now: float | Non
             out.append(f"\n-- {k}: {r['title']}  (outcome {r['outcome']}{'; ' + r['stopped'] if r['stopped'] else ''})")
             out.extend(r["lines"])
             out.append(f"  counts: {json.dumps(sc)}")
+            mine = style_turns(r["sarah"])
+            styled.append(mine)
+            out.append(f"  style: {json.dumps(_style_short(style.score(mine)))}")
         try:
             db.close()
         except Exception:                                # noqa: BLE001
             pass
     out.append(f"\nTOTAL: model calls {counter['n']} (cap {cap}); " + json.dumps(totals))
+    out.append("STYLE: " + json.dumps(style.score_calls(styled)))
     return "\n".join(out)
+
+
+def style_turns(sarah: list[tuple]) -> list[str]:
+    """STYLE 17 Dec: the turns the model wrote and the style pass shaped (not Ray's fixed lines, the opening, a
+    replaced reply or the opt-out close), as said (tags included)."""
+    from . import script
+    return [r[0] for r in sarah if r[0] and r[1] in ("model", "trimmed (stopped at the question / turn length)")
+            and not r[0].startswith(script.OPT_OUT_CLOSE[:30])]
+
+
+def _style_short(sc: dict) -> dict:
+    return {k: sc[k] for k in ("words_per_turn", "reactions_per_turn", "repeated_reactions", "ums_per_turn",
+                               "um_turns_in_a_row_max", "questions_per_turn", "salesy", "exclaims", "uncontracted")}
 
 
 class _shadow:                                           # a non-dataclass context (tests): same object, another db

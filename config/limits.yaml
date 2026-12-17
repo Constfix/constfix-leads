@@ -447,6 +447,19 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   eleven_cheap_at_pct: 98                # CREDITS 17 Dec: from this % of the month's ElevenLabs credits a call
                                          # starts on Flash in the SAME voice; Ray told at 80% and 95% (Telegram)
   emotion: true                          # false: no emotion tags at all
+  style: true                            # STYLE 17 Dec (closer to Ray's benchmark 'Erica'): her MODEL sentences only
+                                         # (never Ray's fixed lines, the opening, the AI line or the close) - a
+                                         # reaction never twice in a call, contractions, plain words (no 'solutions',
+                                         # 'absolutely', "I'd be happy to"), '!' -> '.', a question always ends '?',
+                                         # no fake familiarity / urgency. false: all of it off (as before 17 Dec)
+  style_um_rate: 0.6                     # share of her model turns with an 'um' right after the reaction ('Fair
+                                         # enough. Um, how ...?'); Erica: 7 turns in 9. 0 = never added by code
+  style_um_run: 1                        # 'um' turns in a row at most (1 = never two running; Ray: 'not every line')
+  style_tag_rate: 0.34                   # a light tag on her reaction ('[warmly] Oh, lovely.') on about 1 turn in 3
+                                         # when the model gave none (v4 only; Flash never hears a tag)
+  style_exclaim: 1                       # '!' kept on at most this many short happy reactions a call
+  turn_max_words: 20                     # with style on: a turn stops at the sentence end after this many words (a
+                                         # turn with no question yet then says only its question - TIMING); 25 before
   emotion_tags: [warmly, cheerfully, laughs softly, chuckles, sympathetic, apologetically, curious, relieved,
                  thoughtful]             # take one out here if it sounds wrong on a test call (no code change)
   elevenlabs_stability: 0.4              # 0-1: lower = more expressive / varied (ElevenLabs default 0.5)

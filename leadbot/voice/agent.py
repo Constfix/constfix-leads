@@ -3884,6 +3884,7 @@ def failover_voice(dialogue, flash, switcher_cls=None, failover_cls=None):
         if isinstance(pol, VoicePolicy):
             pol.model = getattr(fpol, "model", None) or ELEVEN_DEFAULT_MODEL
             pol.can_tag, pol.allow = False, ()
+            pol.tags_off = "v4 gave up mid-call: Flash reads tags out"
             pol.fallback = f"v4 (text-to-dialogue) gave up mid-call: {why}"[:200]
     dialogue.leadbot_on_fail = on_fail
 
@@ -3993,6 +3994,9 @@ class VoicePolicy:
         self.can_tag = model_takes_tags(model)
         self.allow = emotion_tags(cfg) if self.can_tag else ()
         self.stats = {"tags_spoken": 0, "tags_dropped": 0}
+        # STYLE 17 Dec (calls 6-8: tags_dropped 3/6/1, tags_spoken 0 on v4): why this call's voice speaks no tag at all
+        self.tags_off = None if self.allow else ("limits voice.emotion off" if self.can_tag else
+                                                 f"{model or 'this voice'} reads tags out (Flash)")
         self.voice, self.fallback = None, None           # VOICE-KEY: the voice actually used, why not the wanted one
         self.cfg, self.sink = cfg, None                  # CREDITS: a backup voice counts into the call's policy
 
@@ -4018,6 +4022,8 @@ class VoicePolicy:
 
     def metrics(self) -> dict:
         out = {"tts_model": self.model, **self.stats}
+        if self.tags_off and (self.stats.get("tags_dropped") or not self.allow):
+            out["tags_off"] = self.tags_off
         if self.voice:
             out["tts_voice"] = self.voice
         if self.fallback:
@@ -4144,6 +4150,7 @@ def spoken_voice(cls, cfg: dict, tts_model: str | None = None, skip_respell: tup
     if svc is None:
         if policy.can_tag:                               # no transform to strip tags: the voice gets none at all
             policy.can_tag, policy.allow = False, ()
+            policy.tags_off = f"{getattr(cls, '__name__', 'tts')} takes no text_transforms"
         svc = cls(**kw)
     try:
         svc.leadbot_voice = policy
