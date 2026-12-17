@@ -201,7 +201,7 @@ def render(ctx, n: dict | None = None) -> str:
     from .decisions import open_decisions
     still = open_decisions(ctx)                          # answered yes / no (DECIDE1): no longer listed
     if still:
-        lines.append("🧭 Waiting for your decision (tap 'Answer decisions' or send /decisions):")
+        lines.append("🧭 Waiting for your decision: tap 'Answer decisions' or send /decisions")
         lines += [f"{i}. {text}" for i, (_k, text) in enumerate(still, 1)]
     lines.append("More: /today · /replies · /calls")
     return "\n".join(lines)
