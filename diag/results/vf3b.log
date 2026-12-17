@@ -1,0 +1,333 @@
+== diag vf3b at 2026-12-17T02:00:43Z (server time UTC) ==
+
+$ ps
+NAME                           IMAGE                                                                     COMMAND                  SERVICE       CREATED         STATUS                 PORTS
+constfix-leads-asterisk-1      sha256:1660c279e266b48b1f9ea60d15ccc1ee1d7405a42684411d9a5eaaea3565711b   "/bin/sh /usr/local/…"   asterisk      4 hours ago     Up 4 hours (healthy)   
+constfix-leads-caddy-1         caddy:2                                                                   "caddy run --config …"   caddy         37 hours ago    Up 4 hours             0.0.0.0:80->80/tcp, [::]:80->80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp, 443/udp, 2019/tcp
+constfix-leads-leadbot-1       constfix-leads:latest                                                     "python -m leadbot.m…"   leadbot       9 minutes ago   Up 9 minutes           
+constfix-leads-settings-1      constfix-leads:latest                                                     "python -m leadbot.s…"   settings      9 minutes ago   Up 9 minutes           127.0.0.1:8765->8765/tcp
+constfix-leads-voice-agent-1   constfix-voice:latest                                                     "python -m leadbot.v…"   voice-agent   4 minutes ago   Up 4 minutes           
+constfix-leads-webapp-1        constfix-leads:latest                                                     "python -m leadbot.w…"   webapp        9 minutes ago   Up 9 minutes           8080/tcp
+
+$ status
+{
+ "failed": [
+  "release-20261217-0151",
+  "release-20261217-0210"
+ ],
+ "history": [
+  {
+   "at": "2026-12-15T19:53:58Z",
+   "tag": "release-20261215-1950",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-15T20:37:32Z",
+   "tag": "release-20261215-2045",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-15T20:55:23Z",
+   "tag": "release-20261215-2110",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-15T21:10:49Z",
+   "tag": "release-20261215-2120",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-15T22:29:52Z",
+   "tag": "release-20261215-2235",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-15T23:23:35Z",
+   "tag": "release-20261216-0320",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T00:00:13Z",
+   "tag": "release-20261216-0405",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T00:22:14Z",
+   "tag": "release-20261216-0419",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T00:48:53Z",
+   "tag": "release-20261216-0445",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T01:08:55Z",
+   "tag": "release-20261216-0506",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T01:46:27Z",
+   "tag": "release-20261216-0542",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T02:28:04Z",
+   "tag": "release-20261216-0625",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T02:57:11Z",
+   "tag": "release-20261216-0654",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T03:22:15Z",
+   "tag": "release-20261216-0719",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T03:38:13Z",
+   "tag": "release-20261216-0732",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T03:52:41Z",
+   "tag": "release-20261216-0748",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T04:19:59Z",
+   "tag": "release-20261216-0815",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T06:13:06Z",
+   "tag": "release-20261216-1010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T07:15:44Z",
+   "tag": "release-20261216-1107",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T07:29:57Z",
+   "tag": "release-20261216-1126",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T08:02:33Z",
+   "tag": "release-20261216-1158",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T08:28:52Z",
+   "tag": "release-20261216-1225",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T09:38:24Z",
+   "tag": "release-20261216-1335",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T10:16:16Z",
+   "tag": "release-20261216-1410",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T11:24:41Z",
+   "tag": "release-20261216-1521",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T12:45:57Z",
+   "tag": "release-20261216-1642",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T13:52:55Z",
+   "tag": "release-20261216-1750",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T14:40:29Z",
+   "tag": "release-20261216-1836",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T15:23:27Z",
+   "tag": "release-20261216-1919",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T16:38:11Z",
+   "tag": "release-20261216-2035",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T17:21:51Z",
+   "tag": "release-20261216-2117",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T18:24:17Z",
+   "tag": "release-20261216-2220",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T18:54:48Z",
+   "tag": "release-20261216-2250",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:12:00Z",
+   "tag": "release-20261216-2301",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:16:28Z",
+   "tag": "release-20261216-2308",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:42:38Z",
+   "tag": "release-20261216-2339",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T20:08:28Z",
+   "tag": "release-20261217-0003",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T20:44:25Z",
+   "tag": "release-20261217-0040",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T21:28:58Z",
+   "tag": "release-20261217-0124",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T21:53:01Z",
+   "tag": "release-20261217-0151",
+   "result": "rolled back",
+   "why": "the bot container restarted 3x",
+   "rollback": "PROBLEM: the bot container restarted 3x"
+  },
+  {
+   "at": "2026-12-16T22:24:53Z",
+   "tag": "release-20261217-0210",
+   "result": "rolled back",
+   "why": "no 'started' event after 247 s",
+   "rollback": "PROBLEM: no 'started' event after 247 s"
+  },
+  {
+   "at": "2026-12-17T01:39:56Z",
+   "tag": "release-20261217-0535",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T01:53:25Z",
+   "tag": "release-20261217-0550",
+   "result": "deployed",
+   "why": "healthy"
+  }
+ ],
+ "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
+ "last_tick": "2026-12-17T01:58:36Z",
+ "pending": null,
+ "waiting_since": "2026-12-17T01:51:19Z",
+ "alerted_wait": false,
+ "previous": "release-20261217-0535",
+ "deployed": "release-20261217-0550",
+ "waiting_for": null,
+ "voice": {
+  "built_for": "release-20261217-0550",
+  "heavy_key": "06d34d897ebbc0ea",
+  "failed_for": null,
+  "error": null,
+  "up": "voice",
+  "started_for": "release-20261217-0550",
+  "since": "2026-12-17T01:56:26Z",
+  "keys_at": 1797457345
+ },
+ "self_update": {
+  "ok": true,
+  "at": "2026-12-17T01:53:25Z",
+  "files": [
+   "updater.py"
+  ]
+ }
+}
+
+$ logs voice-agent --since 15m --tail 80
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.pipeline.worker:PipelineWorker: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.workers.runner:WorkerRunner: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.pipeline.task:PipelineTask: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.pipeline.runner:PipelineRunner: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | fastapi:FastAPI: ok
+voice-agent-1  | 2026-12-17 01:56:28,153 INFO leadbot.voice.agent: selftest | uvicorn:Server: ok
+voice-agent-1  | 2026-12-17 01:56:28,449 INFO leadbot.voice.agent: voice transport: using pipecat_asterisk:AsteriskWebsocketTransport
+
+$ logs asterisk --since 15m --tail 40
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('voice_agent_seen')
+key	value
+voice_agent_seen	2026-12-17T02:00:38.477343+00:00
+(1 row(s))
