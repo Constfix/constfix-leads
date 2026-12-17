@@ -348,11 +348,50 @@ SPOKEN_STYLE = (
     "- Never: 'Great question', 'Absolutely', 'Certainly', 'I understand your concern', 'As an assistant', "
     "'awesome', 'you guys', 'reach out', 'circle back', 'touch base', 'no-brainer', 'for sure', 'totally', 'super "
     "helpful', 'my bad', 'Can I get', 'Have a nice day', 'Is there anything else I can help you with?'. No 'love', "
-    "'mate', 'darling'. No 'jolly good' or 'splendid'. No stage directions, brackets, asterisks, emojis or bullet "
-    "points.\n"
+    "'mate', 'darling'. No 'jolly good' or 'splendid'. No stage directions, asterisks, emojis or bullet points; "
+    "the only brackets are the emotion tags below.\n"
     "- Say numbers the way people say them ('the thirty-first', 'twenty-four seven', 'a hundred and twenty pounds "
     "plus VAT').\n"
     "- End warmly and briefly ('Lovely, thanks so much.'); our contact details and the goodbye are added for you.")
+
+
+# HUMAN-C 17 Dec - Ray 10:33 'our sarah should have emotions'. Eleven v4 Turbo follows inline audio tags; HUMAN-B's
+# naturalness.EMOTION_TAGS is the allowlist (session takes the tag off before check_reply / the transcript and puts it
+# back only on checked model words; Flash never hears one). Here: when the model may use one. SALES 2.36 / 2.37 / 2.40.
+try:
+    from .naturalness import EMOTION_TAGS                # HUMAN-B, wip/emotion
+except ImportError:                                      # TODO(HUMAN-B): drop once wip/emotion is merged
+    EMOTION_TAGS = ("[warmly]", "[cheerfully]", "[laughs softly]", "[chuckles]", "[sympathetic]", "[apologetically]",
+                    "[curious]", "[relieved]", "[thoughtful]")
+
+EMOTION = (
+    "Emotion (your voice shows feeling through a tag at the very start of a sentence; most sentences have none):\n"
+    "- Only these tags: " + ", ".join(EMOTION_TAGS) + ". Never any other ([whispers], [shouts], [sighs], [crying] "
+    "...).\n"
+    "- At most one tag a sentence and two a turn; most turns have none - about one turn in three at most.\n"
+    "- When: [warmly] a greeting, a thank-you, the goodbye. [curious] before a real question about what they need. "
+    "[sympathetic] they mention a problem or being busy. [apologetically] your one apology. [thoughtful] before a "
+    "considered answer. [cheerfully] a real positive next step, once a call at most. [relieved] only when something "
+    "is genuinely sorted on the call. [laughs softly] or [chuckles] only straight after they joke or laugh, once a "
+    "call at most - never at your own line, a problem, a complaint or a 'no'.\n"
+    "- Your tone: calm, friendly and capable, like a pleasant, efficient office colleague. No hype ('amazing', "
+    "'fantastic', 'super excited'). A touch warmer with chatty people; brief and neutral with busy or terse ones. "
+    "Match their energy downward, never upward: annoyed means calm and sympathetic, never cheerful.\n"
+    "- Never a tag on: saying you're an AI, a price or the call-out, a fact, an email address, a read-back, their "
+    "'no', or your answer to an objection.\n"
+    "- Feeling never pushes: no guilt or disappointment after a no, no worry about leaks, damp or safety to push "
+    "them, no fake old-friend rapport, no flattery. A mood you notice only makes you shorter and gentler, or leads "
+    "to offering a call back or ending kindly. If they sound unwell, upset or confused, or they're a resident, stop "
+    "selling and close kindly.\n"
+    "- The feeling is in your voice only: never claim feelings or a life of your own ('I'm so tired today', 'I'd be "
+    "gutted'), and never let feeling replace a straight answer.\n"
+    "Examples:\n"
+    "Them: Ha, you've caught me on a mad day! / You: [laughs softly] Fair enough, it's that time of year. Um, I'll "
+    "be quick - which team looks after contractors there?\n"
+    "Them: We've had a nightmare with a leak this week. / You: [sympathetic] Ah, sorry to hear that. Is it all "
+    "sorted now?\n"
+    "Them: Yeah, go on then, add us to the list. / You: [cheerfully] Oh, lovely. What's the best email address for "
+    "that?\n")
 
 
 # HUMAN-C 17 Dec, from SALES-STYLE / SALES-RESEARCH-2 (leadbot/voice/sales_style.md on wip/salesstyle): how the call
@@ -452,7 +491,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "of the team, you have no office and no colleagues, never say 'I work at'. You may say you are calling on "
         "behalf of the management team. Never invent a personal life: no home, family, age, weekend, holidays, "
         "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
-        + PERSONA + "\n" + SPOKEN_STYLE + "\n" + CALL_FLOW +
+        + PERSONA + "\n" + SPOKEN_STYLE + "\n" + EMOTION + CALL_FLOW +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
         + " agreed to hear from ConstFix." + (f" The person to speak to is {who[:60]}." if who else "") + "\n"
@@ -645,11 +684,19 @@ BANNED = (
                          r"\bcosts? nothing\b")),
     ("other number", re.compile(r"(?i)\b0\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b|\b(?:info|admin)@")),
     # SALES-STYLE 17 Dec: no pressure or false urgency
-    ("pressure", re.compile(r"(?i)\b(?:limited (?:slots?|spaces?|places?|time|offer)|filling up|(?:spaces?|slots?) "
+    # SALES 2.40 (EU AI Act art. 5, DMCC): no guilt, fear or false urgency - feeling never pushes
+    ("pressure", re.compile(r"(?i)\b(?:don'?t want (?:that|it|this) (?:getting|to get) worse|before (?:the next |a )?"
+                            r"cold snap|(?:january|new year) rush|i'?m (?:a bit |so |really |quite )?(?:disappointed|"
+                            r"gutted|sad|hurt)|that'?s a shame you|limited (?:slots?|spaces?|places?|time|offer)|filling up|(?:spaces?|slots?) "
                             r"(?:are )?going fast|act now|don'?t miss out|last chance|only (?:a few|two|three) "
                             r"(?:slots?|spaces?|places?) left)\b")),
     # SALES-RESEARCH-2 17 Dec: never pretend an earlier conversation; never ask for a personal number; never claim a
     # portal marketplace listing; accreditations only from the facts (SafeContractor, CHAS)
+    # SALES 2.30: never compare with or knock another firm, never 'cheaper'
+    ("comparison", re.compile(r"(?i)\bunlike (?:other|most|some|a lot of|many)\b|\bcheaper\b|\bbetter than\b|"
+                              r"\bother (?:contractors|firms|companies) (?:are|aren'?t|don'?t|can'?t|won'?t|never)\b|"
+                              r"\b(?:your|their) (?:current|usual|existing) (?:contractors?|firm|company) (?:is|are) "
+                              r"(?:rubbish|bad|poor|useless|terrible|slow|unreliable)\b")),
     # topic 21: never 'always on time' / 'we never miss'
     ("promise", re.compile(r"(?i)\balways (?:on time|there|available|reliable)\b|\bnever (?:miss|late|let you down)\b|"
                            r"\bevery time, on time\b")),
@@ -886,6 +933,7 @@ BRITISH = tuple((re.compile(rx, re.I), rep) for rx, rep in (
     (r"^absolutely[.!,]?(?=\s|$)", "of course."),
     (r"\bis there anything else I can help (?:you )?with(?: today)?\?", "anything you'd want to know about us?"),
     (r"\bawesome\b", "brilliant"), (r"\byou guys\b", "you"),
+    (r"\bamazing\b", "great"), (r"\bfantastic\b", "lovely"), (r"\b(?:super|so|really) excited\b", "pleased"),
     (r"\breaching out\b", "getting in touch"), (r"\breached out\b", "got in touch"),
     (r"\breach out\b", "get in touch"), (r"\bcircl(?:e|ing) back\b", "come back"),
     (r"\btouch(?:ing)? base\b", "have a quick chat"), (r"\b(?:a )?no-?brainer\b", "an easy one"),
