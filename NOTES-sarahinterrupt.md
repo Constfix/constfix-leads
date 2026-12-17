@@ -54,7 +54,12 @@ script outside the data folder, run with `python3 -I`; patterns and numbers only
 **Live, 18 Dec, after release 0043** (diag 0sarahinterrupt-3, 20:52): 1 robot call scored since #326, no talk-over.
 voice-agent log 20:47: a loud 0.14 s sound barged in and was then dropped as line noise (lesson 4's case); 20:18
 (before 0043): a background voice made her yield in her answer's first second, its words then dropped as "someone in
-the background (barge-in True)" (lesson 2's case). Too few calls yet for after-numbers: re-run
+the background (barge-in True)" (lesson 2's case). First calls after 0043 (diag 0sarahinterrupt-4 / -5, calls #324-#329, 6 scored): talk-over in 2 - #325: 1-word
+clips / reactions ("Got it.", 0.84 s) over a long caller line (ack clips: SARAH-TIMING's lane, not lesson 1's case);
+#329: her reply and the caller's "Thanks, bye." started within 0.1 s of each other and she talked 7 s on (0
+barge-ins on the call). They started together, so lesson 1 (she began over a caller already talking) did not apply
+and the ordinary barge-in never fired - the kind of locked-out threshold lesson 3 (not in 0043) fixes; to confirm on
+the next robot calls. The voice-agent log shows no "gives way" (lesson 1) yet in 90 min - too few calls. Re-run
 `leadbot voice.loopback --report --summary --since-id 324` and grep the voice-agent log for
 `gives way|picks up` (lesson 1 logs "she gives way", lesson 4 "she picks up her line"; metrics `over_yields`,
 `resumes`, `echo_words_not_echo`, `echo_background_held`).
