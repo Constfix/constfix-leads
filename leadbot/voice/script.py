@@ -2029,6 +2029,79 @@ def answer_what_was_asked_note(kind: str | None) -> str | None:
     return None
 
 
+# SARAH-OBJECTIONS 18 Dec, lesson 8 (PRIORITY, the lead: Ray's own calls on the cal-6 judge, median 51; #20-#22 scored
+# 8-12). The top fault each time: the email line said again word for word while his question went unanswered. #21:
+# 'Why do you want to give me your email?'; #22: 'Again, I don't want to email you. Why should I email you?'; #20:
+# 'Why you telling me your email?' x2 after the close; #16 looped the opener and the email line. So:
+#  - an email line (the address ask, or our own email) is said at most ONCE a call word for word;
+#  - asked why (why my email / why email you / why tell me your email), she answers that first, in one plain line from
+#    the facts; then, only if it fits, asks once more in different words, or lets it go; never a third ask;
+#  - an interrupted close whose email they heard gets only its untold opt-out half (Ray's own words), not the email
+#    line again. Under voice.objection_tips (robot calls + Ray's test phone).
+_OUR_EMAIL = re.compile(r"(?i)\bsales\s*(?:@|at)\s*const\s?fix\b")
+_EMAIL_WHY = re.compile(
+    r"(?i)\bwhy (?:do|would|should|d'?you|are) (?:you|i|we) (?:want(?:ing)?|need(?:ing)?)? ?(?:to )?(?:give|giv\w*|send|have|"
+    r"get|take|tell)?\s?(?:me |you |us )?(?:my |your |our |an? |the )?e-?mail\b|\bwhy (?:on earth )?(?:are )?you (?:telling|"
+    r"giving|talking about|going on about|asking (?:me )?(?:for|about)) (?:me )?(?:about )?(?:your |my |an? |the )?"
+    r"e-?mail\b|"
+    r"\bwhy (?:should|would|do) (?:i|we) (?:e-?mail|send) (?:you|it)\b|\b(?:i|we) (?:don'?t|do not) want to e-?mail\b|"
+    r"\b(?:i|we) never (?:said|asked)\b[^.?!]{0,40}\be-?mail\b|\bwhat(?:'s| is) the e-?mail for\b")
+EMAIL_WHY_NOTE = ("They asked why the email: answer that first, in one plain line from the facts - it's so the team can "
+                  "send our insurance certificate, CHAS certificate and capability statement for their approved list "
+                  "(or, for our own email, so they can reach us if they ever need us). Then, only if it fits, ask once "
+                  "more in different words, or let it go. Never the same email line again, never a third ask.")
+EMAIL_REASON = ("It's just so the team can send over our insurance, CHAS certificate and capability statement for your "
+                "approved list.")                       # their address: why (COMPANY_FACTS documents; Ray's step 5)
+CONTACT_REASON = "It's just so you can reach us if you ever need us."   # our email: why (robot calls + Ray's phone)
+CLOSE_REST = ("If you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.")
+# ^ the untold half of Ray's own CLOSE_SHORT, word for word (an interrupted close whose email they heard)
+
+
+def email_line(text: str | None) -> str | None:
+    """Her sentence is an email line: 'ask' (where to send our details) or 'ours' (our own email), else None."""
+    t = str(text or "")
+    if asks_email_address(t):
+        return "ask"
+    if _OUR_EMAIL.search(t):
+        return "ours"
+    return None
+
+
+def asks_why_email(said: str | None) -> bool:
+    """'Why do you want my email?' / 'Why should I email you?' / 'Why are you telling me your email?'."""
+    return bool(_EMAIL_WHY.search(" ".join(str(said or "").split())))
+
+
+def why_email_kind(said: str | None, her_last: str | None) -> str:
+    """Which email they're asking about: 'ours' (why tell me your email / why email you) or 'ask' (why my email)."""
+    last = email_line(her_last)                          # what she just said decides it ('your email' is ambiguous)
+    if last:
+        return last
+    t = " ".join(str(said or "").split()).lower()
+    if re.search(r"\bmy e-?mail\b", t):
+        return "ask"
+    return "ours" if re.search(r"\byour e-?mail\b|\be-?mail you\b|\bto e-?mail\b", t) else "ask"
+
+
+def same_email_line(text: str | None, before: list[str]) -> bool:
+    """This email line was said already on the call, word for word (or as good as: 3 in 4 of its words)."""
+    t = _norm_sentence(text)
+    if not t:
+        return False
+    if email_line(text) == "ours" and any(email_line(snt) == "ours" for b in before
+                                          for snt in re.split(r"(?<=[.?!])\s+", str(b or ""))):
+        return True                                      # our own email: once a call, in any words (the close aside)
+    tw = set(t.split())
+    for b in before:
+        for snt in re.split(r"(?<=[.?!])\s+", str(b or "")):
+            n = _norm_sentence(snt)
+            if not n or not email_line(snt):
+                continue
+            if n == t or (len(tw & set(n.split())) >= 0.75 * max(len(tw), len(n.split()))):
+                return True
+    return False
+
+
 def steady_note(kind: str) -> str:
     """SARAH-OBJECTIONS lesson 5, when SARAH-PITCH's own pitch / hook note leads the turn: the manner only."""
     return (("They doubt it: answer their question honestly first, in a few words (it's their decision; nothing is "

@@ -1430,6 +1430,8 @@ class CallSession:
         send = [n for n in notes if n in (script.SEND_NOTE, script.SEND_AGAIN_NOTE, script.ELSEWHERE_NOTE)]
         if send:                                         # SARAH-OBJECTIONS 1: 'send it' / 'not giving a direct email'
             notes = [n for n in notes if n in send or not script.push_note(n)]   # is not a moment to pitch
+        if self._switch("objection_tips", "robot") and script.asks_why_email(said):   # SARAH-OBJECTIONS 8 (Ray's
+            notes = [n for n in notes if not script.push_note(n)] + [script.EMAIL_WHY_NOTE]   # #20-#22): why first
         if self._switch("objection_tips", "robot") and self._second_no(said):   # SARAH-OBJECTIONS 2: one try after a
             notes = [script.LET_GO_NOTE] + [n for n in notes if not script.push_note(n)]   # pushback, then a second
         elif self._switch("objection_tips", "robot") and script.soft_no(said) and self._time_ok() and \
@@ -1909,14 +1911,17 @@ class CallSession:
                                     script.points_elsewhere(reply) or script.refuses_address(reply))
 
     @staticmethod
-    def _clear_ask_fits(spoken: list[str], held, ceiling: int) -> str | None:
+    def _clear_ask_fits(spoken: list[str], held, ceiling: int, before: list[str] | None = None) -> str | None:
         """SARAH-OBJECTIONS 5: the clear ask that fits what is left of the turn's words (the whole one, else the short
         one), never cut into a fragment; None when neither fits."""
         if not ceiling:
-            return script.CLEAR_ASK
+            return next((a for a in (script.CLEAR_ASK, script.CLEAR_ASK_SHORT)
+                         if not script.same_email_line(a, before or [])), None)
         room = ceiling - sum(script.spoken_count(x) for x in spoken) - \
             (script.spoken_count(held[1]) if held is not None else 0)
-        return next((a for a in (script.CLEAR_ASK, script.CLEAR_ASK_SHORT) if script.spoken_count(a) <= room), None)
+        return next((a for a in (script.CLEAR_ASK, script.CLEAR_ASK_SHORT) if script.spoken_count(a) <= room
+                     and not script.same_email_line(a, before or [])), None)   # SARAH-OBJECTIONS 8: never word for
+                                                                                # word again
 
     def _second_no(self, said: str | None) -> bool:
         """SARAH-OBJECTIONS lesson 2: their line is a polite no (no question in it), and earlier on this call she has
@@ -2128,6 +2133,10 @@ class CallSession:
         self._close_talk = (cut or self._closing()) and self._talks_on(said)
         if cut and not self._close_talk:
             if not script.opt_out_offered(last.get("heard_upto")):
+                if self._switch("objection_tips", "robot") and script.email_line(last.get("heard_upto")) == "ours":
+                    self._say("ai", script.CLOSE_REST, note="close: the rest (the email was heard)")   # SARAH-
+                    self.closed_at = self.clock()        # OBJECTIONS 8: never the email line twice; Ray's own words
+                    return script.CLOSE_REST, False
                 return self._close()                     # they talked over the close: say it again
             heard_close = True                           # SARAH-FLOW (robot #165: 'That's right.' over its last words
             # got the whole close again): the opt-out offer had gone out (the transport's cautious estimate) - it is
@@ -2439,6 +2448,10 @@ class CallSession:
         clear_ok = objection and self._clear_ask_ok(said)        # exit offer; a weak ask -> the clear address ask
         gave_up = False                                  # SARAH-OBJECTIONS 5: an apology / exit offer was dropped
         fact_dropped = False                             # SARAH-OBJECTIONS 7: a fact nobody asked for was dropped
+        why_email = objection and script.asks_why_email(said)   # SARAH-OBJECTIONS 8: 'why my email?' -> why first
+        email_kind = script.why_email_kind(said, last_ai) if why_email else None
+        email_before = [str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"]
+        email_dropped = False                            # SARAH-OBJECTIONS 8: an email line said again went
         who_again = script.who_confused(said) and self._who_again()
         # SARAH-GATEKEEPER (robot #307: 'I'm on reception, so I can take a message, but the premises side is out ...'
         # got 'The team will confirm that for you.' twice and 'Who looks after contractors there?'): never pushed past
@@ -2701,6 +2714,13 @@ class CallSession:
                                               {"call": self.call_id, "why": "pushed after a second no"})   # 2nd try
                         end = True
                         continue
+                    if objection and not why and words and script.email_line(words) and (
+                            script.same_email_line(words, email_before) or (why_email and not n_said)):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice", {   # SARAH-OBJECTIONS 8 (Ray's
+                            "call": self.call_id, "why": "email line again" if script.same_email_line(   # #20-#22):
+                                words, email_before) else "email line before the why"})   # once a call; why first
+                        email_dropped = True
+                        continue
                     if objection and not why and words and script.gives_up(words):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-OBJECTIONS 5 (Ray's #23:
                                               {"call": self.call_id, "why": "apologised for herself"})   # 'that's on me')
@@ -2715,7 +2735,7 @@ class CallSession:
                     if fact_dropped == "just":                                           # you're covered ...' too
                         fact_dropped = True
                     if objection and not why and words and (script.exit_ask(words) or script.weak_ask(words)):
-                        ask = self._clear_ask_fits(spoken, held, ceiling) if clear_ok else None
+                        ask = self._clear_ask_fits(spoken, held, ceiling, email_before) if clear_ok else None
                         if ask:
                             self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-OBJECTIONS 5: one
                                                   {"call": self.call_id, "why": "weak ask -> the clear ask"})   # clear
@@ -3011,6 +3031,13 @@ class CallSession:
         if let_go:
             end = True                                   # SARAH-OBJECTIONS 2: a second no -> the close follows
         tail = []
+        if why_email and not end and not busy and not any(len(x.split()) > 3 for x in spoken if x != filler):
+            reason = script.CONTACT_REASON if email_kind == "ours" else script.EMAIL_REASON   # SARAH-OBJECTIONS 8:
+            if not any(script.said_in(reason, [t]) for t in email_before):                    # the why, said plainly
+                spoken.append(reason)                    # (never the same email line again)
+                tail.append(reason)
+        elif email_dropped and not end and not any(x != filler for x in spoken):
+            moved_on = True                              # the repeat was all she had: move on (never FALLBACK)
         sold_nothing = bool(fact_dropped) and script.asked_kind(said) == "sell"   # 7: 'sell me' and only compliance
         if fact_dropped and not sold_nothing and not end and not any(x != filler for x in spoken):
             moved_on = True                              # SARAH-OBJECTIONS 7: the fact was all she had - move on
@@ -3021,7 +3048,8 @@ class CallSession:
             restate = script.RESTATE_BACKUP if self._desc_said() else script.RESTATE   # SARAH-FLOW: what we are
             fill = [] if any(x in str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"   # once
                              for x in (script.RESTATE, script.RESTATE_BACKUP)) else [restate]
-            ask = self._clear_ask_fits(spoken + fill, held, ceiling) if clear_ok or self._address_unanswered() else None
+            ask = self._clear_ask_fits(spoken + fill, held, ceiling, email_before) \
+                if clear_ok or self._address_unanswered() else None
             fill += [ask] if ask else []
             for words in fill:
                 spoken.append(words)
@@ -3066,6 +3094,8 @@ class CallSession:
             spoken.append(held[1])
             tail.append(naturalness.with_tag(held[0], held[1]))
         if not end and not busy and spoken and self._switch("objection_tips", "robot") and \
+                not script.same_email_line(script.SEND_ADDRESS_ASK, [str(t.get("text") or "") for t in self.transcript
+                                                                     if t["who"] == "ai"]) and \
                 self._send_ask_due(spoken, said) and (not ceiling or sum(script.spoken_count(x) for x in spoken) +
                                                       script.spoken_count(script.SEND_ADDRESS_ASK) <= ceiling):
             spoken.append(script.SEND_ADDRESS_ASK)       # SARAH-OBJECTIONS 1: 'we'll send it over' -> where to
