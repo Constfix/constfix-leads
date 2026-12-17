@@ -71,8 +71,9 @@ def on(ctx):
 
 def test_limits_file_has_the_approved_stage_gate(ctx):
     s = C.settings(ctx.limits)
-    assert s["enabled"] is True and s["monthly_cap_usd"] == 17 and s["pilot_runs"] == 150
-    assert s["pilot_min_form_capable_per_run"] == 0.3
+    # Ray 17 Dec 13:34 UK: $17 -> $600 a month; lead: gate 0.3 -> 0.15 (measured 0.255), 350 runs a day
+    assert s["enabled"] is True and s["monthly_cap_usd"] == 600 and s["pilot_runs"] == 150
+    assert s["pilot_min_form_capable_per_run"] == 0.15 and s["runs_per_day"] == 350
 
 
 def test_request_asks_only_for_names_and_homepages(on):

@@ -20,9 +20,9 @@ from . import appsettings, notify
 
 log = logging.getLogger("leadbot.app")
 
-GET_OPS = {"settings", "inbox", "report/failures", "report/ai", "report/supply", "quotes", "kit", "voice"}
+GET_OPS = {"settings", "inbox", "report/failures", "report/ai", "report/supply", "quotes", "kit", "voice", "decisions"}
 POST_OPS = {"settings/set", "settings/undo", "settings/reset", "quotes/add", "quotes/close", "kit/send", "inbox/act",
-            "inbox/done", "voice/upload", "voice/mark", "voice/test_call", "voice/keys"}
+            "inbox/done", "voice/upload", "voice/mark", "voice/test_call", "voice/keys", "decisions/answer"}
 UPLOAD_BODY = 2_100_000          # B4: the AI-calls consent list (xlsx / csv as base64, <= 1.5 MB)
 KEYS_BODY = 8192                 # B4: the AI-calls keys form (a dozen short values)
 INT = re.compile(r"^\d{1,9}$")
@@ -93,6 +93,9 @@ def get(ctx, op: str, query: str) -> tuple[int, dict]:
         return 200, quotes_view(ctx)
     if op == "kit":
         return 200, kit_view(ctx)
+    if op == "decisions":
+        from . import decisions
+        return 200, decisions.listing(ctx)
     return 404, {"error": "Not found."}
 
 
@@ -104,7 +107,42 @@ def voice_view(ctx) -> dict:
     out["why_off"] = calls.gate(ctx) or ""
     out["report"] = calls.report(ctx.db)
     out["keys"] = voice_keys_view(ctx)
+    try:
+        out["calls"] = calls_summary(ctx)
+    except Exception as e:                               # noqa: BLE001 - the page works without these numbers
+        log.warning("calls summary: %s", type(e).__name__)
+        out["calls"] = {}
     return out
+
+
+OUTCOME_WORDS = {"talked": "Talked", "opted_out": "Asked not to be called", "voicemail": "Voicemail",
+                 "no_answer": "No answer", "no_conversation": "No conversation", "error": "Error", "failed": "Failed",
+                 "dialing": "Ringing", "in_call": "On the call", "done": "Ended"}
+
+
+def calls_summary(ctx, recent: int = 6) -> dict:
+    """DESIGNER 17 Dec: the Calls tab's numbers - calls since midnight UK and the last few calls: when, test or not,
+    how it ended, how long, the firm. Never a phone number, a person's name or the transcript."""
+    from zoneinfo import ZoneInfo
+    uk = ZoneInfo("Europe/London")
+    day0 = ctx.now().astimezone(uk).replace(hour=0, minute=0, second=0, microsecond=0)
+    since = day0.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    today = ctx.db.one("SELECT COUNT(*) n, SUM(CASE WHEN outcome='talked' THEN 1 ELSE 0 END) t FROM voice_calls "
+                       "WHERE started_at>=?", (since,))
+    rows = ctx.db.all("SELECT v.started_at, v.test, v.state, v.outcome, v.duration_s, c.company FROM voice_calls v "
+                      "LEFT JOIN call_consent c ON c.id=v.consent_id ORDER BY v.id DESC LIMIT ?", (int(recent),))
+    out = []
+    for r in rows:
+        try:
+            when = datetime.strptime(r["started_at"][:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc) \
+                .astimezone(uk).strftime("%d %b %H:%M")
+        except (TypeError, ValueError):
+            when = ""
+        o = r["outcome"] or r["state"] or ""
+        out.append({"when": when, "test": bool(r["test"]), "outcome": o, "words": OUTCOME_WORDS.get(o, o),
+                    "duration_s": int(r["duration_s"] or 0), "company": (r["company"] or "")[:80]})
+    return {"today": int(today["n"] or 0) if today else 0, "today_talked": int(today["t"] or 0) if today else 0,
+            "recent": out}
 
 
 # ------------------------------------------------------------------ AI-calls keys from the phone (Ray 17 Dec 01:06)
@@ -287,6 +325,8 @@ def post(ctx, op: str, body: dict, user: dict | None) -> tuple[int, dict]:
         return kit_send(ctx, body)
     if op == "inbox/act":
         return inbox_act(ctx, body)
+    if op == "decisions/answer":
+        return decision_answer(ctx, body)
     if op == "inbox/done":
         mid = _int(body.get("id"), 1, 10**9)
         notify.ensure(ctx.db)
@@ -389,6 +429,20 @@ def inbox_act(ctx, body: dict) -> tuple[int, dict]:
     ctx.db.execute("UPDATE app_inbox SET done_at=datetime('now'), done_note=? WHERE id=?",
                    (f"{label}: {answer}"[:300], mid))
     return 200, {"ok": True, "text": answer}
+
+
+def decision_answer(ctx, body: dict) -> tuple[int, dict]:
+    """DESIGNER 17 Dec: Yes / No / Later from the app's Decisions page - recorded exactly like the chat's buttons
+    (kv decision:<id> + event decision_answered). Nothing else changes until the lead applies it in a release."""
+    from . import decisions
+    did, answer = str(body.get("id") or ""), str(body.get("answer") or "")
+    if decisions.text_of(did) is None:
+        return 404, {"error": "That decision isn't open any more."}
+    if answer not in decisions.WORDS:
+        return 400, {"error": "Yes, No or Later?"}
+    decisions.record(ctx, did, answer, source="webapp")
+    tail = decisions.LATER_NOTE if answer == "later" else decisions.NOTED
+    return 200, {"ok": True, "id": did, "answer": answer, "text": f"{decisions.WORDS[answer]}. {tail}"}
 
 
 # ------------------------------------------------------------------ the dashboard's address

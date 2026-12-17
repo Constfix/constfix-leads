@@ -27,6 +27,10 @@ from . import app_view, assist_view, auth, cards, data, live
 from .page import HTML, JS
 
 log = logging.getLogger("webapp")
+try:
+    LOGO = (Path(__file__).parent / "static" / "logo-white.png").read_bytes()
+except OSError:
+    LOGO = b""
 DATA = Path(os.environ.get("LEADBOT_DATA_DIR", "/data"))
 LIMITS = Path(os.environ.get("LEADBOT_LIMITS", "/app/config/limits.yaml"))
 CSP = ("default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; img-src 'self' data: blob:; "
@@ -200,6 +204,9 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
                 return self._send(200, HTML.encode(), "text/html; charset=utf-8", "no-cache")
             if path == "/app.js":
                 return self._send(200, JS.encode(), "application/javascript; charset=utf-8", "no-cache")
+            if path == "/logo.png":                 # DESIGNER: ConstFix's logo for the header (white text, for the dark band)
+                return self._send(200, LOGO, "image/png", "public, max-age=86400") if LOGO else \
+                    self._send(404, b"not found", "text/plain")
             if path == "/healthz":
                 return self._send(200, b"ok", "text/plain")
             if path == "/api/dashboard":

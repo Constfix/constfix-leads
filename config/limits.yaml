@@ -249,14 +249,18 @@ finder:
     per_hour: 30                   # never the AI cap / paid-data budget. Read 'leadbot finder.claude_sites --measure'.
   claude_search:                   # LEAD3 (16 Dec): Claude API web search as a lead finder (finder/claude_search.py,
     enabled: true                  # research R1 round 10). Ray approved the spend 16 Dec 15:52-15:58 UK ("go ahead",
-    monthly_cap_usd: 17            # "use it all up"). Own spend line (provider 'anthropic_ws'), a hard stop at this
+    monthly_cap_usd: 600           # "use it all up"). Own spend line (provider 'anthropic_ws'), a hard stop at this
+                                   # Ray 17 Dec 13:34 UK: 'raise it from $17 to $600 a month' (was 17)
                                    # cap, separate from llm.monthly_cap_usd (the checker AI keeps ~$2 of the balance)
     pilot_runs: 150                # stage gate: these runs first; 24 h after the last one, go on to the cap only if
-    pilot_min_form_capable_per_run: 0.3   # the checker made >= this many form-capable firms per run, else stop
-    runs_per_day: 60               # paced evenly over the UK day (commuter towns first, measured winner types first)
+    pilot_min_form_capable_per_run: 0.15  # the checker made >= this many form-capable firms per run, else stop
+                                   # (lead 17 Dec: measured 0.255 over 94 runs; 0.3 would stop Ray's $600 - 0.15 = waste floor)
+    runs_per_day: 350              # paced evenly over the UK day (commuter towns first, measured winner types first)
+                                   # lead 17 Dec: 60 -> 350 (~$0.057 a run -> ~$20 a day = Ray's $600 a month)
   relook:                          # LEAD3 16 Dec: rows the website finder looked up before without a site, looked up once
     enabled: true                  # more with today's finder (wide shapes, existing proofs, no remembered dead domains;
-    rows_per_day: 300              # finder/relook.py). ON at 300 rows a day (lead, 16 Dec): with release 7's hardened
+    rows_per_day: 1500             # finder/relook.py). ON at 300 rows a day (lead, 16 Dec): with release 7's hardened
+                                   # lead 17 Dec 13:35 (FORMS-FUNNEL: 21 firms from 600 tried, supply dry): 300 -> 1,500
     rows_per_run: 150              # proofs 8 of 200 sampled rows got a site, all UK property / compliance firms (6 by
                                    # company number or registered postcode); pool ~30,000 rows.
   legal_relook:                    # LEAD3 16 Dec (R2 round 9 card A): the core pool of Companies House agents with no

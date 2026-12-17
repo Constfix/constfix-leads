@@ -24,9 +24,9 @@ class Lim:
         return self.base.get(*keys, default=default)
 
 
-def test_on_at_300_rows_a_day_in_limits_and_off_without_the_section(ctx):
+def test_on_at_1500_rows_a_day_in_limits_and_off_without_the_section(ctx):
     s = relook.settings(ctx.limits)
-    assert s["enabled"] is True and s["rows_per_day"] == 300 and s["rows_per_run"] == 150
+    assert s["enabled"] is True and s["rows_per_day"] == 1500 and s["rows_per_run"] == 150
     ctx.limits = Lim(ctx.limits, {})
     assert relook.settings(ctx.limits)["enabled"] is False                   # code default: off
     assert relook.run(ctx, Store(ctx), 10) == []
@@ -84,7 +84,7 @@ def test_pool_uses_wide_candidates_and_a_fresh_cache(ctx):
 def test_report_and_measure_are_read_only(pool):
     before = pool.db.scalar("SELECT COUNT(*) FROM slug_tries")
     text = "\n".join(relook.report_lines(pool.db, pool.limits, TODAY))
-    assert "enabled=True" in text and "300 a day" in text and "T1 agents 3+ blocks" in text and "T7" in text
+    assert "enabled=True" in text and "1500 a day" in text and "T1 agents 3+ blocks" in text and "T7" in text
 
     def look(client, ua, name, no, pc, alt_names=(), cache=None, candidates_for=None, max_fetches=None,
              deadline_s=None, **kw):
