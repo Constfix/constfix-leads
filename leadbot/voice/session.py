@@ -439,6 +439,7 @@ class CallSession:
                     if not why and words:
                         if first:
                             words = script.vary_reaction(words, last_reaction)
+                            words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice
                         first = False
                         words, kept = script.tidy_um(words, um_free)
                         um_free = um_free and not kept
