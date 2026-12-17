@@ -122,6 +122,17 @@ _PHONE = re.compile(r"(?<![\w+])(?:\+44\s?\(?0?\)?\s?|0)\d{2,4}(?:[ -]?\d{3,4}){
 _MONEY = re.compile(r"£\s?(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d{2}))?(?!\d)")
 _ORDINAL = re.compile(r"\b(\d{1,3})(?:st|nd|rd|th)\b", re.IGNORECASE)
 _TIME = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
+_AMPM = re.compile(r"\b(1[0-2]|0?[1-9])(?:[.:]([0-5]\d))?\s?([ap])\.?m\b\.?", re.IGNORECASE)
+_MONTHS = ("January February March April May June July August September October November December").split()
+_MON = {m[:3].lower(): m for m in _MONTHS} | {"sept": "September"}
+_DAYS = {d[:3].lower(): d for d in "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()} | {
+    "tues": "Tuesday", "weds": "Wednesday", "thur": "Thursday", "thurs": "Thursday"}
+_MONTH_RX = r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|" \
+            r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_DAY_RX = r"(?:(mon|tues?|wed(?:s)?|thu(?:rs?)?|fri|sat|sun)(?:day|nesday|urday|rsday|sday)?\.?,?\s+)?"
+_DATE_DM = re.compile(r"\b" + _DAY_RX + r"(?:the\s+)?([0-3]?\d)(?:st|nd|rd|th)?\s+(?:of\s+)?" + _MONTH_RX +
+                      r"\b\.?(?:,?\s+((?:19|20)\d\d))?", re.IGNORECASE)
+_DATE_NUM = re.compile(r"\b([0-3]?\d)/([01]?\d)/((?:19|20)?\d\d)\b")
 
 
 def _phone_spoken(m: re.Match) -> str:
@@ -163,11 +174,51 @@ def _time_spoken(m: re.Match) -> str:
     return words
 
 
+def year_words(y: int) -> str:
+    """2026 -> 'twenty twenty-six', 2005 -> 'two thousand and five', 1999 -> 'nineteen ninety-nine'."""
+    if 2000 <= y < 2010:
+        return num_words(y)
+    hi, lo = divmod(y, 100)
+    return num_words(hi) + " " + ("hundred" if lo == 0 else ("oh " + _ONES[lo] if lo < 10 else num_words(lo)))
+
+
+def _date_words(day: int, month: str, year=None, weekday=None) -> str | None:
+    if not 1 <= day <= 31:
+        return None
+    words = "the " + ordinal_words(day) + " of " + month
+    if weekday:
+        words = weekday + " " + words
+    if year:
+        words += ", " + year_words(int(year))
+    return words
+
+
+def _date_dm(m: re.Match) -> str:
+    wd = _DAYS.get((m.group(1) or "").lower()[:5]) or _DAYS.get((m.group(1) or "").lower()[:3])
+    month = _MON.get(m.group(3).lower()[:4]) or _MON.get(m.group(3).lower()[:3])
+    return _date_words(int(m.group(2)), month, m.group(4), wd) or m.group(0)
+
+
+def _date_num(m: re.Match) -> str:
+    d, mo, y = int(m.group(1)), int(m.group(2)), m.group(3)
+    if not 1 <= mo <= 12:
+        return m.group(0)
+    y = int(y) + (2000 if len(y) == 2 else 0)
+    return _date_words(d, _MONTHS[mo - 1], y) or m.group(0)       # UK order: 21/12/2026 is the 21st of December
+
+
+def _ampm_spoken(m: re.Match) -> str:
+    h, mm = int(m.group(1)), int(m.group(2) or 0)
+    words = num_words(h) + ("" if mm == 0 else " " + ("oh " + _ONES[mm] if mm < 10 else num_words(mm)))
+    return words + (" a.m." if m.group(3).lower() == "a" else " p.m.")
+
+
 def speak_text(text: str) -> str:
     """The words as Sarah should SAY them (only the voice gets this; meaning never changes):
     '31st' -> 'thirty-first', '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '020 3290 8568' -> 'oh-two-oh,
     three-two-nine-oh, eight-five-six-eight', 'ConstFix' -> 'Const-fix', '24/7' -> 'twenty-four seven', '9:30' -> 'nine
-    thirty', '&' -> 'and', ' - ' -> ', ' (a breath, not a hyphen read out)."""
+    thirty', '9.30am' -> 'nine thirty a.m.', 'Mon 21 Dec' -> 'Monday the twenty-first of December', '21/12/2026' ->
+    'the twenty-first of December, twenty twenty-six', '&' -> 'and', ' - ' -> ', ' (a breath, not a hyphen read out)."""
     t = str(text or "")
     if not t.strip():
         return t
@@ -177,7 +228,10 @@ def speak_text(text: str) -> str:
     t = _PHONE.sub(_phone_spoken, t)
     t = _MONEY.sub(_money_spoken, t)
     t = re.sub(r"\s*\+\s*VAT\b", " plus VAT", t)
+    t = _DATE_NUM.sub(_date_num, t)
+    t = _DATE_DM.sub(_date_dm, t)
     t = _ORDINAL.sub(lambda m: ordinal_words(int(m.group(1))), t)
+    t = _AMPM.sub(_ampm_spoken, t)
     t = _TIME.sub(_time_spoken, t)
     t = re.sub(r"\be\.g\.", "for example", t, flags=re.IGNORECASE)
     t = re.sub(r"\s&\s", " and ", t)

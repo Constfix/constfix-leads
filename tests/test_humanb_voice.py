@@ -32,6 +32,13 @@ ROOT = Path(__file__).resolve().parents[1]
     ("at 9:05 or 12:00", "at nine oh five or midday"),
     ("doors & locks, e.g. a lock change", "doors and locks, for example a lock change"),
     ("Sure - no problem.", "Sure, no problem."),
+    ("Mon 21 Dec", "Monday the twenty-first of December"),
+    ("on Monday 21st December", "on Monday the twenty-first of December"),
+    ("the 21st of December 2026", "the twenty-first of December, twenty twenty-six"),
+    ("21/12/2026", "the twenty-first of December, twenty twenty-six"),
+    ("Wed 23 Dec, 9:30", "Wednesday the twenty-third of December, nine thirty"),
+    ("between 9am and 2.30pm", "between nine a.m. and two thirty p.m."),
+    ("at 10.15 a.m. sharp", "at ten fifteen a.m. sharp"),
 ])
 def test_speak_text_says_it_like_a_londoner(text, spoken):
     assert N.speak_text(text) == spoken
@@ -41,11 +48,17 @@ def test_speak_text_never_changes_meaning_or_the_ai_disclosure():
     # the AI disclosure is spoken word for word (only the brand's pronunciation and the dash's pause differ)
     said = N.speak_text("Yes - I'm an AI assistant, a virtual assistant for ConstFix.")
     assert "I'm an AI assistant, a virtual assistant for Const-fix." in said
-    for plain in ("Order 2026, ref 12345.", "Is that the managing agent?", "", "   ", "Hello there."):
+    for plain in ("Order 2026, ref 12345.", "Is that the managing agent?", "", "   ", "Hello there.",
+                  "May I ask who looks after repairs?", "12/25/2026", "We have 2 doors and 1 hour."):
         assert N.speak_text(plain) == plain                          # nothing to say differently: unchanged
     assert N.speak_text(None) == ""
     # every figure survives as words: no number is dropped or changed
     assert "a hundred and twenty pounds" in N.speak_text("£120 + VAT") and "plus VAT" in N.speak_text("£120 + VAT")
+
+
+def test_years_are_said_the_british_way():
+    assert [N.year_words(y) for y in (2026, 2005, 2000, 1999, 1905)] == [
+        "twenty twenty-six", "two thousand and five", "two thousand", "nineteen ninety-nine", "nineteen oh five"]
 
 
 def test_number_words_are_british():
