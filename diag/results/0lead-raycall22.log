@@ -1,0 +1,414 @@
+== diag 0lead-raycall22 at 2026-12-17T21:32:22Z (server time UTC) ==
+
+$ sql: SELECT id, started_at, ended_at, state, outcome, test FROM voice_calls ORDER BY id DESC LIMIT 2
+id	started_at	ended_at	state	outcome	test
+22	2026-12-17 21:25:50	2026-12-17 21:29:38	done	talked	1
+21	2026-12-17 20:59:21	2026-12-17 21:03:38	done	talked	1
+(2 row(s))
+
+$ sql: SELECT j.key AS n, json_extract(j.value,'$.who') AS who, json_extract(j.value,'$.text') AS text, substr(json_extract(j.value,'$.note'),1,90) AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id=(SELECT max(id) FROM voice_calls WHERE test=1)
+n	who	text	note
+0	ai	Hi there, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening
+1	them	I ain't said, uh...	None
+2	ai	Sorry, didn't quite catch that, say again?	trimmed (stopped at the question / turn length)
+3	them	Hello, sir. I have ten minutes	None
+4	ai	Sure. Brilliant, thanks, that's plenty of time. It's just about getting ConstFix on your contractor list, a London repairs firm. Is now alright to chat?	trimmed (stopped at the question / turn length)
+5	them	Do you want to talk?	unsure
+6	ai	Sorry, was that "do you want to talk" or something else?	trimmed (stopped at the question / turn length); interrupted
+7	them	There was this call about. I don't understand who you are, what you do, anything. I don't understand why you're calling me.	None
+8	ai	Okay. I'm sorry, that's a lot of calls to get. We're a London repairs firm. We fix things in blocks of flats like leaks, damp, doors and electrics.	None
+9	them	What else?	None
+10	ai	Our operatives are all DBS checked, and we're CHAS and SafeContractor accredited. What's the best email to send our details to, for your approved list?	trimmed (stopped at the question / turn length)
+11	them	Mm. Did they even say you're gonna get approved?	None
+12	ai	Fair question. No, nobody's said we'll get approved, it's just us asking to be considered.	trimmed (stopped at the question / turn length); interrupted
+13	them	First tell me why I should accept your smart contract, but then we'll think about letting you on, so...	None
+14	ai	Fair enough. Um, every job gets before-and-after photos and an itemised invoice. So you can see exactly what was done and what it cost.	None
+15	them	Let's have a conversation first.	None
+16	ai	Got it. Let's have a chat. We've got a 12-month workmanship warranty on everything we do. So you're covered if anything comes back.	None
+17	them	Mm. Interesting.	None
+18	ai	Happy to chat. Um, is there anything in particular you'd like to know about how we work?	trimmed (stopped at the question / turn length)
+19	them	Well, I was...	None
+20	ai	Mm, okay. Did you want to ask about something in particular?	trimmed (stopped at the question / turn length)
+21	them	I'm simply interested in telling me more about ConstFix	None
+22	ai	Right. Of course. Um, we're a London repairs and maintenance firm, around thirty tradespeople of our own plus trusted subcontractors, with eight vans.	trimmed (stopped at the question / turn length)
+23	them	Okay Well, as-	None
+24	ai	Did you want to say something about it?	trimmed (stopped at the question / turn length)
+25	them	I said, "What else do you do? Tell me everything."	None
+26	ai	Mm, okay. Sorry, I know that's a lot. We cover pretty much all the day-to-day stuff, leaks, damp and doors.	trimmed (stopped at the question / turn length)
+27	them	Yes, I'm just gonna tell you what I'm good in, though. You are not passionate with product.	None
+28	ai	Sure. That makes sense, um, I'll stop the sales patter. We're open 24/7, Christmas and bank holidays included, with no holiday surcharge. What would you like to know?	trimmed (stopped at the question / turn length)
+29	them	Um...	None
+30	ai	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.	interrupted close
+31	them	What? Why are you asking me? You should be pitching to me. Why are you asking me what you'd like to know? You need to get me to ask you some questions. You should get me interested, you know?	None
+32	ai	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.	interrupted close
+33	them	Again, I- don't want to email you. Why should I email you?	None
+34	ai	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.	interrupted close
+35	them	Again, why should I email you?	None
+36	ai	You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.	close: contact details + opt-out offer
+(37 row(s))
+
+$ leadbot voice.quality --report --n 1
+Conversion funnel (real calls, by UTC day, last 14 days; target 80% next step agreed among decision-makers reached; 'on their list' and 'first job' are Ray's taps)
+  no real calls yet
+Test calls (Ray's phone, not counted above): next step agreed with 0% of decision-makers reached (0 of 3; target 80%) · dialled 22 → reached 19 → decision-maker 3 → next step agreed 0 → on their list (Ray) 0 → first job (Ray) 0
+
+AI call quality (last 1 calls; numbers only)
+#22 test 2026-12-17 21:25:50 -> 2026-12-17 21:29:38 done/talked
+   result: not interested
+   vs Erica: reply gap median 1.16 s, fastest 0.41 s, max 2.22 s, over 3 s: 0 (Erica ~2 / 0.9 / <=3 s / 0) · pitch 8.6 st in a sentence over 54 sentences (Erica 5-8; flat under 4) · pace 3.1 words/s (Erica 3-4) · 174 words a minute, 10.6 pauses per 100 words (real people 183-206, ~5) · ums 0.21 per turn
+   line open -> audio start (ms): 299
+   audio start -> Sarah's first word (ms): 1807
+   reply gap median (ms): 968
+   reply gap worst (ms): 2072
+   reply gaps (s): [0.91, 1.61, 1.25, 0.73, 1.2, 1.36, 1.12, 1.09, 1.68, 1.52, 0.81, 2.22, 0.46, 1.03, 2.15, 0.41]
+   caller speech segments: 23
+   turns: 18
+   barge-ins: 5
+   speech-to-text empty: 0
+   caller talked (s): 54.7
+   Sarah talked (s): 129.9
+   backchannels: 2
+   voice: elevenlabs
+   voice model: eleven_v4_turbo
+   segments dropped as Sarah's echo: 0
+   segments dropped as line noise: 0
+   caller line silenced under Sarah (s): 131.0
+   echo bursts kept from the VAD: 12
+   line under Sarah p90 (dBFS): -68.9
+   PROBLEM: 1.8 s of silence before Sarah's first word
+   PROBLEM: the caller talked over Sarah 5 times
+
+$ status
+{
+ "failed": [
+  "release-20261217-0151",
+  "release-20261217-0210"
+ ],
+ "history": [
+  {
+   "at": "2026-12-17T08:49:40Z",
+   "tag": "release-20261217-1246",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T09:36:37Z",
+   "tag": "release-20261217-1334",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T11:03:32Z",
+   "tag": "release-20261217-1500",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:04:01Z",
+   "tag": "release-20261217-1601",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:20:28Z",
+   "tag": "release-20261217-1618",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:40:36Z",
+   "tag": "release-20261217-1637",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:54:36Z",
+   "tag": "release-20261217-1650",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:06:07Z",
+   "tag": "release-20261217-1702",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:21:06Z",
+   "tag": "release-20261217-1715",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:34:08Z",
+   "tag": "release-20261217-1731",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:42:00Z",
+   "tag": "release-20261217-1737",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:00:03Z",
+   "tag": "release-20261217-1756",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:16:36Z",
+   "tag": "release-20261217-1814",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:23:54Z",
+   "tag": "release-20261217-1818",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:41:18Z",
+   "tag": "release-20261217-1827",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:53:52Z",
+   "tag": "release-20261217-1849",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:14:03Z",
+   "tag": "release-20261217-1909",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:21:19Z",
+   "tag": "release-20261217-1917",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:35:32Z",
+   "tag": "release-20261217-1929",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:57:43Z",
+   "tag": "release-20261217-1945",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:06:52Z",
+   "tag": "release-20261217-2003",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:13:54Z",
+   "tag": "release-20261217-2010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:24:20Z",
+   "tag": "release-20261217-2020",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:35:31Z",
+   "tag": "release-20261217-2031",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:44:54Z",
+   "tag": "release-20261217-2041",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:58:48Z",
+   "tag": "release-20261217-2055",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:14:51Z",
+   "tag": "release-20261217-2101",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:23:46Z",
+   "tag": "release-20261217-2120",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:28:11Z",
+   "tag": "release-20261217-2125",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:35:14Z",
+   "tag": "release-20261217-2131",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:48:54Z",
+   "tag": "release-20261217-2145",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:53:30Z",
+   "tag": "release-20261217-2149",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T18:07:29Z",
+   "tag": "release-20261217-2204",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T18:59:18Z",
+   "tag": "release-20261217-2256",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:11:51Z",
+   "tag": "release-20261217-2307",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:23:17Z",
+   "tag": "release-20261217-2317",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:29:06Z",
+   "tag": "release-20261217-2321",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:33:36Z",
+   "tag": "release-20261217-2331",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:38:10Z",
+   "tag": "release-20261217-2335",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:45:24Z",
+   "tag": "release-20261217-2341",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:52:31Z",
+   "tag": "release-20261217-2348",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:57:14Z",
+   "tag": "release-20261217-2353",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:06:55Z",
+   "tag": "release-20261218-0002",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:13:52Z",
+   "tag": "release-20261218-0010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:18:35Z",
+   "tag": "release-20261218-0014",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:23:29Z",
+   "tag": "release-20261218-0017",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:28:29Z",
+   "tag": "release-20261218-0024",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:33:06Z",
+   "tag": "release-20261218-0030",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:49:07Z",
+   "tag": "release-20261218-0043",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T21:24:33Z",
+   "tag": "release-20261218-0122",
+   "result": "deployed",
+   "why": "healthy"
+  }
+ ],
+ "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
+ "last_tick": "2026-12-17T21:30:14Z",
+ "pending": null,
+ "waiting_since": "2026-12-17T21:22:21Z",
+ "alerted_wait": false,
+ "previous": "release-20261218-0043",
+ "deployed": "release-20261218-0122",
+ "waiting_for": null,
+ "voice": {
+  "built_for": "release-20261218-0122",
+  "heavy_key": "06d34d897ebbc0ea",
+  "failed_for": null,
+  "error": null,
+  "up": "voice",
+  "started_for": "release-20261218-0122",
+  "since": "2026-12-17T21:30:08Z",
+  "keys_at": 1797532849
+ },
+ "self_update": {
+  "ok": true,
+  "at": "2026-12-17T21:24:33Z",
+  "files": [
+   "core.py"
+  ]
+ }
+}
