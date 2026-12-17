@@ -520,3 +520,52 @@ https://antropy.co.uk/blog/why-email-new-requests-to-our-info-email · ICO B2B r
 Sources (summarised): [WHICH] https://for-traders.which.co.uk/advice/how-to-get-regular-work-with-landlords ·
 [T2B-PM] https://www.trade2base.com/blog/property-maintenance-contracts · [TC]
 https://www.tenantcloud.com/property-management/vendor-for-property-managers
+
+## Research 2.11 - Testing two opening styles fairly on small call volumes (for HUMAN-D) (17 Dec)
+
+**The main traps**
+- Peeking: if you check results as they come in and stop when one opening "looks better", noise wins far too often.
+  In one simulation a test with no real difference came out "significant" about 26% of the time, not 5%. The fix is
+  to decide the sample size, or the checkpoints, in advance [EM][PH].
+- Changing several things at once, using an unclear success measure, or a split that isn't random all make the result
+  meaningless [PH].
+
+**How many calls are needed (standard two-proportion sample size, 5% significance, 80% power; worked out by us)**
+
+| Success rate A → B | Difference | Reached calls per opening | With a looser 10% significance |
+|---|---|---|---|
+| 50% → 60% | +10 points | about 390 | - |
+| 50% → 65% | +15 points | about 170 | about 135 |
+| 50% → 70% | +20 points | about 95 | - |
+| 60% → 80% | +20 points | about 80 | about 65 |
+
+**What that means at our volume**
+- We can only reliably detect big differences, 15-20 points or more. Small tweaks (5-10 points) need hundreds of
+  calls per arm, so judge those from transcripts instead.
+- Bayesian read-out, from our own simulation:
+  - 15/30 against 20/30 gives only about 90% probability that B is better;
+  - 25/50 against 33/50 gives about 95%.
+  - Treat about 95% or more as a decision, and 80-95% as "lean B, keep testing".
+
+**Protocol for HUMAN-D**
+1. **One change only.** For example, opening line A against opening line B, with everything else in the prompt
+   identical. Both versions must follow Ray's disclosure rule and say she's an AI whenever asked.
+2. **Randomise per firm,** by a seeded random draw stored with the call. Each firm is in the test once, because repeat
+   calls to the same firm aren't independent. Run both versions in the same weeks and the same time slots, so timing
+   (2.2) can't bias the result.
+3. **Primary measure (fixed in advance):** "next step agreed", counted only on calls that reached someone who can
+   decide or onboard (2.6).
+4. **Secondary measures, watched as guardrails, not used to pick a winner:**
+   - hang-ups in the first 20 seconds;
+   - how often "are you a robot?" comes up;
+   - talk share (2.7);
+   - complaints or opt-outs.
+5. **Decision rule set before starting.** For example: review at 60 reached calls per version and again at 120. Pick
+   B only if the Bayesian probability is at least 95% at a checkpoint. Otherwise keep A, or call it a tie. No other
+   peeks count.
+6. **Log the variant id with every call.** Ray sees a weekly table: calls, reached, next steps, and the probability
+   that B beats A.
+
+Sources (summarised): [EM] https://www.evanmiller.org/how-not-to-run-an-ab-test.html · [PH]
+https://posthog.com/blog/ab-testing-mistakes · Sample sizes and Bayesian figures worked out by us with the standard
+normal-approximation formula and Beta(1,1) priors.
