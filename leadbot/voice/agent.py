@@ -155,6 +155,15 @@ BARGE_IN_S = 0.35
 HEARD_WORDS_PER_S = 2.4
 # BRAIN3 17 Dec (CALL-TEST): a backchannel ('Mm.') played this recently is the gap's filler - no 'Mm, okay.' clip too
 BC_GAP_S = 6.0
+
+
+def _farewell(text) -> bool:
+    """ACK-GUARD: naturalness.farewell (a goodbye at the end of their words, or an opt-out)."""
+    try:
+        from .naturalness import farewell
+        return farewell(text)
+    except Exception:                                    # noqa: BLE001
+        return False
 # TIMING3 17 Dec (CALL-TEST bench 'waits': 'Yes, I look after the contractors here. Go on.' was split by the VAD into
 # two segments 0.17 s apart; speech-to-text heard the whole sentence in the first and 'on.' in the second, and 'on.'
 # got a reply of its own): a segment that starts within JOIN_S of the last one's end is the same sentence going on -
@@ -342,6 +351,7 @@ class TurnBridge:
         # an 'Mm.' / 'Mm, okay.' never goes in front of 'not interested' / 'bye'; when her last backchannel played
         self.partial_seen: str | None = None
         self.last_bc_at: float | None = None
+        self.last_clip_at: float | None = None           # ACK-GUARD: the last acknowledgement / holding clip
         self.ahead_on = str((vcfg or {}).get("model_ahead", True)).strip().lower() not in ("false", "off", "0", "no")
 
     @property
@@ -969,14 +979,27 @@ class TurnBridge:
             self.partial = t
             self.partial_seen = t                        # BRAIN3: kept for the ack / backchannel check
 
+    def voice_on(self) -> bool:
+        """ACK-GUARD 17 Dec (CALL-TEST bench 'goodbye': 'Yeah.' / 'Mm-hm.' / 'Right.' ~1.5 s after 'No thanks, we're
+        not interested. Bye.'): the caller's voice is on right now - the VAD hears them (TurnGate.speaking), not the
+        silence after their last word that Smart Turn holds as a possible mid-sentence pause (the bridge still counts
+        that as 'talking' until the turn ends). Without Smart Turn there is no hold: the VAD's own state (its 'stopped'
+        ends the backchannel timer too)."""
+        g = getattr(self, "turn_gate", None)
+        if g is not None:
+            return bool(getattr(g, "speaking", False)) and not bool(getattr(g, "holding", False))
+        bc = getattr(self, "backchannel", None)
+        return bool(getattr(self, "caller_talking", False)) or getattr(bc, "started", None) is not None
+
     def ending_heard(self) -> bool:
         """BRAIN3 (HUMAN-A: no acknowledgement before an opt-out): the caller's words this turn - Scribe's partial ones
         while they talk, or the final ones - are an opt-out, a goodbye or 'not today'. Then no 'Mm.' and no 'Mm, okay.'
         in front of the close."""
         from . import script
         t = self.turn or {}
-        for said in (getattr(self, "partial_seen", None), t.get("said")):
-            if said and (script.wants_out(said) or script.ends_call(said)):
+        g = getattr(self, "turn_gate", None)             # ACK-GUARD: on whisper, the held turn's early words too
+        for said in (getattr(self, "partial_seen", None), t.get("said"), getattr(g, "early_words", None)):
+            if said and (script.wants_out(said) or script.ends_call(said) or _farewell(said)):
                 return True
         return False
 
@@ -1095,6 +1118,7 @@ class TurnBridge:
         t[kind] = True
         t["filled"] = True
         self.turns_since_filler = 0
+        self.last_clip_at = self.clock()                 # ACK-GUARD: no backchannel in this gap after it
         now, heard = self.clock(), self.heard_end()      # TIMING: when, against her audio's end and their last sound
         self._tl("fillers_after_caller_ms", round((now - t["end"]) * 1000))
         if heard is not None:
@@ -1277,6 +1301,11 @@ class TurnBridge:
             return None
         t = self.turn or {}
         if (t.get("filled") and not t.get("ready")) or self.ending_heard():
+            return None
+        if not self.voice_on():                          # ACK-GUARD: only while their voice really goes on - never
+            return None                                  # in the silence Smart Turn holds after their last word
+        clip = getattr(self, "last_clip_at", None)       # ACK-GUARD: never 'Mm, okay.' then 'Mm.' in one gap
+        if clip is not None and self.clock() - clip < BC_GAP_S:
             return None
         bc = self.backchannel.due()
         if bc:
