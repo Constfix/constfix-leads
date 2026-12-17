@@ -57,7 +57,9 @@ CREATE TABLE IF NOT EXISTS voice_calls (
 """
 DEFAULTS = {"enabled": False, "transport": "sip", "monthly_cap_gbp": 0, "est_gbp_per_call": 0.05,
             "window": {"days": [0, 1, 2, 3, 4], "start": "09:30", "end": "17:00"}, "max_attempts": 2,
-            "per_day": 30, "consent_max_days": 183, "stale_minutes": 15, "test_only": True}
+            "per_day": 30, "consent_max_days": 183, "stale_minutes": 15, "test_only": True,
+            # HUMAN-D 17 Dec: what Ray's own test phone hears - 'briefed' (what signed firms hear) | 'unbriefed'
+            "test_opening": "briefed"}
 # England & Wales bank holidays (gov.uk) 2026-2027; 24 Dec - 1 Jan is always closed (BLACKOUT)
 BANK_HOLIDAYS = {"2026-01-01", "2026-04-03", "2026-04-06", "2026-05-04", "2026-05-25", "2026-08-31", "2026-12-25",
                  "2026-12-28", "2027-01-01", "2027-03-26", "2027-03-29", "2027-05-03", "2027-05-31", "2027-08-30",

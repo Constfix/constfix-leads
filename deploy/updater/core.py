@@ -456,6 +456,7 @@ MODULES: dict[str, dict] = {
     # B4 16 Dec: AI calls (OFF) - counts only (consent rows by state, calls by outcome, the reply gap); never a number.
     # No --test-calls here: calls are never placed from the diag channel.
     "voice.calls": {"pos": set(), "flags": {"--report": None}},
+    "voice.quality": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 50)}},   # HUMAN-D: how human calls sound
     # B4 16 Dec: rotation watch (rules W1-W3 over the 7-day rotation forms) - read-only numbers + which rule holds
     "rotation_watch": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)
