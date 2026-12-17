@@ -1,0 +1,10 @@
+== diag pecr2d at 2026-12-17T03:42:36Z (server time UTC) ==
+
+$ sql: SELECT date(e.ts) d, f.source, COUNT(DISTINCT e.firm_id) firms FROM events e JOIN firms f ON f.id=e.firm_id WHERE e.type='rejected' AND e.ts >= datetime('now','-2 days') AND json_extract(e.data,'$.ndp') LIKE 'no active company with exactly%' AND f.company_no IS NOT NULL AND f.company_no<>'' GROUP BY 1,2 ORDER BY 1,3 DESC
+d	source	firms
+2026-12-16	ch_bulk	11
+2026-12-16	companies_house	6
+2026-12-16	ico	2
+2026-12-17	companies_house	6
+2026-12-17	ch_bulk	5
+(5 row(s))

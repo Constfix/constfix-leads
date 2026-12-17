@@ -1,0 +1,20 @@
+== diag value1b at 2026-12-17T03:42:36Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:ch_requests%' AND (key LIKE '%2026-12-16%' OR key LIKE '%2026-12-17%') ORDER BY key
+key	value
+finder_used:ch_requests:2026-12-16	8000
+finder_used:ch_requests:2026-12-17	1217
+finder_used:ch_requests:link_recheck:2026-12-16	4
+finder_used:ch_requests:officers:2026-12-17	242
+finder_used:ch_requests:source:ch_bulk:2026-12-16	3
+finder_used:ch_requests:source:ch_bulk:2026-12-17	54
+finder_used:ch_requests:source:ico:2026-12-16	1352
+finder_used:ch_requests:source:ico:2026-12-17	787
+finder_used:ch_requests:source:rmc_self:2026-12-16	233
+finder_used:ch_requests:source:rmc_self:2026-12-17	120
+(10 row(s))
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'finder_used:directory_pages%' AND (key LIKE '%2026-12-16%' OR key LIKE '%2026-12-17%') ORDER BY key
+key	value
+finder_used:directory_pages:2026-12-16	1800
+(1 row(s))
