@@ -87,7 +87,10 @@ FORM_HOSTS = re.compile(r"hsforms\.(?:com|net)|hubspot\.com|hubapi\.com|formspre
                         r"web3forms|staticforms|kwesforms|formbold|(?:^|\.)webflow\.com|"
                         # ENH-B3 17 Dec: Framer's form endpoint (live resadore.com: HTTP 201 not seen -> 'failed' ->
                         # sent again), EmailJS (live 412s ignored -> 'form unchanged'), Formspark
-                        r"(?:^|\.)api\.framer\.com|(?:^|\.)emailjs\.com|submit-form\.com", re.I)
+                        r"(?:^|\.)api\.framer\.com|(?:^|\.)emailjs\.com|submit-form\.com|"
+                        # FORMRATE1 17 Dec (live krisleakdetection.co.uk: a thank-you, then a POST to LeadConnector /
+                        # GoHighLevel answered 200 - judged 'nothing left' and tried again): GoHighLevel's forms
+                        r"(?:^|\.)leadconnectorhq\.com|(?:^|\.)msgsndr\.com", re.I)
 # BUG1 (16 Dec: 13 of 45 'thank-you on the page' proofs didn't say WHAT took the message): what our details look like
 # in a request body - our email (net.email) or 'constfix' (our name, company, website and signature all carry it)
 OUR_MARK = "constfix"

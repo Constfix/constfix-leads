@@ -1477,6 +1477,24 @@ def _left_browser(before: dict) -> bool:
         return True
 
 
+LATE_REQUEST_S = 6.0          # FORMRATE1: how long a page that acted as if sent may take to send its request
+
+
+def _late_request(page, before: dict, wait_s: float | None = None) -> bool:
+    """Their page showed a thank-you / moved on / emptied the form but no request had left yet: wait up to
+    LATE_REQUEST_S for one (their script may post after drawing the thank-you). True once one has left."""
+    end = time.monotonic() + (LATE_REQUEST_S if wait_s is None else wait_s)
+    while True:
+        if _left_browser(before):
+            return True
+        if time.monotonic() >= end:
+            return False
+        try:
+            page.wait_for_timeout(500)
+        except Exception:
+            return _left_browser(before)
+
+
 def _grey_zone(page, before: dict) -> tuple[str, str]:
     """No clear message after waiting. Form emptied (or gone), or the site's server took the POST, and no error ->
     probably sent ('sent_unconfirmed': counts toward the cap, rotates like a send, shown separately in amber).
@@ -1494,6 +1512,17 @@ def _grey_zone(page, before: dict) -> tuple[str, str]:
     nl0 = before.get("net")
     logged = nl0 is not None and hasattr(nl0, "any_posts")
     left = _left_browser(before)
+    if logged and not left and (before.get("page_ok") or page.url != before["url"] or not st["form_present"]
+                                or st["cleared"]):
+        # FORMRATE1 17 Dec (live krisleakdetection: thank-you first, its POST to LeadConnector a moment later): their
+        # page reacted as if sent - give a late request a few seconds before deciding nothing left
+        left = _late_request(page, before)
+        if left:
+            st = B.judge_state(page, before["frame"], before["index"], before["fields"])
+            net = before["net"].evaluate() if before.get("net") else net
+            taken = _taken_verdict(before, net)
+            if taken:
+                return taken
     if logged and not left:
         errs = [e for e in F.field_errors(page, {"frame": before["frame"], "index": before["index"]}) if e.get("words")]
         if errs:                               # the site refused a box (its own words) and nothing was sent

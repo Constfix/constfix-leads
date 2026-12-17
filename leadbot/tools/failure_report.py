@@ -54,6 +54,11 @@ GROUPS: list[tuple[str, str, str, re.Pattern]] = [(k, label, side, re.compile(rx
     # CONV1: a thank-you on their page while nothing left the browser, even pressed again (never tried again)
     ("their_not_connected", "Their form shows a thank-you but sends nothing (not connected)", "their",
      r"showed a thank-you .{0,120}but no request left the browser|form isn'?t connected to anything"),
+    # FORMRATE1 17 Dec (live mdlettings 798/1019, step4property 788/1006, moritaestates 988/1016: each tried twice):
+    # their page went on / emptied / hid the form as if sent, yet no request was seen leaving - never tried again
+    ("page_moved_no_request", "Their page acted as if sent (moved on / emptied the form) but no request was seen",
+     "unclear", r"nothing was sent: their page (?:went to another page|emptied the form|hid the form), but no request "
+                r"left the browser"),
     ("their_server", "Their website crashed on Send (server error 5xx)", "their",
      r"http 5\d\d|server error 5\d\d|internal server error|server error\b|submission failed because of a server "
      r"error|network error"),
