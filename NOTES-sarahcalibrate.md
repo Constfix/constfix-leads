@@ -72,9 +72,33 @@ What this means:
 
 Total calibration spend: $0.1657 for 80 judge calls, two runs, both approved.
 
+**Ray's real test calls (lesson 6)** were scored in `0sarahcalibrate-ray1` on release 0208, prompt cal-6, the 10 newest
+(#13-#23): **median 51** (p10 12, range 8-84). The lead had me write it to board/sarah as `ray_natural` 51 and
+`ray_calls` 10.
+
+| comparison, same judge | median |
+|---|---|
+| real people | 90 |
+| robot calls (22 scored) | 61 |
+| Ray's real calls | 51 |
+
+Ray's newest calls:
+
+| call | score | top fault |
+|---|---|---|
+| #20 | 8 | repeating herself |
+| #21 | 12 | repeating herself (the email line said again word for word) |
+| #22 | 12 | repeating herself (the email line again, plus his question about why he should email not answered) |
+| #23 | 40 | listening (repeating 'Got it' and restarting the pitch instead of answering) |
+
+The older calls scored 33-84. The main pattern is the email line said again word for word, with Ray's question left
+unanswered. 6 older test calls are not scored yet. Cost: $0.0266 for 10 judge calls. Two of the judge's fixes quote a
+firm name from the call. They are in the diag log; keep them out of anything lead-facing.
+
 ## Cost
 
 - **Calibration:** $0.0744 (cal-4) + $0.0913 (cal-6, approved by the lead) = $0.1657 for 80 judge calls (llm_robot, inside the robot day budget).
+- **Ray's test calls:** $0.0266 for 10 judge calls (approved).
 - **Judge prompt:** cal-6 is ~1,100 characters longer than cal-5 (~+280 tokens), plus the caller's real lines (lesson 4, a few hundred characters). That is roughly +$0.0003-0.0005 per judged robot call on Haiku, inside `llm_usd_per_day` <= $10. No caps, limits or switches were changed.
 
 ## Tests
