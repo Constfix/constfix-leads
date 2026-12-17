@@ -488,7 +488,7 @@ def test_rays_test_calls_are_judged_newest_first_once_per_judge_version_read_onl
     assert res["waiting"] == 2 and len(res["new"]) == 10
     stored = rn.test_scores(lb.robot_db(ctx))[rn.JUDGE_VERSION]
     assert stored[str(ids[-1])] == {"natural": 71, "weakest": "wording", "fix": "Shorter sentences.",
-                                    "v": rn.JUDGE_VERSION, "at": "2026-12-17 21:00"}
+                                    "v": rn.JUDGE_VERSION, "at": "2026-12-17 21:00", "said_twice": 0}
     assert [tuple(r) for r in ctx.db.all("SELECT * FROM voice_calls ORDER BY id")] == before     # read-only
     seen.clear()
     rn.score_test_calls(ctx, 10, ask=ask)                            # only the 2 left; nothing judged twice
@@ -536,6 +536,8 @@ CALL19 = [{"who": "ai", "text": "Who do you use for repairs at the moment?"}, {"
     ("Answer what Ray asked before pitching.", "Answer what [name] asked before pitching."),
     ("Acknowledge Kestrel by name.", "Acknowledge [name] by name."),                       # the firm on the call
     ("Urang came up twice: confirm it back.", "[name] came up twice: confirm it back."),
+    ("Read back john.smith@kestrel.co.uk once, then give sales@constfix.co.uk.",       # a person's address: masked
+     "Read back [email] once, then give sales@constfix.co.uk."),
 ])
 def test_names_are_stripped_from_a_fault_before_it_is_stored(fix, want):
     assert rn.clean_fault(fix, CALL19, names=["Kestrel Lettings Ltd"]) == want
@@ -573,7 +575,7 @@ def test_a_call_to_rays_test_phone_scores_itself_once_with_no_names_stored(ctx):
     got = rn.after_call(ctx, rid, ask=ask)
     assert seen == [f"voice_robot_natural_test#c{rid}"]
     assert got == {"natural": 44, "weakest": "listening", "fix": "Confirm '[name]' back to [name] once.",
-                   "v": rn.JUDGE_VERSION, "at": "2026-12-18 09:00"}
+                   "v": rn.JUDGE_VERSION, "at": "2026-12-18 09:00", "said_twice": 0}
     raw = lb.robot_db(ctx).kv_get(rn.TEST_KEY)
     assert "Urang" not in raw and "Kestrel" not in raw and json.loads(raw)[rn.JUDGE_VERSION][str(rid)] == got
     assert rn.after_call(ctx, rid, ask=ask) == got and len(seen) == 1           # once per judge version
@@ -663,3 +665,52 @@ def test_the_background_judge_never_raises_and_needs_a_model(ctx):
     t = rn.after_call_async(ctx, rid, ask=lambda u, p: '{"natural": 66, "weakest": "timing", "fix": ""}')
     t.join(5)
     assert rn.test_scores(lb.robot_db(ctx))[rn.JUDGE_VERSION][str(rid)]["natural"] == 66
+
+
+# ---------------------------------------------------------------- 11. calibrate-8: said twice, word for word
+EMAIL = "You can email us at sales@constfix.co.uk, and if you'd rather we didn't call again, just say."
+CALL22 = [{"who": "ai", "text": "Hi, it's Sarah from ConstFix, have you got two minutes?"},
+          {"who": "them", "text": "Why should I email you?"},
+          {"who": "ai", "text": EMAIL},
+          {"who": "them", "text": "That's not what I asked."},
+          {"who": "ai", "text": "[softly] Sorry. " + EMAIL + " Thanks, bye."},      # v4 tag, then the same line
+          {"who": "them", "text": "You said that already."},
+          {"who": "ai", "text": "you can email us at Sales@ConstFix.co.uk, and if you'd rather we didn't call "
+                                "again, just say!"},                                # case and end mark differ only
+          {"who": "ai", "text": "Okay, thanks. Okay, thanks. Is Kestrel Lettings still on your list? Is Kestrel "
+                                "Lettings still on your list?"}]
+
+
+def test_said_twice_counts_every_verbatim_repeat_of_a_five_word_sentence_in_the_call():
+    st = rn.said_twice(CALL22, names=["Kestrel Lettings Ltd"])
+    assert st["count"] == 3                       # the email line 3 times (+2), the firm question twice (+1)
+    assert st["top"][0] == (EMAIL[:80], 3)                                   # (kept short)
+    assert st["top"][1] == ("Is [name] [name] still on your list?", 2)       # no firm name kept
+    assert "Okay, thanks" not in str(st["top"])                               # under 5 words: never counted
+    assert rn.said_twice(TALK)["count"] == 0 and rn.said_twice([])["count"] == 0
+
+
+def test_robot_calls_store_it_and_the_summary_names_it(ctx):
+    rdb, rid = _robot_call(ctx, transcript=CALL22)
+    res = lb.score_row(ctx, rdb, rdb.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid,)), natural=False)
+    assert res["n"]["said_twice"] == 3 and res["n"]["said_twice_top"][0][1] == 3
+    rdb2, rid2 = _robot_call(ctx)
+    lb.score_row(ctx, rdb2, rdb2.one("SELECT * FROM voice_robot_calls WHERE id=?", (rid2,)), natural=False)
+    rdb.execute("UPDATE voice_robot_calls SET state='done'")
+    day = ctx.now().date().isoformat()
+    s = lb.summary(ctx, day)
+    assert s["said_twice"]["calls"] == 2 and s["said_twice"]["with"] == 1 and s["said_twice"]["repeats"] == 3
+    text = lb.summary_text(ctx, day)
+    assert (f"said twice word for word (a sentence of 5+ words, same call): 1 of 2 calls, 3 repeats; worst: #{rid} x3 "
+            f"'{EMAIL[:60]}'") in text
+
+
+def test_rays_calls_show_it_per_call_in_the_report(ctx):
+    rid = _ray_call(ctx, transcript=CALL22)
+    rn.after_call(ctx, rid, ask=lambda u, p: '{"natural": 12, "weakest": "repetition", "fix": "Say it once."}')
+    calls = rn.test_scores(lb.robot_db(ctx))[rn.JUDGE_VERSION]
+    assert calls[str(rid)]["said_twice"] == 3
+    text = rn.test_calls_text({"version": rn.JUDGE_VERSION, "calls": calls}, lb.robot_db(ctx))
+    assert f"#{rid} 2026-12-18 09:00: 12/100; top fault: repeating herself - Say it once.; said twice word for " \
+           "word: 3" in text
+    assert "Ray's calls with a sentence said twice word for word: 1 of 1 (3 repeats)" in text
