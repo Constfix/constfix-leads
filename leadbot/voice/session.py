@@ -1121,6 +1121,12 @@ class CallSession:
                          "their contractor list for repairs), then one simple question.")
         if script.cant_hear(said):
             notes.append("They can't hear you well: fewer, simpler words. Don't spell anything out.")
+        if getattr(self, "_close_talk", False):        # SARAH-FLOW (Ray's test call #20)
+            notes.append("You'd started your goodbye and they spoke over it: answer what they said in one or two "
+                         "short sentences. Don't repeat our email, the goodbye or anything you've said already.")
+        if getattr(self, "_end_after", False):
+            notes.append("This is the last thing before you wrap up: answer it in one or two short sentences. The "
+                         "close follows by itself - don't say goodbye or our email.")
         if script.greeted_her(said) and self._intro_heard():   # SARAH-FLOW (Ray's test call #18)
             notes.append("They've just greeted you by name, so they know who you are: don't say your name or ConstFix "
                          "again, and no 'Got it'. A quick 'Hi!', then why you're calling in one line.")
@@ -1235,6 +1241,39 @@ class CallSession:
         last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
         return bool(last) and str(last.get("text") or "").rstrip().endswith(script.FALLBACK)
 
+    def _talks_on(self, said: str) -> bool:
+        """SARAH-FLOW (#20): after her close they ask something or say more - not a goodbye, not 'what was the
+        email?' / the address, not an opt-out."""
+        t = " ".join(str(said or "").split())
+        if not t or script.says_goodbye(t) or script.asks_repeat(t) or script.asks_address(t) or script.wants_out(t):
+            return False
+        return "?" in t or script.asks_question(t) or len(re.findall(r"[a-z']+", t.lower())) >= 5
+
+    _TRAILING = re.compile(r"(?i)(?:\.\.\.|\u2026|-|\b(?:has|have|had|is|are|was|were|the|a|an|to|of|and|or|but|what|which|"
+                           r"so|with|for|about|if|that|your|my|our|do|does|can|could|would|will),?)\s*$")
+
+    def _unfinished(self, said: str) -> bool:
+        """'Okay. What has...' / 'I said, um-' - cut off mid-sentence (they are still talking)."""
+        return bool(self._TRAILING.search(str(said or "").strip()))
+
+    def _close_said(self) -> bool:
+        """Her close was said on this call (whole or cut)."""
+        return any(t["who"] == "ai" and str(t.get("note") or "").startswith(("close", "interrupted close"))
+                   for t in self.transcript)
+
+    def close_heard(self) -> bool:
+        """SARAH-FLOW (#20): the close's opt-out offer has reached them - a whole close, or a cut one heard past the
+        offer. Then a later ending is a plain 'Goodbye.', never the close again."""
+        for t in self.transcript:
+            note = str(t.get("note") or "")
+            if t["who"] != "ai":
+                continue
+            if note == "interrupted close" and script.opt_out_offered(t.get("heard_upto")):
+                return True
+            if note.startswith("close") and note != "close: they asked for our address":
+                return True
+        return False
+
     def _gas_said(self) -> bool:
         """SARAH-FLOW (#206, #208: three times in a call): Ray's gas line was said on this call already."""
         return any(t["who"] == "ai" and script.GAS_LINE in str(t.get("text") or "") for t in self.transcript)
@@ -1293,11 +1332,11 @@ class CallSession:
                 return script.GOODBYE, True
             return None
         if now - self.t_start >= MAX_CALL_S:             # never reached in practice (the close comes at CLOSE_AT_S)
-            text = script.close_and_bye(self.ctx.limits)
+            text = script.GOODBYE if self.close_heard() else script.close_and_bye(self.ctx.limits)   # SARAH-FLOW
             self._say("ai", text, note="call length cap: close + goodbye")
             self._end("talked" if self.turns else "no_conversation")
             return text, True
-        if now - self.t_start >= CLOSE_AT_S:
+        if now - self.t_start >= CLOSE_AT_S and not self._close_said():   # SARAH-FLOW (#20): once a call
             return self._close()
         return None
 
@@ -1568,13 +1607,18 @@ class CallSession:
             return bye, True
         last = next((t for t in reversed(self.transcript) if t["who"] == "ai"), None)
         heard_close = False
-        if last is not None and last.get("note") == "interrupted close":
+        cut = last is not None and last.get("note") == "interrupted close"
+        # SARAH-FLOW (Ray's test call #20: 'Why you telling me your email?' got the whole close 3 more times): after
+        # her close - cut or whole - a question or more to say (not a goodbye, not 'what was the email?', not an
+        # opt-out: that was answered above) is answered by the model; the close is never said back to them
+        self._close_talk = (cut or self._closing()) and self._talks_on(said)
+        if cut and not self._close_talk:
             if not script.opt_out_offered(last.get("heard_upto")):
                 return self._close()                     # they talked over the close: say it again
             heard_close = True                           # SARAH-FLOW (robot #165: 'That's right.' over its last words
             # got the whole close again): the opt-out offer had gone out (the transport's cautious estimate) - it is
             # never said twice; their words are answered as after the close
-        if self._closing() or heard_close:               # after the close: goodbye
+        if (self._closing() or heard_close) and not self._close_talk:   # after the close: goodbye
             if script.asks_address(said) and not script.says_goodbye(said):   # BRAIN2: the address when asked
                 text = script.contact_line(self.ctx.limits)
                 self._say("ai", text, note="close: they asked for our address")
@@ -1590,6 +1634,8 @@ class CallSession:
             return bye, True
         if script.ends_call(said):                       # BRAIN2 (robot calls #1-#16): 'Okay, thanks. Bye.' / 'Not
             text = script.close_and_bye(self.ctx.limits)             # today.' -> the close now (PECR: contact + opt-
+            if self.close_heard():                                   # SARAH-FLOW (#20): heard once - 'Goodbye.'
+                text = script.GOODBYE
             if script.asks_if_human(said):                           # out), never more pitch; the call ends
                 text = f"{script.disclosure_for(said)} {text}"
             self._say("ai", text, note="close: the caller said goodbye")
@@ -1674,6 +1720,14 @@ class CallSession:
         if got is not None:
             return got
         if self.turns > self.max_turns or self.clock() - self.t_start >= CLOSE_AT_S:
+            # SARAH-FLOW (Ray's test call #20: 'Okay. What has...' - his 15th turn, mid-question - got the close): a
+            # question is answered first and the close follows in the same turn; an unfinished line is let finish;
+            # once a close was said the cap never says it again (MAX_CALL_S in tick still ends the call)
+            if self._close_said():
+                return None
+            if script.asks_question(said) or "?" in said or self._unfinished(said):
+                self._end_after = not self._unfinished(said)
+                return None
             return self._close()                         # turns / call-length cap: the close now
         return None
 
@@ -1784,7 +1838,9 @@ class CallSession:
         unsure = unsure or (heard == "unsure" and not (script.asks_if_human(said) or script.wants_out(said)))
         self._say("them", said, note="unsure" if unsure else None, heard="sure" if heard == "sure" and not unsure else None)
         self._gas_lead = False
+        self._close_talk = self._end_after = False      # SARAH-FLOW (#20): set by _fixed for this turn
         fixed = self._fixed(said)
+        end_after, close_talk = bool(self._end_after) and fixed is None, bool(self._close_talk) and fixed is None
         gas_lead, self._gas_lead = bool(self._gas_lead) and fixed is None, False
         if fixed is not None:
             self.cancel_ahead("fixed")                   # LATENCY: an in-code answer - no model this turn
@@ -2217,6 +2273,15 @@ class CallSession:
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)
             why = why or "empty"
+        if end_after and not end and any(len(x.split()) > 3 for x in spoken if x != filler):
+            end = True                                   # SARAH-FLOW (#20): the cap - answered, now the close
+        if end and self.close_heard():                   # SARAH-FLOW (#20): the close was heard already - never again
+            self._say("ai", " ".join(spoken + [script.GOODBYE]), note="goodbye: the close was heard already")
+            self._end("talked")
+            for t in tail:
+                yield t, False
+            yield script.GOODBYE, True
+            return
         if end:                                          # done / not interested / bad time: the close first
             said_before = " ".join(spoken)
             thanked = script.thanks_in(said_before)      # BRAIN2: her own thanks already said -> not again

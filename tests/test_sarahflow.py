@@ -569,3 +569,60 @@ def test_what_kind_of_properties_is_never_asked_after_they_said(ctx):
     s.opening()
     reply, _ = s.hear("Go on. We're a lettings agency, mostly flats in Lewisham.")
     assert "kind of properties" not in reply and reply.endswith("Who looks after repairs for those?")
+
+
+# ---------------------------------------------------------------- 13. Ray's test call #20 (20:42 UTC): endings
+def _ray20(ctx, replies, seen=None, turns=2):
+    s = _session(ctx, ["Brilliant, thanks. So, um, we do repairs and maintenance across London. Who looks after your "
+                       "contractors at the moment?", *replies], seen)
+    s.max_turns = turns                                              # (the call reached the 14-turn cap at [29])
+    s.opening()
+    s.hear("Yeah, sure.")                                            # [7]
+    return s
+
+
+def test_ray_20_an_unfinished_question_at_the_cap_is_not_closed_on(ctx):
+    s = _ray20(ctx, ["Fair question. We've done over thirty thousand jobs since we started.",          # [28]
+                     "Sorry, go on?",                                                                  # to [29]
+                     "We also do damp and mould, leaks and doors, all with photos and an itemised invoice."])
+    s.hear("Yeah. So what's the benefits of ConstFix? Why should we choose them?")                     # [27]
+    reply, end = s.hear("Okay. What has...")                                                           # [29]
+    assert reply == "Sorry, go on?" and not end                      # it was the whole close, mid-question
+    reply, end = s.hear("What else do you do?")                      # his question: answered, then the close
+    assert reply.startswith("We also do damp and mould") and reply.endswith(SHORT)
+
+
+def test_ray_20_never_the_close_again_when_they_talk_over_it(ctx):
+    s = _ray20(ctx, ["Sorry, I meant you can email us anytime. We also cover roofs, drains and electrics.",
+                     "Sorry, that's only if you want to send something over. What else can I tell you?"])
+    s._close()                                                       # [30] the close ...
+    s.interrupted("You can email us at sales at constfix dot co dot uk, and")       # ... cut by Ray
+    reply, end = s.hear('I never said you, I need to email you. I said, "What else?"')                # [31]
+    assert SHORT not in reply and "roofs, drains and electrics" in reply and not end   # it was the close again
+    reply, end = s.hear("Why you telling me your email?")                                              # [33]
+    assert SHORT not in reply and not end
+
+
+def test_ray_20_a_question_after_a_heard_close_is_answered_never_goodbye(ctx):
+    s = _ray20(ctx, ["Sorry, that's only if you want to send something over. What else can I tell you?"])
+    s._close()
+    s.interrupted(SHORT)                                             # heard in full, opt-out included
+    reply, end = s.hear("Why you telling me your email?")
+    assert reply.startswith("Sorry, that's only if") and not end    # was 'Goodbye.' and the line down
+    reply, end = s.hear("Okay, bye.")
+    assert end and SHORT not in reply                                # the close is never said twice
+
+
+def test_ray_20_opt_out_and_goodbye_after_a_cut_close_stay_as_they_were(ctx):
+    s = _ray20(ctx, [])
+    s._close()
+    s.interrupted("You can email us at sales at")
+    reply, end = s.hear("Please don't call us again.")              # do-not-call: exactly as before (hard line)
+    assert reply == script.opt_out_close(ctx.limits) and end and s.outcome == "opted_out"
+
+
+def test_ray_20_a_goodbye_over_a_cut_close_still_gets_the_close(ctx):
+    s = _ray20(ctx, [])
+    s._close()
+    s.interrupted("You can email us at sales at")
+    assert s.hear("Okay, bye.")[0] == SHORT                          # the opt-out offer wasn't heard yet: said

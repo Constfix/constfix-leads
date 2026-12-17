@@ -138,6 +138,14 @@ Lesson 3 (busy "can't talk" twice means the close at once) has been in since 4c0
 A question of hers that asks for any of these again, in any words and including a check ("did you say it's you who handles ...?"), is dropped (`_drop_why`: "already answered: ..."). The model is told what they've already said.
 - Cases: Ray's #18 [7], #19's "which firm", the firm type.
 
+### Ray's test call #20 (20:42 UTC): never the close twice, never mid-question (18 Dec)
+
+**12l.** Ray's 15th turn, "Okay. What has..." (mid-question), went over the 14-turn cap (`MAX_TURNS`), so the close was said in code. He then talked over it three times ("Why you telling me your email?"), and each time the whole close was said again ("interrupted close").
+- **The cap.** A question is answered first and the close follows in the same turn. An unfinished line ("What has...", "I said, um-") is let finish. Once any close was said, the cap (and the 255 s tick) never says it again. MAX_CALL_S still ends the call.
+- **Talked over.** After a close, cut or whole, a question or more to say is answered by the model, never with the close again. A note says don't repeat our email or the goodbye.
+- **Already heard.** Once the close's opt-out offer has been heard, any later ending (their bye, silence, the 300 s cap) is a plain "Goodbye."
+- **Unchanged (hard line).** An opt-out is answered exactly as before. A goodbye over a close cut before its opt-out offer still gets the whole close.
+
 ### ab830047: robot hearing (robot only)
 
 **13.** The robot no longer takes a lone "Bye." heard from Sarah before her close as her close. In #196 its whisper heard her 0.3 s "Mm." as "Bye.", and it hung up.
@@ -151,9 +159,9 @@ A question of hers that asks for any of these again, in any words and including 
 - `leadbot/voice/robot_bugs.py`: the judge's close rule.
 
 ## Tests
-- `tests/test_sarahflow.py` (69) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
+- `tests/test_sarahflow.py` (74) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
 - `tests/test_loopback.py::test_a_game_caller_that_decides_to_go_says_it_then_hangs_up` was updated: the robot now waits for her close after "Not interested. Bye."
-- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2273 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
+- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2278 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
   - 2 tests fail the same way on main, both network-only (huggingface blocked here): test_smartturn.py::test_the_session_loader_records_why_and_never_raises and test_voiceb_loop_free.py::test_models_load_in_a_worker_thread_and_fall_back_to_the_loop.
 - `script.wording_approved()` is still True: no approved text changed, and no new fixed wording. Sarah only uses LET_GO, CLOSE_SHORT, BRIEFED_WHO, GAS_LINE, GOODBYE; the rest is the model's own words under notes.
 
