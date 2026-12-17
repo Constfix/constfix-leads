@@ -528,7 +528,8 @@ def test_briefs_learn_from_the_coach_per_firm_type(ctx, monkeypatch):
     call_id = _queued(ctx, cid)
     brain.hold(ctx, _qrow(ctx, call_id), spawn=sync)
     sent = llm.client.bodies[0]["messages"][0]["content"]
-    assert "What went wrong on her recent calls to this kind of firm" in sent and "pitched before answering (x2)" in sent
+    assert "What went wrong on her recent calls to this kind of firm" in sent
+    assert "pitched before answering (x2)" in sent
     b = ctx.db.one("SELECT * FROM voice_brain_briefs WHERE call_id=?", (call_id,))
     assert "- Watch for: Answer their question before any pitch." in b["brief"]
     ctx.db.execute("INSERT INTO voice_brain_briefs(src, call_id, firm_type, state, requested_at) VALUES "
@@ -538,3 +539,23 @@ def test_briefs_learn_from_the_coach_per_firm_type(ctx, monkeypatch):
                    (json.dumps({"faults": [{"turn": 2, "kind": "repeated a line", "what": "x"}]}),))
     again = _queued(ctx, cid)                                                   # a new pattern: a new brief, not reuse
     assert brain.hold(ctx, _qrow(ctx, again), spawn=sync) is True and len(llm.client.bodies) == 2
+
+
+def test_rays_test_call_review_gets_its_naturalness_score_and_waits_for_it(ctx, monkeypatch):
+    from leadbot.voice import robot_natural as rn
+    llm = opus([COACH_JSON])
+    (done,) = _talked(ctx, monkeypatch)
+    ctx.db.execute("UPDATE voice_calls SET metrics=? WHERE id=?", (json.dumps({"turn_detector": "smart"}), done))
+    rdb = loopback.robot_db(ctx)
+    naps = []
+
+    def nap(s):                                     # the judge's score lands while the coach waits
+        naps.append(s)
+        rdb.kv_set(rn.TEST_KEY, json.dumps({rn.JUDGE_VERSION: {str(done): {
+            "natural": 12, "weakest": "repetition", "fix": "Answer 'why email you?' instead of repeating the line"}}}))
+    brain._ready_wait(ctx, done, robot=False, sleep=nap)
+    assert len(naps) == 1                                                       # waited once, then the score was there
+    out = brain.coach_after(ctx, done, llm=llm)
+    assert out["natural"] == 12
+    sent = llm.client.bodies[0]["messages"][0]["content"]
+    assert '"naturalness_judge": {"natural": 12, "weakest": "repetition"' in sent

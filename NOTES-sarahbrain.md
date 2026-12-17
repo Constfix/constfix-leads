@@ -127,6 +127,14 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
 - **New pattern, new brief.** The reuse key includes the firm type's top fault kinds, so a new pattern gets a new
   brief and an unchanged one keeps reusing. `PREP_VERSION` is now p2.
 
+### Step 5 (lesson brain-5): the coach reads Ray's test-call score; main merged
+- **The coach reads Ray's test-call score.** On main, SARAH-CALIBRATE 7 now scores each of Ray's test calls on the
+  cal-6 judge in the background (`robot_natural.after_call`). The coach of a test call now waits up to 45 s more
+  for that score, then includes it: the score, the weakest area, and the fix, scrubbed. So the review of Ray's
+  calls rests on the same judge as the robots. `natural` is stored with the review.
+- **Main merged.** `origin/main` (55a2192f) is merged into the branch. It merged cleanly: the `_system` wrapper
+  sits after SMALLTALK's new `character=` argument.
+
 ### Switches (`config/limits.yaml` voice.brain)
 - `prep: robot`, `coach: robot`. "robot" means robot calls plus Ray's own test phone (the `_robot_or_test`
   convention from 0143). `true` means every call, `false` means off.
@@ -150,7 +158,7 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
 - `loopback.py` +4 lines in `dial_round`.
 
 ## Tests
-`tests/test_sarahbrain.py`: 52 tests.
+`tests/test_sarahbrain.py`: 53 tests.
 - **Filter:** keeps behaviour notes; drops each hard-line break (22 cases); the only email allowed is sales@.
 - **Brief by key:** unknown keys and invented facts are dropped.
 - **Test phone end to end:**
@@ -186,6 +194,7 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
 - **Ranking:** a note raised by several calls beats the newest one-off.
 - **Per firm type:** the firm type's frequent faults reach Opus and come back as "Watch for", and a new pattern means
   a new brief.
+- **Ray's test-call score:** the coach waits for the score and includes it.
 
 On old code (origin/main f525a046) the file doesn't import at all. With `brain.py` copied in but no hooks, 8 tests
 fail: the dial hold, the prompt injection, the late brief, the coach session hook, the robot A/B, the robot dial
@@ -196,7 +205,7 @@ I ran these related files, all green:
 - `test_loopback`, `test_latency`, `test_natural`, `test_sarahtiming_model`, `test_sarahbrain`;
 - `test_sarah*.py` (all), `test_brain2_goodbye`.
 
-With the new file that is 1,946 tests passed, 1 xfailed, with the 4 standard deselects. One failure is not from this branch:
+After merging main (55a2192f) that is 2,250 tests passed, with the 4 standard deselects. One failure is not from this branch:
 `test_limits_no_duplicate_keys::test_claude_search_settings_survive` (600 vs 17) fails on main too (not run in the
 batch above).
 

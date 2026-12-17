@@ -992,6 +992,22 @@ def _robot_facts(rdb, call_id: int) -> tuple[dict, int | None]:
     return out, int(r["id"])
 
 
+def test_call_score(ctx, call_id: int) -> dict | None:
+    """Ray's own test call on the naturalness judge (robot_natural.after_call, SARAH-CALIBRATE 7, scored in the
+    background when the call ends): {natural, weakest, fix} for this judge version, or None."""
+    try:
+        from . import loopback
+        from . import robot_natural as rn
+        if not loopback.robot_db_path(ctx).exists():
+            return None
+        got = (rn.test_scores(loopback.robot_db(ctx)).get(rn.JUDGE_VERSION) or {}).get(str(int(call_id)))
+    except Exception:                                    # noqa: BLE001 - no score: the review goes without it
+        return None
+    if not isinstance(got, dict):
+        return None
+    return {k: got.get(k) for k in ("natural", "weakest", "fix") if got.get(k)} | {"v": rn.JUDGE_VERSION}
+
+
 def coach_after(ctx, call_id: int, robot_or_test: bool = True, llm=None, c: dict | None = None) -> dict:
     """Opus's review of one finished call (ctx.db: the database the call is in). Stores and returns {state, carry,
     lessons, faults, hard_line, dropped, usd}. Skipped (nothing spent): switch off, no conversation, no model key,
@@ -1022,6 +1038,11 @@ def coach_after(ctx, call_id: int, robot_or_test: bool = True, llm=None, c: dict
         if src == "robot":
             rf, robot_row = _robot_facts(ctx.db, int(call_id))
             info["robot_scores"] = rf
+        elif call["test"]:
+            ts = test_call_score(ctx, int(call_id))      # Ray's own test call, on the same judge as the robots
+            if ts:
+                info["naturalness_judge"] = {k: (_words(scrub_line(v, who), 15) if k == "fix" else v)
+                                             for k, v in ts.items()}
         b = db.one("SELECT arm, state, brief, used FROM voice_brain_briefs WHERE src=? AND call_id=? ORDER BY id DESC "
                    "LIMIT 1", (src, int(call_id)))
         info["brief_on_this_call"] = (b["brief"] if b is not None and b["used"] and b["brief"] else "none")
@@ -1047,8 +1068,9 @@ def coach_after(ctx, call_id: int, robot_or_test: bool = True, llm=None, c: dict
             out = {"state": "failed", "why": f"no JSON (stop={got.get('stop')})", "usd": got["usd"], "ms": got["ms"]}
         else:
             out = {"state": "ok", **review(obj), "usd": got["usd"], "ms": got["ms"]}
-            if src == "robot" and (info.get("robot_scores") or {}).get("naturalness_judge"):
-                out["natural"] = info["robot_scores"]["naturalness_judge"].get("natural")
+            judged = (info.get("robot_scores") or {}).get("naturalness_judge") or info.get("naturalness_judge")
+            if judged:
+                out["natural"] = judged.get("natural")
     except Exception as e:                               # noqa: BLE001 - Opus failed: simply skipped
         out = {"state": "failed", "why": f"failed: {type(e).__name__} {str(e)[:40]}".strip()}
         robot_row = locals().get("robot_row")
@@ -1098,7 +1120,8 @@ def review(obj: dict) -> dict:
 def _ready_wait(ctx, call_id: int, robot: bool, sleep=time.sleep, max_s: float | None = None) -> None:
     """Before the review: a robot call's scores (the judge's findings, written by the dialler's housekeeping a little
     after the call), or a live call's closing metrics (written just after the session ends)."""
-    deadline = time.monotonic() + (max_s if max_s is not None else (360.0 if robot else 20.0))
+    deadline = time.monotonic() + (max_s if max_s is not None else (360.0 if robot else 65.0))
+    score_wait = None
     while time.monotonic() < deadline:
         try:
             if robot:
@@ -1109,7 +1132,11 @@ def _ready_wait(ctx, call_id: int, robot: bool, sleep=time.sleep, max_s: float |
             else:
                 m = ctx.db.scalar("SELECT metrics FROM voice_calls WHERE id=?", (int(call_id),))
                 if m and ("turn_detector" in m or "answer_ms_median" in m):
-                    return
+                    if score_wait is None:               # Ray's test call: its naturalness score, up to 45 s more
+                        score_wait = time.monotonic() + (45.0 if ctx.db.scalar(
+                            "SELECT test FROM voice_calls WHERE id=?", (int(call_id),)) else 0.0)
+                    if time.monotonic() >= score_wait or test_call_score(ctx, call_id):
+                        return
         except Exception:                                # noqa: BLE001
             return
         sleep(3.0)
