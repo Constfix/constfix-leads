@@ -56,3 +56,13 @@ def test_repair_skills_are_in_her_prompt_on_robot_calls_only(ctx):
     assert not re.search(r"\d|£|@|Ray\b", r) and not script.LIFE_CLAIM.search(r)
     assert r in _session(ctx, "x", history=PITCHED)._system()
     assert r not in _session(ctx, "x", history=PITCHED, robot=False)._system()
+
+
+def test_adlibs_use_only_tags_her_voice_follows_and_never_on_problems(ctx):
+    from leadbot.voice import naturalness
+    from tests.test_sarahobjections import PITCHED, _session
+    a = answer_bank.ADLIBS
+    assert all(tag in naturalness.EMOTION_TAGS for tag in re.findall(r"\[[^\]]+\]", a))
+    assert "Never laugh at a problem" in a and not script.LIFE_CLAIM.search(a)
+    assert a in _session(ctx, "x", history=PITCHED)._system()
+    assert a not in _session(ctx, "x", history=PITCHED, robot=False)._system()

@@ -583,6 +583,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # 'Everything.'): an interested caller at the cap gets one ask for THEIR email first (session.ENGAGED_WRAP, new
   # wording), then the close. true | robot | false.
   engaged_wrap: robot
+  # LEAD 18 Dec 03:45 (Ray: laughs, 'erm', 'ah', 'hmm' like real people): answer_bank.ADLIBS in her prompt; the um
+  # cap and the voice-tag limits still apply. true | robot | false.
+  adlibs: robot
   # SARAH-STYLE 17 Dec (robot report: 42 of 193 calls had a turn over 30 words, likeability 3.3/10, concerns answered
   # 0.0). true | false | robot (robot calls only). answer_max_words is not set here: its default is now 30, the robot
   # scorer's line (was 35, release 2131) - every word of the turn counted, the filler too; 35 undoes it.

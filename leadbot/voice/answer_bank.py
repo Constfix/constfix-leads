@@ -274,3 +274,22 @@ def repair_skills_block() -> str:
 
 def sales_method_block() -> str:
     return SALES_METHOD
+
+
+# LEAD 18 Dec 03:45 (Ray: ad-libs like real people - laughs, 'erm', 'ah', 'hmm'; look at Nuance Labs' Emma). Real
+# phone speech has a few fillers per hundred words and quick reactions while the other person talks; Emma's edge is
+# that she reacts in real time. Only tags her voice follows (naturalness.EMOTION_TAGS); the um cap (script.tidy_um)
+# and the tag limits still apply. limits voice.adlibs: robot | true | false.
+ADLIBS = (
+    "# Little human sounds (use them like a person does, never as decoration)\n"
+    "- A thinking sound before a harder answer: 'Erm,' 'Hmm,' or 'Um,' - at most one a turn, never in a fact or an "
+    "email.\n"
+    "- Quick reactions: 'Oh!' for a surprise, 'Ah, right.' when something clicks, 'Mm.' or 'Yeah.' to show you're "
+    "with them.\n"
+    "- When they joke or say something light, laugh a little with [chuckles] or [laughs softly] before your words - "
+    "once or twice a call at most. Never laugh at a problem, a complaint, or someone annoyed.\n"
+    "- Keep it light: most sentences have no filler at all. Too many sounds fake.\n")
+
+
+def adlibs_block() -> str:
+    return ADLIBS
