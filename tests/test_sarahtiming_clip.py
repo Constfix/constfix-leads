@@ -104,3 +104,56 @@ def test_a_blip_too_short_to_be_a_word_is_not_replayed():
     pcm = tone(-60)
     assert g.frame(pcm, RATE) == (pcm, False)
 
+
+# ---------------------------------------------------------------- no 'Mm, okay.' over a voice starting again
+def _bridge(ctx, clk, tok):
+    import types
+
+    from leadbot.voice import agent, calls, consent
+    calls.ensure(ctx.db)
+    consent.ensure(ctx.db)
+    n = ctx.db.scalar("SELECT COUNT(*) FROM call_consent")
+    cid = ctx.db.insert("INSERT INTO call_consent(number, company, state, test, line, team_briefed, consent_source, "
+                        "imported_at) VALUES (?, 'T', 'ok', 1, 'test', 1, 'x', datetime('now'))",
+                        (f"+44207946096{n}",))
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at) "
+                  "VALUES (?, ?, 'sip', 'c1', 1, 'dialing', datetime('now'))", (cid, tok))
+    b = agent.TurnBridge(ctx, tok, amd="HUMAN", llm=lambda s, u: "Ok.", clock=clk, cfg={"tts_provider": "piper"})
+    b.media_started()
+    b.clips = {p: b"\0\0" for p in (*agent.ACK_PHRASES, agent.HOLD_PHRASE)}
+    b.turns_since_ack = b.turns_since_filler = 99
+    b.turn_gate = types.SimpleNamespace(speaking=False, holding=False, early_words=None)
+    return b
+
+
+def _turn(b, clk):
+    clk.t = 1.0
+    b.vad_started(wait=False)
+    clk.t = 3.0
+    b.vad_stopped()
+    b.turn_heard("We use a couple of firms for the bigger jobs.")
+
+
+def test_robot_194_206_no_clip_when_their_voice_is_starting_again(ctx):
+    from leadbot.voice import agent
+    clk = Clock()
+    b = _bridge(ctx, clk, "tokC1")
+    _turn(b, clk)
+    clk.t = 4.1
+    b.loud_at = 4.0                                       # the line went loud 0.1 s ago: they start again
+    assert b.caller_onset() and b.gap_filler("ack") is None
+    b2 = _bridge(ctx, Clock(), "tokC2")
+    _turn(b2, b2.clock)
+    b2.clock.t = 4.1
+    b2.loud_at = 3.5                                      # an old sound, quiet since: the clip goes
+    assert not b2.caller_onset() and b2.gap_filler("ack") in agent.ACK_PHRASES
+
+
+def test_her_own_echo_is_no_onset(ctx):
+    clk = Clock()
+    b = _bridge(ctx, clk, "tokC3")
+    _turn(b, clk)
+    clk.t = 4.1
+    b.loud_at = 4.05
+    b.audible = lambda now, tail=None: True              # her audio (or its echo) is playing: that is the loudness
+    assert not b.caller_onset()
