@@ -172,6 +172,7 @@ class Site:
     platform: str | None = None                            # estate-agency website platform, if any
     portals: dict = field(default_factory=dict)            # repair portal it links to / embeds -> url (agent 5)
     error: str | None = None
+    alt_from: tuple | None = None    # NET1: (stored address, why it failed) when another spelling answered
     legal_links: list[str] = field(default_factory=list)  # the home page's privacy / terms / complaints / cookie links
     site_name: str = ""                                    # home page og:site_name, as written (IMP6: junk names)
     # ENH1 (16 Dec): the home page's own names, as written: og:site_name, <title>, first two h1, schema.org
@@ -1014,10 +1015,67 @@ def has_usable_fact(site: Site, name: str | None) -> bool:
     return False
 
 
+# NET1 17 Dec (live 15-16 Dec: 159 firms rejected 'ConnectError' / 'ConnectTimeout' and 20 'HTTP 404 / 5xx' in 2 days;
+# the site's other spellings were only tried by the 7-day second chance): when the STORED address fails for a reason
+# that says nothing about the firm - a network error (DNS name not found, connection refused / reset, a TLS name
+# mismatch, a connect timeout) or HTTP 404 / 410 / 5xx - the same site is tried at once under its other spellings: the
+# home page of a deep address, www <-> no www, then plain http. Same honest client and identity (robots.txt, the
+# per-site delay), each address once, at most ALT_TRIES more. A refusal (401 / 403 / 429 / a challenge page /
+# robots.txt) is never retried this way: the site said no. Switch: fixflags.ON['home_alternates'].
+ALT_TRIES = 3
+_NET_ERR = re.compile(r"^(?:ConnectError|ConnectTimeout|RemoteProtocolError|ReadError|ProtocolError|"
+                      r"UnsupportedProtocol|LocalProtocolError)$")
+
+
+def _alt_worthy(page) -> bool:
+    """A failure that says nothing about the firm (never a refusal)."""
+    if getattr(page, "blocked", False):
+        return False
+    err = getattr(page, "error", None)
+    if err:
+        return bool(_NET_ERR.match(err))
+    return page.status in (404, 410) or 500 <= page.status <= 599
+
+
+def home_alternates(start: str, domain: str | None) -> list[str]:
+    """The site's other spellings, most likely first: its home page (a deep address), www <-> no www, then the other
+    scheme (https for an 'http://' address - live: 35 of 159 network-error rejects were directories' 'http://www').
+    Never another site: the same registrable host with or without 'www.' only."""
+    p = urlparse(start)
+    host = (p.hostname or domain or "").lower().strip(".")
+    if not host or not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", host):
+        return []
+    scheme = p.scheme if p.scheme in ("http", "https") else "https"
+    other = host.removeprefix("www.") if host.startswith("www.") else "www." + host
+    out = []
+    if p.path not in ("", "/") or p.query:
+        out.append(f"{scheme}://{host}/")
+    if scheme == "http":                     # directories store 'http://www...': many sites answer on https only
+        out += [f"https://{host}/", f"https://{other}/", f"http://{other}/"]
+    else:
+        out += [f"https://{other}/", f"http://{host}/", f"http://{other}/"]
+    seen, keep = {start.rstrip("/")}, []
+    for u in out:
+        if u.rstrip("/") not in seen:
+            seen.add(u.rstrip("/"))
+            keep.append(u)
+    return keep[:ALT_TRIES]
+
+
 def crawl(fetcher, website: str | None, domain: str, max_pages: int = MAX_PAGES, name: str | None = None) -> Site:
     site = Site(domain=domain, domains={domain})
     start = website if website and website.startswith("http") else f"https://{domain}/"
     home = fetcher.get(start)
+    if not home.ok and _alt_worthy(home) and fixflags.ON.get("home_alternates", True):
+        first = home
+        for alt in home_alternates(start, domain):
+            page = fetcher.get(alt)
+            if page.ok:
+                home = page
+                site.alt_from = (start, first.error or f"HTTP {first.status}")
+                break
+            if not _alt_worthy(page):        # the other spelling refused (403 / challenge / robots): stop there
+                break
     if not home.ok:
         # 16 Dec: which refusal it was ('blocked HTTP 403' / 'blocked HTTP 429' / 'blocked challenge page')
         why = getattr(home, "block_why", None)

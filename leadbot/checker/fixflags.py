@@ -66,6 +66,9 @@ ON = {
                               # otherwise cover (GU34 Alton, RG21 Basingstoke, RG9 Henley, CO10 Sudbury ...) are
                               # outside our area (Ray's area: London + Herts, Essex, Kent, Surrey, Sussex, Berks,
                               # Bucks, Beds) - rules.OUT_DISTRICTS
+    # NET1 17 Dec: the stored address failed with a network error / 404 / 5xx (never a refusal) -> the site's other
+    # spellings (home page, www <-> no www, http) are tried at once, not only by the 7-day second chance
+    "home_alternates": True,
     "drop_surveyors": False,  # OPEN DECISION (Ray): building / home-buyer surveyors are 'finders' in the lead plan;
                               # True drops them (oddities 'surveyor'). OFF until Ray says so.
 }
