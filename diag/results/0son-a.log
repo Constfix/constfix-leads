@@ -1,0 +1,537 @@
+== diag 0son-a at 2026-12-17T14:56:17Z (server time UTC) ==
+
+$ status
+{
+ "failed": [
+  "release-20261217-0151",
+  "release-20261217-0210"
+ ],
+ "history": [
+  {
+   "at": "2026-12-16T07:15:44Z",
+   "tag": "release-20261216-1107",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T07:29:57Z",
+   "tag": "release-20261216-1126",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T08:02:33Z",
+   "tag": "release-20261216-1158",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T08:28:52Z",
+   "tag": "release-20261216-1225",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T09:38:24Z",
+   "tag": "release-20261216-1335",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T10:16:16Z",
+   "tag": "release-20261216-1410",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T11:24:41Z",
+   "tag": "release-20261216-1521",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T12:45:57Z",
+   "tag": "release-20261216-1642",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T13:52:55Z",
+   "tag": "release-20261216-1750",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T14:40:29Z",
+   "tag": "release-20261216-1836",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T15:23:27Z",
+   "tag": "release-20261216-1919",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T16:38:11Z",
+   "tag": "release-20261216-2035",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T17:21:51Z",
+   "tag": "release-20261216-2117",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T18:24:17Z",
+   "tag": "release-20261216-2220",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T18:54:48Z",
+   "tag": "release-20261216-2250",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:12:00Z",
+   "tag": "release-20261216-2301",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:16:28Z",
+   "tag": "release-20261216-2308",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:42:38Z",
+   "tag": "release-20261216-2339",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T20:08:28Z",
+   "tag": "release-20261217-0003",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T20:44:25Z",
+   "tag": "release-20261217-0040",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T21:28:58Z",
+   "tag": "release-20261217-0124",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T21:53:01Z",
+   "tag": "release-20261217-0151",
+   "result": "rolled back",
+   "why": "the bot container restarted 3x",
+   "rollback": "PROBLEM: the bot container restarted 3x"
+  },
+  {
+   "at": "2026-12-16T22:24:53Z",
+   "tag": "release-20261217-0210",
+   "result": "rolled back",
+   "why": "no 'started' event after 247 s",
+   "rollback": "PROBLEM: no 'started' event after 247 s"
+  },
+  {
+   "at": "2026-12-17T01:39:56Z",
+   "tag": "release-20261217-0535",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T01:53:25Z",
+   "tag": "release-20261217-0550",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T02:27:43Z",
+   "tag": "release-20261217-0623",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T03:06:25Z",
+   "tag": "release-20261217-0701",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T03:35:03Z",
+   "tag": "release-20261217-0726",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T03:49:06Z",
+   "tag": "release-20261217-0746",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T04:12:28Z",
+   "tag": "release-20261217-0807",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T04:34:47Z",
+   "tag": "release-20261217-0830",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T04:50:16Z",
+   "tag": "release-20261217-0846",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T08:15:25Z",
+   "tag": "release-20261217-1211",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T08:27:27Z",
+   "tag": "release-20261217-1223",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T08:49:40Z",
+   "tag": "release-20261217-1246",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T09:36:37Z",
+   "tag": "release-20261217-1334",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T11:03:32Z",
+   "tag": "release-20261217-1500",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:04:01Z",
+   "tag": "release-20261217-1601",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:20:28Z",
+   "tag": "release-20261217-1618",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:40:36Z",
+   "tag": "release-20261217-1637",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:54:36Z",
+   "tag": "release-20261217-1650",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:06:07Z",
+   "tag": "release-20261217-1702",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:21:06Z",
+   "tag": "release-20261217-1715",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:34:08Z",
+   "tag": "release-20261217-1731",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:42:00Z",
+   "tag": "release-20261217-1737",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:00:03Z",
+   "tag": "release-20261217-1756",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:16:36Z",
+   "tag": "release-20261217-1814",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:23:54Z",
+   "tag": "release-20261217-1818",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:41:18Z",
+   "tag": "release-20261217-1827",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:53:52Z",
+   "tag": "release-20261217-1849",
+   "result": "deployed",
+   "why": "healthy"
+  }
+ ],
+ "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
+ "last_tick": "2026-12-17T14:53:58Z",
+ "pending": null,
+ "waiting_since": "2026-12-17T14:50:50Z",
+ "alerted_wait": false,
+ "previous": "release-20261217-1827",
+ "deployed": "release-20261217-1849",
+ "waiting_for": null,
+ "voice": {
+  "built_for": "release-20261217-1827",
+  "heavy_key": "06d34d897ebbc0ea",
+  "failed_for": null,
+  "error": null,
+  "up": "voice",
+  "started_for": "release-20261217-1827",
+  "since": "2026-12-17T14:43:48Z",
+  "keys_at": 1797500460
+ },
+ "self_update": {
+  "ok": true,
+  "at": "2026-12-17T14:53:52Z",
+  "files": [
+   "core.py"
+  ]
+ }
+}
+
+$ leadbot finder.member_search --report
+Member-search registers (PRS / client money protection)
+Property Redress Scheme (prs): never searched
+Client Money Protect (cmp): never searched
+Money Shield (moneyshield): never searched
+
+$ leadbot finder.member_search --probe --register prs --no-browser
+Property Redress Scheme (prs): read-only probe, nothing stored
+robots.txt https://www.propertyredress.co.uk/robots.txt -> HTTP 200 text/plain final=https://www.propertyredress.co.uk/robots.txt
+    User-agent: *
+    Disallow:
+    Sitemap: https://www.propertyredress.co.uk/sitemap.xml
+home https://www.propertyredress.co.uk/ -> status 200 blocked=False error=None final=https://www.propertyredress.co.uk/
+robots.txt https://www.theprs.co.uk/robots.txt -> HTTP 200 text/html final=https://www.propertyredress.co.uk/
+    (not a robots file: an HTML page or no User-agent line -> no rules -> everything allowed)
+home https://www.theprs.co.uk/ -> status 200 blocked=False error=None final=https://www.propertyredress.co.uk/
+search links on the home page (https://www.propertyredress.co.uk): none
+legal / policy links (a person reads these before switching on): https://www.bbrown.com/uk/privacy-statement/, https://cdn.prod.website-files.com/6655a35f4289849985b10f25/675ffb105027e3a2e8a278dc_Property%20Redress%20Terms%20of%20Reference%20(7th%20edition)_10782_1.5.pdf, https://www.propertyredress.co.uk/cookies
+  terms https://cdn.prod.website-files.com/6655a35f4289849985b10f25/675ffb105027e3a2e8a278dc_Property%20Redress%20Terms%20of%20Reference%20(7th%20edition)_10782_1.5.pdf: 0 passages on automated use / reuse, 0 that look like a ban (!!)
+  page https://www.propertyredress.co.uk/agent-finder: 1 form(s), 1 member cards as served, iframes -, other script hosts ['ajax.googleapis.com', 'cdn.cookielaw.org', 'cdn.prod.website-files.com', 'd3e54v103j8qbb.cloudfront.net', 'static.elfsight.com']
+    headings / labels: Agent finder | Is the property agent a member of our scheme?
+    form GET https://www.propertyredress.co.uk/agent-finder fields name-2:text(Search...), postcode:text(Enter postcode), ?:select
+    endpoint in page (search form): https://www.propertyredress.co.uk/agent-finder?name-2=London -> ALLOWED
+  page https://www.propertyredress.co.uk/find-a-member: 404
+  page https://www.propertyredress.co.uk/check-a-member: 404
+  page https://www.propertyredress.co.uk/member-search: 404
+  page https://www.propertyredress.co.uk/find-an-agent: 404
+test search 'SE1':
+    configured search https://www.portal.propertyredress.co.uk/propertyagent/GetMemberByAPI?companyName=&postcode=SE1%20&status=&page=1 -> status 200 blocked=False error=None
+      answer: json
+      members: 9; in London + ~1 h 9; with a website 0; in area and new to us 7
+        Binky services ltd                                 SE1 8HA   -
+        AmiGold Properties                                 SE1 8UF   -
+        Stone Oak Global Ltd                               SE1 2JE   -
+        Sourced Living Westminster                         SE1 3QP   -
+        Moho Industries Limited                            SE1 6AW   -
+        Hopter Ltd                                         SE1 2RY   -
+        BenchmarkEA Ltd                                    SE1 2JE   -
+        Feliks Augustine Ltd                               SE1 3QJ   -  (known)
+        Hannah James London Ltd                            SE1 8BN   -  (known)
+test search 'CR0':
+    configured search https://www.portal.propertyredress.co.uk/propertyagent/GetMemberByAPI?companyName=&postcode=CR0%20&status=&page=1 -> status 200 blocked=False error=None
+      answer: json
+      members: 10; in London + ~1 h 10; with a website 0; in area and new to us 9
+        Burke Estate Group LTD                             CR0 7LL   -
+        Firstviewing Ltd                                   CR0 2BQ   -
+        EFG MANAGEMENT LIMITED                             CR0 6PJ   -
+        SE 100-146 Limited                                 CR0 4WF   -
+        MY Facilities Management Ltd                       CR0 1UH   -
+        WS Property Surgery Limited                        CR0 1YJ   -
+        SMA Building Services                              CR0 3NH   -
+        Vidaway Housing Ltd                                CR0 7DE   -
+        London Bridge Lettings                             CR0 2TP   -  (known)
+        J & D Estate Management Ltd                        CR0 3AA   -
+Verdict: robots lines + terms passages above are for a person to read; terms pages read 1, passages that look like a ban 0. Switch on only after that (tunables finder.member_search.prs: enabled true + the search template).
+
+$ leadbot finder.cqc --measure
+CQC care directory ('This service uses CQC information (Care Quality Commission, Open Government Licence v3.0)') - independent care-home operators, companies only. Switch: finder.cqc.enabled = True
+file: https://www.cqc.org.uk/system/files/2026-12/01%20December%202026%20HSCA%20Active%20Locations.ods (the CQC page)
+  -> 24,240,240 bytes (1 s)
+header (122 columns): Location ID, Location HSCA start date, Dormant (Y/N), Care home?, Location Name, Location ODS Code, Location Telephone Number, Location Web Address, Care homes beds, Location Type/Sector, Location Primary Inspection Category, Location Latest Overall Rating, Publication Date, Inherited Rating (Y/N), Location Region, Location NHS Region, Location Local Authority, Location ONSPD CCG Code, Location ONSPD CCG, Location Commissioning CCG Code, Location Commissioning CCG, Location Street Address, Location Address Line 2, Location City, Location County, Location Postal Code, Location PAF ID, Location UPRN ID, Location Latitude, Location Longitude, Location Parliamentary Constituency, Brand ID, Brand Name, Provider Companies House Number, Provider Charity Number, Provider ID, Provider Name, Provider HSCA start date, Provider Type/Sector, Provider Primary Inspection Category, Provider Ownership Type, Provider Telephone Number, Provider Web Address, Provider Street Address, Provider Address Line 2, Provider City, Provider County, Provider Postal Code, Provider PAF ID, Provider UPRN ID, Provider Local Authority, Provider Region, Provider NHS Region, Provider Latitude, Provider Longitude, Provider Parliamentary Constituency
+  not matched: none
+   14,914  care-home locations
+   14,098  not NHS / council
+   13,315  ownership Organisation
+   13,164  Companies House number
+    5,463  in our area
+    2,265  providers (one firm each)
+    2,193  1-9 care homes
+    1,318  with a website (not a listing)
+  skipped: charity number only 143, groups of 10+ care homes 72
+Kept: 1,318 providers; already a firm we know (same website): 8
+  Redwood Tower UK Opco 1 Limited | SW | signature-care-homes.co.uk | 7 home(s), 657 beds | company 10525862
+  Redwood Tower UK Opco 2 Limited | SL | signature-care-homes.co.uk | 6 home(s), 602 beds | company 10191411
+  Porthaven Care Homes No 2 Limited | SL | porthaven.co.uk | 8 home(s), 521 beds | company 08167625
+  Jewish Care | NW | jewishcare.org | 9 home(s), 512 beds | company 02447900
+  Pressbeau Limited | SL | pressbeau.co.uk | 9 home(s), 491 beds | company 01787750
+  Elizabeth Finn Homes Limited | GU | efhl.co.uk | 8 home(s), 447 beds | company 05225008
+  Qualia Care Limited | WC | qualiacare.co.uk | 7 home(s), 447 beds | company 10060267
+  Oakland Opco B Limited | BR | oaklandcare.com | 6 home(s), 446 beds | company 13400013
+  Bondcare Willington Limited | NW | bondcare.co.uk | 8 home(s), 446 beds | company 07737973
+  Bupa Care Homes (AKW) Limited | WD | bupa.co.uk | 6 home(s), 431 beds | company 04122364
+  Country Court Care Homes 2 Limited | SE | countrycourtcare.co | 7 home(s), 413 beds | company 09020971
+  Resident Care at Signature Opco LLP | KT | signature-care-homes.co.uk | 4 home(s), 412 beds | company OC446983
+  Shaw Healthcare Limited | RH | shaw.co.uk | 6 home(s), 410 beds | company 05133946
+  Ultimate Care Limited | HA | wecaregroup.co.uk | 4 home(s), 381 beds | company 05893709
+  B & M Investments Limited | HP | bmcare.co.uk | 8 home(s), 380 beds | company FC008606
+  Eleanor Nursing and Social Care Limited | ME | eleanorcare.co.uk | 7 home(s), 371 beds | company 04393038
+  Shaftesbury Care GRP Limited | NW | bondcare.co.uk | 6 home(s), 368 beds | company 07707240
+  Croftwood Care (Cheshire) Limited | KT | minstercaregroup.co.uk | 9 home(s), 367 beds | company 10265522
+  Oakland Primecare Limited | EN | oaklandprimcare.com | 5 home(s), 356 beds | company 10127904
+  Avery Homes (Nelson) Limited | DA | averyhealthcare.co.uk | 4 home(s), 347 beds | company 06655187
+
+$ leadbot finder.schools --report
+DfE schools register via planning.data.gov.uk ('Contains public sector information licensed under the Open Government Licence v3.0 (Department for Education, Get Information about Schools, via planning.data.gov.uk)'). Switches (config/limits.yaml): finder.schools.enabled = True, academies = True
+file: https://files.planning.data.gov.uk/dataset/educational-establishment.csv
+  -> 10,864,918 bytes (0 s)
+header (24 columns): dataset, end-date, entity, entry-date, geometry, name, organisation-entity, point, prefix, quality, reference, start-date, typology, educational-establishment-number, educational-establishment-status, educational-establishment-type, local-authority-district, notes, open-date, organisation, school-capacity, uprn, ward, website-url
+  not matched: none
+independent:
+   47,047  rows read
+   24,986  open (status 1, no end date)
+    2,492  independent / non-maintained (academies: if on)
+      891  London borough or within max_km
+      173  website given (the school's own)
+      157  one per website
+  website left out: no website on the register 707, not its own site (social page / directory / blocked) 1, public-body domain (.sch.uk / .gov.uk: never added) 10
+  kept 157 (independent 157); already a firm (same website): 0; NEW firms: 157; expected form-capable at 13.7%: ~22
+independent + academies:
+   47,047  rows read
+   24,986  open (status 1, no end date)
+   13,431  independent / non-maintained (academies: if on)
+    3,189  London borough or within max_km
+      898  website given (the school's own)
+      864  one per website
+  website left out: no website on the register 1,969, not its own site (social page / directory / blocked) 3, public-body domain (.sch.uk / .gov.uk: never added) 319
+  kept 864 (academy 707, independent 157); already a firm (same website): 0; NEW firms: 864; expected form-capable at 13.7%: ~118
+sample (domains only, nearest first, independent then academies; 20 of 864 new):
+  westminster.org.uk | independent | 1.0 km
+  abbeychoirschool.org | independent | 1.0 km
+  wetherbysenior.co.uk | independent | 1.9 km
+  portland-place.co.uk | independent | 1.9 km
+  cityoflondonschool.org.uk | independent | 2.0 km
+  spcslondon.com | independent | 2.3 km
+  connaughthouseschool.co.uk | independent | 2.5 km
+  clsg.org.uk | independent | 2.6 km
+  londonchristianschool.com | independent | 2.6 km
+  icslondon.co.uk | independent | 2.7 km
+  harriswestminstersixthform.org.uk | academy | 0.9 km
+  gch.org.uk | academy | 1.3 km
+  wcsch.com | academy | 1.3 km
+  oasisacademysouthbank.org | academy | 1.5 km
+  oasisrestore.org | academy | 1.5 km
+  vanguardschool.org.uk | academy | 2.1 km
+  pimlico.futureacademies.org | academy | 2.2 km
+  pimlicoprimary.org | academy | 2.2 km
+  stmaryleboneschool.com | academy | 2.4 km
+  arkglobe.org | academy | 2.9 km
+DfE schools register: independent schools (academies on a second switch) - source 'schools'. Contains public sector information licensed under the Open Government Licence v3.0 (Department for Education, Get Information about Schools, via planning.data.gov.uk).
+Last load: none yet (off until config/limits.yaml finder.schools.enabled)
+  table not created yet
+
+$ leadbot checker.subcontract --report --days 7
+Subcontract judge, dry run (read-only: crawl cache, no AI; lane ON): last 7 days' 'repair contractor that competes with us' rejects: 57.
+  would pass as 'subcontract_partner': 8; stay rejected: 49; not in the crawl cache: 0. Companies House accounts look-ups: 0.
+  (Passing is only the segment: area, PECR, still-alive and a general contact form still decide; sending also needs Ray's wording approved.)
+
+Would pass:
+  + OSRAP ESTATES LIMITED                          osrap.co.uk                      score 6: subcontract page: 'supply chain partners'; own clients: commercial clients; 9 trades
+  + NINEAXIS LTD                                   nineaxis.co.uk                   score 5: subcontract page: Supplier Code of Conduct; own clients: planned maintenance, frameworks, nationwide; 6 trades; offices; accounts: NO ACCOUNTS FILED (
+  + MNM Properties                                 mnm-properties.co.uk             score 6: own clients: housing associations, planned maintenance; 12 trades; offices; case studies / projects
+  + Water Environmental Treatment Limited          wet-services.com                 score 8: own clients: housing associations, local authorities, SLA, nationwide; 4 trades; accredited: SafeContractor, Constructionline, ISO 9001; case studies 
+  + BSL Construction                               bsl-construction.co.uk           score 5: own clients: commercial clients, planned maintenance, block / estate managers; 8 trades; case studies / projects; mobile only (-1)
+  + Rock Compliance Limited                        rockcompliance.co.uk             score 7: own clients: housing associations, planned maintenance, frameworks, nationwide, schools / healthcare / retail estates; 5 trades; offices; case studies
+  + Midland Commercial Environmental Services Limi mcesuk.com                       score 6: own clients: managing agents, planned maintenance, nationwide; 6 trades; offices
+  + Healthy Buildings Ireland Limited (Trading as  hberm.com                        score 9: own clients: housing associations, frameworks, helpdesk, nationwide; 4 trades; accredited: CHAS, Constructionline; offices; case studies / projects
+
+Stay rejected:
+  - select-me.co.uk                                select-me.co.uk                  score 2 < 5 | own clients: block / estate managers; 4 trades; mobile only (-1)
+  - ELDON PROPERTY SERVICES LTD                    eldonpropertyservices.co.uk      consumer / one-man trader: consumer trade-directory badge | veto: 'Trust A Trader'
+  - tmhugheselectrical.co.uk                       tmhugheselectrical.co.uk         score 4 < 5 | own clients: planned maintenance, block / estate managers; 14 trades; offices; family run 
+  - goldsmithandsonsltd.com                        goldsmithandsonsltd.com          score 4 < 5 | 7 trades; accredited: ISO 9001, ISO 14001; case studies / projects; family run (-1)
+  - HASHTAG PROPERTY SERVICES LTD                  hashtagps.co.uk                  score 3 < 5 | own clients: block / estate managers; 9 trades
+  - STEINER PROPERTY SERVICES LTD                  mypropertyfix.co.uk              score 2 < 5 | 7 trades
+  - SLEEK DIRECT LONDON LIMITED                    sleekdirect.com                  score 2 < 5 | 4 trades
+  - trustvaultelectrical.co.uk                     trustvaultelectrical.co.uk       one trade only (electrical) | trades: electrical
+  - Kesington Asset Management Limited             kesingtonassetmgt.com            score 0 < 5
+  - Mentor Services (Stevenage) Limited            mentorservicesltd.co.uk          score 0 < 5
+  - SOMUKPROPERTY LIMITED                          somukproperty.com                score 2 < 5 | 10 trades
+  - PARAMOUNT PROPERTY SERVICES LIMITED            paramountpropertyservices.co.uk  score -2 < 5 | 6 trades; accounts: MICRO ENTITY (-3); mobile only (-1)
+  - BLUE SKY PROPERTY SERVICES LTD                 blueskypropertyservices.co.uk    score -3 < 5 | own clients: local authorities; accounts: MICRO ENTITY (-3); mobile only (-1)
+  - POLITE PROPERTY SERVICES LTD                   politepropertyservices.com       score -1 < 5 | 5 trades; accounts: MICRO ENTITY (-3)
+  - PRIME HOME SERVICES LIMITED                    primehomeservices.co.uk          score -2 < 5 | 8 trades; accounts: MICRO ENTITY (-3); mobile only (-1)
+  - LILYPAD PROPERTY SERVICES LIMITED              lilypadpropertyservices.com      score -1 < 5 | 5 trades; accounts: MICRO ENTITY (-3)
+  - First Light Electrical                         firstlightelectrical.co.uk       score 3 < 5 | own clients: block / estate managers; accredited: SafeContractor; offices
+  - Churchill Group                                churchillservices.com            big FM / main contractor (registrations only)
+  - NEST28 LIMITED                                 nest28.co.uk                     score -2 < 5 | own clients: block / estate managers; accounts: NO ACCOUNTS FILED (-3)
+  - GLEN DOUGLAS LIMITED                           glendouglas.co.uk                score -1 < 5 | 7 trades; offices; accounts: MICRO ENTITY (-3); mobile only (-1)
+  - H LILLEY PROPERTY COMPANY LIMITED              hlilleyelectricalandplumbing.co.uk score 1 < 5 | 7 trades; family run (-1)
+  - KARRADA PROPERTY LIMITED                       karrada.com                      one trade only (general building) | trades: general building
+  - HASASH LTD                                     hasash.co.uk                     score -5 < 5 | accounts: NO ACCOUNTS FILED (-3); free quotes for homeowners (-1); mobile only (-1)
+  - ALLIANCE PROPERTY SERVICES LTD                 alliancepropertyservices.co.uk   score 2 < 5 | 4 trades
+  - LIVETASK LTD                                   livetask.co.uk                   score -2 < 5 | 10 trades; accounts: NO ACCOUNTS FILED (-3); mobile only (-1)
+  - MMI PROPERTY CARE LIMITED                      mmipropertycare.co.uk            score -3 < 5 | offices; accounts: MICRO ENTITY (-3); mobile only (-1)
+  - A LA CLAUDE MANAGEMENT SERVICES LTD            alaclaude.co.uk                  score -4 < 5 | accounts: MICRO ENTITY (-3); mobile only (-1)
+  - RIVERS PROPERTY SERVICES LTD                   riverspropertyservices.com       one trade only (cleaning) | trades: cleaning
+  - WOODHALL ESTATE MANAGEMENT LIMITED             woodhallestate.co.uk             one trade only (grounds) | trades: grounds
+  - GOOD ON GORDON LTD                             goodongordon.co.uk               consumer / one-man trader: consumer trade-directory badge | veto: 'Checkatrade'
+  - CLARITY PFM LIMITED                            claritypfm.com                   score 1 < 5 | own clients: nationwide
+  - ALPHAIN LTD                                    alphain.uk                       score -1 < 5 | mobile only (-1)
+  - PRIME FACILITIES MANAGEMENT LTD                prime-fm.com                     score 3 < 5 | own clients: managing agents, local authorities; offices
+  - FLADGATE LLP                                   fladgate.com                     score 4 < 5 | subcontract page: Supplier Code of Conduct; case studies / projects
+  - walthamforest.org.uk                           walthamforest.org.uk             score 2 < 5 | 7 trades
+  - Redbridge Hotels, Redbridge Jobs & Restaurants redbridge.org.uk                 score 2 < 5 | 8 trades
+  - Total Water Compliance                         totalwater.co.uk                 score 3 < 5 | own clients: nationwide; 5 trades
+  - DALYAN ROSE LIMITED                            dalyanrose.com                   score 3 < 5 | 6 trades; accredited: Constructionline; case studies / projects; family run (-1)
+  - KENSHILL LTD                                   kenshill.com                     score -2 < 5 | own clients: nationwide; 16 trades; accounts: NO ACCOUNTS FILED (-3); family run (-1); mob
+  - RAISA PROPERTY LIMITED                         raisaproperty.co.uk              score -1 < 5 | own clients: commercial clients; 5 trades; accounts: MICRO ENTITY (-3); free quotes for ho
