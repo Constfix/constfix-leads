@@ -82,6 +82,12 @@ MISFIT = {
 _NEUTRAL = ("Okay.", "Right.", "Ah, right.", "Oh, okay.")       # plain reactions, where they fit
 
 
+_REQUEST = re.compile(r"(?i)\b(?:hold on|hang on|one sec(?:ond)?|just a (?:sec|second|minute|moment)|bear with|"
+                      r"give me a (?:sec|second|minute|moment)|let me (?:grab|get|find|check|just)|wait a|"
+                      r"(?:can|could|would) you (?:send|email|pop|put|tell|give|ring|call)|send (?:it|me|them|that|"
+                      r"your|us|over)|please)\b")
+
+
 def on(session, key: str = SWITCH) -> bool:
     """limits voice.<key> (react_fit, react_vary ...) for this call (session._switch: true / 'robot' / false)."""
     try:
@@ -110,6 +116,8 @@ def heard_kind(said: str | None, unclear: bool = False) -> str | None:
         return "thanks"
     if _NEWS.search(t):
         return "news"
+    if _REQUEST.search(t):                               # 'Hang on, let me grab a pen.': 'Sure.' answers it (lesson 8
+        return "request"                                 # never turns that 'Sure' into 'Okay')
     return "info"
 
 
@@ -332,6 +340,10 @@ def sorry_less(text: str) -> str:
 # 'uh' / 'mm' per 1,000 words; people say several per 100), so they can't say how often a person says 'Okay. Um, ...'.
 # It is Ray's 'Erica' benchmark (style.style_um_rate 0.6): see OPEN DECISIONS in NOTES-sarahacks.md.
 PLAIN_ACKS = {"got it", "i see", "ah i see", "mm okay", "oh okay", "ah okay", "right okay", "ok"}
+# Teacher #10 (lesson 8): 'Okay' still opened too few of her turns (22% of her reaction-led turns after lesson 5, real
+# calls 40%). To plain information 'Right.' / 'Sure.' become 'Okay.' too - never twice running, so 'Right.' still comes
+# straight after an 'Okay'. 'Yeah' stays: there it agrees with what they said.
+INFO_TO_OKAY = {"right", "sure"}
 _PLAIN_LEAD = re.compile(r"(?i)^\s*(?P<r>right,? okay|mm+,? okay|ah,? okay|oh,? okay)(?P<p>[.!,]|$)(?=\s|$)")
 
 
@@ -342,7 +354,7 @@ def okay_first(text: str, kind: str | None, last: str | None = None) -> str:
     if not text or kind == "question" or text in _FIXED or opener(last) == "okay":
         return text
     m = _PLAIN_LEAD.match(text) or style._REACT.match(text)
-    if not m or style._norm(m.group("r")) not in PLAIN_ACKS:
+    if not m or style._norm(m.group("r")) not in PLAIN_ACKS | INFO_TO_OKAY:
         return text
     if kind != "info" and style._norm(m.group("r")) != "got it":
         return text                                      # 'Got it' (SARAH-WORDS: 11 per 100 of her turns, real
@@ -370,19 +382,23 @@ def okay_filler(filler: str | None, kind: str | None, last: str | None = None) -
 # example, and two notes told the model "Say 'Got it, thanks.'" - all now 'Okay' (the lead approved the wording; none
 # of it is Ray's fixed text). Two lines that skip the first-sentence path get the same rule here: the move-on reply
 # after a missed word and SARAH-FLOW's 'Got it.' when a firm's name had to go.
+_GOT_IT = re.compile(r"(?i)^\W*got it(?P<p>[.!,]|\s[-\u2013\u2014](?=\s)|(?=\s)|$)")
+
+
 def no_got_it(text: str | None, kind: str | None = None, last: str | None = None, used=()) -> str:
     """'Got it, thanks. Would you ...?' -> 'Okay, thanks. Would you ...?' ('Right, thanks.' when her line before
     opened with 'Okay'); before the answer to their question the 'Got it' just goes. Anything else as it was."""
-    if not text or text in _FIXED or not re.match(r"(?i)^\W*got it\b", text):
+    m = _GOT_IT.match(text or "")
+    if not text or text in _FIXED or not m:
         return text or ""
-    if kind == "question":
-        return fit(text, "question")
-    m = style._REACT.match(text)
     rest = text[m.end():].lstrip(" ,.!-\u2013\u2014")
+    if kind == "question":                               # their question: the answer first (a 'thanks' with it goes)
+        rest = _THANKS_AFTER.sub("", rest, count=1)
+        return rest[:1].upper() + rest[1:] if rest else ""
     alt = plain_ack(last)
     if not rest:
         return alt
-    if m.group("p") == ",":
+    if m.group("p") in (",", ""):                       # 'Got it, so ...' / 'Got it so ...' -> 'Okay, so ...'
         return alt.rstrip(".") + ", " + style._lower_first(rest)
     return alt + " " + rest[:1].upper() + rest[1:]
 
@@ -398,3 +414,51 @@ def plain_ack(last: str | None = None) -> str:
     lead = _PLAIN_LEAD.match(last or "") or style._REACT.match(last or "")
     taken = set(re.findall(r"[a-z]+", (lead.group("r") if lead else (opener(last) or "")).lower()))
     return next((a for a in _PLAIN_ALTS if not set(re.findall(r"[a-z]+", a.lower())) & taken), "Fair enough.")
+
+
+# ---------------------------------------------------------------- lesson 8: fewer stock openers (Teacher #10)
+# 'Fair point' / 'Fair question' came up 8 times on Ray's own calls; on robot calls #190-#308 they sat right after
+# her first reaction ('Mm, okay. Fair question. Um, ...', 'Sure. Fair question.'). Real calls (358,336 turns): 'fair
+# point' and 'fair question' open no turn at all, 'good question' 0.009 a hundred, 'that's fair' 0.001; 'Okay' opens
+# 16 a hundred (40% of turns that start with a reaction). A stock opener becomes the reaction that fits (the answer
+# first, after their question), and one said after her reaction just goes. Ray's fixed lines never come here.
+_STOCK = re.compile(r"(?i)^\W*(?P<lead>(?:(?:oh|ah|yeah|yes|well|okay|ok|right|sure|mm+|um+|uh+|thanks|thank you),?\s+)"
+                    r"{0,2})"
+                    r"(?:that'?s\s+(?:a\s+)?(?:really\s+)?|it'?s\s+a\s+|a\s+)?(?:fair|good|great|reasonable|valid|"
+                    r"totally fair|fair enough)\s+(?:point|question|shout|ask)|^\W*(?P<lead2>(?:(?:oh|ah|yeah|yes|well|okay|ok|right|sure|um+|uh+|thanks|thank you),?\s+){0,2})"
+                    r"that'?s\s+(?:totally\s+|completely\s+|very\s+)?fair(?=[\s,.!?]|$)")
+_STOCK_END = re.compile(r"^(?:\s*(?:,\s*(?:and|but|so)?|\.|!|\s-|\s\u2013|\s\u2014|:)\s*|\s+(?:and|but|so)\s+|\s*$)",
+                        re.I)
+
+
+def stock_opener(text: str | None) -> bool:
+    """Her sentence opens with a stock phrase ('Fair question.', 'Yeah, fair point, ...', "That's fair.")."""
+    return bool(_STOCK.match(text or ""))
+
+
+def no_stock(text: str, kind: str | None = None, last: str | None = None, used=(), after_reaction: bool = False) -> str:
+    """'Fair question. It's handy to have a backup ...' -> "It's handy to have a backup ..." (their question: the
+    answer first); "That's fair, we'd only be the backup." -> 'Fair enough, we'd only be the backup.' (a no) or 'Okay,
+    ...'; after her reaction ('Mm, okay.' + 'Fair question.') it just goes. '' when nothing is left."""
+    if not text or text in _FIXED:
+        return text
+    m = _STOCK.match(text)
+    if not m:
+        return text
+    tail = text[m.end():]
+    e = _STOCK_END.match(tail)
+    rest = tail[e.end():] if e else tail
+    rest = rest.lstrip(" ,.!-\u2013\u2014")
+    lead_word = ((m.group("lead") or m.group("lead2") or "").split(None, 1) or [""])[0].strip(" ,")
+    if after_reaction or kind == "question":
+        return rest[:1].upper() + rest[1:] if rest else ""
+    alt = pick(kind if kind in MISFIT else "info", used, opener(last))
+    if lead_word and style.reaction(lead_word + ".") and lead_word.lower() != "um":   # 'Yeah, fair point, ...':
+        alt = lead_word[:1].upper() + lead_word[1:] + "."                              # her own reaction is kept
+    if alt is None:
+        return rest[:1].upper() + rest[1:] if rest else ""
+    if not rest:
+        return alt
+    if e and "," in e.group(0):
+        return alt.rstrip(".") + ", " + style._lower_first(rest)
+    return alt + " " + rest[:1].upper() + rest[1:]

@@ -751,3 +751,36 @@ def test_an_ai_question_with_the_restart_is_answered_truthfully_first(ctx):
     first = s.opening()
     reply, _ = s.hear("Are you a robot? Let's start again.")
     assert reply.startswith(script.disclosure_for("Are you a robot?")) and reply.endswith(first)
+
+
+# ---------------------------------------------------------------- 16. teacher's sweep #1: never the goodbye on a hesitation
+@pytest.mark.parametrize("said", ["Here you have.", "Okay, waiting.", "Hmm.", "I'm listening."])
+def test_a_hesitation_at_the_turn_cap_never_starts_the_goodbye_ray_23_t30(ctx, said):
+    s = _session(ctx, ["Brilliant, thanks. Who looks after contractors there?",
+                       "So, we'd like to get ConstFix on your approved contractor list, as a backup."])
+    s.max_turns = 1
+    s.opening()
+    s.hear("Yeah, sure.")
+    reply, end = s.hear(said)                                        # [30] was the close
+    assert reply.startswith("So, we'd like") and not end and SHORT not in reply
+
+
+def test_okay_waiting_is_heard_fine_and_she_goes_on_ray_21_t27(ctx):
+    seen = []
+    s = _session(ctx, ["Brilliant, thanks. Who looks after contractors there?",
+                       "So, we'd like to get ConstFix on your approved contractor list, as a backup."], seen)
+    s.opening()
+    s.hear("Yeah, sure.")
+    reply, _ = s.hear("Okay, waiting.")                              # [27] got 'Sorry, I'm not sure I caught that'
+    assert "may be misheard" not in seen[-1][1] and "waiting for you to go on" in seen[-1][1]
+
+
+def test_two_hesitations_running_are_not_two_unclear_turns(ctx):
+    s = _session(ctx, ["Brilliant, thanks. Who looks after contractors there?", "Sorry, did you say waiting?",
+                       "So, we'd like to get ConstFix on your approved contractor list.", "As a backup, I mean."])
+    s.opening()
+    s.hear("Yeah, sure.")
+    s.hear("Okay, waiting.")
+    s.hear("Here you have.")
+    reply, end = s.hear("Okay, waiting.")
+    assert not end and SHORT not in reply                            # never 'I'll let you go' + the close

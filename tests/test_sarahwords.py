@@ -471,3 +471,108 @@ def test_no_second_reaction_after_the_clip_or_after_the_content():
          "Could you add us to your contractors list?"]                                                     # #274
     t = words.Tidy([])
     assert [t.sentence("We cover London."), t.sentence("Thanks so much.")] == ["We cover London.", "Thanks so much."]
+
+
+# ---------------------------------------------------------------- 9. what's left of 'sorry' on robot calls (Teacher #7:
+# 18.9 a thousand words on Ray's calls vs 1.5 real; 19 'sorry, what?' asks of 5+ words vs a real median of 2)
+@pytest.mark.parametrize("text,want", [
+    ("Sorry, I've not caught it properly.", "Sorry, didn't catch that."),            # robot #347 (release 0122)
+    ("Sorry, I missed what you said there.", "Sorry, didn't catch that."),
+    ("Sorry, you cut out a bit there, what was that?", "Sorry?"),
+    ("Sorry, I lost you there for a second, what was that?", "Sorry?"),
+])
+def test_more_ways_of_asking_again_are_short(text, want):
+    assert words.tidy(text) == want
+
+
+# ---------------------------------------------------------------- the no-repeat guard (the lead, 18 Dec: Ray's calls
+# #16 and #20-#23 fail on a line said again word for word - the opener, the email line, 'we're a London repairs firm')
+HER_23 = ["Hi, it's Sarah from ConstFix, have you got two minutes?",
+          "Got it. So, um, we're a London repairs and maintenance firm. I'm calling to see about getting us on your "
+          "approved list. Does that make sense?",
+          "We're a London repairs firm and I'm calling to get ConstFix on your approved contractor list, as a backup "
+          "for when your usual lot can't get out."]
+
+
+@pytest.mark.parametrize("text,want", [
+    ("We're a London repairs and maintenance firm.", ""),                               # word for word
+    ("Yeah, so, um, we're a London repairs and maintenance firm!", ""),                 # fillers / punctuation aside
+    ("We're a London repairs firm, and I'm calling to get ConstFix on your approved contractor list.", ""),  # clauses
+    ("You asked what this is about, so, quickly. We're a London repairs and maintenance firm.", ""),  # #23 T41
+    ("Hi, it's Sarah from ConstFix, have you got two minutes?", ""),                    # the opener again
+    ("We're a London repairs firm, and we have our own vans.", "We're a London repairs firm, and we have our own "
+                                                               "vans."),               # something new: said
+    ("Does that make sense?", "Does that make sense?"),                                 # under 5 words
+])
+def test_a_sentence_she_said_already_is_not_said_again(text, want):
+    assert words.RepeatGuard(HER_23).keep(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "I'm ConstFix's automated calling assistant, not a person.",                        # the AI truth
+    "Of course, we won't call you again, and I'll take you off our list.",              # the opt-out
+    "Thanks for your time, have a good day, bye.",                                      # a goodbye
+])
+def test_the_ai_truth_the_opt_out_and_a_goodbye_are_never_dropped(text):
+    assert words.RepeatGuard([text, text]).keep(text) == text
+
+
+PROOF = "Every job gets before-and-after photos and an itemised invoice."
+
+
+def test_a_repeat_on_a_robot_call_gets_new_words_from_the_model_once(ctx):
+    s = _session(ctx, ["So, um, every job gets before-and-after photos and an itemised invoice.",
+                       "We've got a 12-month workmanship warranty on everything we do."],
+                 history=[("ai", PROOF), ("them", "Why should I use you?")])
+    out = _say(s, "Why should I use you, though?")
+    assert "photos" not in out and "warranty" in out
+    assert s._metrics().get("repeat_dropped") == 1
+
+
+def test_a_second_repeat_gets_a_short_stand_by_line_never_the_same_words(ctx):
+    s = _session(ctx, [PROOF, PROOF, PROOF], history=[("ai", PROOF), ("them", "Why you?")])
+    out = _say(s, "Why should I use you?")
+    assert "photos" not in out and out.strip() in words.NO_REPEAT_FALLBACKS
+    assert s._metrics().get("repeat_fallback") == 1
+
+
+def test_rays_22_23_pattern_replayed_never_says_a_line_twice(ctx):
+    replies = ["We're a London repairs firm. We fix things in blocks of flats like leaks, damp and doors.",
+               "What's the best email to send our details to, for your approved list?",
+               "We're a London repairs firm. What's the best email to send our details to, for your approved list?",
+               "Every job gets before-and-after photos and an itemised invoice.",
+               "We're a London repairs firm. Every job gets before-and-after photos and an itemised invoice."]
+    s = _session(ctx, replies + ["Do you have a contractor form we could fill in?"] * 4)
+    said_all = []
+    for line in ("What is this call about?", "Okay.", "I'm not sure about that.", "Why should I?", "Again, why?"):
+        said_all.append(_say(s, line))           # ('What did you say?' gets her last question again, on purpose)
+    from leadbot.voice.words import _norm_words, _sentences
+    seen = set()
+    for turn in said_all:
+        for snt in _sentences(turn):
+            n = " ".join(_norm_words(snt))
+            if len(n.split()) >= 5:
+                assert n not in seen, (snt, said_all)
+                seen.add(n)
+    assert s._metrics().get("repeat_dropped", 0) >= 1
+
+
+def test_firms_calls_keep_the_old_behaviour_until_ray_says(ctx):
+    s = _session(ctx, PROOF, robot=False, history=[("ai", PROOF), ("them", "Why you?")])
+    assert "photos" in _say(s, "Why should I use you?")
+
+
+def test_an_ask_made_again_on_purpose_comes_in_new_words(ctx):
+    # SARAH-OBJECTIONS asks for the address once more when the first ask went unanswered (Ray's #23 T11): on a robot
+    # call never word for word - the same ask in new words, and never a third time
+    history = [("them", "Yeah, sure. What is this call about?"),
+               ("ai", "So we're a London repairs and maintenance firm. How does that work on your side?"),
+               ("them", "What do you mean?"), ("ai", "We fix things in blocks of flats: leaks, damp and doors."),
+               ("ai", script.RESTATE + " " + script.CLEAR_ASK), ("them", "Yeah, this Saturday, we'll see"),
+               ("them", "Okay.")]
+    s = _session(ctx, "Mm, okay. Sorry, I think I've been muddling things up, and that's on me.", history=history)
+    out = _say(s, "Okay.")
+    assert script.CLEAR_ASK not in out and out.endswith(words.EMAIL_ASK_AGAIN), out
+    assert s._metrics().get("repeat_dropped", 0) >= 1
+    g = words.RepeatGuard([script.CLEAR_ASK, words.EMAIL_ASK_AGAIN])
+    assert g.keep(script.CLEAR_ASK) == ""

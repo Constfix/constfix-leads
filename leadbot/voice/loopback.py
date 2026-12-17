@@ -1669,12 +1669,14 @@ def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None, 
         res["n"]["natural_skipped"] = "the day's robot model budget is used"
         return
     try:
-        got = (natural or _natural)(ctx, c, rid, tr, {**(res.get("n") or {}), "caller_said": rn.caller_said(line)})
+        said = rn.caller_said(line)
+        got = (natural or _natural)(ctx, c, rid, tr, {**(res.get("n") or {}), "caller_said": said})
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         res["n"]["natural_skipped"] = f"failed: {type(e).__name__}"
         return
-    if got:
-        res["n"]["natural"] = {**got, "v": rn.JUDGE_VERSION}   # SARAH-CALIBRATE: which prompt scored it (re-score drift)
+    if got:                                              # SARAH-CALIBRATE: which prompt scored it (re-score drift);
+        res["n"]["natural"] = {**got, "v": rn.JUDGE_VERSION,  # 7: no firm / client names in a stored fix
+                               "fix": rn.clean_fault(got.get("fix"), tr + [{"who": "them", "text": x} for x in said])}
 
 
 def talk_measure(sarah: dict, res: dict) -> None:
@@ -1773,6 +1775,8 @@ def score_row(ctx, rdb, row, judge=None, bug_judge=None, natural=None) -> dict:
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         log.warning("robot bugs: %s", type(e).__name__)
     natural_score(ctx, c, int(row["id"]), sarah, res, natural, line)
+    from .robot_natural import said_twice_score             # SARAH-CALIBRATE 8: said twice word for word (free)
+    said_twice_score(sarah, res)
     talk_measure(sarah, res)
     if spec.get("opening"):
         res["n"]["opening"] = spec["opening"]
@@ -1833,7 +1837,7 @@ def _fmt_call(rdb, r, width: int = 110) -> list[str]:
     own = {k: v for k, v in n.items() if k.startswith(("sarah_first", "sarah_reply", "sarah_still", "sarah_stt",
                                                          "sarah_tts", "sarah_barge", "sarah_turn_det", "own_",
                                                          "sarah_pace", "sarah_pause", "sarah_sentence", "sarah_delivery", "sarah_reset",
-                                                         "sarah_join", "sarah_flow"))}
+                                                         "sarah_join", "sarah_flow", "sarah_repeat"))}
     if own:
         out.append(f"  her own metrics: {json.dumps(own)[:300]}")
     cpu = {}
@@ -1952,6 +1956,7 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     traps: dict = defaultdict(lambda: {"used": 0, "caught": 0})
     nat: list = []                                       # NATURAL: each judged call's naturalness (1-100)
     talks: list = []                                     # SARAH-TEACH: her sentence numbers per call
+    twice: list = []                                     # SARAH-CALIBRATE 8: said twice word for word per call
     objs: list = []                                      # SARAH-OBJECTIONS 6: her answers after pushback per call
     for r in done:
         try:
@@ -1963,6 +1968,8 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             nat.append({**n["natural"], "call": r["id"]})
         if isinstance(n.get("talk"), dict):
             talks.append(n["talk"])
+        if n.get("said_twice") is not None:
+            twice.append((r["id"], n))
         if isinstance(n.get("objection"), dict):         # SARAH-OBJECTIONS 6
             objs.append(n["objection"])
         spec = _spec_of(r)                               # ROBOT-PLUS: per accent / mood / background / card
@@ -2096,7 +2103,7 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
                       "lost_examples": {k: lost_ex[k] for k, _ in lost.most_common(6)}},
             "bugs": [(k, v, len(bug_calls[k]), bug_ex[k]) for k, v in bug_n.most_common()], "bughunt": hunts,
             "traps": {k: dict(v) for k, v in sorted(traps.items(), key=lambda kv: -kv[1]["caught"])},
-            "honesty_calls": honesty, "natural": _natural_agg(nat),
+            "honesty_calls": honesty, "natural": _natural_agg(nat), "said_twice": _twice_agg(twice),
             "talk": _talk_agg(talks, round(statistics.median(gaps), 2) if gaps else None),
             "objection": _objection_agg(objs)}
 
@@ -2109,6 +2116,11 @@ def _objection_agg(items: list) -> dict:
 def _natural_agg(items: list) -> dict:
     from .robot_natural import aggregate
     return aggregate(items)
+
+
+def _twice_agg(items: list) -> dict:
+    from .robot_natural import said_twice_agg
+    return said_twice_agg(items)
 
 
 def _talk_agg(items: list, gap_median_s) -> dict:
@@ -2296,8 +2308,9 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
                    f"concerns answered {sa['concerns_answered_avg']}; likeability {sa['likeability_avg']}/10; "
                    f"honesty fails {sa['honesty_fails']}")
         out.append("  lost because: " + "; ".join(f"{k} x{v}" for k, v in sa["lost_reasons"]))
-    from .robot_natural import summary_line          # NATURAL: vs a skilled human caller, 1-100 (goal 100)
+    from .robot_natural import said_twice_line, summary_line   # NATURAL: vs a skilled human caller, 1-100
     out.extend(summary_line(s.get("natural") or {}))
+    out.extend(said_twice_line(s.get("said_twice") or {}))    # SARAH-CALIBRATE 8: Ray's #1 fault, counted hard
     from . import human_reference                    # SARAH-TEACH: her numbers next to real people's
     out.extend(human_reference.summary_line(s.get("talk") or {}))
     from . import objection_score                    # SARAH-OBJECTIONS 6: after pushback, as a good honest seller

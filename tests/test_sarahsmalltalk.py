@@ -313,8 +313,8 @@ def test_after_small_talk_one_ask_a_turn_robot_288(ctx):
     assert "sounds miserable" in said                                     # the line back stays
     assert said.lower().endswith(("would you be open to adding us to your contractor list?",   # old: both asks
                                   "could you add us to your contractor list?", "for your approved list?"))  # LEAD
-    assert len(script.question_intents(said)) == 1   # LEAD: one ask (OBJECTIONS may make it the email ask)
-    assert social.ONE_ASK_NOTE in seen[-1][1]
+    assert len(script.question_intents(said)) == 1       # one ask (OBJECTIONS may make it the email ask)
+    assert "Chat like a person" in seen[-1][1]           # lesson 6: their first off-topic turn is chat (no pitch);
 
 
 @pytest.mark.parametrize("text, want", [
@@ -344,3 +344,111 @@ def test_a_later_goodbye_never_brings_the_close_back_flow_20(ctx):
     s2._close()
     s2.hear("Oh, one more thing, do you do roofs?")
     assert s2.hear("Lovely, have a good Christmas. Bye.") == (social.BYE_BACK, True)
+
+
+# ---------------------------------------------------------------- lesson 6 (Ray 01:40): off topic - chat, then back
+@pytest.mark.parametrize("said, topic", [("Freezing out there today, isn't it?", "weather"),
+                                         ("Did you see the Arsenal game?", "football"),
+                                         ("Did you have a good weekend?", "a question about you"),
+                                         ("Ha, can you fix my Monday too?", "a joke"),
+                                         ("Hi Sarah, how are you?", None), ("This government's useless.", None),
+                                         ("Our pipes are freezing, can you help?", None), ("Yes, go on.", None)])
+def test_what_takes_the_call_off_topic(said, topic):
+    assert social.side_topic(said) == topic
+
+
+def test_off_topic_chat_a_turn_then_back_to_constfix(ctx):
+    seen = []
+    s = _ready(ctx, ["Ah no, that's a pain. Sounds like a proper winter one. Is the office warm at least?",
+                     "Ha, miserable weather is when the leaks show up, that's actually why I rang. Who looks after "
+                     "contractors there?"], seen=seen)
+    first, _ = s.hear("Freezing out there today, isn't it?")
+    note = seen[-1][1]
+    assert "Chat like a person" in note and "No pitch this turn" in note and "then why you called" not in note
+    assert "that's a pain" in first and "proper winter one" in first     # old: the second chat line was dropped
+    second, _ = s.hear("Ha, no, it's grey and miserable out there all week.")
+    note2 = seen[-1][1]
+    assert "now bring it back to ConstFix" in note2 and social.ONE_ASK_NOTE in note2
+    assert second.endswith("Who looks after contractors there?") and social.BRIDGE not in second
+
+
+def test_she_always_comes_back_if_the_model_does_not(ctx):
+    s = _ready(ctx, ["Ha, I bet. Do you get out much in it?", "Ha, sounds grim, hope it brightens up.",
+                     "Oh dear, what a week."])
+    s.hear("Freezing out there today, isn't it?")
+    second, _ = s.hear("Ha, no, it's grey and miserable out there all week.")
+    assert second.endswith(social.BRIDGE)                                 # old: chat, chat, no way back
+    third, _ = s.hear("Honestly, it's been miserable out all week.")
+    assert social.BRIDGE not in third                                     # never twice a call
+
+
+def test_off_topic_is_as_before_on_real_calls(ctx):
+    seen = []
+    s = _ready(ctx, ["Ha, sounds grim, hope it brightens up.", "Ha, sounds grim, hope it brightens up."], robot=False,
+               seen=seen)
+    s.hear("Freezing out there today, isn't it?")
+    assert "then why you called, in the same turn" in seen[-1][1]
+    second, _ = s.hear("Ha, no, it's grey and miserable out there all week.")
+    assert social.BRIDGE not in second
+
+
+# ---------------------------------------------------------------- lesson 7 (Ray 01:42): her character
+def test_her_character_is_in_the_calls_own_prompt_on_robot_calls_only(ctx):
+    s = _session(ctx, [])
+    p = s._system()
+    assert social.CHARACTER in p and p.index(social.CHARACTER) > p.index("Why you called:")   # the call's own tail
+    assert "never apologise for calling" in p and "Oh, that's brilliant" in p
+    assert social.CHARACTER not in _session(ctx, [], robot=False)._system()
+    for line in ("Oh, that's brilliant.", "Ah no, that's a pain.", "Ha, fair enough."):
+        assert script.check_reply(line)[1] is None                  # feelings about the call pass every check
+    assert not script.LIFE_CLAIM.search(social.CHARACTER.replace("never a life, body, family, home or weekend", ""))
+
+
+@pytest.mark.parametrize("model, want", [
+    ("Sorry, I'll keep it quick. Who looks after contractors there?", "I'll keep it quick. Who looks after contractors"),
+    ("Sorry to bother you. Who looks after contractors there?", "Who looks after contractors there?"),
+    ("Sorry for ringing out of the blue. We fix leaks and damp in blocks across London.", "We fix leaks and damp"),
+])
+def test_confident_not_apologetic_no_sorry_for_ringing(ctx, model, want):
+    s = _ready(ctx, [model])
+    said, _ = s.hear("Right, okay.")
+    assert said.startswith(want) and "sorry" not in said.lower()       # old: 'Sorry, ...' (once a call)
+
+
+@pytest.mark.parametrize("said, model, keep", [
+    ("Erm, block man ... sorry, the line.", "Sorry, what was that?", "Sorry, what was that?"),
+    ("We lost a colleague last week, sad time.", "Oh, I'm so sorry to hear that.", "sorry to hear that"),
+])
+def test_sorry_stays_for_a_repair_or_sympathy(ctx, said, model, keep):
+    s = _ready(ctx, [model])
+    assert keep in s.hear(said)[0]
+
+
+# ---------------------------------------------------------------- Teacher's #14 (board teach-next-14): Ray's call #21
+# Ray #21 T1-T3: 'Hi, Sarah. Yeah, how's it going?' -> 'Yeah, um, not bad, thanks for asking.' + a 20-word company line,
+# no question back -> 'That's good. What do you want me to do?'. Real calls: 'how are you?' gets a 'fine' plus the question
+# back in 52% (166 of 320, Teacher's count); the answer itself is 2 words (median, p90 5).
+RAY21_MODEL = ("Yeah, um, not bad, thanks for asking. We're a London repairs and maintenance firm, our own team plus "
+               "trusted subcontractors, 24/7, even Christmas Day.")
+
+
+def test_ray_21_hows_it_going_gets_a_short_answer_and_the_question_back(ctx):
+    seen = []
+    s = _session(ctx, [RAY21_MODEL, "I'm calling to get ConstFix on your approved contractor list."], seen=seen)
+    s.opening()
+    said, end = s.hear("Hi, Sarah. Yeah, how's it going?")
+    assert said in social.HELLO_BACK and not end and not seen          # Ray #21: the model's 20-word company line
+    answer = social.strip_ask_back(said)
+    assert len(answer.split()) <= 5 and social.asks_how(said)             # short (real p90 5 words) + the question back
+    s.hear("That's good. What do you want me to do?")                     # Ray #21 T3
+    notes = seen[-1][1]
+    assert "answer it straight - why you rang" in notes and "A couple of warm words back" not in notes
+
+
+def test_their_how_answer_still_gets_a_warm_word(ctx):
+    seen = []
+    s = _session(ctx, ["Glad to hear it. I'm calling to get ConstFix on your approved contractor list."], seen=seen)
+    s.opening()
+    s.hear("Hi Sarah, how's it going?")
+    s.hear("Yeah, not bad, thanks.")
+    assert "They've answered your 'how are you?'" in seen[-1][1]

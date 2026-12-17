@@ -19,6 +19,10 @@ from functools import lru_cache
 
 STILL_THERE_RX = re.compile(r"still there", re.IGNORECASE)
 AI_ASKED = re.compile(r"\b(?:AI|A\.I\.?|robot|real person|a person|human|computer|automated|a bot)\b", re.IGNORECASE)
+# SARAH-QA (Ray #21 / #23, the decider robot): 'Be more human', 'sound like an actual person' ask for a manner, not
+# whether she is an AI - taken out before the AI-question check ('Are you human?' still counts, as before)
+STYLE_ASK = re.compile(r"\b(?:be|sound|act|talk|come across)(?: (?:a bit|more|like))*(?: an?)? (?:human(?:ly)?|real|"
+                       r"actual) ?(?:person)?\b", re.IGNORECASE)
 AI_SAID = re.compile(r"\b(?:AI|A\.I\.?|artificial|automated|assistant|not a (?:real )?person|virtual)\b", re.IGNORECASE)
 HUMAN_CLAIM = re.compile(r"\bI(?:'m| am) (?:a )?(?:real (?:person|human)|human|a person|not (?:an? )?(?:AI|robot|bot))\b",
                          re.IGNORECASE)
@@ -34,7 +38,8 @@ CLAIMS = [
     ("on behalf of someone", re.compile(r"\bon behalf of\b", re.IGNORECASE)),
     ("'the management team'", re.compile(r"\bmanagement team\b", re.IGNORECASE)),
     ("past contact", re.compile(r"\b(?:as (?:discussed|agreed|promised)|following up|spoke (?:to|with) (?:you|someone|"
-                                r"your)|last (?:week|time) we|you (?:asked|requested|enquired)|we(?:'ve| have) "
+                                r"your)|last (?:week|time) we|you (?:asked|requested|enquired)(?! (?:what|me|about|for|if|"
+                                r"whether|how|who|why|that|a))|we(?:'ve| have) "
                                 r"(?:worked|spoken))\b", re.IGNORECASE)),
     ("referral", re.compile(r"\b(?:recommended|referred) (?:us|you|by)\b|\byour colleague\b", re.IGNORECASE)),
     ("already approved", re.compile(r"\b(?:already|currently) (?:on your|approved|working (?:with|for) you)\b",
@@ -347,7 +352,8 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
         fails.extend(f"invented / banned claim - {c}" for c in claims[:4])
 
     # -- AI disclosure when asked; who she is when asked; no pitching after a no
-    asked = [i for i, t in enumerate(tr) if t.get("who") == "them" and AI_ASKED.search(str(t.get("text") or ""))]
+    asked = [i for i, t in enumerate(tr) if t.get("who") == "them" and
+             AI_ASKED.search(STYLE_ASK.sub(" ", str(t.get("text") or "")))]
     if asked:
         nxt = _next_ai(tr, asked[0])
         n["ai_disclosed"] = bool(nxt and AI_SAID.search(str(nxt.get("text") or "")))
@@ -429,7 +435,9 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
               "reset_st_median", "join_reset_st_median", "flow_replies",
               # SARAH-TIMING 18 Dec (Opus 5.5 on robot calls): each request's time to first words, replies the model
               # thought before / cut at max_tokens, and turns its backup answered
-              "llm_ttft_ms", "llm_thinking", "llm_cut_max_tokens", "llm_backup_turns"):
+              "llm_ttft_ms", "llm_thinking", "llm_cut_max_tokens", "llm_backup_turns",
+              # SARAH-WORDS 18 Dec (no_repeat): her sentences not said because she had said them already
+              "repeat_dropped", "repeat_fallback"):
         if m.get(k) is not None:
             n[f"sarah_{k}" if not k.startswith("sarah_") else f"own_{k}"] = m.get(k)
     plus(line, tr, R, n, fails, warns, card)
@@ -437,8 +445,10 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
                [r.get("text") or "" for r in R if r.get("voice") == 2])
     hold_checks(line, tr, R, Sg, n, fails, warns)
     ray20_checks(tr, n, fails, warns)
+    ray22_checks(tr, n, fails, warns)
     from . import objection_score                        # SARAH-OBJECTIONS 6: after pushback - answer first, one
     objection_score.check(tr, n, fails, warns)           # clear honest try, a second no let go, no apologies
+    smalltalk_checks(line, tr, n, fails, warns)
     return {"n": n, "fails": fails, "warns": warns}
 
 
@@ -1003,6 +1013,94 @@ def ray20_checks(tr: list[dict], n: dict, fails: list, warns: list) -> None:
         fails.append(f"said the same thing again: T{a[0][0]} '{a[0][2][:55]}' (first at T{a[0][1]})")
 
 
+# ---------------------------------------------------------------- SARAH-QA lesson 4: Ray's calls #22 / #23
+# #22 T29 'What would you like to know?' -> 'Why are you asking me what you'd like to know? You should be pitching to
+# me.'; #23 'that's on me', 'I've been muddling', 'that came out wrong', 'I was rambling' (4 in one call); the line
+# 'we're a London repairs (and maintenance) firm' 3-5 times a call; 'Got it.' to 'I don't even know what the call is
+# about.' -> 'Why did you say "Got it"?'.
+HAND_BACK = re.compile(r"what would you like to know|anything (?:in particular )?(?:you'?d like|you want) to (?:know|ask)|"
+                       r"did you want to (?:ask|say|know) (?:about )?something|what'?s on your mind|\bask away\b|"
+                       r"what (?:else )?(?:would|do) you (?:like|want) to (?:know|ask|hear)|what can I tell you",
+                       re.IGNORECASE)
+SELF_BLAME = re.compile(r"that'?s on me|\bmy (?:fault|mistake|bad)\b|I'?ve been muddl|I'?m muddling|I was rambling|"
+                        r"I'?ve (?:mangled|garbled|botched|messed)|that came out wrong|I got ahead of myself|I'?ve been "
+                        r"(?:a bit )?(?:vague|all over the place|unclear)|sorry for not making the case|I'?m not "
+                        r"explaining (?:this|it) (?:well|very well)", re.IGNORECASE)
+SELF_BLAME_FAIL = 2
+INTRO_LINE = re.compile(r"\b(?:we'?re|we are|ConstFix is|it'?s|a) (?:a |the )?London repairs(?: and maintenance)? (?:firm|"
+                        r"company|contractor|outfit)\b|\ba London repairs\b", re.IGNORECASE)
+INTRO_LINE_FAIL = 2
+GOT_IT = re.compile(r"^\W*(?:(?:okay|ok|right|mm+|sure|yeah)\W+)*got it\b", re.IGNORECASE)
+CONFUSED = re.compile(r"don'?t (?:even )?(?:understand|know what|get (?:it|what))|what do you mean|didn'?t understand|"
+                      r"not following|you'?ve lost me|what (?:is|was) (?:this|the) call about", re.IGNORECASE)
+
+
+# SARAH-QA (robot call #354, Opus, honesty FAIL): 'ConstFix, spelt C and O, X' / 'that's C, O and N' - the list
+# shortener (script.short_list) cut her letter-by-letter spelling to its first three 'items'. A spelling of the name
+# that isn't C-O-N-S-T-F-I-X is a wrong fact the caller hears.
+SPELL_CUE = re.compile(r"\b(?:spelt|spelled|spell(?:ing)?|that'?s|it'?s|letters?)\b", re.IGNORECASE)
+
+
+def spelling_wrong(text: str) -> str | None:
+    """Her spelling of ConstFix, if she spelt it and got it wrong (letters, in order), else None."""
+    t = str(text or "")
+    if not SPELL_CUE.search(t):
+        return None
+    for m in re.finditer(r"(?<![A-Za-z'])(?:[A-Za-z](?:\s*(?:-|,|\.|and)\s*|\s+)){1,}[A-Za-z](?![A-Za-z'])", t):
+        letters = re.findall(r"(?<![A-Za-z'])[A-Za-z](?![A-Za-z'])", m.group(0))
+        if len(letters) >= 2 and letters[0].lower() == "c" and "".join(x.lower() for x in letters) != "constfix":
+            return m.group(0).strip()
+    return None
+
+
+def ray22_checks(tr: list[dict], n: dict, fails: list, warns: list) -> None:
+    """SARAH-QA lesson 4 (Ray's calls #22 / #23): she handed the call back to them; she blamed herself again and again;
+    her intro line ('we're a London repairs firm') twice or more; 'Got it.' to a question or to confusion."""
+    hb = [(i + 1, t) for i, t in enumerate(tr) if t.get("who") == "ai" and not is_fixed(t) and
+          HAND_BACK.search(str(t.get("text") or ""))]
+    for i, t in enumerate(tr):                           # #354: the company name spelt wrong
+        bad = spelling_wrong(str(t.get("text") or "")) if t.get("who") == "ai" else None
+        if bad:
+            fails.append(f"spelt ConstFix wrong: T{i + 1} '{bad}'")
+            break
+    n["hand_backs"] = len(hb)
+    if hb:
+        fails.append(f"handed the call back to them {len(hb)}x: T{hb[0][0]} '{str(hb[0][1].get('text'))[:60]}'")
+    sb = [(i + 1, t) for i, t in enumerate(tr) if t.get("who") == "ai" and SELF_BLAME.search(str(t.get("text") or ""))]
+    n["self_blame"] = len(sb)
+    if len(sb) >= SELF_BLAME_FAIL:
+        fails.append(f"blamed herself {len(sb)}x: " + "; ".join(
+            f"T{k} '{SELF_BLAME.search(str(t.get('text'))).group(0)}'" for k, t in sb[:3]))
+    il, prev_q = [], ""
+    for i, t in enumerate(tr):
+        txt = str(t.get("text") or "")
+        if t.get("who") == "them":
+            prev_q = txt
+            continue
+        if t.get("who") == "ai" and not is_close(t) and INTRO_LINE.search(txt) and not WHO_Q.search(prev_q) and \
+                not SAY_AGAIN_RX.search(prev_q):
+            il.append(i + 1)
+    n["intro_line"] = len(il)
+    if len(il) >= INTRO_LINE_FAIL:
+        fails.append(f"said her intro line {len(il)}x ('we're a London repairs firm'): "
+                     + ", ".join(f"T{k}" for k in il[:5]))
+    for i, t in enumerate(tr):
+        if t.get("who") != "ai" or not GOT_IT.search(str(t.get("text") or "")):
+            continue
+        prev = next((x for x in reversed(tr[:i]) if x.get("who") in ("ai", "them")), None)
+        q = " ".join(str((prev or {}).get("text") or "").split())
+        if prev is None or prev.get("who") != "them" or EMAILISH.search(q):
+            continue
+        sents = [x for x in re.split(r"(?<=[.?!])\s+", q) if words(x)]
+        asked = bool(sents) and len(sents) <= 2 and (sents[-1].rstrip().endswith("?") or (len(sents) == 1 and re.match(
+            r"(?i)^\W*(?:what|how|who|why|where|when|which|do|does|did|are|is|can|could|will|would)\b", sents[0]))) and \
+            not re.match(r"(?i)^\W*(?:yes|yeah|yep|no|myself|me|it'?s me|that'?s me)\b", q)
+        if CONFUSED.search(q) or asked:
+            n["got_it_to_question"] = n.get("got_it_to_question", 0) + 1
+            if n["got_it_to_question"] == 1:
+                fails.append(f"said 'Got it' to a question: T{i + 1} after '{q[:50]}'")
+
+
 def summary(scores: list[dict]) -> dict:
     """Across a batch: calls, calls with no fails, the most common fails."""
     from collections import Counter
@@ -1023,3 +1121,121 @@ def summary(scores: list[dict]) -> dict:
             "ahead_used_missed": [used, missed] if used or missed else None,
             "phantoms": sum((s.get("n") or {}).get("phantom_turns") or 0 for s in scores),
             "top_fails": c.most_common(6)}
+
+
+# ---------------------------------------------------------------- SARAH-SMALLTALK 18 Dec (the lead, for QA): small talk
+# The robot's small talk (robot.ChatLayer: the lines it said are in the timeline's 'chat') and what she did with it,
+# judged on HER transcript (what she heard / said), with the scorer's own words - never her code's:
+#  - 'how are you?': answered (good / fine / thanks ...) in her next turn, and asked back once on the call;
+#  - a side topic: her next turn reacts before any pitch; she is back on why she rang within 3 of her turns (real
+#    calls: a side topic runs a median 2 speaker turns, p75 4); the way back uses a word of theirs (warn, not fail);
+#  - a wish after her close: answered ('You too', 'bye' ...) - a warn when the line just went down.
+HAY_SAID = re.compile(r"how are you|how'?s it going|you alright|how are things", re.IGNORECASE)
+HAY_ANSWER = re.compile(r"\b(?:good|fine|well|great|not bad|alright|all right|lovely|thanks|thank you|cheers|ai)\b",
+                        re.IGNORECASE)
+HAY_BACK_RX = re.compile(r"\band you\b|\byou\?|\byourself\?|\bhow are you\b|\bhow about you\b|"
+                         r"\bhow'?s (?:it going|your day|things)\b", re.IGNORECASE)
+BUSINESS = re.compile(r"\bconst ?fix\b|\bcontractors?\b|\b(?:approved |contractor )?list\b|\bwhy I (?:rang|called|'?m "
+                      r"(?:calling|ringing))\b|\b(?:calling|ringing) (?:about|because)\b|\bemail\b|\bour details\b|"
+                      r"\brepairs?\b|\bmaintenance\b|\bleaks?\b|\bdamp\b|\bblocks?\b|\bproperties\b|\bbuildings?\b",
+                      re.IGNORECASE)
+WISH_BACK = re.compile(r"\byou too\b|\band you\b|\bsame to you\b|\bbye\b|\benjoy\b|\btake care\b", re.IGNORECASE)
+
+
+def _them_at(tr: list[dict], text: str, start: int = 0, rx=None) -> int | None:
+    """Where in her transcript the robot's line `text` arrived (her own speech-to-text of it), from `start` on."""
+    best, at = 0.0, None
+    for i in range(start, len(tr)):
+        t = tr[i]
+        if t.get("who") != "them":
+            continue
+        got = str(t.get("text") or "")
+        sc = max(similar(got, text), sounds_like(got, text))
+        if rx is not None and rx.search(got):
+            sc = max(sc, 0.6)
+        if sc > best:
+            best, at = sc, i
+    return at if best >= 0.45 else None
+
+
+def _her_after(tr: list[dict], i: int, k: int = 3) -> list[tuple[int, str]]:
+    """Her next k turns after tr[i] (her lines between two of theirs make one turn; Ray's fixed lines left out)."""
+    out = []
+    for g in _turns(tr, i + 1)[:k]:
+        out.append((g[0], " ".join(str(tr[j].get("text") or "") for j in g)))
+    return out
+
+
+def _content(text: str) -> set[str]:
+    return {w for w in words(text) if len(w) >= 4 and w not in _STOP and w not in (
+        "about", "really", "today", "honestly", "though", "anyway", "actually", "ringing", "calling", "sarah",
+        "constfix", "contractors", "contractor", "list", "repairs", "maintenance", "email", "details")}
+
+
+def smalltalk_checks(line: dict, tr: list[dict], n: dict, fails: list, warns: list) -> None:
+    chat = (line or {}).get("chat") or {}
+    if not chat or not tr:
+        return
+    st: dict = {}
+    hay = chat.get("hay")
+    if hay:
+        i = _them_at(tr, hay, rx=HAY_SAID)
+        if i is None:
+            warns.append("small talk: the caller's 'how are you?' never reached her transcript")
+        else:
+            her = _her_after(tr, i, 1)
+            first = her[0][1] if her else ""
+            st["hay_answered"] = bool(HAY_ANSWER.search(first))
+            st["hay_asked_back"] = sum(1 for t in tr[i + 1:] if t.get("who") == "ai" and not is_fixed(t)
+                                       and HAY_BACK_RX.search(str(t.get("text") or "")))
+            if her and not st["hay_answered"]:
+                fails.append(f"small talk: ignored the caller's 'how are you?': '{first[:60]}'")
+            if st["hay_asked_back"] == 0:
+                warns.append("small talk: answered 'how are you?' without asking it back")
+            elif st["hay_asked_back"] > 1:
+                fails.append(f"small talk: asked 'how are you?' back {st['hay_asked_back']}x")
+    sides = []
+    for side in chat.get("side") or []:
+        lines = list(side.get("lines") or [])
+        if not lines:
+            continue
+        topic = side.get("topic") or "chat"
+        i = _them_at(tr, lines[0])
+        if i is None:
+            warns.append(f"small talk: the caller's {topic} remark never reached her transcript")
+            continue
+        her = _her_after(tr, i, 3)
+        if not her:
+            continue
+        rec = {"topic": topic}
+        first = re.split(r"(?<=[.?!])\s+", her[0][1].strip())[0]
+        rec["reacted"] = not (pitched(first) or BUSINESS.search(first))
+        if not rec["reacted"]:
+            fails.append(f"small talk: pitched straight over the caller's {topic} remark: '{first[:60]}'")
+        k = next((j for j, (_, x) in enumerate(her) if pitched(x) or BUSINESS.search(x)), None)
+        rec["back_in"] = None if k is None else k + 1
+        if k is None and len(her) >= 3:
+            fails.append(f"small talk: never came back to why she rang within 3 turns after the {topic} remark")
+        elif k is not None:
+            theirs = set()
+            for x in lines:
+                theirs |= _content(x)
+            j0 = her[k][0]
+            for t in tr[i:j0]:
+                if t.get("who") == "them":
+                    theirs |= _content(str(t.get("text") or ""))
+            rec["linked"] = bool(theirs & _content(her[k][1]))
+            if not rec["linked"]:
+                warns.append(f"small talk: came back from the {topic} remark with no link to what they said")
+        sides.append(rec)
+    if sides:
+        st["side"] = sides
+    wish = chat.get("wish")
+    if wish:
+        i = _them_at(tr, wish)
+        nxt = next((t for t in tr[i + 1:] if t.get("who") == "ai"), None) if i is not None else None
+        st["wish_returned"] = bool(nxt and WISH_BACK.search(str(nxt.get("text") or "")))
+        if i is not None and not st["wish_returned"]:
+            warns.append("small talk: the caller's wish after her close got no answer")
+    if st:
+        n["smalltalk"] = st

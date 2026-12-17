@@ -1345,8 +1345,46 @@ def straight_note(said: str | None) -> str | None:
         parts.append(f"what we do: {TRADES_ANSWER} (up to six, the ones that fit them)")
     if not parts:
         return None
-    return ("Answer straight, first, one clean sentence each, nothing vague and no other fact: " + "; and ".join(parts)
+    return ("Answer straight, first, one clean sentence each, nothing vague and no list of other facts: "
+            + "; and ".join(parts)
             + ". Then stop, or one short question that goes back to their problem or the ask.")
+
+
+# SARAH-PITCH teach-2 (the teacher's lesson #2: 'What's this about?' got her name and 'have you got two minutes?'
+# again 19 times, robot calls #272 T3 ... #326 T5 - the who line; Ray's test call #23 asked three times: T4 'Yeah, sure.
+# What is this call about?' got 'we're a London repairs and maintenance firm. How does that work on your side?', T26 'I
+# don't even know what the call is about.'). Real people answer 'what's it about?' with the reason in 11-22 words
+# (SARAH-TEACH's human reference). On a briefed call such a question is not the who question: the model answers with
+# the reason FIRST (never her name again, never the time again). Unbriefed calls are unchanged (they hear what she is).
+_ASKS_REASON = re.compile(
+    r"(?i)\bwhat(?:'s| is| was) (?:this|it|that|the call|this call|your call)(?: call)? (?:about|regarding|concerning|"
+    r"in (?:relation|regards?) to|for)\b|\bwhat are you (?:calling|ringing|phoning) (?:about|for)\b|"
+    r"\bwhy (?:are|were|did) you (?:calling|ringing|phoning|call|ring|phone)\b|\bwhat do you want\b|"
+    r"\bwhat can i do for you\b|\bwhat(?:'s| is) it you want\b|\bwhat are you after\b|"
+    r"\b(?:don'?t|do not|didn'?t) (?:even |really )?(?:know|understand|get) what (?:the|this|your) call is (?:about|for)\b|"
+    r"\bwhat(?:'s| is) the (?:reason|purpose) (?:for|of) (?:the|this|your) call\b")
+_ASKS_WHO = re.compile(r"(?i)\bwho(?:'s| is| are) (?:this|that|it|calling|you|speaking)\b|\bsarah who\b|"
+                       r"\b(?:what|which) (?:company|firm)\b|\bwho did you say\b|\byour name\b")
+
+
+def asks_reason(said: str | None) -> bool:
+    """'What's this about?' / 'What is this call about?' / 'Why are you calling?' / 'I don't even know what the call is
+    about.' - they want the reason for the call."""
+    return bool(_ASKS_REASON.search(" ".join(str(said or "").split())))
+
+
+def asks_who(said: str | None) -> bool:
+    return bool(_ASKS_WHO.search(" ".join(str(said or "").split())))
+
+
+def reason_note(said: str | None, hook: str | None = None) -> str:
+    """Their 'what's this about?': the reason first, 11-22 words, then one short question (the hook, with the coach)."""
+    who = ("They asked who you are too: 'Sarah from ConstFix' in a few words, then " if asks_who(said) else
+           "Never your name again, ")
+    return ("They asked what this call is about: your FIRST sentence is the reason, plainly, about 11 to 22 words - "
+            "you're calling to get ConstFix, a London repairs and maintenance firm, on their approved contractor list. "
+            + who + "never ask for two minutes again, and no 'Got it' first. Then one short question"
+            + (f": '{hook}'." if hook else "."))
 
 
 def pain_hook(ftype: str | None, i: int = 0) -> tuple[str, str]:
@@ -1504,9 +1542,16 @@ def why_us_note(ftype: str | None, facts: bool, proofs: list[str], ask: str | No
             + (f"the ask, one short question: {ask}" if ask else "stop and let them talk.") + " Under 30 words.")
 
 
+# the coach turns with one fixed shape (who + list + hook; a hook; the why-us reason; the ask; the reason for the call):
+# no seasonal line on these (9/); it is offered on the next turn where it fits (a straight answer, a tie), as the proof
+FOCUS_NOTES = ("Now the pitch", "You've said why you're calling", "Lead the call", "They want the pitch",
+               "They decide on contractors", "They asked what this call is about")
+SEASONAL_AS_PROOF = ("If you say the seasonal line above, it is your one extra line this turn (it can be the proof); no "
+                     "other fact on top.")
 # the coach notes whose line ends on the ask (session: that turn gets the whole 30 words, the ask is never cut)
 ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors",
-               "They want the pitch", "Lead the call", "They've told you about their problem", "Answer straight")
+               "They want the pitch", "Lead the call", "They've told you about their problem", "Answer straight",
+               "They asked what this call is about")
 
 
 # SARAH-PITCH 4/ (the lead: every proof or angle she can say must trace to a line in COMPANY_FACTS or Ray's approved
@@ -1818,6 +1863,8 @@ CLEAR_ASK = "What's the best email to send our details to, for your approved lis
 CLEAR_ASK_SHORT = "What's the best email to send our details to?"     # when the turn has no room for the whole ask
 RESTATE = ("We're ConstFix, a London repairs and maintenance firm, and we'd like a place on your approved contractor "
            "list.")                                      # said only when her apology was all she had (robot calls)
+RESTATE_BACKUP = ("We'd just like a place on your approved list, as a backup for when your usual lot can't get "
+                  "out.")                                # the same, once what we are was said (SARAH-FLOW: never again)
 _GIVES_UP = re.compile(
     r"(?i)\bthat'?s on me\b|\b(?:that'?s |it'?s )?(?:all )?my fault\b|\bmy bad\b|\bmuddl(?:ing|ed) (?:things|this|it|"
     r"everything) up\b|\bi(?:'ve| have) been muddling\b|\bi was (?:rambling|waffling)\b|\bi'?m (?:rambling|waffling)\b|"
@@ -1864,6 +1911,10 @@ def weak_ask(text: str | None) -> bool:
     return "?" in str(text or "") and bool(_WEAK_ASK.search(str(text or "")))
 
 
+_REPEAT_ASK = re.compile(r"(?i)\bwhat did you (?:just )?say\b|\bsay (?:that|it) again\b|\bdidn'?t (?:catch|hear)\b|"
+                         r"\bcome again\b|\bpardon\b")
+
+
 def doubts_or_lost(said: str | None) -> str | None:
     """'doubt' (they challenge it: 'Did they even say you're going to get approved?'), 'lost' ('I don't even know what
     the call is about' / 'what do you mean?'), else None."""
@@ -1872,9 +1923,183 @@ def doubts_or_lost(said: str | None) -> str | None:
         return None
     if _DOUBT.search(t):
         return "doubt"
-    if _WHAT_ABOUT.search(t) or confused(t):
-        return "lost"
+    if (_WHAT_ABOUT.search(t) or confused(t)) and not _REPEAT_ASK.search(t):   # 'what did you say?' is a repeat
+        return "lost"                                                            # request (lesson 7), not lost
     return None
+
+
+# SARAH-OBJECTIONS 18 Dec, lesson 7 (the teacher's #6): answer what was asked, and add no facts nobody asked for.
+# Ray's test calls:
+#  - #20 T17 'Why should I agree with you? You haven't sold me the pitch.' got 'we're insured with Zurich, CHAS
+#    accredited', and T19 was 'I never said you are insured or what. I never even asked you about that.'
+#  - #21 T15 (you're slow) got 'our operatives are all DBS checked'; T17 (sound like a person, start again) got 'every
+#    job gets before-and-after photos and an itemised invoice'. T19: 'I never said that.'
+#  - #22 T15 "Let's have a conversation first." got 'a 12-month workmanship warranty'.
+#  - #23 T18 "What did you say?" got CHAS + DBS; T38 'why you taking long to reply?' got 'our own team plus trusted
+#    subcontractors'.
+# Robot #277: the Fixflo question went unanswered four times (lesson 3). Real people answer the thing asked (SARAH-FLOW:
+# a confirmed detail is never said again, 99.3%). So: on a line about the call itself (a complaint, 'start again',
+# 'let's chat', 'what did you say?', 'you're slow') no fact about us; on 'sell me' / 'why should I' the benefits
+# to them, not compliance facts nobody asked about. Under voice.objection_tips (robot calls + Ray's test phone).
+_COMPLIANCE_FACT = re.compile(r"(?i)\binsur(?:ed|ance|er)\b|\bzurich\b|\bchas\b|\bsafe ?contractor\b|\bdbs\b|"
+                              r"\baccredit\w*|\brams\b|\bwaste carrier\b|\bniceic\b|\bpublic liability\b")
+_PROOF_FACT = re.compile(r"(?i)\bphotos?\b|\bitemi[sz]ed invoice\b|\bwarranty\b|\bthirty thousand\b|\b30,?000\b|"
+                         r"\bthirty tradespeople\b|\b30 (?:of our own|tradespeople)\b|\beight vans\b|\b24/7\b|"
+                         r"\btwenty-four seven\b|\btrustpilot\b|\bown team plus\b|\btrusted subcontractors\b|"
+                         r"\bchristmas (?:day )?included\b")
+_META = re.compile(r"(?i)\blet'?s (?:have (?:a |the )?|just )?(?:chat|talk|conversation|start (?:again|over|it again)|"
+                   r"go back|try (?:it |that )?again|get back to)\b|\bstart (?:again|over|from the (?:start|beginning)|"
+                   r"everything over)\b|\bgo back (?:to|all the way)\b|\bsound (?:more )?(?:human|like (?:an? )?(?:actual |"
+                   r"real )?person)\b|\bbe more human\b|\b(?:so|too) (?:long|slow)\b|\btak(?:e|es|ing) (?:so |too )?(?:much "
+                   r")?(?:long|time)\b|\bwhat did you (?:just )?say\b|\bi didn'?t (?:understand|catch|hear)\b|"
+                   r"\bsay (?:that|it) again\b|\bwhy did you (?:say|tell|thank|tank)\b|\byou(?:'ve| have)? already "
+                   r"(?:said|told me)\b|\bi never (?:said|asked)\b|\bnever even asked\b|\bi didn'?t (?:say|ask) (?:that|"
+                   r"for|about)\b|\byou(?:'re| are) not listening\b|\bwhy (?:on earth )?(?:are )?you (?:telling me|talking "
+                   r"about|going on about)\b|\byou keep (?:talking|going on|saying|asking|bringing)\b|\btest call\b")
+_SELL_ME_OBJ = re.compile(r"(?i)\byou haven'?t sold me\b|\bsell (?:it|me|yourself)\b|\bwhy should (?:i|we) (?:agree|accept|"
+                      r"listen|trust|bother|choose|pick|go with)\b|\bconvince me\b|\bwhat'?s the benefits?\b|"
+                      r"\bwhy should (?:we|i) choose\b")
+_OPEN_ASK = re.compile(r"(?i)\bwhat else\b|\btell me (?:more|everything|about)\b|\banything else\b|\bmore about "
+                       r"(?:constfix|you|your)\b|\bwhat (?:do|can) you (?:do|offer)\b")
+_COMPLIANCE_ASKED = re.compile(r"(?i)\binsur|\bliabilit|\bchas\b|\bsafe ?contractor\b|\baccredit|\bdbs\b|\bvetted\b|"
+                               r"\bbackground check|\bcompliance\b|\bcompliant\b|\bhealth and safety\b|\brams\b|"
+                               r"\bssip\b|\bcertificat|\bqualified\b|\bniceic\b")
+
+
+def asked_kind(said: str | None) -> str | None:
+    """What their line is: 'meta' (about the call or how she's doing: a complaint, 'start again', 'let's chat', 'what
+    did you say?'), 'sell' ('you haven't sold me', 'why should I choose you?'), 'open' ('what else?', 'tell me more'),
+    else None (a normal line - other lanes decide what fits there)."""
+    t = " ".join(str(said or "").split())
+    if not t:
+        return None
+    if _SELL_ME_OBJ.search(t):
+        return "sell"
+    if _META.search(t):                                  # 'why you taking so long?' is about the call, not why-us
+        return "meta"
+    if asks_why_us(t):
+        return "sell"
+    if _OPEN_ASK.search(t):
+        return "open"
+    return None
+
+
+def unasked_fact(sentence: str | None, said: str | None, last: str | None = None) -> str | None:
+    """Her sentence states a fact about us that their line didn't ask for: 'compliance' (insurance, CHAS, DBS ...) or
+    'proof' (photos, warranty, 30,000 jobs, 24/7 ...); None when it fits what they asked (or they named the topic).
+    last: her line before theirs - asked to say it again, the same fact again is an answer, not a new one."""
+    s, t = str(sentence or ""), " ".join(str(said or "").split())
+    if last and _REPEAT_ASK.search(t):
+        said_before = {m.group(0).lower() for rx in (_COMPLIANCE_FACT, _PROOF_FACT) for m in rx.finditer(str(last))}
+        now = {m.group(0).lower() for rx in (_COMPLIANCE_FACT, _PROOF_FACT) for m in rx.finditer(s)}
+        if now and now <= said_before:
+            return None
+    kind = asked_kind(t)
+    if kind in (None, "open") or concern_notes(t):
+        return None                                      # a normal / open line, or their own worry: facts fit
+    comp, proof = bool(_COMPLIANCE_FACT.search(s)), bool(_PROOF_FACT.search(s))
+    if kind == "meta" and (comp or proof):
+        return "compliance" if comp else "proof"
+    if kind == "sell" and comp and not _COMPLIANCE_ASKED.search(t):
+        return "compliance"
+    return None
+
+
+_FOLLOW_ON = re.compile(r"(?i)^\W*(?:(?:um+|so|and)\W+)*(?:so (?:you(?:'ve| have| are|'re| can| get| know)?|that|they)|"
+                        r"which means|that way|meaning|that means)\b")
+
+
+def follows_on(sentence: str | None) -> bool:
+    """'So you've got that covered on site.' / 'So you're covered if anything comes back.' - the sentence that only
+    finishes the fact before it (said only with it)."""
+    return bool(_FOLLOW_ON.search(str(sentence or "")))
+
+
+def answer_what_was_asked_note(kind: str | None) -> str | None:
+    """The turn's note for a meta / sell-me line (None otherwise)."""
+    if kind == "meta":
+        return ("They're talking about the call itself, not asking about ConstFix: answer exactly what they said, in "
+                "a few words. Add no fact about us they didn't ask for (no insurance, CHAS, DBS, warranty, photos or "
+                "numbers).")
+    if kind == "sell":
+        return ("They want the case for ConstFix: one or two benefits to THEM, in plain words (a backup for when "
+                "their usual firm can't get out; 24/7 including Christmas; photos and an itemised invoice so they can "
+                "show leaseholders where the money went). No compliance facts they didn't ask about (insurance, CHAS, "
+                "DBS).")
+    return None
+
+
+# SARAH-OBJECTIONS 18 Dec, lesson 8 (PRIORITY, the lead: Ray's own calls on the cal-6 judge, median 51; #20-#22 scored
+# 8-12). The top fault each time: the email line said again word for word while his question went unanswered. #21:
+# 'Why do you want to give me your email?'; #22: 'Again, I don't want to email you. Why should I email you?'; #20:
+# 'Why you telling me your email?' x2 after the close; #16 looped the opener and the email line. So:
+#  - an email line (the address ask, or our own email) is said at most ONCE a call word for word;
+#  - asked why (why my email / why email you / why tell me your email), she answers that first, in one plain line from
+#    the facts; then, only if it fits, asks once more in different words, or lets it go; never a third ask;
+#  - an interrupted close whose email they heard gets only its untold opt-out half (Ray's own words), not the email
+#    line again. Under voice.objection_tips (robot calls + Ray's test phone).
+_OUR_EMAIL = re.compile(r"(?i)\bsales\s*(?:@|at)\s*const\s?fix\b")
+_EMAIL_WHY = re.compile(
+    r"(?i)\bwhy (?:do|would|should|d'?you|are) (?:you|i|we) (?:want(?:ing)?|need(?:ing)?)? ?(?:to )?(?:give|giv\w*|send|have|"
+    r"get|take|tell)?\s?(?:me |you |us )?(?:my |your |our |an? |the )?e-?mail\b|\bwhy (?:on earth )?(?:are )?you (?:telling|"
+    r"giving|talking about|going on about|asking (?:me )?(?:for|about)) (?:me )?(?:about )?(?:your |my |an? |the )?"
+    r"e-?mail\b|"
+    r"\bwhy (?:should|would|do) (?:i|we) (?:e-?mail|send) (?:you|it)\b|\b(?:i|we) (?:don'?t|do not) want to e-?mail\b|"
+    r"\b(?:i|we) never (?:said|asked)\b[^.?!]{0,40}\be-?mail\b|\bwhat(?:'s| is) the e-?mail for\b")
+EMAIL_WHY_NOTE = ("They asked why the email: answer that first, in one plain line from the facts - it's so the team can "
+                  "send our insurance certificate, CHAS certificate and capability statement for their approved list "
+                  "(or, for our own email, so they can reach us if they ever need us). Then, only if it fits, ask once "
+                  "more in different words, or let it go. Never the same email line again, never a third ask.")
+EMAIL_REASON = ("It's just so the team can send over our insurance, CHAS certificate and capability statement for your "
+                "approved list.")                       # their address: why (COMPANY_FACTS documents; Ray's step 5)
+CONTACT_REASON = "It's just so you can reach us if you ever need us."   # our email: why (robot calls + Ray's phone)
+CLOSE_REST = ("If you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye.")
+# ^ the untold half of Ray's own CLOSE_SHORT, word for word (an interrupted close whose email they heard)
+
+
+def email_line(text: str | None) -> str | None:
+    """Her sentence is an email line: 'ask' (where to send our details) or 'ours' (our own email), else None."""
+    t = str(text or "")
+    if asks_email_address(t):
+        return "ask"
+    if _OUR_EMAIL.search(t):
+        return "ours"
+    return None
+
+
+def asks_why_email(said: str | None) -> bool:
+    """'Why do you want my email?' / 'Why should I email you?' / 'Why are you telling me your email?'."""
+    return bool(_EMAIL_WHY.search(" ".join(str(said or "").split())))
+
+
+def why_email_kind(said: str | None, her_last: str | None) -> str:
+    """Which email they're asking about: 'ours' (why tell me your email / why email you) or 'ask' (why my email)."""
+    last = email_line(her_last)                          # what she just said decides it ('your email' is ambiguous)
+    if last:
+        return last
+    t = " ".join(str(said or "").split()).lower()
+    if re.search(r"\bmy e-?mail\b", t):
+        return "ask"
+    return "ours" if re.search(r"\byour e-?mail\b|\be-?mail you\b|\bto e-?mail\b", t) else "ask"
+
+
+def same_email_line(text: str | None, before: list[str]) -> bool:
+    """This email line was said already on the call, word for word (or as good as: 3 in 4 of its words)."""
+    t = _norm_sentence(text)
+    if not t:
+        return False
+    if email_line(text) == "ours" and any(email_line(snt) == "ours" for b in before
+                                          for snt in re.split(r"(?<=[.?!])\s+", str(b or ""))):
+        return True                                      # our own email: once a call, in any words (the close aside)
+    tw = set(t.split())
+    for b in before:
+        for snt in re.split(r"(?<=[.?!])\s+", str(b or "")):
+            n = _norm_sentence(snt)
+            if not n or not email_line(snt):
+                continue
+            if n == t or (len(tw & set(n.split())) >= 0.75 * max(len(tw), len(n.split()))):
+                return True
+    return False
 
 
 def steady_note(kind: str) -> str:
@@ -1885,16 +2110,19 @@ def steady_note(kind: str) -> str:
               "clear ask. Never offer to just send something and go.")
 
 
-def confident_note(kind: str, facts: bool = True, ask: bool = True) -> str:
-    """SARAH-OBJECTIONS lesson 5: after doubt or confusion, the plain confident why-us and one clear ask."""
+def confident_note(kind: str, facts: bool = True, ask: bool = True, described: bool = False) -> str:
+    """SARAH-OBJECTIONS lesson 5: after doubt or confusion, the plain confident why-us and one clear ask. described:
+    what we are was said already on this call (SARAH-FLOW: never 'a London repairs and maintenance firm' again)."""
     points = ("24/7 including Christmas; CHAS and SafeContractor accredited; before-and-after photos and an itemised "
               "invoice on every job; over thirty thousand jobs done" if facts else
               "CHAS accredited; insured with Zurich; before-and-after photos and an itemised invoice after every job")
     first = ("They doubt it: answer their question honestly first, in a few words (it's their decision; nothing is "
              "agreed yet). Then, " if kind == "doubt" else "They've lost what this is about: ")
+    who = ("we'd like a place on their approved contractor list (don't say again what we are)" if described else
+           "we're ConstFix, a London repairs and maintenance firm, and we'd like a place on their approved contractor "
+           "list")
     return (first + "no apology and no talk about the call or how you're explaining. Say it plainly and confidently: "
-            "we're ConstFix, a London repairs and maintenance firm, and we'd like a place on their approved contractor "
-            f"list because of one or two true points that fit them ({points}). "
+            f"{who} because of one or two true points that fit them ({points}). "
             + ("Then one clear ask: what's the best email to send our details to, for their approved list? "
                if ask else "Then stop and let them talk. ")
             + "Never offer to just send something and go.")
@@ -2085,7 +2313,7 @@ def company_facts(limits=None) -> str:
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "", social_on: bool = True,
                   persona=None, answer_tips: bool = False, persuade_tips: bool = False,
-                  pitch_examples: bool = False, words_tips: bool = False) -> str:
+                  pitch_examples: bool = False, words_tips: bool = False, character: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
     after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). HUMAN2: social_on - the everyday-chat rules and example
     bank (social.yaml) in the shared part; persona - Ray's character for THIS call (a briefed call only, session.persona)
@@ -2137,6 +2365,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "no thanks or goodbye of your own: the closing line is added for you.\n"
         "If they say they never agreed, do not want calls, or want to be removed, apologise briefly and add [END]."
         + ("\n" + _social.about_you(persona) if social_on else "")
+        + (_social.CHARACTER if social_on and character else "")     # SARAH-SMALLTALK: her character (call tail)
     )
 
 
@@ -3449,7 +3678,10 @@ _SELF_TALK = re.compile(r"(?i)\bgoing round in circles\b|\bi'?m rambling\b|\bi'?
                         # SARAH-STYLE 17 Dec (robot calls #181, #206, #209): talk about the call instead of an answer -
                         # the prompt's own words ('The caller asked "..." twice'), 'I already went through that',
                         # 'I've got it a bit muddled', 'Sorry if I've come across as repeating myself'
-                        r"\bthe (?:caller|user)\b|\bthe assistant'?s?\b|\bi(?:'ve| have)? already (?:went|gone|been) "
+                        r"\bthe (?:caller|user)\b|\bthe assistant'?s?\b|"
+                        # SARAH-QA (robot #327 T7: 'Caller seems to be saying ...' - her own note, spoken aloud)
+                        r"^\W*(?:the )?caller (?:seems|appears|is|has|said|says|wants|asked|asks|might|may|just|"
+                        r"probably|sounds)\b|\b(?:note|internal note|stage direction)s?:|\bi(?:'ve| have)? already (?:went|gone|been) "
                         r"(?:through|over)\b|\b(?:as|like) i (?:said|mentioned|explained)\b|\bi(?:'ve| have)? already "
                         r"(?:said|mentioned|explained|covered|answered) (?:that|this|it)\b|\bi(?:'ve| have) got (?:it|that|"
                         r"this|things|myself) (?:a bit |a little |all )?(?:muddled|mixed up|confused)\b|\bcome across as "
@@ -3982,11 +4214,105 @@ _NO_SUBBIES = re.compile(
     r"operatives)\b|\b(?:everyone|everybody|all of them)(?:'s| is| are) (?:directly )?employed\b")
 
 
+class Cut(str):
+    """SARAH-QA: a sentence that passed check_reply only after its bad clause(s) went; .why = the limit they broke."""
+    why: str = ""
+
+
+# SARAH-QA 18 Dec (Teacher #3: 'The team will confirm that for you.' replaced real answers 52 times in 58 robot calls;
+# #307 'If they're out today, could you pass a message on?' -> the time ban; Ray's #20 T20 the fire-door ban): with
+# clause_drop, a sentence that breaks a limit loses only the clause that breaks it ('could you pass a message on?' is
+# said); with nothing left it is not said at all ("", why) and the session moves on. FALLBACK is never the answer to a
+# sentence that only had one bad clause. Every limit still applies to what is said: the rest is checked again, whole.
+# Not cut: gas (Ray's line), a client's name, an invented claim, a claim to be a person (the AI truth line).
+CUT_WHYS = frozenset({"price", "never said on a call", "other number", "time or date", "arrival promise", "booking",
+                      "fire-door certification", "terms", "pressure", "comparison", "promise", "not our service",
+                      "prior contact", "personal contact", "accreditation", "portal claim"})
+_CLAUSE_SEP = re.compile(r"(\s*[,;:]\s+|\s+[-\u2013\u2014]\s+|\s+(?=(?:but|so|because|although|though|unless|which|"
+                         r"or|and (?:we|we'?ll|we'?re|i|i'?ll|they|you|it|that|the team|someone|our))\b))", re.I)
+_CLAUSE_LEAD = re.compile(r"(?i)^(?:but|so|because|although|though|unless|which|or|and)\s+")
+_FILLER_ONLY = re.compile(r"(?i)^\W*(?:(?:so|and|but|yeah|yes|um+|uh+|er+m?|okay|ok|right|well|oh|then|also|plus|sure|"
+                          r"great|lovely|no problem|no worries|of course)\W*)*$")
+
+
+def _limit_why(t: str, called: str | None, facts: bool) -> str | None:
+    """The first of Ray's limits the words break (as check_reply orders them), or None."""
+    if not _money_ok(t, facts):
+        return "price"
+    if not clients_ok(t, called):
+        return "client named"
+    if NEVER_SAY.search(t):
+        return "never said on a call"
+    for why, rx in BANNED:
+        if facts and why == "accreditation" and _NICEIC_OK.search(t) and not rx.search(_NICEIC_OK.sub(" ", t)):
+            continue
+        if facts and why == "portal claim" and _PORTAL_FACT.search(t):
+            continue
+        if why == "other number":
+            if any(n for n in rx.findall(t) if re.sub(r"\D", "", n) != re.sub(r"\D", "", CALLBACK)):
+                return why
+            continue
+        if why == "gas":
+            if gas_claim(t):
+                return why
+            continue
+        if why == "fire-door certification":
+            if rx.search(_CHAS_CERT.sub(" ", t)):
+                return why
+            continue
+        if rx.search(t):
+            return why
+    return None
+
+
+def drop_bad_clauses(t: str, called: str | None = None, facts: bool = False) -> str:
+    """The sentence without the clauses (split at , ; : dashes and but / so / because / 'and we' ...) that break a
+    cuttable limit; '' when nothing worth saying is left."""
+    parts = _CLAUSE_SEP.split(" ".join(str(t or "").split()))
+    end = parts[-1].rstrip()[-1:] if parts and parts[-1].rstrip()[-1:] in ".?!" else "."
+    clauses, seps = parts[0::2], [""] + parts[1::2]
+    kept = []
+    for sep, c in zip(seps, clauses):
+        if c.strip() and _limit_why(c, called, facts) is None:
+            kept.append((sep, c.strip()))
+        elif c.strip() and _limit_why(c, called, facts) not in CUT_WHYS:
+            return ""                                    # a limit that is never cut: the sentence goes whole
+    if not kept:
+        return ""
+    out = kept[0][1]
+    for sep, c in kept[1:]:
+        out += (sep if sep.strip() else " ") + c
+    out = _CLAUSE_LEAD.sub("", out.strip(" ,;:-")).strip()
+    out = re.sub(r"[\s,;:.!?-]+$", "", out)
+    if not out or _FILLER_ONLY.match(out) or len(re.findall(r"[A-Za-z']+", out)) < 2:
+        return ""
+    q = "?" if end == "?" and re.search(r"(?i)^(?:could|can|would|will|is|are|do|does|did|have|has|what|who|when|"
+                                        r"where|why|how|which|shall|should)\b", out) else ("." if end == "?" else end)
+    return out[:1].upper() + out[1:] + q
+
+
+_TEAM_NOT = re.compile(r"(?i)\bwhat (?:do|d'you) you (?:actually |even |guys )?do\b|\bwhat(?:'s| is) (?:this|it|the "
+                       r"call) (?:about|regarding)\b|\bwhy (?:should|would) (?:i|we)\b|\bwhy (?:choose|use|pick) "
+                       r"(?:you|constfix)\b|\bwho(?:'s| is| are) (?:this|you|it|calling|speaking)\b|\btake a message\b|"
+                       r"\bhow are you\b|\bhow'?s it going\b")
+
+
+def asks_for_team(said: str | None) -> bool:
+    """SARAH-QA: they asked something only the team can answer (a question, not 'what do you do?', 'why you?', 'who's
+    this?', 'can I take a message?' or 'how are you?' - hers to answer)."""
+    t = " ".join(str(said or "").split())
+    q = "?" in t or bool(re.match(r"(?i)^\W*(?:(?:and|so|but|okay|right|well)\W+)?(?:what|how|when|where|which|who|why|"
+                                  r"do|does|did|are|is|can|could|will|would|have|has)\b", t))
+    return q and not _TEAM_NOT.search(t)
+
+
 def check_reply(text: str | None, called: str | None = None, facts: bool = False,
-                persona=None) -> tuple[str, str | None]:
+                persona=None, clause_drop: bool = False) -> tuple[str, str | None]:
     """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
     to be a person or invents personal details becomes AI_DISCLOSURE. Stage directions / markdown are dropped first
-    (HUMAN-C: a voice reading '*laughs*' or a bullet list is what sounds robotic)."""
+    (HUMAN-C: a voice reading '*laughs*' or a bullet list is what sounds robotic). clause_drop (SARAH-QA, limits
+    voice.clause_drop): a limit in CUT_WHYS drops only the clause that breaks it - a Cut (its .why set) when the rest
+    passes every check, ('', why) when nothing is left - never FALLBACK."""
     t = " ".join(spoken((text or "").replace("[END]", " ")).split())
     if not t:
         return FALLBACK, "empty"
@@ -4005,6 +4331,17 @@ def check_reply(text: str | None, called: str | None = None, facts: bool = False
         return AI_TRUTH, "claimed to be a person / personal details"
     if LIFE_CLAIM.search(t) and not (persona is not None and persona.allows(t)):
         return "", "human life"                          # HUMAN2: a life of her own is never said - the sentence goes
+    if clause_drop:                                      # SARAH-QA: only the bad clause goes
+        why = _limit_why(t, called, facts)
+        if why in CUT_WHYS:
+            rest = drop_bad_clauses(t, called, facts)
+            if rest:
+                again, why2 = check_reply(rest, called, facts, persona)   # the rest, checked again whole
+                if why2 is None and again:
+                    out = Cut(again)
+                    out.why = why
+                    return out, None
+            return "", why
     if not _money_ok(t, facts):
         return FALLBACK, "price"
     if not clients_ok(t, called):

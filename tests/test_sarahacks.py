@@ -348,7 +348,7 @@ def test_real_calls_keep_the_sorry_until_ray_decides(ctx):
     ("Right, okay. Could I send it over?", "info", None, "Okay. Could I send it over?"),
     # left alone: not twice running, other kinds, British 'Right.' / 'Yeah', warm or sympathetic words
     ("Mm, okay. Could I send it over?", "info", "Okay, so who is it?", "Mm, okay. Could I send it over?"),
-    ("Right. Could I send it over?", "info", None, "Right. Could I send it over?"),
+    ("Right. Could I send it over?", "info", None, "Okay. Could I send it over?"),      # since lesson 8 (Teacher #10)
     ("Yeah, so we do repairs.", "info", None, "Yeah, so we do repairs."),
     ("Mm, okay. Is there a better time?", "busy", None, "Mm, okay. Is there a better time?"),
     ("Got it, thanks. So who looks after it?", None, None, "Okay, thanks. So who looks after it?"),   # SARAH-WORDS
@@ -474,3 +474,63 @@ def test_the_new_okay_clip_is_made_only_once_the_lead_switches_it_on(tmp_path, m
     assert "Okay." in clips and len(made) == n + 1      # one new clip (about 14 characters); the rest from disk
     assert agent.ack_clips({}, fetch=fetch, env=env).get("Okay.")      # on disk: used even with the switch off
     assert len(made) == n + 1
+
+
+# ---------------------------------------------------------------- lesson 8: fewer stock openers (Teacher #10)
+@pytest.mark.parametrize("text,kind,after,want", [
+    ("Fair question. It's handy to have a backup on the list.", "question", False,
+     "It's handy to have a backup on the list."),                                  # Ray's call 14 / #250
+    ("Yeah, fair question. We cover leaks, damp and doors.", "question", False, "We cover leaks, damp and doors."),
+    ("That's a good question. We're insured with Zurich.", "question", False, "We're insured with Zurich."),
+    ("Fair point, we'd only be the backup.", "no", False, "Fair enough, we'd only be the backup."),
+    ("That's fair, we'd only be the backup.", "info", False, "Okay, we'd only be the backup."),
+    ("That's fair.", "no", False, "Fair enough."),
+    ("Yeah, um, that's fair, I'll get the team to send something over.", "info", False,
+     "Yeah, I'll get the team to send something over."),                            # #208: her own 'Yeah' kept
+    ("Fair question.", None, True, ""),                   # after her reaction ('Mm, okay.' + 'Fair question.'): goes
+    ("Thanks, that's fair. Um, what's the best email?", None, True, "Um, what's the best email?"),
+    # left alone: not a stock opener
+    ("Fair enough. We do leaks.", "no", False, "Fair enough. We do leaks."),
+    ("Fair play to you.", "info", False, "Fair play to you."),
+    ("That's fairly simple.", "info", False, "That's fairly simple."),
+    ("We'd be the backup, that's fair to say.", "info", False, "We'd be the backup, that's fair to say.")])
+def test_no_stock_openers(text, kind, after, want):
+    assert acks.no_stock(text, kind, None, (), after) == want
+
+
+def test_stock_rule_never_touches_fixed_lines():
+    for line in script.APPROVED_TEXTS:
+        assert acks.no_stock(line, "info") == line and acks.no_stock(line, None, after_reaction=True) == line
+
+
+@pytest.mark.parametrize("text,last,want", [
+    ("Right. Could I send our details over?", None, "Okay. Could I send our details over?"),
+    ("Sure, so who looks after it?", None, "Okay, so who looks after it?"),
+    ("Right. Could I send our details over?", "Okay, who is it?", "Right. Could I send our details over?"),
+    ("Yeah, that's right, we'd be the backup.", None, "Yeah, that's right, we'd be the backup.")])
+def test_more_okay_to_plain_information(text, last, want):
+    assert acks.okay_first(text, "info", last) == want
+
+
+def test_in_the_call_a_stock_opener_before_the_answer_goes(ctx):
+    s = _session(ctx, "Fair question. We would be a backup on your contractor list.")
+    out = _say(s, "How would that work then?")
+    assert out.startswith(("We would be a backup", "We'd be a backup")) and "Fair" not in out
+
+
+def test_in_the_call_a_stock_line_after_the_filler_goes(ctx):
+    s = _session(ctx, "Fair question. We would be a backup on your contractor list.")
+    out = _say(s, "How would that work then?", filler="Mm, okay.")
+    assert "Fair question" not in out and ("We would be a backup" in out or "We'd be a backup" in out)
+
+
+def test_real_calls_keep_their_stock_openers_until_ray_decides(ctx):
+    s = _session(ctx, "Fair question. We would be a backup on your contractor list.", robot=False)
+    assert _say(s, "How would that work then?").startswith("Fair question.")
+
+
+@pytest.mark.parametrize("said", ["Hang on, let me grab a pen.", "One sec, someone's at the door.", "Send it to me."])
+def test_a_request_keeps_its_sure(said):
+    # SARAH-MOOD's hold-on: 'Sure, no rush.' answers 'Hang on' - lesson 8's 'Okay' is for plain information only
+    assert acks.heard_kind(said) == "request"
+    assert acks.okay_first("Sure, no rush.", acks.heard_kind(said)) == "Sure, no rush."

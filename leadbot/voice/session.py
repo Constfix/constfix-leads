@@ -465,7 +465,8 @@ class CallSession:
                                     answer_tips=self._switch("answer_tips", True),           # SARAH-STYLE
                                     persuade_tips=self._switch("persuade_tips", True),
                                     pitch_examples=self._pitch_coach(),                     # SARAH-PITCH
-                                    words_tips=self._switch("words_tidy", "robot"))          # SARAH-WORDS
+                                    words_tips=self._switch("words_tidy", "robot"),         # SARAH-WORDS
+                                    character=self._smalltalk_on())                         # SARAH-SMALLTALK
 
     # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
     def _voice_cfg(self) -> dict:
@@ -485,6 +486,21 @@ class CallSession:
     def _asked_how(self) -> bool:
         """SARAH-SMALLTALK: she has asked how they are on this call ('And you?')."""
         return any(t["who"] == "ai" and social.asks_how(t.get("text")) for t in self.transcript)
+
+    def _side_stage(self, said: str | None) -> int:
+        """SARAH-SMALLTALK lesson 6: 0 = on topic; 1 = their first off-topic turn in a row (chat); 2 = the next one
+        (back to ConstFix); 3+ = still going (straight back)."""
+        if not social.side_topic(said):
+            return 0
+        them = [t for t in self.transcript if t["who"] == "them"]
+        if them and str(them[-1].get("text") or "") == str(said or ""):
+            them = them[:-1]                             # the turn being answered
+        n = 1
+        for t in reversed(them):
+            if not social.side_topic(t.get("text")):
+                break
+            n += 1
+        return n
 
     def _hello_back(self, said: str) -> bool:
         """SARAH-SMALLTALK lesson 4: a plain 'how are you?' (nothing else asked, how they are not said, no mood that
@@ -651,6 +667,39 @@ class CallSession:
         key = "opening_style_test" if self.call["test"] else "opening_style"
         style = str(c.get(key) or "classic").lower()
         return style if style in script.OPENING_STYLES else "classic"
+
+    def _count_metric(self, key: str, n: int = 1) -> None:
+        """A per-call count in voice_calls.metrics (numbers only), e.g. SARAH-WORDS' repeat_dropped."""
+        m = self._metrics()
+        m[key] = int(m.get(key) or 0) + n
+        self.ctx.db.execute("UPDATE voice_calls SET metrics=? WHERE id=?", (json.dumps(m), self.call_id))
+
+    def _no_repeat_retry(self, repeated: str, guard, company) -> list[str]:
+        """SARAH-WORDS (no_repeat): every sentence she wrote this turn was said before - the model once more with
+        'you already said: ...', its first new sentence through the same checks; else the first stand-by line
+        (words.NO_REPEAT_FALLBACKS) not said yet; [] when those are all said too."""
+        note = (f"You already said: '{' '.join(str(repeated).split())[:160]}'. Never say it again. Answer what they "
+                "just asked in new words, one line.")
+        try:
+            out = self.llm(self._system(), self._prompt() + "\nNote: " + note)
+            text = out if isinstance(out, str) else "".join(p for p in out if p)
+        except Exception:                                # noqa: BLE001 - the stand-by line then
+            text = ""
+        sentences, rest = naturalness.split_sentences(naturalness.strip_tags(text) + " ")
+        for snt in sentences + ([rest.strip()] if rest.strip() else []):
+            if script.ends(snt):
+                break
+            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits), persona=self.persona())
+            if why or not words:
+                continue
+            kept = guard.keep(words)
+            if kept and len(kept.split()) > 3:          # an answer, not a bare 'Okay.'
+                return [kept]
+        fb = guard.fallback()
+        if fb:
+            self._count_metric("repeat_fallback", 1)
+            return [fb]
+        return []
 
     def _metrics(self) -> dict:
         r = self.ctx.db.one("SELECT metrics FROM voice_calls WHERE id=?", (self.call_id,))
@@ -859,8 +908,9 @@ class CallSession:
     def _unclear(self, entry: dict | None) -> bool:
         """The caller's line may be misheard: the hearing said so ('unsure'), or script.maybe_misheard (a soft flag:
         the model is asked to check the words fit). SARAH-FLOW: never a firm's name given as the answer (#19)."""
-        return bool(entry and not self._firm_answer(entry) and (entry.get("note") == "unsure" or
-                               script.maybe_misheard(entry.get("text"), self._her_last(entry), entry.get("heard"))))
+        return bool(entry and not self._firm_answer(entry) and not self._hesitates(entry.get("text")) and
+                    (entry.get("note") == "unsure" or
+                     script.maybe_misheard(entry.get("text"), self._her_last(entry), entry.get("heard"))))
 
     # SARAH-FLOW (Ray's test call #19: 'who are you using at the moment for repairs?' -> 'Urang.' -> 'Sorry, what was
     # that name again?' -> 'Urang.'): a name given to her question about who they use / which firm is their answer
@@ -1016,7 +1066,8 @@ class CallSession:
         text = str(entry.get("text") or "")
         i = next((i for i in range(len(self.transcript) - 1, -1, -1) if self.transcript[i] is entry), None)
         before = next((t for t in reversed(self.transcript[:i or 0]) if t["who"] == "ai"), None)
-        if (before is not None and script.is_check(before.get("text"))) or self._firm_answer(entry):
+        if (before is not None and script.is_check(before.get("text"))) or self._firm_answer(entry) or \
+                self._hesitates(text):                   # SARAH-FLOW (teacher #1): 'Okay, waiting.' is not nonsense
             return False
         return bool(entry.get("note") == "unsure" or script.blah(text) or
                     script.maybe_misheard(text, (before or {}).get("text"), entry.get("heard")))
@@ -1103,6 +1154,8 @@ class CallSession:
         if (self._time_ask(words) and self._said_yes_to_time()) or \
                 (self._now_check(words) and self._time_asked()):   # SARAH-FLOW (#23): one time check a call
             return "asked for time again"                # BRAIN6 (call 15): they said 'yeah, sure' already
+        if self._time_ask(words) and script.asks_reason(said) and self._switch("reason_answer", "robot"):
+            return "asked for time again"                # teach-2: they asked what it's about - the reason is the answer
         detail = script.unasked_detail(words, said)      # COMPANY-FACTS: company no. / insurance amounts / review
         if detail:                                       # numbers only when they asked
             return detail
@@ -1162,7 +1215,8 @@ class CallSession:
             if script.ends(snt):
                 self._move_on_ended = True                # BRAIN5: nothing left to ask - the close follows
                 break
-            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits), persona=self.persona())
+            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits), persona=self.persona(),
+                                            clause_drop=self._switch("clause_drop", "robot"))   # SARAH-QA
             if why == "client named":                    # SARAH-FLOW: a client's name dropped here never ends the
                 self._move_on_client = True              # call (hear_stream)
             if why or not words:
@@ -1194,7 +1248,8 @@ class CallSession:
     def _surely_misheard(self, entry: dict | None) -> bool:
         """For the hard guards: the hearing said 'unsure', or script.surely_misheard (SARAH-FLOW: never a firm's name
         given as their answer, #19)."""
-        return bool(entry and not self._firm_answer(entry) and (entry.get("note") == "unsure" or
+        return bool(entry and not self._firm_answer(entry) and not self._hesitates(entry.get("text")) and
+                    (entry.get("note") == "unsure" or
                                script.surely_misheard(entry.get("text"), self._asked_to_repeat(),
                                                       self._her_last(entry), entry.get("heard"))))
 
@@ -1250,6 +1305,9 @@ class CallSession:
                          "repairs), then ONE light question about their situation, like 'What's hardest to get covered "
                          "for you at the moment?' Not the list ask again.")
         coach = self._pitch_coach()                      # SARAH-PITCH: sell like a top salesperson (voice.pitch_coach)
+        if script.asks_reason(said) and self._switch("reason_answer", "robot") and self.briefed():   # teach-2: the
+            hooks = sum(1 for q in self._asked_questions() if script.is_hook_question(q))   # reason first, never her
+            notes.append(script.reason_note(said, script.pain_hook(self.firm_type(), hooks)[1] if coach else None))
         concerns = []
         if self._switch("answer_tips", True) and not script.asks_why_us(said):   # SARAH-STYLE: their worry ->
             concerns = script.concern_notes(said, script.facts_on(self.ctx.limits))  # the approved facts that answer it
@@ -1268,8 +1326,12 @@ class CallSession:
                 notes += self._pitch_notes(said)         # Ray's call #19: the pitch first, then one question
                 if step:
                     notes.append(step)
-        if coach and any(n.startswith(script.ROOMY_NOTES) for n in notes):   # SARAH-PITCH 9/: no scattered extra
-            notes = [n for n in notes if not n.startswith("If it fits here, you may say this once")]   # facts
+        if coach and any(n.startswith(script.FOCUS_NOTES) for n in notes):   # SARAH-PITCH 9/: the pitch / hook /
+            notes = [n for n in notes if not n.startswith("If it fits here, you may say this once")]   # why-us turn
+        elif coach and any(n.startswith(script.ROOMY_NOTES) for n in notes) and \
+                any(n.startswith("If it fits here, you may say this once") for n in notes):   # keeps one focus; the
+            notes.append(script.SEASONAL_AS_PROOF)       # seasonal line is offered on the next turn it fits, as the
+                                                         # proof (the lead: Ray's line still said once)
         if script.confused(said) and not (coach and any(n.startswith(script.ROOMY_NOTES) for n in notes)):   # BRAIN6
             notes.append("They're not sure what this is about: say simply what we do, like 'We fix things in blocks of "
                          "flats: leaks, damp, doors, electrics, that kind of thing, for managing agents.', then one "
@@ -1327,6 +1389,10 @@ class CallSession:
                          "firm can't get out) and why you rang (to get ConstFix on their approved contractor list).")
         if self._time_asked() and not (script.cant_talk(said) or self._after_busy()):
             notes.append("You've already checked the time once on this call: never ask again if now's okay.")
+        if self._hesitates(said) and not script.weak_answer(said) and not script.clear_yes(said):   # SARAH-FLOW
+            # (teacher #1: 'Okay, waiting.' - never a plain 'Yes, go on.', the opening's answer)
+            notes.append("They're waiting for you to go on: carry on, in one or two short sentences, with what you "
+                         "were saying (or why you rang). Don't check what they said and don't wrap up.")
         if getattr(self, "_close_talk", False):        # SARAH-FLOW (Ray's test call #20)
             notes.append("You'd started your goodbye and they spoke over it: answer what they said in one or two "
                          "short sentences. Don't repeat our email, the goodbye or anything you've said already.")
@@ -1369,13 +1435,16 @@ class CallSession:
                          "again, confirm in a few words that we don't do gas or boilers, then answer the rest.")
         if self._social_on():                            # HUMAN2: their mood, small talk, a personal question
             st = self._social_state()
-            notes += social.notes(said, st["small_talk"], st["laughed"], st["cheered"], smalltalk=hello)
-            if hello and (social.small_talk(said) or social.mood(said) in ("joking", "stressed", "happy", "sad")
-                          or (social.personal(said) and not hay)):
+            side = self._side_stage(said) if hello else 0      # SARAH-SMALLTALK lesson 6: chat, then back
+            notes += social.notes(said, st["small_talk"], st["laughed"], st["cheered"], smalltalk=hello,
+                                  side_stage=side)
+            if hello and side != 1 and (social.small_talk(said) or social.mood(said) in ("joking", "stressed",
+                                                                                          "happy", "sad")
+                                        or (social.personal(said) and not hay)):
                 notes.append(social.ONE_ASK_NOTE)        # SARAH-SMALLTALK (Teacher's #14, robot #288)
             if hay:                                      # SARAH-SMALLTALK: a short answer, asked back once, then stop
                 notes.append(social.greeting_note(said, self._asked_how(), self._time_ok()))
-            elif hello and self._answering_her_how(last):
+            elif hello and self._answering_her_how(last) and social.after_greeting_note(said):
                 notes.append(social.after_greeting_note(said))
         if self._switch("mood", "robot"):                # SARAH-MOOD: their mood from their words and turn lengths
             md = self._mood()                            # (a pitch turn's own note wins over 'curt' / 'chatty')
@@ -1394,6 +1463,8 @@ class CallSession:
         send = [n for n in notes if n in (script.SEND_NOTE, script.SEND_AGAIN_NOTE, script.ELSEWHERE_NOTE)]
         if send:                                         # SARAH-OBJECTIONS 1: 'send it' / 'not giving a direct email'
             notes = [n for n in notes if n in send or not script.push_note(n)]   # is not a moment to pitch
+        if self._switch("objection_tips", "robot") and script.asks_why_email(said):   # SARAH-OBJECTIONS 8 (Ray's
+            notes = [n for n in notes if not script.push_note(n)] + [script.EMAIL_WHY_NOTE]   # #20-#22): why first
         if self._switch("objection_tips", "robot") and self._second_no(said):   # SARAH-OBJECTIONS 2: one try after a
             notes = [script.LET_GO_NOTE] + [n for n in notes if not script.push_note(n)]   # pushback, then a second
         elif self._switch("objection_tips", "robot") and script.soft_no(said) and self._time_ok() and \
@@ -1404,11 +1475,19 @@ class CallSession:
                 not send:                                # 5 (Ray's #22 / #23): doubt or 'what's this about?' -> the
             kind = script.doubts_or_lost(said)           # plain, confident why-us and one clear ask, no apology.
             notes = [n for n in notes if not n.startswith("They're not sure what this is about")]
-            if any(script.push_note(n) for n in notes):  # SARAH-PITCH's pitch / hook note leads: the manner only
-                notes.append(script.steady_note(kind))
-            else:
+            if any(script.push_note(n) or n.startswith("They still don't know what this is about") for n in notes):
+                notes.append(script.steady_note(kind))   # SARAH-PITCH's pitch / SARAH-FLOW's fuller answer leads:
+            else:                                        # the manner and the one clear ask only
                 notes.append(script.confident_note(kind, script.facts_on(self.ctx.limits),
-                                                   ask=self._clear_ask_ok(said) or self._address_unanswered()))
+                                                   ask=self._clear_ask_ok(said) or self._address_unanswered(),
+                                                   described=self._desc_said()))
+        if self._switch("objection_tips", "robot"):      # SARAH-OBJECTIONS 7 (teacher's #6, Ray's #20-#23): answer
+            what = script.asked_kind(said)               # what was asked; no fact nobody asked for
+            note = script.answer_what_was_asked_note(what)
+            if note and what == "meta":                  # about the call itself: no pitch / proof note either
+                notes = [n for n in notes if not script.push_note(n)] + [note]
+            elif note:
+                notes.append(note)
         return notes
 
     def _wrap_up(self, entry: dict | None) -> bool:
@@ -1505,6 +1584,8 @@ class CallSession:
             return False
         if self._restart_ask(t):                         # SARAH-FLOW (#21): 'start again' after the close
             return True
+        if "?" not in t and gatekeeper.offers_message(t) and self._switch("gatekeeper", True):
+            return False                                 # GATEKEEPER 7: 'Okay, I'll pass that on.' after her close
         return "?" in t or script.asks_question(t) or len(re.findall(r"[a-z']+", t.lower())) >= 5
 
     _TRAILING = re.compile(r"(?i)(?:\.\.\.|\u2026|-|\b(?:has|have|had|is|are|was|were|the|a|an|to|of|and|or|but|what|which|"
@@ -1513,6 +1594,18 @@ class CallSession:
     def _unfinished(self, said: str) -> bool:
         """'Okay. What has...' / 'I said, um-' - cut off mid-sentence (they are still talking)."""
         return bool(self._TRAILING.search(str(said or "").strip()))
+
+    _HESITATION = re.compile(
+        r"(?i)^\W*(?:(?:okay|ok|right|yeah|yes|so|well|and|um+|uh+|er+m?|hmm+|mm+|oh)\W+)*(?:(?:i'?m |we'?re )?(?:waiting|"
+        r"listening|still here|here)|go on|carry on|keep going|here you (?:have|go|are)|and then|so then|then|and|so|"
+        r"um+|uh+|er+m?|hmm+|mm+|well)\W*$")
+
+    def _hesitates(self, said: str | None) -> bool:
+        """SARAH-FLOW (teacher's sweep #1; Ray's #23 T30 'Here you have.', #21 T27 'Okay, waiting.'): a hesitation or
+        'go on' - they are waiting for her, never ending the call."""
+        t = " ".join(str(said or "").split())
+        return bool(t) and (bool(self._HESITATION.match(t)) or self._unfinished(t) or (script.weak_answer(t) and
+                                                                                        not script.says_goodbye(t)))
 
     def _close_said(self) -> bool:
         """Her close was said on this call (whole or cut)."""
@@ -1762,6 +1855,8 @@ class CallSession:
         tries = sum(1 for x in self.transcript[yes_at + 1:] if x["who"] == "ai" and str(x.get("text") or "") in own
                     and "a good time" not in script.question_intents(x.get("text"))     # Ray's #22: a time check or a
                     and not script.asks_to_clarify(x.get("text")))                      # 'sorry?' is not a pitch try
+        if script.asks_reason(t) and self._switch("reason_answer", "robot") and self.briefed():
+            return []                                    # teach-2: the reason note (with its hook) carries this turn
         if (script.confused(t) or script.who_confused(t)) and not hooks and tries < 2:   # Ray's #22 T7: 'I don't
             return [script.pitch_coach_note(ftype, facts, reason_said=reason)]   # understand who you are ... why you're
                                                                                  # calling' - the pitch, which leads
@@ -1849,14 +1944,17 @@ class CallSession:
                                     script.points_elsewhere(reply) or script.refuses_address(reply))
 
     @staticmethod
-    def _clear_ask_fits(spoken: list[str], held, ceiling: int) -> str | None:
+    def _clear_ask_fits(spoken: list[str], held, ceiling: int, before: list[str] | None = None) -> str | None:
         """SARAH-OBJECTIONS 5: the clear ask that fits what is left of the turn's words (the whole one, else the short
         one), never cut into a fragment; None when neither fits."""
         if not ceiling:
-            return script.CLEAR_ASK
+            return next((a for a in (script.CLEAR_ASK, script.CLEAR_ASK_SHORT)
+                         if not script.same_email_line(a, before or [])), None)
         room = ceiling - sum(script.spoken_count(x) for x in spoken) - \
             (script.spoken_count(held[1]) if held is not None else 0)
-        return next((a for a in (script.CLEAR_ASK, script.CLEAR_ASK_SHORT) if script.spoken_count(a) <= room), None)
+        return next((a for a in (script.CLEAR_ASK, script.CLEAR_ASK_SHORT) if script.spoken_count(a) <= room
+                     and not script.same_email_line(a, before or [])), None)   # SARAH-OBJECTIONS 8: never word for
+                                                                                # word again
 
     def _second_no(self, said: str | None) -> bool:
         """SARAH-OBJECTIONS lesson 2: their line is a polite no (no question in it), and earlier on this call she has
@@ -2068,6 +2166,10 @@ class CallSession:
         self._close_talk = (cut or self._closing()) and self._talks_on(said)
         if cut and not self._close_talk:
             if not script.opt_out_offered(last.get("heard_upto")):
+                if self._switch("objection_tips", "robot") and script.email_line(last.get("heard_upto")) == "ours":
+                    self._say("ai", script.CLOSE_REST, note="close: the rest (the email was heard)")   # SARAH-
+                    self.closed_at = self.clock()        # OBJECTIONS 8: never the email line twice; Ray's own words
+                    return script.CLOSE_REST, False
                 return self._close()                     # they talked over the close: say it again
             heard_close = True                           # SARAH-FLOW (robot #165: 'That's right.' over its last words
             # got the whole close again): the opt-out offer had gone out (the transport's cautious estimate) - it is
@@ -2163,7 +2265,10 @@ class CallSession:
                 line = script.unbriefed_line()
                 self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
                 return line, False
-            if script.who_confused(said) and not self._who_again():   # SIM 17 Dec: a briefed firm - who + what,
+            reason_q = script.asks_reason(said) and not script.asks_who(said) and \
+                self._switch("reason_answer", "robot")   # SARAH-PITCH teach-2 ('who ... and what's it about?' keeps
+                                                         # the who path: GATEKEEPER's screen line says who + why)
+            if script.who_confused(said) and not self._who_again() and not reason_q:   # SIM 17 Dec: briefed - who + what,
                 if gatekeeper.screens(said) and self._switch("gatekeeper_who", "robot"):   # SARAH-GATEKEEPER: the
                     line = gatekeeper.SCREEN_WHO         # front desk screening - who, ConstFix and why (robot only)
                     self._say("ai", line, note="asked who is calling (briefed, screening): name + ConstFix + why")
@@ -2199,6 +2304,9 @@ class CallSession:
             # once a close was said the cap never says it again (MAX_CALL_S in tick still ends the call)
             if self._close_said():
                 return None
+            if self._hesitates(said) and not re.match(r"(?i)^\W*(?:okay|ok|right|yeah|yes|fine|sure|alright|all right|"
+                                                      r"thanks|thank you)\W*$", said):   # SARAH-FLOW (teacher #1,
+                return None                              # #23 T30): she goes on; the close comes on their next turn
             if script.asks_question(said) or "?" in said or self._unfinished(said):
                 self._end_after = not self._unfinished(said)
                 return None
@@ -2230,8 +2338,20 @@ class CallSession:
 
     def _reopen_text(self) -> str:
         """BRAIN6 (Ray's call 15: the full opening three times): the one re-open, short - 'Hi, sorry, it's Sarah from
-        ConstFix.' then she waits; a firm not briefed hears its assistant opening (it must say what she is)."""
-        return script.REOPEN_SHORT if self.briefed() else (self.opening_text or script.opening(False))
+        ConstFix.' then she waits; a firm not briefed hears its assistant opening (it must say what she is).
+        SARAH-INTERRUPT 18 Dec, lesson 10 (robot calls #275-#306, 8 read in full: 'Hello, [pause] Oakfield.' - her
+        opening was queued in the pause after 'Hello,' and withdrawn before a word of it reached them, so the first
+        thing they heard was 'Hi, sorry, it's Sarah from ConstFix.' - sorry for nothing, and no question; the busy robot
+        then said it was busy in 6 of 8): with limits voice.fresh_opening_if_unheard on ('robot' = robot calls + Ray's
+        test phone), an opening nobody heard any of is simply said, as it would have been - her own opening, not the
+        apology. One they heard part of ('Hi, it's' - Ray's #20 / #23) still gets the short re-open."""
+        if not self.briefed():
+            return self.opening_text or script.opening(False)
+        first = next((t for t in self.transcript if t["who"] == "ai"), None)
+        if first is not None and str(first.get("note") or "").startswith("team briefed") and \
+                self._opening_unheard(first) and self._switch("fresh_opening_if_unheard", "robot"):
+            return self.opening_text or script.opening(True)
+        return script.REOPEN_SHORT
 
     def reopen_opening(self) -> str:
         """TIMING5: the opening was cut by the callee's voice (calls 13 / 14) and no turn came of it: who she is again,
@@ -2372,19 +2492,29 @@ class CallSession:
         objection = self._switch("objection_tips", "robot")   # SARAH-OBJECTIONS 5: no apology for herself, no
         clear_ok = objection and self._clear_ask_ok(said)        # exit offer; a weak ask -> the clear address ask
         gave_up = False                                  # SARAH-OBJECTIONS 5: an apology / exit offer was dropped
+        fact_dropped = False                             # SARAH-OBJECTIONS 7: a fact nobody asked for was dropped
+        why_email = objection and script.asks_why_email(said)   # SARAH-OBJECTIONS 8: 'why my email?' -> why first
+        email_kind = script.why_email_kind(said, last_ai) if why_email else None
+        email_before = [str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"]
+        email_dropped = False                            # SARAH-OBJECTIONS 8: an email line said again went
         who_again = script.who_confused(said) and self._who_again()
         # SARAH-GATEKEEPER (robot #307: 'I'm on reception, so I can take a message, but the premises side is out ...'
         # got 'The team will confirm that for you.' twice and 'Who looks after contractors there?'): never pushed past
         desk = not busy and gatekeeper.front_desk(said) and self._switch("gatekeeper", True)
         held_back = not busy and not desk and self._switch("gatekeeper", True) and \
             gatekeeper.back_from_hold(self.transcript)   # GATEKEEPER 6: the same person back from the hold
+        # GATEKEEPER 7 (SARAH-TEACH #15): reception offers to take a message - her one-sentence message (who, what),
+        # then Ray's close in code (our email, the opt-out, 'Thanks, bye.'); never an ask for their email
+        desk_msg = desk and gatekeeper.offers_message(said)
         gas_seen = self._gas_said()
         gas_aside = script.gas_aside(said)
         gas_dropped = False
         client_dropped = False
         # SARAH-FLOW (Ray's test call #18): never her intro again once it was heard (unless they ask who / her name);
         # never a saying-back of what they just confirmed
-        intro_known = self._intro_heard() and not (script.who_confused(said) or re.search(r"(?i)\bname\b", said)
+        intro_known = self._intro_heard() and not ((script.who_confused(said) and not (       # teach-2: 'what's
+            script.asks_reason(said) and not script.asks_who(said) and self._switch("reason_answer", "robot")))   # this
+                                                   or re.search(r"(?i)\bname\b", said)
                                                    or (desk and gatekeeper.offers_message(said)))   # GATEKEEPER 5: a
         # message to pass on says who it's from ('It's Sarah from ConstFix, ...'), even though the desk heard her name
         confirmed = self._confirmed_her(said)
@@ -2415,9 +2545,10 @@ class CallSession:
             mw, pitching = min(mw, md.budget), False
         if md.again and not answering:                   # SARAH-MOOD: annoyed again - like a wrap-up: one sentence,
             wrap, max_sent, pitching = True, 1, False    # no pitch, the close if nothing else is left
-        sorry_said = md_on and any(moodread.apology(t.get("text")) for t in self.transcript if t["who"] == "ai")
+        sorry_said = md_on and any(moodread.apology(x) or moodread.self_blame(x) for t in self.transcript
+                                   if t["who"] == "ai" for x in re.split(r"(?<=[.?!])\s+", str(t.get("text") or "")))
         short_said = False                               # SARAH-MOOD: busy / hold on - her one tiny reaction said
-        if md.mood == "holding":
+        if md.mood in ("holding", "trailing"):           # SARAH-MOOD: 'hold on' / stopped mid-sentence - a word
             max_sent, mw = 1, min(mw, moodread.BUSY_REACTION_MAX)
         callers = self._caller_lines()
         given = script.names_given(callers)
@@ -2439,6 +2570,7 @@ class CallSession:
         # 'Lovely.' to a yes, 'Oh no.' to a problem of theirs, nothing in front of an answer); limits voice.react_fit
         fit_on = acks.on(self)
         sorry_on = acks.on(self, "react_sorry")
+        stock_on = acks.on(self, "react_stock")         # SARAH-ACKS 8/ (Teacher #10): fewer stock openers
         heard = acks.heard_kind(said, unclear) if (fit_on or vary_on or okay_on) else None
         heard_any = heard if (fit_on or vary_on or okay_on) else acks.heard_kind(said, unclear)
         # HUMAN2 17 Dec: their mood (tags, no 'um' when annoyed / rushed / sad), one small-talk line a turn, Ray's
@@ -2446,7 +2578,7 @@ class CallSession:
         soc = self._social_on()
         persona = self.persona()
         mood = social.mood(said) if soc else None
-        if soc and mood is None and md.mood == "annoyed":   # SARAH-MOOD: annoyed words social.py's list misses
+        if soc and mood is None and md.mood in ("annoyed", "frustrated"):   # SARAH-MOOD: annoyance social.py misses
             mood = "annoyed"
         sst = self._social_state()
         personal_q = social.personal(said) if soc else None
@@ -2462,6 +2594,9 @@ class CallSession:
         no_ask_back = hello and (not social.greeting_q(said) or social.real_question(said) or social.says_how(said)
                                  or self._asked_how())
         one_ask = hello and (chat_turn or mood in ("joking", "stressed", "happy", "sad"))   # Teacher's #14 (#288)
+        side = self._side_stage(said) if hello else 0    # lesson 6: 1 = a chat turn (two chat lines), 2+ = back
+        chat_n = 0
+        confident = hello and mood != "annoyed" and md.mood != "annoyed"   # lesson 7: no sorry for calling
         if mood in ("annoyed", "rushed", "sad"):
             sty.um_wanted = False
         # SARAH-VOICE 18 Dec (Ray: 'give her emotions'): the delivery fits the turn - calm to annoyance, warmth to a
@@ -2470,6 +2605,11 @@ class CallSession:
         feel = delivery.feeling(social.mood(said), md.mood, acks.heard_kind(said, unclear), pitching) if exp_on \
             else None
         um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
+        if md.mood in ("annoyed", "frustrated", "busy"):   # SARAH-MOOD (Ray #23: 'why are you mumbling, bumbling';
+            sty.um_wanted, um_free = False, False        # lesson 8: a busy caller) - no 'um' at all
+        her_lines = [str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"]
+        held_q = None                                    # SARAH-MOOD: her question, said after the substance
+        blame_dropped = False                            # SARAH-MOOD: a sentence of apology / self-blame went
         # SARAH-STYLE 17 Dec (robot report): one reaction a turn (the filler counts), lists cut to three items, and one
         # word ceiling for the whole turn counted the scorer's way (limits voice.reply_shape, default on)
         shape = self._switch("reply_shape", True)
@@ -2480,6 +2620,18 @@ class CallSession:
         # filters let through (limits voice.words_tidy, default 'robot': robot calls only until Ray says)
         wtidy = wording.Tidy(self.transcript[:-1], busy=busy, opened=bool(filler)) \
             if self._switch("words_tidy", "robot") else None
+        # SARAH-QA 18 Dec (Teacher #3: 'The team will confirm that for you.' 52 times in 58 robot calls): a limit drops
+        # only the clause that breaks it; a sentence with nothing left is not said and she goes on - FALLBACK only when
+        # they asked something only the team can answer (limits voice.clause_drop, default 'robot')
+        clause_drop = self._switch("clause_drop", "robot")
+        team_q = clause_drop and script.asks_for_team(said)
+        cut_dropped = False
+        # SARAH-WORDS / the lead 18 Dec (Ray's calls #16, #20-#23: a line said again word for word): a model sentence
+        # of 5+ words she already said on this call is not said again (limits voice.no_repeat, 'robot': robot calls +
+        # Ray's test phone); nothing left -> the model once more with a note, then a short stand-by line
+        rguard = wording.RepeatGuard([str(t.get("text") or "") for t in self.transcript[:-1] if t["who"] == "ai"]) \
+            if self._switch("no_repeat", "robot") else None
+        repeat_skipped: list[str] = []
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
@@ -2498,18 +2650,30 @@ class CallSession:
                     if script.ends(snt):
                         end = True
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None,
-                                                    facts=facts, persona=persona)   # HUMAN2: a life only if Ray's
-                    soc_drop = None                                                 # persona, on this call, says it
+                                                    facts=facts, persona=persona,   # HUMAN2: a life only if Ray's
+                                                    clause_drop=clause_drop)        # persona, on this call, says it
+                    if clause_drop and why is None and getattr(words, "why", ""):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",     # SARAH-QA: a clause went,
+                                              {"call": self.call_id, "why": f"clause cut ({words.why})"})   # the rest
+                    elif clause_drop and why in script.CUT_WHYS and not words:           # is said
+                        if not team_q:                   # nothing left and nothing asked of the team: not said
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": f"sentence dropped ({why})"})
+                            why, cut_dropped, moved_on = None, True, True
+                            continue
+                        words = script.FALLBACK          # Ray: what she can't answer -> the team will confirm
+                    soc_drop = None
                     if why == "human life":
                         life_dropped = True
                     elif soc and not why and words:
                         soc_drop = self._social_drop(words, persona, persona_left, her_before,
-                                                     small_said and chat_turn)
+                                                     small_said and chat_turn and not (side == 1 and chat_n < 2))
                         if soc_drop == "persona":
                             life_dropped = True
                         elif soc_drop is None:
                             if social.is_small_talk(words) or (chat_turn and social.is_chat(words)):
                                 small_said = True
+                                chat_n += 1
                             if persona is not None and persona.claims(words) and script.LIFE_CLAIM.search(words):
                                 persona_left = False     # one persona detail a turn (more only when they ask again)
                     if soc_drop:
@@ -2559,7 +2723,12 @@ class CallSession:
                         one = moodread.one_option(words)         # caller's either/or keeps one option - a better time,
                         if one != words and self._time_ask(one) and self._said_yes_to_time():   # or the email when
                             one = moodread.one_option(words, second=True)   # BRAIN6 would drop a time ask (they
-                        words = one                                          # already said yes to the time)
+                        if moodread.words(one) > moodread.BUSY_Q_MAX:        # already said yes to the time); lesson 8
+                            one = moodread.BUSY_Q_EMAIL if self._time_ask(moodread.BUSY_Q) and \
+                                self._said_yes_to_time() else moodread.BUSY_Q   # (Teacher's #9): about 4 words
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": "busy: the short question"})
+                        words = one
                     if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
                         words = script.drop_unclear_name(words, callers, given)
                         words = script.drop_self_talk_lead(words) or words     # BRAIN6: 'Let me be clearer: ...'
@@ -2596,13 +2765,28 @@ class CallSession:
                                               {"call": self.call_id, "why": "pushed after a second no"})   # 2nd try
                         end = True
                         continue
+                    if objection and not why and words and script.email_line(words) and (
+                            script.same_email_line(words, email_before) or (why_email and not n_said)):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice", {   # SARAH-OBJECTIONS 8 (Ray's
+                            "call": self.call_id, "why": "email line again" if script.same_email_line(   # #20-#22):
+                                words, email_before) else "email line before the why"})   # once a call; why first
+                        email_dropped = True
+                        continue
                     if objection and not why and words and script.gives_up(words):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-OBJECTIONS 5 (Ray's #23:
                                               {"call": self.call_id, "why": "apologised for herself"})   # 'that's on me')
                         gave_up = True
                         continue
+                    if objection and not why and words and (script.unasked_fact(words, said, last_ai) or (
+                            fact_dropped == "just" and script.follows_on(words))):
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-OBJECTIONS 7 (Ray's #20
+                                              {"call": self.call_id, "why": "a fact nobody asked for"})   # T18: 'I
+                        fact_dropped = "just"                                            # never even asked you
+                        continue                                                         # about that'); its 'So
+                    if fact_dropped == "just":                                           # you're covered ...' too
+                        fact_dropped = True
                     if objection and not why and words and (script.exit_ask(words) or script.weak_ask(words)):
-                        ask = self._clear_ask_fits(spoken, held, ceiling) if clear_ok else None
+                        ask = self._clear_ask_fits(spoken, held, ceiling, email_before) if clear_ok else None
                         if ask:
                             self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-OBJECTIONS 5: one
                                                   {"call": self.call_id, "why": "weak ask -> the clear ask"})   # clear
@@ -2615,21 +2799,26 @@ class CallSession:
                     if not why and words and ((busy and script.keeps_going(words)) or
                                               (who_again and script.same_line(words, script.BRIEFED_WHO)) or
                                               (desk and (gatekeeper.pushes(words) or gatekeeper.takes_role(words))) or
-                                              ((desk or held_back) and gatekeeper.selling(words))):
+                                              ((desk or held_back) and gatekeeper.selling(words)) or
+                                              (desk_msg and gatekeeper.asks_email(words))):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {   # GATEKEEPER 5: never the
                             "call": self.call_id, "why": "kept going after 'can't talk'" if busy else   # desk's role
                             "pushed past the front desk" if desk and gatekeeper.pushes(words) else
                             "took the front desk's role" if desk and gatekeeper.takes_role(words) else
-                            "sold to the front desk" if desk or held_back else "who line again"})
+                            "asked the desk for an email (ours follows)" if desk_msg and gatekeeper.asks_email(words)
+                            else "sold to the front desk" if desk or held_back else "who line again"})
                         continue
                     # SARAH-MOOD (#280 #298 #299 #306): busy / hold on - a few words, not 25: one tiny reaction, then
                     # (busy only) her one plain question (kept above); any other statement goes
-                    if md_on and not why and words and (busy or md.mood == "holding") and \
+                    if md_on and not why and words and (busy or md.mood in ("holding", "trailing")) and \
                             not (busy and script.turn_done(words, 0, 0)):
-                        if n_said or short_said or moodread.words(words) > moodread.BUSY_REACTION_MAX or "?" in words:
+                        if n_said or short_said or moodread.words(words) > moodread.BUSY_REACTION_MAX or \
+                                ("?" in words and (md.mood != "trailing" or moodread.words(words) > 2)):   # 'Mm?'
                             self.ctx.db.log_event("voice_reply_filtered", None, "voice",
                                                   {"call": self.call_id, "why": "busy / hold on: kept it short"})
                             continue
+                        if busy:
+                            words = moodread.core_reaction(words)   # lesson 8: 'Oh, no problem at all.' -> 'No problem.'
                         short_said = True
                     if why in ("invented", "human life", "client named") or \
                             (not why and unclear and script.takes_compliment(words)) or \
@@ -2643,6 +2832,12 @@ class CallSession:
                         moved_on = moved_on or why == "client named"   # Ray's #19: never 'The team will confirm
                         why = None                       # BRAIN: that sentence is not said; her next one may be
                         continue                         # that for you.' for a name - she moves on (_move_on)
+                    if stock_on and not why and words and not n_said and (reacted or not first) and \
+                            acks.stock_opener(words) and not wording.protected(words):   # LEAD 0244: an AI line
+                        #                            is never touched (SARAH-MOOD's test; words.protected)    # SARAH-ACKS 8/: 'Mm, okay. Fair question. Um, ...' - the
+                        words = acks.no_stock(words, after_reaction=True)      # stock line after her reaction goes
+                        if not words:
+                            continue
                     if shape and not why and words and not n_said:
                         if reacted and style.opens_with_reaction(words):     # SARAH-STYLE: 'Got it. Brilliant,
                             rest = style.strip_stacked(words)                # thanks. So, um, ...' -> 'Got it. So, ...'
@@ -2659,14 +2854,43 @@ class CallSession:
                         if not words:
                             moved_on = moved_on or wtidy.blame_dropped   # SARAH-WORDS 6/: a self-blame run went -
                             continue                                     # nothing else said: she moves on (_move_on)
+                    if confident and not why and words and moodread.apology(words):   # SARAH-SMALLTALK lesson 7:
+                        cut = moodread.drop_apology(words)   # confident, not apologetic - no 'sorry' for ringing or
+                        if cut != words:                     # for their time (repairs and sympathy never count)
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": "smalltalk: no apology for calling"})
+                            words = cut
+                            if not words:
+                                continue
+                    if md_on and not why and words and md.mood == "frustrated":   # SARAH-MOOD (Ray #23): annoyed
+                        if not n_said and script.turn_done(words, 0, 0) and not end:   # a question before anything
+                            held_q = held_q or (tag, words)   # of substance waits: what they asked for comes first
+                            continue
+                        if not n_words:                  # with her - no 'Got it.', no talk about herself, no line
+                            words = moodread.cheap_ack(words)   # said before: one calm acknowledgement, then what they
+                            if not words:                       # asked for, given properly
+                                continue
+                        if moodread.defensive(words) or (not md.asked and moodread.repeats(words, her_lines)):
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # (a line said before stays
+                                                  {"call": self.call_id, "why": "said before / arguing (annoyed "   # when
+                                                   "caller)"})                             # they've just asked what
+                            continue                                                       # the call is about)
+                    if md_on and not why and words and moodread.self_blame(words):   # SARAH-MOOD: talk about her own
+                        if sorry_said or md.mood == "frustrated":    # muddling is an apology too - once a call, never
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # to a caller annoyed with
+                                                  {"call": self.call_id, "why": "sorry again"})   # her (Ray #23: five)
+                            blame_dropped = True
+                            continue
+                        sorry_said = True
                     if md_on and not why and words and moodread.apology(words):   # SARAH-MOOD: sorry once a call
-                        if sorry_said:
+                        if sorry_said or md.mood == "frustrated":    # (none at all to a caller annoyed with her)
                             cut = moodread.drop_apology(words)
                             if cut != words:
                                 self.ctx.db.log_event("voice_reply_filtered", None, "voice",
                                                       {"call": self.call_id, "why": "sorry again"})
                                 words = cut
                                 if not words:
+                                    blame_dropped = True
                                     continue
                         sorry_said = sorry_said or moodread.apology(words)
                     if not why and words and script.pleasantry(words):   # BRAIN2: 'Thanks for your time, bye for
@@ -2695,6 +2919,11 @@ class CallSession:
                             words = acks.no_got_it(words, heard_any, last_ai)    # SARAH-ACKS 7/: every call
                             if not words:
                                 continue
+                            if stock_on and not filler and not wording.protected(words):   # SARAH-ACKS 8/: no
+                                words = acks.no_stock(words, heard_any, last_ai, sty.used)   # 'Fair point,' (LEAD
+                                #                                    0244: never on an AI / opt-out / fixed line)
+                                if not words:
+                                    continue
                             if okay_on and not filler:   # SARAH-ACKS 5/: plain information -> 'Okay.'
                                 words = acks.okay_first(words, heard, last_ai)
                             if vary_on and not filler:   # SARAH-ACKS 2/: not the word her last line opened with
@@ -2797,6 +3026,16 @@ class CallSession:
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",   # SARAH-FLOW: never the same
                                               {"call": self.call_id, "why": "said twice in one turn"})   # sentence
                         continue                                                          # twice in a turn
+                    if rguard is not None and words and not why:    # SARAH-WORDS: never a line she said already
+                        kept = rguard.keep(words)
+                        if kept != words:
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": "said already on this call"})
+                            self._count_metric("repeat_dropped", 1)
+                            if not kept:
+                                repeat_skipped.append(words)
+                                continue
+                            words = kept
                     if words and held is not None:       # BRAIN2: more follows - the held thanks is said first
                         h_tag, h_words = held
                         held = None
@@ -2855,13 +3094,38 @@ class CallSession:
         if let_go:
             end = True                                   # SARAH-OBJECTIONS 2: a second no -> the close follows
         tail = []
-        if gave_up and not end and not busy and all(x == filler or len(x.split()) <= 3 for x in spoken):
+        if why_email and not end and not busy and not any(len(x.split()) > 3 for x in spoken if x != filler):
+            reason = script.CONTACT_REASON if email_kind == "ours" else script.EMAIL_REASON   # SARAH-OBJECTIONS 8:
+            if not any(script.said_in(reason, [t]) for t in email_before):                    # the why, said plainly
+                spoken.append(reason)                    # (never the same email line again)
+                tail.append(reason)
+        elif email_dropped and not end and not any(x != filler for x in spoken):
+            moved_on = True                              # the repeat was all she had: move on (never FALLBACK)
+        sold_nothing = bool(fact_dropped) and script.asked_kind(said) == "sell"   # 7: 'sell me' and only compliance
+        if fact_dropped and not sold_nothing and not end and not any(x != filler for x in spoken):
+            moved_on = True                              # SARAH-OBJECTIONS 7: the fact was all she had - move on
+        if repeat_skipped and not end and not moved_on and rguard is not None and \
+                all(x == filler or len(x.split()) <= 3 for x in spoken):
+            # SARAH-WORDS (no_repeat): all she wrote was said before - once more with a note, then a stand-by line
+            for words in self._no_repeat_retry(repeat_skipped[0], rguard, company):
+                spoken.append(words)
+                tail.append(words)
+                rguard.add(words)
+        if (gave_up or sold_nothing) and not end and not busy and \
+                all(x == filler or len(x.split()) <= 3 for x in spoken):
             # SARAH-OBJECTIONS 5 (Ray's #23 T21 / T25 / T35): her apology or exit offer was all she had - never the
             # close or FALLBACK for it: the plain why-us (once a call) and the clear ask when it may be made
-            fill = [] if any(script.RESTATE in str(t.get("text") or "") for t in self.transcript
-                             if t["who"] == "ai") else [script.RESTATE]
-            ask = self._clear_ask_fits(spoken + fill, held, ceiling) if clear_ok or self._address_unanswered() else None
+            restate = script.RESTATE_BACKUP if self._desc_said() else script.RESTATE   # SARAH-FLOW: what we are
+            fill = [] if any(x in str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"   # once
+                             for x in (script.RESTATE, script.RESTATE_BACKUP)) else [restate]
+            ask = self._clear_ask_fits(spoken + fill, held, ceiling, email_before) \
+                if clear_ok or self._address_unanswered() else None
             fill += [ask] if ask else []
+            if rguard is not None:                       # SARAH-WORDS (no_repeat): never the same ask word for word
+                kept_fill = [k for k in (rguard.keep(x) for x in fill) if k]
+                if kept_fill != fill:
+                    self._count_metric("repeat_dropped", 1)
+                fill = kept_fill
             for words in fill:
                 spoken.append(words)
                 tail.append(words)
@@ -2880,13 +3144,22 @@ class CallSession:
             more = [x for i, x in enumerate(more) if not script.said_in(x, spoken) and
                     not (i == 0 and len(more) > 1 and script.reaction_of(x) and len(x.split()) <= 3 and
                          any(script.reaction_of(y) for y in spoken))]
+            if rguard is not None and more:              # SARAH-WORDS (no_repeat): the move-on never says a line again
+                kept_more = [k for k in (rguard.keep(x) for x in more) if k]
+                if len(kept_more) < len(more):
+                    self._count_metric("repeat_dropped", len(more) - len(kept_more))
+                if not any(len(x.split()) > 3 for x in kept_more):
+                    kept_more += self._no_repeat_retry(next(x for x in more if x not in kept_more) if
+                                                       len(kept_more) < len(more) else more[-1], rguard, company) \
+                        if len(kept_more) < len(more) else []
+                more = kept_more
             for words in more:                           # Got it, thanks.
                 spoken.append(words)
                 tail.append(words)
                 trimmed = True
             client_dropped = client_dropped or getattr(self, "_move_on_client", False)
             if getattr(self, "_move_on_ended", False) or (not any(len(x.split()) > 3 for x in more) and
-                                                          not client_dropped):
+                                                          not client_dropped and not cut_dropped):
                 end = True                               # BRAIN5: nothing left to ask - the close, never FALLBACK
         if gas_dropped and not gas_lead and not end and not any(len(x.split()) > 3 for x in spoken if x != filler):
             spoken.append(script.GAS_LINE)               # SARAH-FLOW: nothing else to say but a gas offer (dropped):
@@ -2898,6 +3171,11 @@ class CallSession:
                                  extra="Say why you're calling in one short sentence: to get ConstFix on their approved "
                                        "contractor list. Then one simple question.")
             more = [x for x in more if not script.said_in(x, spoken) and not self._dangling(x, spoken)]
+            if rguard is not None:                       # SARAH-WORDS (no_repeat)
+                kept_more = [k for k in (rguard.keep(x) for x in more) if k]
+                if kept_more != more:
+                    self._count_metric("repeat_dropped", 1)
+                more = kept_more
             for words in more:
                 spoken.append(words)
                 tail.append(words)
@@ -2905,6 +3183,8 @@ class CallSession:
             spoken.append(held[1])
             tail.append(naturalness.with_tag(held[0], held[1]))
         if not end and not busy and spoken and self._switch("objection_tips", "robot") and \
+                not script.same_email_line(script.SEND_ADDRESS_ASK, [str(t.get("text") or "") for t in self.transcript
+                                                                     if t["who"] == "ai"]) and \
                 self._send_ask_due(spoken, said) and (not ceiling or sum(script.spoken_count(x) for x in spoken) +
                                                       script.spoken_count(script.SEND_ADDRESS_ASK) <= ceiling):
             spoken.append(script.SEND_ADDRESS_ASK)       # SARAH-OBJECTIONS 1: 'we'll send it over' -> where to
@@ -2917,6 +3197,11 @@ class CallSession:
             for t in tail + [script.LET_GO, script.close(self.ctx.limits, thanked=script.thanks_in(before))]:
                 yield t, False
             return
+        if desk_msg and not end and any(len(x.split()) > 3 for x in spoken if x != filler):
+            end = True                                   # GATEKEEPER 7: the message is said - the close follows
+        if desk and not end and not any(len(x.split()) > 3 for x in spoken if x != filler) and self.close_heard():
+            end = True                                   # GATEKEEPER 7: the close was heard ('Okay, I'll pass that
+            # on.' after it) - SARAH-FLOW's plain goodbye below, never the close twice and never FALLBACK
         if desk and not end and not any(len(x.split()) > 3 for x in spoken if x != filler):
             # SARAH-GATEKEEPER (robot #307 T4/T6): nothing left for the front desk (a time / a push dropped): Ray's
             # close - our email and the opt-out - is the message, never 'The team will confirm that for you.'
@@ -2943,7 +3228,7 @@ class CallSession:
             spoken.append(honest)
             tail.append(honest)
             why = None if personal_q else "claimed a life of her own"
-        if client_dropped and not end and (not spoken or (filler and len(spoken) == 1)):
+        if (client_dropped or cut_dropped) and not end and (not spoken or (filler and len(spoken) == 1)):
             ack = acks.plain_ack(filler or last_ai)      # SARAH-ACKS 7/: 'Okay.' (never 'Got it.' - Ray's #23 T28),
             spoken.append(ack)                           # SARAH-FLOW (#19): never 'The team will confirm that for
             tail.append(ack)                             # you.' for a name she may not say - 'Got it.' and go on
@@ -2965,9 +3250,28 @@ class CallSession:
                 yield t, False
             yield text, True
             return
-        if md.mood == "holding" and not spoken and not end:     # SARAH-MOOD: 'hold on' - a word, then she waits
-            spoken.append(moodread.HOLD_REPLY)
-            tail.append(moodread.HOLD_REPLY)
+        if not end and (md.mood == "frustrated" or blame_dropped) and \
+                not any(len(x.split()) > 3 for x in spoken if x != filler):   # (a question or OBJECTIONS' clear ask
+            # said already stands on its own - nothing is added after it)
+            # SARAH-MOOD (Ray #23): annoyed with her, or only apologies / talk about herself were dropped, and nothing of
+            # substance left (all talk about herself / lines said before): one calm acknowledgement and why we're calling (once a call; after that the acknowledgement
+            # alone) - never 'The team will confirm that for you.' and never her old line again
+            acked = any(script.reaction_of(x) or re.match(r"(?i)\W*(?:you'?re right|fair (?:enough|point))", x)
+                        for x in spoken)
+            fresh = not moodread.repeats(moodread.CLEARER, her_lines)     # never the clearer line twice a call
+            more = ([] if acked else [moodread.CLEARER_ACK if fresh else moodread.ACK_ONLY]) + \
+                ([moodread.CLEARER] if fresh else [])
+            spoken += more
+            tail += more
+            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                  {"call": self.call_id, "why": "annoyed caller: nothing left - clearer line"})
+        if held_q is not None and not end and not script.said_in(held_q[1], spoken):
+            spoken.append(held_q[1])                     # SARAH-MOOD: her held question, after what they asked for
+            tail.append(naturalness.with_tag(held_q[0], held_q[1]))
+        if md.mood in ("holding", "trailing") and not spoken and not end:   # SARAH-MOOD: 'hold on' / a half-sentence
+            short = moodread.HOLD_REPLY if md.mood == "holding" else moodread.TRAIL_REPLY   # - a word, then she waits
+            spoken.append(short)
+            tail.append(short)
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)
@@ -2981,6 +3285,10 @@ class CallSession:
                 yield t, False
             yield script.GOODBYE, True
             return
+        if side >= 2 and not end and spoken and not any(social.on_business(x) for x in spoken) and \
+                not any(t["who"] == "ai" and social.BRIDGE in str(t.get("text") or "") for t in self.transcript):
+            spoken.append(social.BRIDGE)                 # SARAH-SMALLTALK lesson 6: a turn of chat is enough -
+            tail.append(social.BRIDGE)                   # always back to ConstFix (Ray 01:40)
         if end:                                          # done / not interested / bad time: the close first
             said_before = " ".join(spoken)
             thanked = script.thanks_in(said_before)      # BRAIN2: her own thanks already said -> not again
