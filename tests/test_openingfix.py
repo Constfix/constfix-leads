@@ -78,7 +78,7 @@ def _sarah_speaks(b, clk, start, end):
     b.audio_stopped()
 
 
-def test_silence_after_sarah_gets_still_there_twice_then_the_close(ctx):
+def test_silence_after_sarah_gets_still_there_once_then_the_close_if_they_never_spoke(ctx):
     clk = Clock()
     b = _bridge(ctx, clk)
     _sarah_speaks(b, clk, 0.5, 3.0)                      # the opening
@@ -87,17 +87,32 @@ def test_silence_after_sarah_gets_still_there_twice_then_the_close(ctx):
     clk.at(9.1)
     assert b.tick() == (script.STILL_THERE, False)
     _sarah_speaks(b, clk, 9.3, 10.3)
-    clk.at(16.4)
-    assert b.tick() == (script.STILL_THERE, False)
-    _sarah_speaks(b, clk, 16.6, 17.6)
-    clk.at(23.7)
-    text, end = b.tick()
+    clk.at(16.4)                                         # TIMING 17 Dec: they never said a word - once only, then
+    text, end = b.tick()                                 # the close
     assert end and text.endswith(script.GOODBYE) and "If you'd rather we didn't call again" in text
     assert b.session.done and b.session.outcome == "no_conversation"
     b.closed()
     import json
     m = json.loads(ctx.db.one("SELECT metrics FROM voice_calls ORDER BY id DESC LIMIT 1")["metrics"])
-    assert m["still_there_count"] == 2
+    assert m["still_there_count"] == 1
+
+
+def test_after_the_caller_has_spoken_still_there_twice_then_the_close(ctx):
+    clk = Clock()
+    b = _bridge(ctx, clk)
+    _sarah_speaks(b, clk, 0.5, 3.0)
+    clk.at(4.0)
+    b.heard("Yes, hello.")                               # they spoke
+    _sarah_speaks(b, clk, 5.0, 7.0)
+    clk.at(13.1)
+    assert b.tick() == (script.STILL_THERE, False)
+    _sarah_speaks(b, clk, 13.3, 14.3)
+    clk.at(20.4)
+    assert b.tick() == (script.STILL_THERE, False)
+    _sarah_speaks(b, clk, 20.6, 21.6)
+    clk.at(27.7)
+    text, end = b.tick()
+    assert end and text.endswith(script.GOODBYE) and b.session.outcome == "talked"
 
 
 def test_the_caller_talking_resets_the_silence(ctx):
@@ -183,9 +198,9 @@ def test_the_opening_comes_after_open_wait_if_they_say_nothing(ctx):
     tok = _call(ctx, _row(ctx, line="test"))
     b = agent.TurnBridge(ctx, tok, amd="HUMAN", llm=lambda s, u: "Ok.", clock=clk, cfg={"tts_provider": "piper"})
     b.media_started()
-    clk.at(1.4)
-    assert not b.open_due()
-    clk.at(1.5)
+    clk.at(1.6)
+    assert not b.open_due()                              # TIMING 17 Dec: 1.7 s for their 'Hello?' (was 1.5)
+    clk.at(1.7)
     assert b.open_due()                                  # Ofcom: a live voice within ~2 s
     assert b.pre_open == 0 and not b.pre_open_words("Hello?")
 
