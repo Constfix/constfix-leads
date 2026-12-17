@@ -135,6 +135,33 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
 - **Main merged.** `origin/main` (55a2192f) is merged into the branch. It merged cleanly: the `_system` wrapper
   sits after SMALLTALK's new `character=` argument.
 
+### Step 6 (lesson brain-6): pace the robot spend over the UK day
+- **The volume is far above 30 a day.** Diag `sarahbrain-b1` (23:05 UTC) showed 414 robot calls on 17 Dec. At about
+  $0.065 a review, the $10 cap would be spent on the first ~150 robot calls of the day, and the brain would be off
+  for the rest.
+- **Pacing.** With `pace: true`, robot calls may have spent at most `daily_usd` x (hours gone + 1) / 24 of the day's
+  cap. So the brain samples robot calls evenly through the day. Ray's own test calls are never paced: they only
+  stop at the full cap.
+
+### Baseline (diag sarahbrain-b1, 17 Dec 23:05 UTC, before the brain)
+- **Robot calls (UK 17 Dec).** 414 calls, 369 scored, 94 with no fail.
+  - Sales score 0/54 won; likeability 3.5/10; honesty fails 17.
+  - Top fails: slow replies (101), no close (101), phantom turns (80), turns over 30 words (74), talked over (40),
+    repeated herself (29).
+- **Naturalness (cal-6 judge).**
+  - Robot calls: median 62 (52 scored).
+  - Ray's test calls: median 51 (the newest 10: #13-#23); 7 of those 10 have a sentence said twice word for word
+    (20 repeats in all).
+  - Real people: median 90.
+- **Claude API spend, the last 24 h.**
+
+  | Provider | Spend |
+  |---|---|
+  | `anthropic_ws` (AI firm search) | $11.81 |
+  | `llm_robot` | $7.49 (of its own $10) |
+  | `llm` | $2.53 |
+  | **Total** | **about $21.8 a day, about $650 a month** |
+
 ### Switches (`config/limits.yaml` voice.brain)
 - `prep: robot`, `coach: robot`. "robot" means robot calls plus Ray's own test phone (the `_robot_or_test`
   convention from 0143). `true` means every call, `false` means off.
@@ -158,7 +185,7 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
 - `loopback.py` +4 lines in `dial_round`.
 
 ## Tests
-`tests/test_sarahbrain.py`: 53 tests.
+`tests/test_sarahbrain.py`: 54 tests.
 - **Filter:** keeps behaviour notes; drops each hard-line break (22 cases); the only email allowed is sales@.
 - **Brief by key:** unknown keys and invented facts are dropped.
 - **Test phone end to end:**
@@ -195,6 +222,7 @@ It runs on everything Opus writes before it can reach the live prompt. It drops 
 - **Per firm type:** the firm type's frequent faults reach Opus and come back as "Watch for", and a new pattern means
   a new brief.
 - **Ray's test-call score:** the coach waits for the score and includes it.
+- **Pacing:** robot spend is paced through the UK day, and Ray's test calls are never paced.
 
 On old code (origin/main f525a046) the file doesn't import at all. With `brain.py` copied in but no hooks, 8 tests
 fail: the dial hold, the prompt injection, the late brief, the coach session hook, the robot A/B, the robot dial
@@ -217,17 +245,23 @@ batch above).
 - **A robot call:** about $0.08 on the brain arm (brief + review) and about $0.065 on the control arm (review
   only), so about **$0.07 average** before reuse. With briefs reused (step 2) a robot call is mostly just the
   review: about **$0.065**.
-- **At 30 robot calls a day:** about $2.2 a day, about **$65-70 a month**. The cap of $10 a day is at most $300 a
-  month.
+- **At 30 robot calls a day:** about $2.2 a day, about **$65-70 a month**.
+- **At today's real volume (about 400 robot calls a day):** the cap binds. So it is **$10 a day, $300 a month at
+  most**, spread over the day by pacing.
 - **These are estimates.** The report shows the real cost per brief / review / call after the first calls.
 
 ## OPEN DECISIONS for Ray
 1. **Real firms.** Prep and coach notes on real firms' calls: they are 'robot' now (robot calls plus his test
    phone). Should they go to `true` when the call list goes live? The brief is guidance from approved facts only
    and passes the filter. It is still new lead-facing behaviour.
-2. **Robot volume vs the cap.** At full robot volume (hundreds a day) the $10 a day cap will bind, and prep and
-   coach then stop for the rest of the UK day. Keep $10 a day (at most about $300 a month)? Or cap the brain to N
-   robot calls a day?
+2. **BUDGET: $10 a day may take the total over Ray's $800 a month.** The Claude API spend is already about $21.8
+   a day (about $650 a month: search $11.8, robot model $7.5, live model $2.5). At about 400 robot calls a day the
+   brain will use its whole $10 a day cap (paced over the day). That is up to $300 a month more, about **$950 a
+   month in total**.
+   - **Recommend:** `voice.brain.daily_usd: 5`. That is about $150 a month, about $800 in total, and still about 75
+     robot reviews a day plus all of Ray's test calls.
+   - **The change:** one line in config.
+   - **Left as briefed.** I kept 10 because that was the instruction. Ray or the lead should decide.
 3. **Lessons to the board.** Coach lessons are in the report only; nothing is posted anywhere. The lead routes them.
    Should a later step put them on the board automatically?
 4. **Research source.** The robot A/B uses the same researched buyer knowledge (`robot_knowledge.yaml`) that the

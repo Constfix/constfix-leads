@@ -741,6 +741,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     carry_notes: 5                       # coach notes the live prompt carries (newest, deduped, 24 h at most)
     hold_s: 20                           # the dial waits at most this for the brief; a late brief is not used
     ab: true                             # robot calls alternate brain on / off (odd robot call ids = off) for the A/B
+    pace: true                           # robot calls spend at most daily_usd x the share of the UK day gone, so the
+                                         # brain covers robots all day (~400 a day); Ray's test calls are never paced
   speak_normalise: true                  # '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '31st' ->
                                          # 'thirty-first', 020 numbers digit by digit (the voice only; the
                                          # transcript and approved wording stay as written)

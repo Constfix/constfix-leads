@@ -559,3 +559,17 @@ def test_rays_test_call_review_gets_its_naturalness_score_and_waits_for_it(ctx, 
     assert out["natural"] == 12
     sent = llm.client.bodies[0]["messages"][0]["content"]
     assert '"naturalness_judge": {"natural": 12, "weakest": "repetition"' in sent
+
+
+def test_robot_calls_are_paced_over_the_uk_day_but_rays_test_calls_never_are(ctx, monkeypatch):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    monkeypatch.setattr(ctx, "now", lambda: datetime(2026, 12, 18, 5, 30, tzinfo=ZoneInfo("Europe/London")))
+    ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note, ts) VALUES ('opus_brain', 1, 3.0, 'x', "
+                   "'2026-12-18 03:00:00')")                                   # $3 of $10 by 05:30 (allowed 6/24)
+    c = {**brain.DEFAULTS}
+    assert brain._reserve(ctx, c, "coach", paced=True) is False                 # robots wait for the day to catch up
+    assert brain._reserve(ctx, c, "coach", paced=False) is True                 # Ray's test call: the full cap
+    brain._release(ctx, "coach")
+    assert brain._reserve(ctx, {**c, "pace": False}, "coach", paced=True) is True
+    brain._release(ctx, "coach")

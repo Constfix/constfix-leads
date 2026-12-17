@@ -50,7 +50,7 @@ log = logging.getLogger(__name__)
 SPEND = "opus_brain"
 DEFAULTS = {"prep": "robot", "coach": "robot", "model": "claude-opus-5-5", "daily_usd": 10, "carry_notes": 5,
             "hold_s": 20, "ab": True, "notes_ttl_h": 24, "brief_reuse_h": 24, "prep_effort": "low",
-            "prep_max_tokens": 2500, "coach_effort": "medium",
+            "prep_max_tokens": 2500, "coach_effort": "medium", "pace": True,
             "coach_max_tokens": 6000}                    # max_tokens: thinking + text (only the tokens used are paid)
 EST_USD = {"prep": 0.05, "coach": 0.12}                  # held against the day's cap while a request is out
 BRIEF_MAX_WORDS = 120
@@ -170,9 +170,21 @@ def spent_today(ctx, db=None) -> float:
         return 0.0
 
 
-def _reserve(ctx, c: dict, kind: str, hold: bool = True) -> bool:
+def _day_share(ctx) -> float:
+    """How much of the UK day has gone, counting the hour we're in (01:30 -> 2/24): robot calls may have spent at most
+    this share of the day's cap so far, so the brain covers robot calls all day, not just the first ~150 of 400+."""
+    try:
+        now = ctx.now()
+        h = (now - now.replace(hour=0, minute=0, second=0, microsecond=0)).total_seconds() / 3600
+    except Exception:                                    # noqa: BLE001
+        return 1.0
+    return min(1.0, (int(h) + 1) / 24)
+
+
+def _reserve(ctx, c: dict, kind: str, hold: bool = True, paced: bool = False) -> bool:
     """Room under the day's cap for one more request (held until it ends): False = skip silently. hold=False only
-    looks (the A/B's control arm stops with the brain arm, so both cover the same hours)."""
+    looks (the A/B's control arm stops with the brain arm, so both cover the same hours). paced (robot calls, switch
+    voice.brain.pace): within the day's cap times the share of the day gone; Ray's own test calls are never paced."""
     db = main_db(ctx.db)
     key = str(getattr(db, "path", id(db)))
     with _LOCK:
@@ -181,6 +193,8 @@ def _reserve(ctx, c: dict, kind: str, hold: bool = True) -> bool:
             cap = float(c.get("daily_usd") or 0)
         except (TypeError, ValueError):
             cap = 0.0
+        if paced and _on(c.get("pace", True)):
+            cap *= _day_share(ctx)
         if cap <= 0 or spent_today(ctx, db) + held + EST_USD[kind] > cap:
             return False
         if hold:
@@ -687,13 +701,14 @@ def _start(ctx, c: dict, src: str, row, robot: bool, call_id=None, robot_row=Non
     ikey = input_key(ctx, row, robot)
     state, why, old = "pending", None, None
     if arm == "off":
-        state, why = (("control", "A/B: brain off on this robot call") if _reserve(ctx, c, "prep", hold=False)
-                      else ("skipped", "the day's Opus cap is used"))
+        room = _reserve(ctx, c, "prep", hold=False, paced=robot)
+        state, why = ("control", "A/B: brain off on this robot call") if room else \
+            ("skipped", "the day's Opus cap is used")
     elif (old := _reuse(db, c, ikey)) is not None:
         state, why = "ready", f"reused #{old['id']}"
     elif (llm or model(ctx, c)) is None:
         state, why = "skipped", "no model key"
-    elif not _reserve(ctx, c, "prep"):
+    elif not _reserve(ctx, c, "prep", paced=robot):
         state, why = "skipped", "the day's Opus cap is used"
     now = _utc()
     bid = db.insert("INSERT INTO voice_brain_briefs(src, call_id, robot_row, arm, firm_type, input_key, state, why, "
@@ -1049,7 +1064,7 @@ def coach_after(ctx, call_id: int, robot_or_test: bool = True, llm=None, c: dict
         llm = llm or model(ctx, c, timeout_s=120.0)
         if llm is None:
             return {"state": "skipped", "why": "no model key"}
-        if not _reserve(ctx, c, "coach"):
+        if not _reserve(ctx, c, "coach", paced=src == "robot"):
             return {"state": "skipped", "why": "the day's Opus cap is used"}
         live_notes = carry_notes(ctx, c, db)
         user = ("Call:\n" + json.dumps(info, ensure_ascii=False)
