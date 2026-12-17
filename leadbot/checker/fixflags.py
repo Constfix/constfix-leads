@@ -68,6 +68,8 @@ ON = {
                               # Bucks, Beds) - rules.OUT_DISTRICTS
     "drop_surveyors": False,  # OPEN DECISION (Ray): building / home-buyer surveyors are 'finders' in the lead plan;
                               # True drops them (oddities 'surveyor'). OFF until Ray says so.
+    "ndp_known_number": True,  # PECR2 17 Dec: name+postcode proof also asks Companies House for the company number
+                               # the finder already has (search can leave the exact company out of its 20 results)
 }
 # switches built OFF on purpose until Ray decides (every other switch above defaults ON)
 OPEN_DECISIONS = frozenset({"drop_surveyors"})
