@@ -172,3 +172,149 @@ def test_scribes_punctuation_inside_an_address_is_read_right(heard, want):
 ])
 def test_what_already_worked_still_does(heard, want):
     assert script.email_in(heard) == want
+
+
+# lesson 2b: what the bench's own heard words (17:55 run, --detail email) showed the parser getting wrong
+@pytest.mark.parametrize("heard, want", [
+    ("Facilities at the Pembroke Group, Coe, UK. All one word.", "facilities@thepembrokegroup.co.uk"),
+    ("Maintenance-team of Riversidehomes.com", "maintenance-team@riversidehomes.com"),
+    ("It's admin, A, E, M, I, and well, at worstgate dot London.", None),       # was 'and@worstgate.london'
+    ("Work.org is at maplecourt.org.uk", None),                                  # was 'is@maplecourt.org.uk'
+])
+def test_the_bench_lines_the_parser_got_wrong(heard, want):
+    assert script.email_in(heard) == want
+
+
+@pytest.mark.parametrize("heard", ["We are part of oakblock.co.uk group", "I'm the head of riversidehomes.com"])
+def test_of_is_only_at_after_a_mailbox_name(heard):
+    assert script.email_in(heard) is None
+
+
+# ---------------------------------------------------------------- lesson 3: what a background filter must cut / keep
+@pytest.mark.parametrize("said, heard, want", [
+    ("No thanks.", "No, thanks. Bye.", (1, 0)),            # the room's goodbye added to their answer (HEARING-11)
+    ("Okay.", "Okay. Not there.", (2, 0)),
+    ("No thanks.", "No thanks.", (0, 0)),
+    ("Yes.", "Um, yes.", (0, 0)),                          # a filler in front is no tail
+    ("We use Urang for most of it.", "We use for most of it.", (0, 1)),
+    ("No thanks.", "", (0, 2)),
+])
+def test_room_tails_and_lost_words(said, heard, want):
+    from leadbot.voice import hearbench
+    assert hearbench.tail_and_lost(said, heard) == want
+
+
+def test_the_bench_counts_tails_and_lost_words_per_option():
+    from leadbot.voice import hearbench
+    rows = [{"option": "rt_v2", "cond": "noise", "id": "s1", "cat": "short", "ref": "No thanks.",
+             "hyp": "No, thanks. Bye.", "ms": 170, "hits": {}},
+            {"option": "rt_v2_fb", "cond": "noise", "id": "s1", "cat": "short", "ref": "No thanks.",
+             "hyp": "No thanks.", "ms": 170, "hits": {}},
+            {"option": "rt_v2_fb", "cond": "clean", "id": "s2", "cat": "short", "ref": "Yes, go on.",
+             "hyp": "Yes.", "ms": 170, "hits": {}}]
+    s = hearbench.summarise(rows)
+    assert (s["rt_v2"]["noise"]["tail_words"], s["rt_v2"]["noise"]["lost_words"]) == (1, 0)
+    assert (s["rt_v2_fb"]["noise"]["tail_words"], s["rt_v2_fb"]["all"]["lost_words"]) == (0, 2)
+    text = "\n".join(hearbench.table({"summary": s, "conditions": ["clean", "noise"]}))
+    assert "room tails" in text and "rt_v2_fb" in text
+
+
+# ---------------------------------------------------------------- lesson 4: whisper's own doubt (robot calls)
+def test_whisper_doubts_a_garbled_short_turn_but_never_vouches_for_one():
+    wh = hearing.WhisperHeard()
+    wh.heard([(" Highl on the set.", -2.1)])                          # exp(-2.1) = 0.12: under UNSURE_P
+    assert wh.doubt_for("Highl on the set.") == "unsure" and wh.unsure == 1
+    wh.heard([(" Caron.", -0.05)])                                   # confidently wrong: no claim either way
+    assert wh.doubt_for("Caron.") is None
+    wh.heard([(" Highl on the set.", -2.1)])
+    assert wh.doubt_for("Hang on a sec.") is None                    # not the words whisper gave
+
+
+def test_whisper_doubt_is_robot_calls_only_by_default():
+    assert hearing.whisper_doubt_on({}, robot=True) and not hearing.whisper_doubt_on({}, robot=False)
+    assert hearing.whisper_doubt_on({"stt_whisper_doubt": True}, robot=False)
+    assert not hearing.whisper_doubt_on({"stt_whisper_doubt": "false"}, robot=True)
+
+
+def test_the_whisper_wrapper_reports_the_kept_segments_confidence():
+    from leadbot.voice import agent
+    import types
+    segs = [types.SimpleNamespace(text=" Highl on the set.", avg_logprob=-2.1, no_speech_prob=0.1),
+            types.SimpleNamespace(text=" you", avg_logprob=-0.2, no_speech_prob=0.95)]      # dropped: no speech
+    fake = types.SimpleNamespace(transcribe=lambda audio, **kw: (iter(segs), None))
+    w = agent._FastWhisper(fake)
+    got = []
+    w._heard = got.append
+    out, _ = w.transcribe([0.0] * 16000)
+    list(out)
+    assert got == [[(" Highl on the set.", -2.1)]]
+
+
+def test_the_bridge_uses_whispers_doubt_when_no_hosted_hearing(ctx):
+    from tests.test_ackguard import Clock, _bridge
+    b = _bridge(ctx, Clock(), "tokSH4")
+    b.hearing = None
+    b.whisper_heard = hearing.WhisperHeard()
+    b.whisper_heard.heard([(" Highl on the set.", -2.1)])
+    b.heard("Highl on the set.")
+    them = [t for t in b.session.transcript if t["who"] == "them"]
+    assert them[-1].get("note") == "unsure"
+
+
+# ---------------------------------------------------------------- 5: Ray's call #20 and robot #307
+HER_WHO = ("Sure. Brilliant, thanks. So, um, we do repairs and maintenance across London, things like leaks, damp and "
+           "doors. Who looks after your contractors at the moment?")
+HER_EMAIL = ("That's really helpful. Um, what's the best email address for your contractor forms, so we can send our "
+             "details over?")
+
+
+@pytest.mark.parametrize("said", ["My self Mino", "Myself, Mino.", "My self", "I look after it."])
+def test_myself_and_a_name_is_the_answer_not_a_mishearing(said):
+    assert not script.maybe_misheard(said, HER_WHO)                 # #20 T9 got 'Sorry, what was that?'
+
+
+def test_a_line_that_doesnt_answer_the_email_ask_is_checked():
+    assert script.maybe_misheard("We have an agreement", HER_EMAIL)  # #20 T15: was 'why should I agree with you?'
+    for fine in ("We already have contractors.", "We don't give those out.", "Send it to info at abc dot com",
+                 "Not really.", "Why should I?", "We've got a portal.", "Hang on a sec."):
+        assert not script.maybe_misheard(fine, HER_EMAIL), fine
+    assert not script.maybe_misheard("We have an agreement", "Is now an okay time for a quick word?")
+
+
+@pytest.mark.parametrize("heard, want", [("Please call in.", "Who's calling, please?"),
+                                         ("Who's call in?", "Who's calling, please?"),
+                                         ("Please call in tomorrow.", "Please call in tomorrow.")])
+def test_whos_calling_heard_as_please_call_in(heard, want):
+    assert hearing.fix_words(heard)[0] == want                       # robot #307 (gatekeeper)
+
+
+# ---------------------------------------------------------------- 6: 'Sorry?' like people, not 'Got it, thanks.'
+def _robot_session(ctx, replies):
+    from leadbot.voice import loopback
+    s = _session(ctx, replies)
+    ctx.db.execute("UPDATE voice_calls SET token=? WHERE id=?", (loopback.TOKEN_PREFIX + "sh6", s.call_id))
+    s.call = {**dict(s.call), "token": loopback.TOKEN_PREFIX + "sh6"}
+    return s
+
+
+def test_sorry_when_the_hearing_doubts_their_words_on_a_robot_call(ctx):
+    s = _robot_session(ctx, ["Got it, thanks. Who looks after your contractors?"] * 3)
+    s._say("ai", "Have you got two minutes?")
+    reply, end = s.hear("Highl on the set.", unsure=True)
+    assert reply == "Sorry?" and not end
+    reply2, _ = s.hear("Purple sat.", unsure=True)                   # never 'Sorry?' twice running: the model
+    assert reply2 != "Sorry?"
+
+
+def test_no_sorry_on_real_calls_until_switched_on(ctx):
+    s = _session(ctx, ["Got it, thanks. Who looks after your contractors?"])
+    s._say("ai", "Have you got two minutes?")
+    reply, _ = s.hear("Highl on the set.", unsure=True)
+    assert reply != "Sorry?"
+
+
+def test_sorry_never_takes_the_place_of_the_ai_answer(ctx):
+    s = _robot_session(ctx, ["Okay."])
+    s._say("ai", "Have you got two minutes?")
+    reply = " ".join(c for c, _ in s.hear_stream("Are you a robot?", heard="unsure") if c)
+    assert reply.strip() != "Sorry?" and ("AI" in reply or "assistant" in reply.lower()), reply

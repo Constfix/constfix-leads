@@ -269,13 +269,17 @@ def summarise(rows: list[dict]) -> dict:
     by: dict = {}
     for r in rows:
         for key in ((r["option"], r["cond"]), (r["option"], "all")):
-            s = by.setdefault(key, {"err": 0, "n": 0, "ents": {}, "ms": [], "lines": 0, "empty": 0})
+            s = by.setdefault(key, {"err": 0, "n": 0, "ents": {}, "ms": [], "lines": 0, "empty": 0, "tail": 0,
+                                    "lost": 0})
             s["lines"] += 1
             s["empty"] += int(not str(r.get("hyp") or "").strip())
             if r["cat"] != "email":
                 e, n = wer(r["ref"], r.get("hyp") or "")
                 s["err"] += e
                 s["n"] += n
+                t, lo = tail_and_lost(r["ref"], r.get("hyp") or "")     # SARAH-HEARING 3/: room tails, lost words
+                s["tail"] += t
+                s["lost"] += lo
             for k, (h, t) in (r.get("hits") or {}).items():
                 a = s["ents"].setdefault(k, [0, 0])
                 a[0] += h
@@ -291,8 +295,37 @@ def summarise(rows: list[dict]) -> dict:
             "wer": round(s["err"] / s["n"], 3) if s["n"] else None, "ents": ents,
             "entity_acc": round(sum(tot[0]) / sum(tot[1]), 3) if sum(tot[1]) else None,
             "ms_median": ms[len(ms) // 2] if ms else None, "ms_p90": ms[min(len(ms) - 1, int(len(ms) * 0.9))] if ms else None,
-            "lines": s["lines"], "empty": s["empty"]}
+            "lines": s["lines"], "empty": s["empty"], "tail_words": s["tail"], "lost_words": s["lost"]}
     return out
+
+
+def tail_and_lost(ref: str, hyp: str) -> tuple[int, int]:
+    """SARAH-HEARING 3/: (words heard after the caller's line was over - the room's words added to the end, 'No,
+    thanks. Bye.' - and the caller's own words lost), from the best word alignment. Email lines are left out by the
+    caller (the parser scores those)."""
+    r, h = norm_words(ref), norm_words(hyp)
+    n, m = len(r), len(h)
+    d = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n + 1):
+        d[i][0] = i
+    for j in range(m + 1):
+        d[0][j] = j
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (r[i - 1] != h[j - 1]))
+    i, j, tail, lost, ended = n, m, 0, 0, True
+    while i or j:
+        if j and d[i][j] == d[i][j - 1] + 1 and (not i or d[i][j] != d[i - 1][j - 1] + (r[i - 1] != h[j - 1])):
+            tail += ended                                # an inserted word; at the very end of the line: a tail
+            j -= 1
+        elif i and (not j or d[i][j] == d[i - 1][j] + 1) and \
+                (not j or d[i][j] != d[i - 1][j - 1] + (r[i - 1] != h[j - 1])):
+            lost += 1
+            i -= 1
+        else:
+            ended = False
+            i, j = i - 1, j - 1
+    return tail, lost
 
 
 def score_rows(raw: list[dict], email_parser=None, fix=True) -> list[dict]:
@@ -356,6 +389,12 @@ def table(result: dict) -> list[str]:
         a = s[opt].get("all") or {}
         row += f"{_pct(a.get('wer')):>9}{_pct(a.get('entity_acc')):>9}{_ms(a.get('ms_median')):>8}{_ms(a.get('ms_p90')):>8}"
         lines.append(row)
+    lines.append("")                                     # SARAH-HEARING 3/: what a background filter must cut / keep
+    lines.append("words added after the caller's line (room tails) / caller words lost, per condition:")
+    for opt in order:
+        lines.append(f"{opt:<32}" + "".join(
+            f"{c:>7} {(s[opt].get(c) or {}).get('tail_words', '-')!s:>3} / {(s[opt].get(c) or {}).get('lost_words', '-')!s:<4}"
+            for c in conds))
     lines.append("")
     lines.append("entity accuracy by kind (all conditions):")
     kinds = ("firm", "email", "postcode", "number", "short")
