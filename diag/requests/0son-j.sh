@@ -1,0 +1,1 @@
+sql: SELECT source, COUNT(*) n, SUM(reject_reason LIKE '%ConnectError%') ce, SUM(reject_reason LIKE 'outside area%') oa, SUM(status IN ('verified','contacted') AND channel='form') formready FROM firms WHERE checked_at > '2026-12-17 06:00' GROUP BY source ORDER BY n DESC LIMIT 15
