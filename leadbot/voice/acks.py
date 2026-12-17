@@ -217,3 +217,148 @@ def fresh_filler(filler: str | None, last: str | None) -> str | None:
     if opener(filler) != avoid:
         return filler
     return next((f for f in FILLERS if opener(f) != avoid), None)
+
+
+# ---------------------------------------------------------------- lesson 3: the quick reaction while she thinks
+# Two things already cover her thinking time; SARAH-TIMING decides WHEN and HOW OFTEN (untouched here), this decides
+# WHICH words: (1) the agent's filler (naturalness.FillerPolicy, ~1 turn in 4, said at once before the model's words,
+# robot calls too) was picked at random from naturalness.FILLERS - 'Mm, okay.' to 'I'm in the middle of something'
+# (#311 #315), 'Mm, okay.' to 'Yeah, go on.' (#261 #284), 'Sure.' to 'Yeah. Go on.' (#304), and 'Mm, okay.' / 'Okay.'
+# in front of the answer to their question (BRAIN6: Ray hates it); (2) Grace's pre-made clip (agent.gap_filler,
+# real calls only) picked at random from agent.ACK_PHRASES, 'Got it.' included (under 0.3% of real reactions).
+_Q_FILLERS = ("Right.", "I see.")                       # before the answer to a question: never 'Mm, okay.' / 'Okay.'
+
+
+def used_in(transcript) -> set:
+    """Reactions she has said on this call (her lines' first few pieces), like style.TurnStyle.used."""
+    out = set()
+    for t in transcript or ():
+        if t.get("who") != "ai":
+            continue
+        for snt in re.split(r"(?<=[.!?,])\s+", str(t.get("text") or ""))[:3]:
+            r = style.reaction(snt)
+            if r:
+                out.add(r)
+    return out
+
+
+def filler_for(filler: str | None, kind: str | None, last: str | None = None, used=()) -> str | None:
+    """The quick reaction said before the model's words, fitting what they said: 'Lovely.' to a yes, 'Oh no.' to a
+    problem, 'Oh right.' to news, 'Fair enough.' to a no, 'No worries.' when they're busy, 'Right.' before an answer;
+    information keeps the agent's plain 'Okay.' / 'Right.' / 'I see.'. Never the word her last line opened with. Only
+    when the agent chose to say one (None stays None: when and how often is SARAH-TIMING's)."""
+    if not filler:
+        return filler
+    avoid = opener(last)
+    if kind == "question":
+        if not _ACK_BEFORE_ANSWER.match(filler) and opener(filler) != avoid:
+            return filler
+        return next((f for f in _Q_FILLERS if opener(f) != avoid), filler)
+    if kind in MISFIT and kind != "info":
+        alt = pick(kind, used, avoid)
+        if alt:
+            return alt
+    if misfit(style.reaction(filler), kind) or opener(filler) == avoid:
+        return pick(kind if kind in MISFIT else "info", used, avoid) or filler
+    return filler
+
+
+_ACK_BEFORE_ANSWER = re.compile(r"(?i)^\W*(?:mm+,?\s*(?:okay|ok)|mm+|okay|ok)\b")     # script.no_ack_before_answer's
+
+
+def clip_for(options, said: str | None, last: str | None = None) -> list:
+    """Grace's pre-made clips (agent.ACK_PHRASES) that fit what they said, from the options the agent had: never
+    'Got it.'; before an answer only 'Right.'; 'Sure.' only when they asked for something. Nothing fits -> the agent's
+    options as they were (whether a clip plays is SARAH-TIMING's)."""
+    opts = list(options or ())
+    kind = heard_kind(said)
+    avoid = opener(last)
+    keep = [o for o in opts if style._norm(style.reaction(o) or "") != "got it" and opener(o) != avoid]
+    if kind == "question":
+        keep = [o for o in keep if not _ACK_BEFORE_ANSWER.match(o)]
+    if kind != "busy" and script.unasked_sure("Sure.", said) == "":       # 'Sure.' answers a request, nothing else
+        keep = [o for o in keep if style._norm(style.reaction(o) or "") != "sure"]
+    if kind in MISFIT:
+        keep = [o for o in keep if not misfit(style.reaction(o), kind)]
+    return keep or opts
+
+
+# ---------------------------------------------------------------- lesson 4: 'Sorry,' only where a person says it
+# The biggest gap between her openers and real people's. Real calls: 0.94% of turns open with 'Sorry' / "I'm sorry",
+# and the same person says it two turns running 46 times in 335,306 pairs; when they do, it is mostly to hear
+# something again ('Sorry?' alone 19%, 'Sorry, what was ...', 'Sorry, can you ...') or 'sorry about that' / 'sorry to
+# hear that'. Sarah, robot calls #190-#308: 'Sorry' opened 21% of her model turns (#266-#308: 28%), and about a third
+# of those were not asking anything: 'Sorry, I'll keep it quick.' (to 'What are we talking for?'), 'Sorry, I can't
+# say ...', 'Sorry, that wasn't clear: ...'. Asking to hear it again keeps its 'Sorry,' (HEARING's garbled lines make
+# those real); 'Sorry about ...' / 'Sorry to hear ...' (the apology is the point) stay; a bare leading 'Sorry,' on
+# anything else goes, the sentence after it word for word.
+_SORRY_LEAD = re.compile(r"(?i)^\W*(?:(?:ah|oh|um+|er+)\W+)?sorry(?:\s*[,.!\u2013\u2014-]\s*|\s+(?=i\b|i'|we\b|we'|"
+                         r"that\b|that'|it'?s\b|it\b|so\b|just\b|yes\b|yeah\b|no\b))")
+_ASK_AGAIN = re.compile(
+    r"(?i)\?\s*$(?<=\bsorry\?)|\bwhat (?:was|is) (?:that|it)\b|\bwhat did you say\b|\b(?:didn'?t|did not|not sure i|"
+    r"couldn'?t) (?:quite |really )?(?:catch|hear|get|follow|make out)\b|\bmissed (?:that|it|the|what|a bit)\b|"
+    r"\bsay (?:that|it) again\b|\bcome again\b|\bpardon\b|\brepeat\b|\blost you\b|\bbroke up\b|\bcut out\b|"
+    r"\bdid you (?:say|mean)\b|\bdo you mean\b|\bwas (?:that|it) (?:about|a|an|the)\b|\bsay again\b|"
+    r"\b(?:garbled|crackly|breaking up|jumble|bad line|the line)\b")
+
+
+def asks_again(text: str | None) -> bool:
+    """Her sentence asks them to say it again ('Sorry, what was that?', 'Sorry, I didn't quite catch that.')."""
+    t = " ".join(str(text or "").split())
+    return t.lower().rstrip(" ?!.") in ("sorry", "pardon", "sorry what", "sorry, what") or bool(_ASK_AGAIN.search(t))
+
+
+def sorry_less(text: str) -> str:
+    """'Sorry, I'll keep it quick.' -> "I'll keep it quick."; 'Sorry, what was that?' / 'Sorry about the line.' /
+    'Sorry to catch you at a busy moment.' stay. Nothing is added; '' when the sentence was only 'Sorry.'."""
+    if not text or text in _FIXED or asks_again(text):
+        return text
+    m = _SORRY_LEAD.match(text)
+    if not m:
+        return text
+    rest = text[m.end():].lstrip(" ,.!-\u2013\u2014")
+    if rest and len(rest.split()) < 3:
+        return text                                      # too little left to stand alone
+    return rest[:1].upper() + rest[1:] if rest else ""
+
+
+# ---------------------------------------------------------------- lesson 5: 'Okay' is the plain reaction
+# Teacher #12: 'Okay' opens 40% of real reaction-led turns but only 7 of Sarah's 47. In the 11,285 real calls 'Okay'
+# leads 56% of acknowledgement-led turns that go on after it (yes / no / well / thanks left out); after plain
+# information 'Okay' alone is 17% of all turns, more than every other reaction together. Her plain acknowledgements
+# ('Got it.', 'I see.', 'Mm, okay.', 'Oh, okay.', 'Right, okay.') to plain information become 'Okay.' - never twice
+# running (lesson 2), and 'Right.' / 'Yeah.' / the warm and sympathetic ones stay as they are.
+# The 'um' after her reaction (18 of 47) is NOT changed here: these transcripts keep almost no fillers (0.08 'um' /
+# 'uh' / 'mm' per 1,000 words; people say several per 100), so they can't say how often a person says 'Okay. Um, ...'.
+# It is Ray's 'Erica' benchmark (style.style_um_rate 0.6): see OPEN DECISIONS in NOTES-sarahacks.md.
+PLAIN_ACKS = {"got it", "i see", "ah i see", "mm okay", "oh okay", "ah okay", "right okay", "ok"}
+_PLAIN_LEAD = re.compile(r"(?i)^\s*(?P<r>right,? okay|mm+,? okay|ah,? okay|oh,? okay)(?P<p>[.!,]|$)(?=\s|$)")
+
+
+def okay_first(text: str, kind: str | None, last: str | None = None) -> str:
+    """'Got it. Could I send it over?' / 'Mm, okay. Could ...' after plain information -> 'Okay. Could ...'; 'Got it.'
+    -> 'Okay.' after anything but a question (lesson 1 takes it off the answer); never when her last line opened
+    with 'Okay' (then lesson 2 picks another)."""
+    if not text or kind == "question" or text in _FIXED or opener(last) == "okay":
+        return text
+    m = _PLAIN_LEAD.match(text) or style._REACT.match(text)
+    if not m or style._norm(m.group("r")) not in PLAIN_ACKS:
+        return text
+    if kind != "info" and style._norm(m.group("r")) != "got it":
+        return text                                      # 'Got it' (SARAH-WORDS: 11 per 100 of her turns, real
+                                                         # calls 0.5) whatever was said; the rest to information only
+    rest = text[m.end():].lstrip(" ,.!-\u2013\u2014")
+    if not rest:
+        return "Okay."
+    if m.group("p") == ",":
+        return "Okay, " + style._lower_first(rest)
+    return "Okay. " + rest[:1].upper() + rest[1:]
+
+
+def okay_filler(filler: str | None, kind: str | None, last: str | None = None) -> str | None:
+    """The agent's plain filler to plain information is 'Okay.' (not 'Mm, okay.' / 'I see.' / 'Right, okay.'),
+    unless her last line opened with 'Okay'. None stays None."""
+    if not filler or kind != "info" or opener(last) == "okay":
+        return filler
+    m = _PLAIN_LEAD.match(filler) or style._REACT.match(filler)
+    return "Okay." if m and style._norm(m.group("r")) in PLAIN_ACKS else filler

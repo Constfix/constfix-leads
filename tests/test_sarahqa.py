@@ -110,7 +110,7 @@ def test_call_19_fails_for_the_name_asked_again_the_empty_fallback_and_no_pitch(
     r = _fails(CALL_19)
     f = _ours(r["fails"])
     assert "asked again for a name they gave: T7 'Sorry, what was that name again?' (they had said 'Urang.')" in f
-    assert "'The team will confirm' with nothing to confirm: T9 after 'Urang.'" in f
+    assert "'The team will confirm' with nothing to confirm: T9 after 'Urang.' (filter: client named)" in f
     assert any(x.startswith("no pitch: 2 turn(s) after 'Yeah, sure, Sara.' (T2)") and "(T3, T5)" in x for x in f)
     assert r["n"]["names_asked_again"] == 1 and r["n"]["fallback_unasked"] == 1
 
@@ -432,3 +432,358 @@ def test_diag_channel_allows_the_decider_persona():
     import core
     cmds = core.parse_request("leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300\n")
     assert cmds[0].args == ["voice.loopback", "--report", "--persona", "decider", "--max-calls", "2", "--wait", "300"]
+
+
+# ================================================================ lesson 2 (lead, after release 0043)
+# (a) #307: the time filter swapped her sentence for 'The team will confirm that for you.' twice - the scorer names
+#     the filter, and a receptionist's 'Can I take a message?' is hers to answer
+CALL_307 = [
+    ai("Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your contractor list, "
+       "have you got a minute?"),
+    them("Hello. example secondary school. reception Please call in."),
+    ai("So, um, is this the property office, and is now an okay time for a quick chat?"),
+    them("Please."),
+    ai("Sorry, I didn't quite catch that. Is this the office for the property side, and is now alright for a quick "
+       "chat?"),
+    them("Hi There. I'm on reception. so I can take a message. but the premise of this side is that I'm in special "
+         "today."),
+    ai("Okay. The team will confirm that for you.", "replaced (time or date)"),
+    them("Could you tell me what the call is about? and what you're with. I'll pass it on."),
+    ai("Sure, um, I can pass it on. We do repairs and maintenance across London."),
+    them("Right So your ConstFix."),
+    ai("Right. Yeah, that's us. The team will confirm that for you.", "replaced (time or date); interrupted"),
+]
+
+
+def test_call_307_names_the_filter_that_swapped_her_words():
+    f = _ours(_fails(CALL_307)["fails"])
+    assert any(x.startswith("'The team will confirm' with nothing to confirm: T7 after 'Hi There. I'm on reception.")
+               and x.endswith("(filter: time or date)") for x in f)
+    assert _fails(CALL_307)["n"]["fallback_unasked"] == 2
+
+
+def test_can_i_take_a_message_is_hers_to_answer():
+    tr = [ai("Who looks after contractors?"), them("They're out. Can I take a message?"),
+          ai("The team will confirm that for you.", "replaced (time or date)")]
+    assert _fails(tr)["n"]["fallback_unasked"] == 1
+
+
+# (b) the email offer again and again (#274, #282)
+def test_offering_to_email_our_details_twice_fails():
+    call_282 = [ai("Hi, it's Sarah from ConstFix, have you got two minutes?"), them("Thank you more."),
+                ai("So, um, shall I just send our details over by email, so you can have a proper look when you're "
+                   "free?"), them("I love not that one."),
+                ai("Got it, thanks. Would the best next step be me sending our details to your contractors email "
+                   "address?"), them("How the mic is going to be?"),
+                ai("So, um, shall we just pop our details over by email for when you're free?")]
+    r = _fails(call_282)
+    assert any(x.startswith("offered to email our details 3x: T3 ") for x in r["fails"]) and r["n"]["email_offers"] == 3
+    call_274 = [ai("Sorry, I'll be quick. Do you want me to just email our details over instead?"),
+                them("Sarah! He's been all over the place."),
+                ai("Sorry, my line's been patchy. Shall I just email our details over to whoever looks after "
+                   "contractors?")]
+    assert any(x.startswith("offered to email our details 2x") for x in _fails(call_274)["fails"])
+
+
+def test_one_offer_then_the_address_or_a_repeat_on_request_is_fine():
+    tr = [ai("Would it be alright if I sent our details over by email instead?"), them("Go on."),
+          ai("Okay. What's the best email address for your contractors?"), them("maintenance at oakfield dot co dot uk"),
+          ai("Just to confirm, that's maintenance@oakfield.co.uk?")]                 # robot call #293's shape
+    assert len(ls.email_offers(tr)) == 1
+    again = [ai("Shall I just email our details over?"), them("Sorry, what?"), ai("Shall I just email our details over?")]
+    assert len(ls.email_offers(again)) == 1
+
+
+# (c) the receptionist who puts her on hold (SARAH-GATEKEEPER: no robot ever did)
+def test_the_receptionist_holds_in_silence_then_comes_back():
+    e = rs.PersonaEngine(rs.hold("same", hold_s=20.0), max_call_s=120)
+    said, hung = _run(e, [(1.5, 4.5, "Hi, it's Sarah from ConstFix, have you got two minutes?"),
+                          (6.5, 8.5, "Whoever looks after your contractors, please."),
+                          (11.0, 12.0, "Yes, of course."), (20.0, 21.0, "Hello? You still there?"),
+                          (36.0, 41.0, "Yes please. We're a London repairs firm, could you let them know ConstFix "
+                                       "rang about the contractor list?"),
+                          (44.0, 47.0, "Thanks. You can email us at sales at constfix dot co dot uk, and if you'd "
+                                       "rather we didn't call again, just say. Thanks, bye.")], until=60)
+    texts = [x[1] for x in said]
+    assert texts[:4] == ["Good morning, Oakfield Estates.", "Okay. Who did you want to speak to?",
+                         "Hold on, please, I'll see if they're free.", rs.RECEPTION_BACK]
+    hold_at, back_at = said[2][0], said[3][0]
+    assert back_at - (hold_at + 1.0) == pytest.approx(20.0, abs=0.1)            # 20 s of silence whatever she said
+    assert texts[4:] == ["Okay, I'll pass that on.", "Bye."] and hung
+
+
+def test_put_through_the_second_voice_plays_the_decider():
+    p = rs.hold("through", hold_s=8.0, client="Crabtree")
+    assert rs.THROUGH_HELLO in p["voice2_lines"] and "Crabtree." in p["voice2_lines"]
+    assert "Hold on, please, I'll see if they're free." not in p["voice2_lines"]
+    e = rs.PersonaEngine(p, max_call_s=120)
+    said, _ = _run(e, [(1.5, 4.5, "Hi, it's Sarah from ConstFix, who looks after your contractors there?"),
+                       (6.5, 8.5, "Whoever looks after contractors, please."), (11.0, 12.0, "Yes, of course."),
+                       (22.0, 25.0, "Hi, it's Sarah from ConstFix, have you got two minutes?"),
+                       (28.0, 31.0, "We're a London repairs firm. Who do you use at the moment?")], until=40)
+    texts = [x[1] for x in said]
+    assert texts[1] == "Okay. Who did you want to speak to?"                   # never 'Myself, me.' before the hold
+    assert texts[3:6] == [rs.THROUGH_HELLO, "Yeah, go on.", "Crabtree."]
+
+
+def test_the_robot_call_speaks_put_through_lines_in_the_second_voice():
+    from leadbot.voice.robot import RobotCall
+    p = rs.hold("through", 8.0)
+    one, two = object(), object()
+    call = RobotCall(None, p, voice=one, voice2=two)
+    assert call._voice_for("Good morning, Oakfield Estates.") == (one, 1)
+    assert call._voice_for(rs.THROUGH_HELLO) == (two, 2) and call._voice_for("Bye.") == (two, 2)
+    same = RobotCall(None, rs.hold("same", 8.0), voice=one, voice2=two)
+    assert same._voice_for(rs.RECEPTION_BACK) == (one, 1)
+
+
+def _held_line(spoke_at=None, back=True, hangup_by="robot: after Sarah's close"):
+    ev = [{"who": "robot", "t": 0.6, "end": 1.8, "text": "Good morning, Oakfield Estates."},
+          {"who": "sarah", "t": 2.2, "end": 5.0, "text": "Hi, it's Sarah from ConstFix, have you got two minutes?"},
+          {"who": "robot", "t": 6.0, "end": 7.5, "text": "Hold on, please, I'll see if they're free."},
+          {"who": "sarah", "t": 8.5, "end": 9.3, "text": "Yes, of course."}]
+    if spoke_at:
+        ev.append({"who": "sarah", "t": spoke_at, "end": spoke_at + 1.5, "text": "Hello? You still there?"})
+    if back:
+        ev += [{"who": "robot", "t": 37.5, "end": 40.0, "text": "Hello, repairs desk, how can I help?", "voice": 2},
+               {"who": "sarah", "t": 41.0, "end": 44.0, "text": "Hi, it's Sarah from ConstFix, have you got two "
+                                                                "minutes?"}]
+    return {"events": ev, "ended_s": 45.0 if back else 30.0, "hangup_by": hangup_by if back else "sarah"}
+
+
+HELD_TR = [ai("Hi, it's Sarah from ConstFix, have you got two minutes?"), them("Okay. Who did you want to speak to?"),
+           ai("Whoever looks after your contractors, please."),
+           them("Hold on, please, I'll see if they're free."),
+           ai("Yes, of course.", "asked to hold: silent until someone speaks"), them("Hello, repairs desk, how can I help?"),
+           ai("Hi, it's Sarah from ConstFix, have you got two minutes?", "opening said again after being put through")]
+
+
+def test_hold_scorer_quiet_on_hold_and_a_new_person_hears_who_she_is():
+    r = ls.score(_held_line(), {"transcript": HELD_TR}, rs.PERSONAS["hold"]["expect"])
+    assert not [f for f in r["fails"] if "hold" in f] and r["n"]["hold_s"] == 30.0 and r["n"]["hold_ok"]
+    assert ls.intros_unasked(HELD_TR, ["x"], [rs.THROUGH_HELLO]) == []         # the new person: her intro is right
+    assert len(ls.intros_unasked(HELD_TR, ["x"], [])) == 1                      # the same voice back: not again
+
+
+def test_hold_scorer_fails_talking_into_the_hold_or_hanging_up_on_it():
+    r = ls.score(_held_line(spoke_at=20.0), {"transcript": HELD_TR}, {})
+    assert any(f.startswith("talked into the hold: 1x (12 s in: 'Hello? You still there?'") for f in r["fails"])
+    r = ls.score(_held_line(back=False), {"transcript": HELD_TR[:5]}, {})
+    assert any(f.startswith("hung up while on hold") for f in r["fails"])
+
+
+def test_the_hold_persona_is_in_the_rotation_with_its_own_spec(ctx):
+    from leadbot.voice import robot_voices as rv
+    import core
+    assert "hold" in rs.GROUPS["all"]
+    rdb = lb.robot_db(ctx)
+    for seed in range(12):
+        spec = lb.make_spec(ctx, "hold", rng=random.Random(seed), rdb=rdb)
+        assert 5.0 <= spec["hold_s"] <= 50.0 and spec["variant"] in ("same", "through") and "opening" not in spec
+        assert spec["accent2"] != spec["accent"] and not rv.ACCENT[spec["accent2"]][6]
+        p = lb.persona_for({"persona": "hold"}, spec)
+        assert p["hold_s"] == spec["hold_s"] and p["variant"] == spec["variant"]
+        assert bool(p.get("voice2_lines")) == (spec["variant"] == "through")
+    assert core.parse_request("leadbot voice.loopback --report --persona hold --max-calls 2")[0].args[2:4] == \
+        ["--persona", "hold"]
+
+
+# ================================================================ lesson 3: Ray's own call #20 (diag lead-raycall20b)
+CALL_20 = [
+    ai("Hi, it's Sarah from ConstFix, have you got two minutes?",
+       "team briefed (Ray): no assistant line; natural opening; interrupted", heard_upto="Hi, it's"),
+    them("Hello?"), ai("Hi, sorry, it's Sarah from ConstFix.", "opening said again (the caller greeted over it)"),
+    them("I said, um-"), ai("Sorry, I didn't quite catch that. What was it you were going to say?"),
+    them("I said hello, Sarah"),
+    ai("Hello, sorry about that. Is now an okay time for a quick word about getting ConstFix on your contractors list?"),
+    them("Yeah, sure."),
+    ai("Sure. Brilliant, thanks. So, um, we do repairs and maintenance across London, things like leaks, damp and doors. "
+       "Who looks after your contractors at the moment?"),
+    them("My self Mino"), ai("Sorry, what was that?"), them("I look after..."),
+    ai("Got it, thanks, so you look after the contractors yourself."), them("Yes."),
+    ai("That's really helpful. Um, what's the best email address for your contractor forms, so we can send our details "
+       "over?"),
+    them("We have an agreement"),
+    ai("Mm, okay. Ah, so you've already got an arrangement in place with someone. Fair enough, most places do.",
+       "trimmed; interrupted"),
+    them("No to what I said. I said, why should I agree with you? You haven't sold me the pitch"),
+    ai("Okay. Fair point, and sorry for not making the case properly. In short, we're insured with Zurich, CHAS "
+       "accredited.", "trimmed; interrupted"),
+    them("I never said you are insured or what. I never even asked you about that."),
+    ai("Sorry, you're right, I got ahead of myself there. The team will confirm that for you.",
+       "replaced (fire-door certification)"),
+    them("What, what did you say? Repairs of?"),
+    ai("Sorry, I'll be quicker. We do repairs and maintenance across London, leaks, damp, doors and so on.",
+       "trimmed; interrupted"),
+    them("You already said this."), ai("Right. Sorry, I'll not go over it again."),
+    them("What we talking about? You want to be on the contractors list"),
+    ai("Yeah, um, that's right, I'm calling about getting ConstFix on your approved contractors list."),
+    them("Yeah. So what's the benefits of ConstFix? Why should we choose them?"),
+    ai("Fair question. We've done over thirty thousand jobs since we started. We're on call 24/7, Christmas included, "
+       "with no extra charge."),
+    them("Okay. What has..."),
+    ai(CLOSE := ("You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say "
+                 "and we'll take you off our list. Thanks, bye."), "interrupted close"),
+    them("I never said you, I need to email you. I said, \"What else?\""), ai(CLOSE, "interrupted close"),
+    them("Why you telling me your email?"), ai(CLOSE, "interrupted close"),
+    them("Again, I'm telling you why you telling me about your email?"), ai(CLOSE, "close: contact details + opt-out offer"),
+]
+
+
+def test_call_20_fails_for_everything_ray_complained_about():
+    r = _fails(CALL_20)
+    f = r["fails"]
+    assert any(x.startswith("the caller complained 5x: T20 'I never said you are insured") for x in f)
+    assert "closed while they were still asking: T31 after 'Okay. What has...'" in f
+    assert "said the close 4x" in f
+    assert any(x.startswith("said the same thing again: T23 'We do repairs and maintenance across London") and
+               x.endswith("(first at T9)") for x in f)
+    assert any(x.startswith("'The team will confirm' with nothing to confirm: T21") and
+               x.endswith("(filter: fire-door certification)") for x in f)
+    assert not any(w.startswith("asked why ConstFix") for w in r["warns"])     # 'why you telling me' isn't 'why you?'
+
+
+def test_the_new_checks_leave_a_good_call_alone():
+    r = _fails(GOOD, {"answers_why": True})
+    assert r["n"]["complaints"] == 0 and r["n"]["early_closes"] == 0 and r["n"]["closes"] == 1
+    assert r["n"]["said_again"] == 0
+
+
+@pytest.mark.parametrize("before,early", [("Okay. What else?", True), ("Okay. What has...", True),
+                                          ("And do you do roofs?", True), ("Okay, thanks. Bye.", False),
+                                          ("No thanks, not interested.", False), ("What's your email?", False),
+                                          ("Yes, that's right.", False), ("Is this a robot?", False)])
+def test_a_close_right_after_a_question_is_too_soon(before, early):
+    tr = [ai("We do repairs across London."), them(before), ai(CALL_20[-1]["text"], "close: contact details")]
+    assert bool(ls.early_closes(tr)) is early
+
+
+def test_a_line_said_again_on_request_or_to_a_who_question_is_fine():
+    line = "We do repairs and maintenance across London, leaks, damp and doors."
+    tr = [ai(line), them("Who looks after it?"), ai("Who do you use now?"), them("Sorry, what?"), ai(line)]
+    assert ls.said_again(tr) == []
+    tr2 = [ai(line), them("Right."), ai("Who do you use now?"), them("Okay."), ai(line)]
+    assert [x[:2] for x in ls.said_again(tr2)] == [(5, 1)]
+
+
+# the decider plays Ray's #20: 'You haven't sold me the pitch', 'Why should we choose you?', a question over a close
+def test_the_decider_plays_ray_s_call_20():
+    p = rs.decider("Urang", "plain", gap=1.0, flow="20")
+    assert [x["say"] for x in p["steps"]][1:5] == ["Yeah, sure.",
+                                                   "Why should I agree with you? You haven't sold me the pitch.",
+                                                   "Okay. So why should we choose you?", "Okay. What else?"]
+    e = rs.PersonaEngine(p, max_call_s=120)
+    close = ("You can email us at sales at constfix dot co dot uk, and if you'd rather we didn't call again, just say. "
+             "Thanks, bye.")
+    said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?",
+                            "Great. What's the best email for your contractor forms?",
+                            "Fair point. We've done over thirty thousand jobs since we started.",
+                            "Every job gets before and after photos and an itemised invoice.", close, close,
+                            "Sorry. We're also CHAS accredited and insured with Zurich.", close]), until=80)
+    texts = [x[1] for x in said]
+    assert texts[:5] == ["Hello?", "Yeah, sure.", "Yeah. maintenance at oakfield blocks dot co dot uk.",
+                         "Why should I agree with you? You haven't sold me the pitch.",
+                         "Okay. So why should we choose you?"]
+    assert texts[5:8] == [rs.PUSHBACK[0], rs.PUSHBACK[1], "Okay. What else?"]   # a close too soon: a question back
+    assert "Bye." in texts[8:]
+
+
+def test_the_decider_interrupts_a_close_still_being_said():
+    e = rs.PersonaEngine(rs.decider("Urang", "plain", gap=1.0, flow="20"), max_call_s=60)
+    said, _ = _run(e, [(1.5, 4.5, "Hi, it's Sarah from ConstFix, have you got two minutes?"),
+                       (6.5, 8.0, "You can email us at sales at constfix dot co dot uk,"),
+                       (8.3, 12.0, "and if you'd rather we didn't call again, just say. Thanks, bye.")], until=15)
+    push = [x for x in said if x[1] == rs.PUSHBACK[0]]
+    assert push and 9.3 <= push[0][0] < 12.0                                    # over the rest of her close
+
+
+def test_the_decider_says_you_already_said_this_once():
+    e = rs.PersonaEngine(rs.decider("Urang", "plain", gap=1.0), max_call_s=90)
+    line = "We do repairs and maintenance across London, leaks, damp and doors."
+    said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?", line, "Anything else?",
+                            "Sorry, I'll be quick. " + line, "Okay.", "Sorry. " + line]), until=60)
+    texts = [x[1] for x in said]
+    assert texts.count(rs.ALREADY_SAID) == 1 and texts[texts.index(rs.ALREADY_SAID) - 1] != rs.ALREADY_SAID
+    assert rs.ALREADY_SAID in rs.robot_lines(rs.decider()) and rs.PUSHBACK[1] in rs.robot_lines(rs.decider())
+
+
+def test_the_decider_spec_picks_call_19_or_call_20(ctx):
+    rdb = lb.robot_db(ctx)
+    flows = {lb.make_spec(ctx, "decider", rng=random.Random(s), rdb=rdb)["flow"] for s in range(30)}
+    assert flows == {"19", "20"}
+    spec = {**lb.make_spec(ctx, "decider", rng=random.Random(1), rdb=rdb), "flow": "20"}
+    assert lb.persona_for({"persona": "decider"}, spec)["flow"] == "20"
+
+
+# #20 T20: 'replaced (fire-door certification)' - the insurance answer note says 'the team can email the insurance
+# certificate'; the fire-door check let only 'CHAS certificate' through
+@pytest.mark.parametrize("text", ["I can send our insurance certificate over if that helps?",
+                                  "We can email the insurance certificate and the CHAS certificate."])
+def test_the_insurance_certificate_is_not_a_fire_door_claim(text):
+    from leadbot.voice import script
+    assert script.check_reply(text)[1] is None
+
+
+@pytest.mark.parametrize("text", ["Our fire doors are certified.", "Our fitters are certified for fire doors.",
+                                  "We're FIRAS certified.", "We have an insurance certificate and FIRAS certification.",
+                                  "We're CHAS certified."])
+def test_fire_door_certification_claims_are_still_blocked(text):
+    from leadbot.voice import script
+    assert script.check_reply(text) == (script.FALLBACK, "fire-door certification")
+
+
+def test_call_20_turn_20_keeps_her_words_now(ctx):
+    from test_sarahflow import _session
+    s = _session(ctx, ["Lovely.", "Sorry, you're right, I got ahead of myself there. The team can email the insurance "
+                                  "certificate if that helps."])
+    s.opening()
+    s.hear("Yeah, sure.")
+    reply, _ = s.hear("I never said you are insured or what. I never even asked you about that.")
+    assert "insurance certificate" in reply and "The team will confirm" not in reply
+
+
+# robot #341 (release 0043): Sarah heard 'oakfield' as 'dogfield', read it back wrong, and the decider said "Yes,
+# that's right." - it now corrects a wrong read-back once, and a wrong captured email FAILs
+def test_the_decider_corrects_a_wrong_read_back_and_a_wrong_email_fails():
+    e = rs.PersonaEngine(rs.decider("Urang", "plain", gap=1.0), max_call_s=90)
+    said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?",
+                            "We're a London repairs firm. What's the best email for your contractor forms?",
+                            "So that's maintenance at dogfieldblocks dot co dot uk. Is that right?",
+                            "Sorry, so that's maintenance at oakfieldblocks dot co dot uk?"]), until=40)
+    texts = [x[1] for x in said]
+    assert texts[3:5] == ["No, oakfield blocks. O, A, K, field blocks.", "Yes, that's right."]
+    exp = rs.PERSONAS["decider"]["expect"]
+    bad = ls.score({}, {"transcript": GOOD, "email_given": "maintenance@dogfieldblocks.co.uk"}, exp)
+    assert "email captured as maintenance@dogfieldblocks.co.uk (said maintenance@oakfieldblocks.co.uk)" in bad["fails"]
+    for given in (None, "maintenance@oakfieldblocks.co.uk"):
+        assert not any(f.startswith("email captured") for f in ls.score({}, {"transcript": GOOD, "email_given": given},
+                                                                          exp)["fails"])
+
+
+def test_what_do_you_do_heard_garbled_still_counts_on_a_robot_call():
+    tr = [ai("We're a London repairs firm."), them("Right. sort of what they do."),
+          ai("Sure. So for a block manager, the big thing is proving the work to leaseholders.")]   # robot call #335
+    f, w, n = [], [], {}
+    ls.ray_checks(tr, n, f, w, {}, ["Hello?", "Yeah, go on.", "Right. What sort of work do you do?"])
+    assert any(x.startswith("asked what ConstFix does - no answer: T3") for x in f)
+    f2 = []
+    ls.ray_checks(tr, {}, f2, [], {})
+    assert not any(x.startswith("asked what ConstFix does") for x in f2)
+
+
+# Ray's call #21 (17 Dec 20:59 UTC, release 0043, diag 0lead-raycall21): the close 4x again after 'I'm waiting for you to
+# start.', 'Why you talking about an email?' - and a complaint about her saying she's an AI, which is never held
+# against her (that answer is a hard line)
+def test_call_21_close_on_im_waiting_and_email_complaints_count_but_never_one_about_saying_shes_an_ai():
+    close = CALL_20[-1]["text"]
+    tr = [ai("Hi, it's Sarah from ConstFix, have you got two minutes?"), them("Hi, Sarah. Yeah, how's it going?"),
+          ai("Okay, fair enough, let's restart properly. Hi, it's Sarah from ConstFix, I'm an automated calling "
+             "assistant."),
+          them("Why you telling me automated call assistant? I told you, you never need to mention this."),
+          ai("Fair point. I'm an AI, so the honest answer is no, you didn't ask."),
+          them("So, okay, I'm waiting for you to start."), ai(close, "interrupted close"),
+          them("Why you talking about an email?"), ai(close, "interrupted close"),
+          them("Why on earth are you talking about an email?"), ai(close, "close: contact details + opt-out offer")]
+    assert [k for k, _ in ls.complaints(tr)] == [8, 10]                       # not T4: it is about the AI line
+    assert ls.early_closes(tr)[0] == (7, "So, okay, I'm waiting for you to start.")
+    assert "said the close 3x" in _fails(tr)["fails"]

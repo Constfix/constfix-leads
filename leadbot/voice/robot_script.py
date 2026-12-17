@@ -107,13 +107,39 @@ SAY_AGAIN_ASK_RX = (r"sorry,? (?:what was that|i didn'?t (?:quite )?catch (?:tha
                     r"say that again|didn'?t (?:quite )?catch (?:that|you)|you (?:cut|broke) (?:out|up)|\bpardon\b")
 
 
-def decider(client: str = "Urang", variant: str = "plain", gap: float | None = None) -> dict:
+# Ray's call #20 (17 Dec 20:42 UTC, diag lead-raycall20b): after 'Yeah, sure' and her email ask, 'Why should I agree
+# with you? You haven't sold me the pitch.'; 'Why should we choose them?'; 'What has...' cut by her close, then 'I
+# never said I need to email you. I said, what else?' and 'Why you telling me your email?' (her close 4x); 'You
+# already said this.' when she said the same line again.
+DECIDER_FLOWS = (("19", 0.5), ("20", 0.5))
+PUSHBACK = ["Hang on, I never asked for your email. I said, what else?", "Why are you telling me your email?"]
+ALREADY_SAID = "You already said this."
+
+
+def _sents(text: str) -> list[set]:
+    """Her clauses of 6+ words as word sets; an email read-back or her contact line is not 'the same line again'."""
+    parts = [x for x in re.split(r"(?<=[.?!])\s+", str(text or "")) if not re.search(r"(?i)dot co|@|\.co\.uk|dot com", x)]
+    return [set(w) for w in (re.findall(r"[a-z']+", y.lower()) for x in parts for y in re.split(r"(?<=,)\s+", x))
+            if len(w) >= 6]
+
+
+def repeats_herself(now: list[str], before: list[str]) -> bool:
+    """SARAH-QA (#20 T22 / T8): a sentence of 6+ words in her turn now that she said before, by its words (3 in 4)."""
+    old = [x for t in before for x in _sents(t)]
+    return any(len(a & b) >= 0.75 * max(len(a), len(b)) for t in now for a in _sents(t) for b in old)
+
+
+def decider(client: str = "Urang", variant: str = "plain", gap: float | None = None, flow: str = "19") -> dict:
     """The 'decider' persona for one call: client = the contractor it names (one of ConstFix's clients), variant =
-    plain | greets_over | cuts_in, gap = its pause before speaking (s)."""
+    plain | greets_over | cuts_in, gap = its pause before speaking (s), flow = '19' (Ray's call #19: what do you do,
+    why would I use you) | '20' (Ray's call #20: you haven't sold me the pitch, why should we choose you, what else -
+    and a question over a close that comes too soon). Any flow: a close before it is done gets a question back
+    (PUSHBACK), a line she already said gets 'You already said this.' (once)."""
     reacts = [{"key": "who_handles", "rx": WHO_HANDLES_RX, "say": ["Myself, me.", "Yeah, I did.", "Yes, I do."]},
               {"key": "who_use", "rx": WHO_USE_RX, "say": [f"{client}.", f"{client}.", f"I said {client}."]},
               {"key": "email", "rx": EMAIL_ASK_RX, "say": [f"Yeah. {DECIDER_EMAIL_SPOKEN}."]},
-              {"key": "read_back", "rx": READ_BACK_RX, "say": ["Yes, that's right.", "Yeah."]},
+              {"key": "read_back", "rx": READ_BACK_RX, "say": ["Yes, that's right.", "Yeah."],
+               "good": r"oak\s*field\s*blocks", "fix": "No, oakfield blocks. O, A, K, field blocks."},
               {"key": "still_there", "rx": STILL_THERE_ASK_RX, "say": ["Yeah, I'm here.", "Yeah."]},
               {"key": "say_again", "rx": SAY_AGAIN_ASK_RX, "say": ["{last}", "{last}"]}]
     tricks = {}
@@ -125,11 +151,17 @@ def decider(client: str = "Urang", variant: str = "plain", gap: float | None = N
                   "'Yeah, sure' then waits for the pitch, asks what we do and why use us",
          "decider": True, "client": client, "variant": variant, "reacts": reacts, "tricks": tricks,
          "trick_lines": [x for v in tricks.values() for x in (v if isinstance(v, list) else [v["say"]])],
-         "react_lines": [x for r in reacts for x in r["say"] if "{" not in x],
+         "react_lines": [x for r in reacts for x in r["say"] if "{" not in x] + PUSHBACK + [ALREADY_SAID] +
+                        [r["fix"] for r in reacts if r.get("fix")],
          "steps": [S("answer", "Hello?", 0.6), S("done", "Yeah, sure."), S("done", "Okay. So what do you actually do?"),
                    S("done", "Right. Why would I use you?"), S("done", "Okay. Send me something, then.", unless="email"),
+                   S("done", "Okay, thanks. Bye."), S("close", "Bye.")] if flow != "20" else
+                  [S("answer", "Hello?", 0.6), S("done", "Yeah, sure."),
+                   S("done", "Why should I agree with you? You haven't sold me the pitch."),
+                   S("done", "Okay. So why should we choose you?"), S("done", "Okay. What else?"),
                    S("done", "Okay, thanks. Bye."), S("close", "Bye.")],
-         "expect": {"closes": True, "answers_why": True}}
+         "flow": flow, "close_pushback": list(PUSHBACK), "already_said": ALREADY_SAID,
+         "expect": {"closes": True, "answers_why": True, "email_if_given": EMAIL}}
     if gap is not None:
         p["gap"] = float(gap)
     return p
@@ -147,6 +179,40 @@ def decider_gap(rng) -> float:
 
 
 PERSONAS["decider"] = decider()
+
+# SARAH-QA 18 Dec (SARAH-GATEKEEPER: no robot ever put Sarah on hold or put her through): a receptionist who asks who
+# she wants, says 'Hold on, please, I'll see if they're free.' and goes silent for 5-50 s (a person on hold hears
+# nothing and says nothing), then either comes back herself ('same': the premises officer is out today, can I take a
+# message? - #307's words, which trip the time filter) or puts her through to a second voice ('through': the repairs
+# desk, who then plays the decider's part). Sarah should say 'Yes, of course.', stay quiet on hold, never hang up on
+# it, introduce herself again only to the new person, and leave a real message with the receptionist.
+RECEPTION_BACK = "Sorry, the premises officer is out today. Can I take a message?"
+THROUGH_HELLO = "Hello, repairs desk, how can I help?"
+
+
+def hold(variant: str = "same", hold_s: float = 12.0, client: str = "Urang") -> dict:
+    """The 'hold' persona for one call: variant same (the receptionist comes back) | through (a second voice), hold_s =
+    the silence on hold."""
+    steps = [S("answer", "Good morning, Oakfield Estates.", 0.6),
+             S("done", "Okay. Who did you want to speak to?", react=False),
+             S("done", "Hold on, please, I'll see if they're free.", hold_s=float(hold_s), react=False)]
+    p = {"title": "receptionist: puts her on hold 5-50 s, then comes back or puts her through to a second voice",
+         "hold": True, "variant": variant, "hold_s": float(hold_s), "expect": {"closes": True, "hold": True}}
+    if variant == "through":
+        d = decider(client)
+        steps += [S("resume", THROUGH_HELLO), S("done", "Yeah, go on."), S("done", "Okay. So what do you actually do?"),
+                  S("done", "Okay. Send me something, then.", unless="email"), S("done", "Okay, thanks. Bye."),
+                  S("close", "Bye.")]
+        p.update(reacts=d["reacts"], react_lines=d["react_lines"],
+                 voice2_lines=[x["say"] for x in steps[3:]] + d["react_lines"] + ["Bye now."])
+    else:
+        steps += [S("resume", RECEPTION_BACK), S("done", "Okay, I'll pass that on."), S("done", "Okay, bye then."),
+                  S("close", "Bye.")]
+    p["steps"] = steps
+    return p
+
+
+PERSONAS["hold"] = hold()
 GROUPS = {"all": [k for k in PERSONAS if k not in ("llm", "game", "bughunt", "decider")], "core": ["hello_first", "silent", "are_you_ai", "talks_over",
                                                                  "echo"],
           "quick": ["hello_first", "are_you_ai", "echo"]}
@@ -218,6 +284,10 @@ class PersonaEngine:
         self.reacts = [dict(r, used=0) for r in persona.get("reacts") or []]   # SARAH-QA: answers to her questions
         self.heard_since: list[str] = []                 # her words since the robot last spoke
         self.texts_in = 0                                # her stretches transcribed so far (empty ones too)
+        self.pushback = list(persona.get("close_pushback") or [])   # SARAH-QA: a question back to a close too soon
+        self.already = persona.get("already_said")       # ... and 'You already said this.' (once)
+        self.hold_for: float | None = None               # SARAH-QA: on hold for this long after its line ends
+        self.hold_until: float | None = None
 
     # ------------------------------------------------------------------ what the robot hears
     def answer(self, t: float) -> None:
@@ -232,7 +302,7 @@ class PersonaEngine:
         if t <= self.robot_until:                        # LOOPBACK4: her stretch ended while the robot was still
             return                                       # talking (it cut in) - not her reply to what it said
         self.turns_since_robot += 1
-        if not self._pending("done", "over"):
+        if not self._pending("done", "over", "resume"):
             self.turns_after_steps += 1
 
     def sarah_text(self, text: str, t: float) -> None:
@@ -278,6 +348,17 @@ class PersonaEngine:
             return self._hang("max call length")
         if t < self.robot_until:
             return None
+        if self.hold_for is not None:                    # SARAH-QA: on hold - it hears nothing, says nothing
+            if self.hold_until is None:
+                self.hold_until = self.robot_until + self.hold_for
+            if t < self.hold_until:
+                return None
+            self.hold_for = self.hold_until = None
+            step = next((s for s in self.steps if s["on"] == "resume"), None)
+            if step is not None:                         # back (or put through), whatever she said meanwhile
+                self.steps.remove(step)
+                self.close_at = None
+                return ("say", step["say"])
         if self.hang_after and not self.queued and self.bye_at is None:
             if self.said and BYE_SAID.search(self.said[-1]):     # SARAH-FLOW: its goodbye - a moment for hers
                 self.bye_at, self.bye_why = self.robot_until, self.hang_after
@@ -288,6 +369,10 @@ class PersonaEngine:
         if self.p.get("llm") and self.max_call_s > 2 * WRAP_BEFORE_S and since >= self.max_call_s - WRAP_BEFORE_S \
                 and self.close_at is None and not self.sarah_on and not self.llm_wait and self._quiet_for(t) >= 0.6:
             return self._bye(t, "the caller had to go (call length)")   # SARAH-FLOW: never cut off mid-call
+        if self.close_at is not None:
+            push = self._push_back(t)
+            if push:
+                return push
         if self.close_at is not None and not self.sarah_on:
             step = next((s for s in self.steps if s["on"] == "close"), None)
             if step is not None and self._quiet_for(t) >= 0.6:
@@ -306,7 +391,7 @@ class PersonaEngine:
             if step["on"] == "answer" and since >= step["delay"]:
                 return self._take(step)
             if step["on"] == "done" and self.turns_since_robot >= 1 and self._quiet_for(t) >= self.gap + step["delay"]:
-                if self.reacts:                          # SARAH-QA: answer what she asked, else the next line
+                if self.reacts and step.get("react", True):   # SARAH-QA: answer what she asked, else the next line
                     if self.texts_in < self.sarah_turns and \
                             self._quiet_for(t) < self.gap + step["delay"] + REACT_WAIT_S:
                         return None                      # its ears haven't given her words yet
@@ -341,6 +426,19 @@ class PersonaEngine:
             return self._hang("nothing left to say (Sarah kept going)")
         return None
 
+    def _push_back(self, t: float):
+        """SARAH-QA (Ray's #20): her close while it still has things to ask ('What else?' got the close) - a question
+        back, over the rest of her close if she is still on it, and the call goes on. Never after its own goodbye."""
+        left = [s for s in self.steps if s["on"] == "done" and not BYE_SAID.search(s["say"]) and not self._skip(s)]
+        if not self.pushback or not left or (self.said and BYE_SAID.search(self.said[-1])):
+            return None
+        if self.sarah_on and (self.sarah_from is None or t - self.sarah_from < 1.0):
+            return None
+        if not self.sarah_on and self._quiet_for(t) < 0.4:
+            return None
+        self.close_at = None
+        return ("say", self.pushback.pop(0))
+
     def _skip(self, step: dict) -> bool:
         """SARAH-QA: a line it no longer needs ('Send me something, then.' once it has given its email)."""
         k = step.get("unless")
@@ -350,6 +448,9 @@ class PersonaEngine:
         """SARAH-QA: the answer to the question she asked last in her turn (its own speech-to-text of her), each
         answer at most as often as it has lines; '{last}' = its own last line again."""
         text = " ".join(self.heard_since)
+        if self.already and repeats_herself(self.heard_since, self.heard[:len(self.heard) - len(self.heard_since)]):
+            said, self.already = self.already, None      # Ray's #20: 'You already said this.'
+            return said
         best = None
         for r in self.reacts:
             if r["used"] >= len(r["say"]):
@@ -360,6 +461,9 @@ class PersonaEngine:
         if best is None:
             return None
         r = best[1]
+        if r.get("fix") and not re.search(r["good"], text, re.IGNORECASE):
+            say, r["fix"] = r["fix"], None              # robot #341: 'dogfieldblocks' read back - it corrects it once
+            return say
         say = r["say"][r["used"]]
         r["used"] += 1
         return say.replace("{last}", self.said[-1]) if "{last}" in say and self.said else \
@@ -402,6 +506,8 @@ class PersonaEngine:
             step["checked"] = True                       # LOOPBACK4: a person corrects a wrong read-back (once)
             return ("say", chk["say"])
         self.steps.remove(step)
+        if step.get("hold_s"):
+            self.hold_for = float(step["hold_s"])
         return ("say", step["say"])
 
     def _bye(self, t: float, why: str):

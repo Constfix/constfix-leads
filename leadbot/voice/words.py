@@ -1,0 +1,404 @@
+"""SARAH-WORDS 18 Dec: the wording of Sarah's own MODEL sentences, after check_reply / script.british and the
+SARAH-STYLE reply shape, before the voice (limits voice.words_tidy: true, 'robot' (default: robot calls only) or false).
+
+Measured on robot calls since #266 against 11,407 real home-service calls (AIxBlock; counts only, no sentence from
+the set is used anywhere): see NOTES-sarahwords.md. What this does, one lesson at a time:
+  1. AI tells the earlier filters let through ('I appreciate that', 'Just to confirm', "That's a great question",
+     'makes total sense', 'rest assured', 'feel free to', 'ensure' ...) become what a British office caller says, or
+     go; the clause goes, the point stays.
+  2. Short sentences like real people (real calls: median 4 words, 17% over 10; hers on #266-#308: median 8, 35%
+     over 10). A statement glued to its question ('Sorry, I didn't quite catch that, could you say it again?'), a
+     colon or a dash between two clauses, or a statement over 10 words joined by ', and we ...' is said as two
+     sentences, and so is a statement with its examples tacked on ('We do the day-to-day repairs, leaks, doors, that
+     sort of thing.' -> '... repairs. Leaks, doors, that sort of thing.'). Still one question: an either-or question
+     ('..., or would ...?') is never split. Nothing is added.
+  3. British, never overdone: the British office word where the meaning is the same ("I'm ringing about", 'Have you
+     got a form?', 'pass that on', 'at the weekend'); at most one British marker a turn (brilliant, lovely, cheers, no
+     worries, to be honest ...) and each set phrase once a call ('a quick one', 'I'll keep it quick', 'that sort of
+     thing', 'basically'): a repeat becomes the plain word or goes.
+  4. Fewer 'sorry's (the biggest gap: 39.5 a hundred of her turns on #266-#308 vs 2.1 in real calls). Asking them
+     to say it again ('Sorry, what was that?' - Ray's line), sympathy ('sorry to hear that') and owning a mistake
+     ('Sorry, my mistake.') stay. Sorry for the line goes (never blame the line). 'Sorry to catch you at a busy
+     moment' is said once a call at most. A 'Sorry,' in front of a plain point ('Sorry, I'll keep it quick.') goes,
+     and so does any second sorry in a turn.
+  5. Asking them to say it again, short (real people: 2 words, 90% use 3 or fewer; hers: median 8, up to 16 -
+     #285 T13, #294 T5): a question that only asks for a repeat becomes 'Sorry?', 'Sorry, say again?', 'Sorry, what
+     was that?' or 'Pardon?' (not the one she said last), a statement 'Sorry, didn't catch that.'; a long lead before a real check goes ('Sorry, I didn't
+     quite catch that last bit, did you say ...?' -> 'Sorry, did you say ...?'); a second ask in a turn goes. A check
+     of what they said, an email / name / spelling ask and Ray's own 'Sorry, didn't quite catch that, say again?'
+     stay as written.
+
+Never touched (the sentence is returned as it came): Ray's fixed lines (APPROVED_TEXTS, RAY_PROMPT - they never pass
+through here anyway), anything about being an AI / automated / an assistant / a real person, the opt-out and do-not-
+call words, the sales email. The first reaction of a reply ('Fair enough.', 'Got it.') is the ACKS lane's: nothing
+here changes it. Nothing is invented: words are only dropped or swapped for a plainer word with the same meaning.
+"""
+from __future__ import annotations
+
+import re
+
+# ---------------------------------------------------------------- never touched
+_PROTECT = re.compile(
+    r"(?i)\b(?:a\.?i\.?|artificial|automated|assistant|virtual|robot|bot|recording|recorded|machine|human|"
+    r"(?:real|actual|a|not a) person|computer)\b|"
+    r"\btake (?:you|your (?:number|details)) off\b|\boff (?:our|the|your) (?:list|system|database)\b|"
+    r"\b(?:didn'?t|won'?t|not|never|don'?t|stop) (?:to )?(?:call|ring|contact) (?:you )?again\b|"
+    r"\bdo[- ]not[- ]call\b|\bopt(?:-| )?out\b|\bsales (?:at|@) ?const ?fix\b|sales@")
+
+
+def _norm(s: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9' ]", " ", (s or "").lower()).split())
+
+
+def protected(text: str | None) -> bool:
+    """A sentence the tidy never changes: the AI truth / disclosure, the opt-out, the email, or a piece of one of Ray's
+    fixed lines (APPROVED_TEXTS, RAY_PROMPT)."""
+    t = str(text or "")
+    if _PROTECT.search(t):
+        return True
+    n = _norm(t)
+    if not n:
+        return False
+    from . import script
+    fixed = [_norm(x) for x in tuple(script.APPROVED_TEXTS) + (script.RAY_PROMPT,) if x]
+    return any(n == x or (len(n.split()) >= 6 and n in x) for x in fixed)
+
+
+# ---------------------------------------------------------------- 1. AI tells
+# (pattern, replacement); applied in order, case kept at a sentence start. '' drops the clause.
+_TELLS = tuple((re.compile(rx, re.I), rep) for rx, rep in (
+    # "That's a great question." / "What a good question, ..." (a bare 'Great question.' at the start is the reaction
+    # slot: script.british already drops it)
+    (r"(?:^|(?<=[.!?,]\s))(?:that'?s|that is|what|it'?s|it is|such) (?:a |such a )?(?:really |very |super )?"
+     r"(?:great|good|excellent|brilliant|smart|important) (?:question|point)(?: to ask)?[.!,:]?(?:\s+|$)", ""),
+    (r"\bthanks? (?:you )?(?:so much |very much )?for (?:the |that |such a )?(?:great|good) question\b[.!,]?\s*", ""),
+    # 'I appreciate that' -> 'thanks for that' (British: 'thanks', not the call-centre 'I appreciate')
+    (r"\bI (?:really |do |truly |totally |genuinely )?appreciate (?:that|it|this)(?! you)\b", "thanks for that"),
+    (r"\bI (?:really |do |truly |genuinely )?appreciate you (?:taking|giving)\b", "thanks for taking"),
+    (r"\bI (?:really |do |truly |genuinely )?appreciate you(?:'re| are)? (\w+ing)\b", r"thanks for \1"),
+    (r"\bI (?:really |do |truly |genuinely )?appreciate your\b", "thanks for your"),
+    (r"\bI (?:really |do |truly |genuinely )?appreciate the\b", "thanks for the"),
+    (r"\bI (?:really |do |truly |genuinely )?appreciate (?=how|that you|you'?re|it'?s|you'?ve)", "I know "),
+    (r"\b(?:I )?appreciate it\b", "thanks"),
+    # 'Just to confirm' -> 'Just to check' (the read-back itself is code; this is her own check)
+    (r"\bjust to (?:confirm|clarify)\b", "just to check"),
+    (r"\b(can|could|may) I (?:just )?(?:confirm|clarify)\b", r"\1 I just check"),
+    (r"^(?:so,? )?to (?:confirm|clarify),\s*", "Just to check, "),
+    # 'I completely understand.' -> 'That makes sense.' (only the whole clause: 'I understand why ...' stays)
+    (r"\bI (?:completely |totally |fully |do |really |absolutely )?understand(?= *(?:[.,!;]|$| and\b| but\b| so\b))",
+     "that makes sense"),
+    (r"\bthat makes (?:total|complete|perfect|a lot of) sense\b|\bmakes (?:total|complete|perfect) sense\b",
+     "makes sense"),
+    (r"\b(?:that'?s )?(?:totally|completely) (?:fair|understandable)\b", "fair enough"),
+    (r"^really fair\b", "fair enough"),                 # script.british makes 'Totally fair.' 'Really fair.'
+    (r"\b(that'?s|it'?s|that is|it is) really (fine|okay|ok|fair)\b", r"\1 \2"),
+    # service-desk stock phrases
+    (r"\brest assured,?\s*", ""),
+    (r"\b(?:please )?feel free to\b", "you can"),
+    (r"\b(?:please )?(?:don'?t|do not) hesitate to\b", "just"),
+    (r"\bthank(?:s| you)(?: so much| very much)? for sharing(?: that| this| all that)?\b", "thanks for that"),
+    (r"\bthank(?:s| you)(?: so much| very much)? for your patience\b", "thanks for bearing with me"),
+    (r"\b(?:I'?m )?(?:always )?happy to help(?: with that)?[.!,]?\s+(?=\S)", ""),
+    (r"\bif you have any (?:other |further )?questions\b", "if there's anything else"),
+    # written-English connectors nobody says on the phone
+    (r"^(?:that (?:being )?said|having said that|with that (?:being )?said),?\s*", "but "),
+    (r"^(?:additionally|in addition),?\s*", "also, "),
+    (r"^(?:furthermore|moreover),?\s*", "and "),
+    (r"^however,\s*", "but "),
+    (r"\bensures\b", "makes sure"), (r"\bensuring\b", "making sure"), (r"\bensured\b", "made sure"),
+    (r"\bensure\b", "make sure"),
+    (r"\bassist(?:ing)? (?:you )?with\b", "help with"), (r"\bassist you\b", "help you"),
+    (r"\bregarding\b", "about"), (r"\butili[sz](?:e|ing)\b", "use"), (r"\bprior to\b", "before"),
+    (r"\bin order to\b", "to"), (r"\bcommenc(?:e|ing)\b", "start"),
+    (r"\b(?:a )?(?:wide|full|broad|whole) range of\b", "all sorts of"),
+    (r"\b(?:we )?pride ourselves on\b", "we're good at"),
+))
+
+
+def ai_tells(text: str) -> str:
+    """Lesson 1: "I appreciate that, and just to confirm, you look after contractors?" -> 'Thanks for that, and just
+    to check, you look after contractors?'; "That's a great question. We're insured with Zurich." -> "We're insured
+    with Zurich."; 'Rest assured, we send photos.' -> 'We send photos.'"""
+    t = text
+    for rx, rep in _TELLS:
+        t = rx.sub(rep, t)
+    return t
+
+
+# ---------------------------------------------------------------- 2. short sentences
+SHORT_OVER_WORDS = 10                                    # real calls: 83% of sentences are 10 words or fewer
+_Q_WORD = (r"(?:could|would|can|shall|should|is|are|do|does|did|will|have|has|what|what's|who|who's|where|how|which|"
+           r"when|any chance)")
+_GLUED_Q = re.compile(r"(?i),\s+(?:(so|and|but)\s+)?(?=" + _Q_WORD + r"\b)")
+_SUBORD = re.compile(r"(?i)^(?:(?:yeah|so|and|but|oh|ah|um|right|okay|well),?\s+)*(?:if|when|whenever|while|as|since|"
+                     r"because|although|though|once|before|after|unless|whether|in case|just so|so that|where|what|who|"
+                     r"which|how|could|would|can|shall|should|is|are|do|does|did|will|have|has|any)\b")
+_HAS_SUBJ = re.compile(r"(?i)\b(?:i|we|you|they|it|that|there|this|he|she)(?:'\w+)?\b")
+_DASH = re.compile(r"\s+(?:-|\u2013|\u2014)\s+|\s*\u2014\s*")
+_COLON = re.compile(r":\s+(?=\S)")
+
+
+def _n(s: str) -> int:
+    return len(re.findall(r"[A-Za-z0-9']+", s))
+
+
+def _cap(s: str) -> str:
+    s = s.strip()
+    return s[:1].upper() + s[1:] if s and not re.match(r"[A-Za-z]+[A-Z]", s) else s
+
+
+def shorter(text: str, over: int = SHORT_OVER_WORDS) -> str:
+    """Lesson 2: 'Sorry, I didn't quite catch that, could you say it again?' -> 'Sorry, I didn't quite catch that.
+    Could you say it again?'; 'It's just a quick one about contractors, so would now be alright?' -> 'It's just a
+    quick one about contractors. So would now be alright?'; 'We cover all of London \u2014 and we have our own van.'
+    -> 'We cover all of London. And we have our own van.' Only where both halves keep 3+ words (the head 4+) and the
+    sentence runs past `over` words; never an either-or question, never inside a list of places."""
+    t = " ".join(str(text or "").split())
+    if _n(t) <= over:
+        return t
+    from . import script
+    if t.endswith("?") and ", or " not in t and " or " not in t.split("?")[0][-40:]:
+        for m in _GLUED_Q.finditer(t):                   # the statement, then its question
+            head, tail = t[:m.start()], t[m.end():]
+            if "?" in head or _n(head) < 4 or _n(tail) < 3 or not tail.endswith("?") or _SUBORD.match(head) or \
+                    not _HAS_SUBJ.search(head) or re.search(r"(?i)\bor$", head):
+                continue
+            lead = (m.group(1) + " ") if m.group(1) and m.group(1).lower() != "and" else ""
+            return shorter(head.rstrip(" ,;") + ".", over) + " " + _cap(lead + tail)
+    if not t.endswith("?"):                              # 'We do the day-to-day repairs, leaks, doors, that sort of
+        for m in re.finditer(r",\s+", t):                # thing.' -> '... repairs. Leaks, doors, that sort of thing.'
+            head, tail = t[:m.start()], t[m.end():]
+            if _n(head) < 5 or _SUBORD.match(head) or not _HAS_SUBJ.search(head) or len(script._PLACES.findall(t)) >= 2:
+                continue
+            body = re.sub(r"(?i)^(?:so|like|things like|mainly|mostly|mostly things like|stuff like)\s+", "", tail)
+            if body == tail and not re.search(r"(?i)\b(?:stuff|work|repairs|maintenance|firm|company|things|jobs|"
+                                              r"bits)$", head):
+                break                                    # 'We send photos, an invoice and a report.' is one list
+            items = [x for x in re.split(r"(?i)\s*,\s*|\s+(?:and|or)\s+", body.rstrip(".!")) if x.strip()]
+            if len(items) >= 2 and all(_n(x) <= 4 for x in items) and not re.search(
+                    r"(?i)\b(?:is|are|was|were|do|does|did|have|has|can|will|would|we|i|you|they|it's|that's)\b",
+                    re.sub(r"(?i)that (?:sort|kind) of (?:thing|stuff)|that sort of day-to-day \w+(?: \w+)?", "", body)):
+                return shorter(head.rstrip(" ,;") + ".", over) + " " + _cap(tail)
+            break
+    for rx in (_COLON, _DASH):                           # 'I'll be quick: would you ...?' / 'X \u2014 and Y'
+        m = rx.search(t)
+        if m:
+            head, tail = t[:m.start()], t[m.end():]
+            if _n(head) >= 3 and _n(tail) >= 3 and not _SUBORD.match(head) and \
+                    len(script._PLACES.findall(tail)) < 2:
+                return shorter(head.rstrip(" ,;") + ".", over) + " " + shorter(_cap(tail), over)
+    return script.split_long(t, over)
+
+
+# ---------------------------------------------------------------- 3. British, never overdone
+_UK = tuple((re.compile(rx, re.I), rep) for rx, rep in (
+    (r"\b(I'?m|I am|we'?re|we are|it'?s Sarah) (just )?calling (about|to|because|from|round)\b", r"\1 \2ringing \3"),
+    (r"\bdo you have (a|an|any|someone|anyone|somebody)\b", r"have you got \1"),
+    (r"\bpass (that|it|this) along\b", r"pass \1 on"),
+    (r"\ba couple (?=things|questions|minutes|bits|of)", "a couple "),
+    (r"\ba couple (?=things|questions|minutes|bits)", "a couple of "),
+    (r"\bon the weekend\b", "at the weekend"), (r"\bdifferent than\b", "different from"),
+    (r"\banyways\b", "anyway"),
+))
+# a British marker: (its key, pattern, what a repeat becomes)
+_MARKERS = tuple((k, re.compile(rx, re.I), rep) for k, rx, rep in (
+    ("brilliant", r"\bbrilliant\b", "great"), ("lovely", r"\blovely\b", "great"),
+    ("cheers", r"\bcheers\b", "thanks"), ("no worries", r"\bno worries(?: at all)?\b", "no problem"),
+    ("to be honest", r",?\s*\bto be honest\b,?", ""), ("bits and bobs", r"\bbits and bobs\b", "bits"),
+    ("bread and butter", r"\bour bread and butter\b", "our main work"),
+    ("basically", r"\bbasically\b,?\s*", ""),
+    ("that sort of thing", r",?\s*(?:and |or )?(?:all )?that (?:sort|kind) of (?:thing|stuff)\b", ""),
+    ("quick", r"^quick one(?: then)?[,.:]\s*|\b(?:just )?a quick one (?=about|on|re)|\bquick (?=chat|word|question)", ""),
+    ("quick", r"^(?:so,? |okay,? |right,? )?I'?ll (?:keep it (?:quick|short|brief)|be quick)(?: then)?[.!,:]?$", ""),
+))
+_SET_PHRASES = {"bread and butter", "basically", "that sort of thing", "quick", "to be honest",
+                "bits and bobs"}
+
+
+def uk_words(text: str) -> str:
+    """Lesson 3: "I'm calling about getting on your list." -> "I'm ringing about ..."; 'Do you have a contractor
+    form?' -> 'Have you got a contractor form?'"""
+    t = text
+    for rx, rep in _UK:
+        t = rx.sub(rep, t)
+    return t
+
+
+def markers(text: str | None) -> set:
+    return {k for k, rx, _rep in _MARKERS if rx.search(str(text or ""))}
+
+
+# ---------------------------------------------------------------- 4. fewer 'sorry's
+_SORRY = re.compile(r"(?i)\bsorry\b")
+_SORRY_LEAD = re.compile(r"(?i)^(?:(?:oh|ah|yeah|right|okay|ok|so|um|mm),?\s+)*(?:I'?m\s+)?(?:so\s+)?sorry[,.!]?\s+(?=\S)")
+_REPAIR = re.compile(r"(?i)\b(?:didn'?t|did not|not|couldn'?t|can'?t|never) (?:quite |really |properly )?(?:catch|hear|"
+                     r"get)\b|\b(?:caught|catch|heard|hear|missed) (?:that|it|all|what|the last|the end|your)\b|"
+                     r"\bsay (?:that|it) again\b|\bwhat was (?:that|it)\b|\bcome again\b|\brepeat\b|\bpardon\b|"
+                     r"\blost you\b|\bcut out\b|\bbroke up\b|\bmistake\b|\bgot (?:that|it) wrong\b|\bmy fault\b|"
+                     r"\bmisheard\b|\bspell\b|\bsay (?:\w+ ){0,3}again\b|\bdid you (?:say|mean)\b|\bdo you mean\b|^\W*sorry\W*$|^\W*sorry,? (?:what|who|which|where|how)\b")
+_SYMPATHY = re.compile(r"(?i)\bsorry (?:to hear|about (?:that|your|the (?:leak|damp|trouble|hassle|wait|mess)))\b|"
+                       r"\bsorry (?:you'?ve|you'?re|it'?s been)\b")
+_LINE_SORRY = re.compile(r"(?i)(?:^|,\s*|(?<=[.!?])\s+)(?:(?:oh|ah|and),?\s+)?(?:I'?m\s+)?(?:so\s+)?sorry (?:about|for) "
+                         r"(?:the|this|my) (?:line|connection|signal|noise|delay|background)[^.,;!?]*[,.;!?]?\s*")
+_INTRUDE = re.compile(r"(?i)(?:^|,\s*|(?<=[.!?])\s+)(?:(?:oh|ah|okay|mm|and),?\s+)*(?:I'?m\s+)?(?:so\s+|really\s+)?"
+                      r"sorry,? (?:to|for|I'?ve|I) (?:have )?(?:probably |just )?(?:bother|troubl|catch|caught|disturb|interrupt|"
+                      r"call|ring|add|keep|hold|drag|grab|jump)\w*[^.,;!?]*[,.;!?]?\s*")
+
+
+# ---------------------------------------------------------------- 5. asking again, short
+_UNIT = (r"(?:i\s+)?(?:didn'?t|did not|couldn'?t)\s+(?:quite\s+|really\s+|properly\s+)?(?:catch|hear|get)\s+(?:that|it|"
+         r"all of that|(?:that|the) last (?:bit|part)|what you said|you)(?:\s+(?:last bit|there|properly|then))?|"
+         r"i'?m not (?:quite |totally |really )?sure i (?:caught|heard|got) (?:that|it|all of that|(?:that|the) last "
+         r"(?:bit|part))|i (?:think i(?:'ve)? |might have |may have )?missed (?:that|it|(?:that|the) last (?:bit|part))|"
+         r"what was (?:that|it)(?: (?:last bit|again|you said))?|what did you say|(?:could|can|would) you (?:just )?"
+         r"(?:say|repeat) (?:that|it)(?: (?:again|once more))?(?: for me)?(?:,? please)?|say (?:that |it )?again(?: for "
+         r"me)?(?:,? please)?|come again|you (?:cut|broke) (?:out|up)(?: (?:there|a bit))?|pardon(?: me)?")
+_LEAD = r"(?:(?:oh|ah|right|okay|ok|sorry|um|er|so|yeah|mm|hmm)[,.!]?\s+)*"
+_PURE_ASK = re.compile(r"(?i)^" + _LEAD + r"(?:" + _UNIT + r")(?:\s*(?:,|\band\b|[.?]\s)\s*(?:" + _UNIT +
+                       r"))*\s*[.?!]*$")
+_ASK_LEAD = re.compile(r"(?i)^" + _LEAD + r"(?:" + _UNIT + r")\s*(?:,|\.|-|\u2014)\s+(?=\S)")
+_NOT_A_REPEAT = re.compile(r"(?i)\b(?:spell|e-?mail|address|name|number|postcode|dot)\b")
+SHORT_ASKS = ("Sorry?", "Sorry, say again?", "Sorry, what was that?", "Pardon?")
+
+
+def _short_ask(said: list[str], sorry_said: bool) -> str:
+    if sorry_said:
+        return "Say again?"
+    last = [a for x in said for a in SHORT_ASKS if _norm(a) == _norm(x)[-len(_norm(a)):]]
+    for a in SHORT_ASKS:
+        if a not in last[-1:]:
+            return a
+    return SHORT_ASKS[0]
+
+
+# ---------------------------------------------------------------- the tidy step
+def _clean(t: str) -> str:
+    t = " ".join(t.split())
+    t = re.sub(r"\s+([,.!?;:])", r"\1", t)
+    t = re.sub(r"([,;:])\s*([,.!?;:])", r"\2", t)
+    t = re.sub(r"^[,;:.\s]+", "", t)
+    t = re.sub(r"((?<!\.\.)[.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)
+    t = t[:1].upper() + t[1:] if t else t
+    if t and not re.search(r"[A-Za-z]{2}", t):
+        return ""
+    return t
+
+
+class Tidy:
+    """One model turn's wording tidy, sentence by sentence as the reply streams (built per turn from the call's
+    transcript, like style.TurnStyle; it keeps no state between turns)."""
+
+    def __init__(self, transcript: list | None = None):
+        self.mine = [str(t.get("text") or "") for t in (transcript or []) if t.get("who") == "ai"]
+        self.call_markers = set().union(*(markers(x) for x in self.mine)) if self.mine else set()
+        self.turn_markers: set = set()
+        self.intruded = any(_INTRUDE.search(x) for x in self.mine)     # 'sorry to catch you ...' said on this call
+        self.turn_sorry = False
+        self.asked_again = self.kept_sorry = False
+        self.first = True
+        self.changed = 0
+
+    def _british(self, t: str, first: bool) -> str:
+        """Lesson 3: the British word; one marker a turn, each set phrase once a call. The reaction a turn opens with
+        is ACKS's: it counts, but is never changed here."""
+        from . import style
+        head, body = "", t
+        m = style._REACT.match(t) if first else None
+        if m:
+            head, body = t[:m.end()], t[m.end():]
+        body = uk_words(body)
+        self.turn_markers |= markers(head)
+        for k, rx, rep in _MARKERS:
+            if not rx.search(body):
+                continue
+            again = k in self.call_markers if k in _SET_PHRASES else (k in self.call_markers or bool(self.turn_markers))
+            if again:
+                body = rx.sub(rep, body)
+            else:
+                self.turn_markers.add(k)
+        out = head + body
+        return out if _n(out) else ""
+
+    def _sorry(self, t: str) -> str:
+        """Lesson 4: "Sorry about the line, it's Sarah from ConstFix." -> "It's Sarah from ConstFix."; 'Sorry, I'll
+        keep it quick.' -> "I'll keep it quick."; a second 'sorry to catch you ...' in a call goes."""
+        if not _SORRY.search(t) or self.kept_sorry:
+            self.kept_sorry = False
+            return t
+        if _SYMPATHY.search(t) or (_REPAIR.search(t) and not self.turn_sorry):
+            self.turn_sorry = True                       # asking again, sympathy, owning a mistake: kept
+            return t
+        t = _LINE_SORRY.sub(" ", t).strip()
+        m = _INTRUDE.search(t)
+        if m:
+            if self.intruded or self.turn_sorry:
+                t = (t[:m.start()] + " " + t[m.end():]).strip()
+            else:
+                self.intruded = self.turn_sorry = True
+                return t
+        lead = _SORRY_LEAD.match(t)
+        if lead and _n(t[lead.end():]) >= 2:
+            t = t[lead.end():]
+        if _SORRY.search(t):
+            self.turn_sorry = True
+        return t
+
+    def _ask_again(self, t: str) -> str:
+        """Lesson 5: 'Sorry, I didn't quite catch that last bit, could you say it again?' -> 'Sorry?' (or another
+        short ask, not the one she said last); 'Sorry, I didn't quite catch that, did you say X?' -> 'Sorry, did you
+        say X?'"""
+        if _NOT_A_REPEAT.search(t):
+            return t
+        if _PURE_ASK.match(t):
+            if self.asked_again:
+                return ""                                # one ask a turn
+            self.asked_again = True
+            if _n(t) <= 4:
+                out = t                                  # already short ('Sorry, what was that?')
+            elif not t.rstrip().endswith("?"):           # a statement stays one (its turn may still ask something)
+                out = "Didn't catch that." if self.turn_sorry else "Sorry, didn't catch that."
+            else:
+                out = _short_ask(self.mine, self.turn_sorry)
+            if "sorry" in out.lower():
+                self.turn_sorry = self.kept_sorry = True
+            return out
+        m = _ASK_LEAD.match(t)
+        rest = t[m.end():] if m else ""
+        if m and rest.rstrip().endswith("?") and _n(rest) >= 3 and not _PURE_ASK.match(rest):
+            self.asked_again = True
+            if self.turn_sorry:
+                return rest
+            self.turn_sorry = self.kept_sorry = True     # 'Sorry, is this the office ...?': lesson 4 keeps it
+            return "Sorry, " + (rest if re.match(r"I\b|I'", rest) else rest[:1].lower() + rest[1:])
+        return t
+
+    def sentence(self, words: str) -> str:
+        """The sentence as she says it ('' = nothing of it is said)."""
+        first, self.first = self.first, False
+        if not words or protected(words):
+            self.turn_markers |= markers(words)
+            self.turn_sorry = self.turn_sorry or bool(_SORRY.search(words or ""))
+            return words
+        t = ai_tells(words)
+        if t != words:
+            t = _clean(t)
+        t = self._ask_again(t) if t else t
+        if not t:
+            self.changed += 1
+            return ""
+        t = self._british(t, first) if t else t
+        t = _clean(self._sorry(t)) if t else t
+        t = shorter(_clean(t)) if t else t
+        self.call_markers |= markers(t)
+        if t == words:
+            return words
+        out = _clean(t)
+        if out and words.rstrip()[-1:] in ".!?" and out[-1:] not in ".!?":
+            out += "."                                   # a dropped last clause ('..., sorry to add to the pile.')
+        self.changed += 1
+        return out
+
+
+def tidy(words: str, transcript: list | None = None) -> str:
+    """One sentence, outside a turn (tests, replays)."""
+    return Tidy(transcript).sentence(words)

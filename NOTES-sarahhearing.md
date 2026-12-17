@@ -1,0 +1,146 @@
+# SARAH-HEARING (18 Dec 2026, wip/sarahhearing)
+
+Goal: Sarah hears people as well as a person would. Lane: `hearing.py`, `hearbench.py`, `script.email_in` /
+`domain_in`, and the misheard / unsure flags. Live calls: Scribe v2 Realtime + Scribe batch second pass. Robot calls:
+mostly whisper base (unchanged, no spend change).
+
+Real-call data: AIxBlock home-service inbound, 11,407 US calls (per-word ASR confidence, no speaker labels), read
+from the zip in memory with `python3 -I` scripts kept in /tmp/sarahhearing_tools (outside the repo and the data
+folder). Only numbers were taken. No sentences were copied into prompts, lines or tests.
+
+## 1/ Short answers and names checked as possible mishearings (Ray's call #19: "Myself", "Urang.") - 6edee7f3
+
+Measured (6.4 M words; turns split at 0.7 s pauses; "heard right" = the other person carried on without asking again):
+
+| line | n | median conf | p10 | p5 | under 0.5 |
+|---|---|---|---|---|---|
+| every word | 6.4 M | 0.98 | 0.60 | 0.46 | 6% |
+| one-word answer that fits a question | 5,431 | 0.87 | 0.48 | 0.36 | 11% |
+| a name said on its own (person / firm / place) | 13,372 | 0.66 | 0.20 | 0.13 | 34% |
+| a line (<= 6 words) the other person asked to have said again | 363 | 0.57 | 0.23 | 0.19 | 40% |
+
+So a threshold set on ordinary words would doubt 1 in 9 right one-word answers and 1 in 3 right names.
+
+- `hearing.doubt(text, probs)`: for lines of 6 words or fewer.
+  - **sure** when every ordinary word is >= 0.50 and every name is >= 0.20.
+  - **unsure** when an ordinary word is < 0.20 or a name is < 0.10.
+  - Otherwise None, and the text rules decide as before.
+  - Name = capitalised inside a sentence, a COMPANY_TERMS word, or a non-everyday word in a line of 3 words or fewer.
+- Measured on the real calls with this rule:
+  - right one-word answers after a question: 89.9% sure, 0.3% unsure;
+  - right names said alone: 88.5% sure, 2.6% unsure.
+- Scribe realtime now sends word logprobs (`include_timestamps`, no extra cost).
+  - Switch: `limits voice.stt_word_conf` (default on).
+  - TurnCollector keeps each turn's (word, p) and `doubt_for(text)`.
+  - Bridge -> `session.hear_stream(heard=)`.
+  - Metrics: `stt_heard_sure` / `stt_heard_unsure`.
+- What the flags do:
+  - `script.maybe_misheard` / `surely_misheard(heard=)`: a **sure** short line is never a mishearing just for being
+    short or off the topic. Fragments ("and up.") and odd self-questions are still flagged.
+  - **unsure** sets the existing 'unsure' note. It is NEVER set on an AI question or an opt-out, which are always
+    answered or honoured (`_odd_pair` would otherwise close the call before the AI answer).
+  - Fixed or joined words (fix_words, carried-on turns) make no claim either way.
+- Tests: `tests/test_sarahhearing.py` (19 for this lesson; all fail on old main).
+
+## 2/ Emails (bench detail via diag, 17:55 run) - ce5c6908, 2b in 30bf08d7
+
+- `email_in` fixes (2/):
+  - commas around a spoken underscore or hyphen ("contractors, underscore, london" gave `london@`);
+  - " - " before the name's @;
+  - "works dot. orders";
+  - Scribe's full stops inside a said domain ("k. l. m. lettings", "property. com.").
+- 2b, from the bench's own heard words:
+  - whisper's "Coe, UK" = co.uk;
+  - "maintenance-team of riversidehomes.com" reads "of" as "at", but only after a mailbox-like name;
+  - a little word ("and@", "is@") is never returned as an address. Before: `and@worstgate.london` would have been
+    read back.
+- The 20 bench hyps per option, re-parsed with this branch:
+  - batch_v2 12/20 (60%), rt_v2 8/20 (40%): unchanged;
+  - whisper_small 1 -> 4/20.
+- **Every remaining Scribe miss is a mishearing, not the parser**: domain words (oakblock -> allblock / oplot /
+  dogblock, greenway -> greenlane), spelled letters (b-l-u-c-k-s, b-l-o-c-k without the s), NATO ("hotel, alpha,
+  lima, echo" -> "Hotel at First, Leomer"), and "works dot" -> "work starter".
+  - The parser is no longer the cap.
+  - DOMAINSPELL's spell-ask (robot-only) is the lever for these.
+
+## 3/ Background filter (`voice.stt_filter_background`) - 30bf08d7
+
+- `leadbot voice.hearbench --run --set quick --wait 540` ran at 20:43 UTC. Spend was $0.036 (rt_v2 475 s).
+- **rt_v2_fb and batch_v2 were skipped: "a real call came in"**, because the bench yields to real calls. So there is no
+  filter measurement. The setting stays **false**.
+- rt_v2 this run: WER 12.2%, entities 73%, short 85%. The noise tails came back: "No, thanks. Bye.", and "Sorry?"
+  heard as "I'm off. Sorry. Bye. I'm off."
+- Fix: the bench now counts **room tails** (words added after the caller's line) and **lost caller words**, per option
+  and condition (`hearbench.tail_and_lost`, in `summarise` and the table; `--rescore` applies it for free). The filter
+  decision is then two numbers: rt_v2_fb tails should drop below rt_v2's, with lost words no higher.
+
+## 4/ Robot "listening" fails since #266 - 4aa622cb
+
+- Summary for calls #266 on (20:35 UTC):
+  - 57 calls, 49 scored;
+  - judge's "listening (missed what they said)" x31;
+  - "phantom turns heard" x13 calls (35 phantom turns).
+- Per-call reports for #266-#315 (diag sarahhearing-2/3; #316-#330 asked in sarahhearing-4, not back yet). Of the
+  50 calls, 40 had caller turns heard. A heard turn whose words overlap the robot's own line by less than half counts
+  as misheard (or never said if nothing overlaps); this is rough.
+  - 'listening' was the judge's weakest area on 27 calls: whisper 22, Scribe 1, provider not in the metrics 4.
+  - **21 of those 27 had a caller turn heard wrong or never said. 19 were on whisper calls, 0 on Scribe calls, and 2
+    had no provider recorded** (#272's 424 ms speech-to-text looks like whisper; #307 is unknown).
+    - So **19 (likely 20) of 21 listening fails with a mishearing are whisper-only mishearings.**
+    - Examples: 'Sorry. Fluff.', 'Okay, well gone then.', 'Yeah. No, Un.', 'Aloug, Aloug,'.
+  - Whisper calls: 58 of 142 heard caller turns misheard, plus 14 never said. Scribe calls: 0 of 5 (a small sample).
+  - No spend change: robots stay 80% whisper base (`loopback.scribe_share` 0.2).
+- Fix: whisper's own confidence makes a short turn **unsure**, so the model checks it instead of saying "Got it,
+  thanks" to nonsense.
+  - It uses each kept segment's exp(avg_logprob), which is free, with the lesson-1 thresholds.
+  - It is never "sure": whisper is often confidently wrong ("Caron." for "Go on.").
+  - Switch: `limits voice.stt_whisper_doubt` = **'robot'** (default, robot calls only) | true | false.
+  - No spend change; the robots stay on whisper base.
+
+## 5/ Ray's call #20 and robot #307 - see the commit after 4aa622cb
+- **T9**: "My self Mino" got "Sorry, what was that?".
+  - "Myself" / "my self" / "me" / "I look after it" plus an optional name is now the answer
+    (`script._SELF_ANSWER`), never a mishearing.
+  - Lesson 1 also covers it on Scribe when the words are heard with confidence (released in 0043; this call's words
+    weren't logged with confidence).
+- **T15**: "We have an agreement" (really "why should I agree with you?") was answered as an arrangement.
+  - After she asks for an email, a 2-8 word line with no address, no refusal, no question and nothing about email,
+    contractors, who they use, or waiting does not answer the ask. It is now a soft maybe-misheard, so the model checks
+    it fits instead of answering it (`script._not_the_email`).
+- **#307** (gatekeeper): "Who's calling, please?" was heard as "Please call in."
+  - `hearing.FIXES` maps the whole turn "Please call in." / "Who's call in?" / "Whose calling" back.
+  - Only as the whole turn: "Please call in tomorrow." is unchanged.
+
+## 6/ "Sorry?" like people (teacher's lesson 4)
+- People who aren't sure what they heard ask "Sorry?" (1,241 times in 11,285 real calls, from the teacher). Robots
+  #266 T5, #282 T13, #285 T5/T19 and #300 T5 got "Got it, thanks." to nonsense.
+- New behaviour: when the hearing doubts the words ('unsure', lessons 1 and 4) or they surely make no sense here
+  (`surely_misheard`), she says **"Sorry?"** in code (`script.SORRY_CHECK`, `session._sorry_check`).
+  - Never twice running: if her last line was a check, the model moves on as before.
+  - At most two checks a call.
+  - Never to a firm's name given as their answer, never on an AI question or an opt-out.
+- **New wording: `limits voice.sorry_on_unsure` = 'robot'** (robot calls only) | true | false.
+
+## Tests
+- `tests/test_sarahhearing.py`: 58 tests. Each lesson's tests fail on the old code, except 6 regression guards that
+  pass on both.
+- Also run, all green on the branch:
+  - test_b4_voice_briefed, test_loopback, test_hearing10_live, test_deepgram_stt, test_brain_listen,
+    test_sarahflow, test_ackguard, test_hearbench, test_domainspell, test_emailnato, test_humana_turns.
+
+## OPEN DECISIONS (for the lead / Ray)
+1. `voice.stt_word_conf` is on by default (hearing only, no wording, no spend). Watch `stt_commit_ms_median` on the
+   next real calls. Pipecat now waits for Scribe's timestamped commit message; if the median rises more than ~30 ms,
+   set it false.
+2. The thresholds come from another ASR engine's confidence (AIxBlock's). Re-check against Scribe's logprobs once
+   real calls log `stt_heard_sure` / `stt_heard_unsure`. Expected: ~90% of short answers sure, under 3% unsure.
+3. `voice.stt_filter_background`: still false. Re-run `leadbot voice.hearbench --run --set quick --wait 540` at a
+   quiet hour (~$0.10; the 20:43 run spent $0.036 and skipped the filter). Set true only if rt_v2_fb's room tails
+   drop and its lost words don't rise (the new table line).
+5. **For Ray (wording):** may real callers hear "Sorry?" when Sarah didn't catch them? It is now robot-only
+   (`voice.sorry_on_unsure: robot`). Measure first: robot "listening" weakest count, and "close: two unclear turns
+   running" closes, before and after.
+4. `voice.stt_whisper_doubt`: 'robot'. Real calls fall back to whisper only when Scribe fails. Turn it on for every
+   call (true) once the robots show fewer "listening" fails and no extra "two unclear turns running" closes.
+
+Only item 5 needs Ray (new wording, robot-only until he says yes). No spend, persona or disclosure change.

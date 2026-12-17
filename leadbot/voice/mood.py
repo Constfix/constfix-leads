@@ -171,6 +171,14 @@ def cut(sentence: str, max_words: int) -> str:
     t = " ".join(str(sentence or "").split())
     if len(_PLACE.findall(t)) >= 2:
         return t
+    parts = re.split(r"(?<=[.!])\s+(?=[A-Z])", t)        # two sentences in one piece (WORDS / STYLE split them):
+    if len(parts) > 1:                                    # whole sentences while they fit, else the first one cut
+        kept = []
+        for x in parts:
+            if words(" ".join(kept + [x])) > max_words:
+                break
+            kept.append(x)
+        return " ".join(kept) if kept else cut(parts[0], max_words)
     out = script.shorten(t, max_words)
     while out != t:
         head = out[:-1]
@@ -236,13 +244,18 @@ def holding(said: str | None) -> bool:
     return bool(_HOLD.match(t)) and not _ABOUT_HER.search(t)
 
 
-def one_option(question: str) -> str:
+def one_option(question: str, second: bool = False) -> str:
     """'Is there a better time to try you, or would an email with our details be easier?' -> 'Is there a better time
-    to try you?' (the first option: Ray's prompt asks to agree a better time). Anything else comes back as it was."""
+    to try you?' (the first option: Ray's prompt asks to agree a better time), or with second=True -> 'Would an email
+    with our details be easier?' (session: when a time ask would be dropped - they already said yes to the time).
+    Anything else comes back as it was."""
     t = " ".join(str(question or "").split())
     m = _EITHER.match(t)
     if not m or words(m.group(1)) < 4 or _AI_WORDS.search(t):
         return t
+    if second:
+        rest = re.sub(r"(?i)^\s*(?:,|\s-)?\s*or\s+", "", t[m.end(1):])
+        return rest[:1].upper() + rest[1:] if words(rest) >= 3 else t
     return m.group(1).rstrip(" ,;-") + "?"
 
 

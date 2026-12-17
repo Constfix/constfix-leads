@@ -140,6 +140,7 @@ def test_questions_rise_and_lists_are_said(text, spoken):
     "What we do is repairs and maintenance.", "What that means is we move fast.", "Do you know what, I'll send it over.",
     "Can I just say, we're fully insured.", "I was wondering who handles that.", "That's fine.", "Okay.",
     "So, um... who looks after it...", "Is that okay?", "We cover leaks, doors and roofing.",
+    "Should you need anything, just email us.",
 ])
 def test_statements_keep_their_full_stop(text):
     assert N.speak_text(text) == text
@@ -202,3 +203,62 @@ def test_robot_calls_are_marked_and_the_live_default_is_robot():
     assert lim["voice"]["brand_respell"] == "robot"
     # the transcript and Ray's approved lines are never touched: this is the voice's text only
     assert S.wording_approved() and "Const Fix" not in " ".join(S.APPROVED_TEXTS)
+
+
+def test_a_web_address_path_is_said_with_slash_not_or():
+    assert N.speak_text("visit constfix.co.uk/contact-us/ today") == \
+        "visit Const-fix dot co dot uk slash contact dash us today"
+
+
+# ---------------------------------------------------------------- lesson 5: the pause BETWEEN her sentences
+def test_the_pause_between_two_sentences_of_one_reply_is_measured():
+    a = _speech(16000, [("q", 0.05)] + _sentence(4) + [("q", 0.25)])     # ends with 0.25 s of quiet
+    b = _speech(16000, [("q", 0.15)] + _sentence(4) + [("q", 0.05)])     # starts with 0.15 s of quiet
+    g = liveliness.sentence_gaps([(16000, a), (16000, b)], [3, 3])
+    assert abs(g["sentence_gap_ms_median"] - 400) <= 30 and g["sentence_gaps"] == 1
+    # a new reply (the caller spoke in between) is not a pause between her sentences
+    assert liveliness.sentence_gaps([(16000, a), (16000, b)], [3, 4]) == {}
+    assert liveliness.sentence_gaps([(16000, a)], [3]) == {} and liveliness.sentence_gaps([], []) == {}
+    p = liveliness.pace([(16000, a), (16000, b)], 8, [3, 3])
+    assert abs(p["sentence_gap_ms_median"] - 400) <= 30
+
+
+def test_a_long_gap_between_sentences_is_named_and_shown_next_to_real_people():
+    probs = agent.quality_problems({"connect_to_media_ms": 50, "media_to_first_audio_ms": 900,
+                                    "sentence_gap_ms_median": 950})
+    assert any("950 ms between her sentences vs real people ~300 ms" in p for p in probs)
+    ok = agent.quality_problems({"connect_to_media_ms": 50, "media_to_first_audio_ms": 900,
+                                 "sentence_gap_ms_median": 320})
+    assert not any("between her sentences" in p for p in ok)
+    line = quality.erica_line({"pace_wpm": 190, "pauses_per_100w": 5.0, "sentence_gap_ms_median": 420})
+    assert "420 ms between her sentences (real people ~300)" in line
+
+
+def test_a_call_marks_each_sentence_with_its_reply(ctx):
+    from tests.test_humand_quality import Clock, _call, _metrics
+    tok, clk = _call(ctx), Clock()
+    b = agent.TurnBridge(ctx, tok, amd="HUMAN", llm=lambda s, u: "Lovely. Who looks after your contractors?",
+                         clock=clk, cfg={"tts_provider": "elevenlabs"})
+    clk.at(0.3)
+    b.media_started()
+    b.first_words()
+    tail = _speech(16000, _sentence(5) + [("q", 0.3)])
+    head = _speech(16000, [("q", 0.2)] + _sentence(5))
+    b.tts_sentence()
+    b.tts_audio_in(tail, 16000)                          # reply 1, sentence 1
+    b.tts_sentence()
+    b.tts_audio_in(head, 16000)                          # reply 1, sentence 2: a 0.5 s pause between them
+    b.caller_started()
+    clk.at(2.0)
+    b.caller_stopped()
+    b.tts_sentence()
+    b.tts_audio_in(head, 16000)                          # reply 2: after the caller, not a sentence pause
+    assert b.tts_marks[0] == b.tts_marks[1] != b.tts_marks[2]
+    clk.at(3.0)
+    b.audio_started()
+    clk.at(9.0)
+    b.audio_stopped()
+    b.closed()
+    m = _metrics(ctx)
+    assert abs(m["sentence_gap_ms_median"] - 500) <= 40 and m["sentence_gaps"] == 1
+    assert b.tts_segments == [] and b.tts_marks == []

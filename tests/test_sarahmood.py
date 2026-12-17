@@ -320,6 +320,8 @@ def test_hold_on_and_busy_are_read(said, want):
 ])
 def test_an_either_or_question_keeps_its_first_option(q, want):
     assert mood.one_option(q) == want
+    if want != q:
+        assert mood.one_option(q, second=True) == "Would an email with our details be easier?"
 
 
 def test_a_busy_caller_gets_a_few_words_and_one_plain_question(ctx):
@@ -327,10 +329,18 @@ def test_a_busy_caller_gets_a_few_words_and_one_plain_question(ctx):
     s = _started(ctx, [BUSY_REPLY], seen=seen)
     said, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
     assert "about five words" in seen[-1][1] and "not an either/or" in seen[-1][1]
-    assert said.endswith(". Is there a better time to give you a ring?") and len(said.split()) <= 13 and not end
-    assert "Sorry" not in said and "email" not in said    # was 25 words: two reactions, an apology, an either/or
+    # they said yes to the time earlier, so BRAIN6 would drop a time ask: the either/or keeps its email option
+    assert said.endswith(". Would an email with our details be easier?") and len(said.split()) <= 13 and not end
+    assert "Sorry" not in said and "better time" not in said   # was 25 words: reactions, an apology, an either/or
     said, _ = s.hear("I can't really talk now.")                                            # SARAH-FLOW's close, as before
     assert "take you off our list" in said
+
+
+def test_busy_straight_after_the_opening_keeps_the_better_time(ctx):
+    s = _session(ctx, [BUSY_REPLY])                       # robot #280 / #299: busy is their first answer
+    s.opening()
+    said, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
+    assert said.endswith(". Is there a better time to give you a ring?") and len(said.split()) <= 13 and not end
 
 
 def test_hold_on_gets_a_word_and_she_waits(ctx):
