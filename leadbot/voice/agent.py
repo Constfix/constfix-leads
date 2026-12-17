@@ -594,7 +594,12 @@ class TurnBridge:
                 self._sarah_from = None
         self.cut = True                                  # the reply being written stops at its next chunk
         self.speaking = False
-        (self.defer or (lambda fn: fn()))(self.session.interrupted)
+        # lead 17 Dec (CALL-TEST bench: history kept all 40 words, the caller heard 8): the same estimate as
+        # caller_started - her audio time since this reply's first audio, at a slow rate - so the model's history
+        # holds only what went out before the cut
+        start = getattr(self, "reply_audio_from", None)
+        heard = int(max(0.0, self._barged_at - start) * HEARD_WORDS_PER_S) if start is not None else None
+        (self.defer or (lambda fn: fn()))(lambda: self.session.interrupted(heard_words=heard))
 
     def segment_measured(self, numbers: dict | None) -> None:
         """The SegmentMeter's numbers for the segment the VAD just ended (before the Bridge hears 'stopped')."""

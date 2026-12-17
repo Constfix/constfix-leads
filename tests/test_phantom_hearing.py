@@ -326,3 +326,18 @@ def test_the_quality_report_shows_the_hearing_counts(ctx):
     for line in ("segments dropped as Sarah's echo: 2", "segments dropped as line noise: 1",
                  "caller line silenced under Sarah (s): 12.5", "echo bursts kept from the VAD: 4"):
         assert line in rep, line
+
+
+def test_an_echo_guard_barge_in_keeps_only_the_words_they_heard(ctx):
+    """lead 17 Dec (CALL-TEST bench on int-r10): a barge-in through the EchoGuard kept all 40 words of her reply in
+    the history although the caller heard 8 - barge_in() now passes the same heard-words estimate as caller_started."""
+    clk = Clock(40.0)
+    b = _bridge(ctx, clk)
+    got = []
+    b.defer = lambda fn: fn()
+    b.session.interrupted = lambda heard_upto=None, heard_words=None: got.append(heard_words)
+    b.audio_started()
+    b.audio_out(int(16 * RATE) * 2, RATE)                # a long reply, ~40 words
+    clk.t = 43.0                                         # cut 3 s into it
+    b.barge_in()
+    assert got and got[0] is not None and 0 < got[0] <= int(3.0 * agent.HEARD_WORDS_PER_S) + 1
