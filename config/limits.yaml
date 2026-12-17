@@ -256,7 +256,8 @@ finder:
     runs_per_day: 60               # paced evenly over the UK day (commuter towns first, measured winner types first)
   relook:                          # LEAD3 16 Dec: rows the website finder looked up before without a site, looked up once
     enabled: true                  # more with today's finder (wide shapes, existing proofs, no remembered dead domains;
-    rows_per_day: 300              # finder/relook.py). ON at 300 rows a day (lead, 16 Dec): with release 7's hardened
+    rows_per_day: 1500             # finder/relook.py). ON at 300 rows a day (lead, 16 Dec): with release 7's hardened
+                                   # lead 17 Dec 13:35 (FORMS-FUNNEL: 21 firms from 600 tried, supply dry): 300 -> 1,500
     rows_per_run: 150              # proofs 8 of 200 sampled rows got a site, all UK property / compliance firms (6 by
                                    # company number or registered postcode); pool ~30,000 rows.
   legal_relook:                    # LEAD3 16 Dec (R2 round 9 card A): the core pool of Companies House agents with no
