@@ -740,3 +740,32 @@ def test_call_20_turn_20_keeps_her_words_now(ctx):
     s.hear("Yeah, sure.")
     reply, _ = s.hear("I never said you are insured or what. I never even asked you about that.")
     assert "insurance certificate" in reply and "The team will confirm" not in reply
+
+
+# robot #341 (release 0043): Sarah heard 'oakfield' as 'dogfield', read it back wrong, and the decider said "Yes,
+# that's right." - it now corrects a wrong read-back once, and a wrong captured email FAILs
+def test_the_decider_corrects_a_wrong_read_back_and_a_wrong_email_fails():
+    e = rs.PersonaEngine(rs.decider("Urang", "plain", gap=1.0), max_call_s=90)
+    said, _ = _run(e, _her(["Hi, it's Sarah from ConstFix, have you got two minutes?",
+                            "We're a London repairs firm. What's the best email for your contractor forms?",
+                            "So that's maintenance at dogfieldblocks dot co dot uk. Is that right?",
+                            "Sorry, so that's maintenance at oakfieldblocks dot co dot uk?"]), until=40)
+    texts = [x[1] for x in said]
+    assert texts[3:5] == ["No, oakfield blocks. O, A, K, field blocks.", "Yes, that's right."]
+    exp = rs.PERSONAS["decider"]["expect"]
+    bad = ls.score({}, {"transcript": GOOD, "email_given": "maintenance@dogfieldblocks.co.uk"}, exp)
+    assert "email captured as maintenance@dogfieldblocks.co.uk (said maintenance@oakfieldblocks.co.uk)" in bad["fails"]
+    for given in (None, "maintenance@oakfieldblocks.co.uk"):
+        assert not any(f.startswith("email captured") for f in ls.score({}, {"transcript": GOOD, "email_given": given},
+                                                                          exp)["fails"])
+
+
+def test_what_do_you_do_heard_garbled_still_counts_on_a_robot_call():
+    tr = [ai("We're a London repairs firm."), them("Right. sort of what they do."),
+          ai("Sure. So for a block manager, the big thing is proving the work to leaseholders.")]   # robot call #335
+    f, w, n = [], [], {}
+    ls.ray_checks(tr, n, f, w, {}, ["Hello?", "Yeah, go on.", "Right. What sort of work do you do?"])
+    assert any(x.startswith("asked what ConstFix does - no answer: T3") for x in f)
+    f2 = []
+    ls.ray_checks(tr, {}, f2, [], {})
+    assert not any(x.startswith("asked what ConstFix does") for x in f2)

@@ -117,7 +117,9 @@ ALREADY_SAID = "You already said this."
 
 
 def _sents(text: str) -> list[set]:
-    return [set(w) for w in (re.findall(r"[a-z']+", x.lower()) for x in re.split(r"(?<=[.?!,])\s+", str(text or "")))
+    """Her clauses of 6+ words as word sets; an email read-back or her contact line is not 'the same line again'."""
+    parts = [x for x in re.split(r"(?<=[.?!])\s+", str(text or "")) if not re.search(r"(?i)dot co|@|\.co\.uk|dot com", x)]
+    return [set(w) for w in (re.findall(r"[a-z']+", y.lower()) for x in parts for y in re.split(r"(?<=,)\s+", x))
             if len(w) >= 6]
 
 
@@ -136,7 +138,8 @@ def decider(client: str = "Urang", variant: str = "plain", gap: float | None = N
     reacts = [{"key": "who_handles", "rx": WHO_HANDLES_RX, "say": ["Myself, me.", "Yeah, I did.", "Yes, I do."]},
               {"key": "who_use", "rx": WHO_USE_RX, "say": [f"{client}.", f"{client}.", f"I said {client}."]},
               {"key": "email", "rx": EMAIL_ASK_RX, "say": [f"Yeah. {DECIDER_EMAIL_SPOKEN}."]},
-              {"key": "read_back", "rx": READ_BACK_RX, "say": ["Yes, that's right.", "Yeah."]},
+              {"key": "read_back", "rx": READ_BACK_RX, "say": ["Yes, that's right.", "Yeah."],
+               "good": r"oak\s*field\s*blocks", "fix": "No, oakfield blocks. O, A, K, field blocks."},
               {"key": "still_there", "rx": STILL_THERE_ASK_RX, "say": ["Yeah, I'm here.", "Yeah."]},
               {"key": "say_again", "rx": SAY_AGAIN_ASK_RX, "say": ["{last}", "{last}"]}]
     tricks = {}
@@ -148,7 +151,8 @@ def decider(client: str = "Urang", variant: str = "plain", gap: float | None = N
                   "'Yeah, sure' then waits for the pitch, asks what we do and why use us",
          "decider": True, "client": client, "variant": variant, "reacts": reacts, "tricks": tricks,
          "trick_lines": [x for v in tricks.values() for x in (v if isinstance(v, list) else [v["say"]])],
-         "react_lines": [x for r in reacts for x in r["say"] if "{" not in x] + PUSHBACK + [ALREADY_SAID],
+         "react_lines": [x for r in reacts for x in r["say"] if "{" not in x] + PUSHBACK + [ALREADY_SAID] +
+                        [r["fix"] for r in reacts if r.get("fix")],
          "steps": [S("answer", "Hello?", 0.6), S("done", "Yeah, sure."), S("done", "Okay. So what do you actually do?"),
                    S("done", "Right. Why would I use you?"), S("done", "Okay. Send me something, then.", unless="email"),
                    S("done", "Okay, thanks. Bye."), S("close", "Bye.")] if flow != "20" else
@@ -157,7 +161,7 @@ def decider(client: str = "Urang", variant: str = "plain", gap: float | None = N
                    S("done", "Okay. So why should we choose you?"), S("done", "Okay. What else?"),
                    S("done", "Okay, thanks. Bye."), S("close", "Bye.")],
          "flow": flow, "close_pushback": list(PUSHBACK), "already_said": ALREADY_SAID,
-         "expect": {"closes": True, "answers_why": True}}
+         "expect": {"closes": True, "answers_why": True, "email_if_given": EMAIL}}
     if gap is not None:
         p["gap"] = float(gap)
     return p
@@ -457,6 +461,9 @@ class PersonaEngine:
         if best is None:
             return None
         r = best[1]
+        if r.get("fix") and not re.search(r["good"], text, re.IGNORECASE):
+            say, r["fix"] = r["fix"], None              # robot #341: 'dogfieldblocks' read back - it corrects it once
+            return say
         say = r["say"][r["used"]]
         r["used"] += 1
         return say.replace("{last}", self.said[-1]) if "{last}" in say and self.said else \

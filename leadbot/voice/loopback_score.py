@@ -409,6 +409,11 @@ def score(line: dict, sarah: dict, expect: dict | None = None, still_there_s: fl
         n["email_given"] = got or None
         if got != expect["email"]:
             fails.append(f"email captured as {got or 'nothing'} (said {expect['email']})")
+    elif expect.get("email_if_given"):                   # SARAH-QA: the decider gives it only when she asks
+        got = str((sarah or {}).get("email_given") or "").lower().strip()
+        n["email_given"] = got or None
+        if got and got != expect["email_if_given"]:
+            fails.append(f"email captured as {got} (said {expect['email_if_given']})")
 
     # -- her own numbers, side by side with the line's (call 9: sarah_talk_s 1.4 for six spoken turns)
     for k in ("first_word_ms", "reply_gaps_s", "still_there_count", "barge_ins", "stt", "stt_provider", "tts_model",
@@ -867,8 +872,9 @@ def ray_checks(tr: list[dict], n: dict, fails: list, warns: list, expect: dict |
         fails.append(f"offered to email our details {len(offers)}x: " + "; ".join(f"T{k} '{x[:45]}'"
                                                                                   for k, x in offers[:3]))
     for i, t in enumerate(tr):                           # 'So what do you actually do?' gets the answer
-        if t.get("who") != "them" or not WHAT_DO_Q.search(str(t.get("text") or "")):
-            continue
+        q = str(t.get("text") or "")                     # (robot call: what the robot really said too - #335 heard
+        if t.get("who") != "them" or not any(WHAT_DO_Q.search(x) for x in (q, _robot_line(q, robot_texts)) if x):
+            continue                                     # 'Right. What sort of work do you do?' as '... what they do')
         nxt = _turns(tr, i + 1)[:1]
         if not nxt or nxt[0][0] != next((j for j in range(i + 1, len(tr)) if tr[j].get("who") == "ai"), -1):
             continue                                     # no reply of hers (the call ended / a fixed line)

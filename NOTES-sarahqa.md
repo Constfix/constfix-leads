@@ -162,3 +162,20 @@ Past robot calls (160, #309-#316 left out):
 After each `Release:` on main, 2 `decider` robot calls via diag: `leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300` (robot calls only). I read them and send the lead a 5-line verdict: what went well; each mistake with call id / T<n>; whose area it is (flow / style-pitch / timing). See the log below.
 
 ### Verdict log
+
+**Release 0043** (deployed 20:49 UTC). Diag sarahqa-1 and sarahqa-2 (robot calls only): decider #340 #341 (Ray #19 flow) and hello_first #335 #336.
+1. **Did well.**
+   - She pitched straight after the yes ("we're a London repairs and maintenance firm, our own team plus trusted subcontractors").
+   - She gave a plain answer to "So what do you actually do?" (day-to-day repairs, no gas).
+   - She gave a real reason to "Why would I use you?" (30,000 jobs, 24/7).
+   - She asked for the email once, read it back, and closed cleanly.
+   - None of #18 / #19's mistakes came back (no second intro, no saying-back, no empty "team will confirm"). Naturalness 62 and 52.
+2. **Mistake: asked the caller to repeat a plain yes.** #340 T3 and #341 T3: "Yeah, sure" was heard as "She'll..." / "Yeah Show", and she said "Sorry, what was that?". A reply starting "Yeah" to "have you got two minutes?" is a yes. Area: **flow**, plus hearing on the robots' whisper.
+3. **Mistake: treated the caller's "Yeah, yeah." over her pitch as unclear.** #341 T7: "Sorry, I'm not quite catching that, do you mind saying it again?". It is a backchannel; she should carry on. Area: **timing / flow** (barge-in).
+4. **Mistakes in timing and hearing.**
+   - A 2.7 s reply after "Why would I use you?" (#340; answer p90 3.3 s). Area: **timing**.
+   - #341 heard "oakfield" as "dogfield" and read it back wrong. Area: **hearing**. My robot wrongly confirmed that read-back; fixed in my branch, so a wrong read-back is now corrected and a wrong captured email FAILs.
+5. **hello_first calls.**
+   - #335 T5: "What sort of work do you do?" got "the big thing is proving the work to leaseholders" instead of the work (natural 42). Area: **style-pitch**.
+   - #336: "Okay, that's fine, thanks. Bye." was heard as "... thanks Five", and she pitched on (T7). Area: **hearing**.
+
