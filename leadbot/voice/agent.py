@@ -1002,8 +1002,10 @@ class TurnBridge:
         t.setdefault("heard_at", self.clock())          # STT-LATENCY: end of turn -> words back = speech-to-text
         said = " ".join(str(text or "").split())
         t["said"] = said                                 # BRAIN3: for ending_heard
+        expects = getattr(self.session, "expects_check", None)
         if (not said or script.asks_if_human(said) or script.wants_out(said) or script.just_greeting(said)
-                or script.ends_call(said) or getattr(self.session, "done", False)):
+                or script.ends_call(said) or getattr(self.session, "done", False)
+                or (expects is not None and expects(said))):  # BRAIN5 (call 14): never 'Mm, okay.' before a check
             t["no_ack"] = True                           # TIMING: nothing said -> nothing to acknowledge
 
     def due_in(self, at_s: float) -> float:

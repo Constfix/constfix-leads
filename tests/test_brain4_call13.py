@@ -81,7 +81,10 @@ def test_call13_asks_once_then_moves_on(ctx):
     assert said[2] == "Right. Ah, that's fair, you've got a lot of different ones on the go."   # no 'which one most'
     assert said[3] == ASK_ONCE                            # 'You've rang.': one honest 'didn't catch that'
     assert said[4] == MOVE_ON                             # asked once already: 'Got it, thanks.' and the goal
-    assert said[6] == MOVE_ON                             # never a call-back offer over a missed word
+    # BRAIN5 (call 14): two checks a call at most, never the same question twice - with the list already asked and
+    # both checks used, 'I use you rang.' gets 'Got it, thanks.' and the close (never a call-back offer)
+    assert said[5] == ASK_ONCE
+    assert said[6].startswith("Got it, thanks. You can email us at") and s._closing()
     asks = [i for i, t in enumerate(s.transcript) if t["who"] == "ai" and script.asks_to_clarify(t["text"])]
     assert all(b - a > 2 for a, b in zip(asks, asks[1:]))                      # never two asks running
     assert any("You already asked once what they said" in u for u in seen)
