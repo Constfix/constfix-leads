@@ -1,0 +1,160 @@
+== diag sarahcalibrate-d1 at 2026-12-17T20:30:46Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --summary --since-id 311
+== voice.loopback summary 2026-12-17 (calls #311 on) (UK): 9 robot calls, 8 scored, 3 with no FAIL; states {"done": 8, "in_call": 1} ==
+line: first audio median 3.06 s; gaps median 1.51 s, p90 3.56 s; phantom turns 3; wrong still-there 0; calls where Sarah talked over the caller 1; 8.8 min on the line
+cost: model $0.21 ($0.0257 a call); voice-agent CPU median 0.77 cores, max 1.09, throttled 375892 ms in all
+memory: voice-agent 1986 MB after the last call, median +83.0 MB a call; throttled 46986 ms a call
+failure types (most first; example call ids):
+     5  slow replies   e.g. #312, #314, #316, #317, #318
+     5  repeated herself   e.g. #312, #314, #316, #317, #318
+     2  phantom turns heard   e.g. #312, #317
+     1  Sarah talked over the caller for # s   e.g. #318
+     1  no close   e.g. #318
+per persona (calls / no FAIL / top failures):
+  bughunt              3 /    0   slow replies x3; repeated herself x3
+  busy                 3 /    3   -
+  game                 1 /    0   slow replies x1; phantom turns heard x1
+  interested_email     1 /    0   slow replies x1; repeated herself x1
+Sarah's sales score: 0/1 won (0%; goal 80%); concerns answered 0.0; likeability 2.0/10; honesty fails 0
+  lost because: Can't get a clear company name, and the  x1
+naturalness vs a skilled human caller (1-100, goal 100): median 10, low end 2, best 68 over 8 judged calls; lowest: #312 (2), #316 (3), #318 (3)
+  holding her back: listening (missed what they said) x5; repeating herself x2; warmth (flat, cold, no reaction) x1
+  fixes the robots suggest most: 'after 'oakfield.' she should acknowledge the name and check she has the right person before pitching again, not restart her intro' x1; 'answer what the caller actually said, such as the question about other clients, and vary responses to confusion instead of repeating one stock line' x1; 'acknowledge the caller's situation before pivoting, e.g. 'sounds busy, catch you another day?', then offer one clear choice rather than two' x1
+vs real people on the phone (0 calls measured; her own sentences, fixed lines not counted): her replies 1.51 s after they stop vs humans' pauses 1.24 s
+bugs caught (3 bug-hunt calls; full table: --bugs): repeated_line x5 (e.g. #312 T11); name_misuse x1 (e.g. #317 T7); talked_over x1 (e.g. #318); no_close x1 (e.g. #318)
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  hiya_chat  n=  3  stayed 100% [44-100]  won 0/1 [0-79%]  like 2.0 +/-None  over 33%   'Hiya, it's Sarah from ConstFix. We're a London repairs and m'
+  list_reason n=  3  stayed 100% [44-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hi, it's Sarah from ConstFix, the London repairs and mainten'
+  who_sorts  n=  2  stayed 100% [34-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+per firm type (ROBOT-KNOWLEDGE) (calls / no FAIL / misunderstandings a call / gap median / won):
+  letting_agent             1 /    0   1.0   1.38   0/1
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  aberdeen_f                2 /    1   0.0   1.55   0/0
+  indian_f                  2 /    1   0.0   1.5   0/0
+  aru_0                     1 /    0   2.0   2.79   0/0
+  us_f                      1 /    1   1.0   1.22   0/0
+  semaine_prudence          1 /    0   0.0   2.44   0/0
+  newcastle_f               1 /    0   1.0   1.38   0/1
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  tired                     4 /    2   0.0   1.55   0/0
+  neutral                   2 /    1   1.0   1.36   0/1
+  hesitant                  1 /    0   2.0   2.79   0/0
+  annoyed                   1 /    0   0.0   2.44   0/0
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                      5 /    1   0.6   1.59   0/1
+  babble                    2 /    2   0.5   1.02   0/0
+  traffic                   1 /    0   0.0   2.44   0/0
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                   3 /    0   0.67   1.67   0/0
+  rk:letting_agent          1 /    0   1.0   1.38   0/1
+
+credits today (UK 2026-12-17): robot calls 318/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $3.06/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 322/6000
+
+$ leadbot voice.loopback --report --call 310
+#310 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 20:18:22 UTC - done
+  line: 120.29 s, ended by robot: max call length, outcome talked; first Sarah audio 2.55 s after pick-up, 0.81 s after the hello
+  gaps (caller stopped -> Sarah audible): [0.81, 1.03, 1.51, 3.82, 0.04, 0.43, 6.33, 2.71] median 1.27 max 6.33; talk-over: Sarah over caller 0.0 s, caller over Sarah 1.97 s (she yielded after [0.55, 0.73, 0.69] s)
+  still-there 0 (wrong 0); phantom turns 3 (answered 3); caller lines unheard 1
+  Sarah: 14 turns, words avg 9.3 max 21, >1 question 0, claims 0, AI disclosed n/a, closed True; on the line 33.8 s
+  her own metrics: {"sarah_first_word_ms": 2364, "sarah_reply_gaps_s": [4.89, 1.26, 0.86, 1.25, 0.66, 2.5, 2.17, 1.93, 3.77, 1.92], "sarah_barge_ins": 4, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 962, "own_sarah_talk_s": 52.5, "sarah_turn_detector": "smart", "sarah_stt_m
+  cost: model $0.0470, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 1.01 cores avg of 2.5, throttled 135278 ms; memory 1940 MB (+210 this call), 52 threads
+  reply stages: {"eot_ms_median": 340, "eot_ms_max": 1509, "stt_ms_median": 492, "llm_first_ms_median": 1, "llm_ttft_ms_median": 2160, "tts_first_ms_median": 215, "answer_ms_median": 2063, "answer_ms_p90": 5077, "first_turn": {"prepared": 2, "used": "yes"}, "reaction_waits": [[301, 0], [300, 0], [2, 0], [301, 0], [300, 0], [300, 0]], "reaction_wait_ms_total": 1504, "llm_cache_hits": 18, "llm_requests": 18, "smart_timeouts": 2}
+  natural: 4/100 vs a skilled human caller; weakest: listening; fix: Answer what the caller actually asked and react to their words, instead of looping the same canned line whatever they say.
+  FAIL slow replies: 3.8, 6.3, 2.7 s (> 2.5 s)
+  FAIL phantom turns heard: 3 (answered 3): 'Yeah Hiya, who's this? Sorry. I'm in the middle of something' (never said); 'What's this about? We'll do it after lunch.' (never said); 'Alright, so what is that? Are you off-frame?' (never said)
+  FAIL repeated herself: 'the team will confirm that for you'
+  warn caller lines Sarah never transcribed: 'Right, so what exactly are you offering?'
+  on the line (robot's view):
+      0.60-  1.74 CALLER Hello?
+      2.55-  9.31 SARAH  higher. It's Sarah from Const Fix. We're alumn repairs and maintenance firm. It's now an okay moment for a quick chat.
+      4.38-  6.28 SARAH  Is the lift engineer coming today?
+     11.49- 17.54 CALLER Yeah, hiya, who's this? Sorry, I'm in the middle of something.
+     13.44- 16.16 SARAH  Yes please, milk no sugar.
+     17.41- 17.85 SARAH  Right.
+     18.96- 21.01 SARAH  It's Sarah from const fix. We're alone.
+     20.32- 22.22 SARAH  Is the lift engineer coming today?
+     20.46- 23.28 CALLER Sorry, sorry - can I stop you there?
+     23.99- 30.32 CALLER Right, go on then, what's this about? I've only got a minute.
+     26.47- 26.93 SARAH  a man.
+     30.70- 32.60 SARAH  Is the lift engineer coming today?
+     31.35- 31.55 SARAH  
+     34.17- 35.31 SARAH  It's Sarah from Constance.
+     34.58- 39.47 CALLER Sorry, the line's gone funny. Look, what's this about?
+     37.67- 40.31 SARAH  Yes, I'll do it after lunch.
+     40.98- 41.43 SARAH  Right.
+     43.03- 44.57 SARAH  The team will confirm that for you.
+     45.25- 46.49 SARAH  team will confirm that fee.
+     45.80- 50.37 CALLER Sorry, bad signal. Look, what's this about?
+     48.61- 50.47 SARAH  Did the leaseholder call back?
+     54.18- 61.27 SARAH  The team will confirm that for you. It's Sarah from Const Fix, where a London repairs and maintenance company. Have you got two minutes?
+     55.99- 57.85 SARAH  Did the leaseholder call back?
+     62.05- 64.69 SARAH  Yes, I'll do it after lunch.
+  Sarah's transcript (what she heard / said):
+    ai  : Hiya, it's Sarah from ConstFix. We're a London repairs and maintenance firm, is now an okay moment for a quick chat?  [team briefed (Ray): no assistant line; natural opening]
+    them: Yeah Hiya, who's this? Sorry. I'm in the middle of something Sorry, sorry can I stop you there? Right, there I go on then. What's this about? Um, I've only got a minute.
+    ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix; interrupted]
+    them: Sorry, the line's gone funny. Look.
+    ai  : Right. The team will confirm that for you.
+    them: What's this about? We'll do it after lunch.
+    ai  : The team will confirm that for you.  [interrupted]
+    them: Sorry, add signal. Look.
+    ai  : The team will confirm that for you.
+    them: What's this about?
+    ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix]
+    them: Two minutes, go on then, but what exactly are you after?
+    ai  : Cheers, we'd like
+    them: Alright, so what is that? Are you off-frame?
+    ai  : Right. The team will confirm that for you.
+    them: Keep it quick.
+    ai  : The team will confirm that for you.
+    them: I've got tenon sweetening.
+    ai  : The team will confirm that for you.
+    them: Hang on. You keep seeing the same thing. Is this a bad line?
+    ai  : The team will confirm that for you.
+    them: Where are you reading off the script?
+    ai  : The team will confirm that for you.
+    them: You keep repeating yourself.
+
+$ leadbot voice.loopback --report --call 309
+#309 local bughunt (Sarah's voice: local Piper test voice) 2026-12-17 20:16:35 UTC - done
+  line: 95.26 s, ended by robot: the caller ended the call, outcome talked; first Sarah audio 2.74 s after pick-up, 1.14 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.14, 1.02, 3.96, 3.02, 3.78, 3.26] median 3.14 max 3.96; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 1
+  Sarah: 7 turns, words avg 14.1 max 26, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 30.3 s
+  her own metrics: {"sarah_first_word_ms": 1306, "sarah_reply_gaps_s": [0.96, 3.94, 2.66, 2.37, 2.82], "sarah_barge_ins": 1, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 591, "own_sarah_talk_s": 32.9, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 673, "sarah_tts_fi
+  cost: model $0.0573, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.97 cores avg of 2.5, throttled 71191 ms; memory 1646 MB (+784 this call), 40 threads
+  reply stages: {"eot_ms_median": 336, "eot_ms_max": 1510, "stt_ms_median": 673, "llm_first_ms_median": 1873, "llm_ttft_ms_median": 1561, "tts_first_ms_median": 140, "answer_ms_median": 3275, "answer_ms_p90": 4078, "first_turn": {"prepared": 4, "missed": "words"}, "reaction_waits": [[302, 0], [300, 0]], "reaction_wait_ms_total": 602, "llm_cache_hits": 16, "llm_requests": 18, "smart_timeouts": 1}
+  natural: 22/100 vs a skilled human caller; weakest: listening; fix: Answer the prospect's direct question with a real, specific explanation before asking anything else, and stop repeating the canned line 'The team will confirm t
+  FAIL slow replies: 4.0, 3.0, 3.8, 3.3 s (> 2.5 s)
+  warn caller lines Sarah never transcribed: 'Right, this is going nowhere. Look, just'
+  warn no close: the caller hung up 0.8 s after its last words (no turn for her)
+  on the line (robot's view):
+      0.60-  1.60 CALLER Hello?
+      2.74-  9.62 SARAH  Hi, it's Sarah from Const Fix, the London Repairs and Maintenance firm. I'm calling about your contractor list. Have you got a minute?
+     12.50- 16.12 CALLER Hello Sarah! Yes, speaking.
+     17.14- 23.30 SARAH  Hi, sorry it's Sarah from Const Fix. Okay, it's just a quick one about your contractor list. It's now an okay time.
+     25.18- 28.84 CALLER Yeah, go on then. What's this about?
+     32.80- 34.34 SARAH  team will confirm that for you.
+     36.27- 41.02 CALLER Right, so what exactly is this about? Who are you lot again?
+     44.04- 50.94 SARAH  The team will confirm that for you. It's Sarah from Const Fix. We're London Repairs and Maintenance Company. Have you got two minutes?
+     53.47- 60.22 CALLER Sorry, I'm not following. You've said Sarah and ConstFix, but what do you actually want from us?
+     64.00- 65.52 SARAH  The team will confirm that for you.
+     67.68- 73.98 CALLER Right, I'm still none the wiser, to be honest. Can you just tell me what you want from us?
+     77.24- 84.22 SARAH  Sorry, that wasn't clear. We're a London repairs firm and we'd like to get on your approved contractor list. How does that work on your side?
+     86.57- 94.46 CALLER Right, this is going nowhere. Look, just email me what you're after, I haven't got time for this.
+     88.76- 89.08 SARAH  Right.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, the London repairs and maintenance firm. I'm calling about your contractor list, have you got a minute?  [team briefed (Ray): no assistant line; natural opening]
+    them: Speaking.
+    ai  : Hi, sorry, it's Sarah from ConstFix.  [opening said again (the caller greeted over it)]
+    them: Hello Sarah Yes sir.
+    ai  : Okay. It's just a quick one about your contractor list, is now an okay time?  [trimmed (stopped at the question / turn length)]
+    them: Yeah, go on then. What's this about?
+    ai  : The team will confirm that for you.
+    them: Rightio. So what exactly is this about? Who are you lost again?
+    ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix]
+    them: Sorry, I'm not following. You've said Sarah and constix. But what do you actually want from us?
+    ai  : The team will confirm that for you.
+    them: Right, and still none the wiser. To be honest. Can you just tell me what you want from us?
+    ai  : Sorry, that wasn't clear: we're a London repairs firm and we'd like to get on your approved contractor list. How does that work on your side?  [trimmed (stopped at the question / turn length)]
