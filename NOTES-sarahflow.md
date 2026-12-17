@@ -163,6 +163,17 @@ A question of hers that asks for any of these again, in any words and including 
   - test_sarahsmalltalk `test_an_ignored_how_are_you...`: no time re-ask.
   - test_brain2 `test_okay_thanks_right_after_the_opening...`: a move-on reply added.
 
+### Ray's test calls #21 / #23: a real restart (18 Dec)
+
+**12n.** "Let's start everything over", "Go back all the way. Introduce yourself first, then start" and "I'm waiting for you to start" got "Sure, let's go back to the start." with no restart, then the cap's close (#21 T17-T30).
+- Now a restart request gets the same opening as the first one, in code:
+  - **Briefed** (and Ray's test phone): exactly as the briefed gate gave it, no assistant line.
+  - **Not briefed:** its opening, with the AI disclosure unchanged.
+- The turn count and the flow's own state start again from there (`session._fresh()`): the time check, her questions, what they told her, "what we are", the pitch notes, and the model's history.
+- Never reset: persona / AI-disclosure, opt-out and close state.
+- An AI question in the same breath is answered truthfully first.
+- After a close, "I'm waiting for you to start" restarts too.
+
 ### ab830047: robot hearing (robot only)
 
 **13.** The robot no longer takes a lone "Bye." heard from Sarah before her close as her close. In #196 its whisper heard her 0.3 s "Mm." as "Bye.", and it hung up.
@@ -176,9 +187,9 @@ A question of hers that asks for any of these again, in any words and including 
 - `leadbot/voice/robot_bugs.py`: the judge's close rule.
 
 ## Tests
-- `tests/test_sarahflow.py` (78) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
+- `tests/test_sarahflow.py` (87) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
 - `tests/test_loopback.py::test_a_game_caller_that_decides_to_go_says_it_then_hangs_up` was updated: the robot now waits for her close after "Not interested. Bye."
-- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2862 passed, 1 skipped (test_latency's robot-model test fails on main too) (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
+- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2870 passed, 1 skipped (test_latency's robot-model test fails on main too) (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
   - 2 tests fail the same way on main, both network-only (huggingface blocked here): test_smartturn.py::test_the_session_loader_records_why_and_never_raises and test_voiceb_loop_free.py::test_models_load_in_a_worker_thread_and_fall_back_to_the_loop.
 - `script.wording_approved()` is still True: no approved text changed, and no new fixed wording. Sarah only uses LET_GO, CLOSE_SHORT, BRIEFED_WHO, GAS_LINE, GOODBYE; the rest is the model's own words under notes.
 

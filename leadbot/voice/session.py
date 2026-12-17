@@ -925,7 +925,7 @@ class CallSession:
     def _time_asked(self) -> bool:
         """SARAH-FLOW (Ray's test call #23 T3: 'is now alright for a quick two minutes?' after the opening had asked):
         she has checked that now is okay once on this call already."""
-        return any(t["who"] == "ai" and self._now_check(t.get("text")) for t in self.transcript)
+        return any(t["who"] == "ai" and self._now_check(t.get("text")) for t in self._fresh())
 
     # Ray's test call #23: 'we're a London repairs and maintenance firm' at T5, T27, T33, T39, T41 - never twice
     _DESC = re.compile(r"(?i)(?:\b(?:we'?re|we are|constfix is|it'?s)\s+(?:a|an|the)\s+|\bthe\s+)?(?:london(?:-based)?\s+)"
@@ -936,7 +936,7 @@ class CallSession:
 
     def _desc_said(self) -> bool:
         """What we are ('a London repairs and maintenance firm / company') was said on this call already."""
-        return any(t["who"] == "ai" and self._DESC.search(str(t.get("text") or "")) for t in self.transcript)
+        return any(t["who"] == "ai" and self._DESC.search(str(t.get("text") or "")) for t in self._fresh())
 
     def _strip_desc(self, words: str) -> str:
         """'We're a London repairs firm and I'm calling to get ConstFix on your list ...' -> 'I'm calling to get ...';
@@ -972,7 +972,7 @@ class CallSession:
         sure.') - she never asks for the time again. SARAH-FLOW: a yes after ANY of her time questions counts (a
         later who line asking again used to reset it), and so do 'go on' / 'make it quick' / 'what's it about?'."""
         asked = False
-        for t in self.transcript:
+        for t in self._fresh():
             text = str(t.get("text") or "")
             if t["who"] == "ai" and self._time_ask(text):
                 asked = True
@@ -1000,7 +1000,7 @@ class CallSession:
     def _asked_questions(self) -> list[str]:
         """BRAIN5: every question she has asked on this call (her own words; 'still there?' aside)."""
         out = []
-        for t in gatekeeper.since_put_through(self.transcript):   # SARAH-GATEKEEPER: a new person after a transfer
+        for t in gatekeeper.since_put_through(self._fresh()):   # SARAH-GATEKEEPER: a new person after a transfer
             if t["who"] != "ai" or str(t.get("note") or "").startswith("silence"):   # hasn't been asked anything
                 continue
             sentences, rest = naturalness.split_sentences(naturalness.strip_tags(str(t.get("text") or "")) + " ")
@@ -1076,7 +1076,7 @@ class CallSession:
         """What the caller has already told her on this call (the topics of _GAVE; a firm's name to her who-do-you-use
         question counts as 'who they use')."""
         got = set()
-        for t in self.transcript:
+        for t in self._fresh():
             if t["who"] != "them":
                 continue
             text = str(t.get("text") or "")
@@ -1478,6 +1478,8 @@ class CallSession:
         t = " ".join(str(said or "").split())
         if not t or script.says_goodbye(t) or script.asks_repeat(t) or script.asks_address(t) or script.wants_out(t):
             return False
+        if self._restart_ask(t):                         # SARAH-FLOW (#21): 'start again' after the close
+            return True
         return "?" in t or script.asks_question(t) or len(re.findall(r"[a-z']+", t.lower())) >= 5
 
     _TRAILING = re.compile(r"(?i)(?:\.\.\.|\u2026|-|\b(?:has|have|had|is|are|was|were|the|a|an|to|of|and|or|but|what|which|"
@@ -1505,6 +1507,41 @@ class CallSession:
                 return True
         return False
 
+    _RESTART = re.compile(
+        r"(?i)\b(?:let'?s|let us|can you|could you|please|just|you need to|i want you to|so|we'?ll|shall we|now)\s+"
+        r"(?:\w+\s+)?(?:start|begin|try|do|run)\s+(?:(?:it|this|that|the call|the conversation|everything|all|the whole "
+        r"(?:thing|call))\s+)?(?:all\s+)?(?:over|again|from (?:the )?(?:start|beginning|top|scratch))\b|"
+        r"\bgo back (?:all the way|to (?:the )?(?:start|beginning|top)|to how we started)\b|\b(?:at|from) the "
+        r"(?:start|beginning) again\b|\bintroduce yourself (?:first|again|properly)\b|\bwaiting for you to start\b|"
+        r"\brestart (?:the call|it|everything|again|properly|from)\b|\bstart the (?:call|conversation) (?:again|over)\b|"
+        r"\bfrom the top\b")
+
+    def _restart_ask(self, said: str) -> bool:
+        """'Let's start everything over', 'Go back all the way, introduce yourself first', 'I'm waiting for you to
+        start' - they want the call from the beginning (never 'we'd have to start again with a new firm')."""
+        return bool(self._RESTART.search(" ".join(str(said or "").split())))
+
+    def _restart(self, said: str) -> tuple[str, bool]:
+        """SARAH-FLOW (Ray's test calls #21 T17-T29, #23): a real restart - the same opening as the first one (briefed:
+        exactly as the briefed gate gave it, no assistant line; not briefed: its opening with the AI disclosure,
+        unchanged), then the normal flow with the turn count and the flow's state (time check, questions, what was
+        said) counted from here. Persona, AI-disclosure, opt-out and close state are never reset. An AI question in
+        the same breath is answered truthfully first."""
+        text = self.opening_text or script.opening(self.briefed())
+        if script.asks_if_human(said):
+            text = f"{script.disclosure_for(said)} {text}"
+        note = ("team briefed (Ray): no assistant line" if self.briefed() else "virtual assistant said") + \
+            "; restart (they asked to start again)"
+        self._restart_at = len(self.transcript)
+        self.turns = 0
+        self._say("ai", text, note=note)
+        self._first_turn_safe()                          # LATENCY3: as for the first opening
+        return text, False
+
+    def _fresh(self) -> list[dict]:
+        """The transcript since the last restart (all of it if none) - what the flow's own state counts."""
+        return self.transcript[getattr(self, "_restart_at", 0) or 0:]
+
     def _gas_said(self) -> bool:
         """SARAH-FLOW (#206, #208: three times in a call): Ray's gas line was said on this call already."""
         return any(t["who"] == "ai" and script.GAS_LINE in str(t.get("text") or "") for t in self.transcript)
@@ -1519,7 +1556,7 @@ class CallSession:
                                                     if t["who"] == "ai"])
 
     def _prompt(self) -> str:
-        lines = [x for x in (self._line(t) for t in self.transcript[-20:]) if x]
+        lines = [x for x in (self._line(t) for t in self._fresh()[-20:]) if x]   # SARAH-FLOW: since a restart
         notes = self._notes()
         return ("The call so far:\n" + "\n".join(lines) + "\n\n" +
                 ("".join(f"Note: {n}\n" for n in notes)) +
@@ -1638,7 +1675,7 @@ class CallSession:
         """Ray's call #19 (17 Dec 19:59 UTC): after his 'Yeah, sure' she asked who looks after contractors, then who he
         uses, then the firm's name again, and never said why she was calling. Now: the short pitch first (once, when
         no line of hers has said why she's calling yet); 'myself' -> the ask; one question about them before the ask."""
-        mine = [str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"]
+        mine = [str(t.get("text") or "") for t in self._fresh() if t["who"] == "ai"]   # SARAH-FLOW: since a restart
         if not any(script.pitches(x) and re.search(r"(?i)\blist\b|\bpanel\b|\bon file\b", x) for x in mine):
             return [script.PITCH_NOTE]
         if any(script.made_the_ask(x) for x in mine):
@@ -2014,6 +2051,8 @@ class CallSession:
             self._say("ai", text, note=why_go)
             self._end("talked")
             return text, True
+        if self._restart_ask(said):                      # SARAH-FLOW (Ray's test calls #21 / #23: 'let's start everything
+            return self._restart(said)                   # over' got 'Sure, let's go back to the start.' and no restart)
         if self._odd_pair():                             # BRAIN5 (call 14): two turns running that make no sense
             text = f"{script.LET_GO} {script.close_and_bye(self.ctx.limits)}"
             self._say("ai", text, note="close: two unclear turns running")
