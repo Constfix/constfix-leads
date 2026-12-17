@@ -117,6 +117,28 @@ RULES: list[tuple[str, str, re.Pattern, re.Pattern | None, str, object]] = [
                                     r"digital (?:marketing )?agency|marketing agency|seo agency|"
                                     r"it (?:services|support|solutions) (?:company|provider))"),
      PROPERTY_WORDS, "reject", "software / web / marketing company: not a firm that hires repair contractors"),
+    # ENH-A 17 Dec (live: H&T EXPERTS LIMITED, SIC 68320, labelled 'housing association', got our form 15 Dec - a
+    # security firm): manned guarding / security officers / door supervisors / keyholding firms work FOR buildings,
+    # they don't run them. A headline that also says it lets / manages property keeps the firm (judge()).
+    ("security", "both", re.compile(r"(?i)\b(?:security (?:services?|guards?|guarding|officers?|company|companies|"
+                                    r"solutions|personnel|staff|patrols?|firm|agency|provider|experts?|specialists?)|"
+                                    r"manned guarding|door supervisors?|key ?holding|alarm response|close protection|"
+                                    r"event stewarding|stewarding services|mobile patrols?|static guarding|"
+                                    r"site security|sia[- ]licensed|sia[- ]approved)"),
+     None, "reject", "security / guarding firm: works for buildings, doesn't hire repair contractors"),
+    # live 16 Dec: 'Spycon Security Ltd' verified as a 'fire risk assessor': a firm whose NAME's trade word is security
+    ("security_name", "name", re.compile(r"(?i)\bsecurity\s*(?:\(uk\)\s*)?(?:ltd|limited|llp|plc|uk|group)?\.?\s*$"),
+     re.compile(r"(?i)\b(?:fire risk|fire safety|fire engineer\w*|cyber)\b"),
+     "reject", "security / guarding firm: works for buildings, doesn't hire repair contractors"),
+    # OPEN DECISION (Ray), built OFF (fixflags 'drop_surveyors'): residential / building surveyors (home-buyer reports,
+    # RICS Level 2 / 3, party wall) are 'finders' in the lead plan; live 16 Dec several answered 'no thanks'. Damp,
+    # asbestos, drainage and fire surveyors are not touched by this rule.
+    ("surveyor", "both", re.compile(r"(?i)\b(?:chartered (?:building )?surveyors?|building surveyors?|building surveying|"
+                                    r"(?:home ?buyer|homebuyer|building|structural|residential|level [23]|rics level [23])"
+                                    r" surveys?|party wall surveyors?|surveying (?:services|practice|firm|ltd|limited)|"
+                                    r"surveyors\s*(?:ltd|limited|llp)?\s*$)"),
+     re.compile(r"(?i)\b(?:damp|asbestos|drain\w*|fire|leak|mould|condition survey for (?:block|freehold))"),
+     "reject", "building / home-buyer surveyor (Ray's decision: not a lead)"),
     ("water_hygiene", "name", re.compile(r"(?i)\b(?:water hygiene|legionella|water treatment|water risk)"),
      None, "relabel", ("finders", "water hygiene / Legionella assessor")),
     ("hs_consultant", "name", re.compile(r"(?i)\b(?:safety consult\w*|health (?:and|&) safety)"),
@@ -124,6 +146,11 @@ RULES: list[tuple[str, str, re.Pattern, re.Pattern | None, str, object]] = [
     ("compliance", "name", re.compile(r"(?i)\b(?:compliance|compliancy|safety certificates?|landlord certificates?)"),
      None, "relabel", ("finders", "landlord compliance / safety-certificate firm")),
 ]
+
+
+# rules with a switch of their own (fixflags.ON): 'security' ON, 'surveyor' OFF until Ray decides
+SWITCHED = {"security": "security_firms", "security_name": "security_firms", "surveyor": "drop_surveyors"}
+SWITCH_DEFAULTS = {"security_firms": True, "drop_surveyors": False}
 
 
 def enabled() -> bool:
@@ -166,6 +193,8 @@ def judge(name: str | None, strong: str | None, segment: str | None, firm_type: 
         return None, None, segment, firm_type
     both = f"{name or ''} | {strong or ''}"
     for key, where, pat, unless, action, what in RULES:
+        if key in SWITCHED and not fixflags.ON.get(SWITCHED[key], SWITCH_DEFAULTS.get(SWITCHED[key], True)):
+            continue                                            # a rule with its own switch, turned off
         # The firm's NAME decides on its own (DATUM FIRE SYSTEMS is an installer even if its headline says it works
         # for block managers); a match in the headline only counts when the headline doesn't also say the firm
         # lets / manages property itself.
