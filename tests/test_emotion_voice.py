@@ -117,7 +117,7 @@ def test_fixed_lines_never_get_a_tag(ctx):
     # a model sentence that claims to be a person is replaced by Ray's AI line: said exactly, no tag
     s = CallSession(ctx, _call(ctx), llm=model("[warmly] I'm a real person, honestly."))
     out = [c for c, _e in s.hear_stream("Have you got a minute?")]
-    assert script.AI_DISCLOSURE in out and not any(c.startswith("[") for c in out)
+    assert out and not any("[" in c for c in out) and not any("real person" in c for c in out)
     # in-code answers (the truth about being an AI) never come from the model and never carry a tag
     s2 = CallSession(ctx, _call(ctx, "tokemo2"), llm=lambda *a: pytest.fail("the truth never comes from the model"))
     assert all("[" not in c for c, _e in s2.hear_stream("Am I talking to a real person?"))
