@@ -865,6 +865,64 @@ class CallSession:
         return bool(t) and (script.blah(t) or script.says_say_again(t) or script.maybe_misheard(t, her) or
                             script.surely_misheard(t, False, her))
 
+    # SARAH-FLOW lesson 5 (18 Dec; Ray's #19 'Urang' asked again, the firm type, whether they use contractors): what
+    # a caller line has already settled, and the questions of hers that ask for it again
+    _GAVE = (
+        ("who handles contractors", re.compile(
+            r"(?i)^\W*(?:(?:yes|yeah|yep|well|um|er|oh)\W+)*(?:me|myself|that'?s me|it'?s me|that'?d be me|it'?d be me|"
+            r"i do|i am)\b|\bi (?:look after|handle|deal with|manage|sort|do) (?:the |all the |our )?(?:contractors|"
+            r"repairs|maintenance|that|it)\b|\b(?:our|the|my) (?:maintenance|facilities|procurement|compliance|property|"
+            r"operations|repairs|estates) (?:team|manager|department|lead|officer)\b|\bmy (?:manager|boss)\b|"
+            r"\bhead office\b")),
+        ("who they use", re.compile(
+            r"(?i)\bwe (?:use|have|'ve got|work with|go to|call)\b[^.?!]{0,30}\b(?:contractors?|firms?|compan(?:y|ies)|"
+            r"team|people|guys|lot|panel|own)\b|\bin-?house\b|\bour own (?:team|guys|people|maintenance|staff)\b|"
+            r"\b(?:a|our) panel\b|\ba (?:few|couple of|handful of) (?:firms|contractors|companies)\b")),
+        ("whether they use contractors", re.compile(
+            r"(?i)\bwe (?:use|have|'ve got|work with)\b[^.?!]{0,30}\b(?:contractors?|firms?|compan(?:y|ies)|panel)\b|"
+            r"\b(?:already )?(?:got|have) (?:our |enough )?contractors\b|\bin-?house\b|\bour own (?:team|guys|people)\b")),
+        ("what kind of properties", re.compile(
+            r"(?i)\bwe (?:manage|look after|run|do|cover|handle)\b[^.?!]{0,40}\b(?:blocks?|flats|lettings?|estates?|"
+            r"properties|homes|houses|schools?|care homes?|offices|commercial|residential|housing)\b|"
+            r"\bwe'?re (?:a|an) (?:letting|lettings|managing|block|housing|management|property|estate)\b")),
+    )
+    _ASKS_AGAIN = {
+        "who handles contractors": re.compile(
+            r"(?i)\bwho (?:usually |normally |currently )?(?:looks after|handles|deals with|manages|sorts(?: out)?|is in "
+            r"charge of|takes care of|is responsible for)\b|\bis it you (?:who|that)\b|\b(?:right|best) person\b|"
+            r"\bare you the (?:right|best|one)\b"),
+        "who they use": re.compile(
+            r"(?i)\bwho (?:do|does|are) (?:you|your \w+|they) (?:usually |normally |currently )?(?:use|using|go to|call)\b|"
+            r"\b(?:which|what) (?:firm|company|contractors?|companies|firms)\b|\bwho(?:'s| is) your (?:usual|current|main)\b|"
+            r"\bwhat was (?:that|the) name\b"),
+        "whether they use contractors": re.compile(
+            r"(?i)\bdo you (?:use|have|work with) (?:any |outside |external |other )?(?:contractors|firms|companies)\b|"
+            r"\bhave you got (?:any )?(?:contractors|a panel)\b"),
+        "what kind of properties": re.compile(
+            r"(?i)\bwhat (?:kind|sort|type) of (?:properties|buildings|blocks|portfolio|places|sites)\b|"
+            r"\bis it (?:mostly |mainly )?(?:blocks|lettings|residential|commercial)\b|\bdo you (?:manage|look after) "
+            r"(?:mostly )?(?:blocks|lettings|flats)\b"),
+    }
+
+    def _answered(self) -> set[str]:
+        """What the caller has already told her on this call (the topics of _GAVE; a firm's name to her who-do-you-use
+        question counts as 'who they use')."""
+        got = set()
+        for t in self.transcript:
+            if t["who"] != "them":
+                continue
+            text = str(t.get("text") or "")
+            got |= {k for k, rx in self._GAVE if rx.search(text)}
+            if self._firm_answer(t):
+                got |= {"who they use", "whether they use contractors"}
+        return got
+
+    def _reasks(self, words: str, answered: set[str]) -> str | None:
+        """The topic her question asks for that they already gave, or None."""
+        if "?" not in str(words or ""):
+            return None
+        return next((k for k in sorted(answered) if self._ASKS_AGAIN[k].search(words)), None)
+
     def _drop_why(self, words: str, clarified: bool, unclear: bool, callers, company, given=(), check_ok=True,
                   asked=(), why_us=False, said: str = "") -> str | None:
         """BRAIN4 (Ray's call 13): why a model sentence is not said, or None. BRAIN5 (call 14): a check once the
@@ -885,6 +943,9 @@ class CallSession:
         if not script.is_check(words) and any(script.same_question(words, q) for q in asked) and not (
                 script.asks_email_address(words) and self._email_follow_through(said, asked)):
             return "asked before"                        # (checks have their own budget)
+        topic = self._reasks(words, self._answered())   # SARAH-FLOW lesson 5: never asks what they already told her
+        if topic:
+            return f"already answered: {topic}"
         if why_us and script.question_intents(words) & {"who they use", "how the list works"}:
             return "a question back to 'why should I add you?'"
         if (clarified or unclear) and script.offers_call_back(words):
@@ -1030,6 +1091,10 @@ class CallSession:
             notes.append("They've said yes to an email: ask, in a few words, for the best address to send it to.")
         if asked:
             notes.append("Already asked on this call (never ask again): " + ", ".join(asked) + ".")
+        told = sorted(self._answered())                 # SARAH-FLOW lesson 5
+        if told:
+            notes.append("They've already told you " + ", ".join(told) + ": never ask about that again - build on "
+                         "what they said.")
         if self._clarified_recently():                   # BRAIN4 (call 13: she asked four times running)
             notes.append("You already asked once what they said: don't ask again and don't mention the line. 'Got it, "
                          "thanks.' and move on to what you need (would they be open to adding us to their contractor "

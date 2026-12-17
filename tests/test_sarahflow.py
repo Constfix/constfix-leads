@@ -358,12 +358,12 @@ def test_ray_18_myself_me_is_an_answer_not_a_mishearing(ctx):
 def test_ray_18_after_yes_i_did_no_saying_back_she_moves_on(ctx):
     seen = []
     s = _session(ctx, ["Who looks after contractors on your side at the moment?",
-                       "Sorry, I didn't quite catch that, did you say it's you who handles contractors?",
                        "Okay, thanks, so it's you who looks after contractors.",                    # [9] as said
                        "Great. How does someone usually get set up on your approved list?"], seen)  # the move-on
     s.opening()
     s.hear("Yeah, go on.")
-    s.hear("Myself, me")
+    s._say("them", "Myself, me")                                     # [6] and [7] as they were (lesson 5 now drops
+    s._say("ai", "Sorry, I didn't quite catch that, did you say it's you who handles contractors?")   # that check)
     reply, end = s.hear("Yeah, I did.")                              # [8]
     assert reply == "Great. How does someone usually get set up on your approved list?" and not end
     assert "don't say it back" in seen[-2][1]
@@ -528,3 +528,44 @@ def test_her_own_time_question_after_a_yes_is_dropped_in_any_words_robot_285(ctx
     assert "still okay" not in reply and "contractor list" in reply
     reply, _ = s.hear("Right.")
     assert "got a sec" not in reply and reply.endswith("Who looks after contractors?")
+
+
+# ---------------------------------------------------------------- 12. lesson 5: never re-ask what they already said
+def test_ray_18_a_check_of_what_they_just_told_her_is_dropped(ctx):
+    s = _session(ctx, ["Who looks after contractors on your side at the moment?",
+                       "Sorry, I didn't quite catch that, did you say it's you who handles contractors?",   # [7]
+                       "Great. How does someone usually get set up on your approved list?"])
+    s.opening()
+    s.hear("Yeah, go on.")
+    reply, _ = s.hear("Myself, me")                                  # [6]
+    assert reply == "Great. How does someone usually get set up on your approved list?"
+
+
+def test_ray_19_the_firm_they_named_is_never_asked_again_in_other_words(ctx):
+    seen = []
+    s = _session(ctx, ["Right. Who are you using at the moment for repairs?",
+                       "Got it. And which firm do you usually call out for repairs?",
+                       "Do you ever need a backup for when they can't get out?"], seen)
+    s.opening()
+    s.hear("Yeah, go on.")
+    reply, _ = s.hear("Urang.")
+    assert "which firm" not in reply and reply.endswith("Do you ever need a backup for when they can't get out?")
+    assert "already told you" in seen[1][1] and "who they use" in seen[1][1]
+
+
+def test_we_use_our_own_team_means_she_never_asks_if_they_use_contractors(ctx):
+    s = _session(ctx, ["Makes sense. What kind of properties do you look after?",
+                       "Lovely. Do you use any outside contractors at all?",
+                       "Would it help to have a backup on file for busy spells?"])
+    s.opening()
+    s.hear("Yeah, go on.")
+    s.hear("We mostly use our own team for repairs.")
+    reply, _ = s.hear("We manage blocks of flats in Croydon.")
+    assert "outside contractors" not in reply and reply.endswith("busy spells?")
+
+
+def test_what_kind_of_properties_is_never_asked_after_they_said(ctx):
+    s = _session(ctx, ["Nice. What kind of properties are they, mostly?", "Who looks after repairs for those?"])
+    s.opening()
+    reply, _ = s.hear("Go on. We're a lettings agency, mostly flats in Lewisham.")
+    assert "kind of properties" not in reply and reply.endswith("Who looks after repairs for those?")

@@ -127,6 +127,17 @@ Lesson 3 (busy "can't talk" twice means the close at once) has been in since 4c0
   - **Open decision for Ray:** true for real calls.
 - The unbriefed opening and its AI disclosure are untouched.
 
+### Lesson 5: never re-ask what they already said (18 Dec)
+
+**12k.** What a caller line has settled is now tracked (`session._answered`):
+- who handles contractors ("myself", "the maintenance team")
+- who they use (a firm's name, "our own team", "a few firms")
+- whether they use contractors
+- what kind of properties ("we manage blocks", "we're a lettings agency")
+
+A question of hers that asks for any of these again, in any words and including a check ("did you say it's you who handles ...?"), is dropped (`_drop_why`: "already answered: ..."). The model is told what they've already said.
+- Cases: Ray's #18 [7], #19's "which firm", the firm type.
+
 ### ab830047: robot hearing (robot only)
 
 **13.** The robot no longer takes a lone "Bye." heard from Sarah before her close as her close. In #196 its whisper heard her 0.3 s "Mm." as "Bye.", and it hung up.
@@ -140,9 +151,9 @@ Lesson 3 (busy "can't talk" twice means the close at once) has been in since 4c0
 - `leadbot/voice/robot_bugs.py`: the judge's close rule.
 
 ## Tests
-- `tests/test_sarahflow.py` (65) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
+- `tests/test_sarahflow.py` (69) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
 - `tests/test_loopback.py::test_a_game_caller_that_decides_to_go_says_it_then_hangs_up` was updated: the robot now waits for her close after "Not interested. Bye."
-- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2010 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
+- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 2273 passed, 1 skipped (with SARAH-STYLE 11/ merged in; test_sarahflow.py and test_sarahstyle.py pass together).
   - 2 tests fail the same way on main, both network-only (huggingface blocked here): test_smartturn.py::test_the_session_loader_records_why_and_never_raises and test_voiceb_loop_free.py::test_models_load_in_a_worker_thread_and_fall_back_to_the_loop.
 - `script.wording_approved()` is still True: no approved text changed, and no new fixed wording. Sarah only uses LET_GO, CLOSE_SHORT, BRIEFED_WHO, GAS_LINE, GOODBYE; the rest is the model's own words under notes.
 
