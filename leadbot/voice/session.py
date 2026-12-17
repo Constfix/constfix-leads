@@ -910,16 +910,69 @@ class CallSession:
                            r"minutes|min|sec|second|moment)\b|\b(?:a )?(?:good|bad|better|okay|ok) (?:time|moment)\b|"
                            r"\bquick (?:chat|word|one)\?)")
 
+    _CALL_BACK_ASK = re.compile(r"(?i)\b(?:better|another|other|different) (?:time|moment|day)\b|\bring (?:you )?back\b|"
+                                r"\bcall (?:you )?back\b|\btry you\b")
+
     def _time_ask(self, text: str | None) -> bool:
+        """Any question about time ('have you got two minutes?', 'is now alright?', 'is there a better time?')."""
         t = str(text or "")
         return "?" in t and ("a good time" in script.question_intents(t) or bool(self._TIME_ASK.search(t)))
+
+    def _now_check(self, text: str | None) -> bool:
+        """A check that now is okay - not the busy caller's call-back question ('is there a better time to try you?')."""
+        return self._time_ask(text) and not self._CALL_BACK_ASK.search(str(text or ""))
+
+    def _time_asked(self) -> bool:
+        """SARAH-FLOW (Ray's test call #23 T3: 'is now alright for a quick two minutes?' after the opening had asked):
+        she has checked that now is okay once on this call already."""
+        return any(t["who"] == "ai" and self._now_check(t.get("text")) for t in self._fresh())
+
+    # Ray's test call #23: 'we're a London repairs and maintenance firm' at T5, T27, T33, T39, T41 - never twice
+    _DESC = re.compile(r"(?i)(?:\b(?:we'?re|we are|constfix is|it'?s)\s+(?:a|an|the)\s+|\bthe\s+)?(?:london(?:-based)?\s+)"
+                       r"repairs?(?:\s+and\s+maintenance)?\s+(?:firm|company|contractor)s?\b(?:\s+(?:in|across|for)\s+"
+                       r"(?:london|blocks|property managers))?")
+    _DESC_REST = re.compile(r"(?i)\b(?:call(?:ing)?|ring(?:ing)?|rang|list|panel|backup|back-up|we do|we cover|we fix|we look "
+                            r"after|send|details)\b")
+
+    def _desc_said(self) -> bool:
+        """What we are ('a London repairs and maintenance firm / company') was said on this call already."""
+        return any(t["who"] == "ai" and self._DESC.search(str(t.get("text") or "")) for t in self._fresh())
+
+    def _strip_desc(self, words: str) -> str:
+        """'We're a London repairs firm and I'm calling to get ConstFix on your list ...' -> 'I'm calling to get ...';
+        a sentence that was only that ('So, um, we're a London repairs and maintenance firm.') -> ''."""
+        m = self._DESC.search(words)
+        if not m:
+            return words
+        rest = (words[:m.start()] + words[m.end():]).strip()
+        rest = re.sub(r"^(?:\W*(?:so|um|er|yeah|right|okay|ok|quick version|basically|well|quickly|and|but)\b)+\W*", "",
+                      re.sub(r"^.*?(?:so|quickly)\W*$", "", rest, flags=re.I) if not self._DESC_REST.search(rest) else
+                      rest, flags=re.I)
+        rest = re.sub(r"^(?:,|and|but|so)\s+", "", rest, flags=re.I).strip(" ,")
+        if len(re.findall(r"[a-z']+", rest.lower())) < 5 or not self._DESC_REST.search(rest):
+            return ""
+        return rest[:1].upper() + rest[1:]
+
+    _DANGLING = re.compile(r"(?i)\bhow (?:does|would|do) (?:that|it|this) (?:work|happen)\b|\bdoes that (?:make sense|sound "
+                           r"(?:good|okay|ok|alright|interesting))\b|\bwould that (?:work|be of interest|help)\b")
+    _LISTED = re.compile(r"(?i)\b(?:list|panel|on file|approved|contractors? (?:list|panel)|send (?:our|over|you) "
+                         r"(?:details|info))\b")
+
+    def _dangling(self, words: str, spoken: list[str]) -> bool:
+        """SARAH-FLOW (#23 T5: 'How does that work on your side?' straight after 'we're a London repairs ... firm',
+        and Ray's 'What do you mean?'): an ask about 'that' before she has said what 'that' is (our details on
+        file / their approved list)."""
+        if "?" not in words or not self._DANGLING.search(words):
+            return False
+        before = [str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"] + list(spoken)
+        return not any(self._LISTED.search(x) for x in before + [words.split("?")[0]])
 
     def _said_yes_to_time(self) -> bool:
         """BRAIN6 (call 15): after her 'have you got two minutes?' they said a clear yes ('Hello, Sarah. Uh, yeah,
         sure.') - she never asks for the time again. SARAH-FLOW: a yes after ANY of her time questions counts (a
         later who line asking again used to reset it), and so do 'go on' / 'make it quick' / 'what's it about?'."""
         asked = False
-        for t in self.transcript:
+        for t in self._fresh():
             text = str(t.get("text") or "")
             if t["who"] == "ai" and self._time_ask(text):
                 asked = True
@@ -947,7 +1000,7 @@ class CallSession:
     def _asked_questions(self) -> list[str]:
         """BRAIN5: every question she has asked on this call (her own words; 'still there?' aside)."""
         out = []
-        for t in gatekeeper.since_put_through(self.transcript):   # SARAH-GATEKEEPER: a new person after a transfer
+        for t in gatekeeper.since_put_through(self._fresh()):   # SARAH-GATEKEEPER: a new person after a transfer
             if t["who"] != "ai" or str(t.get("note") or "").startswith("silence"):   # hasn't been asked anything
                 continue
             sentences, rest = naturalness.split_sentences(naturalness.strip_tags(str(t.get("text") or "")) + " ")
@@ -1023,7 +1076,7 @@ class CallSession:
         """What the caller has already told her on this call (the topics of _GAVE; a firm's name to her who-do-you-use
         question counts as 'who they use')."""
         got = set()
-        for t in self.transcript:
+        for t in self._fresh():
             if t["who"] != "them":
                 continue
             text = str(t.get("text") or "")
@@ -1046,7 +1099,8 @@ class CallSession:
             return "line excuse"
         if script.self_talk(words):                      # BRAIN6 (call 15): 'I think I'm going round in circles'
             return "talk about herself"
-        if self._time_ask(words) and self._said_yes_to_time():
+        if (self._time_ask(words) and self._said_yes_to_time()) or \
+                (self._now_check(words) and self._time_asked()):   # SARAH-FLOW (#23): one time check a call
             return "asked for time again"                # BRAIN6 (call 15): they said 'yeah, sure' already
         detail = script.unasked_detail(words, said)      # COMPANY-FACTS: company no. / insurance amounts / review
         if detail:                                       # numbers only when they asked
@@ -1072,7 +1126,7 @@ class CallSession:
         return None
 
     def _move_on(self, clarified: bool, callers, company, unclear: bool, check_ok: bool = True, asked=(),
-                 why_us: bool = False, sty=None, said: str = "") -> list[str]:
+                 why_us: bool = False, sty=None, said: str = "", extra: str = "") -> list[str]:
         """BRAIN4: every sentence of her reply was dropped (asked again, blamed the line, pressed for a firm): the
         model once more, told to move on - its sentences through the same checks, up to its question. [] if none."""
         done = sorted({i for q in asked for i in script.question_intents(q)} - {"a good time"})
@@ -1081,6 +1135,8 @@ class CallSession:
                 "our details." if clarified or not check_ok else
                 "If you didn't catch something, say only 'Sorry, I didn't catch that.' and ask once. Never repeat or "
                 "check a firm's name; if they use several firms, ask if they'd be open to adding us to their list.")
+        if extra:                                        # SARAH-FLOW (#23): what this re-ask is for
+            note = extra
         if done:
             note += (" Already asked on this call (never again): " + ", ".join(done) + ". If nothing is left to ask, "
                      "add [END].")
@@ -1249,6 +1305,15 @@ class CallSession:
                          "their contractor list for repairs), then one simple question.")
         if script.cant_hear(said):
             notes.append("They can't hear you well: fewer, simpler words. Don't spell anything out.")
+        if self._desc_said() and (script.confused(said) or re.search(
+                r"(?i)\bwhat(?:'s| is) (?:this|the|this call|it) (?:call )?(?:is )?about\b|\bwhat (?:is )?(?:this|the) call\b|"
+                r"\bwhat do you (?:want|mean)\b", said)):  # SARAH-FLOW (Ray's test call #23 T26, T32)
+            notes.append("They still don't know what this is about. You've already said what we are, so never say "
+                         "'a London repairs and maintenance firm' again: give a new, fuller answer in two short "
+                         "sentences - what we'd do for them (a backup for leaks, damp, doors and the like when their usual "
+                         "firm can't get out) and why you rang (to get ConstFix on their approved contractor list).")
+        if self._time_asked() and not (script.cant_talk(said) or self._after_busy()):
+            notes.append("You've already checked the time once on this call: never ask again if now's okay.")
         if getattr(self, "_close_talk", False):        # SARAH-FLOW (Ray's test call #20)
             notes.append("You'd started your goodbye and they spoke over it: answer what they said in one or two "
                          "short sentences. Don't repeat our email, the goodbye or anything you've said already.")
@@ -1413,6 +1478,8 @@ class CallSession:
         t = " ".join(str(said or "").split())
         if not t or script.says_goodbye(t) or script.asks_repeat(t) or script.asks_address(t) or script.wants_out(t):
             return False
+        if self._restart_ask(t):                         # SARAH-FLOW (#21): 'start again' after the close
+            return True
         return "?" in t or script.asks_question(t) or len(re.findall(r"[a-z']+", t.lower())) >= 5
 
     _TRAILING = re.compile(r"(?i)(?:\.\.\.|\u2026|-|\b(?:has|have|had|is|are|was|were|the|a|an|to|of|and|or|but|what|which|"
@@ -1440,6 +1507,41 @@ class CallSession:
                 return True
         return False
 
+    _RESTART = re.compile(
+        r"(?i)\b(?:let'?s|let us|can you|could you|please|just|you need to|i want you to|so|we'?ll|shall we|now)\s+"
+        r"(?:\w+\s+)?(?:start|begin|try|do|run)\s+(?:(?:it|this|that|the call|the conversation|everything|all|the whole "
+        r"(?:thing|call))\s+)?(?:all\s+)?(?:over|again|from (?:the )?(?:start|beginning|top|scratch))\b|"
+        r"\bgo back (?:all the way|to (?:the )?(?:start|beginning|top)|to how we started)\b|\b(?:at|from) the "
+        r"(?:start|beginning) again\b|\bintroduce yourself (?:first|again|properly)\b|\bwaiting for you to start\b|"
+        r"\brestart (?:the call|it|everything|again|properly|from)\b|\bstart the (?:call|conversation) (?:again|over)\b|"
+        r"\bfrom the top\b")
+
+    def _restart_ask(self, said: str) -> bool:
+        """'Let's start everything over', 'Go back all the way, introduce yourself first', 'I'm waiting for you to
+        start' - they want the call from the beginning (never 'we'd have to start again with a new firm')."""
+        return bool(self._RESTART.search(" ".join(str(said or "").split())))
+
+    def _restart(self, said: str) -> tuple[str, bool]:
+        """SARAH-FLOW (Ray's test calls #21 T17-T29, #23): a real restart - the same opening as the first one (briefed:
+        exactly as the briefed gate gave it, no assistant line; not briefed: its opening with the AI disclosure,
+        unchanged), then the normal flow with the turn count and the flow's state (time check, questions, what was
+        said) counted from here. Persona, AI-disclosure, opt-out and close state are never reset. An AI question in
+        the same breath is answered truthfully first."""
+        text = self.opening_text or script.opening(self.briefed())
+        if script.asks_if_human(said):
+            text = f"{script.disclosure_for(said)} {text}"
+        note = ("team briefed (Ray): no assistant line" if self.briefed() else "virtual assistant said") + \
+            "; restart (they asked to start again)"
+        self._restart_at = len(self.transcript)
+        self.turns = 0
+        self._say("ai", text, note=note)
+        self._first_turn_safe()                          # LATENCY3: as for the first opening
+        return text, False
+
+    def _fresh(self) -> list[dict]:
+        """The transcript since the last restart (all of it if none) - what the flow's own state counts."""
+        return self.transcript[getattr(self, "_restart_at", 0) or 0:]
+
     def _gas_said(self) -> bool:
         """SARAH-FLOW (#206, #208: three times in a call): Ray's gas line was said on this call already."""
         return any(t["who"] == "ai" and script.GAS_LINE in str(t.get("text") or "") for t in self.transcript)
@@ -1454,7 +1556,7 @@ class CallSession:
                                                     if t["who"] == "ai"])
 
     def _prompt(self) -> str:
-        lines = [x for x in (self._line(t) for t in self.transcript[-20:]) if x]
+        lines = [x for x in (self._line(t) for t in self._fresh()[-20:]) if x]   # SARAH-FLOW: since a restart
         notes = self._notes()
         return ("The call so far:\n" + "\n".join(lines) + "\n\n" +
                 ("".join(f"Note: {n}\n" for n in notes)) +
@@ -1573,7 +1675,7 @@ class CallSession:
         """Ray's call #19 (17 Dec 19:59 UTC): after his 'Yeah, sure' she asked who looks after contractors, then who he
         uses, then the firm's name again, and never said why she was calling. Now: the short pitch first (once, when
         no line of hers has said why she's calling yet); 'myself' -> the ask; one question about them before the ask."""
-        mine = [str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"]
+        mine = [str(t.get("text") or "") for t in self._fresh() if t["who"] == "ai"]   # SARAH-FLOW: since a restart
         if not any(script.pitches(x) and re.search(r"(?i)\blist\b|\bpanel\b|\bon file\b", x) for x in mine):
             return [script.PITCH_NOTE]
         if any(script.made_the_ask(x) for x in mine):
@@ -1949,6 +2051,8 @@ class CallSession:
             self._say("ai", text, note=why_go)
             self._end("talked")
             return text, True
+        if self._restart_ask(said):                      # SARAH-FLOW (Ray's test calls #21 / #23: 'let's start everything
+            return self._restart(said)                   # over' got 'Sure, let's go back to the start.' and no restart)
         if self._odd_pair():                             # BRAIN5 (call 14): two turns running that make no sense
             text = f"{script.LET_GO} {script.close_and_bye(self.ctx.limits)}"
             self._say("ai", text, note="close: two unclear turns running")
@@ -2213,6 +2317,7 @@ class CallSession:
                                                    or (desk and gatekeeper.offers_message(said)))   # GATEKEEPER 5: a
         # message to pass on says who it's from ('It's Sarah from ConstFix, ...'), even though the desk heard her name
         confirmed = self._confirmed_her(said)
+        desc_said, dangling = self._desc_said(), False  # SARAH-FLOW (#23)
         max_sent = 1 if unclear or wrap else None
         mw = script.turn_max_words(self.ctx.limits)      # BRAIN2: limits voice.turn_max_words, style on or off
         # BRAIN6 (call 15: 'Fair question, and to be honest. Is that the kind ...?'): their direct question gets a whole
@@ -2353,6 +2458,19 @@ class CallSession:
                             words = cut
                             if not words:
                                 continue
+                    if not why and words and desc_said and self._DESC.search(words):   # SARAH-FLOW (#23): what
+                        cut = self._strip_desc(words)                   # we are, once a call
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                              {"call": self.call_id, "why": "what we are, again"})
+                        if not cut:
+                            moved_on = True
+                            continue
+                        words = cut
+                    if not why and words and self._dangling(words, spoken):   # SARAH-FLOW (#23 T5)
+                        self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                              {"call": self.call_id, "why": "ask before the reason"})
+                        dangling = True
+                        continue
                     if not why and words and confirmed and script.recap(words):   # SARAH-FLOW (#18)
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice",
                                               {"call": self.call_id, "why": "said back what they confirmed"})
@@ -2651,6 +2769,15 @@ class CallSession:
             spoken.append(script.GAS_LINE)               # SARAH-FLOW: nothing else to say but a gas offer (dropped):
             tail.append(script.GAS_LINE)                 # Ray's line after all - safer than any other words
             why = "gas"
+        if dangling and not end and not any(self._LISTED.search(x) for x in spoken) and \
+                not any("?" in x for x in spoken):       # SARAH-FLOW (#23 T5): the reason, then the ask
+            more = self._move_on(clarified, callers, company, soft_unclear, check_ok, asked, why_us, sty, said,
+                                 extra="Say why you're calling in one short sentence: to get ConstFix on their approved "
+                                       "contractor list. Then one simple question.")
+            more = [x for x in more if not script.said_in(x, spoken) and not self._dangling(x, spoken)]
+            for words in more:
+                spoken.append(words)
+                tail.append(words)
         if held is not None and not end:                 # BRAIN2: no close follows - her thanks is said after all
             spoken.append(held[1])
             tail.append(naturalness.with_tag(held[0], held[1]))
