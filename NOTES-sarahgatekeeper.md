@@ -27,7 +27,9 @@ I read NOTES-sarahflow.md first. The who-line loop work is not redone: SARAH-FLO
 - **#265 (healthcare reception):** "Hello, Example Healthcare, reception." got "sorry to catch you on reception ... is now alright?", which asks a screener for their time.
 - **sarahflow-5 (procurement desk):** "Send me what you've got and I'll pass it on." got three different email asks, then a muddle.
 - **No robot ever puts her on hold or transfers her to a new voice.** The GameMind gatekeeper (`robot_knowledge` `with_gatekeeper`, every third researched-persona call) only screens, in the same voice. So lessons 2 and 3 are proven by unit tests only. A request for QA or TEACH is below.
-- **My own diag** `sarahgatekeeper-d1` (`--report --summary --since-id 309`) had not come back by the time I finished. I used 1 of my 6 diag requests.
+- **My own diag** `sarahgatekeeper-d1` (`--report --summary --since-id 309`; 1 of my 6 requests) covered calls #309-#322, 14 scored, 4 with no FAIL. Naturalness median was 12: this was the Opus empty-reply period, when "The team will confirm" was said again and again, since fixed on main.
+  - Only 3 were researched-persona game calls (letting agent, school estates, RMC), and the summary printed no transcripts.
+  - So there is no new front-desk evidence from it; this needs to be re-checked after release.
 
 **Real calls** (AIxBlock home-service, 11,405 calls, `/home/claude/scripts/gatekeeper/gk_measure.py` run with `python3 -I`). Only numbers and phrase counts were taken; no sentence was copied. The same numbers are in the `gatekeeper.py` docstring.
 
