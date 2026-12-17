@@ -3449,7 +3449,10 @@ _SELF_TALK = re.compile(r"(?i)\bgoing round in circles\b|\bi'?m rambling\b|\bi'?
                         # SARAH-STYLE 17 Dec (robot calls #181, #206, #209): talk about the call instead of an answer -
                         # the prompt's own words ('The caller asked "..." twice'), 'I already went through that',
                         # 'I've got it a bit muddled', 'Sorry if I've come across as repeating myself'
-                        r"\bthe (?:caller|user)\b|\bthe assistant'?s?\b|\bi(?:'ve| have)? already (?:went|gone|been) "
+                        r"\bthe (?:caller|user)\b|\bthe assistant'?s?\b|"
+                        # SARAH-QA (robot #327 T7: 'Caller seems to be saying ...' - her own note, spoken aloud)
+                        r"^\W*(?:the )?caller (?:seems|appears|is|has|said|says|wants|asked|asks|might|may|just|"
+                        r"probably|sounds)\b|\b(?:note|internal note|stage direction)s?:|\bi(?:'ve| have)? already (?:went|gone|been) "
                         r"(?:through|over)\b|\b(?:as|like) i (?:said|mentioned|explained)\b|\bi(?:'ve| have)? already "
                         r"(?:said|mentioned|explained|covered|answered) (?:that|this|it)\b|\bi(?:'ve| have) got (?:it|that|"
                         r"this|things|myself) (?:a bit |a little |all )?(?:muddled|mixed up|confused)\b|\bcome across as "
@@ -3975,11 +3978,105 @@ _NO_SUBBIES = re.compile(
     r"operatives)\b|\b(?:everyone|everybody|all of them)(?:'s| is| are) (?:directly )?employed\b")
 
 
+class Cut(str):
+    """SARAH-QA: a sentence that passed check_reply only after its bad clause(s) went; .why = the limit they broke."""
+    why: str = ""
+
+
+# SARAH-QA 18 Dec (Teacher #3: 'The team will confirm that for you.' replaced real answers 52 times in 58 robot calls;
+# #307 'If they're out today, could you pass a message on?' -> the time ban; Ray's #20 T20 the fire-door ban): with
+# clause_drop, a sentence that breaks a limit loses only the clause that breaks it ('could you pass a message on?' is
+# said); with nothing left it is not said at all ("", why) and the session moves on. FALLBACK is never the answer to a
+# sentence that only had one bad clause. Every limit still applies to what is said: the rest is checked again, whole.
+# Not cut: gas (Ray's line), a client's name, an invented claim, a claim to be a person (the AI truth line).
+CUT_WHYS = frozenset({"price", "never said on a call", "other number", "time or date", "arrival promise", "booking",
+                      "fire-door certification", "terms", "pressure", "comparison", "promise", "not our service",
+                      "prior contact", "personal contact", "accreditation", "portal claim"})
+_CLAUSE_SEP = re.compile(r"(\s*[,;:]\s+|\s+[-\u2013\u2014]\s+|\s+(?=(?:but|so|because|although|though|unless|which|"
+                         r"or|and (?:we|we'?ll|we'?re|i|i'?ll|they|you|it|that|the team|someone|our))\b))", re.I)
+_CLAUSE_LEAD = re.compile(r"(?i)^(?:but|so|because|although|though|unless|which|or|and)\s+")
+_FILLER_ONLY = re.compile(r"(?i)^\W*(?:(?:so|and|but|yeah|yes|um+|uh+|er+m?|okay|ok|right|well|oh|then|also|plus|sure|"
+                          r"great|lovely|no problem|no worries|of course)\W*)*$")
+
+
+def _limit_why(t: str, called: str | None, facts: bool) -> str | None:
+    """The first of Ray's limits the words break (as check_reply orders them), or None."""
+    if not _money_ok(t, facts):
+        return "price"
+    if not clients_ok(t, called):
+        return "client named"
+    if NEVER_SAY.search(t):
+        return "never said on a call"
+    for why, rx in BANNED:
+        if facts and why == "accreditation" and _NICEIC_OK.search(t) and not rx.search(_NICEIC_OK.sub(" ", t)):
+            continue
+        if facts and why == "portal claim" and _PORTAL_FACT.search(t):
+            continue
+        if why == "other number":
+            if any(n for n in rx.findall(t) if re.sub(r"\D", "", n) != re.sub(r"\D", "", CALLBACK)):
+                return why
+            continue
+        if why == "gas":
+            if gas_claim(t):
+                return why
+            continue
+        if why == "fire-door certification":
+            if rx.search(_CHAS_CERT.sub(" ", t)):
+                return why
+            continue
+        if rx.search(t):
+            return why
+    return None
+
+
+def drop_bad_clauses(t: str, called: str | None = None, facts: bool = False) -> str:
+    """The sentence without the clauses (split at , ; : dashes and but / so / because / 'and we' ...) that break a
+    cuttable limit; '' when nothing worth saying is left."""
+    parts = _CLAUSE_SEP.split(" ".join(str(t or "").split()))
+    end = parts[-1].rstrip()[-1:] if parts and parts[-1].rstrip()[-1:] in ".?!" else "."
+    clauses, seps = parts[0::2], [""] + parts[1::2]
+    kept = []
+    for sep, c in zip(seps, clauses):
+        if c.strip() and _limit_why(c, called, facts) is None:
+            kept.append((sep, c.strip()))
+        elif c.strip() and _limit_why(c, called, facts) not in CUT_WHYS:
+            return ""                                    # a limit that is never cut: the sentence goes whole
+    if not kept:
+        return ""
+    out = kept[0][1]
+    for sep, c in kept[1:]:
+        out += (sep if sep.strip() else " ") + c
+    out = _CLAUSE_LEAD.sub("", out.strip(" ,;:-")).strip()
+    out = re.sub(r"[\s,;:.!?-]+$", "", out)
+    if not out or _FILLER_ONLY.match(out) or len(re.findall(r"[A-Za-z']+", out)) < 2:
+        return ""
+    q = "?" if end == "?" and re.search(r"(?i)^(?:could|can|would|will|is|are|do|does|did|have|has|what|who|when|"
+                                        r"where|why|how|which|shall|should)\b", out) else ("." if end == "?" else end)
+    return out[:1].upper() + out[1:] + q
+
+
+_TEAM_NOT = re.compile(r"(?i)\bwhat (?:do|d'you) you (?:actually |even |guys )?do\b|\bwhat(?:'s| is) (?:this|it|the "
+                       r"call) (?:about|regarding)\b|\bwhy (?:should|would) (?:i|we)\b|\bwhy (?:choose|use|pick) "
+                       r"(?:you|constfix)\b|\bwho(?:'s| is| are) (?:this|you|it|calling|speaking)\b|\btake a message\b|"
+                       r"\bhow are you\b|\bhow'?s it going\b")
+
+
+def asks_for_team(said: str | None) -> bool:
+    """SARAH-QA: they asked something only the team can answer (a question, not 'what do you do?', 'why you?', 'who's
+    this?', 'can I take a message?' or 'how are you?' - hers to answer)."""
+    t = " ".join(str(said or "").split())
+    q = "?" in t or bool(re.match(r"(?i)^\W*(?:(?:and|so|but|okay|right|well)\W+)?(?:what|how|when|where|which|who|why|"
+                                  r"do|does|did|are|is|can|could|will|would|have|has)\b", t))
+    return q and not _TEAM_NOT.search(t)
+
+
 def check_reply(text: str | None, called: str | None = None, facts: bool = False,
-                persona=None) -> tuple[str, str | None]:
+                persona=None, clause_drop: bool = False) -> tuple[str, str | None]:
     """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
     to be a person or invents personal details becomes AI_DISCLOSURE. Stage directions / markdown are dropped first
-    (HUMAN-C: a voice reading '*laughs*' or a bullet list is what sounds robotic)."""
+    (HUMAN-C: a voice reading '*laughs*' or a bullet list is what sounds robotic). clause_drop (SARAH-QA, limits
+    voice.clause_drop): a limit in CUT_WHYS drops only the clause that breaks it - a Cut (its .why set) when the rest
+    passes every check, ('', why) when nothing is left - never FALLBACK."""
     t = " ".join(spoken((text or "").replace("[END]", " ")).split())
     if not t:
         return FALLBACK, "empty"
@@ -3998,6 +4095,17 @@ def check_reply(text: str | None, called: str | None = None, facts: bool = False
         return AI_TRUTH, "claimed to be a person / personal details"
     if LIFE_CLAIM.search(t) and not (persona is not None and persona.allows(t)):
         return "", "human life"                          # HUMAN2: a life of her own is never said - the sentence goes
+    if clause_drop:                                      # SARAH-QA: only the bad clause goes
+        why = _limit_why(t, called, facts)
+        if why in CUT_WHYS:
+            rest = drop_bad_clauses(t, called, facts)
+            if rest:
+                again, why2 = check_reply(rest, called, facts, persona)   # the rest, checked again whole
+                if why2 is None and again:
+                    out = Cut(again)
+                    out.why = why
+                    return out, None
+            return "", why
     if not _money_ok(t, facts):
         return FALLBACK, "price"
     if not clients_ok(t, called):

@@ -210,6 +210,37 @@ Also on these Opus calls, for the Opus decision:
 
 New scorer FAIL `spelt ConstFix wrong` (any spelling that starts with C and isn't C-O-N-S-T-F-I-X). Of 173 past calls, it fires only on #354.
 
+## Teacher #3: "The team will confirm that for you." replaced real answers (52 times in 58 robot calls)
+### Every place a filter swaps in FALLBACK (script.check_reply)
+| limit | before | now (`clause_drop` on) |
+|---|---|---|
+| time or date, arrival promise, booking, terms, price words, pressure, comparison, promise, not our service, prior contact, personal contact, accreditation, portal claim, fire-door certification, other number, never-said (Liverpool ...), money (£ / pounds) | the whole sentence → FALLBACK, and the turn ended | **only the clause that breaks it goes.** Clauses split at , ; : dashes and but / so / because / "and we/I/they ...". What is left is checked again, whole, against every limit. Nothing left → the sentence is not said and she carries on (the move-on, or a plain "Okay." if nothing else was said). |
+| gas | Ray's gas line | unchanged |
+| a client's name | FALLBACK (the session drops the sentence) | unchanged |
+| invented claim, claim to be a person / a life | dropped / the AI truth line | unchanged (hard line) |
+| the model said nothing usable | FALLBACK | unchanged |
+
+FALLBACK stays where Ray's rule needs it: they asked something only the team can answer (`script.asks_for_team`), e.g. "How quickly can you get someone out?" or "How much do you charge?". It is not used for "what do you do?", "why you?", "who's this?", "can I take a message?" or "how are you?".
+
+Examples (`check_reply(..., clause_drop=True)`):
+- #307: "If they're out today, could you pass a message on?" becomes "Could you pass a message on?"
+- "Yeah, that's us, could you let them know ... tomorrow?" becomes "Yeah, that's us."
+- "We move fast on emergencies, usually within two hours." becomes "We move fast on emergencies."
+- "We're CHAS accredited, and our fire doors are certified." becomes "We're CHAS accredited."
+- "It costs about £200, but the team will send a quote." becomes "The team will send a quote."
+- "Could I try them again tomorrow?" is not said.
+
+**Switch:** limits `voice.clause_drop: robot` (robot calls + Ray's test phone). It is used in her reply loop and in the move-on. **OPEN DECISION for Ray:** `true` puts it on real calls. No new wording: it only ever removes words.
+
+### #327 T7: her own note spoken aloud ("Caller seems to be saying ...")
+`script.self_talk` now also catches "Caller seems / is / said / wants ..." as the subject of her sentence, and "Note:". The session already drops such a sentence (BRAIN6 self-talk).
+
+### Tests
+- tests/test_sarahqa.py now has 107 tests. The 26 Teacher #3 ones (check_reply cases, asks_for_team, the #307 turn through the real session, the note filter) fail on 0208. One guard passes on both: a team question still gets FALLBACK.
+- All 104 voice test files, with the 4 AGENT_RULES deselects: 3,112 passed.
+  - 3 failed, the same way on main: test_seasonal::...said_once, plus the 2 network-only ones (smartturn, voiceb_loop_free).
+  - test_latency::test_robot_test_calls_use_the_same_voice_model... also fails the same way on main (SARAH-TIMING's sarah_model).
+
 ## After each release (part 2)
 After each `Release:` on main, 2 `decider` robot calls via diag: `leadbot voice.loopback --report --persona decider --max-calls 2 --wait 300` (robot calls only). I read them and send the lead a 5-line verdict: what went well; each mistake with call id / T<n>; whose area it is (flow / style-pitch / timing). See the log below.
 

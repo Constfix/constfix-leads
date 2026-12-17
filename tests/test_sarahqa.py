@@ -893,3 +893,88 @@ def test_the_judge_knows_rays_answer_to_who_gave_you_my_number_robot_357():
     from leadbot.voice import script
     facts = rp.true_facts()
     assert script.NUMBER_SOURCE in facts and "call list" in facts
+
+
+# ================================================================ Teacher #3: FALLBACK replaced real answers (52 / 58)
+@pytest.mark.parametrize("text,want", [
+    ("If they're out today, could you pass a message on?", "Could you pass a message on?"),             # #307 T7
+    ("Yeah, that's us, could you let them know we called when they're back in tomorrow?", "Yeah, that's us."),   # T11
+    ("We move fast on emergencies, usually within two hours.", "We move fast on emergencies."),
+    ("We're CHAS accredited, and our fire doors are certified.", "We're CHAS accredited."),
+    ("It costs about £200, but the team will send a quote.", "The team will send a quote."),
+    ("Could I try them again tomorrow?", ""), ("Sure, we can be there today.", ""),
+    ("We're CHAS certified and SafeContractor accredited.", "")])
+def test_a_limit_drops_only_the_clause_that_breaks_it(text, want):
+    from leadbot.voice import script
+    got, why = script.check_reply(text, clause_drop=True)
+    assert got == want and (why is None) == bool(want)
+    assert script.check_reply(text)[0] == script.FALLBACK                       # without the switch: as before
+    if want:
+        assert script.check_reply(got)[1] is None                              # what is left passes every check
+
+
+@pytest.mark.parametrize("text,want", [
+    ("We work with Urang, and we fix leaks.", "The team will confirm that for you."),   # a client: as before (dropped
+    ("Yes, we do boilers and gas, and leaks.", None),                                  # by the session); gas: Ray's
+    ("I'm a real person, and we fix leaks.", None)])                                   # line; a person: the AI truth
+def test_limits_that_are_never_cut_behave_as_before(text, want):
+    from leadbot.voice import script
+    assert script.check_reply(text, clause_drop=True) == script.check_reply(text)
+    if want:
+        assert script.check_reply(text, clause_drop=True)[0] == want
+
+
+@pytest.mark.parametrize("said,team", [("Can you get there today?", True), ("How much do you charge?", True),
+                                       ("The premises officer is out today.", False), ("Urang.", False),
+                                       ("So what do you actually do?", False), ("Why should we choose you?", False),
+                                       ("Can I take a message?", False), ("Who's this?", False)])
+def test_fallback_only_for_a_question_only_the_team_can_answer(said, team):
+    from leadbot.voice import script
+    assert script.asks_for_team(said) is team
+
+
+def _qa_session(ctx, replies, robot=True):
+    from test_sarahflow import _session
+    s = _session(ctx, replies)
+    return s
+
+
+def test_call_307_turn_keeps_her_question_now(ctx, monkeypatch):
+    from leadbot.voice import session as session_mod
+    real = session_mod._vlimit
+    monkeypatch.setattr(session_mod, "_vlimit", lambda c, k, d: True if k == "clause_drop" else real(c, k, d))
+    s = _qa_session(ctx, ["Lovely.", "No problem. If they're out today, could you pass a message on?"])
+    s.opening()
+    s.hear("Hello, school reception.")
+    reply, _ = s.hear("I'm on reception, so I can take a message, but the premises officer is out today.")
+    assert "Could you pass a message on?" in reply and "The team will confirm" not in reply
+    assert "today" not in reply.split("No problem.")[-1]
+
+
+def test_a_question_only_the_team_can_answer_still_gets_the_fallback(ctx, monkeypatch):
+    from leadbot.voice import session as session_mod
+    real = session_mod._vlimit
+    monkeypatch.setattr(session_mod, "_vlimit", lambda c, k, d: True if k == "clause_drop" else real(c, k, d))
+    s = _qa_session(ctx, ["Lovely.", "We can be there tomorrow morning."])
+    s.opening()
+    s.hear("Yeah, sure.")
+    reply, _ = s.hear("How quickly can you get someone out?")
+    assert "The team will confirm that for you." in reply and "tomorrow" not in reply
+
+
+def test_a_statement_turn_with_nothing_left_never_gets_the_fallback(ctx, monkeypatch):
+    from leadbot.voice import session as session_mod
+    real = session_mod._vlimit
+    monkeypatch.setattr(session_mod, "_vlimit", lambda c, k, d: True if k == "clause_drop" else real(c, k, d))
+    s = _qa_session(ctx, ["Lovely.", "Ah, they're out today.", "Could you pass a message on to them?"])
+    s.opening()
+    s.hear("Hello, school reception.")
+    reply, _ = s.hear("The premises officer is out today.")
+    assert "The team will confirm" not in reply and "today" not in reply
+
+
+def test_her_own_note_is_never_said_robot_327():
+    from leadbot.voice import script
+    assert script.self_talk("Caller seems to be saying they're busy right now.")
+    assert script.self_talk("Note: they want an email.")
+    assert not script.self_talk("Could you pass a message on?")
