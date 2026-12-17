@@ -400,6 +400,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
                                    # | false (the old 'say it again, slowly')
+  who_short: robot                 # SARAH-FLOW 18 Dec (teacher's #1: people answer 'who's this?' in ~3 words): true = 'It's
+                                   # Sarah from ConstFix.' (the approved who line's first words), robot = robot calls only
+                                   # (measured first, Ray decides for real calls), false = the whole first sentence
   # stt_vocab_extra: "Name One, Name Two"   # more firm names / words (firm names only - never a person's name)
   ack_at_s: 1.2                    # STT-LATENCY: the 'Mm, okay.' clip only if nothing is ready 1.2 s after the
   ack_every: 3                     # caller's last sound, and at most one turn in 3 (9 in 14 turns sounded canned)

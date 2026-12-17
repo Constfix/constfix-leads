@@ -483,3 +483,48 @@ def test_one_stock_line_after_a_real_reply_is_still_fine(ctx):
     assert s.hear("Do you do EICRs?") == (script.FALLBACK, False)
     assert s.hear("Okay, go on then.")[0].endswith("Who looks after that?")
     assert s.hear("Are you insured?") == (script.FALLBACK, False)   # not twice running: still the line
+
+
+# ---------------------------------------------------------------- 11. teacher's #1: who's this? short; time asked once
+WHO_FIRST = "It's Sarah from ConstFix, we're a London repairs and maintenance company."
+
+
+def _robot_session(ctx, replies, seen=None):
+    from leadbot.voice import loopback
+    s = _session(ctx, replies, seen)
+    tok = loopback.TOKEN_PREFIX + "flowtest"
+    ctx.db.execute("UPDATE voice_calls SET token=? WHERE id=?", (tok, s.call_id))
+    s.call = dict(s.call, token=tok)
+    return s
+
+
+def test_who_after_a_yes_never_asks_for_time_again_robots_273_279_296(ctx):
+    s = _session(ctx, ["Lovely. We'd like to get ConstFix on your approved contractor list. Who looks after that?"])
+    s.opening()
+    s.hear("Yeah, go on.")                                           # a yes to 'have you got two minutes?'
+    reply, _ = s.hear("Sorry, who's this again?")
+    assert reply == WHO_FIRST and "two minutes" not in reply         # was the whole line + 'Have you got two minutes?'
+
+
+def test_who_before_any_yes_still_asks_once(ctx):
+    s = _session(ctx, [])
+    s.opening()
+    assert s.hear("Sorry, who is this?") == (script.briefed_who_line(), False)   # real calls: Ray's line as it is
+
+
+def test_robot_calls_get_the_short_who_answer(ctx):
+    s = _robot_session(ctx, ["Lovely. We'd like to get ConstFix on your approved contractor list. Who looks after that?"])
+    s.opening()
+    assert s.hear("Sorry, who is this?") == ("It's Sarah from ConstFix. Have you got two minutes?", False)
+    s.hear("Yeah, go on.")
+    assert s.hear("Who did you say you were?") == ("It's Sarah from ConstFix.", False)
+
+
+def test_her_own_time_question_after_a_yes_is_dropped_in_any_words_robot_285(ctx):
+    s = _session(ctx, ["Great. We'd like to get on your contractor list. Is now still okay for a quick chat?",
+                       "Have you got a sec? Who looks after contractors?"])
+    s.opening()
+    reply, _ = s.hear("Yeah, go on, make it quick.")
+    assert "still okay" not in reply and "contractor list" in reply
+    reply, _ = s.hear("Right.")
+    assert "got a sec" not in reply and reply.endswith("Who looks after contractors?")

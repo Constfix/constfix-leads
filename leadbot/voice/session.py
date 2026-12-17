@@ -784,13 +784,41 @@ class CallSession:
     _NOT_MODEL = ("email", "close", "silence", "asked if a person", "asked about", "asked who", "gas", "answerer",
                   "opening", "team briefed", "virtual assistant", "after 'still there?'", "they asked her")
 
+    # SARAH-FLOW (teacher's #1, 18 Dec: she asked for the time 21 times over 35 robot calls, 4 in #285; the who line
+    # asked it again after a yes in 5 of 9 calls, 3 hung up next - #273 #279 #296): every way she asks for the time
+    _TIME_ASK = re.compile(r"(?i)\b(?:is (?:now|this|it) (?:still )?(?:an? )?(?:ok(?:ay)?|alright|good|bad|right|"
+                           r"convenient)(?: time| moment)?\b|(?:have you |you )?got (?:a|two|a few|one|a quick) (?:minute|"
+                           r"minutes|min|sec|second|moment)\b|\b(?:a )?(?:good|bad|better|okay|ok) (?:time|moment)\b|"
+                           r"\bquick (?:chat|word|one)\?)")
+
+    def _time_ask(self, text: str | None) -> bool:
+        t = str(text or "")
+        return "?" in t and ("a good time" in script.question_intents(t) or bool(self._TIME_ASK.search(t)))
+
     def _said_yes_to_time(self) -> bool:
-        """BRAIN6 (call 15): after her last 'have you got two minutes?' they said a clear yes ('Hello, Sarah. Uh, yeah,
-        sure.') - she never asks for the time again."""
-        asked = max((i for i, t in enumerate(self.transcript) if t["who"] == "ai"
-                     and "a good time" in script.question_intents(t.get("text"))), default=None)
-        return asked is not None and any(t["who"] == "them" and script.clear_yes(t.get("text"))
-                                         for t in self.transcript[asked + 1:])
+        """BRAIN6 (call 15): after her 'have you got two minutes?' they said a clear yes ('Hello, Sarah. Uh, yeah,
+        sure.') - she never asks for the time again. SARAH-FLOW: a yes after ANY of her time questions counts (a
+        later who line asking again used to reset it), and so do 'go on' / 'make it quick' / 'what's it about?'."""
+        asked = False
+        for t in self.transcript:
+            text = str(t.get("text") or "")
+            if t["who"] == "ai" and self._time_ask(text):
+                asked = True
+            elif t["who"] == "them" and asked and not script.cant_talk(text) and not script.wants_out(text) and \
+                    not script.who_confused(text) and (script.clear_yes(text) or script.still_listening(text)):
+                return True
+        return False
+
+    def _who_line(self) -> str:
+        """SARAH-FLOW (teacher's #1: people answer 'who's this?' in about 3 words and carry on): Ray's who line, never
+        its 'Have you got two minutes?' after they said yes; with limits voice.who_short ('robot' = robot calls only,
+        Ray decides for real calls) only its first words, 'It's Sarah from ConstFix.' - the approved words, cut."""
+        full = script.briefed_who_line()
+        who, _, ask = full.rpartition(". ")
+        who = who + "."
+        if self._switch("who_short", "robot"):
+            who = who.split(",")[0] + "."
+        return who if self._said_yes_to_time() else f"{who} {ask}"
 
     def _checks_used(self) -> int:
         """BRAIN5 (Ray's call 14: five checks in five phrasings): her turns so far that checked what they said."""
@@ -841,7 +869,7 @@ class CallSession:
             return "line excuse"
         if script.self_talk(words):                      # BRAIN6 (call 15): 'I think I'm going round in circles'
             return "talk about herself"
-        if "a good time" in script.question_intents(words) and self._said_yes_to_time():
+        if self._time_ask(words) and self._said_yes_to_time():
             return "asked for time again"                # BRAIN6 (call 15): they said 'yeah, sure' already
         detail = script.unasked_detail(words, said)      # COMPANY-FACTS: company no. / insurance amounts / review
         if detail:                                       # numbers only when they asked
@@ -1475,7 +1503,7 @@ class CallSession:
                 self._say("ai", line, note="answerer didn't know ConstFix / Sarah: automated assistant said")
                 return line, False
             if script.who_confused(said) and not self._who_again():   # SIM 17 Dec: a briefed firm - who + what,
-                line = script.briefed_who_line()         # short (not the full assistant line); 'a robot?' is answered
+                line = self._who_line()                  # short (not the full assistant line); 'a robot?' is answered
                 self._say("ai", line, note="asked who is calling (briefed): name + ConstFix")   # above
                 return line, False
             # SARAH-FLOW (#189, #195): asked again straight after her who line - the model says it another way (what
