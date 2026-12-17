@@ -1,0 +1,9 @@
+== diag trades1b at 2026-12-17T04:37:06Z (server time UTC) ==
+
+$ sql: SELECT firm_id, ts, substr(data,1,1500) FROM events WHERE type='verified' AND firm_id IN (4469,4518,1196,799) ORDER BY id DESC LIMIT 6
+firm_id	ts	substr(data,1,1500)
+4518	2026-12-16 20:09:56	{"secs": {"crawl": 15.7, "rules": 0.1, "area": 0.1, "corporate": 0.0, "activity": 0.0, "fact": 0.0, "contacts": 0.0, "form": 0.0, "total": 16.0}, "pages": ["https://segplc.com/", "https://segplc.com/contact/", "https://segplc.com/about/", "https://segplc.com/about/brand/", "https://segplc.com/swimmi
+4469	2026-12-16 19:47:36	{"secs": {"crawl": 11.9, "rules": 0.1, "area": 0.3, "corporate": 6.8, "activity": 0.0, "fact": 0.0, "contacts": 0.0, "form": 0.0, "total": 19.4}, "pages": ["https://primelectrics.co.uk/", "https://primelectrics.co.uk/contact-us/", "https://primelectrics.co.uk/electrical-installation-condition-report
+1196	2026-12-16 00:25:29	{"pages": ["https://btu-group.com/", "https://btu-group.com/contact-us/", "https://btu-group.com/about-us/", "https://btu-group.com/people/", "https://btu-group.com/opportunities-at-btu/", "https://btu-group.com/sectors/"], "phones": ["<phone>", "<phone>"], "segment_by": "rules", "segment"
+799	2026-12-15 14:00:56	{"pages": ["https://icecleaning.co.uk/", "https://www.icecleaning.co.uk/contact", "https://www.icecleaning.co.uk/mould/social-housing-and-landlords", "https://www.icecleaning.co.uk/mould/social-housing-and-landlords/awaabs-law", "https://www.icecleaning.co.uk/company/about", "https://www.icecleaning
+(4 row(s))
