@@ -141,3 +141,4 @@
 2026-12-17T19:29:10Z {"tag": "release-20261217-2321", "result": "deployed", "title": "Release: robot scoring fixes - true company facts no longer failed as 'invented'; answered concerns now count"}
 2026-12-17T19:33:39Z {"tag": "release-20261217-2331", "result": "deployed", "title": "Release: Sarah answers worries with the right true facts, shorter replies (one reaction, no list-reading, <=30 words), never says a sentence twice in a turn"}
 2026-12-17T19:38:13Z {"tag": "release-20261217-2335", "result": "deployed", "title": "Release: Sarah opens 1 s sooner after 'Hello?', never drops her opening when the caller keeps talking, answers a second question after the gas line; robot no\u2026"}
+2026-12-17T19:41:00Z {"result": "voice voice up", "tag": "release-20261217-2335"}
