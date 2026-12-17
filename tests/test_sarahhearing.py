@@ -217,3 +217,45 @@ def test_the_bench_counts_tails_and_lost_words_per_option():
     assert (s["rt_v2_fb"]["noise"]["tail_words"], s["rt_v2_fb"]["all"]["lost_words"]) == (0, 2)
     text = "\n".join(hearbench.table({"summary": s, "conditions": ["clean", "noise"]}))
     assert "room tails" in text and "rt_v2_fb" in text
+
+
+# ---------------------------------------------------------------- lesson 4: whisper's own doubt (robot calls)
+def test_whisper_doubts_a_garbled_short_turn_but_never_vouches_for_one():
+    wh = hearing.WhisperHeard()
+    wh.heard([(" Highl on the set.", -2.1)])                          # exp(-2.1) = 0.12: under UNSURE_P
+    assert wh.doubt_for("Highl on the set.") == "unsure" and wh.unsure == 1
+    wh.heard([(" Caron.", -0.05)])                                   # confidently wrong: no claim either way
+    assert wh.doubt_for("Caron.") is None
+    wh.heard([(" Highl on the set.", -2.1)])
+    assert wh.doubt_for("Hang on a sec.") is None                    # not the words whisper gave
+
+
+def test_whisper_doubt_is_robot_calls_only_by_default():
+    assert hearing.whisper_doubt_on({}, robot=True) and not hearing.whisper_doubt_on({}, robot=False)
+    assert hearing.whisper_doubt_on({"stt_whisper_doubt": True}, robot=False)
+    assert not hearing.whisper_doubt_on({"stt_whisper_doubt": "false"}, robot=True)
+
+
+def test_the_whisper_wrapper_reports_the_kept_segments_confidence():
+    from leadbot.voice import agent
+    import types
+    segs = [types.SimpleNamespace(text=" Highl on the set.", avg_logprob=-2.1, no_speech_prob=0.1),
+            types.SimpleNamespace(text=" you", avg_logprob=-0.2, no_speech_prob=0.95)]      # dropped: no speech
+    fake = types.SimpleNamespace(transcribe=lambda audio, **kw: (iter(segs), None))
+    w = agent._FastWhisper(fake)
+    got = []
+    w._heard = got.append
+    out, _ = w.transcribe([0.0] * 16000)
+    list(out)
+    assert got == [[(" Highl on the set.", -2.1)]]
+
+
+def test_the_bridge_uses_whispers_doubt_when_no_hosted_hearing(ctx):
+    from tests.test_ackguard import Clock, _bridge
+    b = _bridge(ctx, Clock(), "tokSH4")
+    b.hearing = None
+    b.whisper_heard = hearing.WhisperHeard()
+    b.whisper_heard.heard([(" Highl on the set.", -2.1)])
+    b.heard("Highl on the set.")
+    them = [t for t in b.session.transcript if t["who"] == "them"]
+    assert them[-1].get("note") == "unsure"

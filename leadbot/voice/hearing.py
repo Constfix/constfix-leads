@@ -1806,6 +1806,51 @@ def doubt(text: str | None, probs) -> str | None:
     return None
 
 
+class WhisperHeard:
+    """SARAH-HEARING 4/: whisper's own confidence for the turn it just heard - each kept segment's exp(avg_logprob)
+    given to its words, judged by doubt(). Only ever 'unsure' (whisper is often confidently wrong: 'Caron.' for 'Go
+    on.' on the bench), never 'sure'. Robot calls hear with whisper base 80% of the time; the robots' 'listening'
+    fails are mostly whisper mishearings answered as if they made sense."""
+
+    def __init__(self):
+        self.last: tuple | None = None
+        self.unsure = 0
+
+    def heard(self, segs) -> None:
+        """segs: [(text, avg_logprob)] of the segments whisper kept for one turn."""
+        import math
+        probs, texts = [], []
+        for text, lp in segs or ():
+            t = str(text or "").strip()
+            if not t:
+                continue
+            try:
+                p = math.exp(min(0.0, float(lp)))
+            except (TypeError, ValueError):
+                p = None
+            texts.append(t)
+            probs += [(w, p) for w in t.split()] if p is not None else []
+        text = " ".join(texts)
+        d = doubt(text, probs) if text and len(probs) == len(text.split()) else None
+        self.last = (text, d) if text else None
+        self.unsure += d == "unsure"
+
+    def doubt_for(self, text: str | None) -> str | None:
+        got = self.last
+        if not got or got[1] != "unsure" or norm_text(text or "") != norm_text(got[0]):
+            return None
+        return "unsure"
+
+
+def whisper_doubt_on(c: dict | None, robot: bool) -> bool:
+    """limits voice.stt_whisper_doubt: 'robot' (default - robot calls only, measured before a real call hears it with
+    whisper) | true | false."""
+    v = (c or {}).get("stt_whisper_doubt", "robot")
+    if str(v).strip().lower() == "robot":
+        return bool(robot)
+    return _on(v)
+
+
 def use_kind(svc, fn) -> None:
     """The agent tells the speech-to-text how to read what Sarah just asked (turn_kind of her last line)."""
     if svc is not None and fn is not None and hasattr(svc, "leadbot_kind"):

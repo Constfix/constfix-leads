@@ -1559,7 +1559,9 @@ class TurnBridge:
         self.latency.heard()
         heard = None                                     # SARAH-HEARING: how sure the hearing is of these words
         try:
-            heard = self.hearing.doubt_for(text) if getattr(self, "hearing", None) is not None else None
+            src = getattr(self, "hearing", None)
+            src = src if src is not None else getattr(self, "whisper_heard", None)   # SARAH-HEARING 4/: whisper's
+            heard = src.doubt_for(text) if src is not None else None
         except Exception:                                # noqa: BLE001 - the text rules decide
             heard = None
         gen = self.session.hear_stream(text, filler=self.fillers.pick(self.session.turns + 1),
@@ -2684,6 +2686,7 @@ class _FastWhisper:
 
     def __init__(self, model, beam: int = 1, prompt: str | None = STT_PROMPT):
         self._m, self._beam, self._prompt = model, beam, prompt
+        self._heard = None                               # SARAH-HEARING 4/: the call's hearing.WhisperHeard.heard
 
     def transcribe(self, audio, **kw):
         if STT_TRIM.get("on", True):                     # LATENCY: no long silence after the words (whisper's time)
@@ -2695,13 +2698,23 @@ class _FastWhisper:
             kw.setdefault("initial_prompt", self._prompt)
         segs, info = self._m.transcribe(audio, **kw)
 
+        heard = self._heard
+
         def counted():
             _WHISPER_STATS["segments"] += 1
+            kept = []
             for seg in segs:
                 p = getattr(seg, "no_speech_prob", 0.0) or 0.0
                 out = _Seg(seg, phantom(getattr(seg, "text", ""), p))
                 _WHISPER_STATS["kept" if out.no_speech_prob < NO_SPEECH_MAX else "dropped_no_speech"] += 1
+                if out.no_speech_prob < NO_SPEECH_MAX:
+                    kept.append((getattr(seg, "text", ""), getattr(seg, "avg_logprob", None)))
                 yield out
+            if callable(heard):                          # SARAH-HEARING 4/: whisper's own confidence for the turn
+                try:
+                    heard(kept)
+                except Exception:                        # noqa: BLE001 - never breaks hearing
+                    pass
         return counted(), info
 
     def __getattr__(self, name):
@@ -2823,6 +2836,7 @@ def make_stt(ps: dict, cfg: dict | None = None, ctx=None):
             self._model = shared_whisper(str(name), getattr(self, "_device", "cpu"),
                                          getattr(self, "_compute_type", "int8"), int(ps["stt_beam_size"]))
             self._model._prompt = vocab["prompt"]        # HEARING-VOCAB: this call's words (its own wrapper)
+            self._model._heard = None                    # SARAH-HEARING 4/: set per call after this (robot calls)
             check = getattr(self, "_unsupported_language", None)
             why = check() if callable(check) else None
             if why:
@@ -5573,6 +5587,11 @@ def _run() -> int:
         else:
             services = await build_services(c, ctx)      # model loading off the loop
         bridge.hearing = getattr(services.get("stt"), "leadbot_hearing", None)
+        if bridge.hearing is None and hearing.whisper_doubt_on(c, robot) and services.get("stt") is not None:
+            bridge.whisper_heard = hearing.WhisperHeard()                     # SARAH-HEARING 4/: whisper's doubt
+            m = getattr(services["stt"], "_model", None)
+            if m is not None and hasattr(m, "_heard"):
+                m._heard = bridge.whisper_heard.heard
         bridge.stt_choice = _STT_ACTIVE.get("choice")
         terms = getattr(bridge, "vocab", None)           # HEARING-VOCAB: + the firm being called (before it connects);
         hearing.use_terms(services.get("stt"), terms,    # HEARING-10: robot calls on Scribe too (loopback scribe_share)
