@@ -393,3 +393,16 @@ def test_her_long_sentence_is_split_on_the_line(ctx):
                               "list. How does that work your side?"), "Yeah, go on, what's it about?")
     assert said.startswith("We're a London repairs and maintenance firm. We'd like to get on your contractor list.")
     assert "short sentences" in script.ANSWER_TIPS.lower() and "under ten words" in script.ANSWER_TIPS
+
+
+# ---------------------------------------------------------------- 6. the robot buyers judge like real buyers
+def test_robot_buyers_reward_what_real_buyers_reward():
+    card = {"rk": None, "concerns": ["1"], "type": "letting agent", "role": "manager", "firm": "lettings",
+            "mood": "neutral", "openness": 40, "email_spoken": "office at example dot co dot uk"}
+    lib = rp.system_prompt(card)
+    game = rp.GAME_RULES.format(openness=40, email="office at example dot co dot uk")
+    for p in (lib, game):
+        assert rp.BUYER_TASTE in p
+    for want in ("says plainly why they're calling", "one good question", "small, easy next step",
+                 "a list read out", "the same line twice", "any push after a no"):
+        assert want in rp.BUYER_TASTE, want
