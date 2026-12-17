@@ -54,6 +54,10 @@ def settings(cfg: dict | None) -> dict:
     return nat(cfg)
 
 
+def _on(v) -> bool:
+    return v is True or str(v).strip().lower() in ("1", "true", "on", "yes")
+
+
 def key(env=None, provider: str = "deepgram") -> str:
     import os
     return str((os.environ if env is None else env).get(KEYS[provider]) or "").strip()
@@ -227,9 +231,14 @@ class TurnCollector:
     (spend). Decisions come from due(), polled by the speech-to-text service every ~50 ms."""
 
     def __init__(self, clock=time.monotonic, sample_rate: int = 16000, settle_s: float = SETTLE_S["deepgram"],
-                 finalize_wait_s: float = FINALIZE_WAIT_S, miss_limit: int = MISS_LIMIT, provider: str = "deepgram"):
+                 finalize_wait_s: float = FINALIZE_WAIT_S, miss_limit: int = MISS_LIMIT, provider: str = "deepgram",
+                 at_once: bool = False):
         self.clock, self.rate, self.provider = clock, int(sample_rate or 16000), provider
         self.settle_s, self.finalize_wait_s, self.miss_limit = settle_s, finalize_wait_s, miss_limit
+        # LATENCY 17 Dec: Scribe (commit 'manual') answers each commit - our VAD's stop - with ONE final: let it
+        # through the moment it arrives (no settle wait, no 50 ms poll); commit_ms: stop -> its words, per turn
+        self.at_once = bool(at_once)
+        self.commit_ms: list[int] = []
         self.parts: list[str] = []
         self.speaking = False
         self.stopped_at: float | None = None
@@ -277,6 +286,8 @@ class TurnCollector:
             self.parts.append(t)
             self.got_words = True
         self.last_final_at = self.clock()
+        if t and self.stopped_at is not None and not self.speaking and len(self.commit_ms) < 60:
+            self.commit_ms.append(round((self.last_final_at - self.stopped_at) * 1000))
 
     def die(self, why: str) -> None:
         if not self.dead:
@@ -291,6 +302,8 @@ class TurnCollector:
         if self.speaking:
             return None
         if self.parts:
+            if self.at_once and self.stopped_at is not None and (self.last_final_at or 0) >= self.stopped_at:
+                return "flush"                           # LATENCY: the commit's answer - at once
             if self.stopped_at is not None and now - max(self.stopped_at, self.last_final_at or 0) >= self.settle_s:
                 return "flush"
             if self.stopped_at is None and self.last_final_at is not None and \
@@ -326,6 +339,10 @@ class TurnCollector:
         out = {"stt_provider": f"whisper ({self.provider} failed)" if self.dead else self.provider,
                f"{self.provider}_s": round(self.sent_s, 1), "stt_turns_hosted": self.turns_hosted,
                "stt_turns_whisper": self.turns_whisper}
+        if self.commit_ms:                               # LATENCY: the caller's turn over -> the service's words
+            c = sorted(self.commit_ms)
+            out.update({"stt_commit_ms_median": c[len(c) // 2], "stt_commit_ms_max": c[-1],
+                        "stt_commit_ms": self.commit_ms[:20]})
         if self.dead_why:
             out["stt_fallback"] = self.dead_why
         return out
@@ -406,7 +423,8 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram"):
     class HearingSTT(Svc):
         def __init__(self):
             init(self)
-            self.leadbot_hearing = TurnCollector(settle_s=SETTLE_S[provider], provider=provider)
+            self.leadbot_hearing = TurnCollector(settle_s=SETTLE_S[provider], provider=provider,
+                                                 at_once=provider == "scribe" and _on(c.get("stt_flush_at_once", True)))
             self._leadbot_tick = None
             self._leadbot_last = None
 
@@ -466,6 +484,10 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram"):
             if isinstance(frame, tf_cls) and direction == FrameDirection.DOWNSTREAM:
                 self._leadbot_last = frame
                 col.final(getattr(frame, "text", ""))    # held until the turn is over (one transcript a turn)
+                if col.at_once and col.due() == "flush":     # LATENCY: the turn is over and these are its words
+                    text = col.take()
+                    if text:
+                        await self._leadbot_out(text)
                 return
             await super().push_frame(frame, direction)
 

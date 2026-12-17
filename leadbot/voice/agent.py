@@ -286,6 +286,11 @@ class TurnBridge:
         self.hear_log: list = []                         # per segment: numbers + verdict (never words)
         self.echo_dropped = 0
         self.phantom_dropped = 0
+        # LATENCY 17 Dec: the speech-to-text's partial words this turn (Scribe sends them while the caller talks); at
+        # the end of the turn the model starts on them at once (session.ahead) - its answer is used if the final
+        # words ask the same (limits voice.model_ahead, default on)
+        self.partial: str | None = None
+        self.ahead_on = str((vcfg or {}).get("model_ahead", True)).strip().lower() not in ("false", "off", "0", "no")
 
     @property
     def lane(self):
@@ -676,6 +681,28 @@ class TurnBridge:
         self._new_turn()
         self.caller_stopped()
 
+    def partial_words(self, text: str | None) -> None:
+        """LATENCY: the speech-to-text's words so far for this turn (an interim transcript)."""
+        t = " ".join(str(text or "").split())
+        if t:
+            self.partial = t
+
+    def start_ahead(self) -> bool:
+        """LATENCY 17 Dec: the caller's turn is over (the VAD's stop, after Smart Turn): start the model now on the
+        partial words, on the call's lane (session.ahead) - the speech-to-text's final words take another ~0.1-0.4 s.
+        Not over Sarah (a barge-in or her echo is screened first), not before the opening, on hold, to a machine,
+        or once the call is ending. True = started."""
+        text, self.partial = self.partial, None
+        if not text or not getattr(self, "ahead_on", False):
+            return False
+        t = self.turn or {}
+        if (t.get("over_sarah") or self.machine or self.opened_at is None or self.on_hold is not None
+                or getattr(self.session, "done", False) or self.sarah_audible()):
+            return False
+        t["ahead_at"] = self.clock()
+        (self.defer or (lambda fn: fn()))(lambda: self.session.ahead(text))
+        return True
+
     def backchannel_only(self, text: str) -> bool:
         """A 'yeah' / 'mm' / 'right' said over Sarah that did not stop her, and she is still talking: not a turn to
         answer (people don't reply to 'mm-hm'). If she has finished by now it may have answered her question: it
@@ -816,8 +843,14 @@ class TurnBridge:
                "gap_answer_audio_ms_median": med(answer), "gap_answer_audio_ms_max": max(answer) if answer else None,
                "gap_answer_audio_over_1500": sum(1 for x in answer if x > 1500)}
         stages = [turn_stages(t) for t in turns]         # STT-LATENCY: where the gap goes
-        for k in ("stt_ms", "llm_first_ms", "tts_first_ms"):
+        for k in ("stt_ms", "llm_first_ms", "tts_first_ms", "ahead_lead_ms", "answer_ms"):
             out[f"{k}_median"] = med([x.get(k) for x in stages])
+        eot = sorted(getattr(self, "eot_ms", None) or [])  # LATENCY: the caller's last sound -> the turn is over
+        if eot:
+            out["eot_ms_median"], out["eot_ms_max"] = eot[len(eot) // 2], eot[-1]
+        answers = sorted(x["answer_ms"] for x in stages if x.get("answer_ms") is not None)
+        if answers:                                      # LATENCY: the target is a median <= 1.2 s, p90 <= 1.6 s
+            out["answer_ms_p90"] = answers[min(len(answers) - 1, (len(answers) * 9) // 10)]
         nat = getattr(self, "nat", None)
         out["stt_model"] = resolve_stt(nat.get("stt_model") if isinstance(nat, dict) else None)
         return {k: v for k, v in out.items() if v is not None}
@@ -1220,13 +1253,34 @@ def dial_queued(ctx, originate=None) -> int:
     return n
 
 
-def prepare_opening(ctx, call_id: int, llm=None) -> str | None:
-    """Best effort: the model's opening for this call, ready before it is answered (never stops the dialler)."""
+def prepare_opening(ctx, call_id: int, llm=None, spawn=None) -> str | None:
+    """Best effort: the model's opening for this call, ready before it is answered (never stops the dialler).
+    LATENCY 17 Dec: with the classic opening (no model call while it rings), the call's system prompt is pre-warmed into the API's cache and the model's connection opened while it rings (limits
+    voice.llm_prewarm, default on) - in the background, so the dialler never waits."""
     try:
-        return CallSession(ctx, call_id, llm=llm).prepare_opening()
+        s = CallSession(ctx, call_id, llm=llm)
+        text = s.prepare_opening()
+        natural = s.opening_style() == "natural"         # its model call wrote the cache already
     except Exception as e:                               # noqa: BLE001
         log.warning("opening not prepared: %s", type(e).__name__)
         return None
+    try:
+        on = str(ctx.limits.get("voice", "llm_prewarm", default=True)).strip().lower() not in ("false", "off", "0")
+    except Exception:                                    # noqa: BLE001
+        on = True
+    if not natural and on:
+        def warm():
+            try:
+                got = s.prewarm()
+                log.info("model pre-warmed while ringing: %s", {k: v for k, v in (got or {}).items()} or "failed")
+            except Exception as e:                       # noqa: BLE001 - a warm-up never stops a call
+                log.warning("model pre-warm: %s", type(e).__name__)
+        if spawn is None:
+            import threading
+            threading.Thread(target=warm, name="model-prewarm", daemon=True).start()
+        else:
+            spawn(warm)
+    return text
 
 
 def dialler_round(ctx) -> None:
@@ -1415,6 +1469,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     stopped = tuple(c for c in (getattr(F, "UserStoppedSpeakingFrame", None),
                                 getattr(F, "VADUserStoppedSpeakingFrame", None)) if c)
     speaking = getattr(F, "UserSpeakingFrame", None)     # VADProcessor: 'still talking', ~every 0.2 s
+    interim = getattr(F, "InterimTranscriptionFrame", None)   # LATENCY: Scribe's partial words while they talk
     # an acknowledgement clip goes out as voice audio + 'voice stopped' (so the output marks Sarah speaking, then
     # stopped once Asterisk has played it); Watch tells it apart from the answer's own audio
     tts_audio = getattr(F, "TTSAudioRawFrame", None)
@@ -1437,6 +1492,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
         async def process_frame(self, frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if started and isinstance(frame, started):
+                bridge.partial = None                    # LATENCY: a new turn (Smart Turn passes only a fresh start)
+                (bridge.defer or (lambda fn: fn()))(bridge.session.cancel_ahead)
                 if bridge.vad_started(wait=speaking is not None):
                     await interrupt(self, bridge)                # HUMAN-A: a barge-in really stops her audio now
             elif speaking is not None and isinstance(frame, speaking):
@@ -1444,6 +1501,9 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     await interrupt(self, bridge)
             elif stopped and isinstance(frame, stopped):
                 bridge.vad_stopped()
+                bridge.start_ahead()                     # LATENCY: the model starts on the partial words now
+            elif interim is not None and isinstance(frame, interim):
+                bridge.partial_words(getattr(frame, "text", ""))
             elif isinstance(frame, BotStartedSpeakingFrame):
                 bridge.audio_started()
             elif isinstance(frame, BotStoppedSpeakingFrame):
@@ -1504,6 +1564,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                         await self.push_frame(TTSSpeakFrame((lead.strip() + " " + chunk).strip()))
                 try:
                     await speak_turn(q, say, lambda: self.push_frame(EndFrame()), cut=lambda: bridge.cut,
+                                     join_s=reaction_join_s(getattr(bridge, "nat", None)),
                                      voice=voice)
                     if voice is not None:                # model + emotion tags spoken so far -> the call's metrics
                         m = voice.metrics()
@@ -1679,6 +1740,12 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                      Playout(), transport.output()])
 
 
+def reaction_join_s(nat: dict | None) -> float:
+    """LATENCY: limits voice.reaction_join_s (0-0.5 s, default naturalness.REACTION_JOIN_S)."""
+    from .naturalness import REACTION_JOIN_S
+    return _num((nat or {}).get("reaction_join_s"), REACTION_JOIN_S, 0.0, 0.5)
+
+
 async def speak_turn(q, say, finish, join_s: float | None = None, cut=lambda: False, voice=None) -> None:
     """One reply from the queue ((sentence, end) items, None when done) to the voice: each whole sentence as one
     TTSSpeakFrame (the voice gets the full sentence, so its pitch falls at the end and a question rises). A short
@@ -1839,7 +1906,8 @@ def turn_stages(t: dict) -> dict:
     def ms(a, b):
         return round((t[b] - t[a]) * 1000) if a in t and b in t else None
     out = {"stt_ms": ms("vad_at", "heard_at"), "llm_first_ms": ms("heard_at", "chunk_at"),
-           "tts_first_ms": ms("chunk_at", "answer_at"), "answer_ms": ms("end", "answer_at")}
+           "tts_first_ms": ms("chunk_at", "answer_at"), "answer_ms": ms("end", "answer_at"),
+           "ahead_lead_ms": ms("ahead_at", "heard_at")}     # LATENCY: the model started this much before the words
     return {k: v for k, v in out.items() if v is not None}
 
 
@@ -2320,6 +2388,12 @@ def call_hearing(bridge) -> dict:
     summary = getattr(bridge, "turn_summary", None)
     if callable(summary):
         out.update(summary())
+    try:                                                 # LATENCY: the model's time to first words, cache, ahead
+        mm = getattr(getattr(bridge, "session", None), "model_metrics", None)
+        if callable(mm):
+            out.update(mm())
+    except Exception as e:                               # noqa: BLE001 - a measurement never breaks the call's close
+        log.warning("model metrics: %s", type(e).__name__)
     counts = getattr(bridge, "hearing_counts", None)     # PHANTOM: echo / phantom segments, the EchoGuard
     if callable(counts):
         try:

@@ -47,7 +47,10 @@ DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s
             # SMART-TURN 17 Dec: the end of the caller's turn - 'smart' = Pipecat's Smart Turn v3 (a small local model
             # that hears whether a sentence is finished) decides once the VAD hears a short pause (smart_vad_stop_s);
             # a turn never waits more than turn_cap_s of silence. 'vad' = the plain 0.7 s pause (vad_stop_s).
-            "turn_detector": "smart", "smart_vad_stop_s": 0.25, "turn_cap_s": 1.5}
+            "turn_detector": "smart", "smart_vad_stop_s": 0.25, "turn_cap_s": 1.5,
+            # LATENCY 17 Dec: Scribe's words go on the moment they arrive after the turn's end; a bare reaction first
+            # ('Right.') waits at most reaction_join_s for the sentence after it (said in one breath)
+            "stt_flush_at_once": True, "reaction_join_s": 0.3}
 # HUMAN-B 17 Dec: British female ElevenLabs voices Ray can pick by name (limits voice.elevenlabs_voice: a name below or
 # a voice id). Grace is the default since 17 Dec (Ray: 'the most humanly'): casual, calm, clear and one of the most
 # used British conversational voices in the Voice Library. Lily / Alice are ElevenLabs 'default' voices (ElevenLabs:

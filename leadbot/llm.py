@@ -35,6 +35,9 @@ class LLM:
         # that stays after the prefill is dropped) is asked without it from then on (event llm_thinking_refused).
         self.thinking_off_ok = True
         self.last_blocks: list[str] = []
+        self.prewarm_zero_ok = True       # LATENCY: max_tokens 0 cache pre-warm (else 1 token, if the API refuses 0)
+        self.last_used: float | None = None   # LATENCY: monotonic time this client last finished a request
+        self.last_stream: dict = {}
 
     @property
     def monthly_cap_usd(self) -> float | None:
@@ -125,27 +128,90 @@ class LLM:
                             (spend_provider or "llm", tin + tout, cost, purpose))
         return text
 
-    def stream(self, system: str, user: str, max_tokens: int = 160, purpose: str = "",
-               spend_provider: str = "llm", cache_system: bool = False):
-        """The model's answer as it is written: yields text pieces (B4 16 Dec, phone calls: the first sentence is
-        spoken while the rest is still being written). Same cap check and spend record as complete() - the spend is
-        written when the stream ends or is closed early (a caller who interrupts)."""
-        if not self.available:
-            raise LLMError("LLM not configured (LLM_PROVIDER, LLM_KEY, LLM_MODEL)")
+    def _cap_check(self, spend_provider: str) -> None:
         if spend_provider == "llm" and self.monthly_cap_usd is not None and self.db is not None:
             from datetime import datetime, timezone
             month = datetime.now(timezone.utc).strftime("%Y-%m-01 00:00:00")
             if self.db.scalar("SELECT SUM(cost_usd) FROM spend WHERE provider='llm' AND ts>=?", (month,), 0.0) \
                     >= self.monthly_cap_usd:
                 raise LLMError("monthly AI cap reached")
+
+    @staticmethod
+    def system_blocks(system, cache_system: bool):
+        """The Anthropic `system` field. LATENCY 17 Dec: `system` may be a list of parts (a long part shared by every
+        call, then the call's own tail): each part is its own cached block (a breakpoint each), so a new call reads
+        the shared part from the cache and writes only its tail. A plain string: one block, as before."""
+        parts = [p for p in (system if isinstance(system, (list, tuple)) else [system]) if p]
+        if not cache_system:
+            return "".join(parts)
+        if len(parts) > 4:                               # the API takes at most 4 cache breakpoints
+            parts = parts[:3] + ["".join(parts[3:])]
+        return [{"type": "text", "text": p, "cache_control": {"type": "ephemeral"}} for p in parts]
+
+    def prewarm(self, system, purpose: str = "", spend_provider: str = "llm") -> dict | None:
+        """LATENCY 17 Dec: Anthropic's cache pre-warm - the call's system prompt is read and cached (max_tokens 0: no
+        answer written) while the phone rings, and the connection is open before the caller's first words. Returns
+        the usage ({'cache_read', 'cache_write', 'input', 'ms'}) or None (not Anthropic / refused). Never raises."""
+        if not self.available or self.provider != "anthropic":
+            return None
+        import time as _t
+        try:
+            self._cap_check(spend_provider)
+            body = {"model": self.model, "max_tokens": 0 if self.prewarm_zero_ok else 1,
+                    "system": self.system_blocks(system, True), "messages": [{"role": "user", "content": "warmup"}]}
+            if self.thinking_off_ok:                     # the same thinking setting as the calls it warms
+                body["thinking"] = {"type": "disabled"}
+            headers = {"x-api-key": self.key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+            t0 = _t.monotonic()
+            r = self.client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
+            if r.status_code == 400 and body["max_tokens"] == 0:     # a model / API without max_tokens 0: one token
+                self.prewarm_zero_ok = False
+                body["max_tokens"] = 1
+                r = self.client.post("https://api.anthropic.com/v1/messages", headers=headers, json=body)
+            self.last_used = _t.monotonic()
+            if r.status_code != 200:
+                self._note("llm_prewarm_failed", {"status": r.status_code})
+                return None
+            u = (r.json() or {}).get("usage") or {}
+            out = {"cache_read": int(u.get("cache_read_input_tokens") or 0),
+                   "cache_write": int(u.get("cache_creation_input_tokens") or 0),
+                   "input": int(u.get("input_tokens") or 0), "ms": round((_t.monotonic() - t0) * 1000)}
+            if self.db is not None:
+                tin = out["input"] + round(1.25 * out["cache_write"] + 0.1 * out["cache_read"])
+                tout = int(u.get("output_tokens") or 0)
+                pin, pout = DEFAULT_PRICES.get(self.provider, (1.0, 5.0))
+                self.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
+                                (spend_provider or "llm", tin + tout, (tin * pin + tout * pout) / 1_000_000,
+                                 purpose or "prewarm"))
+            return out
+        except Exception as e:                           # noqa: BLE001 - a warm-up never stops anything
+            self._note("llm_prewarm_failed", {"error": type(e).__name__})
+            return None
+
+    def stream(self, system, user: str, max_tokens: int = 160, purpose: str = "",
+               spend_provider: str = "llm", cache_system: bool = False, stats: dict | None = None):
+        """The model's answer as it is written: yields text pieces (B4 16 Dec, phone calls: the first sentence is
+        spoken while the rest is still being written). Same cap check and spend record as complete() - the spend is
+        written when the stream ends or is closed early (a caller who interrupts).
+        LATENCY 17 Dec: `system` may be a list of parts (system_blocks); `stats` (a dict) gets this answer's timings:
+        ttft_ms (request sent -> first words), idle_s (how long this client had been idle: a long idle means a new
+        connection), cache_read / cache_write tokens."""
+        import time as _t
+        if not self.available:
+            raise LLMError("LLM not configured (LLM_PROVIDER, LLM_KEY, LLM_MODEL)")
+        self._cap_check(spend_provider)
         tin = tout = 0
         chars = 0
+        st = stats if stats is not None else {}
+        t0 = _t.monotonic()
+        last = getattr(self, "last_used", None)
+        st["idle_s"] = round(t0 - last, 1) if last is not None else None
+        self.last_stream = st
         try:
             if self.provider == "anthropic":
                 # STT-LATENCY 17 Dec: a phone call sends the same long system prompt every turn - cached by the API
                 # after the first (faster first token, cheaper); a prompt under the model's minimum is simply not cached
-                sys_block = ([{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
-                             if cache_system else system)
+                sys_block = self.system_blocks(system, cache_system)
                 body = {"model": self.model, "max_tokens": max_tokens, "system": sys_block, "stream": True,
                         "messages": [{"role": "user", "content": user}]}
                 if self.thinking_off_ok:
@@ -155,6 +221,7 @@ class LLM:
                 for attempt in (0, 1):
                     with self.client.stream("POST", "https://api.anthropic.com/v1/messages", headers=headers,
                                             json=body) as r:
+                        st.setdefault("headers_ms", round((_t.monotonic() - t0) * 1000))
                         if r.status_code == 400 and attempt == 0 and "thinking" in body:
                             text = r.read().decode("utf-8", "replace")
                             if "thinking" in text.lower():
@@ -177,8 +244,12 @@ class LLM:
                                 tin = int(u.get("input_tokens", 0) or 0) + round(
                                     1.25 * (u.get("cache_creation_input_tokens") or 0)
                                     + 0.1 * (u.get("cache_read_input_tokens") or 0))
+                                st["cache_read"] = int(u.get("cache_read_input_tokens") or 0)
+                                st["cache_write"] = int(u.get("cache_creation_input_tokens") or 0)
                             elif kind == "content_block_delta" and (ev.get("delta") or {}).get("type") == "text_delta":
                                 piece = ev["delta"].get("text", "")
+                                if piece and "ttft_ms" not in st:
+                                    st["ttft_ms"] = round((_t.monotonic() - t0) * 1000)
                                 chars += len(piece)
                                 yield piece
                             elif kind == "message_delta":
@@ -188,7 +259,8 @@ class LLM:
             elif self.provider == "openai":
                 body = {"model": self.model, "max_completion_tokens": max_tokens, "stream": True,
                         "stream_options": {"include_usage": True},
-                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+                        "messages": [{"role": "system", "content": self.system_blocks(system, False)},
+                                     {"role": "user", "content": user}]}
                 with self.client.stream("POST", "https://api.openai.com/v1/chat/completions",
                                         headers={"Authorization": f"Bearer {self.key}"}, json=body) as r:
                     if r.status_code != 200:
@@ -203,6 +275,8 @@ class LLM:
                         for ch in ev.get("choices") or []:
                             piece = (ch.get("delta") or {}).get("content") or ""
                             if piece:
+                                if "ttft_ms" not in st:
+                                    st["ttft_ms"] = round((_t.monotonic() - t0) * 1000)
                                 chars += len(piece)
                                 yield piece
                         if ev.get("usage"):
@@ -211,6 +285,7 @@ class LLM:
             else:
                 raise LLMError(f"unknown provider {self.provider}")
         finally:
+            self.last_used = _t.monotonic()
             if self.db is not None and (tin or chars):
                 pin, pout = DEFAULT_PRICES.get(self.provider, (1.0, 5.0))
                 tout = tout or chars // 4                # closed early: the words written so far

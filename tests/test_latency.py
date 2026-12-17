@@ -1,0 +1,398 @@
+"""LATENCY 17 Dec: Sarah's reply gap (caller stops -> Sarah heard) from ~1.7 s median (call 9) towards <= 1.2 s.
+The model's prompt cache is pre-warmed while the phone rings and shared between calls, its connection kept open, the
+model started on the speech-to-text's partial words the moment the turn ends (used only when the final words ask the
+same), Scribe's words passed on the moment they arrive, and every stage measured per call. Fake data only: no network,
+no Pipecat."""
+import asyncio
+import json
+import threading
+import time
+
+import pytest
+
+from leadbot import llm as L
+from leadbot.voice import agent, calls, consent, hearing, naturalness, script, session as S
+from leadbot.voice.session import CallSession
+
+SSE = ["event: message_start",
+       'data: {"type":"message_start","message":{"usage":{"input_tokens":40,"cache_read_input_tokens":2900,'
+       '"cache_creation_input_tokens":0}}}',
+       'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Oh, "}}',
+       'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"lovely."}}',
+       'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":4}}']
+
+
+class Resp:
+    def __init__(self, status=200, lines=(), body=None):
+        self.status_code, self.lines, self.body = status, list(lines), body or {}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def iter_lines(self):
+        yield from self.lines
+
+    def read(self):
+        return json.dumps(self.body).encode()
+
+    @property
+    def text(self):
+        return json.dumps(self.body)
+
+    def json(self):
+        return self.body
+
+
+class Client:
+    def __init__(self, statuses=(200,), usage=None, lines=SSE, boom=None):
+        self.statuses, self.usage, self.lines, self.boom = list(statuses), usage, lines, boom
+        self.posts, self.streams = [], []
+
+    def post(self, url, headers=None, json=None):
+        if self.boom:
+            raise self.boom
+        self.posts.append(dict(json))
+        st = self.statuses.pop(0) if self.statuses else 200
+        return Resp(st, body={"usage": self.usage or {"input_tokens": 12, "cache_creation_input_tokens": 2900,
+                                                      "cache_read_input_tokens": 0, "output_tokens": 0}})
+
+    def stream(self, method, url, headers=None, json=None):
+        self.streams.append(json)
+        return Resp(200, self.lines)
+
+
+def _llm(ctx=None, **kw):
+    return L.LLM("anthropic", "k", "claude-haiku-5-5", db=getattr(ctx, "db", None), client=Client(**kw))
+
+
+# ---------------------------------------------------------------- 1. the prompt cache, warm before the first words
+def test_prewarm_caches_the_prompt_while_it_rings_and_writes_no_answer(ctx):
+    m = _llm(ctx)
+    got = m.prewarm(["You are Sarah ... shared words. ", "Why you called: the firm, Oak Ltd."], purpose="voice_prewarm")
+    body = m.client.posts[0]
+    assert body["max_tokens"] == 0 and "stream" not in body                       # Anthropic: max_tokens 0 = no answer
+    assert body["thinking"] == {"type": "disabled"}                              # the same setting as the calls
+    assert [b["cache_control"] for b in body["system"]] == [{"type": "ephemeral"}] * 2
+    assert body["system"][1]["text"].startswith("Why you called")
+    assert got["cache_write"] == 2900 and got["cache_read"] == 0 and got["ms"] >= 0
+    r = ctx.db.one("SELECT * FROM spend ORDER BY id DESC LIMIT 1")
+    assert r["note"] == "voice_prewarm" and r["units"] == 12 + round(1.25 * 2900)
+
+
+def test_prewarm_asks_for_one_token_if_zero_is_refused_and_never_raises(ctx):
+    m = _llm(ctx, statuses=(400, 200))
+    assert m.prewarm("system words") is not None
+    assert [p["max_tokens"] for p in m.client.posts] == [0, 1] and m.prewarm_zero_ok is False
+    m.prewarm("system words")
+    assert m.client.posts[-1]["max_tokens"] == 1                                 # remembered
+    down = _llm(ctx, boom=ConnectionError("offline"))
+    assert down.prewarm("system words") is None                                  # never stops a call
+    assert L.LLM("openai", "k", "gpt", client=Client()).prewarm("x") is None    # Anthropic only
+
+
+def test_stream_records_time_to_first_words_cache_reads_and_idle_time():
+    m = _llm()
+    st = {}
+    assert list(m.stream("sys", "user", cache_system=True, stats=st)) == ["Oh, ", "lovely."]
+    assert st["cache_read"] == 2900 and st["cache_write"] == 0
+    assert isinstance(st["ttft_ms"], int) and st["idle_s"] is None               # first request of this client
+    st2 = {}
+    list(m.stream("sys", "user", cache_system=True, stats=st2))
+    assert st2["idle_s"] is not None and st2["idle_s"] >= 0
+    assert m.client.streams[0]["system"] == [{"type": "text", "text": "sys", "cache_control": {"type": "ephemeral"}}]
+
+
+def test_the_shared_prompt_and_the_calls_own_tail_are_two_cached_blocks():
+    m = _llm()
+    vm = S.VoiceModel(m)
+    a = script.system_prompt("Oak Block Management Ltd", "the property manager", True)
+    b = script.system_prompt("Birch Lettings Ltd", None, True)
+    for system in (a, b):
+        list(vm(system, "The call so far: ..."))
+    blocks = [s["system"] for s in m.client.streams]
+    assert all(len(x) == 2 and all(y["cache_control"] == {"type": "ephemeral"} for y in x) for x in blocks)
+    assert blocks[0][0]["text"] == blocks[1][0]["text"]                          # one cache entry for every call
+    assert len(blocks[0][0]["text"].split()) > 1500                              # the bulk of the ~2,200 words
+    assert "Oak Block Management" in blocks[0][1]["text"] and "Birch" in blocks[1][1]["text"]
+    assert "".join(x["text"] for x in blocks[0]) == a                            # nothing lost or changed
+    off = S.VoiceModel(_llm(), split=False)
+    list(off(a, "u"))
+    assert len(off.llm.client.streams[0]["system"]) == 1
+    assert [x.get("ttft_ms") is not None for x in vm.stats] == [True, True]
+
+
+def test_the_model_connection_stays_open_between_turns(ctx, monkeypatch):
+    import httpx
+    made = {}
+
+    class Lim:
+        def __init__(self, **kw):
+            made["limits"] = kw
+
+    class C:
+        def __init__(self, **kw):
+            made["client"] = kw
+    monkeypatch.setattr(httpx, "Limits", Lim)
+    monkeypatch.setattr(httpx, "Client", C)
+    monkeypatch.setattr(S, "_LLMS", {})
+    vm = S.make_llm(ctx)
+    assert isinstance(vm, S.VoiceModel) and vm.split is True
+    assert made["limits"]["keepalive_expiry"] == 60.0                            # httpx's default: 5 s
+    assert S.make_llm(ctx).llm is vm.llm                                         # one client per process
+
+
+# ---------------------------------------------------------------- 2. the model starts on the partial words
+def _session(ctx, replies, seen, clock=time.monotonic, gate=None):
+    calls.ensure(ctx.db)
+    consent.ensure(ctx.db)
+    cid = ctx.db.insert("INSERT INTO call_consent(number, company, state, test, line, team_briefed, consent_source, "
+                        "imported_at) VALUES ('+442079460999', 'Ray (test phone)', 'ok', 1, 'test', 1, 'x', "
+                        "datetime('now'))")
+    call_id = ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, test, state, started_at) VALUES "
+                            "(?, ?, 'sip', 1, 'dialing', datetime('now'))", (cid, f"tok{time.time_ns()}"))
+    replies = list(replies)
+
+    def llm(system, user):
+        seen.append(user)
+        r = replies.pop(0) if replies else "Sorry, what was that?"
+        if isinstance(r, Exception):
+            raise r
+
+        def pieces():
+            try:
+                if gate is not None:
+                    gate.wait(2)
+                for w in r.split(" "):
+                    yield w + " "
+            finally:
+                closed.append(r)
+        return pieces()
+    closed = []
+    s = CallSession(ctx, call_id, llm=llm, clock=clock)
+    s.closed_streams = closed
+    s.opening()
+    return s
+
+
+def test_an_answer_started_on_the_partial_words_is_used_when_the_final_words_match(ctx):
+    seen = []
+    s = _session(ctx, ["Lovely. Who looks after your contractors at the moment?"], seen)
+    assert s.ahead("yes go on")                                                  # partial: no punctuation, lower case
+    said, end = s.hear("Yes, go on.")
+    assert said.endswith("Who looks after your contractors at the moment?") and not end
+    assert len(seen) == 1                                                        # one request: the one started ahead
+    assert s.ahead_counts == {"started": 1, "used": 1, "missed": 0}
+    assert [t["text"] for t in s.transcript if t["who"] == "them"] == ["Yes, go on."]   # the final words are kept
+
+
+def test_different_final_words_drop_the_early_answer_and_ask_again(ctx):
+    seen = []
+    s = _session(ctx, ["Sure, what sort of thing?", "Ah, a couple of firms. Who looks after that?"], seen)
+    s.ahead("we use a couple")
+    said, _ = s.hear("We use a couple of firms at the moment.")
+    assert "Who looks after that?" in said and len(seen) == 2
+    assert "Caller: We use a couple of firms at the moment." in seen[1]
+    assert s.ahead_counts["used"] == 0 and s.ahead_counts["missed"] == 1
+
+
+def test_an_in_code_answer_drops_the_early_answer(ctx):
+    seen = []
+    s = _session(ctx, ["Never said."], seen)
+    s.ahead("are you a robot")
+    said, _ = s.hear("Are you a robot?")
+    assert said == script.disclosure_for("Are you a robot?") and s.ahead_counts["missed"] == 1
+
+
+def test_a_model_error_before_any_words_asks_again_instead_of_ending_the_call(ctx):
+    seen = []
+    s = _session(ctx, [L.LLMError("anthropic 529"), "Lovely. Who looks after your contractors?"], seen)
+    s.ahead("yes go on")
+    said, end = s.hear("Yes, go on.")
+    assert said.endswith("Who looks after your contractors?") and not end and s.outcome is None
+
+
+def test_an_old_early_answer_is_never_used(ctx):
+    now = [100.0]
+    seen = []
+    s = _session(ctx, ["Old answer.", "Fresh answer, who looks after your contractors?"], seen, clock=lambda: now[0])
+    s.ahead("yes go on")
+    now[0] += S.AHEAD_MAX_AGE_S + 1
+    said, _ = s.hear("Yes, go on.")
+    assert "Fresh answer" in said and len(seen) == 2
+
+
+def test_a_dropped_early_answer_stops_the_model(ctx):
+    gate = threading.Event()
+    seen = []
+    s = _session(ctx, ["One two three four.", "Fine."], seen, gate=gate)
+    s.ahead("hello there")
+    a = s._ahead
+    s.cancel_ahead()
+    gate.set()
+    a.thread.join(2)
+    assert not a.thread.is_alive() and "One two three four." in s.closed_streams   # closed: spend recorded
+
+
+# ---------------------------------------------------------------- 3. the bridge: when the model starts
+def _bridge(ctx, replies, cfg=None, test=1):
+    calls.ensure(ctx.db)
+    consent.import_rows(ctx, consent.rows_from_upload(
+        "l.csv", b"Number,What they do,Company,Who to call,consent\n020 7946 0000,Block management,Oak Ltd,Jo,yes\n"))
+    cid = ctx.db.scalar("SELECT id FROM call_consent")
+    tok = f"tb{time.time_ns()}"
+    ctx.db.insert("INSERT INTO voice_calls(consent_id, token, transport, state, started_at, test) VALUES "
+                  "(?,?,?,?,datetime('now'),?)", (cid, tok, "sip", "dialing", test))
+    seen = []
+    replies = list(replies)
+
+    def llm(system, user):
+        seen.append(user)
+        return replies.pop(0) if replies else "Okay."
+    b = agent.TurnBridge(ctx, tok, amd="HUMAN", llm=llm, cfg=cfg)
+    b.fillers.rate = 0.0
+    return b, seen
+
+
+def test_the_bridge_starts_the_model_on_the_partial_words_when_the_turn_ends(ctx):
+    b, seen = _bridge(ctx, ["Lovely. Who looks after your contractors?"])
+    b.mark_opened()
+    b.first_words()
+    b.vad_started()
+    b.partial_words("Yes, go")
+    b.partial_words("yes go on")
+    b.vad_stopped()
+    assert b.start_ahead() and b.turn.get("ahead_at") is not None and b.partial is None
+    said, _ = b.heard("Yes, go on.")
+    assert said.endswith("Who looks after your contractors?") and len(seen) == 1
+    assert b.session.model_metrics()["ahead_used"] == 1
+
+
+def test_no_early_start_over_sarah_before_the_opening_or_when_switched_off(ctx):
+    b, _ = _bridge(ctx, [])
+    b.vad_started()
+    b.partial_words("hello")
+    b.vad_stopped()
+    assert not b.start_ahead()                                                   # before the opening: it answers
+    b.mark_opened()
+    b.vad_started()
+    b.partial_words("yes")
+    b.vad_stopped()
+    b.turn["over_sarah"] = True                                                  # began over her: screened first
+    assert not b.start_ahead()
+    b.vad_started()
+    b.vad_stopped()
+    assert not b.start_ahead()                                                   # no partial words (whisper)
+    off, _ = _bridge(ctx, [], cfg={"model_ahead": False})
+    off.mark_opened()
+    off.vad_started()
+    off.partial_words("yes go on")
+    off.vad_stopped()
+    assert not off.start_ahead() and off.session._ahead is None
+
+
+# ---------------------------------------------------------------- 4. Scribe's words, at once
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_scribes_words_go_on_the_moment_they_arrive_and_the_commit_time_is_kept():
+    c = Clock()
+    col = hearing.TurnCollector(clock=c, settle_s=hearing.SETTLE_S["scribe"], provider="scribe", at_once=True)
+    col.started()
+    col.audio(b"\x01\x00" * 16000)
+    col.stopped()
+    c.t = 0.12
+    assert col.due() is None
+    col.final("We do, yes.")
+    assert col.due() == "flush" and col.take() == "We do, yes."                 # no settle wait
+    assert col.metrics()["stt_commit_ms_median"] == 120
+    old = hearing.TurnCollector(clock=c, settle_s=hearing.SETTLE_S["scribe"], provider="scribe")
+    old.started()
+    old.stopped()
+    old.final("Yes.")
+    assert old.due() is None                                                     # off: the 50 ms settle as before
+
+
+def test_the_scribe_service_passes_the_words_on_without_waiting_for_its_poll(monkeypatch):
+    from test_deepgram_stt import PCM_1S, XI, fake_pipecat
+    F, D = fake_pipecat(monkeypatch)
+    svc = hearing.make_stt(naturalness.settings({}), XI, lambda pcm: "", provider="scribe")
+    assert svc.leadbot_hearing.at_once
+
+    async def go():
+        await svc.process_frame(F.VADUserStartedSpeakingFrame(), D.DOWNSTREAM)
+        await svc.process_frame(F.InputAudioRawFrame(audio=PCM_1S, sample_rate=16000), D.DOWNSTREAM)
+        await svc.process_frame(F.VADUserStoppedSpeakingFrame(), D.DOWNSTREAM)
+        await svc.push_frame(F.TranscriptionFrame("Yes, go on.", "u", "t"))
+        said = [f.text for f in svc.out if isinstance(f, F.TranscriptionFrame)]  # no sleep: already on its way
+        await svc.cleanup()
+        return said
+    assert asyncio.run(go()) == ["Yes, go on."]
+    off = hearing.make_stt(naturalness.settings({"stt_flush_at_once": False}), XI, lambda pcm: "", provider="scribe")
+    assert not off.leadbot_hearing.at_once
+
+
+# ---------------------------------------------------------------- 5. settings, the dialler, the numbers
+def test_the_reaction_wait_is_a_setting():
+    assert agent.reaction_join_s(None) == naturalness.REACTION_JOIN_S == 0.3
+    assert agent.reaction_join_s(naturalness.settings({"reaction_join_s": 0.1})) == 0.1
+    assert agent.reaction_join_s({"reaction_join_s": 5}) == 0.5
+
+
+class Warm:
+    def __init__(self):
+        self.warmed, self.asked = [], []
+
+    def __call__(self, system, user):
+        self.asked.append(user)
+        return "Hi, it's Sarah from ConstFix, have you got two minutes?"
+
+    def prewarm(self, system):
+        self.warmed.append(system)
+        return {"cache_write": 2900, "cache_read": 0, "input": 10, "ms": 300}
+
+
+def test_the_dialler_prewarms_the_model_while_a_classic_opening_rings(ctx):
+    b, _ = _bridge(ctx, [], test=0)                                              # a real call: the classic opening
+    w = Warm()
+    ran = []
+    assert agent.prepare_opening(ctx, b.session.call_id, llm=w, spawn=lambda fn: ran.append(fn) or fn()) is None
+    assert ran and len(w.warmed) == 1 and not w.asked                            # no words written
+    assert "Oak Ltd" in w.warmed[0]
+    assert CallSession(ctx, b.session.call_id).model_metrics()["llm_prewarm"]["cache_write"] == 2900
+
+
+def test_a_natural_opening_needs_no_prewarm_its_own_request_writes_the_cache(ctx):
+    b, _ = _bridge(ctx, [], test=1)                                              # Ray's test calls: natural opening
+    assert b.session.opening_style() == "natural"
+    w = Warm()
+    agent.prepare_opening(ctx, b.session.call_id, llm=w, spawn=lambda fn: fn())
+    assert w.asked and not w.warmed
+
+
+def test_no_prewarm_when_switched_off(ctx):
+    b, _ = _bridge(ctx, [])
+    from test_b4_voice import _Lim
+    ctx.limits = _Lim(ctx.limits, llm_prewarm=False)
+    w = Warm()
+    agent.prepare_opening(ctx, b.session.call_id, llm=w, spawn=lambda fn: fn())
+    assert not w.warmed
+
+
+def test_the_call_metrics_hold_each_stage(ctx):
+    b, _ = _bridge(ctx, [])
+    b.eot_ms = [180, 240, 600]
+    b.turn_log = [{"end": 0.0, "vad_at": 0.25, "heard": True, "ahead_at": 0.25, "heard_at": 0.45, "chunk_at": 0.9,
+                   "answer_at": 0.98, "first_at": 1.13},
+                  {"end": 0.0, "vad_at": 0.3, "heard": True, "heard_at": 0.6, "chunk_at": 1.3, "answer_at": 1.4}]
+    out = b.turn_summary()
+    assert out["eot_ms_median"] == 240 and out["eot_ms_max"] == 600
+    assert out["ahead_lead_ms_median"] == 200 and out["answer_ms_p90"] == 1400
+    assert out["answer_ms_median"] in (980, 1400)
