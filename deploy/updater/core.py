@@ -463,6 +463,8 @@ MODULES: dict[str, dict] = {
     "voice.calls": {"pos": set(), "flags": {"--report": None}},
     # FOLLOWUP 17 Dec: details emails after AI calls - states, the documents on the server, wording gate (read-only)
     "voice.followup": {"pos": set(), "flags": {"--report": None}},
+    # FIRM-BRIEF 17 Dec: the call list's briefs + N real firms briefed in memory (cache only: nothing stored or fetched)
+    "voice.firmbrief": {"pos": set(), "flags": {"--report": None, "--sample": _int(1, 10)}},
     "voice.quality": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 50)}},   # HUMAN-D: how human calls sound
     # V4-TTD 17 Dec: sets kv voice.reresolve only (the voice-agent re-checks Sarah's ElevenLabs voice) + prints it
     "voice.reresolve": {"pos": set(), "flags": {"--report": None}},

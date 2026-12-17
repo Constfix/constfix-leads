@@ -37,7 +37,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import consent, naturalness, script, style
+from . import consent, firmbrief, naturalness, script, style
 
 MAX_TURNS = 14
 # TIMING 17 Dec: a turn over length without a question says only the question that follows (at most this many
@@ -296,6 +296,8 @@ class CallSession:
         if self.call is None:
             raise KeyError("no such call")
         self.row = ctx.db.one("SELECT * FROM call_consent WHERE id=?", (self.call["consent_id"],))
+        # FIRM-BRIEF 17 Dec: what we know about the firm, frozen into the call row when it was placed ({} = nothing)
+        self.firm = firmbrief.from_call(self.call)
         self.llm = llm
         self.transcript: list[dict] = json.loads(self.call["transcript"] or "[]")
         self.turns = sum(1 for t in self.transcript if t["who"] == "them")
@@ -368,7 +370,17 @@ class CallSession:
 
     def _system(self) -> str:
         return script.system_prompt(self.row["company"] if self.row else None, self._who(), self.briefed(),
-                                    facts=script.company_facts(self.ctx.limits))     # COMPANY-FACTS 17 Dec
+                                    facts=script.company_facts(self.ctx.limits),     # COMPANY-FACTS 17 Dec
+                                    firm=self._brief())                              # FIRM-BRIEF 17 Dec
+
+    def _brief(self) -> str | None:
+        """FIRM-BRIEF: the firm's brief for the prompt (None: nothing known - she says nothing about them)."""
+        return str(self.firm.get("brief") or "") or None
+
+    def _reply_kw(self) -> dict:
+        """FIRM-BRIEF: check_reply's extra word - our history shows a form / email we sent, so she may say we sent our
+        details over (only passed when true: check_reply's other callers and wrappers are unchanged)."""
+        return {"contacted": True} if self.firm.get("contacted") else {}
 
     # ---------------------------------------------------------------- LATENCY 17 Dec: the model, sooner
     def prewarm(self) -> dict | None:
@@ -494,7 +506,7 @@ class CallSession:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
             out = self.llm(script.system_prompt(self.row["company"] if self.row else None, self._who(), b,
-                                                facts=script.company_facts(self.ctx.limits)),
+                                                facts=script.company_facts(self.ctx.limits), firm=self._brief()),
                            script.opening_task(b))
             text = out if isinstance(out, str) else "".join(p for p in out if p)
         except Exception as e:                           # noqa: BLE001 - the classic line instead
@@ -779,7 +791,7 @@ class CallSession:
             if script.ends(snt):
                 self._move_on_ended = True                # BRAIN5: nothing left to ask - the close follows
                 break
-            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits))
+            words, why = script.check_reply(snt, company, facts=script.facts_on(self.ctx.limits), **self._reply_kw())
             if why or not words:
                 continue
             words = script.drop_unclear_name(words, callers)
@@ -1335,7 +1347,7 @@ class CallSession:
                     if script.ends(snt):
                         end = True
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None,
-                                                    facts=facts)      # COMPANY-FACTS: the facts pass
+                                                    facts=facts, **self._reply_kw())   # COMPANY-FACTS / FIRM-BRIEF
                     if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
                         words = script.drop_unclear_name(words, callers, given)
                         drop = self._drop_why(words, clarified, soft_unclear, callers, company, given, check_ok,
@@ -1356,7 +1368,7 @@ class CallSession:
                                                   {"call": self.call_id, "why": drop})
                             moved_on = True
                             continue
-                    if why == "invented" or (not why and unclear and script.takes_compliment(words)) or \
+                    if why in script.DROPPED or (not why and unclear and script.takes_compliment(words)) or \
                             (not why and sty.on and style.fake(words)) or (not why and wrap and script.pitches(words)):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
                             "call": self.call_id, "why": why or ("fake familiarity / urgency" if style.fake(words)

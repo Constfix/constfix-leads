@@ -853,6 +853,11 @@ def persona_for(row, spec: dict) -> dict:
         base["gap"] = mood["gap"]
     if row["persona"] == "game" and spec.get("card"):
         card = spec["card"]
+        try:                                             # FIRM-BRIEF: the robot knows its own (fake) firm
+            from .firmbrief import robot_facts
+            card = {**card, "firm_facts": robot_facts(spec)}
+        except Exception:                                # noqa: BLE001
+            pass
         hello = {"rude": "Yeah?", "rushed": "Hello, quickly?", "cheerful": "Hello there!", "tired": "Hello...",
                  "suspicious": "Hello, who's calling?"}.get(card.get("mood"), "Hello?")
         base["steps"] = [S("answer", f"{hello}", 0.6), S("close", "Bye.")]
@@ -1017,9 +1022,14 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None, restar
                         (f"robot voice (Piper) could not speak: {type(e).__name__}: {str(e)[:80]}", row["id"]))
             return 0
     cid = _consent_row(rdb)
+    from . import firmbrief                              # FIRM-BRIEF: the persona's FAKE firm, briefed like a real one
+    try:
+        fb = json.dumps(firmbrief.robot_brief(firmbrief.robot_facts(spec)))
+    except Exception:                                    # noqa: BLE001 - no brief: she says nothing about them
+        fb = None
     sarah = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at, "
-                       "est_gbp) VALUES (?,?,?,?,?,?,?,?)", (cid, row["token"], "sip", "robot", 1, "dialing", _utc(),
-                                                             0))
+                       "est_gbp, firm_brief) VALUES (?,?,?,?,?,?,?,?,?)", (cid, row["token"], "sip", "robot", 1,
+                                                                           "dialing", _utc(), 0, fb))
     try:                                                 # Sarah's natural opening, written BEFORE it rings (a robot
         from .session import CallSession                 # answers at once; a real callee after a few rings)
         CallSession(robot_ctx(ctx, rdb), sarah, llm=sarah_llm(ctx, int(row["id"]))).prepare_opening()

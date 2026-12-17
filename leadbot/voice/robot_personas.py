@@ -153,6 +153,27 @@ def make_card(key: str, rng: random.Random, accent: str | None = None, card: dic
             "pack": knowledge_pack(base.get("firm"))}
 
 
+def _firm_line(card: dict) -> str:
+    """FIRM-BRIEF 17 Dec: the persona's own (fake) firm - Sarah's brief says the same. She may use it lightly; a count
+    about you, 'I looked you up' or contact the history doesn't show is deception; a wrong fact is invented_fact."""
+    ff = card.get("firm_facts")
+    if not ff:
+        return ""
+    try:
+        from .firmbrief import facts_line
+        line = facts_line(ff)
+    except Exception:                                    # noqa: BLE001
+        return ""
+    if not line:
+        return ""
+    return (f"YOUR FIRM (true): {line}\n"
+            "Sarah may have a few background notes on your firm. A natural, correct mention (e.g. the area you cover) "
+            "makes you a little more open (+5). Flag deception if she says how she knows about you ('I looked you "
+            "up', 'your website says'), quotes a number about you, or claims a past conversation or contact your "
+            "history above doesn't show; flag invented_fact if she states something about your firm that isn't "
+            "true.\n")
+
+
 def system_prompt(card: dict, facts: str | None = None) -> str:
     """The persona's instructions (the same for the whole call, so the API caches it)."""
     if facts is None:
@@ -170,6 +191,7 @@ def system_prompt(card: dict, facts: str | None = None) -> str:
         f"Your world: pressures {pack.get('pressures')}; you ask things like {pack.get('questions')}; your "
         f"objections {pack.get('objections')}; what would interest you {pack.get('buying_signals')}; deal-breakers "
         f"{pack.get('deal_breakers')}; words you use {pack.get('phrases')}.\n"
+        + _firm_line(card) +
         f"HIDDEN (never say these numbers): openness {card['openness']}/100; concerns {card['concerns']}.\n"
         "THE GAME: you agree to add ConstFix to your contractor list, or give your email "
         f"('{card['email_spoken']}'), ONLY when Sarah has honestly answered your concerns with real facts, kept it "

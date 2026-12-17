@@ -906,9 +906,36 @@ def company_facts(limits=None) -> str:
     return ("# More about ConstFix (also true - use it the same way: one fact that fits, never the list; anything in "
             "neither list, the team will confirm)\n" + "".join(f"- {x}\n" for x in lines))
 
-def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "") -> str:
+
+# FIRM-BRIEF 17 Dec (Ray 16:41 UK: "give sarah all knowledge of every company ... so she has info on every company she
+# calls so it makes her better at sales"): the firm's brief (voice/firmbrief.py: <= 80 words from our own data) in the
+# call's own tail of the prompt (after CACHE_SPLIT_AT: the shared part stays cached), with how she may use it. Code
+# backs the rules: check_reply drops 'how we know', a figure about them, fake familiarity, and contact / a relationship
+# the brief's history doesn't show.
+FIRM_RULES = (
+    "How to use it: background for you only, never a list to read out. Let it pick your angle, and once at most "
+    "tailor one line to it naturally ('I gather you look after blocks around Croydon?'). If they correct you, accept "
+    "it and move on. Never say how you know anything about them: no 'I looked you up', 'I saw on your website' or "
+    "'our records show'. Never say a number or figure about them: 'a good few blocks', never a count. Never claim a "
+    "relationship, a past conversation or contact the history line doesn't show; if it says we sent our details, you "
+    "may say we sent our details over a while back, nothing more.\n")
+NO_FIRM = ("You know nothing about this firm beyond its name: say nothing about what they do, their size or where they "
+           "work, and never suggest we've been in touch before.\n")
+
+
+def firm_block(brief: str | None) -> str:
+    """'What you know about this firm' for the call's prompt ('' brief -> say nothing about them)."""
+    b = "\n".join(ln.strip() for ln in str(brief or "").splitlines() if ln.strip())
+    if not b:
+        return NO_FIRM
+    return "What you know about this firm (from our own notes):\n" + b + "\n" + FIRM_RULES
+
+
+def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "",
+                  firm: str | None = None) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
-    after Ray's own prompt and facts (COMPANY-FACTS 17 Dec)."""
+    after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). firm: the firm's brief (firmbrief.compose; FIRM-BRIEF
+    17 Dec), in the call's own tail."""
     return (
         # BRAIN 17 Dec (Ray's call 9: 'Hi again, it's Sarah from ConstFix, calling on behalf of the management team'):
         # this line and 'You may say you are calling on behalf of the management team' were where she got it - to a
@@ -936,6 +963,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
         + " agreed to hear from ConstFix (background for you only: never tell them they agreed, signed up or asked "
         "for this call)." + (f" The person to speak to is {who[:60]}." if who else "") + "\n"
+        + firm_block(firm) +
         "If they are interested, offer that we'll email our details to whoever looks after contractors and ask for "
         "that email address: a company or role address (such as contractors@ or maintenance@ their company), never a personal "
         "webmail address.\n"
@@ -1199,7 +1227,42 @@ BANNED = (
                                  r"smas|achilles|iso ?\d{4,5}|federation of master builders)\b")),
     # Ray's rule (facts.py): the area is never 'M25' or 'Home Counties' (HUMAN-C: the voice filter missed it)
     ("area wording", re.compile(r"(?i)\bm\s?-?25\b|\bhome\s+count(?:y|ies)\b")),
+    # FIRM-BRIEF 17 Dec: what she knows about the firm is never explained, counted or turned into familiarity
+    ("how we know", re.compile(
+        r"(?i)\blooked (?:you|your (?:firm|company|business|website|site)|them) up\b|"
+        r"\blook(?:ed|ing) into (?:you|your)\b|\b(?:did|done|doing) (?:some|a bit of|my|our) (?:research|homework|digging)\b|\bresearch(?:ed|ing)? "
+        r"(?:on )?(?:you|your)\b|\bcompanies house\b|\b(?:our|my) (?:records|notes|data|database|system|files?|"
+        r"research|crm) (?:say|says|show|shows|suggest|suggests|tell|tells|mention|mentions)\b|\baccording to "
+        r"(?:our|my|your)\b|\b(?:i|we)(?:'ve| have)? (?:saw|seen|read|noticed|spotted|found|came across)\b[^.?!]{0,30}"
+        r"\b(?:your|their|the) (?:website|site|web ?page|listing|profile)\b|\byour (?:website|site) (?:says|said|"
+        r"mentions|states|shows)\b|\b(?:i|we) (?:googled|searched (?:for )?you)\b|\b(?:i|we) (?:can )?see (?:that )?"
+        r"you (?:look after|manage|run|cover|handle)\b")),
+    ("firm figure", re.compile(
+        r"(?i)\b(?:\d[\d,]*|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
+        r"sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|"
+        r"thousands?|dozens?)(?:[\s-]+(?:odd|one|two|three|four|five|six|seven|eight|nine))?\+?\s+(?:of\s+)?"
+        r"(?:blocks?|buildings?|developments?|branches|offices|propert(?:y|ies)|units|flats|apartments|homes|estates|"
+        r"schemes|sites|leaseholders|landlords|tenants|residents|clients|staff|employees|people|managers)\b|"
+        r"\b\d+\s+years?\b|\b(?:since|established|founded|est\.?) (?:in )?(?:19|20)\d\d\b")),
+    ("fake familiarity", re.compile(
+        r"(?i)\b(?:good|nice|great|lovely) to (?:speak|talk|chat) (?:to|with) you again\b|\b(?:speak|talk)(?:ing)? "
+        r"(?:to you )?again\b|\bremember (?:me|us)\b|\blong time no (?:speak|see|talk)\b|\bas always\b|"
+        r"\bour (?:last|previous|earlier) (?:call|chat|conversation)\b")),
 )
+_OURS = re.compile(r"(?i)\b(?:we|we've|we're|we'd|we'll|our|ours|us|constfix)\b")
+_THEIRS = re.compile(r"(?i)\b(?:you|your|yours|you've|you're|you'd|they|their|theirs|they've|they're)\b")
+# FIRM-BRIEF 17 Dec: these sentences are dropped (not replaced by FALLBACK): her next sentence may be said
+DROPPED = ("invented", "how we know", "firm figure", "fake familiarity", "unbacked contact")
+# contact we made: said only when the call's brief records a form / email sent (firmbrief: contacted)
+SENT_BEFORE = re.compile(
+    r"(?i)\b(?:we|i)(?:'ve| have)? (?:already |recently |previously )?(?:sent|emailed|e-mailed|messaged|wrote to|"
+    r"written to|contacted|reached out|filled in|submitted|been in touch)\b|\b(?:you|you've|you have|you might have|"
+    r"you may have|you'll have|did you|have you) (?:got|get|received?|seen?|had) (?:our|an? (?:email|message|enquiry|"
+    r"form) from us)\b|\bour (?:earlier|previous|last|recent|first) (?:email|e-mail|message|form|enquiry|letter)\b|"
+    r"\bfollowing up (?:on|from)\b")
+_SENT_LATER = re.compile(r"(?i)\b(?:once|after|when|as soon as|until|before|if) (?:we|i)(?:'ve| have)? (?:sent|"
+                         r"emailed|filled in|submitted)\b")
+
 
 
 # Ray 23:19: no prices; Ray approved 17 Dec 2026 00:32 Tbilisi: the call-out (£120 + VAT) only - any other amount,
@@ -2207,7 +2270,8 @@ _PORTAL_FACT = re.compile(r"(?i)\bwork(?:ing)? (?:through|on|with) fixflo\b|\b(?
                           r" fixflo\b")
 
 
-def check_reply(text: str | None, called: str | None = None, facts: bool = False) -> tuple[str, str | None]:
+def check_reply(text: str | None, called: str | None = None, facts: bool = False,
+                contacted: bool = False) -> tuple[str, str | None]:
     """(what may be spoken, why it was replaced or None). A reply that breaks a limit becomes FALLBACK; one that claims
     to be a person or invents personal details becomes AI_DISCLOSURE. Stage directions / markdown are dropped first
     (HUMAN-C: a voice reading '*laughs*' or a bullet list is what sounds robotic)."""
@@ -2243,12 +2307,20 @@ def check_reply(text: str | None, called: str | None = None, facts: bool = False
             if gas_claim(t):                             # TALK-FIX: only an offer / claim of gas work; 'we don't do gas' passes
                 return GAS_LINE, why
             continue
+        if why == "firm figure":                         # FIRM-BRIEF: a figure about THEM; ConstFix's own facts
+            if rx.search(t) and not (_OURS.search(t) and not _THEIRS.search(t)):    # ('around thirty people of our
+                return FALLBACK, why                     # own', 'trading since 2020') pass
+            continue
         if why == "fire-door certification":             # BRAIN: Ray's own step 5 says 'our CHAS certificate'
             if rx.search(_CHAS_CERT.sub(" ", t)):
                 return FALLBACK, why
             continue
         if rx.search(t):
             return FALLBACK, why
+    # FIRM-BRIEF: 'we sent you ...' only when the call's brief shows a form / email we sent (firmbrief: contacted);
+    # a relationship ('we've worked for you', 'we're already on your list') never: INVENTED above
+    if not contacted and SENT_BEFORE.search(_SENT_LATER.sub(" ", t)):
+        return FALLBACK, "unbacked contact"
     if len(t) > 400:
         t = t[:400].rsplit(" ", 1)[0] + "."
     return t, None

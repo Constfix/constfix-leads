@@ -417,6 +417,13 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # it about?' is written in advance (one cheap request each, per call); used only when
                                    # the caller's words are plainly that kind of answer, with the same history and notes;
                                    # [] = off
+  firm_brief:                      # FIRM-BRIEF 17 Dec (Ray 16:41 UK: 'info on every company she calls'): a <= 80-word brief
+    enabled: true                  # per call-list firm from OUR data (type, areas, size in words, what its own site
+    topup: true                    # offers, supplier page / portal, our history, the angle) in her prompt. topup: a
+    topup_per_run: 20              # thin firm gets ONE polite read of its own home + about page (robots.txt, cache;
+    refresh_days: 7                # the checker's reads). Job firm_briefs every 6 h; each brief rebuilt weekly.
+    per_run: 60                    # test_domain: a firm's domain whose brief Ray's own test calls get ('' = none)
+    test_domain: ""
   leave_voicemail: false           # Ray 17 Dec ~10:40: OFF - an answering machine (known by its greeting's words) gets
                                    # no message: Sarah hangs up at once (outcome 'voicemail'). true = his approved
                                    # voicemail (name, reason, how to reach us) before hanging up
