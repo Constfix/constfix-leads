@@ -406,6 +406,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # opening, she talked the whole opening over it): a short word of theirs, too short
                                    # to stop her, is no longer learned as her echo level (which then locked out every
                                    # later barge-in). robot = robot calls only | true | false
+  resume_after_false_stop: robot   # SARAH-INTERRUPT 18 Dec: a barge-in whose words turn out to be no turn (noise, a
+                                   # background voice, her echo, a lone 'okay' / 'yeah') -> she picks up her cut line
+                                   # from the start of its sentence (her own words) instead of going silent until
+                                   # 'still there?' or answering 'Okay.' afresh. robot = robot calls only | true | false
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true
