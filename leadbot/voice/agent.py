@@ -123,6 +123,9 @@ HOLD_MAX_S = 180
 # HUMAN-A 17 Dec: how long the caller must keep talking over Sarah (after the VAD's own start delay) before she stops:
 # ~0.55 s of speech in all, so a 'mm' / 'yeah' / cough no longer cuts her off, a real 'sorry, can I stop you' does.
 BARGE_IN_S = 0.35
+# BRAIN 17 Dec: her words that went out before a barge-in = audio seconds x this (Grace speaks ~2.6-3 words a second;
+# the slow end, so the model never thinks they heard more than they did)
+HEARD_WORDS_PER_S = 2.4
 
 
 class TurnBridge:
@@ -183,6 +186,7 @@ class TurnBridge:
         self.media_at: float | None = None               # HUMAN-A: MEDIA_START -> Sarah's first audio (target < 1 s)
         self.first_word_ms: int | None = None
         self.cut = False                                 # barge-in during the current reply
+        self.reply_audio_from: float | None = None       # BRAIN: first audio of what she is saying now
         # OPENING-FIX 17 Dec (Ray 14:44 'Silence for a few seconds? "Hello? You still there?"'): Sarah finished
         # speaking at (clock) and the caller has said nothing since; STILL_THERE at most STILL_THERE_MAX a call
         self.quiet_from: float | None = None
@@ -312,6 +316,8 @@ class TurnBridge:
     def vad_stopped(self) -> None:
         self.barge_at = None                             # a short 'mm' over her: she carries on
         self.caller_talking = False
+        if not self.speaking:
+            self.reply_audio_from = None                 # BRAIN: her next audio is a new reply
         if self.opened_at is None:                       # OPENING-FIX: their greeting, before the opening
             self.pre_open += 1
         self._new_turn()
@@ -447,12 +453,17 @@ class TurnBridge:
         self._caller_from = self.clock()
         if self.speaking:
             self.q["barge_ins"] += 1
+            # BRAIN 17 Dec: about how much of what she was saying went out before the cut (her audio time since this
+            # reply's first audio, at a slow speaking rate: never more than they heard) - the model's history holds
+            # only that part, not the whole reply as if heard
+            start = getattr(self, "reply_audio_from", None)
+            heard = (int(max(0.0, self._caller_from - start) * HEARD_WORDS_PER_S) if start is not None else None)
             if self._sarah_from is not None:             # her audio is cut here
                 self.q["sarah_talk"] += max(0.0, self._caller_from - self._sarah_from)
                 self._sarah_from = None
             self.cut = True                              # at once: the reply being written stops at its next chunk
             self.speaking = False
-            (self.defer or (lambda fn: fn()))(self.session.interrupted)    # the transcript note: off the loop
+            (self.defer or (lambda fn: fn()))(lambda: self.session.interrupted(heard_words=heard))   # off the loop
 
     def caller_stopped(self) -> None:
         """The voice-activity detector says the caller finished speaking (the gap is measured from here)."""
@@ -471,6 +482,8 @@ class TurnBridge:
             self.q["reply_gaps"].append(round(now - self._gap_from, 2))
             self._gap_from = None
         self._sarah_from = now
+        if getattr(self, "reply_audio_from", None) is None:
+            self.reply_audio_from = now                  # BRAIN: the first audio of what she says now
         self.speaking = True
         self.spoke = True
         self.quiet_from = None
@@ -545,6 +558,7 @@ class TurnBridge:
         if t is not None and t.get("heard") and not t.get("ready"):
             return None                                  # their words are being answered (or acknowledged)
         self.quiet_from = None                           # set again once this line has been said
+        self.reply_audio_from = None                     # BRAIN: a new line from her (for a barge-in's estimate)
         if self.still_there_count < STILL_THERE_MAX:
             self.still_there_count += 1
             s._say("ai", script.STILL_THERE, note="silence: still there?")
@@ -1110,6 +1124,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             await proc.push_frame(clip_cls(audio=bridge.clips[phrase], sample_rate=AUDIO_RATE, num_channels=1))
             if tts_stopped is not None:
                 await proc.push_frame(tts_stopped())
+            # BRAIN 17 Dec: the caller heard it - so does the model (in front of this turn's reply, whose own leading
+            # reaction answer_chunk drops after an acknowledgement); queued on the call's lane, after the reply
+            (bridge.defer or (lambda fn: fn()))(
+                lambda p=phrase, k=kind: bridge.session.clip_said(p, strip=strip_reaction if k == "ack" else None))
 
     audio_in = getattr(F, "InputAudioRawFrame", None)
 

@@ -172,7 +172,7 @@ def test_in_code_replacements(bad, why):
 
 @pytest.mark.parametrize("ok", ["Oh, lovely! Who looks after your contractors?", "Ah, I'm sorry to hear that.",
                                 "Ha, fair enough - Christmas is busy for everyone!", "We're SafeContractor and CHAS "
-                                "accredited.", "I'm calling on behalf of the management team."])
+                                "accredited.", "I'm calling from ConstFix."])
 def test_warm_natural_reactions_pass(ok):
     assert script.check_reply(ok)[1] is None
 
