@@ -153,3 +153,73 @@ def test_never_after_the_close(ctx):
     _sarah_speaks(b, clk, 1.0, 2.0)
     clk.at(10.0)
     assert b.still_there() is None
+
+
+# ------------------------------------------------------------ 3. call #7: wait for their 'Hello?' before opening
+def test_the_opening_waits_for_their_hello_to_finish(ctx):
+    clk = Clock()
+    tok = _call(ctx, _row(ctx, line="test"))
+    b = agent.TurnBridge(ctx, tok, amd="HUMAN", llm=lambda s, u: "Ok.", clock=clk, cfg={"tts_provider": "piper"})
+    b.media_started()                                    # answered at 0.0
+    clk.at(0.2)
+    assert not b.open_due()                              # never 0.19 s after pick-up any more
+    clk.at(0.4)
+    b.vad_started(wait=False)                            # 'Hello?'
+    clk.at(1.6)
+    assert not b.open_due()                              # still talking
+    clk.at(1.9)
+    b.vad_stopped()
+    assert b.open_due()                                  # their hello finished: open now
+    b.mark_opened()
+    first, end = b.first_words()
+    assert first == script.OPENING_BRIEFED and not end
+    clk.at(2.3)
+    assert b.pre_open_words("Hello?")                    # their 'Hello?' is answered by the opening itself
+    assert not b.pre_open_words("Yes, speaking.")        # only the one utterance from before
+
+
+def test_the_opening_comes_after_open_wait_if_they_say_nothing(ctx):
+    clk = Clock()
+    tok = _call(ctx, _row(ctx, line="test"))
+    b = agent.TurnBridge(ctx, tok, amd="HUMAN", llm=lambda s, u: "Ok.", clock=clk, cfg={"tts_provider": "piper"})
+    b.media_started()
+    clk.at(1.4)
+    assert not b.open_due()
+    clk.at(1.5)
+    assert b.open_due()                                  # Ofcom: a live voice within ~2 s
+    assert b.pre_open == 0 and not b.pre_open_words("Hello?")
+
+
+def test_a_long_greeting_never_holds_the_opening_past_the_cap(ctx):
+    clk = Clock()
+    tok = _call(ctx, _row(ctx, line="test"))
+    b = agent.TurnBridge(ctx, tok, amd="HUMAN", llm=lambda s, u: "Ok.", clock=clk, cfg={"tts_provider": "piper"})
+    b.media_started()
+    b.vad_started(wait=False)
+    clk.at(5.9)
+    assert not b.open_due()
+    clk.at(6.0)
+    assert b.open_due()
+
+
+def test_a_dropped_segment_never_eats_a_later_turn(ctx):
+    clk = Clock()
+    tok = _call(ctx, _row(ctx, line="test"))
+    b = agent.TurnBridge(ctx, tok, amd="HUMAN", llm=lambda s, u: "Ok.", clock=clk, cfg={"tts_provider": "piper"})
+    b.media_started()
+    b.vad_started(wait=False)
+    clk.at(1.0)
+    b.vad_stopped()                                      # speech-to-text drops this one (noise)
+    b.mark_opened()
+    b.first_words()
+    clk.at(5.0)
+    assert not b.pre_open_words("Yes, I look after contractors.")   # a real answer, well after the opening
+
+
+def test_a_bare_hello_right_after_the_opening_repeats_it_once(ctx):
+    tok = _call(ctx, _row(ctx, line="test"))
+    s = agent.TurnBridge(ctx, tok, amd="HUMAN", llm=lambda *a: "Sorry, who's this?").session
+    first = s.opening()
+    assert s.hear("Hello?") == (first, False)            # not marked 'interrupted': still said again
+    said, _ = s.hear("Hello?")
+    assert said != first                                 # once only

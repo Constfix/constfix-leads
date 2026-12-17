@@ -68,6 +68,12 @@ HOLD_AT_S = 3.0                                          # ... -> the holding li
 STILL_THERE_S = 6.0                                      # limits voice.still_there_s
 STILL_THERE_MAX = 2                                      # a call; silence after the last one -> close + goodbye
 MEDIA_GRACE_S = 3.0                                      # never in the first seconds after MEDIA_START
+# OPENING-FIX 17 Dec (call #7: Sarah spoke 0.19 s after pick-up, over Ray's 'Hello'): after the answer she waits for
+# the callee's first words to finish (VAD stop), or OPEN_WAIT_S if they say nothing (limits voice.open_wait_s; Ofcom:
+# a live voice within ~2 s), never longer than OPEN_MAX_S (a long greeting / a noisy line)
+OPEN_WAIT_S = 1.5
+OPEN_MAX_S = 6.0
+PRE_OPEN_GRACE_S = 2.5                                   # their pre-opening words arrive within this of it
 _ACKS: dict = {}                                         # phrase -> 16 kHz PCM (ack_clips, at agent start)
 _REACTION = re.compile(r"(?i)^\s*(?:(?:got it|okay|ok|right|sure|mm+|mm-?hm|alright|all right)\b(?:,\s*okay\b)?[.,!]\s*)+")
 
@@ -173,6 +179,14 @@ class TurnBridge:
         # speaking at (clock) and the caller has said nothing since; STILL_THERE at most STILL_THERE_MAX a call
         self.quiet_from: float | None = None
         self.still_there_count = 0
+        self.opened_at: float | None = None              # OPENING-FIX: the opening was queued at (clock)
+        self._open_t0: float | None = None
+        self.pre_open = 0                                # the callee's utterances that ended before the opening
+        self.pre_open_heard = 0                          # ... whose words arrived (not answered: the opening is)
+        try:
+            self.open_wait_s = min(2.0, max(0.5, float((vcfg or {}).get("open_wait_s", OPEN_WAIT_S))))
+        except (TypeError, ValueError):
+            self.open_wait_s = OPEN_WAIT_S
         try:
             self.still_there_s = max(3.0, float((vcfg or {}).get("still_there_s", STILL_THERE_S)))
         except (TypeError, ValueError):
@@ -220,6 +234,35 @@ class TurnBridge:
             if self.on_media:
                 self.on_media()
 
+    def open_due(self) -> bool:
+        """OPENING-FIX: time to say the opening? Once the callee's first words have finished (the VAD stopped), or
+        after open_wait_s with nothing from them, or OPEN_MAX_S at the latest."""
+        now = self.clock()
+        if self._open_t0 is None:
+            self._open_t0 = self.media_at if self.media_at is not None else now
+        waited = now - self._open_t0
+        if waited >= OPEN_MAX_S:
+            return True
+        if self.caller_talking:
+            return False
+        return bool(self.vad_segments) or waited >= self.open_wait_s
+
+    def pre_open_words(self, text: str) -> bool:
+        """OPENING-FIX: the callee's words from before the opening ('Hello?', 'Oak Block Management, Jane speaking')
+        - answered by the opening itself, never as a turn of their own. True = drop them."""
+        if self.pre_open <= 0:
+            return False
+        if self.opened_at is not None and self.clock() - self.opened_at > PRE_OPEN_GRACE_S:
+            self.pre_open = 0                            # a segment speech-to-text dropped: never eat a later turn
+            return False
+        self.pre_open -= 1
+        self.pre_open_heard += 1
+        return True
+
+    def mark_opened(self) -> None:
+        """OPENING-FIX: the opening is being said now (their words from before it are answered by it)."""
+        self.opened_at = self.clock()
+
     def first_words(self) -> tuple[str, bool]:
         """What to say when the line connects: the voicemail (then hang up) or the opening."""
         if self.machine:
@@ -261,6 +304,8 @@ class TurnBridge:
     def vad_stopped(self) -> None:
         self.barge_at = None                             # a short 'mm' over her: she carries on
         self.caller_talking = False
+        if self.opened_at is None:                       # OPENING-FIX: their greeting, before the opening
+            self.pre_open += 1
         self._new_turn()
         self.caller_stopped()
 
@@ -577,6 +622,7 @@ class TurnBridge:
         self.session.hung_up()
         extra = {"backchannels": self.backchannel.count or None,
                  "still_there_count": self.still_there_count or None,
+                 "pre_open_heard": self.pre_open_heard or None,
                  **self.latency.summary(int(self.nat["first_audio_target_ms"]))}
         if self.gaps:
             extra.update({"turn_gap_s": round(sum(self.gaps) / len(self.gaps), 2),
@@ -927,6 +973,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                         await self.push_frame(TTSSpeakFrame(words))
                     await self.push_frame(EndFrame())
                     return
+                if bridge.pre_open_words(frame.text):    # OPENING-FIX: their 'Hello?' before the opening - the
+                    return                               # opening answers it
                 if bridge.backchannel_only(frame.text):  # HUMAN-A: 'mm-hm' over her while she talks on: no reply
                     bridge.backchannels_heard += 1
                     return
@@ -2189,6 +2237,9 @@ def _run() -> int:
                 await asyncio.wait_for(ready.wait(), timeout=MEDIA_WAIT_S)
             except asyncio.TimeoutError:
                 log.warning("no MEDIA_START from Asterisk within %ss: speaking anyway", MEDIA_WAIT_S)
+            while not bridge.open_due():                 # OPENING-FIX: let them say 'Hello?' first (<= 1.5 s)
+                await asyncio.sleep(0.05)
+            bridge.mark_opened()
             first, end = await on_lane(bridge.first_words)           # writes the transcript: off the loop
             await task.queue_frames(([TTSSpeakFrame(first)] if first else []) + ([EndFrame()] if end else []))
         open_task = asyncio.create_task(opening())
