@@ -134,3 +134,4 @@
 2026-12-17T18:10:02Z {"result": "voice voice up", "tag": "release-20261217-2204"}
 2026-12-17T18:41:50Z {"result": "voice voice restarted (new keys on the Settings page)", "tag": "release-20261217-2204"}
 2026-12-17T18:59:22Z {"tag": "release-20261217-2256", "result": "deployed", "title": "Release: your own test phone can't be blocked by a test-call opt-out (old block lifted, marked); emails with commas in the domain are read; 'Sorry, could you\u2026"}
+2026-12-17T19:02:23Z {"result": "voice voice up", "tag": "release-20261217-2256"}
