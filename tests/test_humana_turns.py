@@ -22,7 +22,7 @@ class FakeWhisperModel:
     loads = []
     calls = []
 
-    def __init__(self, name, device="cpu", compute_type="int8", local_files_only=False):
+    def __init__(self, name, device="cpu", compute_type="int8", local_files_only=False, cpu_threads=0):
         FakeWhisperModel.loads.append((name, device, compute_type, local_files_only))
         self.is_multilingual = False
 
@@ -330,7 +330,20 @@ def test_acknowledgements_rotate_never_the_same_twice_running(ctx):
         now[0] += 1
         b.vad_stopped()
         b.turn_heard("And the rest of the portfolio is in Sutton.")
-    assert all(seen) and all(x != y for x, y in zip(seen, seen[1:]))
+    # STT-LATENCY 17 Dec (Ray's call 7: 9 clips in 14 turns sounded canned): at most one turn in three, never two
+    # turns running, never the same clip twice running
+    played = [x for x in seen if x]
+    assert seen[0] and len(played) == 4 and all(x != y for x, y in zip(played, played[1:]))
+    assert all(not (a and b) for a, b in zip(seen, seen[1:]))
+    b.ack_every = 1                                      # limits voice.ack_every 1: every turn may get one again
+    more = []
+    for _ in range(4):
+        more.append(b.gap_filler("ack"))
+        b.vad_started()
+        now[0] += 1
+        b.vad_stopped()
+        b.turn_heard("We look after about forty blocks.")
+    assert all(more) and all(x != y for x, y in zip(more, more[1:]))
 
 
 def test_gap_metrics_with_and_without_an_acknowledgement(ctx):
@@ -608,3 +621,47 @@ def test_ack_clips_use_the_verified_voice_and_model_and_warm_tags_on_v4(tmp_path
     assert "Got it." in clips                                              # looked up by the phrase, as before
     assert not any(t.startswith("[") for t in texts if t not in ("[warmly] Mm, okay.", "[warmly] Got it."))
 
+
+
+# ---------------------------------------------------------------- STT-LATENCY 17 Dec
+def test_whisper_gets_all_cpu_threads_and_the_phone_prompt(fake_whisper, monkeypatch):
+    agent._STT_ACTIVE.clear()
+    agent._STT_ACTIVE["threads"] = 8
+    m = agent.shared_whisper("base.en")
+    list(m.transcribe([0.0])[0])
+    assert FakeWhisperModel.calls[-1]["initial_prompt"] == agent.STT_PROMPT
+    assert agent.stt_threads({"stt_threads": 3}) == 3 and 1 <= agent.stt_threads({}) <= 8
+    agent._STT_ACTIVE.clear()
+
+
+def test_whisper_echoing_its_prompt_on_noise_is_dropped_but_real_words_stay():
+    assert agent.phantom("block management", 0.6)                       # unsure + the prompt's own words
+    assert not agent.phantom("block management", 0.1)                   # sure: the caller said it
+    assert not agent.phantom("we manage twenty blocks in Sutton", 0.6)
+
+
+def test_auto_stt_picks_the_most_accurate_model_within_the_budget():
+    agent._STT_ACTIVE.clear()
+    speed = {"small.en": 0.52, "distil-small.en": 0.30, "base.en": 0.12}
+    now = [0.0]
+
+    class M:
+        def __init__(self, n):
+            self.n = n
+
+        def transcribe(self, audio, **kw):
+            now[0] += speed[self.n]
+            return iter([]), None
+    pick = agent.stt_autoselect({}, audio=[0.0] * 48000, load=M, clock=lambda: now[0])
+    assert pick == "distil-small.en" and agent.resolve_stt("auto") == "distil-small.en"
+    assert agent._STT_ACTIVE["bench"] == {"small.en": 520, "distil-small.en": 300}
+    assert agent.resolve_stt("small.en") == "small.en" and agent.resolve_stt("nonsense") == "base.en"
+    agent._STT_ACTIVE.clear()
+    assert agent.resolve_stt("auto") == "base.en"                       # until the benchmark has run
+    assert agent.stt_autoselect({}, audio=None) == "base.en" or agent._bench_audio({}) is None
+
+
+def test_turn_stages_split_the_gap():
+    t = {"end": 10.0, "vad_at": 10.7, "heard_at": 11.0, "chunk_at": 11.6, "answer_at": 11.85}
+    assert agent.turn_stages(t) == {"stt_ms": 300, "llm_first_ms": 600, "tts_first_ms": 250, "answer_ms": 1850}
+    assert agent.turn_stages({"end": 1.0}) == {}

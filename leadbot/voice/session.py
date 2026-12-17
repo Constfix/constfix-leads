@@ -46,17 +46,26 @@ CLOSE_AT_S = 255
 CLOSE_SILENCE_S = 15
 
 
+_LLMS: dict = {}                                         # STT-LATENCY: one client per process (its connection stays warm)
+
+
 def make_llm(ctx):
     """A separate client on the cheap model (limits voice.model, default Claude Haiku), same key / AI spend cap. It
-    STREAMS (yields text pieces): the first sentence is spoken while the rest is being written (latency target)."""
+    STREAMS (yields text pieces): the first sentence is spoken while the rest is being written (latency target).
+    STT-LATENCY 17 Dec: the client is kept for the process (no new TLS connection on a call's first turn) and the
+    call's system prompt is cached by the API after the first turn (the opening, written while it rings)."""
     from ..llm import LLM
     base = getattr(ctx, "llm", None)
     model = str(ctx.limits.get("voice", "model", default="claude-haiku-5-5") or "claude-haiku-5-5")
-    llm = LLM(getattr(base, "provider", None) or ctx.settings.llm_provider, getattr(base, "key", None)
-              or ctx.settings.llm_key, model, db=ctx.db)
+    provider = getattr(base, "provider", None) or ctx.settings.llm_provider
+    key = getattr(base, "key", None) or ctx.settings.llm_key
+    k = (provider, model, id(ctx.db), hash(key or ""))
+    llm = _LLMS.get(k)
+    if llm is None:
+        llm = _LLMS[k] = LLM(provider, key, model, db=ctx.db)
     if base is not None and getattr(base, "cap_fn", None):
         llm.cap_fn = base.cap_fn
-    return lambda system, user: llm.stream(system, user, max_tokens=160, purpose="voice_call")
+    return lambda system, user: llm.stream(system, user, max_tokens=160, purpose="voice_call", cache_system=True)
 
 
 def _now() -> str:
