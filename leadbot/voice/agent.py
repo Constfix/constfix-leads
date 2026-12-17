@@ -1657,11 +1657,20 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     log.debug("segment meter: %s", type(e).__name__)
             await self.push_frame(frame, direction)
 
+    level = (services or {}).get("level")                # PHONE-AUDIO: Sarah's level (phoneaudio.LevelMatch)
+
     class Watch(FrameProcessor):                         # after the voice: when the real answer's audio starts
         async def process_frame(self, frame, direction: FrameDirection):
             await super().process_frame(frame, direction)
             if tts_audio is not None and isinstance(frame, tts_audio) and not isinstance(frame, clip_cls):
                 bridge.answer_audio()
+                if level is not None:                    # PHONE-AUDIO: the steady level (clips are already at it)
+                    try:
+                        frame.audio = level.process(frame.audio)
+                    except Exception as e:               # noqa: BLE001 - the words as made beat no words
+                        log.debug("level: %s", type(e).__name__)
+            elif level is not None and tts_stopped is not None and isinstance(frame, tts_stopped):
+                level.sentence_done()
             await self.push_frame(frame, direction)
 
     out_audio = getattr(F, "OutputAudioRawFrame", None)
@@ -2209,7 +2218,7 @@ class ElevenRefused(Exception):
         self.status, self.code = status, code
 
 
-def _eleven_fetch(voice: str, model: str, voice_settings: dict | None, key: str):
+def _eleven_fetch(voice: str, model: str, voice_settings: dict | None, key: str, fallback: bool = True):
     def refused(r):
         try:
             code = eleven_error(r.json())
@@ -2220,7 +2229,8 @@ def _eleven_fetch(voice: str, model: str, voice_settings: dict | None, key: str)
     def tts(text: str, m: str) -> bytes:
         import httpx
         from .pronounce import locators                  # PRONUNCIATION: the Sarah UK dictionary, when it exists
-        body = {"text": text, "model_id": m, **({"voice_settings": voice_settings} if voice_settings else {}),
+        tvs = {k: v for k, v in (voice_settings or {}).items() if k != "similarity"}   # (a TTD-only setting)
+        body = {"text": text, "model_id": m, **({"voice_settings": tvs} if tvs else {}),
                 **({"pronunciation_dictionary_locators": locators()} if locators() else {})}
         r = httpx.post(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}", params={"output_format": "pcm_16000"},
                        headers={"xi-api-key": key}, json=body, timeout=20)
@@ -2245,6 +2255,8 @@ def _eleven_fetch(voice: str, model: str, voice_settings: dict | None, key: str)
         try:
             return ttd(text)
         except ElevenRefused as e:                       # the clip in the same voice on Flash (tags never read out)
+            if not fallback:                             # PHONE-AUDIO: a v4 measurement must be v4, or nothing
+                raise
             log.warning("acknowledgements: %s clip refused (%s): Flash, same voice", model, e)
             from .naturalness import strip_tags
             return tts(strip_tags(text), ELEVEN_DEFAULT_MODEL)
@@ -2324,6 +2336,8 @@ def ack_clips(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> 
             voice, model = resolved(cfg, key, ch["voice"], **_agent_ctx_kw())
         except Exception as e:                           # noqa: BLE001 - the configured pair, as before
             log.warning("acknowledgements: voice check %s", type(e).__name__)
+    if is_dialogue_model(model) and ttd_extra(cfg):      # PHONE-AUDIO: the clips with the live v4 settings
+        vs = {**(vs or {}), **ttd_extra(cfg)}
     if fetch is None:
         fetch = _eleven_fetch(voice, model, vs, key)
     tagged = getattr(nat, "ack_tts_text", None)          # EMOTION: 'Mm, okay.' / 'Got it.' [warmly] on v4
@@ -2357,6 +2371,11 @@ def ack_clips(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> 
         except Exception as e:                           # noqa: BLE001 - that clip is skipped, never the call
             log.warning("acknowledgements: clip %d failed (%s; voice %s, model %s)", n, _clip_why(e), voice, model)
     log.info("acknowledgements: %d clips ready (%d made now, %d from disk)", len(clips), made, len(clips) - made)
+    try:                                                 # PHONE-AUDIO: every clip at the voice's level (limits
+        from .phoneaudio import normalise_clip           # voice.out_level_dbfs) - the disk keeps them as made
+        clips = {t: normalise_clip(p, cfg) for t, p in clips.items()}
+    except Exception as e:                               # noqa: BLE001
+        log.warning("acknowledgements: level not matched (%s)", type(e).__name__)
     return clips
 
 
@@ -2422,6 +2441,15 @@ async def build_services(cfg: dict, ctx=None) -> dict:
             out[name] = make()
     if out.get("turn") is None:                          # SMART-TURN: no analyzer -> the plain VAD (no key at all)
         out.pop("turn", None)
+    pol = getattr(out.get("tts"), "leadbot_voice", None)
+    if isinstance(pol, VoicePolicy):                     # PHONE-AUDIO: Sarah's level, primed from this voice's calls
+        try:
+            from .phoneaudio import LevelMatch, prior
+            vk = (str(pol.voice or "voice"), str(pol.model or "model"))
+            pr = await asyncio.to_thread(prior, ctx, *vk) if ctx is not None else None
+            out["level"], out["level_key"] = LevelMatch(cfg, pr), vk
+        except Exception as e:                           # noqa: BLE001 - no level matching beats no call
+            log.warning("level matching off for this call (%s)", type(e).__name__)
     return out
 
 
@@ -3485,10 +3513,26 @@ def ttd_url(model: str) -> str:
 
 
 def ttd_voice_settings(vs: dict | None) -> dict:
-    """Text to Dialogue reads 'stability' only (Pipecat's build_elevenlabs_ttd_voice_settings; clone_strength is
-    for professional clones): the other text-to-speech settings would suggest an effect they don't have."""
+    """Text to Dialogue reads 'stability', and 'similarity' on v4 (ElevenLabs TTD websocket / convert reference;
+    clone_strength is for professional clones): the other text-to-speech settings would suggest an effect they don't
+    have. 'similarity' only when set explicitly (limits voice.elevenlabs_v4_similarity, ttd_extra)."""
+    out = {}
     st = (vs or {}).get("stability")
-    return {"stability": float(st)} if st is not None else {}
+    if st is not None:
+        out["stability"] = float(st)
+    sim = (vs or {}).get("similarity")
+    if sim is not None:
+        out["similarity"] = max(0.0, min(1.0, float(sim)))
+    return out
+
+
+def ttd_extra(cfg: dict | None) -> dict:
+    """PHONE-AUDIO: limits voice.elevenlabs_v4_similarity (0-1; unset = ElevenLabs' default 0.75, not sent)."""
+    v = (cfg or {}).get("elevenlabs_v4_similarity")
+    try:
+        return {"similarity": max(0.0, min(1.0, float(v)))} if v not in (None, "") else {}
+    except (TypeError, ValueError):
+        return {}
 
 
 def ttd_probe(key: str, vid: str, model: str, vs: dict, timeout: float = 6.0) -> tuple[bool, str]:
@@ -3533,7 +3577,7 @@ def ttd_probe(key: str, vid: str, model: str, vs: dict, timeout: float = 6.0) ->
         return False, f"{type(e).__name__}{' HTTP ' + str(status) if status else ''}{': ' + reason[:60] if reason else ''}"
 
 
-def dialogue_watchdog(base, stall_s: float | None = None):
+def dialogue_watchdog(base, stall_s: float | None = None, extra: dict | None = None):
     """A subclass of Pipecat's ElevenLabsDialogueTTSService (base) that gives up on v4 for the rest of the call - and
     says the stuck sentence again on Flash - when Text to Dialogue errors or sends no audio within stall_s of a
     sentence. It marks itself unusable (Pipecat's ServiceSwitcher failover moves to the Flash service) and keeps the
@@ -3542,6 +3586,11 @@ def dialogue_watchdog(base, stall_s: float | None = None):
     stall = DIALOGUE_STALL_S if stall_s is None else float(stall_s)
 
     class LeadbotDialogueTTS(base):
+        def _set_voice_settings(self):                   # PHONE-AUDIO: + 'similarity' (v4) when limits set it
+            parent = getattr(super(), "_set_voice_settings", None)
+            vs = (parent() if callable(parent) else None) or {}
+            return {**vs, **(extra or {})} or None
+
         def __init__(self, *a, **kw):
             super().__init__(*a, **kw)
             self.leadbot_failed = None                   # why, once given up on
@@ -3845,7 +3894,7 @@ def dialogue_tts(cfg: dict, key: str, vid: str, model: str, vs: dict, flash_cls,
     try:
         if dcls is None:
             from pipecat.services.elevenlabs.dialogue.tts import ElevenLabsDialogueTTSService as dcls
-        D = dialogue_watchdog(dcls)
+        D = dialogue_watchdog(dcls, extra=ttd_extra(cfg))
         S = getattr(D, "Settings", None)
         dkw = {"api_key": key, "sample_rate": AUDIO_RATE}
         if S is not None:
@@ -4583,6 +4632,11 @@ def _run() -> int:
                 heard.update(voice_metrics(services))    # it ended on (opening and goodbye lines included)
             except Exception:                            # noqa: BLE001
                 log.debug("voice metrics at the end: not read")
+            lvl = services.get("level")                  # PHONE-AUDIO: Sarah's raw level + the gain used
+            if lvl is not None:
+                heard.update(lvl.metrics())
+                from .phoneaudio import remember as _remember_level
+                on_lane(_remember_level, ctx, *services.get("level_key", ("voice", "model")), lvl)
             log.info("call ended: caller line level p50 %s / p95 %s dBFS; VAD starts %d", heard.get("caller_dbfs_p50"),
                      heard.get("caller_dbfs_p95"), heard["speech_segments"])
             log.info("call ended: heard %d speech segments, %d transcribed, %d dropped as no speech; first word %s ms "

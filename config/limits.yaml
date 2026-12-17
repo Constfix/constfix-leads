@@ -425,6 +425,14 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   elevenlabs_style: 0.0                  # style exaggeration: 0 keeps the latency down
   elevenlabs_speaker_boost: true
   elevenlabs_speed: 1.0                  # 0.7-1.2
+  elevenlabs_v4_similarity:              # PHONE-AUDIO 17 Dec: v4 Text to Dialogue 'similarity' (0-1, v4 only;
+                                         # unset = ElevenLabs' default 0.75, not sent). Speed / style / speaker
+                                         # boost don't exist on Text to Dialogue (Flash only)
+  out_level: true                        # PHONE-AUDIO: Sarah's level held at out_level_dbfs, as steady as a
+                                         # normal caller's (gain moves between sentences only; clips match it)
+  out_level_dbfs: -20                    # active speech level, dBFS (the scale of the calls' caller_dbfs_*)
+  out_level_max_db: 6                    # never more than this up or down
+  out_peak_dbfs: -1                      # peaks kept under this: the A-law / mu-law codec never clips
   loopback:                        # LOOPBACK 17 Dec (Ray 13:21 'keep testing grace yourself ... without me testing it',
                                    # 13:24 'do both'): Sarah rings a ROBOT test caller through Asterisk and her whole
                                    # live pipeline, scored automatically (voice/loopback.py; diag 'leadbot
