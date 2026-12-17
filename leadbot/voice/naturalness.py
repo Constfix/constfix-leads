@@ -220,16 +220,18 @@ def _ampm_spoken(m: re.Match) -> str:
     return words + (" a.m." if m.group(3).lower() == "a" else " p.m.")
 
 
-def speak_text(text: str) -> str:
+def speak_text(text: str, skip: tuple = ()) -> str:
     """The words as Sarah should SAY them (only the voice gets this; meaning never changes):
     '31st' -> 'thirty-first', '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '020 3290 8568' -> 'oh-two-oh,
     three-two-nine-oh, eight-five-six-eight', 'ConstFix' -> 'Const-fix', '24/7' -> 'twenty-four seven', '9:30' -> 'nine
     thirty', '9.30am' -> 'nine thirty a.m.', 'Mon 21 Dec' -> 'Monday the twenty-first of December', '21/12/2026' ->
-    'the twenty-first of December, twenty twenty-six', '&' -> 'and', ' - ' -> ', ' (a breath, not a hyphen read out)."""
+    'the twenty-first of December, twenty twenty-six', '&' -> 'and', ' - ' -> ', ' (a breath, not a hyphen read out).
+    skip: words the ElevenLabs pronunciation dictionary already says (pronounce.COVERED, while it's attached)."""
     t = str(text or "")
     if not t.strip():
         return t
-    t = re.sub(r"\bConstFix\b", "Const-fix", t, flags=re.IGNORECASE)
+    if "ConstFix" not in skip:
+        t = re.sub(r"\bConstFix\b", "Const-fix", t, flags=re.IGNORECASE)
     t = re.sub(r"\bLtd\b", "Limited", t)
     t = re.sub(r"\bLimited\.(?=\s+[a-z])", "Limited", t)
     t = re.sub(r"\b24\s?/\s?7\b", "twenty-four seven", t)

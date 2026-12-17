@@ -1466,7 +1466,9 @@ def _eleven_fetch(voice: str, model: str, voice_settings: dict | None, key: str)
 
     def tts(text: str, m: str) -> bytes:
         import httpx
-        body = {"text": text, "model_id": m, **({"voice_settings": voice_settings} if voice_settings else {})}
+        from .pronounce import locators                  # PRONUNCIATION: the Sarah UK dictionary, when it exists
+        body = {"text": text, "model_id": m, **({"voice_settings": voice_settings} if voice_settings else {}),
+                **({"pronunciation_dictionary_locators": locators()} if locators() else {})}
         r = httpx.post(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}", params={"output_format": "pcm_16000"},
                        headers={"xi-api-key": key}, json=body, timeout=20)
         if r.status_code != 200:                         # 12:06: 'clip failed (HTTPStatusError)' said nothing useful
@@ -1868,6 +1870,11 @@ def prewarm_voice(cfg: dict, ctx=None, start=None) -> None:
     key = os.environ.get(ch["key_env"] or "", "")
 
     def run():
+        try:                                             # PRONUNCIATION: the Sarah UK dictionary first (seconds at most)
+            from .pronounce import ensure
+            ensure(ctx, key)
+        except Exception:                                # noqa: BLE001 - words go as speak_text spells them
+            log.warning("pronunciation dictionary check at start-up failed")
         try:
             eleven_resolved(cfg, key, ch["voice"], ctx=ctx)
         except Exception:                                # noqa: BLE001 - the first call checks again
@@ -2536,7 +2543,7 @@ class VoicePolicy:
         return out
 
 
-def speak_transforms(model: str | None = None, allow=None) -> list:
+def speak_transforms(model: str | None = None, allow=None, skip: tuple = ()) -> list:
     """Pipecat's text_transforms: every piece of text goes through naturalness.speak_text on its way to the voice
     (never into the transcript, which keeps the approved wording). The last guard on tags: on a model without tags
     (Flash would read '[laughs]' out) every [tag] is removed; on v4 only allowlisted ones, one a sentence."""
@@ -2546,7 +2553,7 @@ def speak_transforms(model: str | None = None, allow=None) -> list:
 
     async def spoken(text, text_type=None):
         try:
-            return speak_text(voice_tags(text, can_tag, None, allow)[0])
+            return speak_text(voice_tags(text, can_tag, None, allow)[0], skip)
         except Exception:                                # noqa: BLE001 - the words as written beat silence
             from .naturalness import strip_tags
             return strip_tags(text)
@@ -2576,7 +2583,12 @@ def elevenlabs_tts(cfg: dict, key: str, voice: str, cls=None, api=None, ctx=None
     log.info("ElevenLabs voice %s, model %s%s", vid, model, f" (wanted {_name(want)}: {why})" if why else "")
     if is_dialogue_model(model):                         # V4-TTD: v4 speaks on Text to Dialogue, Flash as backup
         return dialogue_tts(cfg, key, vid, model, vs, cls, why, dcls=dcls, switcher=switcher)
-    svc = spoken_voice(cls, cfg, tts_model=model, **kw)
+    from . import pronounce                              # PRONUNCIATION: Sarah UK dictionary in the socket's first message
+    skip = ()
+    locs = pronounce.pipecat_locators(cls)
+    if locs:
+        kw["pronunciation_dictionary_locators"], skip = locs, pronounce.COVERED
+    svc = spoken_voice(cls, cfg, tts_model=model, skip_respell=skip, **kw)
     pol = getattr(svc, "leadbot_voice", None)
     if isinstance(pol, VoicePolicy):
         pol.voice, pol.fallback = _name((vid, model)).split(" on ")[0], why
@@ -2628,7 +2640,7 @@ def voice_metrics(services: dict | None) -> dict:
     return v.metrics() if isinstance(v, VoicePolicy) else {}
 
 
-def spoken_voice(cls, cfg: dict, tts_model: str | None = None, **kw):
+def spoken_voice(cls, cfg: dict, tts_model: str | None = None, skip_respell: tuple = (), **kw):
     """cls(**kw) with the spoken-form text transform (naturalness.speak_text) when limits voice.speak_normalise is
     on; a Pipecat without text_transforms builds the voice without it (the words as written beat no voice). The
     service carries .leadbot_voice (VoicePolicy): the model and whether emotion tags are spoken."""
@@ -2637,7 +2649,7 @@ def spoken_voice(cls, cfg: dict, tts_model: str | None = None, **kw):
     svc = None
     if settings(cfg).get("speak_normalise", True):
         try:
-            svc = cls(**kw, text_transforms=speak_transforms(tts_model, policy.allow))
+            svc = cls(**kw, text_transforms=speak_transforms(tts_model, policy.allow, skip_respell))
         except TypeError:
             log.warning("%s takes no text_transforms: words go to the voice as written", getattr(cls, "__name__", "tts"))
     if svc is None:
