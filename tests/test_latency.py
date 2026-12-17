@@ -470,3 +470,46 @@ def test_robot_test_calls_use_the_same_voice_model_as_a_real_call(ctx, monkeypat
     vm = loopback.sarah_llm(ctx)
     assert isinstance(vm, S.VoiceModel) and vm.purpose == "voice_robot_sarah" and vm.split
     assert vm.llm is S.make_llm(ctx).llm                                          # the same kept-open client
+
+
+def test_without_words_a_short_reply_to_her_question_ends_the_turn_early_but_not_a_long_one():
+    from test_smartturn import Clock as SClock, FakeAnalyzer
+
+    def run(voice_s, asked, words=None):
+        c = SClock()
+        g = agent.TurnGate(FakeAnalyzer(["INCOMPLETE"]), 0.25, 1.5, clock=c, quick=lambda: words, quick_s=0.6)
+        g.asked, g.nowords_s, g.short_voice_s = (lambda: asked), 0.9, 0.8
+        g.on_started(0.2)
+        for _ in range(int(round((voice_s - 0.2) / 0.02))):                     # the caller's voice, 20 ms frames
+            g.on_audio(b"\x01\x00" * 320)
+        asyncio.run(g.on_stopped())
+        c.t += 0.6
+        early = g.on_audio(b"\x00" * 640)                                        # 0.85 s of silence: not yet
+        c.t += 0.1
+        return early, g.on_audio(b"\x00" * 640)                                  # 0.95 s
+    assert run(0.5, asked=True) == (False, True)                                 # 'Yes.' after 'two minutes?'
+    assert run(1.6, asked=True) == (False, False)                                # a longer start: Smart Turn's cap
+    assert run(0.5, asked=False) == (False, False)                               # she asked nothing
+    assert run(0.5, asked=True, words="I look after the") == (False, False)      # words say it is unfinished
+
+
+def test_her_question_is_read_from_the_transcript(ctx):
+    b, _ = _bridge(ctx, [])
+    assert not b.asked_question()
+    b.mark_opened()
+    b.first_words()                                                              # '... have you got two minutes?'
+    assert b.asked_question()
+
+
+def test_whisper_gets_the_turns_voice_not_the_held_silence():
+    import numpy as np
+    rate = 16000
+    voice = (np.sin(np.arange(int(0.5 * rate)) / 5.0) * 8000).astype(np.int16)
+    pcm = np.concatenate([np.zeros(int(0.4 * rate), np.int16), voice, np.zeros(int(2.4 * rate), np.int16)])
+    out = agent.trim_turn_audio(pcm.astype(np.float32) / 32768.0)
+    assert 0.95 <= len(out) / rate <= 1.05                                       # 0.2 + 0.5 + 0.3 s (was 3.3 s)
+    raw = agent.trim_turn_audio(pcm.tobytes())
+    assert isinstance(raw, bytes) and len(raw) == len(out) * 2
+    assert raw == pcm.tobytes()[int(0.2 * rate) * 2: int(0.2 * rate) * 2 + len(raw)]   # samples kept as they were
+    quiet = np.zeros(rate, np.float32)
+    assert agent.trim_turn_audio(quiet) is quiet                                 # nothing voiced: unchanged

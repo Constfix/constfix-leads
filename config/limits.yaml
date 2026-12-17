@@ -388,6 +388,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   short_answer_s: 0.6              # a whole short answer ('Yes.', 'Not really.', 'Yeah, go on.') ends the turn after
                                    # this much silence even when Smart Turn says 'not finished' (it waited the full
                                    # turn_cap_s for them on the bench); 0 = off
+  short_nowords_s: 0.9             # no words to go by (whisper fallback: no partials): a segment with at most
+  short_voice_s: 0.8               # short_voice_s of voice right after her question ends the turn after this silence
+  stt_trim: true                   # whisper gets the turn's voice only (+0.2 s before / 0.3 s after), not the held silence
   leave_voicemail: false           # Ray 17 Dec ~10:40: OFF - an answering machine (known by its greeting's words) gets
                                    # no message: Sarah hangs up at once (outcome 'voicemail'). true = his approved
                                    # voicemail (name, reason, how to reach us) before hanging up

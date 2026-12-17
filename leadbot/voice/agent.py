@@ -681,6 +681,12 @@ class TurnBridge:
         self._new_turn()
         self.caller_stopped()
 
+    def asked_question(self) -> bool:
+        """LATENCY: her last words to the caller asked them something (ended on a question)."""
+        tr = getattr(self.session, "transcript", None) or []
+        last = next((t for t in reversed(tr) if t.get("who") == "ai"), None)
+        return bool(last and str(last.get("text") or "").rstrip().endswith("?"))
+
     def partial_words(self, text: str | None) -> None:
         """LATENCY: the speech-to-text's words so far for this turn (an interim transcript)."""
         t = " ".join(str(text or "").split())
@@ -1699,6 +1705,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 bridge.turn_end_hint = speech_end
             gate = TurnGate(analyzer, ts["vad_stop_s"], ts["cap_s"], clock=bridge.clock, on_end=on_end,
                             quick=lambda: getattr(bridge, "partial", None), quick_s=ts.get("short_answer_s", 0.0))
+            gate.asked = bridge.asked_question           # LATENCY: no words (whisper) - a short reply to her question
+            gate.nowords_s, gate.short_voice_s = ts.get("short_nowords_s", 0.0), ts.get("short_voice_s", 0.0)
             bridge.turn_gate, bridge.turn_detector = gate, "smart"
             vad_start = getattr(F, "VADUserStartedSpeakingFrame", None)
             vad_stop = getattr(F, "VADUserStoppedSpeakingFrame", None)
@@ -1947,6 +1955,42 @@ class _Seg:
         return getattr(self._s, name)
 
 
+STT_TRIM = {"on": True}                                 # limits voice.stt_trim (set by make_stt)
+TRIM_KEEP_BEFORE_S = 0.2
+TRIM_KEEP_AFTER_S = 0.3
+
+
+def trim_turn_audio(audio, rate: int = 16000):
+    """LATENCY 17 Dec (CALL-TEST bare_yes: a 0.5 s 'Yes.' went to whisper as a 3.3 s segment - the VAD's pre-roll, then
+    the turn's held silence): one turn's audio (float32 -1..1, or 16-bit PCM bytes) cut to its voice, keeping
+    TRIM_KEEP_BEFORE_S before and TRIM_KEEP_AFTER_S after it. 'Voice' = 20 ms frames within 30 dB of the segment's
+    loudest frame and above -55 dBFS; nothing voiced -> unchanged (whisper decides, as before). Samples are never
+    altered, only dropped from the ends."""
+    import math
+
+    import numpy as np
+    raw = isinstance(audio, (bytes, bytearray))
+    a = np.frombuffer(bytes(audio)[: len(audio) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768.0 \
+        if raw else np.asarray(audio, dtype=np.float32)
+    f = rate // 50
+    n = len(a) // f
+    if n < 3:
+        return audio
+    rms = np.sqrt(np.mean(np.square(a[: n * f].reshape(n, f)), axis=1) + 1e-12)
+    db = 20 * np.log10(rms)
+    top = float(db.max())
+    voiced = np.nonzero(db >= max(-55.0, top - 30.0))[0]
+    if top < -55.0 or not len(voiced):
+        return audio
+    lo = max(0, int(voiced[0]) * f - int(TRIM_KEEP_BEFORE_S * rate))
+    hi = min(len(a), (int(voiced[-1]) + 1) * f + int(math.ceil(TRIM_KEEP_AFTER_S * rate)))
+    if lo == 0 and hi >= len(a):
+        return audio
+    if raw:
+        return bytes(audio)[lo * 2: hi * 2]
+    return a[lo:hi]
+
+
 class _FastWhisper:
     """faster-whisper's model with one-utterance phone settings; counts what pipecat will keep or drop."""
 
@@ -1954,6 +1998,8 @@ class _FastWhisper:
         self._m, self._beam, self._prompt = model, beam, prompt
 
     def transcribe(self, audio, **kw):
+        if STT_TRIM.get("on", True):                     # LATENCY: no long silence after the words (whisper's time)
+            audio = trim_turn_audio(audio)
         kw.setdefault("beam_size", self._beam)
         kw.setdefault("without_timestamps", True)
         kw.setdefault("condition_on_previous_text", False)
@@ -2043,6 +2089,7 @@ def make_stt(ps: dict, cfg: dict | None = None, ctx=None):
     Scribe v2 Realtime (the ElevenLabs key Sarah's voice uses), then Deepgram (only with its key), each only once its
     start-up check passed and under the monthly cap; otherwise - and on any problem building it - the shared
     faster-whisper."""
+    STT_TRIM["on"] = str((cfg or {}).get("stt_trim", True)).strip().lower() not in ("false", "off", "0", "no")
     if cfg is not None:
         from . import hearing
         ch = hearing.choice(cfg, ctx)
@@ -4095,6 +4142,10 @@ class TurnGate:
         # really.') ends the turn after quick_s of silence even when Smart Turn says 'not finished' (0 = off)
         self.quick, self.quick_s = quick, float(quick_s or 0.0)
         self.quick_ends = 0
+        # ... and without the words (whisper: no partials), a short voiced segment right after her question ('Yes.')
+        # ends the turn after nowords_s of silence: asked() -> she ended on a question; short_voice_s of voice at most
+        self.asked, self.nowords_s, self.short_voice_s = None, 0.0, 0.0
+        self.voiced_s = 0.0
         self.clock = clock
         self.on_end = on_end                             # (speech_end_at, held: bool) -> None, when a turn ends
         self.speaking = False                            # the VAD hears the caller now
@@ -4113,11 +4164,15 @@ class TurnGate:
         if self.holding:                                 # they carried on after a pause: the same turn
             self.holding = False
             self.hold_at = None
+            self.voiced_s += float(start_secs or 0.0)
             return False
+        self.voiced_s = float(start_secs or 0.0)         # LATENCY: a fresh turn's voice so far
         return True
 
     def on_audio(self, audio: bytes) -> bool:
         """True: release the held 'stopped' now (the silence reached turn_cap_s)."""
+        if self.speaking:
+            self.voiced_s += len(audio or b"") / 32000.0  # 16 kHz 16-bit mono
         try:
             state = self.analyzer.append_audio(audio, self.speaking)
         except Exception:                                # noqa: BLE001 - never stuck on a held turn
@@ -4142,6 +4197,20 @@ class TurnGate:
             except Exception:                            # noqa: BLE001
                 words = None
             if short_answer(words):                      # LATENCY: 'Yes.' is a whole turn
+                try:
+                    self.analyzer.clear()
+                except Exception:                        # noqa: BLE001
+                    pass
+                self.quick_ends += 1
+                return self._release(held=True)
+        if self.nowords_s > 0 and self.hold_at is not None and self.voiced_s <= self.short_voice_s and \
+                self.clock() - self.hold_at >= self.nowords_s - self.vad_stop_s:
+            try:
+                words = self.quick() if self.quick is not None else None
+                asked = bool(self.asked()) if self.asked is not None else False
+            except Exception:                            # noqa: BLE001
+                words, asked = "x", False
+            if not words and asked:                      # no words to go by: a short answer to her question
                 try:
                     self.analyzer.clear()
                 except Exception:                        # noqa: BLE001
