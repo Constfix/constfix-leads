@@ -3268,17 +3268,46 @@ def maybe_misheard(said: str | None, last_ai: str | None = None, heard: str | No
     t = " ".join(str(said or "").split())
     if not t or _KNOWN_SHORT.match(t) or email_in(t) or wants_out(t) or asks_if_human(t) or who_confused(t):
         return False
+    if _SELF_ANSWER.match(t):                            # SARAH-HEARING (Ray's call #20 T9: 'My self Mino' got 'Sorry,
+        return False                                     # what was that?'): 'Myself' + their name is the answer
     if _ODD_SELF.search(t):
         return True
     words = re.findall(r"[a-z0-9']+", t.lower())
     if len(words) <= 3 and _FRAGMENT.match(t):
         return True
+    if _not_the_email(t, words, last_ai):                # SARAH-HEARING (#20 T15): asked for an email, heard 'We have
+        return True                                      # an agreement' (was 'why should I agree with you?'): check
     if len(words) > 4 or t.rstrip().endswith("?") or _ON_TOPIC.search(t):
         return False
     if heard == "sure":                                  # SARAH-HEARING: the hearing is confident of these words
         return False                                     # ('Myself.', 'Urang.'): short and off the topic is no doubt
     hers = {w for w in re.findall(r"[a-z']{4,}", str(last_ai or "").lower())}
     return not hers & {w for w in words if len(w) >= 4}
+
+
+# SARAH-HEARING (teacher's lesson 4): when people aren't sure what they heard they ask 'Sorry?' (1,241 times in 11,285
+# real calls) - not 'Got it, thanks.' to words that made no sense. New wording: limits voice.sorry_on_unsure, 'robot'.
+SORRY_CHECK = "Sorry?"
+
+# SARAH-HEARING: an answer about themselves - Scribe writes 'Myself' as 'My self', and a name may follow ('My self
+# Mino', Ray's call #20 T9) - is their answer to 'who looks after ...?', never a mishearing
+_SELF_ANSWER = re.compile(r"(?i)^\W*(?:my ?self|me|i do|i am|it'?s me|that'?s me|it'?d be me|that'?d be me|"
+                          r"i look after (?:it|that|them|those|the contractors)?|i (?:handle|deal with|sort) (?:it|that))"
+                          r"(?=\W|$)(?:[\s,.-]+(?:it'?s\s+|i'?m\s+)?[A-Z][a-z]+)?\W*$")
+# ... and to 'what's the best email?', a short line with no address, no refusal and nothing about email / contractors /
+# who they use doesn't answer it - the model checks it fits (soft) rather than answering what may be a mishearing
+_EMAIL_ASK = re.compile(r"(?i)\b(?:e-?mail|address)\b[^.!]*\?")
+_ANSWERS_EMAIL = re.compile(r"(?i)\b(?:e-?mail|address|send|post|website|web|site|form|portal|contractors?|list|panel|"
+                            r"already|someone|somebody|firm|company|use|using|got|not|no|nope|never|don'?t|can'?t|won'?t|"
+                            r"rather|later|busy|me|myself|info|admin|office|it'?s|it is|that'?s|yes|yeah|sure|ok(?:ay)?|"
+                            r"hang on|hold on|sec(?:ond)?|minute|moment|wait|sorry|pardon|what|why|who|how|ask|check|find out|let me|"
+                            r"i'?ll|i will|have to|need to)\b")
+
+
+def _not_the_email(t: str, words: list[str], last_ai: str | None) -> bool:
+    return bool(last_ai and _EMAIL_ASK.search(str(last_ai).split(".")[-1] if "?" not in str(last_ai) else
+                                              str(last_ai)) and 2 <= len(words) <= 8 and "@" not in t and
+                " at " not in f" {t.lower()} " and not t.rstrip().endswith("?") and not _ANSWERS_EMAIL.search(t))
 
 
 def surely_misheard(said: str | None, asked_to_repeat: bool = False, last_ai: str | None = None,

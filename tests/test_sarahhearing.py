@@ -259,3 +259,62 @@ def test_the_bridge_uses_whispers_doubt_when_no_hosted_hearing(ctx):
     b.heard("Highl on the set.")
     them = [t for t in b.session.transcript if t["who"] == "them"]
     assert them[-1].get("note") == "unsure"
+
+
+# ---------------------------------------------------------------- 5: Ray's call #20 and robot #307
+HER_WHO = ("Sure. Brilliant, thanks. So, um, we do repairs and maintenance across London, things like leaks, damp and "
+           "doors. Who looks after your contractors at the moment?")
+HER_EMAIL = ("That's really helpful. Um, what's the best email address for your contractor forms, so we can send our "
+             "details over?")
+
+
+@pytest.mark.parametrize("said", ["My self Mino", "Myself, Mino.", "My self", "I look after it."])
+def test_myself_and_a_name_is_the_answer_not_a_mishearing(said):
+    assert not script.maybe_misheard(said, HER_WHO)                 # #20 T9 got 'Sorry, what was that?'
+
+
+def test_a_line_that_doesnt_answer_the_email_ask_is_checked():
+    assert script.maybe_misheard("We have an agreement", HER_EMAIL)  # #20 T15: was 'why should I agree with you?'
+    for fine in ("We already have contractors.", "We don't give those out.", "Send it to info at abc dot com",
+                 "Not really.", "Why should I?", "We've got a portal.", "Hang on a sec."):
+        assert not script.maybe_misheard(fine, HER_EMAIL), fine
+    assert not script.maybe_misheard("We have an agreement", "Is now an okay time for a quick word?")
+
+
+@pytest.mark.parametrize("heard, want", [("Please call in.", "Who's calling, please?"),
+                                         ("Who's call in?", "Who's calling, please?"),
+                                         ("Please call in tomorrow.", "Please call in tomorrow.")])
+def test_whos_calling_heard_as_please_call_in(heard, want):
+    assert hearing.fix_words(heard)[0] == want                       # robot #307 (gatekeeper)
+
+
+# ---------------------------------------------------------------- 6: 'Sorry?' like people, not 'Got it, thanks.'
+def _robot_session(ctx, replies):
+    from leadbot.voice import loopback
+    s = _session(ctx, replies)
+    ctx.db.execute("UPDATE voice_calls SET token=? WHERE id=?", (loopback.TOKEN_PREFIX + "sh6", s.call_id))
+    s.call = {**dict(s.call), "token": loopback.TOKEN_PREFIX + "sh6"}
+    return s
+
+
+def test_sorry_when_the_hearing_doubts_their_words_on_a_robot_call(ctx):
+    s = _robot_session(ctx, ["Got it, thanks. Who looks after your contractors?"] * 3)
+    s._say("ai", "Have you got two minutes?")
+    reply, end = s.hear("Highl on the set.", unsure=True)
+    assert reply == "Sorry?" and not end
+    reply2, _ = s.hear("Purple sat.", unsure=True)                   # never 'Sorry?' twice running: the model
+    assert reply2 != "Sorry?"
+
+
+def test_no_sorry_on_real_calls_until_switched_on(ctx):
+    s = _session(ctx, ["Got it, thanks. Who looks after your contractors?"])
+    s._say("ai", "Have you got two minutes?")
+    reply, _ = s.hear("Highl on the set.", unsure=True)
+    assert reply != "Sorry?"
+
+
+def test_sorry_never_takes_the_place_of_the_ai_answer(ctx):
+    s = _robot_session(ctx, ["Okay."])
+    s._say("ai", "Have you got two minutes?")
+    reply = " ".join(c for c, _ in s.hear_stream("Are you a robot?", heard="unsure") if c)
+    assert reply.strip() != "Sorry?" and ("AI" in reply or "assistant" in reply.lower()), reply

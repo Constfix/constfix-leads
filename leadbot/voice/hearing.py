@@ -1553,6 +1553,10 @@ FIXES = (
     (re.compile(r"(?i)\b(?:react[ -]?i[qk]|react[ -]?ick|react[ -]?tick|reaktik|reactiq|reactic)\b"), "Reactik",
      lambda t, m, e: True),
     (re.compile(r"(?i)\bcon(?:st?)?[ -]?fix\b"), "ConstFix", lambda t, m, e: True),
+    # SARAH-HEARING (robot #307, gatekeeper): 'Who's calling, please?' heard as 'Please call in.' - only as the whole
+    # turn (nobody says that alone on a call they picked up)
+    (re.compile(r"(?i)^\W*(?:please,?\s+call(?:\s+in|ing)|who'?s\s+call\s+in|whose\s+calling)\W*$"),
+     "Who's calling, please?", lambda t, m, e: True),
 )
 
 

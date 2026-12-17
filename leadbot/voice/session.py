@@ -1363,6 +1363,33 @@ class CallSession:
         return any("an email" in script.question_intents(q) for q in asked) and \
             not any(script.asks_email_address(q) for q in asked)
 
+    def _sorry_on(self) -> bool:
+        """SARAH-HEARING: limits voice.sorry_on_unsure - 'robot' (default: robot calls only), true, false."""
+        v = _vlimit(self.ctx, "sorry_on_unsure", "robot")
+        if str(v).strip().lower() == "robot":
+            from .loopback import is_robot_token
+            try:
+                return is_robot_token(self.call["token"])
+            except (KeyError, IndexError, TypeError):
+                return False
+        return _on(v)
+
+    def _sorry_check(self) -> tuple[str, bool] | None:
+        """SARAH-HEARING (teacher's lesson 4; robot #266 T5, #282 T13, #285 T5/T19, #300 T5 got 'Got it, thanks.' to
+        nonsense): their words may be misheard - the hearing doubts them ('unsure'), or they surely make no sense here
+        - so she asks 'Sorry?' the way people do, in code. Never twice in a row (her last line a check: the model
+        moves on as before), at most twice a call, never to a firm's name given as their answer."""
+        entry = self.transcript[-1] if self.transcript else None
+        if not entry or entry.get("who") != "them" or not self._sorry_on():
+            return None
+        if not (entry.get("note") == "unsure" or self._surely_misheard(entry)) or self._firm_answer(entry):
+            return None
+        her = next((t for t in reversed(self.transcript[:-1]) if t["who"] == "ai"), None)
+        if her is None or script.is_check(her.get("text")) or self._checks_used() >= 2:
+            return None
+        self._say("ai", script.SORRY_CHECK, note="check: their words may be misheard ('Sorry?')")
+        return script.SORRY_CHECK, False
+
     def _spell_on(self) -> bool:
         """DOMAINSPELL: limits voice.email_spell_after_deny - true (every call), 'robot' (robot calls only: measured
         before a real caller hears it) or false. Off -> a denied read-back gets EMAIL_UNCLEAR as before."""
@@ -1692,6 +1719,8 @@ class CallSession:
         self._say("them", said, note="unsure" if unsure else None, heard="sure" if heard == "sure" and not unsure else None)
         self._gas_lead = False
         fixed = self._fixed(said)
+        if fixed is None:
+            fixed = self._sorry_check()                  # SARAH-HEARING: 'Sorry?' to words that may be misheard
         gas_lead, self._gas_lead = bool(self._gas_lead) and fixed is None, False
         if fixed is not None:
             self.cancel_ahead("fixed")                   # LATENCY: an in-code answer - no model this turn
