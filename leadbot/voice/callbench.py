@@ -374,6 +374,7 @@ class Bench:
         self.utts: dict[str, dict] = {}                  # key -> {'text', 'frames', 'words': [(f0, f1, word)]}
         self.frame_of: dict[bytes, tuple[str, int]] = {}  # hash of a 20 ms frame of Sarah's audio -> (utt, index)
         self.order: list[str] = []                       # utterance keys, as registered
+        self.announced: dict[str, float] = {}            # key -> when it was last sent to the line (TTS / clip)
         self.last_lab: tuple | None = None               # the last played frame's label (for continuation)
         self.in_frames: dict[bytes, int] = {}            # hash of a caller-input frame -> its index
         self.in_labels: list[dict] = []                  # per caller-input frame: what was in it
@@ -400,6 +401,7 @@ class Bench:
         u = self.utts.setdefault(key, {"text": "", "frames": 0, "words": [], "pcm": bytearray()})
         if key not in self.order:
             self.order.append(key)
+        self.announced[key] = time.monotonic()
         u["pcm"] += pcm[: len(pcm) // FRAME_BYTES * FRAME_BYTES]
         f0 = u["frames"]
         n = len(pcm) // FRAME_BYTES
@@ -438,7 +440,10 @@ class Bench:
         cands = []
         if self.last_lab is not None:
             cands.append((self.last_lab[0], self.last_lab[1] + 1))
-        for k in self.order[-12:]:
+        # the start of an utterance: the most recently sent first (an ack clip 'Right.' and a TTS 'Right.' sound the
+        # same; the one just sent is the one playing)
+        recent = sorted(self.order, key=lambda k: self.announced.get(k, 0.0), reverse=True)[:12]
+        for k in recent:
             cands += [(k, i) for i in range(4)]
         for key, idx in cands:
             ref = self._ref(key, idx)
@@ -1172,6 +1177,14 @@ def _hook(b: Bench, agent, S) -> None:
         init(self, *a, **k)
         b.bridge = self
     agent.TurnBridge.__init__ = __init__
+    said = getattr(agent.TurnBridge, "note_said", None)
+    if said is not None:                                 # a clip is about to go out: it is the newest utterance
+        def note_said(self, text, *a, **k):
+            key = f"ack:{' '.join(str(text or '').split())}"
+            if key in b.utts:
+                b.announced[key] = time.monotonic()
+            return said(self, text, *a, **k)
+        agent.TurnBridge.note_said = note_said
     for fn in ("vad_started", "vad_stopped", "audio_started", "audio_stopped", "media_started", "mark_opened"):
         orig = getattr(agent.TurnBridge, fn, None)
         if orig is None:
