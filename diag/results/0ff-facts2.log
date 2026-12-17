@@ -1,0 +1,21 @@
+== diag 0ff-facts2 at 2026-12-17T16:40:24Z (server time UTC) ==
+
+$ sql: SELECT j.key, substr(CAST(j.value AS TEXT),1,280) FROM kv, json_each(kv.value) j WHERE kv.key='company_profile'
+key	substr(CAST(j.value AS TEXT),1,280)
+vat_number	GB347237687
+year_established	2020
+staff_count	32
+trades_confirm	ok
+areas_confirm	ok
+response_time	emergencies same day , routine. within 3 working days
+hs_contact_confirm	ok
+references	Urang - Jane Smith, Property Manager, jane@urang.co.uk
+turnover_band	1-2m
+(9 row(s))
+
+$ sql: SELECT key, substr(value,1,200) FROM kv WHERE key LIKE 'company_profile%' OR key LIKE 'profile%'
+key	substr(value,1,200)
+profile_q_pending	
+company_profile	{"vat_number": "GB347237687", "year_established": "2020", "staff_count": "32", "trades_confirm": "ok", "areas_confirm": "ok", "response_time": "emergencies same day , routine. within 3 working days", 
+company_profile_skipped	["other_accreditations"]
+(3 row(s))

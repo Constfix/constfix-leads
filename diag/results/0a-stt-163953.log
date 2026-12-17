@@ -1,0 +1,12 @@
+== diag 0a-stt-163953 at 2026-12-17T16:40:24Z (server time UTC) ==
+
+$ sql: SELECT id, json_extract(metrics,'$.stt_model'), json_extract(metrics,'$.stt_provider'), json_extract(metrics,'$.hearing'), json_extract(metrics,'$.stt_keyterms'), json_extract(metrics,'$.scribe_fallback') FROM voice_calls ORDER BY id DESC LIMIT 4
+id	json_extract(metrics,'$.stt_model')	json_extract(metrics,'$.stt_provider')	json_extract(metrics,'$.hearing')	json_extract(metrics,'$.stt_keyterms')	json_extract(metrics,'$.scribe_fallback')
+14	base.en	scribe	None	None	None
+13	base.en	scribe	None	None	None
+12	base.en	scribe	None	None	None
+11	base.en	scribe	None	None	None
+(4 row(s))
+
+$ logs voice-agent --since 60m --tail 30 --grep scribe|Scribe|hosted hearing|fallback|keyterms
+voice-agent-1  | 2026-12-17 16:39:28,574 INFO leadbot.voice.agent: call ended: heard 6 speech segments, 6 transcribed, 0 dropped as no speech; first word 3280 ms after MEDIA_START; caller stopped -> first audio median 1590 ms (1 acknowledgements, 0 holding lines), -> answer audio median 2088 ms (speech-to-text 886 ms, model 48 ms, voice 186 ms; distil-small.en)
