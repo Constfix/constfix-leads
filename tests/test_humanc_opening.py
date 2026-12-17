@@ -214,7 +214,8 @@ def test_asked_if_human_after_a_natural_opening_still_gets_the_truth(ctx, monkey
     agent.dial_queued(ctx, originate=lambda n, t: "chan-1")
     s = CallSession(ctx, cid, llm=model("Yes, I'm a real person in the office!"))
     s.opening()
-    assert script.AI_DISCLOSURE in s.hear("Are you a real person?")
+    assert script.AI_TRUTH in s.hear("Are you a real person?")
+    assert script.AI_DISCLOSURE in s.hear("Are you a robot?")
 
 
 def test_the_greeting_repeat_says_the_same_natural_opening(ctx, monkeypatch):

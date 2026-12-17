@@ -31,11 +31,11 @@ def session(ctx, reply):
 def test_the_prompt_carries_the_call_flow_and_keeps_every_rule():
     p = script.system_prompt("Oak Block Management Ltd", None, False)
     for must in ["which team looks after adding new contractors", "never a person's name",
-                 "which team Ray should mark it for", "Never argue a call is better",
+                 "which team we should mark it for", "Never argue a call is better",
                  "the easiest way for their team to send us a job", "no free first job", "try us on a small job", "Never say anything bad",
-                 "Never say we're already on it", "'I'll pass that to Ray.'", "Ray sends everything",
+                 "Never say we're already on it", "'I'll pass that on.'", "the team does",
                  "Never pretend you've spoken before", "A no is a no", "one clear next step", "Read back",
-                 "never suggest a day or time yourself", "Ray can give them a ring himself", "Pick up one detail",
+                 "never suggest a day or time yourself", "I can get one of the team to give you a ring", "Pick up one detail",
                  "only after they've used them",
                  # what was there stays
                  "Never claim to be human", "Never promise an arrival or response time", "Never discuss gas",
@@ -71,9 +71,9 @@ def test_the_approved_money_still_passes_in_words_or_digits(text):
 
 
 def test_sarah_never_sends_anything_herself():
-    assert script.check_reply("Lovely, I'll email you our details.") == ("Lovely, Ray will email you our details.",
+    assert script.check_reply("Lovely, I'll email you our details.") == ("Lovely, we'll email you our details.",
                                                                          None)
-    assert script.check_reply("And I will send them over.")[0] == "And Ray will send them over."
+    assert script.check_reply("And I will send them over.")[0] == "And we'll send them over."
 
 
 @pytest.mark.parametrize("text,why", [
@@ -98,12 +98,12 @@ def test_research_rules_are_enforced_in_code(text, why):
 @pytest.mark.parametrize("text", ["We're SafeContractor and CHAS accredited.",
                                   "Would you be happy to add us as a contractor on Fixflo?",
                                   "Who looks after adding new contractors there?",
-                                  "Shall Ray send our insurance and accreditations over?",
+                                  "Shall we send our insurance and accreditations over?",
                                   "Which day would suit you for a call back?",
-                                  "Shall Ray mark it for the maintenance team, or block management?",
+                                  "Shall we mark it for the maintenance team, or block management?",
                                   "Which team looks after contractors there?",
                                   "Feel free to ask anything about us.",
-                                  "Ray can quote that, from our £120 + VAT call-out."])
+                                  "We can quote that, from our £120 + VAT call-out."])
 def test_the_honest_answers_still_pass(text):
     assert script.check_reply(text) == (text, None)
 

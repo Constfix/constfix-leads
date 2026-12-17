@@ -274,7 +274,7 @@ def test_voicemail_and_twiml(ctx):
     cid = _call(ctx)
     code, body = relay.answer(ctx, f"tok{ctx.db.scalar('SELECT consent_id FROM voice_calls WHERE id=?', (cid,))}",
                               {"AnsweredBy": "machine_end_beep"}, "https://voice.example")
-    assert code == 200 and "Please call Ray on 020 3290 8568, or write to us at 71 to 75 Shelton Street" in body
+    assert code == 200 and "Please call us on 020 3290 8568, or write to us at 71 to 75 Shelton Street" in body
     assert ctx.db.scalar("SELECT outcome FROM voice_calls WHERE id=?", (cid,)) == "voicemail"
     cid2 = _call(ctx, "Elm Estates Ltd")
     tok2 = ctx.db.scalar("SELECT token FROM voice_calls WHERE id=?", (cid2,))
@@ -494,18 +494,20 @@ def test_asked_if_human_sarah_always_says_she_is_automated_without_asking_the_mo
     s = CallSession(ctx, _call(ctx), llm=lambda *a: pytest.fail("the disclosure never comes from the model"))
     s.opening()
     reply, end = s.hear(asked)
-    assert (reply, end) == (script.AI_DISCLOSURE, False)
-    assert "automated calling assistant" in reply and "not a person" in reply and "Ray can call you back" in reply
+    assert (reply, end) == (script.disclosure_for(asked), False)          # Ray 17 Dec: both say she's an AI
+    assert ("automated calling assistant" in reply and "not a person" in reply) or \
+        reply.startswith("Yes, I am. I'm ConstFix's AI assistant")
+    assert "one of the team to ring you" in reply and "Ray" not in reply
 
 
 def test_a_reply_claiming_to_be_a_person_or_inventing_a_life_is_replaced_by_the_truth():
     for bad in ("Yes, I'm a real person.", "I'm not a robot, don't worry.", "I'm 28 and live in Croydon.",
                 "My kids love that area.", "My name is Emma.", "I'm based in Kent, near the office."):
-        assert script.check_reply(bad) == (script.AI_DISCLOSURE, "claimed to be a person / personal details"), bad
+        assert script.check_reply(bad) == (script.AI_TRUTH, "claimed to be a person / personal details"), bad
     assert script.check_reply("Our call-out is £120 + VAT to attend, investigate and quote.")[1] is None   # 17 Dec
     assert script.check_reply("Our call-out is £150 + VAT.") == (script.FALLBACK, "price")
     for ok in ("I'm Sarah, ConstFix's automated calling assistant.",
-               "I'm 100% sure Ray will email you about that.", "Could you give me the postcode?"):
+               "I'm 100% sure we'll email you about that.", "Could you give me the postcode?"):
         assert script.check_reply(ok)[1] is None, ok
     assert not script.asks_if_human("Is it a real problem?") and not script.asks_if_human("The leak is in flat 3")
     sp = script.system_prompt("Oak Ltd", "Jane")

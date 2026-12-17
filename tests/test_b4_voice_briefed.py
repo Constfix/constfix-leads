@@ -138,8 +138,9 @@ def test_asked_if_a_person_the_truth_at_once_in_both(ctx, briefed, asked):
     brief(ctx, "Oak Block Management Ltd", briefed)
     s = CallSession(ctx, call(ctx), llm=lambda *a: pytest.fail("the truth never comes from the model"))
     s.opening()
-    assert s.hear(asked) == (script.AI_DISCLOSURE, False)
-    assert script.AI_DISCLOSURE.startswith("I'm ConstFix's automated calling assistant, not a person.")
+    assert s.hear(asked) == (script.disclosure_for(asked), False)
+    assert script.AI_TRUTH.startswith("I'm ConstFix's automated calling assistant, not a person.")
+    assert script.AI_DISCLOSURE.startswith("Yes, I am. I'm ConstFix's AI assistant")
 
 
 @pytest.mark.parametrize("briefed", [True, False])
@@ -152,7 +153,7 @@ def test_a_reply_claiming_or_implying_to_be_a_person_is_replaced_in_both(ctx, br
     s = CallSession(ctx, call(ctx), llm=lambda system, user: (seen.append(system), next(bad))[1])
     s.opening()
     for said in ("Yes, Jane speaking.", "OK, go on.", "Fine.", "Right.", "Sure.", "Go on then."):
-        assert s.hear(said) == (script.AI_DISCLOSURE, False), said
+        assert s.hear(said) == (script.AI_TRUTH, False), said
     assert all("Never claim to be human and never imply it" in p for p in seen)
     assert ("agreed beforehand" in seen[0]) is briefed and ("You said at the start" in seen[0]) is (not briefed)
 
@@ -193,7 +194,7 @@ def test_voicemail_and_still_off(ctx):
     brief(ctx, "Oak Block Management Ltd")
     vm1 = CallSession(ctx, call(ctx)).voicemail()
     assert vm1 == ("Hello, this is Sarah, ConstFix's assistant, calling on behalf of the management team about our "
-                   "repairs and maintenance services. Please call Ray on 020 3290 8568, or write to us at 71 to 75 "
+                   "repairs and maintenance services. Please call us on 020 3290 8568, or write to us at 71 to 75 "
                    "Shelton Street, London WC2H 9JQ. Thank you.")
     vm2 = CallSession(ctx, call(ctx, "Elm Estates Ltd")).voicemail()
     assert vm2.startswith("Hello, this is Sarah, ConstFix's virtual assistant, calling on behalf of the management")
@@ -297,7 +298,7 @@ def test_a_mobile_the_list_marks_as_a_company_line_is_not_held(ctx):
                                  "I'm staff at ConstFix.", "I'm an employee of ConstFix.", "I'm a member of staff.",
                                  "I've worked with your block before.", "As a manager I can tell you that."])
 def test_a_job_title_or_role_is_replaced_by_the_truth(bad):
-    assert script.check_reply(bad) == (script.AI_DISCLOSURE, "claimed to be a person / personal details"), bad
+    assert script.check_reply(bad) == (script.AI_TRUTH, "claimed to be a person / personal details"), bad
 
 
 @pytest.mark.parametrize("ok", ["I'm calling on behalf of the management team.", "I'm Sarah from ConstFix.",
@@ -313,7 +314,7 @@ def test_a_model_reply_with_a_job_title_never_reaches_the_line(ctx, briefed):
     brief(ctx, "Oak Block Management Ltd", briefed)
     s = CallSession(ctx, call(ctx), llm=lambda *a: "Yes, I'm the office manager at ConstFix, one of the team.")
     s.opening()
-    assert s.hear("OK, go on.") == (script.AI_DISCLOSURE, False)
+    assert s.hear("OK, go on.") == (script.AI_TRUTH, False)
     sp = script.system_prompt("Oak Ltd", "Jane", briefed)
     assert "Sarah" in sp and "Never give yourself a job title or a role" in sp and "on behalf of the management team" \
         in sp and "Maria" not in sp
@@ -341,7 +342,10 @@ def test_interested_a_role_address_is_taken_then_the_close_then_goodbye(ctx):
     load(ctx)
     s = _talk(ctx)
     assert s.hear("Yes, that could be of interest.") == ("Great - who looks after your contractors?", False)
-    reply, end = s.hear("Send it to contractors at oak block dot co dot uk please")
+    # Ray 17 Dec (SALES 2.23): the address is read back once, then the close
+    assert s.hear("Send it to contractors at oak block dot co dot uk please") == (
+        "So that's contractors, at, oakblock, dot co dot uk. Is that right?", False)
+    reply, end = s.hear("Yes, that's right.")
     assert not end and reply == ("Thank you, we'll email the details to that address. Thanks for your time. You can "
                                  "reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If "
                                  "you'd rather we didn't call again, just say and we'll take you off our list.")
@@ -362,7 +366,10 @@ def test_a_named_address_gets_one_ask_then_is_held_for_the_director_check(ctx):
     load(ctx)
     s = _talk(ctx)
     assert s.hear("Email jane dot smith at oakblock dot co dot uk") == (script.EMAIL_ROLE_ASK, False)
-    reply, end = s.hear("No, just use jane dot smith at oakblock dot co dot uk")
+    # Ray 17 Dec 10:27 UK ('yes take it'): they won't give a team address -> theirs is taken, read back, then the close
+    assert s.hear("No, just use jane dot smith at oakblock dot co dot uk") == (
+        "So that's jane dot smith, at, oakblock, dot co dot uk. Is that right?", False)
+    reply, end = s.hear("Yep.")
     assert reply.startswith(script.EMAIL_THANKS) and not end
     c = ctx.db.one("SELECT * FROM voice_calls WHERE id=?", (s.call_id,))
     assert c["email_given"] == "jane.smith@oakblock.co.uk" and c["email_kind"] == "person"
@@ -372,6 +379,20 @@ def test_a_named_address_gets_one_ask_then_is_held_for_the_director_check(ctx):
     handoff.hand_off(ctx, s.call_id, llm=lambda *a: {"interested": "yes"},
                      send=lambda c_, subj, body: mails.append(body) or True)
     assert "Email for contractors: jane.smith@oakblock.co.uk - HELD, do not email it" in mails[0]   # fail closed
+
+
+def test_a_personal_work_address_is_taken_when_there_is_no_team_one_and_a_wrong_read_back_is_asked_again(ctx):
+    load(ctx)
+    s = _talk(ctx)
+    assert s.hear("It's jane dot smith at oakblock dot co dot uk") == (script.EMAIL_ROLE_ASK, False)
+    assert s.hear("No, there isn't one.") == ("So that's jane dot smith, at, oakblock, dot co dot uk. Is that right?",
+                                             False)
+    assert s.hear("No, it's smyth.") == (script.EMAIL_UNCLEAR, False)          # wrong: asked again, never guessed
+    c = ctx.db.one("SELECT email_given, email_kind FROM voice_calls WHERE id=?", (s.call_id,))
+    assert c["email_kind"] == "person" and "jane" not in str(ctx.db.all("SELECT data FROM events"))  # address only
+    assert s.hear("jane dot smyth at oakblock dot co dot uk").__getitem__(0).startswith("So that's jane dot smyth")
+    assert s.hear("That's it.")[0].startswith(script.EMAIL_THANKS)
+    assert ctx.db.scalar("SELECT email_given FROM voice_calls WHERE id=?", (s.call_id,)) == "jane.smyth@oakblock.co.uk"
 
 
 def test_not_interested_still_hears_who_we_are_and_dont_call_goes_on_the_list(ctx):
@@ -460,7 +481,7 @@ def test_contract_firm_hears_hi_its_sarah_from_constfix_and_the_truth_when_asked
                           "Is Sarah a real person?", "This sounds like AI", "Is that a computer voice?",
                           "Are you real?", "Is this a recording?"]:
         said, end = s.hear(asked)                     # the truth, in code, every time - never left to the model
-        assert said == script.AI_DISCLOSURE and not end, asked
+        assert said == script.disclosure_for(asked) and not end, asked
     for not_asked in ("Is it a real problem?", "Is this a sales call?", "Are you a contractor?"):
         assert not script.asks_if_human(not_asked), not_asked
 

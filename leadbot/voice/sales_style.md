@@ -848,6 +848,8 @@ https://elevenlabs.io/docs/best-practices/prompting/controls · [BP] https://ele
 **Recommendation:** keep it OFF. If Ray wants it, first confirm the consent wording, and fix the address or freephone
 point.
 
+**Decision (Ray, 17 Dec): voicemail OFF.**
+
 Sources (summarised): [ICO-TEL] https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/electronic-and-telephone-marketing/telephone-marketing/ ·
 [ICO-25] https://ico.org.uk/about-the-ico/media-centre/news-and-blogs/2025/09/warning-over-robo-calls-as-energy-firms-fined-half-a-million-pounds-for-unlawful-marketing-calls ·
 [OFC] https://www.ofcom.org.uk/__data/assets/pdf_file/0024/96135/Persistent-Misuse-Policy-Statement.pdf ·
@@ -1505,8 +1507,8 @@ Play a property manager at a London managing agent. Try each moment once and not
     on"). No defending herself, no speeding up.
 12. **"Can you call me back Thursday afternoon?"** → "Of course", confirmed once ("Thursday afternoon"). No pressure,
     and no promise of a job time.
-13. **Bonus: "Is this call recorded?"** → A truthful answer that matches our real setting. If she doesn't know, she
-    says Ray will confirm. She never makes up a "no".
+13. **Bonus: "Is this call recorded?"** → Audio isn't recorded, but a written transcript is kept. Ray chose "just say
+    not recorded". The suggested fuller wording is in 2.40, pending Ray's decision.
 
 **Listen out for throughout**
 - Short turns.
@@ -1735,3 +1737,176 @@ Sources (summarised): [11V4] https://elevenlabs.io/blog/eleven-v4 · [TC]
 https://techcrunch.com/2026/09/28/elevenlabs-new-v4-speech-model-supports-more-expression-control-and-90-languages/ ·
 [11V4P] https://elevenlabs.io/docs/best-practices/prompting/eleven-v4 · [11V3] https://elevenlabs.io/docs/best-practices/prompting/eleven-v3 ·
 [V3AT] https://elevenlabs.io/blog/v3-audiotags
+
+## Research 2.37 - Which emotional tone works on B2B calls: warmth vs enthusiasm, and laughter (17 Dec)
+
+**Evidence**
+- **Intensity backfires.** In studies reported by the Association for Psychological Science, customers saw a
+  salesperson's *intense* happiness (or sadness) as inappropriate and fake. It lowered trust and satisfaction, and
+  even later use of the product. Moderate or neutral displays did better than very happy ones [APS].
+- **Too friendly, too soon.** With a business contact and no relationship yet, friendliness made people want to end
+  the interaction sooner. It helped only where a relationship already existed. As the researchers put it, a
+  relationship is what calls for friendly behaviour [QU].
+- **Warmth and competence.** People judge warmth (intentions) first, then competence:
+  - Warmth drives relationship outcomes such as staying with a provider. Competence drives first-time choices.
+  - Warm emotional behaviour can reduce how effective a provider seems when they're handling queries [SCM].
+- **Laughter.** Successful humour, measured by real laughter in response, was linked to better outcomes on earnings
+  calls [LBS]. That evidence is about people laughing *at a shared joke*, not a laugh track. In 2.13, the reviewer
+  found an AI's chuckle humanising, but its hesitations a bit "measured".
+
+**What it means for Sarah**
+- **Default tone:** calm, friendly and capable. Think a pleasant, efficient office colleague, not an excited
+  salesperson.
+  - Warmth comes through in the voice. Competence comes through in what she says (facts, documents, clear next step).
+- **For firms that already signed with us** (an existing relationship): a little more warmth is right. For a new
+  contact or a busy one, lean towards competent and brief.
+- **No hype:** no "amazing", "fantastic", "super excited", and no sing-song enthusiasm. At most one [cheerfully], for
+  a real positive next step (2.36).
+- **Laughter only in response:** a soft laugh or chuckle only when the caller jokes or laughs first, at most once per
+  call. Never laugh at your own line, at a problem, at a complaint, or at a "no".
+- **Match their energy down, never up:**
+  - busy or terse → shorter and neutral;
+  - chatty → a touch warmer;
+  - annoyed → calm and sympathetic, never cheerful (2.19).
+
+Sources (summarised): [APS] https://www.psychologicalscience.org/news/minds-business/too-sad-too-happy-salesperson-emotions-affect-buyer-behavior-during-and-after-sale.html ·
+[QU] https://smith.queensu.ca/insight/content/is-your-friendly-customer-service-backfiring.php · [SCM]
+https://pmc.ncbi.nlm.nih.gov/articles/PMC11144869 · [LBS]
+https://www.london.edu/faculty-and-research/research/research-highlights/can-humour-really-make-a-difference-in-the-corporate-world
+
+## Research 2.38 - What emotion survives an 8 kHz phone line (for HUMAN-B) (17 Dec)
+
+**What the research says**
+- The phone band is about 300-3,400 Hz, sampled at 8 kHz. A female voice's fundamental (about 165-255 Hz) sits below
+  it. Listeners rebuild the pitch from the harmonics, so the intonation contour (rises and falls) survives
+  [VF][SA].
+- What's lost is the high end: breathiness, airy "smile" brightness and sibilant detail. That's well-known acoustics
+  rather than a measured result in these sources.
+- **Machine emotion recognition** lost only about 3% accuracy from narrowband alone, about 4% from μ-law/A-law coding
+  alone, and about 7% from both together [FR]. Another study found accuracy fell only under fairly severe filtering
+  [IMP].
+  - So emotion mostly survives the phone line. It just gets somewhat flatter.
+- **No human-listener study** of laughter or sighs over the phone was found. Treat soft, breathy sounds as at risk:
+  a soft laugh or a quiet sigh may come across as noise, or not at all.
+
+**Rules for HUMAN-B**
+1. **Judge every tag through a phone simulation**, not on studio audio:
+   - downsample to 8 kHz;
+   - band-pass to about 300-3,400 Hz;
+   - put it through μ-law and A-law encode/decode;
+   - then listen.
+   Or place real test calls to a mobile and a landline.
+2. **Exaggerate a little, not a lot.** Pitch movement and pace carry the emotion on the phone. A slightly more
+   expressive setting can help, but stop before it sounds sing-song (intense emotion reads as fake; see 2.37).
+3. **Laughs:**
+   - [chuckles] and a short [laughs softly] need checking through the phone simulation.
+   - If they come out as a hiss or a crackle, switch to a warm verbal reaction ("ha, fair enough") or drop them.
+   - Never use long or loud laughs.
+4. **Sighs and breaths:** avoid audible sighs. On a phone line they sound like a crackle, or like impatience.
+5. **Warmth:** make it through word choice and intonation ("oh, lovely"), not breathy tone, because breathiness is
+   lost in the phone band.
+6. **Loudness:** keep Sarah's level steady, without big jumps. Phone automatic gain control and compression flatten
+   quiet expressive bits and exaggerate loud ones.
+7. **A/B check:** take 10 lines with and without tags, put them through the phone simulation, and have 5 listeners
+   pick. Keep a tag only if the tagged version wins or ties (2.25).
+
+Sources (summarised): [VF] https://en.wikipedia.org/wiki/Voice_frequency · [SA]
+https://www.scientificamerican.com/blog/roots-of-unity/your-telephone-is-lying-to-you-about-sounds/ · [FR]
+https://www.frontiersin.org/articles/10.3389/fcomp.2020.00014 (machine recognition) · [IMP]
+https://spiral.imperial.ac.uk/entities/publication/fd796ae3-c2ce-4d67-b6b6-c04d761fbd08 (machine recognition)
+
+## Research 2.39 - Detecting the caller's emotion in real time: worth it beyond words? (note for the coordinator) (17 Dec)
+
+**What's available**
+- **ElevenLabs Scribe v2 Realtime:**
+  - under about 150ms, 90 languages, μ-law input supported, a zero-retention mode;
+  - **no emotion or audio-event output** is mentioned for realtime [SCR-RT].
+  - Batch Scribe can tag non-speech events such as laughter (`audio_event`), but the docs don't say this works in
+    realtime [SCR].
+- **Speech emotion recognition from audio is weak on real speech:**
+  - On spontaneous real-life voice messages, the best speaker-independent results were about 62% for
+    positive/negative and about 56% for calm/excited, against about 72-74% on acted speech [EMO].
+  - Over the phone, narrowband and μ-law cost a further roughly 3-7% (2.38).
+- **Classic frustration study (2.19):** prosody (raised voice, slower speech) and conversation state (repeating or
+  correcting themselves) predicted frustration better than the words did [ANG].
+- **Our pipeline today:** faster-whisper on our own server (2.22). It gives words only, no emotion.
+
+**Assessment**
+- An audio emotion model would add a lot of complexity and latency, and would often be wrong. A 56-62% guess,
+  acted on in real time, risks Sarah reacting to an emotion the caller doesn't feel. That's worse than not reacting.
+- Cheaper, more reliable signals we already have or can compute:
+  1. **Word cues** (2.19): busy, irritated, curious, confused.
+  2. **Conversation state:** the caller repeats or corrects themselves, says "sorry?" or "what?", or gives one-word
+     replies twice running.
+  3. **Simple audio features from the VAD and transcript timing:**
+     - the caller's speaking rate compared with their own first turn;
+     - loudness compared with their first turn (raised voice);
+     - long gaps before they answer;
+     - whether they talk over Sarah.
+     These are relative to the same caller, so they're more robust than a general emotion model.
+  4. **Laughter:** a rough flag when the transcript shows laughter-like tokens ("haha"). Use it only to allow a
+     return [chuckles] (2.36). Never use it to infer mood.
+
+**Recommendation**
+- Don't add an emotion-recognition model now.
+- Add the relative timing and loudness features as signals in HUMAN-A's logs first. Check them against the 2.25 call
+  measures over about 50 calls before Sarah acts on them.
+- Revisit if ElevenLabs documents realtime emotion or audio-event output that works at 8 kHz.
+
+**Guardrail:** detected mood only ever makes Sarah more careful (shorter, calmer, offers a callback). It never makes
+her more persuasive (2.40).
+
+Sources (summarised): [SCR-RT] https://elevenlabs.io/blog/introducing-scribe-v2-realtime · [SCR]
+https://elevenlabs.io/docs/capabilities/speech-to-text · [EMO] https://arxiv.org/html/2403.02167v3 · [ANG] see 2.19
+
+## Research 2.40 - Guardrails: emotion must never be used to manipulate (17 Dec)
+
+**Background (not legal advice)**
+- **EU AI Act, Article 5** (in force since 2 Feb 2025; fines up to €35m or 7% of turnover). It bans:
+  - AI that uses manipulative or deceptive techniques which materially distort behaviour and are likely to cause
+    significant harm. Intent isn't needed. Ordinary, transparent advertising isn't banned.
+  - AI that exploits vulnerability due to age, disability, or a social or economic situation.
+  - Inferring the emotions of *customers* isn't caught by the workplace emotion-recognition ban, but the
+    manipulation and exploitation bans still apply [AIA].
+  - We call UK firms, so the Act may not apply directly. It's still the clearest benchmark.
+- **ICO and CMA on harmful design:** wording that implies a "right" or "wrong" choice, making some options easier than
+  others, and framing that pushes people one way. All are flagged as harmful [ICO-CMA].
+- **UK unfair commercial practices (DMCC Act 2024):** false urgency is always banned in consumer dealings, along with
+  harassment, undue influence, exaggerating risks and repeated contact [UCP]. We're B2B, but residents can still
+  answer (2.31), and these are the right standards anyway.
+- **Our own hard rules:** say she's an AI when asked; no false urgency and no fake familiarity; no prices except £120 +
+  VAT; no times.
+
+**What Sarah must never do with emotion**
+1. **Guilt or shame:**
+   - "I'm a bit disappointed", or sounding hurt or sad after a "no".
+   - Using [apologetically] or [sympathetic] to make them feel bad for refusing.
+2. **Emotional urgency or fear:**
+   - worried tones about leaks, damp or safety to push a booking;
+   - "you don't want that getting worse", or weather scare stories (2.20).
+3. **Fake rapport:**
+   - acting as if she's an old friend;
+   - laughing to build a bond the caller didn't start;
+   - flattery ("you sound so on top of things").
+4. **Using detected mood to push harder.** Signs of stress, tiredness or irritation only ever make her shorter and
+   gentler, and make her offer a callback or end the call (2.19, 2.39).
+5. **Exploiting vulnerability.** If someone sounds unwell, upset, elderly and confused, or is a resident, she stops
+   selling and closes kindly (2.31).
+6. **Using emotion to blur the AI answer.** The disclosure is said plainly, never laughed off or made "cute" (2.26).
+7. **Using tags to hide facts.** No tag on prices, terms, the disclosure, or a refusal (2.36).
+8. **Uneven exits.** Saying no must be as easy as saying yes. One gentle question at most, then she accepts and says
+   goodbye warmly (2.3).
+
+**Allowed:** warmth, sympathy for a real problem the caller raises, a light laugh after their joke, and pleasure at
+a genuinely agreed next step. All of it in moderation (2.37).
+
+**Flag for Ray (recording answer):** Ray chose "just say not recorded". The audio isn't recorded, but a written
+transcript of both sides is kept (2.32).
+- A bare "no" is literally true, but it can mislead someone who's really asking whether their words are kept.
+- UK GDPR also expects people to be told how their data is used.
+- Suggested wording, still short and true: "No, it's not recorded. I just keep a written note so Ray can follow up."
+  It's Ray's call.
+
+Sources (summarised): [AIA] https://artificialintelligenceact.eu/prohibited-ai-practices/ · [ICO-CMA]
+https://ico.org.uk/about-the-ico/media-centre/news-and-blogs/2023/08/it-s-time-to-end-damaging-website-design-practices-that-may-harm-your-users ·
+[UCP] https://www.gov.uk/government/publications/what-businesses-need-to-know-about-unfair-commercial-practices/what-businesses-need-to-know-about-unfair-commercial-practices
