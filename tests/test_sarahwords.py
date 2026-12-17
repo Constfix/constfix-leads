@@ -115,3 +115,41 @@ def test_the_ai_answer_is_never_reworded(ctx, limit):
     s = _session(ctx, "I appreciate that, I'm a real person.")
     out = _say(s, "Are you a robot?")
     assert script.AI_TRUTH.split(".")[0] in out or script.AI_DISCLOSURE.split(".")[0] in out
+
+
+# ---------------------------------------------------------------- 2. short sentences, like real people
+@pytest.mark.parametrize("text,want", [
+    ("Sorry, I didn't quite catch that last bit, could you say it again?",
+     "Sorry, I didn't quite catch that last bit. Could you say it again?"),
+    ("Um, it's just a quick one about contractors, so would now be alright?",
+     "Um, it's just a quick one about contractors. So would now be alright?"),
+    ("I'll keep it quick: would you be open to adding us to your contractor list?",
+     "I'll keep it quick. Would you be open to adding us to your contractor list?"),
+    ("We cover all of London \u2014 and we have our own van.", "We cover all of London. And we have our own van."),
+    ("So, um, we do the day-to-day repairs and maintenance, leaks, doors, that sort of thing.",
+     "So, um, we do the day-to-day repairs and maintenance. Leaks, doors, that sort of thing."),
+    ("We're a London repairs and maintenance firm, so leaks, damp, doors, that sort of thing.",
+     "We're a London repairs and maintenance firm. So leaks, damp, doors, that sort of thing."),
+])
+def test_long_sentences_are_said_as_two(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Is there a better time to try you, or would an email with our details be easier?",   # one question, never two
+    "If it's easier for you, could we just send our details over by email?",              # 'If ...' is no sentence
+    "We send before and after photos, an itemised invoice and a short report.",          # one list
+    "Yeah, um, we cover all London boroughs, plus Hertfordshire, Essex, Kent and Surrey.",  # the areas, whole
+    "Who's the best person at your end to look after contractors?",
+    "We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.",  # Ray's
+])
+def test_one_question_lists_and_rays_lines_stay_whole(text):
+    assert words.tidy(text) == text
+
+
+def test_her_turn_comes_in_short_sentences_on_a_robot_call(ctx):
+    s = _session(ctx, "We do the day-to-day repairs and maintenance, leaks, doors, that sort of thing. "
+                      "Who looks after contractors there?")
+    out = _say(s, "What sort of work do you do?")
+    assert "maintenance. Leaks, doors, that sort of thing." in out
+    assert out.count("?") == 1

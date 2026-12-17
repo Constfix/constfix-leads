@@ -6,6 +6,12 @@ the set is used anywhere): see NOTES-sarahwords.md. What this does, one lesson a
   1. AI tells the earlier filters let through ('I appreciate that', 'Just to confirm', "That's a great question",
      'makes total sense', 'rest assured', 'feel free to', 'ensure' ...) become what a British office caller says, or
      go; the clause goes, the point stays.
+  2. Short sentences like real people (real calls: median 4 words, 17% over 10; hers on #266-#308: median 8, 35%
+     over 10). A statement glued to its question ('Sorry, I didn't quite catch that, could you say it again?'), a
+     colon or a dash between two clauses, or a statement over 10 words joined by ', and we ...' is said as two
+     sentences, and so is a statement with its examples tacked on ('We do the day-to-day repairs, leaks, doors, that
+     sort of thing.' -> '... repairs. Leaks, doors, that sort of thing.'). Still one question: an either-or question
+     ('..., or would ...?') is never split. Nothing is added.
 
 Never touched (the sentence is returned as it came): Ray's fixed lines (APPROVED_TEXTS, RAY_PROMPT - they never pass
 through here anyway), anything about being an AI / automated / an assistant / a real person, the opt-out and do-not-
@@ -104,6 +110,71 @@ def ai_tells(text: str) -> str:
     return t
 
 
+# ---------------------------------------------------------------- 2. short sentences
+SHORT_OVER_WORDS = 10                                    # real calls: 83% of sentences are 10 words or fewer
+_Q_WORD = (r"(?:could|would|can|shall|should|is|are|do|does|did|will|have|has|what|what's|who|who's|where|how|which|"
+           r"when|any chance)")
+_GLUED_Q = re.compile(r"(?i),\s+(?:(so|and|but)\s+)?(?=" + _Q_WORD + r"\b)")
+_SUBORD = re.compile(r"(?i)^(?:(?:yeah|so|and|but|oh|ah|um|right|okay|well),?\s+)*(?:if|when|whenever|while|as|since|"
+                     r"because|although|though|once|before|after|unless|whether|in case|just so|so that|where|what|who|"
+                     r"which|how|could|would|can|shall|should|is|are|do|does|did|will|have|has|any)\b")
+_HAS_SUBJ = re.compile(r"(?i)\b(?:i|we|you|they|it|that|there|this|he|she)(?:'\w+)?\b")
+_DASH = re.compile(r"\s+(?:-|\u2013|\u2014)\s+|\s*\u2014\s*")
+_COLON = re.compile(r":\s+(?=\S)")
+
+
+def _n(s: str) -> int:
+    return len(re.findall(r"[A-Za-z0-9']+", s))
+
+
+def _cap(s: str) -> str:
+    s = s.strip()
+    return s[:1].upper() + s[1:] if s and not re.match(r"[A-Za-z]+[A-Z]", s) else s
+
+
+def shorter(text: str, over: int = SHORT_OVER_WORDS) -> str:
+    """Lesson 2: 'Sorry, I didn't quite catch that, could you say it again?' -> 'Sorry, I didn't quite catch that.
+    Could you say it again?'; 'It's just a quick one about contractors, so would now be alright?' -> 'It's just a
+    quick one about contractors. So would now be alright?'; 'We cover all of London \u2014 and we have our own van.'
+    -> 'We cover all of London. And we have our own van.' Only where both halves keep 3+ words (the head 4+) and the
+    sentence runs past `over` words; never an either-or question, never inside a list of places."""
+    t = " ".join(str(text or "").split())
+    if _n(t) <= over:
+        return t
+    from . import script
+    if t.endswith("?") and ", or " not in t and " or " not in t.split("?")[0][-40:]:
+        for m in _GLUED_Q.finditer(t):                   # the statement, then its question
+            head, tail = t[:m.start()], t[m.end():]
+            if "?" in head or _n(head) < 4 or _n(tail) < 3 or not tail.endswith("?") or _SUBORD.match(head) or \
+                    not _HAS_SUBJ.search(head) or re.search(r"(?i)\bor$", head):
+                continue
+            lead = (m.group(1) + " ") if m.group(1) and m.group(1).lower() != "and" else ""
+            return shorter(head.rstrip(" ,;") + ".", over) + " " + _cap(lead + tail)
+    if not t.endswith("?"):                              # 'We do the day-to-day repairs, leaks, doors, that sort of
+        for m in re.finditer(r",\s+", t):                # thing.' -> '... repairs. Leaks, doors, that sort of thing.'
+            head, tail = t[:m.start()], t[m.end():]
+            if _n(head) < 5 or _SUBORD.match(head) or not _HAS_SUBJ.search(head) or len(script._PLACES.findall(t)) >= 2:
+                continue
+            body = re.sub(r"(?i)^(?:so|like|things like|mainly|mostly|mostly things like|stuff like)\s+", "", tail)
+            if body == tail and not script._LIST_TAIL.search(re.split(r",\s*", tail.rstrip(".!"))[-1] + ".") and \
+                    not re.search(r"(?i)\b(?:stuff|work|repairs|maintenance|firm|company|things|jobs|bits)$", head):
+                break                                    # 'We send photos, an invoice and a report.' is one list
+            items = [x for x in re.split(r"(?i)\s*,\s*|\s+(?:and|or)\s+", body.rstrip(".!")) if x.strip()]
+            if len(items) >= 2 and all(_n(x) <= 4 for x in items) and not re.search(
+                    r"(?i)\b(?:is|are|was|were|do|does|did|have|has|can|will|would|we|i|you|they|it's|that's)\b",
+                    re.sub(r"(?i)that (?:sort|kind) of (?:thing|stuff)|that sort of day-to-day \w+(?: \w+)?", "", body)):
+                return shorter(head.rstrip(" ,;") + ".", over) + " " + _cap(tail)
+            break
+    for rx in (_COLON, _DASH):                           # 'I'll be quick: would you ...?' / 'X \u2014 and Y'
+        m = rx.search(t)
+        if m:
+            head, tail = t[:m.start()], t[m.end():]
+            if _n(head) >= 3 and _n(tail) >= 3 and not _SUBORD.match(head) and \
+                    len(script._PLACES.findall(tail)) < 2:
+                return shorter(head.rstrip(" ,;") + ".", over) + " " + shorter(_cap(tail), over)
+    return script.split_long(t, over)
+
+
 # ---------------------------------------------------------------- the tidy step
 def _clean(t: str) -> str:
     t = " ".join(t.split())
@@ -130,6 +201,9 @@ class Tidy:
         if not words or protected(words):
             return words
         t = ai_tells(words)
+        if t != words:
+            t = _clean(t)
+        t = shorter(t) if t else t
         if t == words:
             return words
         out = _clean(t)
