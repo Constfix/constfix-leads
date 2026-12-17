@@ -28,7 +28,9 @@ HTML = """<!DOCTYPE html>
 :root[data-theme=light]{color-scheme:light;""" + LIGHT + """}
 :root{--fg:var(--text);--hint:var(--muted);--card:var(--surface);--link:var(--red-ink);--btn:var(--red);--btnt:#fff;
 --good:var(--ok);--bad:var(--red);--rot:#8D8F92;--tab-h:64px;
---safe-b:max(env(safe-area-inset-bottom,0px),var(--tg-safe-area-inset-bottom,0px));
+--cf-top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
+--cf-bottom:max(env(safe-area-inset-bottom,0px),calc(var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom,0px)));
+--safe-b:var(--cf-bottom);
 --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 *{box-sizing:border-box}html{background:var(--bg);-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 var(--font);-webkit-font-smoothing:antialiased;
@@ -36,7 +38,7 @@ overflow-x:hidden;padding:0 0 calc(var(--tab-h) + var(--safe-b) + 16px);-webkit-
 button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:2px solid var(--red);outline-offset:2px}
 /* header: charcoal band with the logo (white), back and settings */
-#top{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:6px 10px 6px 14px}
+#top{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;padding:calc(6px + var(--cf-top)) 10px 6px 14px}
 .hdr{display:flex;align-items:center;gap:8px;min-height:48px}
 .hdr .logo{height:38px;width:auto;display:block;flex:0 0 auto}.hdr .logo[hidden]{display:none}
 .hdr .ttl{flex:1;min-width:0;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -113,7 +115,7 @@ border-bottom:1px solid var(--line);min-height:44px}.feed li:last-child{border:0
 .live-dot{display:inline-block;width:9px;height:9px;border-radius:5px;background:var(--ok);margin-right:6px;
 animation:pulse 1.6s infinite}@keyframes pulse{50%{opacity:.25}}
 @media (prefers-reduced-motion: reduce){.live-dot{animation:none}}
-#ov{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9;display:none;overflow:auto;padding:12px}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9;display:none;overflow:auto;padding:calc(12px + var(--cf-top)) 12px calc(12px + var(--cf-bottom))}
 #ov img{width:100%;border-radius:8px;background:#fff}#ov button{position:sticky;top:0;float:right;margin-bottom:8px}
 /* Home: the day's number on the charcoal band, then what needs Ray, then one-tap actions */
 .hero{background:var(--ink);color:#fff;margin:0 -14px;padding:6px 18px 20px;border-radius:0 0 22px 22px;display:block;
@@ -893,11 +895,50 @@ document.addEventListener("click", e => {
   try { window.localStorage.setItem(LOOK_KEY, b.getAttribute("data-look")); } catch (err) {}
   hap("sel"); applyTheme(); render();
 });
+// FULLSCREEN 17 Dec (Ray on iOS: "looks half opened, push it all the way up"): on phones with Telegram 8.0+ the app
+// asks for full screen (Settings -> Look -> Open full screen, on by default, this phone only). Telegram then draws its
+// Close / menu buttons over the top of the page: the header is padded by Telegram's safe areas (status bar + its
+// buttons), from its CSS variables or, if those are missing, from WebApp.safeAreaInset / contentSafeAreaInset.
+const FS_KEY = "cf_fullscreen";
+function fsPref() { let v = ""; try { v = window.localStorage.getItem(FS_KEY) || ""; } catch (e) {} return v !== "off"; }
+function fsAble() {
+  return !!(tg && tg.isVersionAtLeast && tg.isVersionAtLeast("8.0") && typeof tg.requestFullscreen === "function" &&
+            ["ios", "android", "android_x"].includes(String(tg.platform || "")));    // phones (desktop: a window)
+}
+function applyInsets() {
+  const r = document.documentElement;
+  r.classList.toggle("is-fs", !!(tg && tg.isFullscreen));
+  try {
+    const sa = tg && tg.safeAreaInset, ca = tg && tg.contentSafeAreaInset, n = v => (Number.isFinite(+v) ? Math.max(0, +v) : 0);
+    if (sa || ca) {
+      r.style.setProperty("--cf-top", `${n(sa && sa.top) + n(ca && ca.top)}px`);
+      r.style.setProperty("--cf-bottom", `max(env(safe-area-inset-bottom, 0px), ${n(sa && sa.bottom) + n(ca && ca.bottom)}px)`);
+    }
+  } catch (e) {}
+}
+function fullscreen(on) {
+  if (!fsAble()) return;
+  try { if (on && !tg.isFullscreen) tg.requestFullscreen(); else if (!on && tg.isFullscreen) tg.exitFullscreen(); }
+  catch (e) { try { tg.expand(); } catch (e2) {} }
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-fs]"); if (!b) return;
+  const on = b.getAttribute("data-fs") === "on";
+  try { window.localStorage.setItem(FS_KEY, on ? "on" : "off"); } catch (err) {}
+  hap("sel"); fullscreen(on); render();
+});
 if (tg) {
-  tg.ready(); tg.expand();
+  try { tg.ready(); } catch (e) {}
+  try { tg.expand(); } catch (e) {}
   try { if (tg.isVersionAtLeast && tg.isVersionAtLeast("7.7")) tg.disableVerticalSwipes(); } catch (e) {}   // scrolling never closes the app
   try { if (tg.BackButton) tg.BackButton.onClick(goBack); } catch (e) {}
-  try { if (tg.onEvent) tg.onEvent("themeChanged", applyTheme); } catch (e) {}
+  try { if (tg.onEvent) {
+    tg.onEvent("themeChanged", applyTheme);
+    ["fullscreenChanged", "safeAreaChanged", "contentSafeAreaChanged", "viewportChanged"].forEach(ev => tg.onEvent(ev, applyInsets));
+    tg.onEvent("fullscreenFailed", () => { try { tg.expand(); } catch (e) {} applyInsets(); });   // stays expanded
+  } } catch (e) {}
+  applyInsets();
+  if (fsPref()) fullscreen(true);
 }
 applyTheme();
 $("#back").innerHTML = svg("back"); $("#gear").innerHTML = svg("settings"); $("#back").addEventListener("click", goBack);

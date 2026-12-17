@@ -228,7 +228,10 @@ function vSettings() {
   const look = lookPref();                // DESIGNER: the app's look, on this phone only (not a bot setting)
   h += card("Look", `<div class="seg" role="radiogroup" aria-label="Look">${[["dark", "Dark"], ["light", "Light"], ["auto", "Auto"]].map(([k, l]) =>
     `<button data-look="${k}" role="radio" aria-checked="${k === look}" class="${k === look ? "on" : ""}">${l}</button>`).join("")}</div>
-    <div class="sub">Auto follows Telegram's light or dark mode. Kept on this phone only.</div>`);
+    <div class="sub">Auto follows Telegram's light or dark mode. Kept on this phone only.</div>
+    <div class="set"><div class="top"><b>Open full screen</b></div><div class="seg" role="radiogroup" aria-label="Open full screen">${[["on", "On"], ["off", "Off"]].map(([k, l]) =>
+    `<button data-fs="${k}" role="radio" aria-checked="${(k === "on") === fsPref()}" class="${(k === "on") === fsPref() ? "on" : ""}">${l}</button>`).join("")}</div>
+    <div class="sub">On: the app fills the phone, like an app. Off: it opens as Telegram's half sheet you pull up. Phones with Telegram 8.0 or newer; kept on this phone only.</div></div>`);
   const pend = unsaved();
   if (pend.length) h += `<div class="banner stopb" role="alert">⚠️ Not saved yet: ${pend.map(([it, v]) => `${esc(it.label)} ${esc(v)}`).join(", ")}.
     <div style="margin-top:6px"><button class="pbtn" data-app="saveall">Save ${pend.length > 1 ? "them" : "it"} now</button></div></div>`;

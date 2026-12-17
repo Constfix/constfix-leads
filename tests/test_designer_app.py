@@ -264,3 +264,100 @@ def test_home_answers_a_decision_in_two_taps(live, ctx):
     finally:
         browser.close()
         p.stop()
+
+
+# ------------------------------------------------------------------ FULLSCREEN 17 Dec (Ray on iOS: "looks half opened")
+FS_STUB = ("window.__fs={req:0,exit:0,expand:0,failed:0};window.__bb={visible:false,f:null};(function(){const h={};"
+           "const W={initData:%s,initDataUnsafe:{},version:'8.0',platform:%s,colorScheme:'dark',themeParams:{},"
+           "ready(){},expand(){window.__fs.expand++;},openLink(){},isVersionAtLeast(v){return parseFloat(v)<=8.0;},"
+           "setHeaderColor(){},setBackgroundColor(){},setBottomBarColor(){},disableVerticalSwipes(){window.__noswipe=true;},"
+           "showAlert(m,cb){if(cb)cb();},showConfirm(m,cb){cb(true);},isFullscreen:false,"
+           "safeAreaInset:{top:0,bottom:0,left:0,right:0},contentSafeAreaInset:{top:0,bottom:0,left:0,right:0},"
+           "onEvent(n,f){(h[n]=h[n]||[]).push(f);},"
+           "BackButton:{show(){window.__bb.visible=true;},hide(){window.__bb.visible=false;},onClick(f){window.__bb.f=f;}},"
+           "HapticFeedback:{impactOccurred(){},selectionChanged(){},notificationOccurred(){}}};"
+           "const fire=(n,a)=>(h[n]||[]).forEach(f=>f.call(W,a));"
+           "W.requestFullscreen=()=>{window.__fs.req++;if(%s){window.__fs.failed++;return fire('fullscreenFailed',{error:'UNSUPPORTED'});}"
+           "W.isFullscreen=true;W.safeAreaInset={top:59,bottom:34,left:0,right:0};"
+           "W.contentSafeAreaInset={top:46,bottom:0,left:0,right:0};fire('fullscreenChanged');fire('safeAreaChanged');"
+           "fire('contentSafeAreaChanged');};"
+           "W.exitFullscreen=()=>{window.__fs.exit++;W.isFullscreen=false;W.safeAreaInset={top:0,bottom:34,left:0,right:0};"
+           "W.contentSafeAreaInset={top:0,bottom:0,left:0,right:0};fire('fullscreenChanged');};"
+           "window.Telegram={WebApp:W};})();")
+
+
+def _open_fs(pw, base, ctx, platform="ios", fail=False):
+    try:
+        p = pw.sync_playwright().start()
+        browser = p.chromium.launch()
+    except Exception as e:                                       # no browser in this environment
+        pytest.skip(f"no headless browser: {e}")
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    body = FS_STUB % (json.dumps(init_data()), json.dumps(platform), "true" if fail else "false")
+    page.route("**/telegram-web-app.js", lambda r: r.fulfill(status=200, content_type="text/javascript", body=body))
+    page.route("**/api/app/**", _bot_api(ctx))
+    return p, browser, page, errors
+
+
+def _px(page, sel, prop):
+    return float(page.evaluate(f"getComputedStyle(document.querySelector('{sel}')).{prop}").replace("px", ""))
+
+
+def test_full_screen_on_phones_with_the_header_below_telegrams_buttons(live, ctx):
+    pw = pytest.importorskip("playwright.sync_api")
+    base, _ = live
+    p, browser, page, errors = _open_fs(pw, base, ctx)
+    try:
+        page.goto(base + "/", wait_until="domcontentloaded")
+        page.wait_for_selector(".hero", timeout=15000)
+        assert page.evaluate("window.__fs.req") == 1 and page.evaluate("Telegram.WebApp.isFullscreen") is True
+        assert "is-fs" in page.get_attribute("html", "class") and page.evaluate("window.__noswipe") is True
+        # status bar 59 + Telegram's Close / menu buttons 46: the header starts below both (from the JS insets)
+        assert _px(page, "#top", "paddingTop") == 6 + 59 + 46
+        assert page.evaluate("document.querySelector('#logo').getBoundingClientRect().top") >= 105
+        assert _px(page, "#tabs", "paddingBottom") >= 34                # the home indicator
+        page.click('#tabs button[data-go="more"]')
+        page.click('#main .li[data-go="quotes"]')
+        assert page.evaluate("window.__bb.visible") is True             # Back still on sub-screens
+        # Settings -> Look -> Open full screen: Off leaves full screen, and stays off on this phone
+        page.click("#gear")
+        page.wait_for_selector('[data-fs="off"]', timeout=15000)
+        assert page.get_attribute('[data-fs="on"]', "aria-checked") == "true"
+        page.click('[data-fs="off"]')
+        assert page.evaluate("window.__fs.exit") == 1 and "is-fs" not in (page.get_attribute("html", "class") or "")
+        assert _px(page, "#top", "paddingTop") == 6
+        page.goto(base + "/", wait_until="domcontentloaded")
+        page.wait_for_selector(".hero", timeout=15000)
+        assert page.evaluate("window.__fs.req") == 0                    # Off: opens as Telegram's sheet
+        page.goto(base + "/?p=settings", wait_until="domcontentloaded")
+        page.wait_for_selector('[data-fs="on"]', timeout=15000)
+        page.click('[data-fs="on"]')
+        assert page.evaluate("window.__fs.req") == 1 and page.evaluate("Telegram.WebApp.isFullscreen") is True
+        assert not errors, errors
+    finally:
+        browser.close()
+        p.stop()
+
+
+def test_full_screen_refused_stays_expanded_and_desktop_is_left_alone(live, ctx):
+    pw = pytest.importorskip("playwright.sync_api")
+    base, _ = live
+    p, browser, page, errors = _open_fs(pw, base, ctx, fail=True)
+    try:
+        page.goto(base + "/", wait_until="domcontentloaded")
+        page.wait_for_selector(".hero", timeout=15000)
+        assert page.evaluate("window.__fs.failed") == 1 and page.evaluate("window.__fs.expand") >= 2   # expanded again
+        assert _px(page, "#top", "paddingTop") == 6 and not errors, errors
+    finally:
+        browser.close()
+        p.stop()
+    p, browser, page, errors = _open_fs(pw, base, ctx, platform="tdesktop")
+    try:
+        page.goto(base + "/", wait_until="domcontentloaded")
+        page.wait_for_selector(".hero", timeout=15000)
+        assert page.evaluate("window.__fs.req") == 0 and not errors, errors   # a desktop window isn't made full screen
+    finally:
+        browser.close()
+        p.stop()
