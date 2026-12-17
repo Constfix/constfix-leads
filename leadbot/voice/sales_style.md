@@ -801,3 +801,52 @@ Sources (summarised): [MOD] https://elevenlabs.io/docs/models · [NORM] https://
 [PAUSE] https://elevenlabs.io/docs/help-center/product/core-capabilities/text-to-speech/how-can-i-add-pauses · [CTRL]
 https://elevenlabs.io/docs/best-practices/prompting/controls · [BP] https://elevenlabs.io/docs/overview/capabilities/text-to-speech/best-practices ·
 [SET] https://elevenlabs.io/docs/product/guides/speech-synthesis · [PRON] https://elevenlabs.io/docs/best-practices/prompting/pronunciation
+
+## Research 2.17 - Voicemail: should Sarah leave a message? (research only, OFF by default, Ray decides) (17 Dec)
+
+**UK rules (not legal advice)**
+- **ICO (PECR):** automated marketing calls, defined as "an automated dialling system that plays a recorded
+  message", need consent specific to that kind of call. Each one must give the caller's name and a contact address or
+  freephone number, and show a returnable number [ICO-TEL]. The ICO stresses that consent must be specific and
+  informed, and that the caller must say who they are [ICO-25].
+- Nothing in that guidance says whether a voicemail left by an AI voice counts. The safe reading is to treat it as
+  automated. So:
+  - The firms' signed AI-call agreement should clearly cover messages left by our AI assistant. Ray should check the
+    wording in the "Mutual agreement on AI disclosure" column.
+  - The message must give ConstFix's name plus an address or freephone number. 020 3290 8568 is not freephone. Either
+    add the registered address (71-75 Shelton Street, London WC2H 9JQ) or get a freephone number. **Flag for Ray.**
+- **Ofcom (silent and abandoned calls):**
+  - Silent calls are Ofcom's top enforcement priority. That includes answering-machine detection hanging up on a live
+    person.
+  - Abandoned calls should play a short message: who called, that it was an attempt to reach them, and a basic-rate
+    number to opt out, with no marketing. Ofcom looks at whether it plays within about 2 seconds of the answer.
+  - The number shown must be real and returnable [OFC].
+  - So whatever happens with voicemail, Sarah must start speaking within about 2 seconds of any answer, and the system
+    must never hang up silently because it guessed "machine".
+
+**Evidence on value (vendor data)**
+- Gong: prospects rarely call back.
+  - Voicemails lowered later connect rates (about 7.2% to 5.2%) but doubled email reply rates (about 2.7% to 5.9%).
+  - Leave one or two at most. Three or more did harm.
+  - Keep them about 15 seconds, give context only, don't sell, and don't ask for a callback [GVM].
+- Orum: small lifts after a pre-recorded voicemail. Next-call pickup went from 3.2% to 4.1%, and callbacks within 7
+  days from 2.3% to 2.5% [ORUM].
+- **Takeaway:** voicemail adds a little at best. Its main value is making Ray's email recognisable.
+
+**If Ray switches it on: the shape (under 20 seconds, one per firm, only on the second unanswered try)**
+> "Hi, it's Sarah, ConstFix's AI assistant, calling about the contractor agreement you signed with us. Ray from
+> ConstFix will be in touch by email. You can reach us on oh two oh, three two nine oh, eight five six eight, or at
+> seventy-one Shelton Street, London. Thanks, bye."
+- About 15-18 seconds when spoken. AI disclosure always comes first, because a recording can't be asked "are you a
+  robot?".
+- No pitch, no price, no times, no urgency, and no person's name for the recipient (roles only).
+- Never leave one on a callback the lead asked for. Never leave more than one per firm.
+
+**Recommendation:** keep it OFF. If Ray wants it, first confirm the consent wording, and fix the address or freephone
+point.
+
+Sources (summarised): [ICO-TEL] https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/electronic-and-telephone-marketing/telephone-marketing/ ·
+[ICO-25] https://ico.org.uk/about-the-ico/media-centre/news-and-blogs/2025/09/warning-over-robo-calls-as-energy-firms-fined-half-a-million-pounds-for-unlawful-marketing-calls ·
+[OFC] https://www.ofcom.org.uk/__data/assets/pdf_file/0024/96135/Persistent-Misuse-Policy-Statement.pdf ·
+[GVM] https://www.gong.io/blog/should-you-leave-voicemails-when-cold-calling-heres-what-the-data-says ·
+[ORUM] https://www.orum.com/blog/voicemails-influence-prospect-engagement
