@@ -804,6 +804,35 @@ class CallSession:
                                script.surely_misheard(entry.get("text"), self._asked_to_repeat(),
                                                       self._her_last(entry))))
 
+    # ---------------------------------------------------------------- SEASONAL HOOK (Ray 17 Dec 16:53 UK)
+    def _month(self) -> int:
+        """The month in London (the seasonal line's month)."""
+        try:
+            from zoneinfo import ZoneInfo
+            return datetime.now(ZoneInfo("Europe/London")).month
+        except Exception:                                # noqa: BLE001
+            return datetime.now(timezone.utc).month
+
+    def _seasonal_line(self) -> str:
+        """This call's seasonal line: the housing providers' one for a housing association / council (its list row),
+        else the month's; '' when there is none (limits voice.seasonal)."""
+        r = self.row
+        housing = script.is_housing(r["what_they_do"] if r is not None and "what_they_do" in r.keys() else "",
+                                    r["company"] if r is not None else "")
+        return script.seasonal_line(self.ctx.limits, self._month(), housing)
+
+    def _seasonal_ok(self, said: str) -> bool:
+        """The seasonal line may be said this turn: there is one, it hasn't been said on this call, they're not
+        closing / busy / unclear, it's a good time, and their words open the door (what we do, a related job, why
+        us). Never the opening (that is code / the opening task, never this)."""
+        line = self._seasonal_line()
+        if not line or any(t["who"] == "ai" and script.is_seasonal(t.get("text"), line) for t in self.transcript):
+            return False
+        last = self._last_said()
+        if last is None or self._wrap_up(last) or self._unclear(last) or style.caller_busy(said):
+            return False
+        return self._time_ok() and script.seasonal_fits(said)
+
     def _notes(self) -> list[str]:
         """BRAIN 17 Dec (Ray: 'she decides everything herself'): what the code knows about the caller's last words,
         told to the model plainly - so she checks instead of guessing, and never takes a yes nobody gave."""
@@ -812,6 +841,9 @@ class CallSession:
             return []
         said = str(last.get("text") or "")
         notes = []
+        if self._seasonal_ok(said):                      # SEASONAL (Ray 16:53 UK): once a call, where it fits
+            notes.append("If it fits here, you may say this once on the call, in your own words with the same meaning "
+                         f"(no times, no prices): \"{self._seasonal_line()}\"")
         if script.asks_why_us(said):                     # BRAIN5 (call 14: 'Why should I add you?' got a question)
             notes.append("They asked why they should add us: answer with one or two facts from the list that fit "
                          "(Zurich insurance, CHAS, before-and-after photos and an itemised invoice, our own van), then "
@@ -1247,6 +1279,8 @@ class CallSession:
         check_ok = self._checks_used() < script.CHECKS_PER_CALL      # BRAIN5: at most two checks a call
         asked = self._asked_questions()                  # BRAIN5: never the same question twice in a call
         why_us = script.asks_why_us(said)                # BRAIN5: facts + the ask, never a question back
+        season_line = self._seasonal_line()              # SEASONAL: once a call, only where the note allowed it
+        season_ok = self._seasonal_ok(said)
         facts = script.facts_on(self.ctx.limits)         # COMPANY-FACTS 17 Dec
         # STYLE 17 Dec: fresh reactions, an 'um' after the reaction on about half her turns (never two running),
         # contractions, plain words, a light tag on a reaction now and then - per sentence, as it streams
@@ -1273,6 +1307,15 @@ class CallSession:
                         words = script.drop_unclear_name(words, callers, given)
                         drop = self._drop_why(words, clarified, soft_unclear, callers, company, given, check_ok,
                                               asked, why_us, said)
+                        if not drop and season_line and script.is_seasonal(words, season_line):
+                            if season_ok:
+                                season_ok = False        # SEASONAL: said now - never again on this call
+                            else:
+                                drop = "seasonal line not here"
+                                self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                      {"call": self.call_id, "why": drop})
+                                moved_on = True
+                                continue
                         if not drop and script.winds_down(words):
                             end = True                   # BRAIN5 (call 14): 'this isn't a great moment ...' -> the close
                         if drop:                         # BRAIN4: asked again / a made-up bad line / a firm's name
