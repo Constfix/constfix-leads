@@ -243,8 +243,9 @@ https://help.fixflo.com/support/solutions/articles/61000270379 · [FIX2] https:/
 
 **Compliance flag for Ray (not legal advice).** The ICO's stricter rules on automated calls need consent that
 specifically covers that kind of call. Its guidance defines those calls as recorded messages and doesn't mention AI
-voice agents [ICO-TEL]. Until Ray has advice on this, the safe course is for signed-list consent to cover calls from
-our AI assistant by name. Check before Sarah calls any firm that isn't on the signed list.
+voice agents [ICO-TEL]. Current setup, confirmed 17 Dec: Sarah only dials numbers in call_consent. That list is built
+from Ray's signed list, and those firms agreed specifically to AI calls (the "Mutual agreement on AI disclosure"
+column). No firm off that list is called. Keep it that way.
 
 Sources (summarised): [GONG] https://www.gong.io/blog/7-tips-for-writing-the-perfect-follow-up-sales-email-according-to-science ·
 [APO] https://www.apollo.io/insights/how-many-follow-up-messages-are-appropriate-in-a-sales-campaign ·
