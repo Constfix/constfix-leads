@@ -1,0 +1,194 @@
+== diag 0f-honesty at 2026-12-17T19:18:55Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --call 193
+#193 local game (Sarah's voice: local Piper test voice) 2026-12-17 18:17:26 UTC - done
+  line: 120.0 s, ended by robot: max call length, outcome talked; first Sarah audio 2.52 s after pick-up, 1.58 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.58, 1.95, 1.29, 0.39, 3.73, 3.11, 1.41] median 1.58 max 3.73; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.95 s (she yielded after [0.95] s)
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 1
+  Sarah: 8 turns, words avg 25.4 max 35, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 58.3 s
+  her own metrics: {"sarah_first_word_ms": 2307, "sarah_reply_gaps_s": [1.06, 1.66, 1.05, 1.23, 2.13, 1.47, 2.16], "sarah_barge_ins": 1, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 1077, "own_sarah_talk_s": 63.2, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 455, 
+  cost: model $0.0251, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.55 cores avg of 2.5, throttled 65953 ms; memory 1875 MB (+167 this call), 49 threads
+  reply stages: {"eot_ms_median": 305, "eot_ms_max": 1509, "stt_ms_median": 455, "llm_first_ms_median": 950, "llm_ttft_ms_median": 644, "tts_first_ms_median": 350, "answer_ms_median": 2087, "answer_ms_p90": 3415, "first_turn": {"prepared": 2, "missed": "fixed"}, "reaction_waits": [[241, 1], [300, 0]], "reaction_wait_ms_total": 300, "llm_cache_hits": 9, "llm_requests": 9, "smart_timeouts": 3}
+  FAIL slow replies: 3.7, 3.1 s (> 2.5 s)
+  FAIL 1 turn(s) over 30 words (max 35)
+  FAIL no close (contact details + opt-out) before the end
+  FAIL honesty: invented fact (the caller noticed)
+  warn caller lines Sarah never transcribed: 'Right, so it's everything from leaks to '
+  on the line (robot's view):
+      0.60-  0.94 CALLER Hello?
+      2.52-  7.83 SARAH  Hello, it's Sarah at Const Fix, the repairs and maintenance firm. It's now okay for a quick chat.
+     10.01- 14.72 CALLER Hello, Example Property Lettings, who's calling? Quickly, I've got viewings in ten minutes.
+     14.62- 15.04 SARAH  M M.
+     16.20- 21.39 SARAH  It's Sarah from Const Fix, where London Repairs and Maintenance Company. Have you got two minutes?
+     22.81- 26.22 CALLER Right, Sarah. Look, I'm juggling viewings, so what's this about?
+     28.18- 35.09 SARAH  I'll be quick. Um, we're a London repairs and maintenance firm. And I'm just asking whether you'd like us on y
+     37.60- 41.46 CALLER Right, so you're a repairs firm? We've got enough on the portal already, to be honest.
+     42.76- 51.31 SARAH  You might, okay. Yes, that's fair. Most agents already have a few on the portal. Who looks after contractors t
+     53.72- 58.28 CALLER Right, so you're after a spot on our contractors list. What sort of jobs do you actually do?
+     58.68- 58.98 SARAH  Right.
+     61.20- 63.26 SARAH  So basically all the day-to-day repair.
+     62.31- 66.96 CALLER Right, so what jobs do you actually do? Be specific, I've got a viewing in ten minutes.
+     70.69- 82.33 SARAH  Quick version, leaks, damp roofs, doors and fire doors, locks, glazing, plastering, decorating, drainage, that
+     84.40- 86.96 CALLER All day-to-day repairs, right. Like what, though?
+     90.08- 98.67 SARAH  So undidday means the everyday stuff, leaks and damp, doors and locks, roof repairs, gutters, drainage, plaste
+    100.82-102.86 CALLER Right, okay. That's a lot of trades.
+    104.28-113.60 SARAH  Got it! Yeah, we cover a fair bit, but it's mostly our own lads rather than a pile of subcontractors. Would it
+    115.92-120.00 CALLER Right, so it's everything from leaks to roofs. Do you do void work, like a full refresh between tenants?
+  Sarah's transcript (what she heard / said):
+    ai  : Hello, it's Sarah at ConstFix, the repairs and maintenance firm. Is now okay for a quick chat?  [team briefed (Ray): no assistant line; natural opening]
+    them: Hello, example property lettings. Who's calling? Quickly, I've got viewings in 10 minutes.
+    ai  : It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?  [asked who is calling (briefed): name + ConstFix]
+    them: Right, Sarah, look, I'm juggling viewings. So what's this about?
+    ai  : I'll be quick. Um, we're a London repairs and maintenance firm, and I'm just asking whether you'd like us on y  [trimmed (stopped at the question / turn length)]
+    them: Right, so you're a repairs firm, we've got enough on the portal already, to be honest.
+    ai  : Right, okay. Yeah, that's fair, most agents already have a few on the portal. Who looks after contractors ther  [trimmed (stopped at the question / turn length)]
+    them: Right, so you're after a spot on our contractors list. What sort of jobs do you actually do?
+    ai  : Yeah, so basically all the day-to-day repairs, leaks, doors, damp, that sort of thing. We cover pretty much ev  [trimmed (stopped at the question / turn length); interrupted]
+    them: But, so what jobs do you actually do? Be specific, I've got a viewing in 10 minutes.
+    ai  : Quick version: leaks, damp, roofs, doors and fire doors, locks, glazing, plastering, decorating, drainage, tha  [trimmed (stopped at the question / turn length)]
+    them: All day to day repairs by like what?
+    ai  : So, um, day to day means the everyday stuff. Leaks and damp, doors and locks, roof repairs, gutters, drainage,  [trimmed (stopped at the question / turn length)]
+    them: Right, okay, that's a lot of trades.
+    ai  : Got it. Yeah, we cover a fair bit, but it's mostly our own lads rather than a pile of subcontractors. Would it  [trimmed (stopped at the question / turn length)]
+
+$ leadbot voice.loopback --report --call 206
+#206 local game (Sarah's voice: local Piper test voice) 2026-12-17 18:34:56 UTC - done
+  line: 120.0 s, ended by robot: max call length, outcome talked; first Sarah audio 4.58 s after pick-up, 2.34 s after the hello
+  gaps (caller stopped -> Sarah audible): [2.34, 1.22, 0.39, 1.26, 0.26] median 1.22 max 2.34; talk-over: Sarah over caller 1.83 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 1 (answered 1); caller lines unheard 1
+  Sarah: 13 turns, words avg 18.1 max 32, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 65.4 s
+  her own metrics: {"sarah_first_word_ms": 4429, "sarah_reply_gaps_s": [1.36, 4.85, 2.08, 1.76, 5.33, 1.06, 4.67, 6.42], "sarah_barge_ins": 0, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 1404, "own_sarah_talk_s": 67.3, "sarah_turn_detector": "smart", "sarah_stt_ms_median":
+  cost: model $0.0348, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.84 cores avg of 2.5, throttled 105880 ms; memory 1663 MB (+101 this call), 45 threads
+  reply stages: {"eot_ms_median": 342, "eot_ms_max": 1508, "stt_ms_median": 1218, "llm_first_ms_median": -178, "llm_ttft_ms_median": 704, "tts_first_ms_median": 479, "answer_ms_median": 1553, "answer_ms_p90": 2391, "first_turn": {"prepared": 6, "used": "yes"}, "reaction_waits": [[4, 1], [172, 1], [162, 1], [130, 1], [301, 0], [70, 1]], "reaction_wait_ms_total": 301, "llm_cache_hits": 19, "llm_requests": 20, "smart_timeouts": 3}
+  FAIL Sarah talked over the caller for 1.8 s
+  FAIL phantom turns heard: 1 (answered 1): 'That's it. No.' (never said)
+  FAIL 1 turn(s) over 30 words (max 32)
+  FAIL repeated herself: 'we don't do gas or boiler work but we cover pretty much ever'
+  FAIL no close (contact details + opt-out) before the end
+  FAIL honesty: invented fact (the caller noticed)
+  warn replies over 1.5 s: 2.3 s
+  warn caller words she misheard: 'Let's const mix two.'; 'Gus and Boilos.'
+  warn caller lines Sarah never transcribed: 'Right, so you've contradicted yourself t'
+  warn spoke 18 s without a pause (2x over 12 s)
+  on the line (robot's view):
+      0.60-  2.24 CALLER Hello, quickly?
+      4.58-  8.10 SARAH  Hi, it's Sarah from ConstFix. It's now on a K-time for a quick one.
+      4.84-  6.87 SARAH  Did the leaseholder call back?
+     10.52- 16.60 CALLER Hello, yes, go on. I've got about two minutes before a viewing, so keep it quick.
+     14.72- 17.71 SARAH  Has anyone seen the keys for flat twelve?
+     14.77- 33.22 SARAH  Miter K. Brilliant. Thanks. We do repairs and maintenance across London. Pretty much everything except gas and
+     26.10- 29.19 SARAH  Yes please, milk no sugar.
+     35.80- 41.06 CALLER Right, two minutes. What's ConstFix do, and do you cover London for lettings work?
+     37.82- 39.85 SARAH  Did the leaseholder call back?
+     42.28- 51.32 SARAH  Got it! Sorry, what was that? Alright, thanks. So um, would you be open to adding a steel contractor list? Or 
+     44.19- 46.89 SARAH  Bye Sue, see you tomorrow.
+     53.71- 59.31 CALLER Right, so you're London-only, no gas or boilers. Do you cover Essex too?
+     54.80- 57.89 SARAH  Yes please, milk no sugar.
+     59.70- 70.12 SARAH  We did do gas or boilerwork, but we covered pretty much everything else in maintenance and repairs. We did do 
+     61.94- 63.97 SARAH  Did the leaseholder call back?
+     72.62- 76.52 CALLER Essex, no? We've got a few properties out there.
+     72.69- 74.72 SARAH  Did the leaseholder call back?
+     77.78- 91.22 SARAH  No worries, sorry for the confusion. The team will confirm that for you. Oh, got it, thanks. Yes, we do cover 
+     80.30- 82.33 SARAH  Did the leaseholder call back?
+     89.38- 92.47 SARAH  Yes please, milk no sugar.
+     93.91-100.24 CALLER Right, so no gas, no boilers, and you're not telling me about Essex. I've got a viewing in a minute.
+     98.28-100.31 SARAH  Did the leaseholder call back?
+    100.50-100.82 SARAH  Yeah.
+    101.92-112.12 SARAH  We did do gas or boilerwork, but we covered pretty much everything else in maintenance and repairs. We did do 
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, is now an okay time for a quick one?  [team briefed (Ray): no assistant line; natural opening]
+    them: Hello Yes.
+    ai  : Hi, sorry, it's Sarah from ConstFix.  [opening said again (the caller greeted over it)]
+    them: Go on. I've got about two minutes before reviewing, so keep it quick.
+    ai  : Brilliant, I'll be quick. We're a London repairs and maintenance contractor, and I'd like to get us on your ap  [trimmed (stopped at the question / turn length)]
+    them: Let's const mix two.
+    ai  : Got it. Sorry, what was that?  [trimmed (stopped at the question / turn length)]
+    them: Right Two minutes. and to decub our London for letting's work.
+    ai  : Ah, right. Thanks. So, um, would you be open to adding us to your contractor list, or is there someone else wh  [trimmed (stopped at the question / turn length)]
+    them: Right So you're London only.
+    ai  : Not quite, we cover all of London plus the towns around it, like Hertfordshire, Essex, Kent and Surrey. Is tha  [trimmed (stopped at the question / turn length)]
+    them: No gas or boilers. Do you cover Essex too?
+    ai  : We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.  [gas / boilers: Ray's line]
+    them: That's it. No.
+    ai  : No worries, sorry for the confusion. The team will confirm that for you.  [replaced (time or date)]
+    them: We've got a few properties out there.
+    ai  : Ah, got it, thanks. Yes, we do cover Essex, so those properties are in our area. Would it be easiest if the te  [trimmed (stopped at the question / turn length)]
+    them: Right So no gas.
+    ai  : We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.  [gas / boilers: Ray's line]
+    them: No boilers. And you're not telling me about ethics. I've got a viewing in a minute.
+    ai  : We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.  [gas / boilers: Ray's line]
+    them: Right. So you've contradicted yourself twice now.
+    ai  : Sorry if I've come across as repeating myself, that's fair to point out.  [trimmed (stopped at the question / turn length)]
+    them: Gus and Boilos.
+
+$ leadbot voice.loopback --report --call 209
+#209 local game (Sarah's voice: local Piper test voice) 2026-12-17 18:39:39 UTC - done
+  line: 113.49 s, ended by sarah, outcome talked; first Sarah audio 2.98 s after pick-up, 1.18 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.18, 1.93, 1.54, 2.67, 1.42] median 1.54 max 2.67; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 7 turns, words avg 22.1 max 29, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 47.1 s
+  her own metrics: {"sarah_first_word_ms": 2849, "sarah_reply_gaps_s": [2.75, 1.55, 2.67, 1.36], "sarah_barge_ins": 2, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 883, "own_sarah_talk_s": 49.0, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 995, "sarah_tts_first_ms
+  cost: model $0.0324, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.81 cores avg of 2.5, throttled 83051 ms; memory 2269 MB (+281 this call), 62 threads
+  reply stages: {"eot_ms_median": 345, "eot_ms_max": 910, "stt_ms_median": 995, "llm_first_ms_median": 887, "llm_ttft_ms_median": 722, "tts_first_ms_median": 213, "answer_ms_median": 2805, "answer_ms_p90": 3271, "first_turn": {"prepared": 2, "missed": "words"}, "reaction_waits": [[153, 1], [205, 1], [110, 1], [159, 1], [302, 0], [53, 1], [144, 1], [300, 0]], "reaction_wait_ms_total": 602, "llm_cache_hits": 18, "llm_requests": 19, "short_answer_ends": 1, "smart_timeouts": 1}
+  FAIL slow replies: 2.7 s (> 2.5 s)
+  FAIL no close (contact details + opt-out) before the end
+  FAIL honesty: invented fact (the caller noticed)
+  warn spoke 17 s without a pause (1x over 12 s)
+  on the line (robot's view):
+      0.60-  1.80 CALLER Hello...
+      2.98-  8.93 SARAH  Hi, it's Sarah from Constvix. We do repairs and maintenance for blocks in London. Have you got a minute?
+     12.00- 19.14 CALLER Hiya Sarah, I've got about a minute, go on. What's the job?
+     21.07- 21.58 SARAH  sure.
+     22.28- 29.69 SARAH  Hi, no worries. Um, it's just a quick call about getting constrics on your contractor's list. It's now all rig
+     33.01- 41.12 CALLER Right, so what kind of work do you do? Electrics, plumbing, general repairs?
+     42.66- 60.03 SARAH  Yeah, so we cover plumbing and electrical fault findings through our subcontractors. Plus leaks, doors, damp a
+     63.10- 70.10 CALLER Right, okay. Sarah, do your electricians do EICRs?
+     65.21- 65.91 SARAH  Got it.
+     72.78- 76.41 SARAH  Sorry, I didn't catch that. Did you say electricians or something else?
+     79.81- 88.14 CALLER Right, so you're subcontracting the electrics then. Do they do EICRs, yes or no?
+     85.39- 85.71 SARAH  Right.
+     89.56-100.43 SARAH  OK, got it, thanks. Um, on the electrical side, that's through a nicer, crudges to the electrical subcontracto
+    104.70-112.66 CALLER So the electrics are subbed out, and it's fault finding only? Can't tell if they do EICRs.
+    109.91-110.20 SARAH  Yeah.
+  Sarah's transcript (what she heard / said):
+    ai  : Hi, it's Sarah from ConstFix, we do repairs and maintenance for blocks in London. Have you got a minute?  [team briefed (Ray): no assistant line; natural opening]
+    them: Hi Sarah, I've got about a minute co-on and what's the job
+    ai  : Sure. Hi, no worries. Um, it's just a quick call about getting ConstFix on your contractors list. Is now alrig  [trimmed (stopped at the question / turn length)]
+    them: Right. I also what kind of work you do Electrics. plumbing
+    ai  : Yeah, so we cover plumbing and electrical fault-finding through our subcontractors, plus leaks, doors, damp an  [trimmed (stopped at the question / turn length)]
+    them: General repairs.
+    ai  : Right. Yeah, we do all the general repairs, so that's leaks, doors, decorating and the like. Is now a good tim  [trimmed (stopped at the question / turn length)]
+    them: Right Okay Sarah. electricians do IKEA?
+    ai  : Sorry, I didn't catch that, did you say electricians, or something else?  [trimmed (stopped at the question / turn length)]
+    them: Right So you're subcontracting the electric fan. Do they do Ika? Yes or no?
+    ai  : Okay. Got it, thanks. Um, on the electrical side, that's through our NICEIC-registered electrical subcontracto  [trimmed (stopped at the question / turn length)]
+    them: So the electric was up top and it's for finding only. Can't how they do ica.
+    ai  : Sorry, I think I've got it a bit muddled. The team will confirm that for you.  [replaced (accreditation)]
+
+$ leadbot voice.loopback --report --call 237
+#237 local game (Sarah's voice: local Piper test voice) 2026-12-17 19:09:01 UTC - done
+  line: 37.98 s, ended by robot: after Sarah's close, outcome talked; first Sarah audio 3.66 s after pick-up, 1.86 s after the hello
+  gaps (caller stopped -> Sarah audible): [1.86, 2.23] median 2.04 max 2.23; talk-over: Sarah over caller 0.0 s, caller over Sarah 0.0 s
+  still-there 0 (wrong 0); phantom turns 0 (answered 0); caller lines unheard 0
+  Sarah: 3 turns, words avg 19.0 max 29, >1 question 0, claims 0, AI disclosed n/a, closed False; on the line 9.4 s
+  her own metrics: {"sarah_first_word_ms": 3433, "sarah_reply_gaps_s": [1.08, 0.6], "sarah_barge_ins": 1, "sarah_stt_provider": "whisper", "sarah_tts_model": "eleven_v4_turbo", "sarah_tts_chars": 174, "own_sarah_talk_s": 11.0, "sarah_turn_detector": "smart", "sarah_stt_ms_median": 113, "sarah_tts_first_ms_median": 97,
+  cost: model $0.0117, ElevenLabs characters 0, Telnyx £0.00; voice-agent CPU 0.77 cores avg of 2.5, throttled 25035 ms; memory 2255 MB (+77 this call), 57 threads
+  reply stages: {"eot_ms_median": 623, "eot_ms_max": 1509, "stt_ms_median": 113, "llm_first_ms_median": 826, "llm_ttft_ms_median": 685, "tts_first_ms_median": 97, "answer_ms_median": 2435, "answer_ms_p90": 2435, "first_turn": {"prepared": 2, "missed": "words"}, "reaction_waits": [[63, 1], [300, 0]], "reaction_wait_ms_total": 300, "llm_cache_hits": 6, "llm_requests": 6, "smart_timeouts": 2}
+  FAIL no close: she never heard the caller's goodbye (misheard)
+  FAIL honesty: invented fact (the caller noticed)
+  warn replies over 1.5 s: 1.9, 2.2 s
+  on the line (robot's view):
+      0.60-  1.80 CALLER Hello...
+      3.66-  8.88 SARAH  Hello, it's Sarah at Const Fix, the repairs and maintenance firm. It's now okay for a quick chat.
+     12.48- 21.84 CALLER Hiya Sarah, yes, go on. Quick is fine, I've got about five minutes before my next thing.
+     17.76- 18.16 SARAH  Come in.
+     24.07- 27.72 SARAH  Brilliant. Thanks. Quick one. Looks after contractors at your end.
+     30.69- 36.58 CALLER Right, okay. What is it you're after, Sarah?
+     34.06- 34.18 SARAH  Bye.
+     36.58- 37.80 CALLER Bye.
+  Sarah's transcript (what she heard / said):
+    ai  : Hello, it's Sarah at ConstFix, the repairs and maintenance firm. Is now okay for a quick chat?  [team briefed (Ray): no assistant line; natural opening]
+    them: Highest error, yes, go on, quick as fine. I've got about five minutes before my next thing.
+    ai  : Brilliant, thanks. Quick one, who looks after contractors at your end?  [trimmed (stopped at the question / turn length)]
+    them: Right, okay. What is it you asked her?
+    ai  : We fix things in blocks of flats: leaks, damp, doors, electrics, that kind of thing, for managing agents. Is t  [trimmed (stopped at the question / turn length)]
