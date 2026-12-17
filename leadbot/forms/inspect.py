@@ -292,6 +292,90 @@ TIME_TOKEN = re.compile(r"(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*(?:am|pm))?", re.I)
 WEEKDAY = re.compile(r"\b(?:mon|tue|wed|thu|fri|sat|sun)(?:day)?\b", re.I)
 
 
+# ENH-B 17 Dec (Ray's sales@ inbox 16 Dec; live #608 noorfire.co.uk/quote 'Building type' + 'Services required',
+# #963 hertscompliance.co.uk/quote): a QUOTE REQUEST FOR THE FIRM'S OWN SERVICES is a request for something real (they
+# price a job at our address), so it is never filled - the site's general form is used, or none at all. Only when the
+# form is plainly that: its address is a quote page or its own heading asks for a quote, AND it asks for the job's
+# details (service / building / property type, size, number of floors / units ...). A contact form that merely
+# mentions quotes, or a 'Get a quote' heading over name / email / message only, stays a contact form.
+# OPEN DECISION for Ray: False = quote forms are filled again like any contact form (the BUG1 rule then no longer
+# covers them). True (default) = never filled; the site's general form is used, or none at all.
+QUOTE_REQUESTS_ARE_REQUESTS = True
+QUOTE_PATH = re.compile(r"(?:^|/)(?:get-?(?:a-?|your-?|my-?)?|request-?(?:a-?)?|free-?|instant-?|online-?)?"
+                        r"(?:quote|quotes|quotation|quotations|estimate)(?:-?(?:request|form|now))?"
+                        r"(?:/|$|\.(?:html?|php|aspx?)$)", re.I)
+QUOTE_HEAD = re.compile(r"\b(?:request|get|obtain|ask\s+for|receive)\s+(?:an?\s+|your\s+|my\s+|our\s+)?"
+                        r"(?:(?:free|instant|fast|quick|no[\s-]obligation|fixed[\s-]price|online)\s+)*"
+                        r"(?:quote|quotation|estimate)s?\b|\b(?:quote|quotation|estimate)\s+(?:request|form)\b|"
+                        r"\bfree\s+(?:quote|quotation|estimate)\b|\binstant\s+quote\b", re.I)
+JOB_DETAIL = re.compile(
+    r"\bservices?\s+(?:required|needed|requested|of\s+interest|you\s+(?:need|require|want))|"
+    r"\b(?:which|what)\s+services?\b|\btype\s+of\s+(?:service|work|job|building|property|premises|assessment|survey|"
+    r"inspection|clean(?:ing)?|installation|alarm|system)\b|\b(?:building|property|premises|site)\s+(?:type|size|use)\b|"
+    r"\bnumber\s+of\s+(?:floors|storeys|stories|units|flats|apartments|rooms|bedrooms|bathrooms|employees|staff|"
+    r"occupants|doors|windows)\b|\bfloor\s+area\b|\bsquare\s+(?:feet|foot|metres|meters)\b|\bsq\.?\s*(?:ft|m)\b|"
+    r"\bsize\s+of\s+(?:the\s+)?(?:building|property|premises|site|area|job)\b|\bproject\s+(?:type|details|size)\b|"
+    r"\bwhat\s+(?:do\s+you\s+)?need\s+(?:doing|done)\b", re.I)
+
+
+HOSTED_FORM = re.compile(r"jotform|typeform|formstack|cognitoforms|wufoo|zohopublic|forms\.zoho|paperform|tally\.so|"
+                         r"123formbuilder|formsite|docs\.google\.com/forms|forms\.gle|forms\.office\.com|airtable\.com|"
+                         r"fillout|hsforms|hubspot", re.I)
+
+
+# an option the bot chooses instead of a booking one (inspect.SELECT_PREF / answers.TOPIC_PREF / ENQUIRY_PREF): its
+# presence means the list is an enquiry-type list, not a booking question
+NEUTRAL_OPTION = re.compile(r"\bgeneral\b|\bother\b|something\s+else|not\s+listed|call\s*-?\s*back|\bcontractors?\b|"
+                            r"\bsuppliers?\b|partnership|new\s+business|business\s+(?:enquir|inquir|opportunit|development)|"
+                            r"work\s+with\s+us", re.I)
+
+
+def _question(f: dict) -> str:
+    """What a box ASKS: a tick group's question, or the label without the words of its own options (a <select>
+    inside its <label> reads 'Subject * General enquiry Book a viewing ...' - the options are not the question)."""
+    if f.get("type") in ("radio", "checkbox"):
+        return " ".join(str(f.get("group") or "").split())
+    label = str(f.get("label") or "")
+    q = " " + label + " "
+    for t in sorted({str(o.get("t") or "").strip() for o in (f.get("options") or [])}, key=len, reverse=True):
+        if not t or not q.count(t):
+            continue
+        if t.endswith("?") or not " ".join(q.replace(t, " ").split()):
+            while q.count(t) > 1:                 # a first option repeating the question is the question: once
+                q = q.replace(t, " ", 1)
+        else:
+            q = q.replace(t, " ", 1)
+    return " ".join(q.split()) or " ".join(label.split())
+
+
+def quote_form(form: dict, url: str | None = None) -> str | None:
+    """Why this form is a quote request for the firm's own services (QUOTE_PATH / QUOTE_HEAD + a job-detail question),
+    else None."""
+    if not QUOTE_REQUESTS_ARE_REQUESTS:
+        return None
+    path = urlparse(url or "").path or ""
+    action = urlparse(str(form.get("action") or "")).path or ""
+    quote = bool(QUOTE_PATH.search(path) or QUOTE_PATH.search(action) or QUOTE_HEAD.search(form.get("heading") or ""))
+    # a form drawn by a form service (Jotform, Typeform ...: often a client-intake form) that REQUIRES the job's
+    # details from a list with no General / Other option: a service request, even without the word 'quote'
+    hosted = bool(HOSTED_FORM.search(" ".join((urlparse(url or "").hostname or "", str(form.get("action") or "")))))
+    if not quote and not hosted:
+        return None
+    for f in form.get("fields") or []:
+        if not f.get("vis") or f.get("hp"):
+            continue
+        q = _question(f)
+        if not JOB_DETAIL.search(" ".join((q, f.get("ph") or "", str(f.get("name") or "").replace("_", " ")
+                                           .replace("-", " ")))):
+            continue
+        if quote:
+            return f"a quote request for their own services (it asks '{q[:40] or f.get('type')}')"
+        opts = [str(o.get("t") or "") for o in (f.get("options") or [])]
+        if f.get("req") and opts and not any(A.enquiry_fit(t) for t in opts):
+            return f"a service request form (it requires '{q[:40] or f.get('type')}')"
+    return None
+
+
 def _slot_picker(text: str) -> bool:
     """Time slots ('09:00 09:30 10:00 ...') or a calendar grid (weekday names + day numbers) inside the form - not
     opening hours ('Mon-Fri 9:00 - 17:30': a time joined to another by a dash or 'to' is a range, not a slot)."""
@@ -308,10 +392,14 @@ def _slot_picker(text: str) -> bool:
     return len(days) >= 5 and len(nums) >= 10
 
 
-def booking_form(form: dict) -> str | None:
+def booking_form(form: dict, url: str | None = None) -> str | None:
     """Why this form would book or request something real (a valuation, viewing, appointment, stay, claim, a
-    tenancy or a landlord's instruction) - None for an ordinary enquiry form. Judged on the form itself (its heading,
-    its own words and buttons, its boxes), never on the page title alone."""
+    tenancy, a landlord's instruction, or a quote for the firm's own services - ENH-B) - None for an ordinary enquiry
+    form. Judged on the form itself (its heading, its own words and buttons, its boxes, its address), never on the
+    page title alone."""
+    quote = quote_form(form, url)
+    if quote:
+        return quote
     own = " ".join((form.get("heading") or "", (form.get("text") or "")[:1500]))
     for f in form.get("fields") or []:        # an enquiry-type CHOICE ('Book a valuation' as one radio option) is
         if f.get("type") in ("radio", "checkbox") and len(f.get("label") or "") > 3:     # no booking form
@@ -325,14 +413,25 @@ def booking_form(form: dict) -> str | None:
         if not f.get("vis") or f.get("hp"):
             continue
         box = f.get("type") in ("radio", "checkbox")      # an option ('Book a valuation') isn't the question
-        key = " ".join(((f.get("group") or "") if box else " ".join((f.get("label") or "", f.get("ph") or "",
-                                                                    f.get("group") or "")),
+        opts = [str(o.get("t") or "") for o in (f.get("options") or []) if str(o.get("t") or "").strip()]
+        # ENH-B 17 Dec (live: 8 of 25 'booking' skips since BUG1 were general contact forms - 'SUBJECT General
+        # enquiry Property to rent ...', 'How can we help? General Enquiry Letting ...'): a <select>'s OPTIONS are not
+        # its question. Its question decides; its options make it a booking question only when it offers nothing
+        # but bookings / client requests (no General / Other / Supplier option the bot would choose instead). Only
+        # where the label holds the options (as before): a label of its own keeps reading the question alone.
+        q = _question(f) if opts else (f.get("label") or "")
+        key = " ".join(((f.get("group") or "") if box else " ".join((q, f.get("ph") or "", f.get("group") or "")),
                         f.get("name") or "", f.get("id") or ""))
         if NOT_BOOKING_FIELD.search(key):
             continue
+        shown = " ".join((q or f.get("name") or f["type"]).split())[:40]
         if BOOKING_FIELD.search(key) or (f.get("req") and (BOOKING_WHEN.search(key) or
                                                          f.get("type") in ("date", "time", "datetime-local"))):
-            return f"a booking form (it asks '{' '.join((f.get('label') or f.get('name') or f['type']).split())[:40]}')"
+            return f"a booking form (it asks '{shown}')"
+        wrapped = any(t.strip() in (f.get("label") or "") for t in opts if not t.strip().endswith("?"))
+        if opts and wrapped and any(BOOKING_FIELD.search(t) or BOOKING_FORM.search(t) for t in opts) \
+                and not any(NEUTRAL_OPTION.search(t) and A.honest_choice(t) for t in opts):
+            return f"a booking form (it asks '{shown}' and offers only bookings / client requests)"
     return None
 
 
@@ -1073,7 +1172,8 @@ def classify(info: dict, form: dict, identity: dict, today=None, consents: bool 
         # as a contact when it is on the firm's own domain (submit._mailto_route; Ray 04:04)
         "mailto_to": _mailto_address(form.get("action")),
         "tenant_form": tenant,
-        "booking_form": booking_form(form) or ("a tenant's room / viewing / tenancy form" if tenant else None),
+        "booking_form": booking_form(form, info.get("url")) or ("a tenant's room / viewing / tenancy form" if tenant
+                                                                  else None),
         "careers": bool(CAREERS.search(form["heading"] + " " + form["text"][:500] + " " + path + " " + info["title"])),
         "unfillable_required": sorted(set(unfillable))[:10], "blockers": sorted(set(blockers)), "fields": fields_out,
         "choice_last_resort": last_resort[:4], "multi_step": bool(form.get("next_vis")),
@@ -1103,8 +1203,8 @@ def _contact_links(info: dict, here: str, *, skip_wrong: bool = False) -> list[s
         url = href.split("#")[0]
         if url and url != here.split("#")[0] and (CONTACT_LINK.search(p.path) or CONTACT_LINK.search(text)
                                                   or CONTACT_MORE.search(p.path) or CONTACT_MORE.search(text)):
-            if WRONG_LINK.search(f"{text} {p.path} {p.query}"):
-                wrong.add(url)
+            if WRONG_LINK.search(f"{text} {p.path} {p.query}") or QUOTE_PATH.search(p.path):
+                wrong.add(url)                     # ENH-B: a quote page's address too (its link words may be 'Contact')
             if url not in out:
                 out.append(url)
     if skip_wrong:
@@ -1185,7 +1285,8 @@ def crawl_hints(ctx, firm_id: int) -> list[str]:
         return []
     contact = [u for u in pages if isinstance(u, str) and urlparse(u).path not in ("", "/")
                and (CONTACT_LINK.search(urlparse(u).path) or CONTACT_MORE.search(urlparse(u).path))
-               and not WRONG_LINK.search(urlparse(u).path + " " + urlparse(u).query)]
+               and not WRONG_LINK.search(urlparse(u).path + " " + urlparse(u).query)
+               and not QUOTE_PATH.search(urlparse(u).path)]
     return list(dict.fromkeys(contact))[:MAX_HINTS]
 
 

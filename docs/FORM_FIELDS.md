@@ -1,5 +1,18 @@
 # Contact form fields on block-manager and letting-agent sites (15 Dec 2026, agent 6)
 
+> **17 Dec (ENH-B, from Ray's sales@ inbox and the live skips since BUG1).**
+>
+> - **A quote request for the firm's own services is never filled** (`inspect.quote_form`, part of `booking_form`):
+>   a quote page (`/quote`, `/get-a-quote`, `/request-a-quote` ...) or a quote heading ("Request a free quote") AND a
+>   question about the job (service required, building / property type, number of floors / units, floor area ...).
+>   Live: noorfire.co.uk/quote, hertscompliance.co.uk/quote. The site's general contact page is tried first; a quote
+>   page link is never an alternative. A contact form that only mentions quotes, or "Get a quote" over name / email /
+>   message, is still used. A Jotform / Typeform-style form that requires the job from a list with no General /
+>   Other option counts too. Switch: `inspect.QUOTE_REQUESTS_ARE_REQUESTS` (OPEN DECISION for Ray).
+> - **A drop-down's options are not its question**: "Subject: General enquiry / Book a viewing / Valuation" is a
+>   contact form (the bot picks General enquiry), no longer skipped as a booking form (8 of 25 'booking' skips since
+>   BUG1 were such contact forms). A list of nothing but bookings / client requests is still a booking form.
+
 > **16 Dec update (Ray 15 Dec 23:50 "many of these shouldn't be blocking"; 23:53 "yes click them i agree";
 > 16 Dec 00:13 "send by hand", no automatic email moves).**
 >
