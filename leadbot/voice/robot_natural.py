@@ -336,6 +336,71 @@ def calibration_text(res: dict | None) -> str:
     return "\n".join(out)
 
 
+# ---------------------------------------------------------------- SARAH-CALIBRATE: the coach line, in plain words
+# For each area: what real people do, then what she does instead. The coach line names the top 2 areas holding her
+# back, with her measured numbers next to the human ones where the robots measure them (human_reference.gaps).
+HUMAN_DOES = {
+    "listening": ("people answer what was just said and ask again when they miss something",
+                  "she answers what she thought she heard or goes back to her script"),
+    "timing": ("people come in about a second after the other stops and stop when talked over",
+               "she comes in late or talks over them"),
+    "wording": ("people say a few words at a time and 'Okay' a lot", "her sentences are long and sound read out"),
+    "warmth": ("people react to the mood first ('Oh, sorry to hear that')", "she goes past it to her pitch"),
+    "repetition": ("people never say the same line twice", "she says the same lines again"),
+    "ending": ("people close in a few words ('Okay, you too. Bye.')", "her endings run long or never come"),
+    "other": ("people sound like one person talking", "she sounds stitched together"),
+}
+
+
+def _area_numbers(area: str, talk: dict) -> str:
+    """Her measured numbers next to the humans' for this area, when the robots measured them (else '')."""
+    from .human_reference import stats
+    s = stats()
+    if area == "wording" and talk.get("sent_median") is not None:
+        return (f" (her sentences {_n(talk['sent_median'])} words, {_n(talk.get('over10_pct'))}% over 10; theirs "
+                f"{s['sentence_words']['median']}, {s['over_10_words_pct']}% over 10)")
+    if area == "timing" and talk.get("gap_median_s") is not None:
+        return f" (she replies {_n(talk['gap_median_s'])} s after they stop; their pauses are {s['pause_s']['median']} s)"
+    return ""
+
+
+def _n(x) -> str:
+    return f"{x:g}" if isinstance(x, (int, float)) else str(x)
+
+
+def coach_line(nat: dict, talk: dict | None = None, cal: dict | None = None) -> str:
+    """The daily coach's Naturalness line: her median against real people's median on the SAME judge (the stored
+    calibration), then, in plain words, what separates her from them in the top 2 areas holding her back."""
+    talk = talk or {}
+    hm = ((cal or {}).get("human") or {}).get("median")
+    head = (f"Naturalness: median {nat['median']}/100 vs a skilled human caller (goal 100, {nat['n']} calls judged; "
+            + (f"real people score {_n(hm)} on this judge)" if hm is not None else
+               "real people not yet scored on this judge)"))
+    areas = [(k, v) for k, v in (nat.get("areas") or []) if k][:2]
+    if hm is not None and nat["median"] >= hm:
+        return head + "; she is level with real people"
+    bits = []
+    for k, v in areas:
+        people, her = HUMAN_DOES.get(k, HUMAN_DOES["other"])
+        bits.append(f"{AREA_WORDS.get(k, k).split(' (')[0]} ({v} call{'s' if v != 1 else ''}): real {people}; "
+                    f"{her}{_area_numbers(k, talk)}")
+    if not bits:
+        return head
+    gap = f"her {_n(round(hm - nat['median']))} points below real people" if hm is not None else "her below real people"
+    out = head + f". What keeps {gap}: " + " ".join(f"{i + 1}) {b}." for i, b in enumerate(bits))
+    fix = ((nat.get("fixes") or [[None, 0]])[0] or [None])[0]
+    if fix:
+        out += f" Robots' top fix: '{fix}'."
+    # SARAH-TEACH's measured gaps the two areas didn't already name (only where she is clearly off)
+    from .human_reference import gaps as human_gaps
+    named = {k for k, _ in areas}
+    rest = [g for g in human_gaps(talk) if not (("sentences" in g or "words" in g) and "wording" in named)
+            and not ("replies" in g and "timing" in named)] if nat["median"] < LOW else []
+    if rest:
+        out += f" Also vs real people on the phone: {', '.join(rest)}."
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CLI
     import argparse
     ap = argparse.ArgumentParser(prog="python -m leadbot.voice.robot_natural", description="naturalness judge")

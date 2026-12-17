@@ -2204,16 +2204,10 @@ def coach(ctx, day: str | None = None, rdb=None) -> dict:
             lines.append(f"Top issue: {cached['top_fail'][0]} x{cached['top_fail'][1]}")
         nat = cached.get("natural") or {}
         if nat.get("n"):                                 # NATURAL (Ray 23:02): vs a skilled human caller, goal 100
-            from .robot_natural import AREA_WORDS
-            area = (nat.get("areas") or [[None, 0]])[0]
-            fix = (nat.get("fixes") or [[None, 0]])[0][0]
-            from .human_reference import gaps as human_gaps
-            from .robot_natural import LOW
-            gap = human_gaps(cached.get("talk") or {}) if nat["median"] < LOW else []   # SARAH-TEACH: where she's off
-            lines.append(f"Naturalness: median {nat['median']}/100 vs a skilled human caller (goal 100, {nat['n']} "
-                         f"calls judged)" + (f"; holding her back most: {AREA_WORDS.get(area[0], area[0])} x{area[1]}"
-                                             if area[0] else "") + (f"; robots' top fix: '{fix}'" if fix else "")
-                         + (f"; vs real people on the phone: {', '.join(gap)}" if gap else ""))
+            from .robot_natural import coach_line, last_calibration
+            # SARAH-CALIBRATE: her median against real people's on the same judge, and in plain words what separates
+            # her from them in the top 2 areas (SARAH-TEACH's measured gaps kept)
+            lines.append(coach_line(nat, cached.get("talk") or {}, last_calibration(rdb)))
     f_bits = []
     if cached.get("weakest"):
         w = cached["weakest"]

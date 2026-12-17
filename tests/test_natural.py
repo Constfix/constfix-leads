@@ -121,8 +121,9 @@ def test_the_summary_and_coach_show_the_score_and_what_holds_her_back(ctx):
     assert "naturalness vs a skilled human caller (1-100, goal 100): median 60" in text
     assert "holding her back: timing (gaps, talking over) x2; wording (long, scripted, salesy) x1" in text
     lines = lb.coach(ctx)["lines"]
-    assert any(x.startswith("Naturalness: median 60/100 vs a skilled human caller (goal 100, 3 calls judged); "
-                            "holding her back most: timing (gaps, talking over) x2") for x in lines)
+    assert any(x.startswith("Naturalness: median 60/100 vs a skilled human caller (goal 100, 3 calls judged; "
+                            "real people not yet scored on this judge). What keeps her below real people: 1) timing "
+                            "(2 calls): real people come in about a second after the other stops") for x in lines)
     f = lb.compute_focus(ctx, lb.robot_db(ctx), day)
     assert f["natural_area"] == "timing" and {"hello_first", "talks_over", "echo"} <= set(f["personas"])
 
@@ -268,3 +269,41 @@ def test_each_score_is_stamped_with_the_prompt_version_and_re_scores_prefer_that
     assert [x["call"] for x in got] == [rid, ids[-1]] and got[0]["v"] == rn.JUDGE_VERSION
     text = rn.calibration_text(rn.calibrate(ctx, 2, ask=lambda u, p: '{"natural": 50}'))
     assert "(1 of 2 were first scored by this prompt version" in text
+
+
+# ---------------------------------------------------------------- 5. SARAH-CALIBRATE: the coach line in plain words
+NAT = {"n": 34, "median": 42, "areas": [["listening", 12], ["timing", 2], ["warmth", 1]],
+       "fixes": [["answer what the caller said before pitching", 2]]}
+
+
+def test_the_coach_line_names_the_gap_to_real_people_on_the_same_judge_for_the_top_two_areas():
+    line = rn.coach_line(NAT, {"sent_median": 9.8, "over10_pct": 50, "gap_median_s": 1.51}, {"human": {"median": 93}})
+    assert line.startswith("Naturalness: median 42/100 vs a skilled human caller (goal 100, 34 calls judged; real "
+                           "people score 93 on this judge). What keeps her 51 points below real people: ")
+    assert ("1) listening (12 calls): real people answer what was just said and ask again when they miss something; "
+            "she answers what she thought she heard or goes back to her script. 2) timing (2 calls): real people come "
+            "in about a second after the other stops and stop when talked over; she comes in late or talks over them "
+            "(she replies 1.51 s after they stop; their pauses are 1.24 s).") in line
+    assert "warmth" not in line                                            # the top 2 areas only
+    assert "Robots' top fix: 'answer what the caller said before pitching'." in line
+    # the sentence gap the two areas didn't name is still there (her median is under LOW)
+    assert line.endswith("Also vs real people on the phone: her sentences 9.8 words vs humans 5 (median), 50% of "
+                         "hers over 10 words vs humans 25%.")
+
+
+def test_level_with_real_people_names_no_gap_and_every_area_has_plain_words():
+    assert rn.coach_line({**NAT, "median": 94}, {}, {"human": {"median": 93}}).endswith("she is level with real people")
+    assert set(rn.HUMAN_DOES) == set(rn.AREAS)
+    for people, her in rn.HUMAN_DOES.values():
+        assert not rn._HUMAN_CLAIM.search(people + " " + her)              # plain advice, never 'act human'
+
+
+def test_the_daily_coach_uses_the_stored_calibration(ctx):
+    from datetime import timedelta
+    day = (ctx.now().date() - timedelta(days=1)).isoformat()
+    _scored(ctx, [({"natural": 40, "weakest": "listening", "fix": "Answer what they asked."}, "no_thanks"),
+                  ({"natural": 44, "weakest": "listening", "fix": "Answer what they asked."}, "no_thanks")], day)
+    lb.robot_db(ctx).kv_set(rn.CAL_KEY, json.dumps({"human": {"median": 91}, "version": rn.JUDGE_VERSION}))
+    line = [x for x in lb.coach(ctx)["lines"] if x.startswith("Naturalness")][0]
+    assert "real people score 91 on this judge). What keeps her 49 points below real people: 1) listening (2 calls)" \
+           in line
