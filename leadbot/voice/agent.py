@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import importlib
 import logging
+import re
 import time
 
 from .session import CallSession
@@ -50,6 +51,29 @@ def is_machine(amd: str | None, why: str | None = None, test: bool = False) -> b
         return False
     cause = str(why or "").upper().split("-")[0]
     return not cause or cause in MACHINE_CAUSES
+
+
+# HUMAN-A 17 Dec (Ray's benchmark, a demo agent that answers ~0.9-1 s after the caller stops and covers longer
+# thinking with 'Got it. Um,'): if Sarah's real reply is not ready ACK_AT_S after the caller's last sound, a short
+# pre-recorded acknowledgement in her own voice plays at once; if still nothing by HOLD_AT_S, one holding line. Never
+# over the opening, the AI disclosure, an opt-out, a greeting, or while the caller talks (barge-in wins).
+ACK_PHRASES = ("Mm, okay.", "Right.", "Got it.", "Sure.")
+HOLD_PHRASE = "Bear with me one sec."
+ACK_AT_S = 0.85                                          # caller's last sound -> acknowledgement (if nothing ready)
+HOLD_AT_S = 3.0                                          # ... -> the holding line, once per turn
+_ACKS: dict = {}                                         # phrase -> 16 kHz PCM (ack_clips, at agent start)
+_REACTION = re.compile(r"(?i)^\s*(?:(?:got it|okay|ok|right|sure|mm+|mm-?hm|alright|all right)\b(?:,\s*okay\b)?[.,!]\s*)+")
+
+
+_BACKCHANNEL_ONLY = re.compile(r"(?i)^\W*(?:(?:yeah|yep|yes|yeh|mm+|mm-?hm+|uh-?huh|right|okay|ok|sure|aha|ah|oh|"
+                               r"i see|got it|cool|great|lovely|fine)\W*){1,3}$")
+
+
+def strip_reaction(text: str) -> str:
+    """After an acknowledgement played, the reply's own leading 'Got it.' / 'Okay.' / 'Right.' is dropped (no 'Got it.
+    Got it.'). Only that opening reaction: the rest is said as written."""
+    rest = _REACTION.sub("", text or "", count=1)
+    return rest[:1].upper() + rest[1:] if rest else ""
 
 
 # HUMAN-A 17 Dec: how long the caller must keep talking over Sarah (after the VAD's own start delay) before she stops:
@@ -83,6 +107,14 @@ class TurnBridge:
         self.vad_segments = 0                            # HUMAN-A: the caller's speech segments the VAD heard
         self.transcripts = 0                             # ... and how many came back as words (log + metrics)
         self.barge_at: float | None = None               # HUMAN-A: the caller began talking over Sarah at
+        self.caller_talking = False                      # HUMAN-A: the VAD hears the caller right now
+        self.backchannels_heard = 0                      # 'mm-hm's over Sarah, not answered
+        self._over_sarah = False                         # this speech began while Sarah talked (not a barge-in)
+        self.turn: dict | None = None                    # this turn's timings (caller's last sound -> audio)
+        self.turn_log: list[dict] = []
+        self.last_ack: str | None = None
+        self.clips = _ACKS                               # the acknowledgement clips (empty: no acknowledgements)
+        self.ack_rng = rng
         self.media_at: float | None = None               # HUMAN-A: MEDIA_START -> Sarah's first audio (target < 1 s)
         self.first_word_ms: int | None = None
         self.cut = False                                 # barge-in during the current reply
@@ -129,6 +161,8 @@ class TurnBridge:
         BARGE_IN_S (vad_speaking). wait=False (no 'still speaking' frames in this Pipecat): stop at once.
         True = interrupt her audio now."""
         self.vad_segments += 1
+        self.caller_talking = True
+        self._over_sarah = self.speaking
         self.backchannel.caller_started()
         if self.speaking and wait:
             self.barge_at = self.clock()
@@ -147,12 +181,113 @@ class TurnBridge:
         if self.clock() - self.barge_at < BARGE_IN_S:
             return False
         self.barge_at = None
+        self._over_sarah = False                         # a real barge-in: their words are a turn of their own
         self.caller_started()
         return True
 
     def vad_stopped(self) -> None:
-        self.barge_at = None                             # a short 'mm' over her: she carries on (its words still count)
+        self.barge_at = None                             # a short 'mm' over her: she carries on
+        self.caller_talking = False
+        self._new_turn()
         self.caller_stopped()
+
+    def backchannel_only(self, text: str) -> bool:
+        """A 'yeah' / 'mm' / 'right' said over Sarah that did not stop her, and she is still talking: not a turn to
+        answer (people don't reply to 'mm-hm'). If she has finished by now it may have answered her question: it
+        counts."""
+        t = self.turn
+        if t is None or not t.get("over_sarah") or not self.speaking:
+            return False
+        return bool(_BACKCHANNEL_ONLY.match(" ".join(str(text or "").split())))
+
+    # ---- HUMAN-A: the gap after the caller stops (acknowledgement, holding line, timings)
+    def _new_turn(self) -> None:
+        from .naturalness import pipeline_settings
+        if self.turn is not None and self.turn.get("heard"):
+            self.turn_log.append(self.turn)
+        pause = pipeline_settings(self.nat)["vad_stop_s"]            # the VAD reports the end of a turn this late
+        self.turn = {"end": self.clock() - pause, "over_sarah": self._over_sarah, "no_ack": self._over_sarah}
+        self._over_sarah = False
+
+    def turn_heard(self, text: str) -> None:
+        """The caller's words for this turn arrived. In-code answers (the AI disclosure, an opt-out, a greeting said
+        again) never get an acknowledgement in front of them."""
+        from . import script
+        t = self.turn
+        if t is None:
+            return
+        t["heard"] = True
+        said = " ".join(str(text or "").split())
+        if (script.asks_if_human(said) or script.wants_out(said) or script.just_greeting(said)
+                or getattr(self.session, "done", False)):
+            t["no_ack"] = True
+
+    def due_in(self, at_s: float) -> float:
+        """Seconds until `at_s` after the caller's last sound (<= 0: now)."""
+        return (self.turn["end"] + at_s - self.clock()) if self.turn else 0.0
+
+    def gap_filler(self, kind: str) -> str | None:
+        """The acknowledgement ('ack') or holding line ('hold') to play now, or None: never once the reply is on its
+        way, while either side talks, without a clip, or twice in a turn."""
+        t = self.turn
+        if t is None or not t.get("heard") or t.get("no_ack") or t.get("ready") or t.get(kind):
+            return None
+        if self.speaking or self.caller_talking or getattr(self.session, "done", False):
+            return None
+        if kind == "hold":
+            phrase = HOLD_PHRASE if t.get("ack") else None
+        else:
+            options = [p for p in ACK_PHRASES if p != self.last_ack and p in self.clips]
+            if not options:
+                return None
+            import random
+            phrase = (self.ack_rng or random).choice(options)
+            self.last_ack = phrase
+        if phrase is None or phrase not in self.clips:
+            return None
+        t[kind] = True
+        return phrase
+
+    def answer_chunk(self, chunk: str) -> str:
+        """The reply's next piece on its way to the voice: marks the turn answered (no acknowledgement after this)
+        and, after one played, drops the reply's own opening 'Got it.' / 'Okay.'."""
+        t = self.turn
+        if t is None or not chunk:
+            return chunk
+        first = not t.get("ready")
+        t["ready"] = True
+        return strip_reaction(chunk) if first and t.get("ack") else chunk
+
+    def answer_audio(self) -> None:
+        """The voice's first audio of the reply (a TTS audio frame), for the timings."""
+        t = self.turn
+        if t is not None and t.get("ready") and "answer_at" not in t:
+            t["answer_at"] = self.clock()
+
+    def turn_summary(self) -> dict:
+        """Per call: caller's last sound -> first audio (with / without an acknowledgement) and -> the real answer's
+        audio, in ms (medians, worst, over the 0.7 s / 1.5 s targets). Never words."""
+        turns = self.turn_log + ([self.turn] if self.turn and self.turn.get("heard") else [])
+
+        def ms(t, k):
+            return round((t[k] - t["end"]) * 1000) if k in t else None
+
+        def med(v):
+            v = sorted(x for x in v if x is not None)
+            return v[len(v) // 2] if v else None
+        first_ack = [ms(t, "first_at") for t in turns if t.get("ack")]
+        first_plain = [ms(t, "first_at") for t in turns if not t.get("ack")]
+        answer = [x for x in (ms(t, "answer_at") for t in turns) if x is not None]
+        firsts = [x for x in first_ack + first_plain if x is not None]
+        out = {"gap_turns": len(turns), "acks": sum(1 for t in turns if t.get("ack")),
+               "holds": sum(1 for t in turns if t.get("hold")),
+               "gap_first_audio_ack_ms_median": med(first_ack), "gap_first_audio_noack_ms_median": med(first_plain),
+               "gap_first_audio_ms_median": med(firsts), "gap_first_audio_ms_max": max(firsts) if firsts else None,
+               "gap_first_audio_over_700": sum(1 for x in firsts if x > 700),
+               "gap_silence_over_3000": sum(1 for x in firsts if x > 3000),
+               "gap_answer_audio_ms_median": med(answer), "gap_answer_audio_ms_max": max(answer) if answer else None,
+               "gap_answer_audio_over_1500": sum(1 for x in answer if x > 1500)}
+        return {k: v for k, v in out.items() if v is not None}
 
     def caller_started(self) -> None:
         """The VAD hears the caller. While Sarah speaks this is a barge-in: Pipecat cuts her audio (interruptions on,
@@ -173,6 +308,9 @@ class TurnBridge:
         self.speaking = True
         if self.first_word_ms is None and self.media_at is not None:
             self.first_word_ms = round((self.clock() - self.media_at) * 1000)
+        t = self.turn
+        if t is not None and t.get("heard") and "first_at" not in t:
+            t["first_at"] = self.clock()
         self.latency.first_audio()
 
     def audio_stopped(self) -> None:
@@ -437,6 +575,11 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     stopped = tuple(c for c in (getattr(F, "UserStoppedSpeakingFrame", None),
                                 getattr(F, "VADUserStoppedSpeakingFrame", None)) if c)
     speaking = getattr(F, "UserSpeakingFrame", None)     # VADProcessor: 'still talking', ~every 0.2 s
+    # an acknowledgement clip goes out as voice audio + 'voice stopped' (so the output marks Sarah speaking, then
+    # stopped once Asterisk has played it); Watch tells it apart from the answer's own audio
+    tts_audio = getattr(F, "TTSAudioRawFrame", None)
+    tts_stopped = getattr(F, "TTSStoppedFrame", None)
+    clip_cls = type("AckAudio", (tts_audio,), {}) if tts_audio is not None else getattr(F, "OutputAudioRawFrame")
 
     class Bridge(FrameProcessor):
         async def process_frame(self, frame, direction: FrameDirection):
@@ -457,6 +600,11 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 bridge.media_started()
             if isinstance(frame, TranscriptionFrame):
                 bridge.transcripts += 1
+                if bridge.backchannel_only(frame.text):  # HUMAN-A: 'mm-hm' over her while she talks on: no reply
+                    bridge.backchannels_heard += 1
+                    return
+                bridge.turn_heard(frame.text)
+                fill = asyncio.create_task(fill_gap(self, bridge.turn)) if bridge.clips else None
                 loop, q = asyncio.get_running_loop(), asyncio.Queue()
 
                 def produce():                           # the model streams in a thread; sentences come back here
@@ -466,20 +614,48 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     finally:
                         loop.call_soon_threadsafe(q.put_nowait, None)
                 fut = loop.run_in_executor(bridge.lane, produce)     # the call's lane: in order with its writes
-                while (item := await q.get()) is not None:
-                    chunk, end = item
-                    if chunk:
-                        await self.push_frame(TTSSpeakFrame(chunk))
-                    if end:
-                        await self.push_frame(EndFrame())
-                await fut
+                try:
+                    while (item := await q.get()) is not None:
+                        chunk, end = item
+                        chunk = bridge.answer_chunk(chunk)   # no acknowledgement after this; no 'Got it. Got it.'
+                        if chunk:
+                            await self.push_frame(TTSSpeakFrame(chunk))
+                        if end:
+                            await self.push_frame(EndFrame())
+                    await fut
+                finally:
+                    if fill is not None:
+                        fill.cancel()
                 return
+            await self.push_frame(frame, direction)
+
+    async def fill_gap(proc, turn) -> None:
+        """HUMAN-A: nothing to say yet ACK_AT_S after the caller stopped -> a short acknowledgement clip; still
+        nothing by HOLD_AT_S -> the holding line, once. Clips skip the TTS: they play at once."""
+        for kind, at in (("ack", ACK_AT_S), ("hold", HOLD_AT_S)):
+            await asyncio.sleep(max(0.0, bridge.due_in(at)))
+            if bridge.turn is not turn:                  # the caller spoke again: a new turn
+                return
+            phrase = bridge.gap_filler(kind)
+            if phrase is None:
+                if kind == "ack":
+                    return
+                continue
+            await proc.push_frame(clip_cls(audio=bridge.clips[phrase], sample_rate=AUDIO_RATE, num_channels=1))
+            if tts_stopped is not None:
+                await proc.push_frame(tts_stopped())
+
+    class Watch(FrameProcessor):                         # after the voice: when the real answer's audio starts
+        async def process_frame(self, frame, direction: FrameDirection):
+            await super().process_frame(frame, direction)
+            if tts_audio is not None and isinstance(frame, tts_audio) and not isinstance(frame, clip_cls):
+                bridge.answer_audio()
             await self.push_frame(frame, direction)
 
     stt = (services or {}).get("stt") or make_stt(ps)
     tts = (services or {}).get("tts") or tts_service(cfg)
     vad = vad_stage(cfg)
-    return Pipeline([transport.input(), *([vad] if vad is not None else []), stt, Bridge(), tts,
+    return Pipeline([transport.input(), *([vad] if vad is not None else []), stt, Bridge(), tts, Watch(),
                      transport.output()])
 
 
@@ -632,7 +808,84 @@ def warm_models(cfg: dict) -> None:
         vad_analyzer(cfg)
     except Exception as e:                               # noqa: BLE001
         log.warning("warm-up: VAD %s", type(e).__name__)
+    try:                                                 # HUMAN-A: Sarah's acknowledgement clips, once per voice
+        _ACKS.clear()
+        _ACKS.update(ack_clips(cfg))
+    except Exception as e:                               # noqa: BLE001
+        log.warning("warm-up: acknowledgements %s", type(e).__name__)
     log.info("warm-up: speech models ready in %.1f s", time.monotonic() - t)
+
+
+def trim_silence(pcm: bytes, rate: int = 16000, floor: int = 300) -> bytes:
+    """A clip's leading silence costs time before the first sound: cut it (keep 20 ms before, 80 ms after the
+    voice). 16-bit mono PCM."""
+    from array import array
+    a = array("h")
+    a.frombytes(pcm[: len(pcm) // 2 * 2])
+    loud = [i for i in range(len(a)) if abs(a[i]) > floor]
+    if not loud:
+        return pcm
+    start = max(0, loud[0] - rate // 50)
+    end = min(len(a), loud[-1] + rate * 8 // 100)
+    return a[start:end].tobytes()
+
+
+def _eleven_fetch(voice: str, model: str, voice_settings: dict | None, key: str):
+    def fetch(text: str) -> bytes:
+        import httpx
+        body = {"text": text, "model_id": model, **({"voice_settings": voice_settings} if voice_settings else {})}
+        r = httpx.post(f"https://api.elevenlabs.io/v1/text-to-speech/{voice}", params={"output_format": "pcm_16000"},
+                       headers={"xi-api-key": key}, json=body, timeout=20)
+        r.raise_for_status()
+        return r.content
+    return fetch
+
+
+def ack_clips(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> dict:
+    """HUMAN-A 17 Dec: the acknowledgement and holding-line clips in Sarah's current ElevenLabs voice (same voice,
+    model and voice settings as the calls), made once and kept on disk by voice + settings + text (a changed voice
+    makes new ones). {} - no acknowledgements - for another voice provider, no key, or any failure. Never logs the key."""
+    import hashlib
+    import json
+    import os
+    from pathlib import Path
+
+    from . import naturalness as nat
+    env = os.environ if env is None else env
+    ch = nat.tts_choice(cfg, env)
+    if ch["provider"] != "elevenlabs":
+        log.info("acknowledgements: off (voice provider %s)", ch["provider"])
+        return {}
+    voice = getattr(nat, "elevenlabs_voice_id", lambda v: v)(ch["voice"])
+    model = str(nat.settings(cfg).get("elevenlabs_model") or "eleven_flash_v2_5")
+    vs_fn = getattr(nat, "elevenlabs_voice_settings", None)
+    vs = vs_fn(cfg) if callable(vs_fn) else None
+    if fetch is None:
+        fetch = _eleven_fetch(voice, model, vs, str(env.get(ch["key_env"] or "", "")))
+    base = Path(cache_dir or env.get("XDG_CACHE_HOME") or os.path.join(env.get("LEADBOT_DATA_DIR", "/data"),
+                                                                        "voice-cache")) / "acks" / voice
+    clips, made = {}, 0
+    for text in (*ACK_PHRASES, HOLD_PHRASE):
+        h = hashlib.sha1(json.dumps([voice, model, vs, text], sort_keys=True).encode()).hexdigest()[:16]
+        f = base / f"{h}.pcm"
+        try:
+            if f.is_file() and f.stat().st_size > 0:
+                clips[text] = f.read_bytes()
+                continue
+            pcm = trim_silence(fetch(text))
+            if not pcm:
+                continue
+            base.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_suffix(".tmp")
+            tmp.write_bytes(pcm)
+            tmp.replace(f)
+            clips[text] = pcm
+            made += 1
+        except Exception as e:                           # noqa: BLE001 - that clip is skipped, never the call
+            log.warning("acknowledgements: clip %d failed (%s)", ACK_PHRASES.index(text) + 1
+                        if text in ACK_PHRASES else 0, type(e).__name__)
+    log.info("acknowledgements: %d clips ready (%d made now, %d from disk)", len(clips), made, len(clips) - made)
+    return clips
 
 
 def call_hearing(bridge) -> dict:
@@ -642,6 +895,11 @@ def call_hearing(bridge) -> dict:
            "stt_dropped_no_speech": int(_WHISPER_STATS.get("dropped_no_speech", 0))}
     if getattr(bridge, "first_word_ms", None) is not None:
         out["first_word_ms"] = int(bridge.first_word_ms)
+    if getattr(bridge, "backchannels_heard", 0):
+        out["caller_backchannels"] = int(bridge.backchannels_heard)
+    summary = getattr(bridge, "turn_summary", None)
+    if callable(summary):
+        out.update(summary())
     return out
 
 
@@ -1108,8 +1366,11 @@ def _run() -> int:
             open_task.cancel()
             heard = call_hearing(bridge)                 # HUMAN-A: was the caller heard at all?
             log.info("call ended: heard %d speech segments, %d transcribed, %d dropped as no speech; first word %s ms "
-                     "after MEDIA_START", heard["speech_segments"], heard["transcripts"],
-                     heard["stt_dropped_no_speech"], heard.get("first_word_ms", "n/a"))
+                     "after MEDIA_START; caller stopped -> first audio median %s ms (%d acknowledgements, %d holding "
+                     "lines), -> answer audio median %s ms", heard["speech_segments"], heard["transcripts"],
+                     heard["stt_dropped_no_speech"], heard.get("first_word_ms", "n/a"),
+                     heard.get("gap_first_audio_ms_median", "n/a"), heard.get("acks", 0), heard.get("holds", 0),
+                     heard.get("gap_answer_audio_ms_median", "n/a"))
             on_lane(bridge.session.add_metrics, heard)
             try:                                         # outcome + metrics: off the loop, after every queued write
                 await on_lane(bridge.closed)

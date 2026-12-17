@@ -258,3 +258,159 @@ def test_phantom_segments_are_marked_no_speech(fake_whisper, monkeypatch):
     segs, _ = agent.shared_whisper("base.en").transcribe([0.0])
     got = [(s.text, s.no_speech_prob) for s in segs]
     assert got == [(" Thank you.", 1.0), (" Yes, go on.", 0.5)]
+
+
+# ---------------------------------------------------------------- 4) the gap after the caller stops (Ray's benchmark)
+CLIPS = {p: b"\x01\x02" * 400 for p in (*agent.ACK_PHRASES, agent.HOLD_PHRASE)}
+
+
+def _turn(ctx, now, clips=CLIPS, said="We manage about forty blocks in Croydon."):
+    b = _talking_bridge(ctx, now)
+    b.audio_stopped()                                    # Sarah finished; the caller talks
+    b.clips = clips
+    b.vad_started()
+    now[0] += 2
+    b.vad_stopped()                                      # the VAD reports the end 0.7 s after their last sound
+    b.turn_heard(said)
+    return b
+
+
+def test_an_acknowledgement_plays_when_the_reply_is_late(ctx):
+    now = [10.0]
+    b = _turn(ctx, now)
+    assert b.due_in(agent.ACK_AT_S) == pytest.approx(agent.ACK_AT_S - 0.7)    # measured from their last sound
+    phrase = b.gap_filler("ack")
+    assert phrase in agent.ACK_PHRASES and b.gap_filler("ack") is None        # once per turn
+    assert b.gap_filler("hold") == agent.HOLD_PHRASE and b.gap_filler("hold") is None   # one holding line, once
+    assert b.answer_chunk("Got it. And how many of those are in London?") == "And how many of those are in London?"
+    assert b.answer_chunk("Okay, and when?") == "Okay, and when?"            # only the reply's first piece
+    assert b.gap_filler("ack") is None
+
+
+def test_no_acknowledgement_once_the_reply_is_on_its_way(ctx):
+    now = [10.0]
+    b = _turn(ctx, now)
+    assert b.answer_chunk("Right, lovely.") == "Right, lovely."             # nothing played: said as written
+    assert b.gap_filler("ack") is None and b.gap_filler("hold") is None
+
+
+def test_a_reply_that_is_only_a_reaction_is_not_said_twice(ctx):
+    now = [10.0]
+    b = _turn(ctx, now)
+    b.gap_filler("ack")
+    assert b.answer_chunk("Right.") == ""                                    # no 'Right. Right.'
+
+
+def test_never_over_the_disclosure_an_opt_out_a_greeting_or_talk(ctx):
+    now = [10.0]
+    for said in ("Am I talking to a real person?", "Take me off your list please", "Hello?"):
+        b = _turn(ctx, now, said=said)
+        assert b.gap_filler("ack") is None, said
+        ctx.db.execute("DELETE FROM voice_calls WHERE token='tokM'")
+    b = _turn(ctx, now)
+    b.caller_talking = True                              # they started again: barge-in wins
+    assert b.gap_filler("ack") is None
+    b.caller_talking, b.speaking = False, True           # Sarah is talking
+    assert b.gap_filler("ack") is None
+    b.speaking = False
+    b.clips = {}                                         # no clips (another voice provider): nothing
+    assert b.gap_filler("ack") is None
+
+
+def test_acknowledgements_rotate_never_the_same_twice_running(ctx):
+    now = [10.0]
+    b = _turn(ctx, now)
+    seen = []
+    for _ in range(12):
+        seen.append(b.gap_filler("ack"))
+        b.vad_started()
+        now[0] += 1
+        b.vad_stopped()
+        b.turn_heard("And the rest of the portfolio is in Sutton.")
+    assert all(seen) and all(x != y for x, y in zip(seen, seen[1:]))
+
+
+def test_gap_metrics_with_and_without_an_acknowledgement(ctx):
+    now = [10.0]
+    b = _turn(ctx, now)                                  # turn 1: late reply, acknowledged
+    now[0] += 0.15
+    b.gap_filler("ack")
+    b.audio_started()                                    # the clip: 0.85 s after their last sound
+    now[0] += 0.9
+    b.answer_chunk("And how many are in London?")
+    now[0] += 0.2
+    b.answer_audio()                                     # the answer's audio: 1.95 s
+    b.audio_stopped()
+    b.vad_started()
+    now[0] += 1
+    b.vad_stopped()                                      # turn 2: quick reply
+    b.turn_heard("About ten.")
+    now[0] += 0.1
+    b.answer_chunk("Lovely.")
+    now[0] += 0.2
+    b.audio_started()
+    b.answer_audio()
+    m = b.turn_summary()
+    assert m["gap_turns"] == 2 and m["acks"] == 1 and m["holds"] == 0
+    assert m["gap_first_audio_ack_ms_median"] == 850 and m["gap_first_audio_noack_ms_median"] == 1000
+    assert m["gap_answer_audio_ms_max"] == 1950 and m["gap_answer_audio_over_1500"] == 1
+    assert agent.call_hearing(b)["acks"] == 1
+
+
+def test_a_mm_hm_over_sarah_is_not_answered_while_she_talks_on(ctx):
+    now = [10.0]
+    b = _talking_bridge(ctx, now)
+    b.vad_started()
+    now[0] += 0.3
+    b.vad_stopped()                                      # 'mm-hm' - she carried on
+    assert b.backchannel_only("Mm-hm.") and b.backchannel_only("Yeah, yeah.")
+    assert not b.backchannel_only("Yeah, but we already have a contractor.")
+    assert b.gap_filler("ack") is None                   # and no acknowledgement for it
+    b.audio_stopped()                                    # she finished: a 'yes' now may answer her question
+    assert not b.backchannel_only("Yes.")
+
+
+def test_the_reply_is_trimmed_of_only_its_opening_reaction():
+    assert agent.strip_reaction("Got it. So you manage forty blocks?") == "So you manage forty blocks?"
+    assert agent.strip_reaction("Okay, okay. great") == "Great"
+    assert agent.strip_reaction("Mm, okay. Thanks for that.") == "Thanks for that."
+    assert agent.strip_reaction("Rightmove listed it.") == "Rightmove listed it."     # a word, not a reaction
+    assert agent.strip_reaction("Surely not.") == "Surely not."
+    assert agent.strip_reaction("Sure thing, I'll send it.") == "Sure thing, I'll send it."
+    assert agent.strip_reaction("Right.") == ""
+
+
+def test_clips_are_made_once_per_voice_and_kept_on_disk(tmp_path, caplog):
+    made = []
+
+    def fetch(text):
+        made.append(text)
+        return b"\x00\x00" * 3200 + b"\x10\x27" * 4000 + b"\x00\x00" * 8000    # 0.2 s silence, voice, 0.5 s silence
+    env = {"ELEVENLABS_API_KEY": "k-test", "LEADBOT_DATA_DIR": str(tmp_path)}
+    with caplog.at_level(logging.INFO, logger="leadbot.voice.agent"):
+        clips = agent.ack_clips({}, fetch=fetch, cache_dir=str(tmp_path), env=env)
+    assert set(clips) == {*agent.ACK_PHRASES, agent.HOLD_PHRASE} and len(made) == 5
+    assert all(len(c) < 2 * (3200 + 4000 + 8000) for c in clips.values())   # the silences are trimmed
+    again = agent.ack_clips({}, fetch=fetch, cache_dir=str(tmp_path), env=env)
+    assert again == clips and len(made) == 5                                 # from disk: no new request
+    other = agent.ack_clips({"elevenlabs_voice": "OtherVoice123"}, fetch=fetch, cache_dir=str(tmp_path), env=env)
+    assert len(made) == 10 and set(other) == set(clips)                     # a new voice: its own clips
+    assert "k-test" not in caplog.text
+    assert agent.ack_clips({}, fetch=fetch, cache_dir=str(tmp_path), env={}) == {}    # Piper: no acknowledgements
+
+
+def test_a_failed_clip_is_skipped_never_the_call(tmp_path):
+    def fetch(text):
+        if text == "Right.":
+            raise OSError("down")
+        return b"\x10\x27" * 4000
+    clips = agent.ack_clips({}, fetch=fetch, cache_dir=str(tmp_path), env={"ELEVENLABS_API_KEY": "k"})
+    assert "Right." not in clips and "Got it." in clips
+
+
+def test_the_pipeline_plays_clips_and_times_the_answer():
+    pipe = inspect.getsource(agent.build_pipeline)
+    for must in ("bridge.answer_chunk(chunk)", "fill_gap(self, bridge.turn)", "fill.cancel()", "Watch(),",
+                 "bridge.answer_audio()", "type(\"AckAudio\", (tts_audio,), {})", "tts_stopped()", "bridge.backchannel_only(frame.text)"):
+        assert must in pipe, must
+    assert "_ACKS.update(ack_clips(cfg))" in inspect.getsource(agent.warm_models)
