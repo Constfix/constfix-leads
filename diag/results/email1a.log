@@ -1,0 +1,103 @@
+== diag email1a at 2026-12-17T04:09:36Z (server time UTC) ==
+
+$ sql: SELECT ts, type, substr(data,1,300) FROM events WHERE type IN ('mailbox_restarted','mailbox_stopped','mailbox_paused','placement_test','spam_stop') ORDER BY id DESC LIMIT 12
+ts	type	substr(data,1,300)
+2026-12-16 10:36:12	mailbox_stopped	{"reason": "bounce rate 4/55 over 7 days", "until": "2026-12-23"}
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,300) FROM events WHERE type='rejudge' ORDER BY id DESC LIMIT 6
+ts	substr(data,1,300)
+2026-12-17 03:25:07	{"looked": 200, "dropped": 3, "kept": 197, "no_site": 0, "rules": {"out_district": 3}}
+2026-12-16 10:55:45	{"looked": 34, "dropped": 0, "kept": 34, "no_site": 0, "rules": {}}
+2026-12-16 09:55:54	{"looked": 200, "dropped": 0, "kept": 200, "no_site": 0, "rules": {}}
+2026-12-16 08:55:36	{"looked": 200, "dropped": 1, "kept": 199, "no_site": 0, "rules": {"not_property": 1}}
+2026-12-16 07:55:08	{"looked": 200, "dropped": 1, "kept": 199, "no_site": 0, "rules": {"not_property": 1}}
+2026-12-16 06:53:32	{"looked": 200, "dropped": 2, "kept": 198, "no_site": 0, "rules": {"not_property": 1, "finance_only": 1}}
+(6 row(s))
+
+$ sql: SELECT COUNT(*) total, SUM(CASE WHEN k.key IS NULL THEN 1 ELSE 0 END) not_yet FROM firms f LEFT JOIN kv k ON k.key = 'rejudge:3:' || f.id WHERE f.status='verified'
+total	not_yet
+1285	1088
+(1 row(s))
+
+$ sql: SELECT f.channel, COUNT(*) n, SUM(CASE WHEN k.key IS NULL THEN 1 ELSE 0 END) not_yet FROM firms f LEFT JOIN kv k ON k.key = 'rejudge:3:' || f.id WHERE f.status='verified' GROUP BY f.channel
+channel	n	not_yet
+email	937	796
+form	74	71
+none	274	221
+(3 row(s))
+
+$ leadbot outreach_mail.send_order --report --n 20
+Today's cold emails in send order (first 20; generic-inbox share 6; read-only)
+   1. #4030 UDL Estate Management (udl-estatemanagement.co.uk) - new; fit 5 (block / estate manager, repair route, incorporated 2016, SIC 68320, redress scheme member); rank 0.837 (potential 0.837, checker 1.12); 12 blocks; to info@udl-estatemanagement.co.uk (general inbox) | manages ~750 homes/units · repair reporting / approved contractors on 
+   2. #4165 Michael Anthony Lettings (michaelanthony.co.uk) - new; fit 4.5 (block / estate manager, repair route, incorporated 2022, redress scheme member); rank 0.593 (potential 0.593, checker 1.01); to nick@michaelanthony.co.uk | repair reporting / approved contractors on its site · active: filed at
+   3. #3934 Hillgate Management Ltd (hillgatemanagement.com) - new; fit 4 (block / estate manager, incorporated 2016, SIC 68320, redress scheme member); rank 0.689 (potential 0.689, checker 1.26); 8 blocks; to info@hillgatemanagement.com (general inbox) | manages ~104 homes/units · active: filed at Companies House (May 2026)
+   4. #4469 Primelectrics Limited (primelectrics.co.uk) - new; fit 4 (block / estate manager, repair route, incorporated 2018); rank 0.535 (potential 0.637, checker 0.84); to enquiry@primelectrics.co.uk (general inbox) | repair reporting / approved contractors on its site · active: filed at
+   5. #3979 PS Management London Ltd (psm-estates.co.uk) - new; fit 4 (block / estate manager, repair route, incorporated 2020); rank 0.522 (potential 0.622, checker 0.84); to info@psm-estates.co.uk (general inbox) | repair reporting / approved contractors on its site · active: filed at
+   6. #4157 Sloane Asset Management (sloaneassets.co.uk) - new; fit 3.5 (block / estate manager, incorporated 2023, SIC 68320, redress scheme member); rank 0.56 (potential 0.56, checker 1.12); 2 blocks; to info@sloaneassets.co.uk (general inbox) | active: filed at Companies House (Jul 2026)
+   7. #2061 Fortis Lettings (fortisblock.co.uk) - new; fit 3.5 (block / estate manager, incorporated 2023, SIC 68320, redress scheme member); rank 0.473 (potential 0.525, checker 0.9); to enquiries@fortisblock.co.uk (general inbox)
+   8. #4722 WALLINGTON ESTATES LIMITED (wallingtonestates.co.uk) - new; fit 3 (block / estate manager, incorporated 2021); rank 0.705 (potential 0.719, checker 0.98); to michelle@wallingtonestates.co.uk | manages ~200 homes/units · active: filed at Companies House (Dec 2025)
+   9. #4134 Filey Properties GR Ltd (fileyproperties.com) - big manager / Fixflo-Dwellant; fit 3 (repair route, incorporated 2022, Ray's big group); rank 0.507 (potential 0.725, checker 0.7); fixflo; to en3@fileyproperties.com | uses Fixflo for repairs · active: filed at Companies House (May 2026) 
+  10. #1310 PINNACLE HOUSING LIMITED (pinnaclehousing.com) - new; fit 2.5 (block / estate manager, SIC 68320); rank 0.778 (potential 0.865, checker 0.9); 4 blocks; to andrew@pinnaclehousing.com | 4 residents' block companies registered care of it · manages ~3,200 ho
+  11. #4182 Myspace Properties Ltd (myspaceuk.com) - big manager / Fixflo-Dwellant; fit 2.5 (repair route, SIC 68320, Ray's big group); rank 0.634 (potential 0.705, checker 0.9); fixflo; to islington@myspaceuk.com | uses Fixflo for repairs · active: filed at Companies House (Jan 2026)
+  12. #4329 LAYCO PROPERTY SERVICES LTD (laycoproperties.co.uk) - new; fit 2.5 (repair route, incorporated 2019, SIC 68320); rank 0.441 (potential 0.613, checker 0.72); to kevin@laycoproperties.co.uk | repair reporting / approved contractors on its site · active: filed at
+  13. #4672 CHANEYS LIMITED (chaneys-cs.com) - big manager / Fixflo-Dwellant; fit 2.5 (block / estate manager, repair route, SIC 68320, Ray's big group, not a property firm type); rank 0.365 (potential 0.93, checker 0.39); 144 blocks; dwellant; to customeraccounts@chaneys-cs.com | 144 residents' block companies registered care of it · uses Dwellant f
+  14. #3963 Jen Homes Ltd (squireestates.co.uk) - big manager / Fixflo-Dwellant; fit 2 (repair route, Ray's big group); rank 0.629 (potential 0.874, checker 0.72); fixflo; to homes@squireestates.co.uk | uses Fixflo for repairs · manages ~730 homes/units · active: filed at 
+  15. #1165 Portland Estate & Letting Agents (portlandestateagents.co.uk) - big manager / Fixflo-Dwellant; fit 2 (repair route, Ray's big group); rank 0.493 (potential 0.705, checker 0.7); fixflo; to andrew@portlandestateagents.co.uk | uses Fixflo for repairs · active: filed at Companies House (Aug 2026)
+  16. #3481 Collins Residential (collins-residential.co.uk) - new; fit 2 (incorporated 2018, SIC 68320, redress scheme member); rank 0.396 (potential 0.55, checker 0.72); to jodie@collins-residential.co.uk | active: filed at Companies House (May 2026)
+  17. #3588 SMITH & ERICSSON LIMITED (smithericsson.com) - new; fit 1.5 (incorporated 2019, SIC 68320); rank 0.522 (potential 0.58, checker 0.9); to kris@smithericsson.com | active: filed at Companies House (Nov 2026)
+  18. #3793 Lux Homes Brentwood (luxhomesgroup.co.uk) - new; fit 1.5 (incorporated 2021, redress scheme member); rank 0.504 (potential 0.56, checker 0.9); to brentwood@luxhomesgroup.co.uk | active: filed at Companies House (Dec 2025)
+  19. #2595 CREATE REAL ESTATE SERVICES LIMITE (createrealestate.co.uk) - new; fit 1.5 (incorporated 2018, SIC 68320); rank 0.473 (potential 0.525, checker 0.9); to chris@createrealestate.co.uk
+  20. #1844 SIMON MILLER & COMPANY LETTINGS LI (simonmiller.co.uk) - new; fit 1.5 (repair route, SIC 68320); rank 0.438 (potential 0.608, checker 0.72); to lettingsmanager@simonmiller.co.uk | repair reporting / approved contractors on its site · 8 offices/branch
+  client_fit of these first emails: average 2.83, block / estate managers 10
+Skipped on the way:
+    83  generic inbox share used up today (tries again tomorrow): #1865 LIFEBOAT LETTINGS LTD, #1164 POD Management, #1448 Horizon Management, #1304 PINEFLAT LTD, #4146 Gilbert and Rose Letting, #1429 BROMPTON BLOCK MANAGEMEN
+    16  no address passes (a named address of a Companies House officer): #1905 EVC PROPERTY MANAGEMENT , #3610 LC PRIME LONDON LTD, #1656 NESTCARER PROPERTY LIMIT, #2226 M-L PROPERTY CONSULTING , #3928 SOLA PROPERTY MANAGEMENT, #4214 Cosmopolitan Properties 
+     5  no address passes (none sendable): #1758 ST PAUL'S COURT LIMITED, #4039 PLYMOUTH WHARF RESIDENTS, #4270 QUAY 430 MANAGEMENT LIMI, #1127 Gravity Estates, #3600 MORE HOMES NEEDED LTD
+     5  no address passes (a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the door for a repairs pitch): #3803 Londinium Residential, #4032 Circle Residential, #3153 HI - Residential Limited, #4113 The Property Specialists, #2488 Risk Warden Ltd
+     4  no address passes (a named address whose name is in the firm's own name / domain): #1974 RAG SUPPORT LTD., #4687 FRASER ALLEN RESIDENTIAL, #2759 DAVID CROWN MANAGEMENT S, #1914 DANIEL JAMES SURVEYING L
+     1  no address passes (mail server lookup failed just now): #4190 Oakford Estates Ltd
+Best 20 NOT reached today (same order):
+   1. #1865 LIFEBOAT LETTINGS LTD (lifeboatlettings.com) - big manager / Fixflo-Dwellant; fit 3.5 (repair route, incorporated 2017, SIC 68320, Ray's big group); rank 0.397 (potential 0.62, checker 0.64); fixflo; to contact@lifeboatlettings.com (general inbox) | uses Fixflo for repairs
+   2. #1164 POD Management (podmanagement.co.uk) - big manager / Fixflo-Dwellant; fit 3.5 (block / estate manager, incorporated 2017, SIC 68320); rank 0.387 (potential 0.495, checker 0.78); to support@podmanagement.co.uk (general inbox)
+   3. #1448 Horizon Management (horizonmanagement.co.uk) - new; fit 3.5 (block / estate manager, repair route, redress scheme member); rank 0.353 (potential 0.588, checker 0.6); to hello@horizonmanagement.co.uk (general inbox) | repair reporting / approved contractors on its site
+   4. #1304 PINEFLAT LTD (pineflat.co.uk) - new; fit 3 (block / estate manager, repair route); rank 0.739 (potential 0.739, checker 1.26); to mail@pineflat.co.uk (general inbox) | 13 residents' block companies registered care of it · repair reporting
+   5. #4146 Gilbert and Rose Lettings Limited (gilbertandrose.co.uk) - big manager / Fixflo-Dwellant; fit 3 (repair route, incorporated 2023, redress scheme member, Ray's big group); rank 0.614 (potential 0.853, checker 0.72); fixflo; to lettings@gilbertandrose.co.uk (general inbox) | uses Fixflo for repairs · manages ~713 homes/units · active: filed at 
+   6. #1429 BROMPTON BLOCK MANAGEMENT (bromptonblockmanagement.co.uk) - new; fit 3 (block / estate manager, repair route); rank 0.571 (potential 0.62, checker 0.92); to hello@bromptonblockmanagement.co.uk (general inbox) | repair reporting / approved contractors on its site
+   7. #4164 Alfanumerics Property Management (alfanumerics.co.uk) - new; fit 3 (repair route, incorporated 2021, SIC 68320, redress scheme member); rank 0.498 (potential 0.622, checker 0.8); to info@alfanumerics.co.uk (general inbox) | repair reporting / approved contractors on its site · active: filed at
+   8. #4365 Venture Residential Ltd (venture-residential.co.uk) - big manager / Fixflo-Dwellant; fit 3 (repair route, incorporated 2015, Ray's big group); rank 0.432 (potential 0.675, checker 0.64); fixflo; to hello@venture-residential.co.uk (general inbox) | uses Fixflo for repairs · active: filed at Companies House (Feb 2026)
+   9. #1470 P&R Management Services (UK) Ltd (pandrmanagementservices.co.uk) - new; fit 3 (block / estate manager, SIC 68320, redress scheme member); rank 0.384 (potential 0.592, checker 0.65); to info@pandrmanagementservices.co.uk (general inbox) | 4 residents' block companies registered care of it
+  10. #4251 WILLIAMS CLOSE LIMITED (williamsclose.com) - new; fit 3 (block / estate manager, incorporated 2016); rank 0.336 (potential 0.5, checker 0.67); to info@williamsclose.com (general inbox) | active: filed at Companies House (Dec 2025)
+  11. #4380 Yadav Properties Limited (finchleys.com) - big manager / Fixflo-Dwellant; fit 2.5 (repair route, SIC 68320, Ray's big group); rank 0.634 (potential 0.705, checker 0.9); fixflo; to info@finchleys.com (general inbox) | uses Fixflo for repairs · active: filed at Companies House (Oct 2026)
+  12. #2443 BESMOVE LTD (thepropertyai.co.uk) - new; fit 2.5 (block / estate manager, SIC 68320); rank 0.616 (potential 0.77, checker 0.8); to hello@thepropertyai.co.uk (general inbox) | manages ~200 blocks/developments
+  13. #4252 RIVERS CASTLES PROPERTY MANAGEMENT (riverscastles.co.uk) - big manager / Fixflo-Dwellant; fit 2.5 (repair route, incorporated 2024, Ray's big group); rank 0.592 (potential 0.705, checker 0.84); dwellant; to info@riverscastles.co.uk (general inbox) | uses Dwellant for repairs · active: filed at Companies House (Mar 2026
+  14. #1307 ERA PROPERTY SERVICES LTD (eraproperty.co.uk) - new; fit 2.5 (block / estate manager, SIC 68320); rank 0.585 (potential 0.59, checker 0.99); to mail@eraproperty.co.uk (general inbox) | 2 residents' block companies registered care of it
+  15. #3491 Canonbury Management (canonburymanagement.co.uk) - new; fit 2.5 (block / estate manager, redress scheme member); rank 0.58 (potential 0.58, checker 1.12); to mail@canonbury.management (general inbox) | active: filed at Companies House (Sep 2026)
+  16. #2699 TWENTY20 ESTATES LTD (twenty20estates.co.uk) - new; fit 2.5 (block / estate manager, SIC 68320); rank 0.557 (potential 0.696, checker 0.8); to hello@twenty20estates.co.uk (general inbox) | manages ~20 blocks/developments
+  17. #1886 GASCOYNE ESTATES LIMITED (gascoynelondon.co.uk) - big manager / Fixflo-Dwellant; fit 2.5 (repair route, SIC 68320, Ray's big group); rank 0.473 (potential 0.525, checker 0.9); fixflo; to info@gascoynelondon.co.uk (general inbox)
+  18. #2222 CHURCHILL REAL ESTATE LIMITED (churchillrealestate.co.uk) - new; fit 2.5 (repair route, incorporated 2022, SIC 68320); rank 0.47 (potential 0.588, checker 0.8); to info@churchillrealestate.co.uk (general inbox) | repair reporting / approved contractors on its site
+  19. #2972 HAYES CLOSE PROPERTY LIMITED (hayescloseproperty.co.uk) - new; fit 2.5 (repair route, incorporated 2019, SIC 68320); rank 0.38 (potential 0.593, checker 0.64); to info@hayescloseproperty.co.uk (general inbox) | repair reporting / approved contractors on its site · active: filed at
+  20. #2445 CLIPPER RESIDENTIAL LTD (clipperresidential.com) - new; fit 2.5 (repair route, incorporated 2018, SIC 68320); rank 0.353 (potential 0.588, checker 0.6); to info@clipperresidential.com (general inbox) | repair reporting / approved contractors on its site
+Near-duplicates among them: none
+
+$ leadbot outreach_mail.address_rules --report --examples 5 --no-mx
+Cold email: addresses that will arrive (read-only; DNS MX lookups only, no SMTP probing)
+Queue in send order: 621 firms; sendable under the old rule 616; under the new rule 571; held back 45; another address picked 63
+  held: a named address - the company's officers can't be checked now 35
+  held: a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the door for a repairs pitch 5
+  held: a named address whose name is in the firm's own name / domain 5
+  HELD EVC PROPERTY MANAGEMENT LTD (evcpropertymanagement.co.uk, first): emma@evcpropertymanagement.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD PINNACLE HOUSING LIMITED (pinnaclehousing.com, first): andrew@pinnaclehousing.com - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD LAYCO PROPERTY SERVICES LTD (laycoproperties.co.uk, first): kevin@laycoproperties.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used); declen@laycoproperties.co.uk - a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used)
+  HELD Londinium Residential (ldn-r.com, first): sales@ldn-r.com - a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the door for a repairs pitch (held until a general or management address is found)
+  HELD Circle Residential (circleresidential.com, first): viewings@circleresidential.com - a valuations / sales / new-homes / viewings / bookings / tenants / careers / accounts inbox: not the door for a repairs pitch (held until a general or management address is found)
+  OTHER ADDRESS Michael Anthony Lettings (michaelanthony.co.uk, first): michael@michaelanthony.co.uk -> aylesbury@michaelanthony.co.uk (a named address whose name is in the firm's own name / domain (treated as a director's))
+  OTHER ADDRESS Fortis Lettings (fortisblock.co.uk, first): john@fortisblock.co.uk -> enquiries@fortisblock.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS WALLINGTON ESTATES LIMITED (wallingtonestates.co.uk, first): michelle@wallingtonestates.co.uk -> info@wallingtonestates.co.uk (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+  OTHER ADDRESS Venture Residential Ltd (venture-residential.co.uk, first): lets@venture-residential.co.uk -> hello@venture-residential.co.uk (a branch / department mailbox while the firm's main address exists (hello@venture-residential.co.uk))
+  OTHER ADDRESS Yadav Properties Limited (finchleys.com, first): raj@finchleys.com -> info@finchleys.com (a named address - the company's officers can't be checked now (treated as a director's; Companies House look-up missing / failed / day's allowance used))
+Past bounces, judged as if they were new (suppression and the bounce's own 5.4.1 ignored):
+  2300enquiries@newagelettings.co.uk (5.1.10): HELD - phone digits glued to the address
+  info@sajiproperty.com (5.1.1): would still pass (no honest signal before sending)
+  stroudgreen@hobartsproperty.co.uk (5.4.1): HELD - a branch / department mailbox while the firm's main address exists (management@hobartsproperty.co.uk)
+Catch-all hints: none can be read honestly without asking their mail server (never done).
