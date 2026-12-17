@@ -1,0 +1,9 @@
+sql: SELECT f.id, f.domain, substr(f.reject_reason,41,40) why, date(f.checked_at) d, substr(coalesce(f.form_url,''),1,70) furl, substr((SELECT json_extract(e.data,'$.form') FROM events e WHERE e.firm_id=f.id AND e.type='rejected' ORDER BY e.id DESC LIMIT 1),1,260) ev FROM firms f WHERE f.status='rejected' AND f.reject_reason LIKE 'no usable form%' ORDER BY f.id DESC LIMIT 60
+sql: SELECT f.id, f.domain, date(f.checked_at) d, substr((SELECT json_extract(e.data,'$.form') FROM events e WHERE e.firm_id=f.id AND e.type='verified' ORDER BY e.id DESC LIMIT 1),1,260) ev FROM firms f WHERE f.status='verified' AND f.channel='email' AND (f.form_notes IS NULL OR f.form_notes='') ORDER BY f.id DESC LIMIT 40
+sql: SELECT count(*), sum(EXISTS(SELECT 1 FROM kv WHERE key='relook1:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='refind:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='rewatch:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='supply_recheck:'||f.id)) FROM firms f WHERE f.status='verified' AND f.channel='email'
+sql: SELECT count(*), sum(EXISTS(SELECT 1 FROM kv WHERE key='relook1:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='refind:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='rewatch:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='supply_recheck:'||f.id)) FROM firms f WHERE f.status='verified' AND f.channel='none'
+sql: SELECT count(*), sum(EXISTS(SELECT 1 FROM kv WHERE key='relook1:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='refind:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='rewatch:'||f.id)), sum(EXISTS(SELECT 1 FROM kv WHERE key='supply_recheck:'||f.id)) FROM firms f WHERE f.status='rejected' AND f.reject_reason LIKE 'no usable form%'
+sql: SELECT substr(value,1,12) v, count(*) FROM kv WHERE key LIKE 'relook1:%' GROUP BY v ORDER BY 2 DESC LIMIT 20
+leadbot forms.relook --report
+leadbot forms.refind --report
+leadbot forms.captcha_audit --limit 2000
