@@ -1077,7 +1077,7 @@ PITCH_ANGLES = {
                             "CHAS accredited and insured with Zurich, with photos and an itemised invoice after every "
                             "job"),
     "care_home": ("a care home",
-                  "safe around vulnerable residents: all our operatives are DBS checked, we're CHAS and SafeContractor "
+                  "who comes into the home matters: all our operatives are DBS checked, we're CHAS and SafeContractor "
                   "accredited, RAMS on request, and 24/7 for emergencies",
                   "CHAS accredited, insured with Zurich, and RAMS available on request"),
     "school_estates": ("a school or academy",
@@ -1085,7 +1085,7 @@ PITCH_ANGLES = {
                        "accredited, RAMS on request; and we work 24/7, so jobs can be done out of hours",
                        "CHAS accredited, insured with Zurich, and RAMS available on request"),
     "fm_subcontract": ("a facilities management firm",
-                       "a subcontractor they can lean on: around 30 of our own tradespeople plus trusted subcontractors, "
+                       "working as their subcontractor: around 30 of our own tradespeople plus trusted subcontractors, "
                        "eight vans, all London boroughs plus the eight counties around London, CHAS and SafeContractor",
                        "CHAS accredited, insured with Zurich, RAMS on request, and we've got our own van"),
 }
@@ -1241,6 +1241,121 @@ PITCH_EXAMPLES = (
 
 # the coach notes whose line ends on the ask (session: that turn gets the whole 30 words, the ask is never cut)
 ROOMY_NOTES = ("Now the pitch", "You've said why you're calling", "Advertise us", "They decide on contractors")
+
+
+# SARAH-PITCH 4/ (the lead: every proof or angle she can say must trace to a line in COMPANY_FACTS or Ray's approved
+# text). Each claim the pitch material makes -> (how to spot it, the source, a quote that IS in that source, an
+# inference flag). inference=True: the quote backs the fact, the benefit drawn from it is ours - listed under OPEN
+# DECISIONS for Ray (PITCH_INFERENCES). unbacked_claims() finds any claim-bearing word no backed claim covers (a test
+# runs it on PITCH_ANGLES, PROOFS, WHO_WE_ARE, GENERIC_ANGLE and every 'You' line of PITCH_EXAMPLES).
+PITCH_CLAIMS = (
+    ("London repairs firm", r"\bLondon repairs(?: and maintenance)?(?: firm| contractor| company)?\b",
+     "RAY_FACTS", "London repairs and maintenance contractor", False),
+    ("most repairs, one firm", r"\bone firm for most repairs\b",
+     "RAY_FACTS", "covers pretty much everything except gas and boiler work", False),
+    ("our own team", r"\b(?:our )?own team\b|\baround 30 (?:of our own )?tradespeople(?: of our own)?\b|"
+                     r"\b30 of our own tradespeople\b",
+     "COMPANY_FACTS team", "Around 30 tradespeople of our own", False),
+    ("trusted subcontractors", r"\btrusted subcontractors\b", "COMPANY_FACTS team", "plus trusted subcontractors",
+     False),
+    ("eight vans", r"\beight vans\b", "COMPANY_FACTS team", "We've got eight vans", False),
+    ("our own van", r"\bour own van\b", "RAY_FACTS", "Has its own van", False),
+    ("24/7", r"24/7|\btwenty-four seven\b", "COMPANY_FACTS hours", "24/7", False),
+    ("Christmas", r"\b(?:even (?:on )?)?Christmas(?: Day)?(?: included)?\b", "COMPANY_FACTS hours",
+     "including Christmas Day", False),
+    ("bank holidays", r"\b(?:including )?bank holidays\b", "COMPANY_FACTS hours", "bank holidays", False),
+    ("no holiday surcharge", r"\bno holiday surcharge\b", "COMPANY_FACTS hours", "with no holiday surcharge", False),
+    ("leaks 24/7", r"\bfor leaks\b", "seasonal winter line (Ray 17 Dec 16:53)",
+     "covering burst pipes and leaks right through, Christmas included", False),
+    ("emergencies 24/7", r"\bfor emergencies\b", "FACTS (facts.py)", "24/7 emergency call-out", False),
+    ("move fast on emergencies", r"\bmove fast on emergencies\b", "COMPANY_FACTS response",
+     "We move fast on emergencies", False),
+    ("photos", r"\b(?:before-and-after )?photos\b", "COMPANY_FACTS warranty", "Every job gets before-and-after photos",
+     False),
+    ("short report", r"\ba short report\b", "COMPANY_FACTS warranty", "a short report", False),
+    ("itemised invoice", r"\b(?:an )?itemised invoice\b", "COMPANY_FACTS warranty", "an itemised invoice", False),
+    ("invoice after the job", r"\binvoice after the job\b", "COMPANY_FACTS payment", "We invoice after the job", False),
+    ("proof for leaseholders", r"\b(?:proving the work to |handy for |for showing |showing )leaseholders\b|"
+                               r"\bwhere the money went\b|\bthe directors can see\b",
+     "RAY_FACTS", "handy for block managers who need to show leaseholders and directors where the money went", False),
+    ("proof for the landlord", r"\b(?:pass (?:straight )?on to|easy to pass on to) the landlord\b",
+     "RAY_FACTS", "handy for block managers who need to show leaseholders and directors where the money went", True),
+    ("provable for directors", r"\bsimple and provable for volunteer directors\b",
+     "RAY_FACTS", "show leaseholders and directors where the money went", True),
+    ("quoted before work starts", r"\bquoted before (?:any )?work starts\b", "FACTS (Ray-approved call-out line)",
+     "every job quoted before work starts", False),
+    ("12-month warranty", r"\b(?:a )?12-month(?: workmanship)? warranty\b", "COMPANY_FACTS warranty",
+     "12-month workmanship warranty", False),
+    ("damp, mould and leaks", r"\bdamp, mould and leaks\b|\bdamp and mould\b", "COMPANY_FACTS services",
+     "damp and mould", False),
+    ("damp: cause, fix, treat, redecorate", r"\bwe find the cause, fix it, treat it and redecorate\b",
+     "COMPANY_FACTS services", "find the cause, fix, treat and redecorate", False),
+    ("Awaab's Law", r"\bwhich matters? a lot with Awaab'?s Law now\b|\bAwaab'?s Law\b",
+     "seasonal housing line (Ray 17 Dec 16:53)", "which matters a lot with Awaab's Law now", True),
+    ("DBS checked", r"\b(?:all )?(?:our )?operatives are DBS checked\b|\bDBS[- ]checked\b", "COMPANY_FACTS dbs",
+     "All our operatives are DBS checked", False),
+    ("CHAS and SafeContractor", r"\b(?:we're )?CHAS(?: and SafeContractor)?(?: accredited)?\b|\bSafeContractor\b",
+     "COMPANY_FACTS accreditations", "CHAS and SafeContractor accredited", False),
+    ("RAMS", r"\bRAMS(?: available)?(?: on request)?\b", "RAY_FACTS", "RAMS available on request", False),
+    ("insured with Zurich", r"\binsured with Zurich\b", "RAY_FACTS", "Insured with Zurich", False),
+    ("all London and the eight counties", r"\ball London boroughs\b|\ball of London\b|\bthe eight counties around "
+                                          r"London\b|\bHertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, "
+                                          r"Buckinghamshire and Bedfordshire\b",
+     "COMPANY_FACTS cover", "All London boroughs and the towns around London", False),
+    ("out of hours (schools)", r"\bso jobs can be done out of hours\b|\bout of hours\b",
+     "FACTS (facts.py / approved email copy)", "no extra charge for evenings, weekends or bank holidays", True),
+    ("subcontracting for trade partners", r"\bworking as their subcontractor\b", "FACTS (facts.py)",
+     "and trade partners", False),
+    ("a backup on their list", r"\bhandy as a backup\b|\bas a backup\b", "RAY_PROMPT",
+     "handy having a backup on the list for when your usual lot can't get out", False),
+)
+# the words that make a sentence a claim about us: each must sit inside a backed claim's match
+CLAIM_WORDS = re.compile(
+    r"(?i)\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|"
+    r"thousand)\b|\bphotos?\b|\breports?\b|\binvoic\w*|\bwarrant\w*|\bguarantee\w*|\bdbs\b|\bchas\b|safe ?contractor|"
+    r"\baccredit\w*|\bcertif\w*|\binsur\w*|\bzurich\b|\brams\b|\bchristmas\b|\bbank holidays?\b|\bsurcharge\b|"
+    r"\bvans?\b|\btradespeople\b|\bsubcontract\w*|\bboroughs?\b|\bcount(?:y|ies)\b|\bquoted\b|\bemergenc\w*|\bfast\b|"
+    r"\bquick\w*|\bsame[- ]day\b|\bout of hours\b|\bawaab\w*|\bdamp\b|\bmould\b|\bleaks?\b|\bredecorat\w*|\blondon\b|"
+    r"\bown team\b|\bbackup\b|\blandlords?\b|\bleaseholders?\b|\bdirectors?\b|\bniceic\b|\bgas safe\b|\btrustmark\b|"
+    r"\btrustpilot\b|\bsafe\b|\bvulnerable\b|\bcareful\w*|\breliab\w*|\bexperienced\b|\bspecialis\w*|\bexperts?\b|\bfree\b|\bdiscount\w*|\bprices?\b|£|\bregistered\b|\bapproved by\b|\bfully\b|\bcheapest\b|"
+    r"\b(?:the )?best (?:firm|contractor|company|service|value|team|price|in london)\b|\bnumber one\b|\bmost repairs\b|\bwithin\b|\bhours?\b|\bdays?\b|\bminutes?\b|\bprovable\b")
+
+
+def pitch_sources() -> dict[str, str]:
+    """The approved texts a pitch claim may come from, by name."""
+    out = {"RAY_FACTS": RAY_FACTS, "RAY_PROMPT": RAY_PROMPT, "FACTS (facts.py)": FACTS,
+           "FACTS (facts.py / approved email copy)": FACTS, "FACTS (Ray-approved call-out line)": FACTS,
+           "seasonal housing line (Ray 17 Dec 16:53)": SEASONAL_DEFAULT["housing"],
+           "seasonal winter line (Ray 17 Dec 16:53)": SEASONAL_DEFAULT["months"][12]}
+    out.update({f"COMPANY_FACTS {k}": v for k, v in COMPANY_FACTS.items()})
+    return out
+
+
+def claim_spans(text: str | None) -> list[tuple[int, int, str]]:
+    """(start, end, claim name) for every backed pitch claim in the text."""
+    t = str(text or "")
+    return [(m.start(), m.end(), name) for name, rx, *_ in PITCH_CLAIMS for m in re.finditer(rx, t, re.I)]
+
+
+def unbacked_claims(text: str | None) -> list[str]:
+    """The claim-bearing words in `text` that no backed claim covers ([] = every claim traces to an approved line)."""
+    t = str(text or "")
+    spans = claim_spans(t)
+    return [m.group(0) for m in CLAIM_WORDS.finditer(t)
+            if not any(a <= m.start() and m.end() <= b for a, b, _ in spans)]
+
+
+def pitch_texts() -> list[str]:
+    """Everything the pitch coach can put in her mouth: the angles, the proofs, who we are, the examples' lines."""
+    out = [x for _kind, full, ray in PITCH_ANGLES.values() for x in (full, ray)]
+    out += [GENERIC_ANGLE[1], GENERIC_ANGLE[2], *WHO_WE_ARE]
+    out += [p[2] for p in PROOFS] + [p[3] for p in PROOFS if p[3]]
+    out += [ln.split(" / You: ", 1)[1] for ln in PITCH_EXAMPLES.splitlines() if " / You: " in ln]
+    return out
+
+
+# claims whose benefit is drawn by us from an approved fact (inference=True): Ray decides (NOTES-sarahpitch.md)
+PITCH_INFERENCES = tuple(c[0] for c in PITCH_CLAIMS if c[4])
 
 
 def decides_myself(said: str | None) -> bool:

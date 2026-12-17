@@ -287,3 +287,48 @@ def test_rays_test_phone_hears_the_new_pitch_and_a_firm_never_does(ctx, monkeypa
     assert script.PITCH_EXAMPLES not in firm._system()
     limit("pitch_coach", "robot")                        # 'robot': robot calls only, Ray's phone too is off
     assert not _coach(ray._notes())
+
+
+# ---------------------------------------------------------------- 8. 4/: every proof traces to an approved line
+def _norm(x):
+    return " ".join(str(x).lower().split())
+
+
+def test_every_pitch_claim_quotes_a_line_that_is_really_in_its_approved_source():
+    src = script.pitch_sources()
+    for name, rx, source, quote, _inference in script.PITCH_CLAIMS:
+        assert source in src, (name, source)
+        assert _norm(quote) in _norm(src[source]), (name, source, quote)
+    assert script.RAY_FACTS in src.values() and script.RAY_PROMPT in src.values() and script.wording_approved()
+
+
+def test_everything_the_pitch_coach_can_say_is_backed():
+    texts = script.pitch_texts()
+    assert len(texts) >= 30
+    for t in texts:
+        assert script.unbacked_claims(t) == [], t
+    # the notes she gets are built only from these
+    for ft in script.PITCH_ANGLES:
+        assert script.unbacked_claims(script.pitch_angle(ft)[1]) == []
+        assert all(script.unbacked_claims(p) == [] for p in script.next_proofs(ft, set(), most=10))
+
+
+@pytest.mark.parametrize("invented", [
+    "We're NICEIC registered.", "We can be there within the hour.", "We're Gas Safe too.",
+    "Same-day response, guaranteed.", "We're the cheapest in London.", "Every job is free to quote.",
+    "We've done work for 50 blocks.", "We're TrustMark approved.", "Fully certified fire doors.",
+    "We're safe around vulnerable residents."])
+def test_an_invented_proof_is_caught(invented):
+    assert script.unbacked_claims(invented), invented
+
+
+def test_the_benefits_we_drew_ourselves_are_flagged_for_ray():
+    assert set(script.PITCH_INFERENCES) == {"proof for the landlord", "provable for directors", "Awaab's Law",
+                                            "out of hours (schools)"}
+    from pathlib import Path
+    notes = (Path(__file__).resolve().parents[1] / "NOTES-sarahpitch.md").read_text()
+    decisions = notes.split("## OPEN DECISIONS", 1)[1]
+    for name, _rx, source, quote, inference in script.PITCH_CLAIMS:
+        if inference:
+            assert _norm(quote) in _norm(decisions) and _norm(source.split(" (")[0]) in _norm(decisions), name
+    assert "safe around vulnerable residents" not in script.PITCH_ANGLES["care_home"][1]   # a claim no fact backs

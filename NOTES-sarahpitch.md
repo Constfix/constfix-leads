@@ -27,6 +27,7 @@ and shipped them in 0014 (c882e6e).
 | 1 | b69d2bd2 (c4d7e573) | **Pitch by firm type.** `script.firm_type()` maps the call list's 'what they do' (else the company name) to the 7 ROBOT-KNOWLEDGE types. `PITCH_ANGLES` gives each type one short true 'why us': block manager (proof for leaseholders: photos, report, itemised invoice; 24/7 leaks); letting agent (one firm, 24/7, photos and an invoice to pass to the landlord); RMC/RTM director (quoted first, photos, report, invoice, 12-month warranty); housing provider (damp, mould and leaks with Awaab's Law; DBS); care home (DBS, CHAS + SafeContractor, RAMS, 24/7); school estates (DBS, CHAS + SafeContractor, RAMS, out of hours); FM (30 of our own plus subcontractors, eight vans, all London plus eight counties). After yes / go on the turn note asks for who we are, then why that matters to THEM, then the ask ("how does that work their side?"), with no question about them first. At most two tries, never a third. **'Myself' / 'I'm the one who decides' / 'That'd be me'** go straight to the ask (DECIDER_NOTE, plus one line on why it matters if no proof has been said yet). **Once they engage** (no pushback, no worry, not a bare 'okay'): ONE new proof a turn from `PROOFS`, in their firm type's order and never one she already said, then the small step. **The ask is never cut:** before this, the 20-word 'one idea a turn' rule skipped the 'why it matters' sentence and kept only the question. Now a pitch/proof/decider turn gets the scorer's 30 words, and its statements stop `PITCH_ASK_ROOM` (8) short so the ask fits. **Robot game calls** now ring the persona's own invented 'Example …' firm. `loopback._consent_row(rdb, spec)` gives one call_consent row per invented firm, what_they_do = the persona's type, so Sarah knows who she's calling, as she does on a real call. Before this, every game call was 'Oakfield Block Management' whatever the persona was. |
 | 2 | 82b98a70 (8a82dfcf) | **The feel of the pitch and the ask** (`PITCH_EXAMPLES`, in the prompt after Ray's text, SPOKEN/ANSWER/PERSUADE tips, before TALK_EXAMPLES). Four rules plus seven exchanges: three pitches (generic, block manager, backup for busy spells and out of hours), two proofs tied to what they said, 'I decide' -> the ask, 'send them over' -> the address. Each is under 30 words, ends on the ask and passes check_reply. |
 | 3 | 443d8503 (dea2aa47) | **Ray hears it first.** `voice.pitch_coach` now defaults to `test`: robot calls plus Ray's own test phone (`session.ray_test_phone`). No firm on the list hears it until the switch is set to `true`. `robot` means robot calls only. |
+| 4 | (see git log) | **Proof honesty guard.** `script.PITCH_CLAIMS`: every claim the pitch material can make (33 of them) -> how to spot it, its source (COMPANY_FACTS key, RAY_FACTS, RAY_PROMPT, FACTS, Ray's seasonal lines) and a quote that is really in that source. `unbacked_claims(text)` lists any claim-bearing word (numbers, accreditations, insurance, hours, guarantees, 'free', 'within', 'safe', 'reliable', other schemes...) that no backed claim covers. Tests run it on every angle, proof, who-we-are line and example, and on invented ones (NICEIC, Gas Safe, 'within the hour', 'same-day', '50 blocks', 'cheapest', 'free', TrustMark, 'fully certified', 'safe around vulnerable residents'). One unbacked claim removed: the care-home angle's 'safe around vulnerable residents'. The four benefits we drew ourselves are `PITCH_INFERENCES`, listed under OPEN DECISIONS with their source lines. |
 
 Switch: `config/limits.yaml voice.pitch_coach: test` (true / test / robot / false). It also needs `company_facts` on,
 because the proofs are COMPANY_FACTS lines. Off -> the released PITCH_NOTE path exactly as before.
@@ -77,8 +78,22 @@ Compare game won / likeability / concerns answered / naturalness against the num
 
 1. **Flip `voice.pitch_coach` to `true`** (every briefed call) once the robots and Ray's own test call look right.
    It is new lead-facing guidance, though every fact in it is already approved.
-2. **The seven firm-type angles** (`script.PITCH_ANGLES`) are Ray's to check. The housing one mentions Awaab's Law
-   (from his approved seasonal line). The school one says we work 24/7 'so jobs can be done out of hours'.
+2. **The seven firm-type angles** (`script.PITCH_ANGLES`) are Ray's to check. Since lesson 4 every claim in them
+   traces to an approved line (`script.PITCH_CLAIMS`, test-guarded). Four are benefits WE drew from an approved fact
+   (`script.PITCH_INFERENCES`). Each needs Ray's yes or no:
+   - **Awaab's Law (housing providers):** "damp, mould and leaks, which matter a lot with Awaab's Law now". Source:
+     the seasonal housing line (SEASONAL_DEFAULT / limits voice.seasonal.housing, Ray 17 Dec 16:53 '1 do it'):
+     "which matters a lot with Awaab's Law now".
+   - **Out of hours (schools):** "we work 24/7, so jobs can be done out of hours". Source: FACTS (facts.py /
+     the approved email copy) "no extra charge for evenings, weekends or bank holidays", plus COMPANY_FACTS hours
+     '24/7'. Saying that out of hours suits a school is our inference.
+   - **Proof for the landlord (letting agents):** "photos and an itemised invoice they can pass straight on to the
+     landlord". Source: RAY_FACTS "handy for block managers who need to show leaseholders and directors where the
+     money went" (Ray named block managers; the landlord is our parallel).
+   - **Provable for directors (RMC / RTM):** "simple and provable for volunteer directors". Source: RAY_FACTS "show
+     leaseholders and directors where the money went".
+   Lesson 4 also removed one claim no fact backed: the care-home angle said "safe around vulnerable residents"; it now
+   says "who comes into the home matters" (their concern) before the DBS fact.
 3. **Robot game calls now name the persona's own invented 'Example …' firm** instead of Oakfield. This is robot-only.
    It also changes what Sarah's prompt says about the firm on those calls, so the numbers after the release mix both
    changes.
@@ -86,4 +101,4 @@ Compare game won / likeability / concerns answered / naturalness against the num
 ## Remember (for the main session)
 
 - The lead's board for Ray: artifact 8f789f12-…, docs agents/pitch and lessons/pitch-<n>. Lessons 1-3 are logged.
-- Since 0017 the model is back on Haiku (BRAIN-ROLLBACK 00:40: Opus gave empty replies on robots #309-#315).
+- Since release 0030 the model is back on Haiku (BRAIN-ROLLBACK 00:40: Opus gave empty replies on robots #309-#315).
