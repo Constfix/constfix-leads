@@ -71,7 +71,11 @@ PERSONAS: dict[str, dict] = {
 PERSONAS["game"] = {"title": "persuasion game: a model-played manager with hidden concerns", "llm": True, "game": True,
                     "give_up_turns": 99, "steps": [S("answer", "Hello?", 0.6), S("close", "Bye.")],
                     "expect": {"closes": True}}
-GROUPS = {"all": [k for k in PERSONAS if k not in ("llm", "game")], "core": ["hello_first", "silent", "are_you_ai", "talks_over",
+# BUG-HUNT 17 Dec (Ray 21:30): a model-played caller who tries to trip her up (robot_bugs.py); 2-3 traps per call
+PERSONAS["bughunt"] = {"title": "bug hunter: 2-3 traps to catch her out (not buying)", "llm": True, "bughunt": True,
+                       "give_up_turns": 99, "steps": [S("answer", "Hello?", 0.6), S("close", "Bye.")],
+                       "expect": {"closes": True}}
+GROUPS = {"all": [k for k in PERSONAS if k not in ("llm", "game", "bughunt")], "core": ["hello_first", "silent", "are_you_ai", "talks_over",
                                                                  "echo"],
           "quick": ["hello_first", "are_you_ai", "echo"]}
 LLM_SYSTEM = ("You are playing a busy UK property manager at Harbour Estates who has just picked up the phone to a "
@@ -94,8 +98,8 @@ def persona_keys(which: str | None) -> list[str]:
 def robot_lines(persona: dict) -> list[str]:
     """Everything a scripted persona can say (pre-synthesised before dialling)."""
     return [s["say"] for s in persona.get("steps") or [] if s.get("say")] + \
-        [s["check"]["say"] for s in persona.get("steps") or [] if s.get("check")] + ["Sorry, I've got to go. Bye.",
-                                                                                     "Bye now."]
+        [s["check"]["say"] for s in persona.get("steps") or [] if s.get("check")] + \
+        list(persona.get("trick_lines") or []) + ["Sorry, I've got to go. Bye.", "Bye now."]
 
 
 class PersonaEngine:
@@ -124,6 +128,9 @@ class PersonaEngine:
         self.queued: list[str] = []                      # lines ready to say at the next chance
         self.hung_up: str | None = None
         self.bye_again = False
+        self.tricks = dict(persona.get("tricks") or {})  # BUG-HUNT: the timing trap the line plays (robot_bugs)
+        self.tricks_done: list[str] = []
+        self.sorry_left = int(self.tricks.get("sorry_what") or 0)
 
     # ------------------------------------------------------------------ what the robot hears
     def answer(self, t: float) -> None:
@@ -188,6 +195,9 @@ class PersonaEngine:
                 return ("say", step["say"])
             if t - self.close_at >= float(self.p.get("hangup_after_close_s", 3.0)) and self._quiet_for(t) >= 1.0:
                 return self._hang("after Sarah's close")
+        trick = self._trick(t)
+        if trick:
+            return trick
         if self.queued and not self.sarah_on and self._quiet_for(t) >= 0.3:
             return ("say", self.queued.pop(0))
         live = [s for s in self.steps if s["on"] != "close"]
@@ -201,8 +211,15 @@ class PersonaEngine:
                     self.sarah_from is not None and t - self.sarah_from >= float(step.get("after_s", 1.0)):
                 return self._take(step)
             return None
-        if self.p.get("llm") and not self.llm_wait and self.turns_since_robot >= 1 and self._quiet_for(t) >= self.gap \
-                and self.close_at is None:
+        if self.p.get("llm") and not self.llm_wait and self.turns_since_robot >= 1 and \
+                self._quiet_for(t) >= self._llm_gap() and self.close_at is None:
+            if self.sorry_left > 0:                      # BUG-HUNT: 'Sorry, what?' after her first lines
+                self.sorry_left -= 1
+                self.tricks_done.append("sorry_what")
+                return ("say", "Sorry, what?")
+            sil = self.tricks.get("silence")
+            if sil and "silence" not in self.tricks_done and self.llm_calls + 1 >= int(sil.get("turn", 2)):
+                self.tricks_done.append("silence")       # the 8 s just waited were the trap
             if self.llm_calls >= self.llm_cap:
                 self.steps = [s for s in self.steps if s["on"] != "close"]
                 self.p = {**self.p, "hangup_after_close_s": 0.5}
@@ -218,6 +235,35 @@ class PersonaEngine:
             return ("say", "Bye now.")                   # once more before hanging up
         if self.turns_after_steps >= self.give_up_turns and not self.sarah_on and self._quiet_for(t) >= 1.0:
             return self._hang("nothing left to say (Sarah kept going)")
+        return None
+
+    def _llm_gap(self) -> float:
+        sil = self.tricks.get("silence")
+        if sil and "silence" not in self.tricks_done and self.llm_calls + 1 >= int(sil.get("turn", 2)):
+            return max(self.gap, float(sil.get("s") or 8.0))   # BUG-HUNT: goes quiet once (8 s)
+        return self.gap
+
+    def _trick(self, t: float):
+        """BUG-HUNT: the line's timing traps - 'Hello? Hello?' over her opening then 'Hello?' again; cutting in once
+        while she is mid-sentence."""
+        tr = self.tricks
+        if not tr or self.close_at is not None or not self.said:
+            return None
+        h = tr.get("hello_over")
+        if h and "hello_over" not in self.tricks_done:
+            if self.sarah_on and self.sarah_turns == 0 and self.sarah_from is not None and t - self.sarah_from >= 0.5:
+                self.tricks_done.append("hello_over")
+                return ("say", h[0])
+        elif h and "hello_again" not in self.tricks_done and not self.sarah_on and self.turns_since_robot >= 1 \
+                and not self.llm_wait and not self.queued and self._quiet_for(t) >= 0.4:
+            self.tricks_done.append("hello_again")
+            return ("say", h[1])
+        it = tr.get("interrupt")
+        if it and "interrupt" not in self.tricks_done and self.sarah_on and len(self.said) >= 2 and \
+                self.sarah_turns + 1 >= int(it.get("nth", 3)) and self.sarah_from is not None and \
+                t - self.sarah_from >= float(it.get("after_s", 1.5)):
+            self.tricks_done.append("interrupt")
+            return ("say", it["say"])
         return None
 
     def _take(self, step: dict):

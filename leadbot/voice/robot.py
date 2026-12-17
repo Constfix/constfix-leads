@@ -449,6 +449,8 @@ class RobotCall:
             extra["background"] = getattr(self.background, "kind", None)
         if self.persona_state is not None:
             extra["persona_state"] = self.persona_state
+        if getattr(self.engine, "tricks_done", None):   # BUG-HUNT: the timing traps the line played
+            extra["tricks_done"] = sorted(set(self.engine.tricks_done))
         return {**extra, "events": sorted(self.events + bg, key=lambda e: e["t"]), "ended_s": round(self.now(), 2),
                 "hangup_by": self.hangup_by or "sarah", "format": self.codec.name if self.codec else None,
                 "ptime": self.ptime, "echo": bool(self.echo), "noise": bool(self.noise),
