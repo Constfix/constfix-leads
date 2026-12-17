@@ -1341,7 +1341,8 @@ class CallSession:
             self._end("talked")
             return text, True
         if last is not None and str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
-                script.didnt_hear_opening(said) and not self._noted("opening said again"):   # BRAIN6: once a call
+                (script.didnt_hear_opening(said) or self._opening_unheard(last)) and \
+                not self._noted("opening said again"):  # BRAIN6: once a call; SARAH-TIMING: or none of it was heard
             # (lead 17 Dec: a bare 'Yes.' / 'Yeah.' answers 'have you got two minutes?' - never the opening again)
             # TALK-FIX + OPENING-FIX 17 Dec (Ray's test #7): a bare 'Hello?' right after the opening means they didn't
             # hear it - interrupted or not; said again once in code (the repeat's note stops a third time)
@@ -1412,6 +1413,14 @@ class CallSession:
         self.ctx.db.execute("UPDATE voice_calls SET transcript=? WHERE id=?", (json.dumps(self.transcript),
                                                                               self.call_id))
         return join_words(first, rest)
+
+    @staticmethod
+    def _opening_unheard(last: dict) -> bool:
+        """SARAH-TIMING 17 Dec (robot calls #188 / #212): the opening was cut before a word of it reached them (they
+        were still greeting; agent.withdraw_opening, or a barge-in in its first moment) - whatever they say next, who
+        she is comes first (never the model's 'Sorry, what was that?' as her first words)."""
+        h = last.get("heard_upto")
+        return h is not None and not str(h).strip()
 
     def _reopen_text(self) -> str:
         """BRAIN6 (Ray's call 15: the full opening three times): the one re-open, short - 'Hi, sorry, it's Sarah from
