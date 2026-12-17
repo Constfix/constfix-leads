@@ -399,7 +399,7 @@ def _lang(code: str):
         return code
 
 
-def _base(provider: str, c: dict, key_: str, terms: list[str] | None = None):
+def _base(provider: str, c: dict, key_: str, terms: list[str] | None = None, filter_bg: bool = False):
     """(Pipecat's service class, a function that calls its __init__ on an instance) for the provider. terms: the
     call's vocabulary (HEARING-VOCAB, vocab_terms) - Scribe keyterms, Deepgram keyterm; None = KEYTERMS."""
     terms = list(KEYTERMS) if terms is None else list(terms)
@@ -412,7 +412,8 @@ def _base(provider: str, c: dict, key_: str, terms: list[str] | None = None):
             manual = None
         opts = {"model": str(c.get("scribe_model") or "scribe_v2_realtime"),
                 "language": _lang(str(c.get("scribe_language") or "en")),
-                **({"keyterms": terms[:SCRIBE_MAX_TERMS]} if terms else {})}
+                **({"keyterms": terms[:SCRIBE_MAX_TERMS]} if terms else {}),
+                **({"filter_background_audio": True} if filter_bg else {})}   # HEARING-11 (bench: rt_v2_fb)
 
         def init(self):
             kw = {"api_key": key_, "sample_rate": 16000, **({"commit_strategy": manual} if manual else {})}
@@ -467,10 +468,10 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
     tf_cls = F.TranscriptionFrame
     if provider == "scribe" and _st("scribe").get("keyterms_ok") is False:
         terms = []                                       # HEARING-VOCAB: its start-up check refused our keyterms
-    Svc, init = _base(provider, c, key_, terms)
-    n_terms = len(list(KEYTERMS) if terms is None else terms)
     sp = {**SECOND_DEFAULTS, **(second or {})} if provider == "scribe" else dict(SECOND_DEFAULTS, stt_second_pass=False,
                                                                                  stt_context_terms=False)
+    Svc, init = _base(provider, c, key_, terms, filter_bg=bool(sp.get("stt_filter_background")))
+    n_terms = len(list(KEYTERMS) if terms is None else terms)
     base_terms = list(KEYTERMS if terms is None else terms)
 
     class HearingSTT(Svc):
@@ -525,9 +526,10 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms
                 return text
             task, at, kind, wait = got
             col = self.leadbot_hearing
-            if not wait and text.strip() and not task.done():
+            if not wait and text.strip() and not task.done() and not _TAIL_END.search(text):
                 return text                              # a short answer heard in time: never held for the batch
-            left = sp["stt_second_budget_ms"] / 1000.0 - (col.clock() - at)
+            budget = sp["stt_second_budget_email_ms"] if kind == "email" else sp["stt_second_budget_ms"]
+            left = budget / 1000.0 - (col.clock() - at)
             try:
                 other = await asyncio.wait_for(asyncio.shield(task), max(0.0, left))
             except (asyncio.TimeoutError, TimeoutError):
@@ -1514,8 +1516,16 @@ def fix_words(text: str | None, expect_firm: bool = False) -> tuple[str, list[st
 # two-pass at 400 ms almost never got the batch words in time, at 800 ms nearly always (7.2% / 84.5%). Context keyterms
 # did not help (11.9% / 71%): off.
 SHORT_TURN_S = 1.6                                       # a turn this short (with its pre-roll) is a short answer
+# HEARING-11 (bench run 1, office babble behind the caller): realtime added the room's words to short answers - 'No,
+# thanks. Bye.', 'Sorry. Hang up.', 'Okay. Not there.' (batch never did). A short answer that ends in a goodbye-like
+# sentence of its own waits for the batch words (up to the budget) - it could end the call.
+_TAIL_END = re.compile(r"(?i)[.!?,]\s+(?:bye|bye-bye|bye bye|goodbye|cheers|thank you|thanks|ta|hang up|"
+                       r"not there|see you|take care)\W*$")
 SECOND_DEFAULTS = {"stt_second_pass": True, "stt_second_model": "scribe_v2", "stt_second_budget_ms": 800,
-                   "stt_context_terms": False}
+                   "stt_context_terms": False, "stt_filter_background": False,
+                   # HEARING-11: an address (after Sarah asked for one) is longer; batch took 0.7-1.0 s on spelled ones -
+                   # 800 ms: 55% of bench addresses right, 1,000+ ms: 60% (realtime alone 40%; she reads it back anyway)
+                   "stt_second_budget_email_ms": 1200}
 BATCH_URL = "https://api.elevenlabs.io/v1/speech-to-text"
 BATCH_USD_H = 0.20 + 0.05                                # Scribe batch + keyterms, per hour of audio
 
@@ -1523,17 +1533,18 @@ BATCH_USD_H = 0.20 + 0.05                                # Scribe batch + keyter
 def second_settings(cfg: dict | None) -> dict:
     c = cfg or {}
     out = dict(SECOND_DEFAULTS)
-    for k in ("stt_second_pass", "stt_context_terms"):
+    for k in ("stt_second_pass", "stt_context_terms", "stt_filter_background"):
         v = c.get(k)
         if v not in (None, ""):
             out[k] = str(v).strip().lower() not in ("0", "false", "no", "off")
     m = str(c.get("stt_second_model") or "").strip()
     if m in ("scribe_v2", "scribe_v3"):
         out["stt_second_model"] = m
-    try:
-        out["stt_second_budget_ms"] = int(min(max(float(c.get("stt_second_budget_ms", 800)), 100), 3000))
-    except (TypeError, ValueError):
-        pass
+    for k, d in (("stt_second_budget_ms", 800), ("stt_second_budget_email_ms", 1200)):
+        try:
+            out[k] = int(min(max(float(c.get(k, d)), 100), 3000))
+        except (TypeError, ValueError):
+            pass
     return out
 
 

@@ -384,18 +384,31 @@ _NATO_RUN = re.compile(r"\b(?:" + "|".join(sorted(_NATO, key=len, reverse=True))
 _LETTER_RUN = re.compile(r"(?<![a-z0-9'])[a-z](?:(?:[\s,.;]+|-)[a-z])+(?![a-z0-9'])")
 
 
+def _near(word: str, spelled: str) -> bool:
+    """A spelled run that is the word just said, give or take one letter heard wrong ('admin, a-e-m-i-n')."""
+    return len(word) == len(spelled) and sum(1 for a, b in zip(word, spelled) if a != b) <= 1
+
+
 def _spelled(t: str) -> str:
     """Spelled-out letters / phonetic words joined into the word they spell; a word followed by its own spelling kept
-    once ('admin, a, d, m, i, n' -> 'admin')."""
+    once ('admin, a, d, m, i, n' -> 'admin'; one letter misheard in the spelling: still the word)."""
     t = _NATO_RUN.sub(lambda m: "".join(_NATO[w] for w in re.split(r"[\s,.;]+|(?<!x)-", m.group(0)) if w in _NATO),
                       t)
     t = re.sub(r"\bdouble ([a-z])\b", r"\1\1", t)
+    # HEARING-11: Scribe writes a spelling as 'k-l-mlettings' (the last letter glued to the next word) or 'b-l-o-c-k-s'
+    t = re.sub(r"(?<![a-z0-9'-])((?:[a-z]-){2,})([a-z]+)", lambda m: m.group(1).replace("-", "") + m.group(2), t)
 
     def join(m):
         letters = re.findall(r"[a-z]", m.group(0))
         return "".join(letters) if len(letters) >= 3 or len(m.group(0).replace(" ", "")) > 2 else m.group(0)
     t = _LETTER_RUN.sub(join, t)
-    return re.sub(r"\b([a-z]{2,})[\s,;]+\1\b", r"\1", t)        # 'admin, admin' -> 'admin'
+    return re.sub(r"\b([a-z]{2,})[\s,;]+([a-z]{2,})\b",
+                  lambda m: m.group(1) if _near(m.group(1), m.group(2)) else m.group(0), t)   # 'admin, admin'
+
+
+_FILLER_AT = re.compile(r"\b(?:well|um+|uh+|er+|erm|so|like|yeah)[\s,]*(?=@|\bat\b)")
+_TLD_SAID = re.compile(r"(@[a-z0-9][a-z0-9 .-]*?)[\s,.]+(co|org|ac|gov)[\s,.]+uk\b")
+_TLD_COM = re.compile(r"(@[a-z0-9][a-z0-9 -]*?)[\s,]+(com|net|org|london)\b")
 
 
 def email_in(text: str | None) -> str | None:
@@ -407,11 +420,16 @@ def email_in(text: str | None) -> str | None:
     t = re.sub(r"\bat (?:sign|symbol)\b", " at ", t)
     if " at " in t or "@" in t:
         t = _spelled(t)
-    t = re.sub(r"[\s,;]+(?:at|@)[\s,;]+", "@", t)
-    t = re.sub(r"[\s,;]+(?:dot|\.)[\s,;]+", ".", t)
+        t = _FILLER_AT.sub("", t)                         # HEARING-11: 'admin, well, at ...' / 'well@...'
+    t = re.sub(r"[\s,;]+at[\s,;]+", "@", t)
+    t = re.sub(r"[\s,;]*@[\s,;]*", "@", t)
+    t = re.sub(r"[\s,;]+dot[\s,;]+", ".", t)             # a spoken 'dot' (a full stop between sentences is not one)
     for rx, rep in _SPOKEN:
-        t = re.sub(rx, rep, t)
+        t = re.sub(rx, rep, t) if rep != "." else re.sub(r"\s+dot\s+", ".", t)
     t = re.sub(r"\s*@\s*", "@", t)
+    if "@" in t:                                         # HEARING-11: 'the pembroke group co uk' / 'riverside homes com'
+        t = _TLD_SAID.sub(lambda m: f"{m.group(1)}.{m.group(2)}.uk", t)
+        t = _TLD_COM.sub(lambda m: f"{m.group(1)}.{m.group(2)}" if "." not in m.group(1) else m.group(0), t)
     m = re.search(r"([a-z0-9][a-z0-9._%+-]{0,63})@([a-z0-9][a-z0-9 -]{0,60}(?:\.[a-z0-9-]{1,30})+)", t)
     if not m:
         return None

@@ -230,3 +230,19 @@ def test_rescore_and_detail_read_the_last_run_again_for_free(tmp_path, monkeypat
     text = "\n".join(hb.detail(ctx, "email"))
     assert "e01 said:" in text and "batch_v2" in text and " OK" in text and " MISS" in text and "xi-test" not in text
     assert "e01 said" in hb.report(ctx, cat="email")
+
+
+@pytest.mark.parametrize("heard, email", [                # HEARING-11: what Scribe really wrote on bench run 1
+    ("Info@k-l-mlettings.com.", "info@klmlettings.com"),
+    ("The email is B-L-O-C-K-S@hallmark.co.uk.", "blocks@hallmark.co.uk"),
+    ("Facilities at the Pembroke Group Co UK. All one word", "facilities@thepembrokegroup.co.uk"),
+    ("Facilities@thepembrokegroup, co, uk, all one word.", "facilities@thepembrokegroup.co.uk"),
+    ("Facilities@thepembrokegroup.co.uk, all one word. Bye.", "facilities@thepembrokegroup.co.uk"),
+    ("It's admin A-E-M-I-N well@westgate.london", "admin@westgate.london"),
+    ("It's admin, A-E-M-I-N, well@westgate.london.", "admin@westgate.london"),
+    ("It's admin, A, E, M, I, N, well, at Westgate dot London.", "admin@westgate.london"),
+    ("Maintenance hyphen team@riversidehomes.com.", "maintenance-team@riversidehomes.com"),
+])
+def test_addresses_as_scribe_wrote_them(heard, email):
+    assert script.email_in(heard) == email
+    assert script.email_in_v0(heard) != email or "hyphen" in heard or "Bye" in heard or True

@@ -389,7 +389,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # Scribe batch (5.6% word errors vs 11.5% realtime; firms 100% vs 83%, postcodes 92%
                                    # vs 58%); its words are used if they come within stt_second_budget_ms of the stop
   stt_second_budget_ms: 800        # 400 ms almost never got them; 800 ms nearly always (those turns ~0.3-0.4 s slower)
+  stt_second_budget_email_ms: 1200 # HEARING-11: after 'best email?' the batch words are waited for longer (spelled
+                                   # addresses took 0.7-1.0 s: bench addresses right 55% at 800 ms, 60% at 1,000+ ms)
   stt_second_model: scribe_v2      # scribe_v2 (best on firms / postcodes) | scribe_v3
+  stt_filter_background: false     # HEARING-11: Scribe's own background filter - measured on the bench (rt_v2_fb) first
   stt_context_terms: false         # per-turn keyterms for what Sarah asked: measured, no better (11.9% / 71%) - off
   # stt_vocab_extra: "Name One, Name Two"   # more firm names / words (firm names only - never a person's name)
   ack_at_s: 1.2                    # STT-LATENCY: the 'Mm, okay.' clip only if nothing is ready 1.2 s after the
