@@ -130,6 +130,28 @@ def store(db, kind: str, text: str, buttons: list, mode: str) -> int:
                      (kind, short_line(text, 160), text[:20000], json.dumps(buttons) if buttons else None, mode))
 
 
+_DIGITS = re.compile(r"\d+")
+
+
+def same_key(text: str) -> str:
+    """What makes two messages 'the same' for merging: the first line with every number blanked ('Live check: forms
+    0 in 2h' == 'Live check: forms 0 in 3h'); different firms / words stay different."""
+    return _DIGITS.sub("#", short_line(text, 160)).strip().lower()
+
+
+def sent_lately(db, kind: str, text: str, buttons: list, window_s: int | None = None) -> bool:
+    """TG-TIDY: True when the same kind of message, with the same first line (numbers aside) and the same buttons,
+    reached the chat in the last hour (ping / silent / sent in full). Only then is a new one kept to the app."""
+    ensure(db)
+    window_s = appsettings.MERGE_WINDOW_S if window_s is None else window_s
+    key, btn = same_key(text), json.dumps(buttons) if buttons else None
+    for r in db.all("SELECT title, buttons FROM app_inbox WHERE kind=? AND mode IN ('ping','silent','full') "
+                    "AND ts >= datetime('now', ?) ORDER BY id DESC LIMIT 50", (kind, f"-{int(window_s)} seconds")):
+        if same_key(r["title"]) == key and (r["buttons"] or None) == btn:
+            return True
+    return False
+
+
 def kind_of(kw: dict) -> str:
     k = str(kw.get("kind") or "info")
     return k if k in appsettings.NOTIFY_KINDS else "info"
@@ -146,13 +168,16 @@ def route(n, text: str, kw: dict) -> bool:
         return False
     kind = kind_of(kw)
     body = plain(text, bool(kw.get("html")))
+    buttons = _buttons(kw)
     try:
         mode = appsettings.notify_mode(db, kind)
-        mid = store(db, kind, body, _buttons(kw), mode)
+        if mode in ("ping", "silent") and appsettings.calm(db) and sent_lately(db, kind, body, buttons):
+            mode = "merged"                     # TG-TIDY: the same message reached the chat within the hour
+        mid = store(db, kind, body, buttons, mode)
     except Exception as e:
         log.warning("app inbox: %s", type(e).__name__)
         return False
-    if mode == "app":
+    if mode in ("app", "merged"):
         return True
     page = appsettings.NOTIFY_KINDS[kind][2]
     url = page_url(base, page, mid if page == "inbox" else None)
