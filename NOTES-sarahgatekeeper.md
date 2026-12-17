@@ -9,7 +9,7 @@ Branch `wip/sarahgatekeeper`. One commit per lesson, each merged with origin/mai
 | 3 | 77128aa5 (nothing new on main to merge) | After a transfer, the new person gets a fresh short intro and her own questions. |
 | 4 | ce4e37c6 (c346ac46) | The screener hears who and why in one short line. This is new wording, robot calls only. |
 | merge | 5f55ee10 | origin/main (release 0043) merged in. session.py imports both `acks` (main) and `gatekeeper` (mine). For test_sarahflow.py and NOTES-sarahflow.md (not my files) main's side was taken. |
-| 5 | see git log | The desk passes the message on, not her. Her message is one sentence and keeps her name (SARAH-TEACH #10). |
+| 5 | 9a9908d4 (d3dedea2) | The desk passes the message on, not her. Her message is one sentence and keeps her name (SARAH-TEACH #10). |
 
 Goal: she gets through a front desk as smoothly as a good human caller. She gives a short, clear reason, waits on hold, restarts cleanly after a transfer, and leaves a brief message or asks for the best email. She never invents a name or reason and never pushes past a no.
 
