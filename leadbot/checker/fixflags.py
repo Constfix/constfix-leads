@@ -69,3 +69,5 @@ ON = {
     "drop_surveyors": False,  # OPEN DECISION (Ray): building / home-buyer surveyors are 'finders' in the lead plan;
                               # True drops them (oddities 'surveyor'). OFF until Ray says so.
 }
+# switches built OFF on purpose until Ray decides (every other switch above defaults ON)
+OPEN_DECISIONS = frozenset({"drop_surveyors"})
