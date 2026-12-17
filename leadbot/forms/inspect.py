@@ -1340,6 +1340,9 @@ def inspect_page(ctx, firm, page, deadline: float | None = None, hints=None) -> 
     root = homes[0] if homes else None              # the firm's own home page first, else the site root
     follow = {start.split("#")[0], root, *hinted}
     details_only = False
+    hosted: list[str] = []               # SUPPLY-RECHECK: links on its own pages to its own hosted form
+    own_hosts = {h for h in (_host(start), _host(root or ""), _host(firm["website"] if "website" in firm.keys()
+                                                                    and firm["website"] else "")) if h}
     ident = dict(ctx.limits.get("identity", default={}) or {})
     while queue and len(tried) < 5:      # start, its contact links, the home page
         left = (deadline - time.monotonic()) if deadline else None
@@ -1389,6 +1392,12 @@ def inspect_page(ctx, firm, page, deadline: float | None = None, hints=None) -> 
             seen.append(_seen(info, url, form))
         except Exception:                          # noqa: BLE001 - diagnostics only
             pass
+        if not form and _host(info.get("url") or url) in own_hosts:
+            try:                                   # SUPPLY-RECHECK: a link to the firm's own HOSTED form (forms/hosted.py)
+                from .hosted import from_links
+                hosted += [h for h in from_links(info.get("links") or []) if h not in hosted]
+            except Exception:                      # noqa: BLE001 - extra, never stops the look
+                pass
         if form:
             info, form, toggled = _supplier_toggle(page, info, form)
         if form:
@@ -1424,6 +1433,9 @@ def inspect_page(ctx, firm, page, deadline: float | None = None, hints=None) -> 
             queue += [u for u in _contact_links(info, info["url"]) if u not in tried and u not in queue]
             if root and root not in tried and root not in queue:
                 queue.append(root)
+    got = _hosted_form(ctx, page, hosted, deadline, ident, consents, req_mkt)
+    if got is not None:
+        return got
     if fallback and (deadline is None or deadline - time.monotonic() > 6):
         status, blocked, err = B.goto(page, fallback)
         if not blocked and not err and status < 400:
@@ -1457,6 +1469,51 @@ def inspect_page(ctx, firm, page, deadline: float | None = None, hints=None) -> 
         return {"has_form": False, "transient": True, "pages": tried, "unfinished": True,     # form': another day
                 "reason": f"site too slow to look through in time ({len(tried)} page(s) read)", **extra}, None, []
     return {"has_form": False, "reason": "no general enquiry form found", "pages": tried, **extra}, None, []
+
+
+def _hosted_form(ctx, page, hosted: list[str], deadline, ident: dict, consents: bool, req_mkt: bool):
+    """SUPPLY-RECHECK 17 Dec (forms/hosted.py, switch forms.follow_hosted_forms, OFF): no form on the firm's own pages
+    but a 'Contact us' link to its own form on a form-builder's host -> that page, judged like any form page (CAPTCHA
+    per form, wrong-purpose, required boxes). robots.txt of the form host is obeyed; a refusal or an error there is
+    simply 'not this way' - never the firm's own site refusing us. -> (notes, form, plan) or None."""
+    try:
+        from .hosted import on
+        if not hosted or not on(ctx):
+            return None
+    except Exception:                              # noqa: BLE001
+        return None
+    if deadline is not None and deadline - time.monotonic() < 12:
+        return None
+    url = hosted[0]
+    try:
+        if not ctx.fetcher.allowed(url):
+            return None
+    except Exception:                              # noqa: BLE001 - can't read its robots.txt: not looked at
+        return None
+    left = (deadline - time.monotonic()) if deadline else None
+    status, blocked, err = B.goto(page, url, int(left * 1000) if left is not None else B.NAV_TIMEOUT_MS)
+    if blocked or err or status >= 400:
+        return None
+    B.wake(page)
+    info = B.analyse(page)
+    form = pick_form(info["forms"])
+    if not form and (deadline is None or deadline - time.monotonic() > 8):
+        page.wait_for_timeout(3000)                # form builders draw the form after the page loads
+        info = B.analyse(page)
+        form = pick_form(info["forms"])
+    if not form:
+        return None
+    try:
+        from . import captcha as CAP
+        info["captcha_form"] = CAP.classify_live(page, form)
+    except Exception:                              # noqa: BLE001 - no verdict: the page-wide check decides
+        info.pop("captcha_form", None)
+    notes, plan = classify(info, form, ident, consents=consents, req_marketing=req_mkt)
+    why = wrong_form(info, form, notes)
+    if why:
+        return None                                # a hosted booking / valuation / repair form: never ours
+    notes["hosted_form"] = True
+    return notes, form, plan
 
 
 def _supplier_toggle(page, info: dict, form: dict) -> tuple[dict, dict | None, str | None]:

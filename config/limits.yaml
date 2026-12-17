@@ -213,6 +213,16 @@ forms:                             # Ray (15 Dec 17:35): "our new form target…
     per_run: 8                     # (firewall / bot check), broken and wrong-purpose forms never. Job every 30 min.
     email_per_day: 80              # BLOCKB task 12: + email-lane firms whose check found no form (never Ray's big
     email_per_run: 6               # managers / Fixflo users); the same one look each, a usable form -> 'form'.
+  parked_recheck:                  # SUPPLY-RECHECK 17 Dec (forms/parked.py): parked firms whose record says detection
+    enabled: false                 # may have been wrong (rejected ONLY for 'no channel' with no form seen; CAPTCHA
+    per_run: 8                     # labels with no evidence on the form; sites that didn't load) get ONE look with
+    per_day: 200                   # today's finder (robots.txt, honest identity, nothing typed / sent). A usable form
+    budget_s: 240                  # with no person-check anywhere -> forms pool (rejected -> back to the checker,
+    max_waiting: 20                # every rule again). OFF: read 'leadbot forms.parked --report' / '--sample 20' first.
+  follow_hosted_forms: false       # SUPPLY-RECHECK 17 Dec (forms/hosted.py): no form on the firm's own pages but a
+                                   # 'Contact us' link to ITS form on a form-builder host (HubSpot / Jotform / Typeform
+                                   # / Google / Microsoft / Zoho / Tally ... share pages) -> that form is looked at and
+                                   # may be used. New place for a send: OFF until Ray says yes.
 
 budget:
   default_monthly_usd: 0           # Ray (15 Dec): free only. Free allowances (Brave's $5 credit) still work.
@@ -425,6 +435,14 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   elevenlabs_style: 0.0                  # style exaggeration: 0 keeps the latency down
   elevenlabs_speaker_boost: true
   elevenlabs_speed: 1.0                  # 0.7-1.2
+  elevenlabs_v4_similarity:              # PHONE-AUDIO 17 Dec: v4 Text to Dialogue 'similarity' (0-1, v4 only;
+                                         # unset = ElevenLabs' default 0.75, not sent). Speed / style / speaker
+                                         # boost don't exist on Text to Dialogue (Flash only)
+  out_level: true                        # PHONE-AUDIO: Sarah's level held at out_level_dbfs, as steady as a
+                                         # normal caller's (gain moves between sentences only; clips match it)
+  out_level_dbfs: -20                    # active speech level, dBFS (the scale of the calls' caller_dbfs_*)
+  out_level_max_db: 6                    # never more than this up or down
+  out_peak_dbfs: -1                      # peaks kept under this: the A-law / mu-law codec never clips
   loopback:                        # LOOPBACK 17 Dec (Ray 13:21 'keep testing grace yourself ... without me testing it',
                                    # 13:24 'do both'): Sarah rings a ROBOT test caller through Asterisk and her whole
                                    # live pipeline, scored automatically (voice/loopback.py; diag 'leadbot

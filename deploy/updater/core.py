@@ -407,6 +407,9 @@ MODULES: dict[str, dict] = {
                                                 "--sample": _int(0, 60)}},
     "finder.rewatch": {"pos": set(), "flags": {"--report": None}},      # agent 10: 60-day re-watch (read-only)
     "forms.refind": {"pos": set(), "flags": {"--report": None}},        # FIND1: one more look at 'no form' firms (read-only)
+    # SUPPLY-RECHECK 17 Dec: parked firms by recorded reason + today's static detection on the CACHED pages (no web
+    # request); --sample N: a read-only browser look at N 'recheck' firms (nothing stored). No --apply / --undo here.
+    "forms.parked": {"pos": set(), "flags": {"--report": None, "--no-cache-scan": None, "--sample": _int(1, 30)}},
     "finder.ico": {"pos": set(), "flags": {"--report": None}},          # read-only report (agent 6)
     # IMP6 16 Dec: registered providers of social housing - report, or fetch the gov.uk list to a temp file and count
     # (nothing stored; --ch = up to N exact-name Companies House searches, 1 per second)
@@ -461,6 +464,9 @@ MODULES: dict[str, dict] = {
     "voice.quality": {"pos": set(), "flags": {"--report": None, "--n": _int(1, 50)}},   # HUMAN-D: how human calls sound
     # V4-TTD 17 Dec: sets kv voice.reresolve only (the voice-agent re-checks Sarah's ElevenLabs voice) + prints it
     "voice.reresolve": {"pos": set(), "flags": {"--report": None}},
+    # PHONE-AUDIO 17 Dec: Grace's voice presets rendered (cached; at most --max-credits ElevenLabs credits a run),
+    # put through a G.711 phone line and measured (LUFS, level, peak, clipping, hiss) - numbers only, never a key
+    "voice.phonecheck": {"pos": set(), "flags": {"--report": None, "--max-credits": _int(100, 5000)}},
     # SIM 17 Dec: Sarah's words against scripted callers - text only, a throwaway database with one made-up row, never
     # dials or emails; model spend on the live database (cap), at most 120 model calls and one run per 15 min
     "voice.simulate": {"pos": set(), "flags": {"--report": None, "--max-calls": _int(1, 120), "--persona": _choice(
