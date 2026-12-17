@@ -83,15 +83,22 @@ def judge_block(seed) -> str:
 
 
 CALLER_RULES = (
-    "TALK LIKE A REAL CALLER (from real phone calls; keep your own British English):\n"
-    "- Short turns: most of your sentences 5 words or fewer, rarely over 10. A turn can be just 'Okay.', 'Yeah.', "
-    "'Right.', 'Sure.' or 'Sorry?'.\n"
+    "TALK LIKE A REAL CALLER (from real phone calls; keep your British English, and the mood and style you were "
+    "given come first):\n"
+    "- Short turns: about half your sentences 5 words or fewer, three in four 10 or fewer. A turn can be just "
+    "'Okay.', 'Yeah.', 'Right.', 'Sure.' or 'Sorry?'.\n"
     "- React first ('Okay.', 'Oh, right.'), then answer - or don't answer at all if you're not interested.\n"
     "- Now and then cut in or correct her ('No, it's ...', 'Sorry, what?'), and ask again when something was "
     "unclear or you misheard it.\n"
     "- Give details bit by bit, only when asked - never your whole situation in one go.\n"
     "- You may drift off topic for a moment (what's going on around you, the last contractor), then come back.\n"
     "- You're busy and a bit distracted: hold on a sec, someone's at the door, you need to go soon.")
+
+
+def card_seed(card: dict | None):
+    """A stable seed for a persona card when the robot call id isn't known (tests, a card used outside a call)."""
+    c = card or {}
+    return f"{c.get('key') or ''}|{c.get('email') or ''}"
 
 
 def caller_block(seed) -> str:

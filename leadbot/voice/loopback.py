@@ -1418,13 +1418,14 @@ class GameMind:
     """ROBOT-PLUS: the model-played caller's mind for one call - reply(heard, said) -> its state (what it says + the
     hidden openness / concerns addressed / decision / likeability / honesty flags). Spend: provider llm_robot."""
 
-    def __init__(self, card: dict, complete, can_spend=lambda: True):
+    def __init__(self, card: dict, complete, can_spend=lambda: True, seed=None):
         from . import robot_personas as rp
         self.card = card if card.get("rk") else {**card, "pack": card.get("pack") or rp.knowledge_pack(card.get("firm"))}
         self.complete, self.can_spend = complete, can_spend
         self.state: dict = {"openness": self.card.get("openness"), "concerns_addressed": [], "likeability": 5,
                             "flags": [], "decision": "continue", "converted": False, "turns": 0}
-        self.system = rp.rk_system(self.card) if self.card.get("rk") else rp.system_prompt(self.card)
+        # SARAH-TEACH: seed (the robot call id) picks the 2 real exchanges the caller gets for the feel
+        self.system = rp.rk_system(self.card, seed) if self.card.get("rk") else rp.system_prompt(self.card, seed=seed)
 
     def reply(self, heard: list[str], said: list[str]) -> dict:
         from . import robot_personas as rp
@@ -1453,13 +1454,13 @@ def _mind_fns(ctx, c: dict, rid: int):
 
 
 def game_mind(ctx, c: dict, rid: int, card: dict) -> GameMind:
-    return GameMind(card, *_mind_fns(ctx, c, rid))
+    return GameMind(card, *_mind_fns(ctx, c, rid), seed=rid)
 
 
 def bug_mind(ctx, c: dict, rid: int, card: dict):
     """BUG-HUNT: the bug hunter's mind (robot_bugs.BugMind) - the same model, spend line and day's budget as the game."""
     from .robot_bugs import BugMind
-    return BugMind(card, *_mind_fns(ctx, c, rid))
+    return BugMind(card, *_mind_fns(ctx, c, rid), seed=rid)
 
 
 def trap_weights(rdb, n: int = 300) -> dict:

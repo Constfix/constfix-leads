@@ -189,3 +189,54 @@ def test_ordinary_fixes_still_pass():
     for fix in ("Say 'Okay' and answer in under ten words.", "Ask again when she mishears instead of guessing.",
                 "Mention the backup offer once, then stop."):
         assert rn.parse(json.dumps({"natural": 50, "weakest": "wording", "fix": fix}))["fix"] == fix
+
+
+# ---------------------------------------------------------------- 3. the robot callers talk like real callers
+def _cards():
+    import random
+
+    from leadbot.voice import robot_bugs as rbug, robot_personas as rp
+    lib = rp.make_card("busy_block_manager", random.Random(3))
+    rk = rp.rk_card("block_manager", "s1", False, random.Random(3))
+    bug = rbug.bug_card(random.Random(3))
+    return lib, rk, bug
+
+
+def test_every_model_played_caller_gets_the_real_caller_block_and_two_real_exchanges():
+    from leadbot.voice import robot_bugs as rbug, robot_personas as rp
+    lib, rk, bug = _cards()
+    for system, seed in ((rp.system_prompt(lib, seed=41), 41), (rp.rk_system(rk, 41), 41),
+                         (rbug.system_prompt(bug, 41), 41)):
+        assert hr.CALLER_RULES in system
+        assert "never copy their words, facts or accent" in system
+        assert set(_shown(system)) == {e["id"] for e in hr.sample(41, 2)} and len(_shown(system)) == 2
+
+
+def test_the_callers_keep_their_persona_game_and_honesty_flags():
+    from leadbot.voice import robot_bugs as rbug, robot_personas as rp
+    lib, rk, bug = _cards()
+    sp = rp.system_prompt(lib, seed=9)
+    assert "Honesty flags" in sp and "claims_human" in sp and lib["email_spoken"] in sp and "THE GAME" in sp
+    assert sp.index("TALK LIKE A REAL CALLER") < sp.index("HIDDEN (never say these numbers)")
+    rs = rp.rk_system(rk, 9)
+    assert "THE GAME (hidden" in rs and rs.index("TALK LIKE A REAL CALLER") < rs.index("THE GAME (hidden")
+    assert "Insured with" not in rs                                          # a real buyer doesn't know our facts
+    bs = rbug.system_prompt(bug, 9)
+    assert "NOT buying" in bs and bs.rstrip().endswith('"decision": "continue" or "hang_up"}')
+    for i in range(40):                                                      # the judge's words stay with the judge
+        assert "bug" not in rbug.system_prompt(bug, i).lower().replace("debug", "") and "RAY" not in \
+            rbug.system_prompt(bug, i)
+
+
+def test_the_robot_call_id_picks_the_callers_examples(ctx):
+    from leadbot.voice import loopback as lb
+    lib, rk, bug = _cards()
+    c = lb.cfg(ctx)
+    g, b = lb.game_mind(ctx, c, 52, lib), lb.bug_mind(ctx, c, 52, bug)
+    want = {e["id"] for e in hr.sample(52, 2)}
+    assert set(_shown(g.system)) == want and set(_shown(b.system)) == want
+    assert set(_shown(lb.game_mind(ctx, c, 52, rk).system)) == want
+    other = [i for i in range(53, 80) if {e["id"] for e in hr.sample(i, 2)} != want][0]
+    assert set(_shown(lb.game_mind(ctx, c, other, lib).system)) != want
+    # outside a call the card picks them, and the same card always gets the same ones
+    assert lb.GameMind(lib, lambda s, u: "").system == lb.GameMind(lib, lambda s, u: "").system
