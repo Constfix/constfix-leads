@@ -1,0 +1,122 @@
+== diag 0ff-facts1 at 2026-12-17T16:37:57Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key LIKE 'decision:%' ORDER BY key
+key	value
+decision:block_secretaries	{"answer": "yes", "at": "2026-12-17T14:53:34Z"}
+decision:email_pace	{"answer": "yes", "at": "2026-12-17T14:52:33Z"}
+decision:ico_searches	{"answer": "yes", "at": "2026-12-17T14:53:39Z"}
+decision:prs_members	{"answer": "yes", "at": "2026-12-17T14:53:13Z"}
+decision:quote_forms	{"answer": "yes", "at": "2026-12-17T14:53:40Z"}
+decision:register_proof	{"answer": "yes", "at": "2026-12-17T14:52:28Z"}
+decision:rotation_pause	{"answer": "yes", "at": "2026-12-17T14:53:20Z"}
+decision:schools	{"answer": "yes", "at": "2026-12-17T14:53:28Z"}
+decision:surveyors	{"answer": "yes", "at": "2026-12-17T14:52:38Z"}
+(9 row(s))
+
+$ sql: SELECT key, substr(value,1,3500) FROM kv WHERE key IN ('company_profile','company_profile_skipped')
+key	substr(value,1,3500)
+company_profile	{"vat_number": "GB347237687", "year_established": "2020", "staff_count": "32", "trades_confirm": "ok", "areas_confirm": "ok", "response_time": "emergencies same day , routine. within 3 working days", "hs_contact_confirm": "ok", "references": "Urang - Jane Smith, Property Manager, jane@urang.co.uk", 
+company_profile_skipped	["other_accreditations"]
+(2 row(s))
+
+$ sql: SELECT substr(key,1,instr(key||':',':')-1) p, COUNT(*) n FROM kv GROUP BY p ORDER BY n DESC LIMIT 60
+p	n
+ch_seen	41272
+rejudge	2487
+dir_seen	2059
+ch_cursor	1955
+ch_agent	1470
+form_try	1350
+form_retry	1007
+umb1	964
+supply_recheck	934
+rescue	866
+ndp2	558
+segresc	539
+owners	450
+check_retry	414
+guard_page	400
+final_domain	392
+fact_nollm	363
+portal_rp	360
+segai	299
+llord	282
+reg_looked	270
+rmc_agent	246
+officers	242
+relook1	235
+refind	211
+area1	179
+area4	162
+ch_agent_retry	154
+requeued_fixed	146
+check_retry_late	114
+form_filter	91
+agent_boost	86
+client_no	80
+job_last	76
+sic_only	65
+ndp	60
+area2	60
+rot_defer	51
+hygiene_prev	48
+refact	38
+dup_of	33
+assist_gate	32
+segrec	26
+link_recheck	20
+form_plain_retry	20
+form_fresh	20
+form_fail	19
+finder_used	18
+claude_search_skip	18
+net_looked	17
+form_dry	17
+portal_checked	15
+no_contact_swept	15
+warm_scanned	12
+no_sales	11
+gap_agent	10
+form_5xx	10
+email_held	10
+osm_cursor	9
+link_recheck_ch	9
+(60 row(s))
+
+$ sql: SELECT type, COUNT(*) n, MIN(ts), MAX(ts) FROM events WHERE type IN ('decision_answered','outcome','assist_prompt','registration_done_by_ray','not_a_fit','telegram_owner_set','unapproved') GROUP BY type
+type	n	MIN(ts)	MAX(ts)
+assist_prompt	1	2026-12-15 16:54:45	2026-12-15 16:54:45
+decision_answered	10	2026-12-17 14:52:28	2026-12-17 14:53:40
+telegram_owner_set	1	2026-12-15 10:57:04	2026-12-15 10:57:04
+(3 row(s))
+
+$ sql: SELECT id, ts, substr(data,1,300) FROM events WHERE type='decision_answered' ORDER BY id DESC LIMIT 30
+id	ts	substr(data,1,300)
+26546	2026-12-17 14:53:40	{"id": "quote_forms", "answer": "yes", "at": "2026-12-17T14:53:40Z"}
+26545	2026-12-17 14:53:39	{"id": "ico_searches", "answer": "yes", "at": "2026-12-17T14:53:39Z"}
+26541	2026-12-17 14:53:34	{"id": "block_secretaries", "answer": "yes", "at": "2026-12-17T14:53:34Z"}
+26536	2026-12-17 14:53:28	{"id": "schools", "answer": "yes", "at": "2026-12-17T14:53:28Z"}
+26535	2026-12-17 14:53:20	{"id": "rotation_pause", "answer": "yes", "at": "2026-12-17T14:53:20Z"}
+26534	2026-12-17 14:53:13	{"id": "prs_members", "answer": "yes", "at": "2026-12-17T14:53:13Z"}
+26533	2026-12-17 14:52:55	{"id": "quote_forms", "answer": "later", "at": "2026-12-17T14:52:55Z"}
+26532	2026-12-17 14:52:38	{"id": "surveyors", "answer": "yes", "at": "2026-12-17T14:52:38Z"}
+26531	2026-12-17 14:52:33	{"id": "email_pace", "answer": "yes", "at": "2026-12-17T14:52:33Z"}
+26530	2026-12-17 14:52:28	{"id": "register_proof", "answer": "yes", "at": "2026-12-17T14:52:28Z"}
+(10 row(s))
+
+$ sql: SELECT kind, COUNT(*) n, MIN(ts), MAX(ts) FROM app_inbox GROUP BY kind ORDER BY n DESC
+kind	n	MIN(ts)	MAX(ts)
+info	72	2026-12-16 01:07:12	2026-12-17 16:34:19
+pulse	19	2026-12-16 09:00:11	2026-12-17 16:00:00
+reply	9	2026-12-16 01:31:16	2026-12-17 16:27:18
+alert	5	2026-12-17 08:55:08	2026-12-17 15:45:39
+supply	4	2026-12-16 07:09:12	2026-12-17 12:17:57
+warm	3	2026-12-16 10:03:17	2026-12-17 16:27:16
+byhand	3	2026-12-16 08:02:24	2026-12-17 08:00:37
+problem	2	2026-12-16 03:15:21	2026-12-17 03:15:24
+kit	2	2026-12-16 01:31:16	2026-12-17 10:58:27
+failures	2	2026-12-16 06:45:19	2026-12-17 06:45:22
+spam_stop	1	2026-12-16 10:36:12	2026-12-16 10:36:12
+report	1	2026-12-16 18:00:09	2026-12-16 18:00:09
+morning	1	2026-12-17 05:00:13	2026-12-17 05:00:13
+(13 row(s))
