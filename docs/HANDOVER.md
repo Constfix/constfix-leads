@@ -6,12 +6,12 @@ Give this file to the next Claude, with this message:
 
 The new account needs GitHub connected with push access to **Constfix/constfix-leads**. Everything else goes through GitHub.
 
-## 0. UPDATE 17 Dec 2026, 17:05 UK (read this first; sections 1-8 below are from 05:00 UK and partly out of date)
+## 0. UPDATE 17 Dec 2026, 17:55 UK (read this first; sections 1-8 below are from 05:00 UK and partly out of date)
 
 **Start message for the next Claude:** "You are taking over ConstFix's lead bot and AI caller Sarah from another Claude session. Clone GitHub Constfix/constfix-leads (needs push access), read docs/HANDOVER.md section 0 first, then sections 1-8, docs/MEMORY.md and docs/handover/BOARD.md. Keep every rule in 0.4 and section 5. Restart the agents in 0.6 (one task each, own branch wip/<task>), release after local tests (0.3), and send Ray a short progress update about every 10 minutes."
 
 ### 0.1 Live now
-- Newest release: see `diag-results` (status lines "status: deployed release-…" then "status: voice voice up release-…"). 17 Dec releases (Tbilisi time in the name): 1650 Grace v4, 1702 Scribe hearing, 1715 voice lock + credits, 1731 Mini App redesign (dark default), 1737 supply ($600 AI search, relook 1500/day), 1755/1756 Sarah listens (playout clock, EchoGuard), 1814 calm chat + Brave keyword bank, 1815/1818 robot caller + bare-yes fix, 1827 faster barge-in + phone level, 1849 sources on (PRS, CQC, schools, academies) + subcontract lane, 1909 robot scale + style, 1917 iOS full screen, 1929 short close, 1945/2020 robot memory guard, 2003/2031 Ray's call-13/14 fixes, 2041 smarter robots (accents, moods, background voices), 2055 company facts + call outcome tags + robot knowledge base + hearing bench/email parser, then the seasonal line.
+- Newest release: see `diag-results` (status lines "status: deployed release-…" then "status: voice voice up release-…"). 17 Dec releases (Tbilisi time in the name): 1650 Grace v4, 1702 Scribe hearing, 1715 voice lock + credits, 1731 Mini App redesign (dark default), 1737 supply ($600 AI search, relook 1500/day), 1755/1756 Sarah listens (playout clock, EchoGuard), 1814 calm chat + Brave keyword bank, 1815/1818 robot caller + bare-yes fix, 1827 faster barge-in + phone level, 1849 sources on (PRS, CQC, schools, academies) + subcontract lane, 1909 robot scale + style, 1917 iOS full screen, 1929 short close, 1945/2020 robot memory guard, 2003/2031 Ray's call-13/14 fixes, 2041 smarter robots (accents, moods, background voices), 2055 company facts + call outcome tags + robot knowledge base + hearing bench/email parser, 2101 seasonal line, 2120 email-correction fix + follow-up email after calls + per-firm brief, 2125 robot upgrade (researched buyer personas, gatekeepers, honesty judge, best-opening A/B robot-only, weak-spot training, Sarah coach card), 2131 Ray's call-15 fixes (one short re-open 'Hi, sorry, it's Sarah from ConstFix.', never 'Sarah' as the caller's name, no second time ask, whole answers up to 35 words, why-us playbook, plain answer to a confused caller), 2145 two-pass hearing (Scribe batch v2, 800 ms, entity turns only) + faster goodbye turn end + bug-hunter robots (30%, bug judge, --bugs), 2149 people skills (mood, small talk, honest AI answers) + Ray's persona (gated).
 - Voice stack: Telnyx SIP -> Asterisk 22 chan_websocket -> Pipecat 1.18. Hearing ElevenLabs Scribe v2 Realtime (whisper fallback). Model claude-haiku-5-5 (prompt cache, pre-warm). Voice LOCKED to ElevenLabs Grace (LZAcK8Cx5QjdQhfBsJQZ) eleven_v4_turbo, Flash same-voice backup only; never another voice.
 - Robot caller (tests Sarah without Ray): Asterisk Local loopback, separate robot DB (voice-robot.sqlite), Piper/VCTK accents, LLM "game" personas, 1,000/day target, $10/day model cap, memory recycle at 2,300 MB. Report: `leadbot voice.loopback --report [--summary --since-id N] [--call N]`.
 - Forms: target 1,000 accepted/day; the limit is SUPPLY (~650 form-capable firms). AI firm search $600/month (Ray), Brave free 1,000 only (no paid Brave).
@@ -27,6 +27,9 @@ The new account needs GitHub connected with push access to **Constfix/constfix-l
 - Weak-spot training (16:53 "good"): robots focus each day on the firm type Sarah scored worst on.
 - Hearing must be "10/10".
 - NOT approved / not asked yet: "past clients" email lane from Tradify (idea 2, no answer).
+- Bug-hunter robots (21:30 Tbilisi): robots try to catch Sarah out; built and live (2145).
+- People skills (21:30): moods, humour, small talk, expressions; live (2149).
+- PERSONA (Ray 21:35-21:36, "everyone's given consent, lawyers agreed"): "Sarah is 34, married with two kids, originally from Chechnya and raised in London." Built GATED (limits voice.persona, enabled true): only on briefed calls (call-list firms that signed + robot + Ray's test phone); only when asked something personal or one small-talk line; max one detail a call unless asked again; never next to a pitch; only claims matching the text pass check_reply (no invented names, ages, stories); off for the rest of a call once any AI line is said; "are you real / an AI / a robot?" is ALWAYS answered with the AI line. Unbriefed callers never hear it.
 
 ### 0.3 How to release now (GitHub Actions is down for billing, so no ci.sh)
 ```
@@ -50,16 +53,24 @@ tag=release/20261217-$(TZ=Asia/Tbilisi date +%H%M); git push github HEAD:main HE
 - CALL-TEST bench (wip/calltest): 12/12 PASS on Scribe and whisper paths; barge stop ~0.70 s; reply ~2.1-2.3 s.
 - Robots (calls #64-#123): first audio median 2.86 s, reply gap median 1.16 s (p90 2.16 s). Top fails: no close (busy persona), turns >30 words, whisper phantoms ("Five.", invented names), email kept wrong after a correction (#90 #97 #103 #109 #114; fix in progress wip/emailfix), slow replies (CPU). Cost ~$0.005/call; llm_share 0.2 allows ~1,000/day under the $10 cap.
 
-### 0.6 Work in flight (restart these as agents if the old session is gone; each branch is pushed to GitHub)
-| Task | Branch | Next |
+### 0.6 Work in flight (17:55 UK; restart these as agents in the new session; branches are pushed to GitHub)
+| Task | Branch | State / next |
 |---|---|---|
-| EMAIL-FIX | wip/emailfix | Sarah keeps a corrected email (calls above); read back only the corrected part |
-| FOLLOWUP | wip/followup | instant email after call (approved line + 2 PDFs), only confirmed emails, live DB only, PECR corporate fail-closed; then release |
-| LOOPBACK6 | wip/loopback6 | wire robot_knowledge (rk.persona_brief for LLM personas, rk.judge_notes for scorer only), per-firm-type scores, weak-spot training, best-opening A/B (robot only), daily Sarah coach line, Piper "Const Fix" respelling, llm_share 0.2, shorter persona turns |
-| HEARING-10 | wip/hearing10 | run `leadbot voice.hearbench --run --set full --wait 540` then `--report`; two-pass final words, per-turn keyterms, robot Scribe share |
-| FIRM-BRIEF | wip/firmbrief | per-call brief about the firm Sarah is calling (no names under NDA) |
-| CALL-TEST | wip/calltest | bench every new main |
-| Tradify | (Ray's laptop only) | read-only aggregates were taken 17 Dec: 3,445 jobs in Tradify, 1,095 active, nearly all managing agents/RTM/housing providers. Never names. |
+| HEARING-11 | wip/hearing11 (+ wip/hearing10 notes) | after 2145 is voice up: `leadbot voice.hearbench --rescore --detail email`, then `--detail short`; fix spelled-letter emails (emails are the weak spot: realtime 25%, batch 45%); re-score free; release |
+| ACKGUARD | wip/ackguard (WIP, tests not yet run) | backchannel never during Smart Turn hold / within BC_GAP_S of an ack clip; whisper early words read by ending_heard. Run tests + voice suite, bench, release |
+| CALL-TEST | wip/calltest (NOTES-calltest.md) | bench every new release on Scribe + whisper paths (12 scenarios) |
+| Robot reports | (no branch) | after each voice release: `leadbot voice.loopback --summary`, `--bugs`, `--call N`; fix the top bug type |
+| Tradify | (Ray's laptop only) | read-only aggregates taken 17 Dec: 3,445 jobs in Tradify, 1,095 active. Never names. |
+Done today and released: facts, calltags, robotknow, hearing10, emailfix, followup, firmbrief, loopback6, brain6, bughunt, byeturn, human2 (see NOTES-*.md on each branch where present).
+
+### 0.6b Open decisions for Ray (ask once, short)
+1. Best opening: robots A/B 4 openings; Ray picks the winner from `--summary` (real calls stay on "Hi, it's Sarah from ConstFix, have you got two minutes?" until then; add the winner to script.APPROVED_OPENINGS + voice.opening_variant).
+2. Re-open line "Hi, sorry, it's Sarah from ConstFix." (built; Ray was told, no objection yet).
+3. Persona: may it continue after she has said she's an AI (now: no)? Add "Sarah's the character ConstFix gave me" to the AI line (now: no)?
+4. Follow-up email: set VOICE_TEST_EMAIL (Ray's own address) to receive a sample on his test call; mention the attachments in the text?; firms on his list with no checked company record get no email (PECR fail-closed) - keep?
+5. Firm-brief website top-up read (voice.firm_brief.topup true) - keep?
+6. Past-clients email lane from Tradify (idea 2) - not answered.
+7. The 159-firm consent list is still not imported (call_consent has only Ray's 2 test rows): Ray uploads it in Mini App Settings -> AI calls.
 
 ### 0.7 Next steps
 1. Release each branch above as it is READY (local tests, then release).
