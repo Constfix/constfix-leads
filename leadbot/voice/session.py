@@ -37,7 +37,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import consent, naturalness, script, social, style
+from . import acks, consent, naturalness, script, social, style
 
 MAX_TURNS = 14
 # TIMING 17 Dec: a turn over length without a question says only the question that follows (at most this many
@@ -1666,6 +1666,10 @@ class CallSession:
         # STYLE 17 Dec: fresh reactions, an 'um' after the reaction on about half her turns (never two running),
         # contractions, plain words, a light tag on a reaction now and then - per sentence, as it streams
         sty = self._style(said, self._unclear(self.transcript[-1]))
+        # SARAH-ACKS 18 Dec: her first words react to what they said, like real people ('Okay.' to information,
+        # 'Lovely.' to a yes, 'Oh no.' to a problem of theirs, nothing in front of an answer); limits voice.react_fit
+        fit_on = acks.on(self)
+        heard = acks.heard_kind(said, unclear) if fit_on else None
         # HUMAN2 17 Dec: their mood (tags, no 'um' when annoyed / rushed / sad), one small-talk line a turn, Ray's
         # persona only on a briefed call and only when asked / in small talk, no life of her own otherwise
         soc = self._social_on()
@@ -1811,6 +1815,10 @@ class CallSession:
                             words = script.no_ack_before_answer(words, said) if words else words   # BRAIN6
                             if not words:
                                 continue
+                            if heard:                    # SARAH-ACKS: a reaction that fits what they said
+                                words = acks.fit(words, heard, sty.used)
+                                if not words:
+                                    continue
                             words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice
                         was_first, first = first, False
                         words, kept = script.tidy_um(words, um_free)

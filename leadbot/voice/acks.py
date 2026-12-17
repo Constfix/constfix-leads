@@ -1,0 +1,157 @@
+"""SARAH-ACKS 18 Dec: the first one to three words of Sarah's reply, her reaction, fit what the caller just said, the
+way real people react on the phone. Varied, matched, short: 'Lovely.' to a yes, 'Oh right.' to news, 'Okay.' to
+plain information, 'Oh no.' to a problem of theirs, nothing in front of the answer to their question.
+
+What was measured (scripts kept outside the repo; numbers only):
+  - 11,285 real US home-service calls (AIxBlock home_service_inbound, see human_reference.py for source and licence),
+    358,041 turns split the SARAH-TEACH way. 45% of turns open with a reaction. 'Okay' is 28% of those reactions,
+    37% with 'Okay, thank you' / 'Okay, perfect' ..., then 'Yes' 15%, 'Yeah' 10%, 'Thank you' 8%, 'All right' 7%.
+    'Got it' is under 0.3%. After a yes: 'Okay' 27%, 'Thank you' 7%, 'All right' 6%, 'Perfect' 2%. After a question
+    60% of turns open with NO reaction: the answer comes first.
+  - Sarah, robot calls #266-#308: 52% of her model turns open with a reaction, but 'Got it' is 17% of them; 'Right.'
+    answered 'Awful morning, the boiler's gone at home.' (#271), 'Sure.' answered 'I get ten of these calls a day'
+    (#270), 'Mm, okay.' answered 'I'm in the middle of something' (#311 #315).
+Only her MODEL sentences pass here (session.hear_stream, first sentence of a turn); Ray's fixed lines, the opening,
+the AI lines, the read-back and the close never do. Nothing is invented: a misfit reaction becomes another reaction
+or goes; the rest of the sentence is kept as written. limits voice.react_fit: true / 'robot' (default: robot calls
+only, until Ray decides; OPEN DECISIONS in NOTES-sarahacks.md) / false.
+"""
+from __future__ import annotations
+
+import re
+
+from . import script, style
+
+SWITCH = "react_fit"
+DEFAULT = "robot"
+
+# a problem of theirs (bad news): 'Oh no.' - never 'Brilliant.' / 'Got it.' / 'Right.' (#271)
+_TROUBLE = re.compile(
+    r"(?i)\b(?:awful|terrible|horrible|nightmare|stress(?:ed|ful)?|rough (?:day|week|morning)|bad (?:day|week|"
+    r"morning)|(?:has|'s|is) (?:gone|broken|packed up|died|flooded)|broke(?:n)? down|burst|flood(?:ed|ing)?|"
+    r"leak(?:ing|s|ed)?|(?:water|damp|mould|mold) (?:everywhere|coming|problem)|no (?:heating|hot water|power)|"
+    r"(?:off|out) sick|short[- ]staffed|(?:let|letting) us down|(?:didn'?t|never) (?:turn(?:ed)? up|show(?:ed)? up)|"
+    r"useless|unreliable|complain(?:t|ts|ing)|struggl(?:e|ing)|chaos|chaotic|manic|hectic|mad (?:here|today|"
+    r"at the moment)|snowed under|been a (?:pain|nightmare)|a (?:real )?pain|fed up|sick of)\b")
+# news about them, not an answer to her question: 'Oh right.' ('We've just changed contractors.', 'I'm new here.')
+_NEWS = re.compile(
+    r"(?i)\b(?:actually|just (?:started|joined|moved|changed|switched|taken over|took over|signed|been)|"
+    r"(?:i'?m|i am|we'?re|we are) (?:new|only|mostly|just|actually)\b|(?:recently|lately)|new (?:here|to)|"
+    r"(?:moved|changed|switched|merged|restructured|taken over)|(?:she|he|they)(?:'s| is|'re| are) (?:left|away|off|"
+    r"on holiday|not in|out)|not in (?:today|the office)|on (?:holiday|leave)|different (?:department|office|team)|"
+    r"(?:head|main) office (?:does|deals|handles|sorts)|(?:it'?s|that'?s) not (?:me|us|my)|we don'?t (?:do|deal|"
+    r"handle|look after))\b")
+# a no / a soft no: 'Fair enough.' - never 'Brilliant.' / 'Lovely.' to it
+_NO = re.compile(
+    r"(?i)^\W*(?:no|nope|nah|not really|not at the moment|not right now|not interested)\b|"
+    r"\b(?:not interested|we'?re (?:all )?(?:sorted|fine|covered|good|okay|ok)(?: for| with| thanks|\W*$)|"
+    r"(?:we|i)(?:'ve| have)? (?:already )?got (?:someone|somebody|people|a firm|a contractor|our own|enough)|"
+    r"(?:we|i) already (?:have|use|work with)|(?:we|i) (?:don'?t|do not) need|no need|no thanks?)\b")
+# a yes said as a yes ('Yeah, go on.', 'Sure, two minutes.'), at the start - never 'later So did. Yeah.' (#285,
+# misheard): 'Lovely.' is warmth, and nobody gets warmth for words we may not have heard right
+_YES_START = re.compile(r"(?i)^\W*(?:(?:hello|hi|hiya|oh|um+|uh+|er+|ah|sarah)\W+)*(?:yes|yeah|yep|yup|yea|sure|of course|"
+                        r"go on|go ahead|fire away|absolutely|definitely|certainly|please|fine|that'?s fine|why not|"
+                        r"ok(?:ay)?,? (?:go on|sure|yes|yeah|fine|then)|sounds (?:good|great|fine|lovely))\b")
+_THANKS = re.compile(r"(?i)^\W*(?:(?:okay|ok|right|alright|all right|oh|ah|yeah|yes)\W+)?(?:thanks|thank you|cheers|ta)"
+                     r"\b[^?]{0,20}$")
+
+GOOD = {"lovely", "oh lovely", "oh nice okay", "oh nice", "great", "oh great", "brilliant", "perfect"}
+# the reactions that misfit each kind of thing heard -> what she says instead, the first one not said yet on this call
+# (None: no reaction - the answer first; none left: the reaction goes, never a warmer or colder one)
+MISFIT = {
+    "question": (GOOD | {"got it", "mm okay", "okay", "ok", "i see", "ah i see", "fair enough", "oh fair enough",
+                         "yeah fair enough", "that makes sense", "makes sense", "yeah makes sense", "no worries",
+                         "no worries at all", "ah no worries", "no problem", "no problem at all"}, None),
+    "yes": ({"got it", "sure", "fair enough", "oh fair enough", "yeah fair enough", "that makes sense",
+             "makes sense", "yeah makes sense", "i see", "ah i see", "no worries", "no worries at all",
+             "ah no worries", "of course", "course", "no problem", "no problem at all", "mm okay", "oh no",
+             "ah that s a pain", "oh right okay", "oh okay", "ah okay"}, ("Lovely.", "Great.", "Okay.")),
+    "no": (GOOD | {"got it", "sure", "of course", "course", "mm okay", "oh okay", "oh no"}, ("Fair enough.", "Okay.")),
+    "trouble": (GOOD | {"got it", "sure", "okay", "ok", "mm okay", "right", "fair enough", "oh fair enough",
+                        "yeah fair enough", "no worries", "no worries at all", "ah no worries", "of course", "course",
+                        "that makes sense", "makes sense", "i see", "ah i see", "yeah", "no problem",
+                        "no problem at all", "oh okay", "ah okay"}, ("Oh no.", "Ah, that's a pain.")),
+    "busy": (GOOD | {"got it", "mm okay", "i see", "ah i see", "that makes sense", "makes sense", "oh okay",
+                     "oh nice"}, ("No worries.", "Of course.", "Okay.")),
+    "news": (GOOD | {"got it", "mm okay", "sure", "of course", "course", "no worries", "no worries at all"},
+             ("Oh right.", "Ah, right.", "Okay.")),
+    "info": ({"got it"}, ("Okay.",)),
+}
+
+
+def on(session) -> bool:
+    """limits voice.react_fit for this call (session._switch: true / 'robot' / false)."""
+    try:
+        return bool(session._switch(SWITCH, DEFAULT))
+    except Exception:                                    # noqa: BLE001 - no switch: off
+        return False
+
+
+def heard_kind(said: str | None, unclear: bool = False) -> str | None:
+    """What kind of thing they just said, for the reaction: 'question', 'busy', 'trouble', 'no', 'yes', 'news',
+    'thanks', 'info' - or None (a greeting, a bare 'okay' / 'mm', words surely misheard: the other guards decide)."""
+    t = " ".join(str(said or "").split())
+    if not t or unclear or script.just_greeting(t) or script.weak_answer(t):
+        return None
+    if script.cant_talk(t):
+        return "busy"
+    if script.asks_question(t):
+        return "question"
+    if _TROUBLE.search(t):
+        return "trouble"
+    if _NO.search(t) or script.wants_out(t):
+        return "no"
+    if script.clear_yes(t) and _YES_START.match(t):
+        return "yes"
+    if _THANKS.match(t):
+        return "thanks"
+    if _NEWS.search(t):
+        return "news"
+    return "info"
+
+
+def misfit(reaction: str | None, kind: str | None) -> bool:
+    """A reaction (style.reaction's normalised form) that doesn't fit what they said."""
+    if not reaction or kind not in MISFIT:
+        return False
+    return style._norm(reaction) in MISFIT[kind][0]
+
+
+_FIXED = frozenset(script.APPROVED_TEXTS)               # Ray's lines, word for word: never touched here
+_THANKS_AFTER = re.compile(r"(?i)^(?:thanks|thank you|cheers)(?: (?:so much|for that|a lot))?[.!,]?\s*")
+
+
+def pick(kind: str | None, used=()) -> str | None:
+    """The reaction that fits `kind`, the first of its list not said yet on this call ('Okay.' may come back)."""
+    alts = MISFIT.get(kind, (None, None))[1]
+    if not alts:
+        return None
+    said = {style.canon(u) for u in used}
+    for a in alts:
+        r = style.reaction(a)
+        if r in style._FREE or style.canon(r) not in said:
+            return a
+    return None
+
+
+def fit(text: str, kind: str | None, used=()) -> str:
+    """Her reply's first sentence with a reaction that fits what they said ('Got it. It's me who ...' after 'It's
+    Sandra who sorts that.' -> 'Okay. It's me ...'). A reaction that fits, or none, leaves it as written; to a
+    question a misfit reaction just goes (and a 'thanks' stuck to it), so the answer comes first. '' when nothing
+    is left (the sentence was only that reaction)."""
+    if not text or kind not in MISFIT or text in _FIXED:
+        return text
+    m = style._REACT.match(text)
+    if not m or not misfit(m.group("r"), kind):
+        return text
+    rest = text[m.end():].lstrip(" ,.!-\u2013\u2014")
+    alt = pick(kind, used)
+    if alt is None:                                      # their question: the answer first, no reaction (or every
+        if kind == "question":                           # fitting one was said already: none)
+            rest = _THANKS_AFTER.sub("", rest, count=1)
+        return rest[:1].upper() + rest[1:] if rest else ""
+    if not rest:
+        return alt
+    if m.group("p") == ",":                              # 'Got it, so who ...' -> 'Okay, so who ...'
+        return alt.rstrip(".") + ", " + style._lower_first(rest)
+    return alt + " " + rest[:1].upper() + rest[1:]
