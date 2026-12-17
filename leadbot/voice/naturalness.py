@@ -236,6 +236,58 @@ def _ampm_spoken(m: re.Match) -> str:
     return words + (" a.m." if m.group(3).lower() == "a" else " p.m.")
 
 
+# SARAH-VOICE 18 Dec: addresses, web addresses and postcodes the way a person reads them out. Real people say an email
+# at about half their usual pace, with a small break in one gap in four or five (AIxBlock calls): one comma before the
+# 'dot co dot uk' is that break (v4 has no speed setting; a comma is its pause).
+_ADDR_SYM = {".": " dot ", "_": " underscore ", "-": " dash ", "+": " plus "}
+_EMAIL = re.compile(r"(?<![\w.+-])([A-Za-z0-9][\w.+-]*)@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
+_TLD = r"(?:co|org|gov|ac|ltd|me|net)\.uk|com|net|org|uk|io|london"
+_WEB = re.compile(r"(?<![\w@.-])((?:www\.)?[A-Za-z0-9-]+)\.(" + _TLD + r")(?![\w-])", re.IGNORECASE)
+_SAID_EMAIL = re.compile(r"\b([\w]+) at ([\w-]+(?: dash [\w]+)*) dot (co dot uk|org dot uk|com|net|org)\b", re.IGNORECASE)
+_POSTCODE = re.compile(r"\b([A-Z]{1,2})(\d{1,2}|\d[A-Z]) ?(\d)([A-Z]{2})\b")
+_BRAND = re.compile(r"\bconstfix\b", re.IGNORECASE)
+
+
+def _label_spoken(s: str) -> str:
+    return " ".join("".join(_ADDR_SYM.get(c, c) for c in s).split())
+
+
+def _email_spoken(m: re.Match) -> str:
+    local, labels = m.group(1), m.group(2).split(".")
+    return f"{_label_spoken(local)} at {_label_spoken(labels[0])}, dot {' dot '.join(labels[1:])}"
+
+
+def _web_spoken(m: re.Match) -> str:
+    name, tld = m.group(1), m.group(2)
+    www = name.lower().startswith("www.")
+    name = name[4:] if www else name
+    return ("w w w dot " if www else "") + _label_spoken(name) + " dot " + " dot ".join(tld.lower().split("."))
+
+
+def _postcode_spoken(m: re.Match) -> str:
+    """'WC2H 9JQ' -> 'W C two H, nine J Q'; 'SE16 4AB' -> 'S E sixteen, four A B' (letters one by one, numbers as
+    words, a breath between the two halves)."""
+    area, dist, sector, unit = m.groups()
+    d = num_words(int(dist)) if dist.isdigit() else f"{_ONES[int(dist[0])]} {dist[1]}"
+    return f"{' '.join(area)} {d}, {_ONES[int(sector)]} {' '.join(unit)}"
+
+
+def _aliases(skip: tuple) -> list[tuple[str, str]]:
+    """The Sarah UK dictionary's respellings (pronounce.RULES) said in the text itself - on v4's Text to Dialogue voice
+    the dictionary is not attached, so 'CHAS' was read letter by letter. ConstFix has its own rule; VAT stays (both
+    'vat' and 'V A T' are British); a word the attached dictionary covers (skip) is left to it."""
+    from .pronounce import RULES
+    return [(w, a) for w, a in RULES if w not in ("ConstFix", "Constfix", "VAT") and w not in skip]
+
+
+def speak_addresses(text: str) -> str:
+    """Emails, web addresses and postcodes as a person reads them out (only the voice gets this)."""
+    t = _EMAIL.sub(_email_spoken, text)
+    t = _SAID_EMAIL.sub(lambda m: f"{m.group(1)} at {m.group(2)}, dot {m.group(3)}", t)
+    t = _WEB.sub(_web_spoken, t)
+    return _POSTCODE.sub(_postcode_spoken, t)
+
+
 def speak_text(text: str, skip: tuple = ()) -> str:
     """The words as Sarah should SAY them (only the voice gets this; meaning never changes):
     '31st' -> 'thirty-first', '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '020 3290 8568' -> 'oh-two-oh,
@@ -246,8 +298,12 @@ def speak_text(text: str, skip: tuple = ()) -> str:
     t = str(text or "")
     if not t.strip():
         return t
+    t = speak_addresses(t)                               # SARAH-VOICE: before the brand, so no 'Const dash fix'
+    t = _BRAND.sub("ConstFix", t)                        # one spelling, so the respelling / the dictionary meets it
     if "ConstFix" not in skip:
         t = re.sub(r"\bConstFix\b", "Const-fix", t, flags=re.IGNORECASE)
+    for w, a in _aliases(skip):                          # SARAH-VOICE: 'CHAS' -> 'Chaz' where no dictionary says it
+        t = re.sub(r"\b" + re.escape(w) + r"\b", a, t)
     t = re.sub(r"\bLtd\b", "Limited", t)
     t = re.sub(r"\bLimited\.(?=\s+[a-z])", "Limited", t)
     t = re.sub(r"\b24\s?/\s?7\b", "twenty-four seven", t)

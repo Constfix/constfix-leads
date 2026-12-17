@@ -70,3 +70,47 @@ def test_pace_off_real_people_is_named_as_a_problem():
     ok = agent.quality_problems({"connect_to_media_ms": 50, "media_to_first_audio_ms": 900, "pace_wpm": 196,
                                  "pauses_per_100w": 5.5})
     assert not any("words a minute" in p or "pauses per 100" in p for p in ok)
+
+
+# ---------------------------------------------------------------- lesson 2: addresses, postcodes, the brand, like a person
+from leadbot.voice import naturalness as N  # noqa: E402
+from leadbot.voice import pronounce as P  # noqa: E402
+from leadbot.voice import script as S  # noqa: E402
+
+
+@pytest.mark.parametrize("text, spoken", [
+    # the model writes our address as symbols: before, the voice got 'sales@Const-fix.co.uk' (a dash inside an address)
+    ("You can email us at sales@constfix.co.uk.", "You can email us at sales at Const-fix, dot co dot uk."),
+    ("Send it to contractors_ldn@oak-block.co.uk, please.",
+     "Send it to contractors underscore ldn at oak dash block, dot co dot uk, please."),
+    ("So that's j.smith@abc-estates.com?", "So that's j dot smith at abc dash estates, dot com?"),
+    # already in words (Ray's close): the same small break before 'dot co dot uk'
+    ("email us at sales at constfix dot co dot uk, and", "email us at sales at Const-fix, dot co dot uk, and"),
+    ("Our site is www.constfix.co.uk.", "Our site is w w w dot Const-fix dot co dot uk."),
+    ("71 to 75 Shelton Street, London WC2H 9JQ.", "71 to 75 Shelton Street, London W C two H, nine J Q."),
+    ("SE16 4AB or E1 6AN", "S E sixteen, four A B or E one, six A N"),
+    ("CHAS and SafeContractor accredited, RAMS for every job", "Chaz and SafeContractor accredited, rams for every job"),
+])
+def test_addresses_postcodes_and_acronyms_are_said_the_way_a_person_reads_them(text, spoken):
+    assert N.speak_text(text) == spoken
+
+
+def test_rays_close_is_spoken_with_its_words_unchanged():
+    said = N.speak_text(S.close())
+    assert "@" not in said and "sales at Const-fix, dot co dot uk" in said
+    # only how it is said changes: the words (brand respelt, one comma) are the close's own
+    assert said.replace("Const-fix,", "constfix").split() == S.close().split()
+    assert S.wording_approved()                                 # APPROVED_TEXTS / RAY_PROMPT untouched
+
+
+def test_with_the_dictionary_attached_the_brand_is_left_to_it_in_one_spelling():
+    assert N.speak_text("sales@constfix.co.uk", P.COVERED) == "sales at ConstFix, dot co dot uk"
+    assert N.speak_text("sales at constfix dot co dot uk", P.COVERED) == "sales at ConstFix, dot co dot uk"
+
+
+def test_ordinary_sentences_and_the_read_back_are_untouched():
+    for plain in ("Is that the managing agent?", "May I ask who looks after repairs?", "Order 2026, ref 12345.",
+                  "I'm at the office.", "We look at it, then quote."):
+        assert N.speak_text(plain) == plain
+    rb = S.read_back("maintenance@harbour-estates.co.uk")          # the read-back is already chunked by commas
+    assert N.speak_text(rb) == rb.replace("  ", " ")
