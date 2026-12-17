@@ -1,0 +1,5 @@
+sql: SELECT substr(ts,1,13) h, source, json_extract(data,'$.recheck') rc, json_extract(data,'$.ndp') IS NOT NULL has_ndp, COUNT(DISTINCT firm_id) firms FROM events WHERE type='rejected' AND ts >= datetime('now','-2 days') AND json_extract(data,'$.reason') LIKE 'not confirmed corporate%' GROUP BY 1,2,3,4 ORDER BY 1 DESC LIMIT 60
+sql: SELECT COUNT(*) n, MIN(ts), MAX(ts) FROM events WHERE type='rejected' AND ts >= datetime('now','-12 hours') AND json_extract(data,'$.reason')='not confirmed corporate (PECR)' AND json_extract(data,'$.ndp') IS NULL
+sql: SELECT substr(COALESCE(json_extract(data,'$.reason'),''),1,90) r, COUNT(*) n, COUNT(DISTINCT firm_id) firms, MAX(ts) last FROM events WHERE type='rejected' AND ts >= datetime('now','-2 days') AND json_extract(data,'$.reason') LIKE '%retry later%' GROUP BY 1 ORDER BY 2 DESC
+sql: SELECT f.status, COUNT(*) n FROM firms f WHERE f.reject_reason LIKE 'not confirmed corporate (PECR): Companies House HTTP 429%' GROUP BY 1
+sql: SELECT key, substr(value,1,80) FROM kv WHERE key LIKE '%retry%' OR key LIKE 'ch_%429%' LIMIT 10
