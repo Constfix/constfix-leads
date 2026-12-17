@@ -1,0 +1,26 @@
+== diag 0j-call at 2026-12-17T20:01:56Z (server time UTC) ==
+
+$ sql: SELECT id, state, outcome, started_at, ended_at, auto_tag FROM voice_calls WHERE test=1 ORDER BY id DESC LIMIT 2
+id	state	outcome	started_at	ended_at	auto_tag
+19	done	talked	2026-12-17 19:59:11	2026-12-17 20:00:04	cut_off
+18	done	talked	2026-12-17 19:38:44	2026-12-17 19:39:55	cut_off
+(2 row(s))
+
+$ sql: SELECT j.key, json_extract(j.value,'$.who') AS who, substr(json_extract(j.value,'$.text'),1,300) AS text, json_extract(j.value,'$.note') AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id=(SELECT max(id) FROM voice_calls WHERE test=1) ORDER BY j.key
+key	who	text	note
+0	ai	Hi there, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening
+1	them	Yeah, sure, Sara.	None
+2	ai	Brilliant, thanks. Um, so I'll be quick. Who looks after contractors at your place?	trimmed (stopped at the question / turn length)
+3	them	Myself	None
+4	ai	Oh, right, so you handle contractors yourself. Nice one, so who are you using at the moment for repairs?	trimmed (stopped at the question / turn length)
+5	them	Urang.	None
+6	ai	Sorry, what was that name again?	trimmed (stopped at the question / turn length)
+7	them	Urang.	None
+8	ai	Got it, thanks. The team will confirm that for you.	replaced (client named)
+9	ai	Hello? You still there?	silence: still there?
+(10 row(s))
+
+$ sql: SELECT json_extract(metrics,'$.reply_gaps_s'), json_extract(metrics,'$.first_word_ms'), json_extract(metrics,'$.stt_provider'), json_extract(metrics,'$.turns') FROM voice_calls WHERE id=(SELECT max(id) FROM voice_calls WHERE test=1)
+json_extract(metrics,'$.reply_gaps_s')	json_extract(metrics,'$.first_word_ms')	json_extract(metrics,'$.stt_provider')	json_extract(metrics,'$.turns')
+[1.09,0.94,1.12,1.32]	1663	scribe	4
+(1 row(s))
