@@ -1,0 +1,45 @@
+== diag enhb1 at 2026-12-17T01:19:56Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.domain, f.firm_type, f.segment, f.source, f.status, f.channel, m.id AS msg, m.status AS mst, m.sent_at, m.mailbox FROM firms f LEFT JOIN messages m ON m.firm_id=f.id AND m.channel='form' WHERE f.name LIKE '%greater london prop%' OR f.name LIKE '%GP Prop%' OR f.domain LIKE '%gpprop%' OR f.name LIKE '%defoe%' OR f.name LIKE '%city carers%' OR f.name LIKE '%ora asbestos%' OR f.name LIKE '%H&T%' OR f.name LIKE '%H & T%' OR f.name LIKE '%royal parks%' OR f.name LIKE '%DE Fire%' OR f.name LIKE '%noor fire%' OR f.name LIKE '%aroncorp%' OR f.name LIKE '%aron corp%' OR f.name LIKE '%hikmah%' OR f.name LIKE '%gem-f%' OR f.name LIKE '%gemf%' OR f.name LIKE '%yattendon%' ORDER BY f.id
+id	name	domain	firm_type	segment	source	status	channel	msg	mst	sent_at	mailbox
+1425	NOOR FIRE ENGINEERING LTD	noorfire.co.uk	fire risk assessor	finders	ch_bulk	contacted	form	363	failed	None	https://noorfire.co.uk/quote
+1425	NOOR FIRE ENGINEERING LTD	noorfire.co.uk	fire risk assessor	finders	ch_bulk	contacted	form	608	sent	2026-12-16 01:14:04	https://noorfire.co.uk/quote
+1485	HIKMAH STAYS LTD	hikmahstays.co.uk	property management firm	core	companies_house	contacted	form	580	failed	None	https://hikmahstays.co.uk/contact
+1485	HIKMAH STAYS LTD	hikmahstays.co.uk	property management firm	core	companies_house	contacted	form	634	sent	2026-12-16 01:30:35	https://hikmahstays.co.uk/contact
+1709	H&T EXPERTS LIMITED	htexperts.uk	housing association	core	ch_bulk	contacted	form	292	sent	2026-12-15 21:42:31	https://htexperts.uk/contact
+2565	DEFOE LETTINGS LIMITED	defoelettings.com	letting agent that manages property	core	ch_bulk	replied	form	327	sent	2026-12-15 22:02:43	https://defoelettings.com/about
+2740	THE ROYAL PARKS LIMITED	royalparks.org.uk	restoration firm	event_driven	ch_bulk	replied	form	212	sent	2026-12-15 20:22:39	https://www.royalparks.org.uk/get-in-touch
+2771	ARONCORP LIMITED	aroncorp.co.uk	property / block management (SIC 68320)	core	ch_bulk	contacted	form	453	sent	2026-12-15 23:42:17	https://aroncorp.co.uk/contact
+2792	CITY CARERS LTD	citycarers.com	care home	operators	ch_bulk	contacted	form	398	blocked	None	https://citycarers.com/contact/
+2792	CITY CARERS LTD	citycarers.com	care home	operators	ch_bulk	contacted	form	662	sent	2026-12-16 01:47:03	https://citycarers.com/contact/
+3540	GEM-F PROPERTY SERVICES LTD	gemfproperty.co.uk	property management firm	core	companies_house	contacted	form	708	failed	None	https://gemfproperty.co.uk/contact
+3540	GEM-F PROPERTY SERVICES LTD	gemfproperty.co.uk	property management firm	core	companies_house	contacted	form	779	sent	2026-12-16 11:25:38	https://gemfproperty.co.uk/contact
+4277	YATTENDON ESTATES LIMITED	yattendon.co.uk	estate farming and property business (owns and manages rental property and village estate)	core	ico	contacted	form	940	sent	2026-12-16 17:36:42	https://yattendon.co.uk/contact/
+4642	Ora Asbestos Management Limited	ora-asbestos-management.co.uk	asbestos surveyor	finders	claude_ws	contacted	form	992	sent	2026-12-16 22:34:03	https://ora-asbestos-management.co.uk/contact/
+(14 row(s))
+
+$ sql: SELECT f.id, f.domain, substr(f.form_notes,1,600) FROM firms f WHERE f.name LIKE '%greater london prop%' OR f.domain LIKE '%gpprop%' OR f.name LIKE '%GP Prop%' OR f.name LIKE '%defoe%' OR f.name LIKE '%city carers%' OR f.name LIKE '%DE Fire%' OR f.name LIKE '%noor fire%' OR f.name LIKE '%aroncorp%' OR f.name LIKE '%hikmah%' OR f.name LIKE '%gem-f%' ORDER BY f.id
+id	domain	substr(f.form_notes,1,600)
+1425	noorfire.co.uk	{"has_form": true, "form_url": "https://noorfire.co.uk/quote", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": false, "careers": false, "unfillable_req
+1485	hikmahstays.co.uk	{"has_form": true, "form_url": "https://hikmahstays.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": false, "careers": false, "unfillabl
+2565	defoelettings.com	{"has_form": true, "form_url": "https://defoelettings.com/about", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "careers": false, "unfillable_required": [], "blockers": [], "fields": [{"
+2771	aroncorp.co.uk	{"has_form": true, "form_url": "https://aroncorp.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "careers": false, "unfillable_required": [], "blockers": [], "fields": [{"l
+2792	citycarers.com	{"has_form": true, "form_url": "https://citycarers.com/contact/", "captcha": false, "captcha_signals": [], "tickbox": true, "tickbox_label": "Consent * I agree to City Carers Ltd processing my details to respond to this request, as described in the privacy notic", "marketing_optins": 0, "no_solicita
+3540	gemfproperty.co.uk	{"has_form": true, "form_url": "https://gemfproperty.co.uk/contact", "captcha": false, "captcha_signals": [], "tickbox": false, "tickbox_label": "", "marketing_optins": 0, "no_solicitation": false, "resident_repair_form": false, "mailto_form": false, "tenant_form": false, "booking_form": null, "care
+(6 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,200) FROM events WHERE type LIKE '%deploy%' OR type IN ('started') ORDER BY id DESC LIMIT 12
+ts	type	substr(data,1,200)
+2026-12-16 22:14:40	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 22:13:12	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:43:07	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:34:11	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:32:10	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 21:27:05	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 20:42:32	started	{"dry_run": false, "limits_sha256": "09f1a0e0106f8b6717295461d5bc00098b3a89aca5a8815d13684d6cc4d204a5"}
+2026-12-16 20:08:18	started	{"dry_run": false, "limits_sha256": "997cd7f2d6bff75edeff845046e5ed0c0503bc40e1bd8f663348ff14fb363038"}
+2026-12-16 19:40:45	started	{"dry_run": false, "limits_sha256": "91552919ea7a3b7f383bea505a63a17f38b5ebea9ba1a575b74bb7cc6616cc10"}
+2026-12-16 19:14:35	started	{"dry_run": false, "limits_sha256": "672e269e6cf5b76018cd93d69746f8bddaa4874eef1e81956598dca63b5c24ec"}
+2026-12-16 19:10:28	started	{"dry_run": false, "limits_sha256": "672e269e6cf5b76018cd93d69746f8bddaa4874eef1e81956598dca63b5c24ec"}
+2026-12-16 18:53:05	started	{"dry_run": false, "limits_sha256": "672e269e6cf5b76018cd93d69746f8bddaa4874eef1e81956598dca63b5c24ec"}
+(12 row(s))

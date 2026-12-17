@@ -1,0 +1,114 @@
+== diag enha1 at 2026-12-17T01:19:56Z (server time UTC) ==
+
+$ sql: SELECT f.id, f.name, f.domain, f.segment, f.firm_type, f.source, substr(f.keyword,1,40) kw, f.status, f.channel, f.score, f.area, substr(f.created_at,1,10) made, (SELECT group_concat(m.channel||':'||m.status||':'||substr(coalesce(m.sent_at,m.created_at),1,10),' ') FROM messages m WHERE m.firm_id=f.id) msgs FROM firms f WHERE lower(f.name) LIKE '%carers%' OR lower(f.name) LIKE '%asbestos%' OR lower(f.name) LIKE '%h&t%' OR lower(f.name) LIKE '%h & t%' OR lower(f.name) LIKE '%royal park%' OR lower(f.name) LIKE '%fire compliance%' OR lower(f.name) LIKE '%noor%' OR lower(f.name) LIKE '%aroncorp%' OR lower(f.name) LIKE '%aron corp%' OR lower(f.name) LIKE '%hikmah%' OR lower(f.name) LIKE '%gem-f%' OR lower(f.name) LIKE '%gemf%' OR lower(f.name) LIKE '%yattendon%' OR lower(f.name) LIKE '%marshall & laurence%' OR lower(f.name) LIKE '%marshall and laurence%' OR lower(f.name) LIKE '%lima survey%' OR lower(f.name) LIKE '%msr survey%' OR lower(f.name) LIKE '%oliver james%' OR f.domain LIKE '%citycarers%' OR f.domain LIKE '%orasbestos%' OR f.domain LIKE '%htexperts%' OR f.domain LIKE '%royalparks%' OR f.domain LIKE '%defire%' OR f.domain LIKE '%noorfire%' OR f.domain LIKE '%aroncorp%' OR f.domain LIKE '%hikmah%' OR f.domain LIKE '%gem-f%' OR f.domain LIKE '%yattendon%' LIMIT 60
+id	name	domain	segment	firm_type	source	kw	status	channel	score	area	made	msgs
+85	Richmond Carers Centre	richmondcarers.org	core	almshouse charity	brave	almshouse charity Richmond upon Thames	rejected	None	None	Richmond upon Thames	2026-12-15	None
+847	MSR Surveying	msrsurveying.co.uk	finders	building surveyor	forms_used	None	dnc	form	0.4582	E12	2026-12-15	form:sent:2026-12-16
+1425	NOOR FIRE ENGINEERING LTD	noorfire.co.uk	finders	fire risk assessor	ch_bulk	bulk:74909 E	contacted	form	0.56	LONDON	2026-12-15	form:failed:2026-12-15 form:sent:2026-12-16
+1485	HIKMAH STAYS LTD	hikmahstays.co.uk	core	property management firm	companies_house	sic:68320 Ilford	contacted	form	0.6138	Ilford	2026-12-15	form:failed:2026-12-16 form:sent:2026-12-16
+1709	H&T EXPERTS LIMITED	htexperts.uk	core	housing association	ch_bulk	bulk:68320 WC	contacted	form	0.9208	LONDON	2026-12-15	form:sent:2026-12-15
+1919	COMPLETE FIRE COMPLIANCE LTD	completefirecompliance.uk	finders	fire / H&S / surveying consultancy (SIC 74909)	ch_bulk	bulk:74909 WC	rejected	None	0.54	LONDON	2026-12-15	None
+2025	SUPERNOVA ASBESTOS LTD	asbestos-surveys.org.uk	finders	testing / inspection (SIC 71200)	ch_bulk	bulk:71200 WC	rejected	None	0.575	LONDON	2026-12-15	None
+2096	OLIVER JAMES SURVEYORS LTD	oliverjamessurveyors.com	finders	building surveyor	ch_bulk	bulk:74902 WC	contacted	form	0.5729	LONDON	2026-12-15	form:sent:2026-12-15
+2140	LONDON ASBESTOS SURVEYS LTD	asbestossurveyslondon.co.uk	finders	fire / H&S / surveying consultancy (SIC 74909)	ch_bulk	bulk:74909 SS	rejected	None	0.515	BENFLEET	2026-12-15	None
+2324	KOVA ASBESTOS CONSULTANTS LIMITED	kovaasbestos.co.uk	finders	environmental / asbestos consultancy (SIC 74901)	ch_bulk	bulk:74901 CM	rejected	None	0.781	CHELMSFORD	2026-12-15	None
+2740	THE ROYAL PARKS LIMITED	royalparks.org.uk	event_driven	restoration firm	ch_bulk	bulk:68320 W	replied	form	0.3719	LONDON	2026-12-15	form:sent:2026-12-15
+2771	ARONCORP LIMITED	aroncorp.co.uk	core	property / block management (SIC 68320)	ch_bulk	bulk:68320 GU	contacted	form	0.6548	ALTON	2026-12-15	form:sent:2026-12-15
+2792	CITY CARERS LTD	citycarers.com	operators	care home	ch_bulk	bulk:68320 NW	contacted	form	0.1265	LONDON	2026-12-15	form:blocked:2026-12-15 form:sent:2026-12-16
+2823	LIMA SURVEYS LTD	limasurveys.co.uk	finders	building surveyor	ch_bulk	bulk:74909 SS	contacted	form	0.4628	LEIGH-ON-SEA	2026-12-15	form:sent:2026-12-15
+3168	DE Site Solutions Ltd	defirecompliance.co.uk	finders	fire risk assessor	brave	fire door inspection Watford	verified	none	0.4346	Watford	2026-12-16	form:failed:2026-12-16 form:failed:2026-12-16
+3323	Surveys for Asbestos	surveysforasbestos.co.uk	finders	asbestos surveyor	brave	asbestos survey company Reigate	verified	email	0.42	Reigate	2026-12-16	None
+3324	All Asbestos Environmental Ltd	allasbestos.co.uk	finders	asbestos surveyor	brave	asbestos survey company Reigate	verified	email	0.4263	Reigate	2026-12-16	None
+3325	Goodbye Asbestos Ltd	goodbyeasbestos.co.uk	finders	asbestos surveyor	brave	asbestos survey company Reigate	contacted	form	0.124	Reigate	2026-12-16	form:failed:2026-12-16 form:sent:2026-12-17
+3326	asbestosgone.co.uk	asbestosgone.co.uk	finders	asbestos survey company	brave	asbestos survey company Reigate	rejected	None	0.431	Reigate	2026-12-16	None
+3328	tsasbestos.com	tsasbestos.com	finders	asbestos survey company	brave	asbestos survey company Reigate	rejected	None	0.431	Reigate	2026-12-16	None
+3329	Clearaway Asbestos	clearawayasbestos.co.uk	finders	asbestos survey company	brave	asbestos survey company Reigate	rejected	None	0.431	Reigate	2026-12-16	None
+3330	M3 Asbestos	m3asbestos.com	finders	asbestos survey company	brave	asbestos survey company Reigate	rejected	None	0.431	Reigate	2026-12-16	None
+3331	Alpha Asbestos Solutions Ltd	southernasbestos.co.uk	finders	asbestos surveyor	brave	asbestos survey company Reigate	verified	none	0.448	Reigate	2026-12-16	form:blocked:2026-12-16
+3333	Asbestos Specialists	asbestos-specialists.org.uk	finders	asbestos survey company	brave	asbestos survey company Reigate	rejected	None	0.431	Reigate	2026-12-16	None
+3540	GEM-F PROPERTY SERVICES LTD	gemfproperty.co.uk	core	property management firm	companies_house	sic:68320 London ~2026	contacted	form	0.8184	London	2026-12-16	form:failed:2026-12-16 form:sent:2026-12-16
+4277	YATTENDON ESTATES LIMITED	yattendon.co.uk	core	estate farming and property business (owns and manages rental property and village estate)	ico	ico:RG	contacted	form	0.48	Berkshire	2026-12-16	form:sent:2026-12-16
+4427	aceasbestossurveyluton.uk	aceasbestossurveyluton.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Luton	rejected	None	0.508	Luton	2026-12-16	None
+4429	absoluteasbestossurveys.co.uk	absoluteasbestossurveys.co.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Luton	rejected	None	0.508	Luton	2026-12-16	None
+4431	amkasbestos.co.uk	amkasbestos.co.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Luton	rejected	None	0.508	Luton	2026-12-16	None
+4433	sentinelasbestos.co.uk	sentinelasbestos.co.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Luton	rejected	None	0.508	Luton	2026-12-16	None
+4434	asbestossurveyingandtesting.com	asbestossurveyingandtesting.com	finders	asbestos surveyors	claude_ws	asbestos surveys in Luton	rejected	None	0.508	Luton	2026-12-16	None
+4492	stevenage-asbestos.com	stevenage-asbestos.com	finders	asbestos surveyors	claude_ws	asbestos surveys in Stevenage	rejected	None	0.508	Stevenage	2026-12-16	None
+4493	Asbestos365 Limited	asbestos365.co.uk	finders	asbestos surveyor	claude_ws	asbestos surveys in Stevenage	verified	email	0.4628	Stevenage	2026-12-16	None
+4495	Asbestos and Environmental Consultants Ltd	aecluk.com	finders	asbestos surveyors / asbestos consultancy	claude_ws	asbestos surveys in Stevenage	contacted	form	0.3471	Stevenage	2026-12-16	form:sent:2026-12-16
+4532	asi-asbestos-surveys.co.uk	asi-asbestos-surveys.co.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in St Albans	rejected	None	0.554	St Albans	2026-12-16	None
+4557	asbestossurveywatford.co.uk	asbestossurveywatford.co.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Watford	rejected	None	0.557	Watford	2026-12-16	None
+4576	theasbestossurvey.co.uk	theasbestossurvey.co.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Hemel Hempstead	rejected	None	0.557	Hemel Hempstead	2026-12-16	None
+4577	asbestos-removal-specialist.co.uk	asbestos-removal-specialist.co.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Hemel Hempstead	rejected	None	0.557	Hemel Hempstead	2026-12-16	None
+4579	strata-asbestos.co.uk	strata-asbestos.co.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Hemel Hempstead	rejected	None	0.557	Hemel Hempstead	2026-12-16	None
+4581	London Asbestos Surveys Ltd	londonasbestossurveys.com	finders	asbestos surveyor	claude_ws	asbestos surveys in Hemel Hempstead	contacted	form	0.3437	Hemel Hempstead	2026-12-16	form:sent:2026-12-16
+4637	asbestos-surveys-essex.co.uk	asbestos-surveys-essex.co.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Chelmsford	rejected	None	0.6	Chelmsford	2026-12-16	None
+4639	247asbestosservices.net	247asbestosservices.net	finders	asbestos surveyors	claude_ws	asbestos surveys in Chelmsford	rejected	None	0.6	Chelmsford	2026-12-16	None
+4640	0800asbestos.com	0800asbestos.com	finders	asbestos surveyors	claude_ws	asbestos surveys in Chelmsford	rejected	None	0.6	Chelmsford	2026-12-16	None
+4641	licensed-asbestos-surveyors.org.uk	licensed-asbestos-surveyors.org.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Chelmsford	rejected	None	0.6	Chelmsford	2026-12-16	None
+4642	Ora Asbestos Management Limited	ora-asbestos-management.co.uk	finders	asbestos surveyor	claude_ws	asbestos surveys in Chelmsford	contacted	form	0.4628	Chelmsford	2026-12-16	form:sent:2026-12-16
+4664	essex-asbestos-testing.co.uk	essex-asbestos-testing.co.uk	finders	asbestos surveyors	claude_ws	asbestos surveys in Southend	rejected	None	0.601	Southend	2026-12-17	None
+(46 row(s))
+
+$ sql: SELECT segment, firm_type, COUNT(*) n FROM firms WHERE status IN ('contacted','replied') GROUP BY segment, firm_type ORDER BY n DESC LIMIT 60
+segment	firm_type	n
+core	letting agent that manages property	245
+core	property management firm	149
+finders	building surveyor	41
+core	property / block management (SIC 68320)	31
+operators	serviced accommodation operator	24
+core	housing association	20
+core	block manager	18
+finders	fire risk assessor	15
+finders	EICR testing firm	13
+finders	damp and leak detection firm	7
+event_driven	restoration firm	6
+core	supported / social housing provider	5
+finders	asbestos surveyor	5
+operators	care home	5
+core	RMC/RTM managing agent	4
+event_driven	insurance broker	4
+finders	health and safety consultant	4
+event_driven	probate solicitor	3
+finders	EPC assessor	3
+operators	HMO manager	3
+operators	PBSA operator	3
+core	managing agent	2
+event_driven	loss adjuster	2
+finders	damp and mould surveyor	2
+finders	fire engineering consultancy	2
+core	TMO	1
+core	almshouse	1
+core	estate and letting agent with property management	1
+core	estate farming and property business (owns and manages rental property and village estate)	1
+core	landlord company (lets and looks after its own homes)	1
+core	letting agent with a management department	1
+core	managing agent (block companies registered care of it)	1
+core	property developer / refurbishment and resale (owns and renovates homes)	1
+core	property firm (a same-name agent runs block companies)	1
+core	property management and letting agent	1
+core	residents management company (self-managed block)	1
+event_driven	conveyancing firm	1
+event_driven	insurance claims management firm	1
+finders	Legionella and water safety risk assessment consultancy	1
+finders	Section 20 project manager	1
+finders	asbestos surveyors / asbestos consultancy	1
+finders	fire safety consultancy	1
+finders	fire safety consultant	1
+finders	party wall surveyor	1
+operators	co-living operator	1
+operators	short-stay accommodation arranger (serviced accommodation)	1
+operators	short-stay serviced accommodation operator	1
+operators	supported accommodation provider for young people	1
+(48 row(s))
+
+$ sql: SELECT segment, COUNT(*) n, SUM(status IN ('contacted','replied')) contacted FROM firms GROUP BY segment ORDER BY n DESC
+segment	n	contacted
+core	3132	485
+finders	716	98
+None	554	0
+operators	191	39
+event_driven	81	17
+sellers	26	0
+portals	8	0
+(7 row(s))
