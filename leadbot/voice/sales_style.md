@@ -1093,3 +1093,51 @@ https://docs.pipecat.ai/api-reference/server/utilities/audio/silero-vad-analyzer
 https://reference-server.pipecat.ai/en/latest/_modules/pipecat/services/whisper/stt.html · [FW]
 https://raw.githubusercontent.com/SYSTRAN/faster-whisper/master/README.md · [DSE] https://huggingface.co/distil-whisper/distil-small.en ·
 [AMD] https://docs.asterisk.org/Asterisk_22_Documentation/API_Documentation/Dialplan_Applications/AMD/
+
+## Research 2.23 - Getting an email address right first time by voice (17 Dec)
+
+**What agent builders and call centres advise**
+- **Vapi:**
+  - Read the address back in parts separated by commas, saying "at", "dot", "dash" and "underscore".
+  - Spell unclear usernames or unfamiliar domains letter by letter. Say well-known domains as words.
+  - End with "is that right?". If they correct anything, repeat the whole address.
+  - Never autocorrect or guess, and don't move on until it's confirmed [VAPI-EM].
+- **AssemblyAI** gives the reasons entities get misheard:
+  - the turn ends mid-spelling, because a pause looks like the end;
+  - the speech model doesn't know an email is coming;
+  - unusual words aren't in its vocabulary;
+  - the LLM or formatter "fixes" a correct transcript.
+  - Its fixes: allow longer pauses during entity turns, give the speech model context and key terms, check the format
+    in code, and read back before acting [AAI].
+- **UK call centres:** NATO is standard, but simpler hybrids are common ("S for Sugar", "M for Monkey") because
+  callers mishear some NATO words. What matters is agreeing the letter, not the word, and mirroring the caller's own
+  word helps [CCH].
+
+**Rules for Sarah**
+1. **Ask with the reason.** "So Ray can send our documents over, what's the best email for that?" Ask first for a team
+   or role address: maintenance@, contractors@, info@. That fits the roles-only rule.
+2. **Domain first, if it's their company's.** "Is it at your company's website address?" Then ask: "dot co dot uk,
+   or dot com?" Common UK webmail domains: gmail.com, outlook.com, hotmail.co.uk, btinternet.com, yahoo.co.uk.
+3. **The part before the @:** "Could you spell that bit for me?" Stay quiet while they spell. Use patient turn-taking
+   (2.15), so pauses between letters don't end their turn.
+4. **Unclear letters:** "Was that B for Bravo or D for Delta?" / "S for Sugar?" Use the caller's own word if they gave
+   one. One clarification per unclear letter.
+5. **Read back once, in parts:** "So that's maintenance, at, harbour-estates, dot co dot uk. Is that right?" Spell
+   only the unusual part letter by letter. If they correct anything, read the whole address back again.
+6. **Never guess or tidy up** the address (no "you probably mean .com"). If it still isn't clear after two tries:
+   "No worries, Ray can send it to your main info address, marked for maintenance." Log it as unconfirmed.
+7. **Log** the address exactly as confirmed, and whether it was a team address or a personal one. The bot never
+   emails. Ray sends.
+
+**For HUMAN-A**
+- Give the speech-to-text a short context prompt that includes "at", "dot co dot uk", "dot com".
+- Check the format in code before logging: one @, a dot in the domain, no spaces.
+
+**Note for Ray**
+- Under the roles-only rule, personal addresses (firstname.surname@) contain a name.
+- Should Sarah take and log a personal address if that's the only one offered? Until Ray says, she asks for a team
+  address first.
+
+Sources (summarised): [VAPI-EM] https://docs.vapi.ai/assistants/email-address-reading · [AAI]
+https://www.assemblyai.com/blog/why-voice-agents-mishear-names-numbers-codes (vendor) · [CCH]
+https://www.callcentrehelper.com/the-uk-phonetic-alphabet-208583.htm
