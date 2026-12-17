@@ -581,7 +581,24 @@ TALK_EXAMPLES = (
     "Them: Is it a faff to get you set up? / You: It's, well, it's pretty simple really. We send over our insurance "
     "and CHAS, and that's pretty much it.\n"
     "Them: Our current lot never turn up. / You: Ah, that's a pain. So, um... who do you use at the moment?\n"
-    "Them: Okay, go on then. / You: Oh nice, okay. What's the best email for your supplier form?\n")
+    "Them: Okay, go on then. / You: Oh nice, okay. What's the best email for your supplier form?\n"
+    # PROMPT-35 (research 3.5): a restart, and the second 'didn't catch it' never asks the same way twice
+    "Them: Can you send your insurance? / You: Yeah, we can, well, the team can send that over.\n"
+    "Them: It's contractors at oak-whatever dot co dot uk. / You: Sorry, it's a bit of a bad line, could you spell "
+    "that for me?\n")
+
+
+# PROMPT-35 17 Dec (research 3.5: LiveKit / AssemblyAI / OpenAI voice-prompting guides): how a person sounds, on top of
+# Ray's text (which stays word for word above). Code backs the opener rule (vary_opener) and the um cap (tidy_um).
+SPOKEN_TIPS = (
+    "Sounding like a person:\n"
+    "- Do it, don't describe it: copy the feel of the examples below, in your own words.\n"
+    "- About one reply in three, a little filler or restart; never in a fact, a number or an email, or when they're "
+    "busy or annoyed.\n"
+    "- Punctuation does the acting: a comma or '...' for a pause, '?' so your voice lifts; never '!!!'.\n"
+    "- Never start two replies in a row the same way.\n"
+    "- Didn't catch it? Ask once. The second time, for a name or email: 'Sorry, it's a bit of a bad line, could you "
+    "spell that for me?'; otherwise check what you think they said, or move on.\n")
 
 
 def _ray_prompt() -> str:
@@ -607,7 +624,7 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "behalf of the management team. Never invent a personal life: no home, family, age, weekend, holidays, "
         "commute, lunch, an office or desk ('I'm at my desk'), or a life outside this call.\n"
         + _ray_prompt() + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
-        "the emotion tags below.\n" + TALK_EXAMPLES + "\n"
+        "the emotion tags below.\n" + SPOKEN_TIPS + TALK_EXAMPLES + "\n"
         + EMOTION + HOUSE_RULES +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
@@ -1009,6 +1026,36 @@ def vary_reaction(text: str, last: str | None) -> str:
     rest = _REACTION.sub("", text, count=1)
     alt = next(x for x in REACTIONS if reaction_of(x) != last)
     return f"{alt} {rest}".strip() if rest else alt
+
+
+# PROMPT-35 17 Dec (research 3.5: models reuse openers - 'So...' / 'Yeah, so...' every turn sounds scripted): a reply
+# whose first two words are the same as her last reply's loses its leading discourse words ('So, um,' / 'Yeah,').
+# Only those words go: a reply that opens with content ('We can ...') is left as it is.
+_OPENER = re.compile(r"(?i)^\s*(?:(?:so|yeah|yes|right|okay|ok|ah|oh|well|u+m+|u+h+|e+r+m*|and|anyway|basically|"
+                     r"honestly|look|alright|hmm+|to be honest)\b[\s,.!?\u2026-]*)+")
+
+
+def first_words(text: str | None, n: int = 2) -> tuple[str, ...]:
+    """The first n words of a reply, lower case, letters only ('So, um, we' -> ('so', 'um'))."""
+    return tuple(re.findall(r"[a-z']+", (text or "").lower().replace("\u2019", "'"))[:n])
+
+
+def vary_opener(text: str, last: str | None) -> str:
+    """Never two replies in a row that start the same way: drop this reply's leading 'So, um,' / 'Yeah,' when its
+    first two words match her last reply's. Content words are never dropped; a reply that would be left too short
+    stays as it was."""
+    if not text or not last:
+        return text
+    mine = first_words(text)
+    if len(mine) < 2 or mine != first_words(last):
+        return text
+    m = _OPENER.match(text)
+    if not m or not m.group(0).strip():
+        return text
+    rest = text[m.end():].lstrip(" ,.-\u2026")
+    if len(rest.split()) < 2:
+        return text
+    return rest[0].upper() + rest[1:]
 
 
 _KEEP_COMMA = re.compile(r"(?i)\b(?:clarify|so|well|right|okay|ok|sure|yeah|actually|honestly|anyway|lovely|"
