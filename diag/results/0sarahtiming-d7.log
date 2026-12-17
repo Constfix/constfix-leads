@@ -1,0 +1,27 @@
+== diag 0sarahtiming-d7 at 2026-12-17T20:04:46Z (server time UTC) ==
+
+$ sql: SELECT id, test, state, json_extract(metrics,'$.stt_provider') AS prov, json_extract(metrics,'$.stt_why') AS why, json_extract(metrics,'$.stt_fallback') AS fb, json_extract(metrics,'$.stt_model') AS model, json_extract(metrics,'$.scribe_s') AS scribe_s, json_extract(metrics,'$.stt_turns_hosted') AS hosted, json_extract(metrics,'$.stt_turns_whisper') AS wh, json_extract(metrics,'$.stt_usd') AS usd, started_at FROM voice_calls WHERE id BETWEEN 14 AND 19
+id	test	state	prov	why	fb	model	scribe_s	hosted	wh	usd	started_at
+14	1	done	scribe	None	None	base.en	162.4	16	2	0.009926	2026-12-17 16:14:09
+15	1	done	scribe	None	None	base.en	73.7	6	0	0.005407	2026-12-17 17:02:27
+16	1	done	scribe	None	None	base.en	155.3	12	0	0.011391	2026-12-17 17:32:39
+17	1	failed	None	None	None	None	None	None	None	None	2026-12-17 19:08:12
+18	1	done	scribe	None	None	base.en	63.4	6	0	0.005124999999999999	2026-12-17 19:38:44
+19	1	done	scribe	None	None	base.en	45.7	5	0	0.0037860000000000003	2026-12-17 19:59:11
+(6 row(s))
+
+$ logs voice-agent --since 90m --tail 5000 --grep scribe|speech-to-text|fallback|quota|refused|401|429
+voice-agent-1  | 2026-12-17 20:02:30,071 INFO leadbot.voice.agent: speech-to-text: whisper base.en loaded in 0.4 s (from the local cache, 3 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 20:02:30,982 INFO leadbot.voice.agent: speech-to-text: scribe reachable (session_started, 42 keyterms) - calls hear the caller with it
+voice-agent-1  | 2026-12-17 20:02:32,026 INFO leadbot.voice.agent: speech-to-text: whisper small.en loaded in 1.4 s (from the local cache, 3 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 20:02:38,568 INFO leadbot.voice.agent: speech-to-text: whisper distil-small.en loaded in 0.6 s (from the local cache, 3 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 20:02:43,363 INFO leadbot.voice.agent: speech-to-text: whisper tiny.en loaded in 0.3 s (from the local cache, 2 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 20:02:44,200 INFO leadbot.voice.agent: speech-to-text benchmark (~3 s of speech, 3 CPU threads, budget 350 ms): small.en 987 ms, distil-small.en 887 ms, base.en 579 ms -> calls use base.en
+voice-agent-1  | 2026-12-17 20:02:54,856 INFO leadbot.voice.agent: turn: speech-to-text 16 ms, model first sentence 44 ms, voice first audio 292 ms; caller stopped -> answer 1261 ms
+voice-agent-1  | 2026-12-17 20:03:00,849 INFO leadbot.voice.agent: turn: speech-to-text 539 ms, model first sentence 6 ms, voice first audio 540 ms; caller stopped -> answer 1416 ms
+voice-agent-1  | 2026-12-17 20:03:37,388 INFO leadbot.voice.agent: call ended: heard 5 speech segments, 5 transcribed, 0 dropped as no speech; first word 2693 ms after MEDIA_START; caller stopped -> first audio median 1568 ms (0 acknowledgements, 0 holding lines), -> answer audio median 1416 ms (speech-to-text 539 ms, model 6 ms, voice 540 ms; base.en)
+voice-agent-1  | 2026-12-17 20:03:52,560 INFO leadbot.voice.agent: turn: speech-to-text None ms, model first sentence None ms, voice first audio 52 ms; caller stopped -> answer 1364 ms
+voice-agent-1  | 2026-12-17 20:04:08,256 INFO leadbot.voice.agent: turn: speech-to-text 447 ms, model first sentence 996 ms, voice first audio 261 ms; caller stopped -> answer 2019 ms
+voice-agent-1  | 2026-12-17 20:04:24,062 INFO leadbot.voice.agent: turn: speech-to-text None ms, model first sentence None ms, voice first audio 313 ms; caller stopped -> answer 1066 ms
+voice-agent-1  | 2026-12-17 20:04:34,261 INFO leadbot.voice.agent: turn: speech-to-text 398 ms, model first sentence 1 ms, voice first audio 509 ms; caller stopped -> answer 1245 ms
+voice-agent-1  | 2026-12-17 20:04:42,547 INFO leadbot.voice.agent: call ended: heard 10 speech segments, 10 transcribed, 0 dropped as no speech; first word 1958 ms after MEDIA_START; caller stopped -> first audio median 2186 ms (0 acknowledgements, 0 holding lines), -> answer audio median 1364 ms (speech-to-text 447 ms, model 1 ms, voice 313 ms; base.en)
