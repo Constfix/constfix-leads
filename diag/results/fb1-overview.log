@@ -1,0 +1,103 @@
+== diag fb1-overview at 2026-12-17T16:47:16Z (server time UTC) ==
+
+$ sql: SELECT state, COUNT(*), SUM(company IS NOT NULL AND company!=''), SUM(team_briefed), SUM(test) FROM call_consent GROUP BY state
+state	COUNT(*)	SUM(company IS NOT NULL AND company!='')	SUM(team_briefed)	SUM(test)
+ok	2	2	0	2
+(1 row(s))
+
+$ sql: SELECT COUNT(DISTINCT c.id) FROM call_consent c JOIN firms f ON f.phones LIKE '%' || substr(c.number,2) || '%' WHERE c.line!='test'
+COUNT(DISTINCT c.id)
+0
+(1 row(s))
+
+$ sql: SELECT COUNT(DISTINCT c.id) FROM call_consent c JOIN firms f ON lower(trim(f.name))=lower(trim(c.company))
+COUNT(DISTINCT c.id)
+0
+(1 row(s))
+
+$ sql: SELECT COUNT(*), SUM(f.status='contacted'), SUM(f.fact_text IS NOT NULL), SUM(f.area IS NOT NULL), SUM(f.postcode IS NOT NULL), SUM(f.angle IS NOT NULL), SUM(f.website IS NOT NULL) FROM call_consent c JOIN firms f ON f.phones LIKE '%' || substr(c.number,2) || '%'
+COUNT(*)	SUM(f.status='contacted')	SUM(f.fact_text IS NOT NULL)	SUM(f.area IS NOT NULL)	SUM(f.postcode IS NOT NULL)	SUM(f.angle IS NOT NULL)	SUM(f.website IS NOT NULL)
+0	None	None	None	None	None	None
+(1 row(s))
+
+$ sql: SELECT c.id, substr(c.company,1,45), substr(c.what_they_do,1,35), c.line, c.state, c.team_briefed FROM call_consent c ORDER BY c.id LIMIT 200
+id	substr(c.company,1,45)	substr(c.what_they_do,1,35)	line	state	team_briefed
+1	Ray (test phone)	test calls	test	ok	0
+2	Ray (test phone)	test calls	test	ok	0
+(2 row(s))
+
+$ sql: SELECT COUNT(*), SUM(firm_id IS NOT NULL), MAX(blocks) FROM ch_agents
+COUNT(*)	SUM(firm_id IS NOT NULL)	MAX(blocks)
+1360	160	263
+(1 row(s))
+
+$ sql: SELECT portal, COUNT(*) FROM firm_portals GROUP BY portal
+portal	COUNT(*)
+dwellant	11
+fixflo	91
+(2 row(s))
+
+$ sql: SELECT outcome, COUNT(*) FROM outcomes GROUP BY outcome
+outcome	COUNT(*)
+(0 row(s))
+
+$ sql: SELECT kind, COUNT(*) FROM lead_outcomes GROUP BY kind
+kind	COUNT(*)
+complaint	5
+job	29
+neutral	55
+positive	68
+stop	12
+(5 row(s))
+
+$ sql: SELECT name FROM sqlite_master WHERE type='table' ORDER BY name
+name
+app_inbox
+app_settings
+app_settings_log
+award_winners
+call_consent
+ch_agents
+ch_bulk
+claude_ws_runs
+contact_history
+contacts
+cqc_providers
+ctlog_domains
+events
+events_daily
+firm_portals
+firms
+guess_cache
+health_daily
+ico_orgs
+keywords
+kv
+lead_outcomes
+mailboxes
+member_search_members
+member_search_terms
+messages
+ndr_seen
+new_blocks
+outcomes
+placement_tests
+portal_subs
+quotes
+rates_companies
+ray_dead_addresses
+ray_queue
+registrations
+replies
+rmc_self
+rsh_providers
+safeagent_members
+safeagent_points
+schools_register
+slug_tries
+spend
+sqlite_stat1
+suppression
+tunables
+voice_calls
+(48 row(s))
