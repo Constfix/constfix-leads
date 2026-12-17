@@ -1,0 +1,47 @@
+== diag 0lb-q4 at 2026-12-17T14:48:26Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --persona silent --max-calls 1 --wait 0
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 1 robot call(s): silent
+
+#11 local silent (Sarah on Flash, same voice) 2026-12-17 14:48:27 UTC - queued
+
+still running / waiting: [11] - run --max-calls 0 for their scores
+
+credits today (UK 2026-12-17): robot calls local 11/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 4370/8000 (~2185 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
+
+$ leadbot voice.loopback --report --persona talks_over --max-calls 1 --wait 0
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 1 robot call(s): talks_over
+
+#12 local talks_over (Sarah on Flash, same voice) 2026-12-17 14:48:28 UTC - queued
+
+still running / waiting: [12] - run --max-calls 0 for their scores
+
+credits today (UK 2026-12-17): robot calls local 12/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 4370/8000 (~2185 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
+
+$ leadbot voice.loopback --report --persona no_thanks --max-calls 1 --wait 0
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 1 robot call(s): no_thanks
+
+#13 local no_thanks (Sarah on Flash, same voice) 2026-12-17 14:48:29 UTC - queued
+
+still running / waiting: [13] - run --max-calls 0 for their scores
+
+credits today (UK 2026-12-17): robot calls local 13/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 4370/8000 (~2185 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
+
+$ leadbot voice.loopback --report --persona who_is_this --max-calls 1 --wait 0
+== voice.loopback: Sarah rings the robot test caller (local) ==
+queued 1 robot call(s): who_is_this
+
+#14 local who_is_this (Sarah on Flash, same voice) 2026-12-17 14:48:29 UTC - queued
+
+still running / waiting: [14] - run --max-calls 0 for their scores
+
+credits today (UK 2026-12-17): robot calls local 14/20, telnyx 0/3 (v4 0/3); ElevenLabs characters 4370/8000 (~2185 credits on Flash); Telnyx £0.00/£0.50; robot model replies 0/60
+
+$ sql: SELECT provider, note, COUNT(*) n, ROUND(SUM(cost_usd),4) usd, SUM(units) units FROM spend WHERE note LIKE 'voice_robot%' OR note='voice_call' GROUP BY provider, note
+provider	note	n	usd	units
+llm	voice_call	35	0.1054	98393
+llm	voice_robot_sarah	28	0.0281	23257
+(2 row(s))
