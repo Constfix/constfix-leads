@@ -1733,8 +1733,104 @@ def first_no_note(facts: bool = True) -> str:
     reason = ("a backup for when their usual firm can't get out" +
               ("; or 24/7, Christmas included" if facts else ""))
     return ("A polite no. Agree in two or three words (like 'Fair enough.'), then ONE true reason it could still help, "
-            f"tied to what they said ({reason}), and one easy question: could the team email our details over to keep "
-            "on file? Under 20 words in all, no pitch. If it's still no after that, let it go.")
+            f"tied to what they said ({reason}), and one clear ask: the best email to send our details to, to keep on "
+            "file. Under 20 words in all, no pitch, no apology. If it's still no after that, let it go.")
+
+
+# SARAH-OBJECTIONS 18 Dec, lesson 5 (Ray's test calls #22 and #23). In #23 she apologised for herself five times in 20
+# turns: T15 'Sorry, I was rambling there.', T21 'Sorry, that came out wrong, I didn't mean to take up your time.', T25
+# 'Sorry, I think I've been muddling things up, and that's on me.', T29 'You're right, I'm sorry. ... I still haven't
+# told you what this call is about.', T35 'Sorry, that's my fault.'. Her asks were weak or were exits: T19 'Would you be
+# open to adding us to your list?', T25 'Shall I just send our details over so you can have a look when you're free?',
+# T27 'Does that make sense?'. In #22 T11 ('Did they even say you're going to get approved?') her answer was honest,
+# but she didn't follow through with any confidence. After pushback, confusion or doubt, a good, honest salesperson
+# says plainly and confidently why ConstFix is worth a place on their list (one or two TRUE points) and then makes one
+# clear ask. SARAH-PITCH's real-call numbers back this: an ask for the address straight out, saying what it's for, got
+# the address 59% of the time; a permission offer got 42%. Turn note + code backstop, under voice.objection_tips.
+CLEAR_ASK = "What's the best email to send our details to, for your approved list?"   # SARAH-PITCH's own ask wording
+CLEAR_ASK_SHORT = "What's the best email to send our details to?"     # when the turn has no room for the whole ask
+RESTATE = ("We're ConstFix, a London repairs and maintenance firm, and we'd like a place on your approved contractor "
+           "list.")                                      # said only when her apology was all she had (robot calls)
+_GIVES_UP = re.compile(
+    r"(?i)\bthat'?s on me\b|\b(?:that'?s |it'?s )?(?:all )?my fault\b|\bmy bad\b|\bmuddl(?:ing|ed) (?:things|this|it|"
+    r"everything) up\b|\bi(?:'ve| have) been muddling\b|\bi was (?:rambling|waffling)\b|\bi'?m (?:rambling|waffling)\b|"
+    r"\bthat came out (?:wrong|badly)\b|\bi didn'?t mean to (?:take up|waste|eat into) your time\b|\bsorry (?:to|for) "
+    r"(?:take|taking|waste|wasting|eat|eating) (?:up )?your time\b|\bi still haven'?t (?:told|explained|said)\b|"
+    r"\bi(?:'ve| have)n'?t (?:explained|been clear|made (?:it|that|this) clear)\b|\bi'?m not (?:explaining|doing) (?:this|"
+    r"it|that) (?:very )?well\b|\bi'?ve (?:confused|lost) you\b|\bi'?m (?:making a hash|getting this wrong)\b")
+_EXIT_ASK = re.compile(r"(?i)\b(?:shall|should|can|could) i just (?:send|email|pop|leave)\b|\bwould it be easier if (?:i|we) "
+                       r"just\b|\b(?:shall|should) (?:i|we) (?:just )?leave it (?:there|at that)\b|\bi'?ll let you (?:go|get "
+                       r"on)\b[^.]*\?|\bwhen you'?re free\?")
+_WEAK_ASK = re.compile(r"(?i)\bwould you be (?:open|happy|interested) (?:to|in) (?:adding|having|putting|considering)\b|"
+                       r"\b(?:is that|would that be) something you'?d (?:consider|be open to|be interested in)\b|"
+                       r"\bdoes that make sense\?|\bmight that be (?:of )?interest\b")
+_DOUBT = re.compile(r"(?i)\bdid (?:they|anyone|he|she|someone) (?:even )?(?:say|tell|agree|promise)\b|\bare you (?:even |"
+                    r"already )?(?:approved|on (?:our|the|my) (?:list|panel|books))\b|\b(?:going to|gonna) (?:get|be) "
+                    r"approved\b|\bwho (?:said|told you) (?:you|we)\b|\bwhy would (?:we|i) (?:need|want|bother)\b|"
+                    r"\bwhat'?s the catch\b")
+_WHAT_ABOUT = re.compile(r"(?i)\bdon'?t (?:even )?know what (?:the|this) (?:call|is) (?:is )?about\b|\bi didn'?t (?:understand|"
+                         r"get (?:that|it|you)|follow)\b|\bwhat(?:'s| is) (?:this|"
+                         r"the) (?:call )?(?:actually )?(?:about|for)\b|\bwhat(?:'s| is) the call (?:actually )?(?:about|"
+                         r"for)\b|\bwhy are you (?:calling|ringing)\b|\bwhat do you (?:actually )?want\b")
+
+
+def refuses_address(said: str | None) -> bool:
+    """'I'm not giving you an email' / 'don't email me' - a no to the address itself."""
+    return bool(_SEND_NOT.search(" ".join(str(said or "").split())))
+
+
+def gives_up(text: str | None) -> bool:
+    """Her sentence apologises for herself or her explaining, or blames herself ('Sorry, I think I've been muddling
+    things up, and that's on me.') - never said after pushback or confusion: the plain answer is said instead."""
+    t = str(text or "")
+    return bool(_GIVES_UP.search(t)) or self_talk(t)
+
+
+def exit_ask(text: str | None) -> bool:
+    """An apologetic exit offer ('Shall I just send our details over so you can have a look when you're free?')."""
+    return "?" in str(text or "") and bool(_EXIT_ASK.search(str(text or "")))
+
+
+def weak_ask(text: str | None) -> bool:
+    """A permission-style ask in place of a clear one ('Would you be open to adding us to your list?', 'Does that make
+    sense?')."""
+    return "?" in str(text or "") and bool(_WEAK_ASK.search(str(text or "")))
+
+
+def doubts_or_lost(said: str | None) -> str | None:
+    """'doubt' (they challenge it: 'Did they even say you're going to get approved?'), 'lost' ('I don't even know what
+    the call is about' / 'what do you mean?'), else None."""
+    t = " ".join(str(said or "").split())
+    if not t or wants_out(t):
+        return None
+    if _DOUBT.search(t):
+        return "doubt"
+    if _WHAT_ABOUT.search(t) or confused(t):
+        return "lost"
+    return None
+
+
+def steady_note(kind: str) -> str:
+    """SARAH-OBJECTIONS lesson 5, when SARAH-PITCH's own pitch / hook note leads the turn: the manner only."""
+    return (("They doubt it: answer their question honestly first, in a few words (it's their decision; nothing is "
+             "agreed yet). Then " if kind == "doubt" else "")
+            + "no apology and no talk about the call or how you're explaining: say it plainly and confidently, then one "
+              "clear ask. Never offer to just send something and go.")
+
+
+def confident_note(kind: str, facts: bool = True, ask: bool = True) -> str:
+    """SARAH-OBJECTIONS lesson 5: after doubt or confusion, the plain confident why-us and one clear ask."""
+    points = ("24/7 including Christmas; CHAS and SafeContractor accredited; before-and-after photos and an itemised "
+              "invoice on every job; over thirty thousand jobs done" if facts else
+              "CHAS accredited; insured with Zurich; before-and-after photos and an itemised invoice after every job")
+    first = ("They doubt it: answer their question honestly first, in a few words (it's their decision; nothing is "
+             "agreed yet). Then, " if kind == "doubt" else "They've lost what this is about: ")
+    return (first + "no apology and no talk about the call or how you're explaining. Say it plainly and confidently: "
+            "we're ConstFix, a London repairs and maintenance firm, and we'd like a place on their approved contractor "
+            f"list because of one or two true points that fit them ({points}). "
+            + ("Then one clear ask: what's the best email to send our details to, for their approved list? "
+               if ask else "Then stop and let them talk. ")
+            + "Never offer to just send something and go.")
 
 
 def pushes_again(text: str | None) -> bool:

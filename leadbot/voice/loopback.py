@@ -845,6 +845,17 @@ def accent_ok(ctx, key: str, rdb=None) -> bool | None:
     return None if v is None else v == "1"
 
 
+def _objection(c: dict, rng) -> str | None:
+    """SARAH-OBJECTIONS 6: a game buyer's pushback this call (robot_objections; limits voice.loopback.objection_share,
+    default robot_objections.GAME_SHARE)."""
+    from . import robot_objections as ro
+    try:
+        share = float(c.get("objection_share", ro.GAME_SHARE))
+    except (TypeError, ValueError):
+        share = ro.GAME_SHARE
+    return ro.pick(rng, share)
+
+
 def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
     """ROBOT-PLUS: who calls this time - an accent, a mood, what's in the background, and for a model-played caller its
     persona card (library or generated) with hidden openness / concerns."""
@@ -864,10 +875,11 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
         accent = rv.pick(rng, dim_weights(rdb, "accent", eng), eng)
         variant = rng.choices([v for v, _ in rs.DECIDER_VARIANTS], weights=[w for _, w in rs.DECIDER_VARIANTS],
                               k=1)[0]
+        flow = rng.choices([f for f, _ in rs.DECIDER_FLOWS], weights=[w for _, w in rs.DECIDER_FLOWS], k=1)[0]
+        from . import robot_objections as ro             # SARAH-OBJECTIONS 6: the 'obj' flow's objection
         return {"accent": accent, "mood": rng.choice(("neutral", "neutral", "cheerful")), "background": "none",
                 "seed": rng.randint(1, 10 ** 6), "client": rng.choice(rs.DECIDER_CLIENTS), "variant": variant,
-                "gap": rs.decider_gap(rng),
-                "flow": rng.choices([f for f, _ in rs.DECIDER_FLOWS], weights=[w for _, w in rs.DECIDER_FLOWS], k=1)[0]}
+                "gap": rs.decider_gap(rng), "flow": flow, **({"objection": ro.pick(rng, 1.0)} if flow == "obj" else {})}
     if persona == "hold":                                # SARAH-QA: a receptionist, 5-50 s on hold, then back or
         from . import robot_script as rs                 # through to a second (different) English voice
         eng = [a[0] for a in rv.ACCENTS if not a[6]]
@@ -889,6 +901,7 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
             ft = rng.choices(types, weights=[dim_weights(rdb, "firm_type", types)[t] for t in types], k=1)[0]
         n = int(rdb.scalar("SELECT COUNT(*) FROM voice_robot_calls WHERE day=?", (_today(ctx),), 0) or 0)
         card = rp.rk_card(ft, f"{_today(ctx)}:{n}", n % 3 == 0, rng, accent)
+        card["objection"] = _objection(c, rng)           # SARAH-OBJECTIONS 6: the pushback real callers raise
         spec.update(card=card, card_key=card["key"], firm_type=ft, mood=card["mood"])
     elif persona == "game":
         cards = {f"lib:{k}": v for k, v in rp.LIBRARY.items()}
@@ -901,6 +914,7 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
         ck = rng.choices(keys, weights=[dim_weights(rdb, "card", keys)[k] for k in keys], k=1)[0]
         card = rp.make_card(ck, rng, accent, cards[ck])
         card.pop("pack", None)                           # looked up again at call time (kept small in the row)
+        card["objection"] = _objection(c, rng)           # SARAH-OBJECTIONS 6: the pushback real callers raise
         spec.update(card=card, card_key=ck, mood=card.get("mood") or "neutral")
     else:
         moods = list(rv.MOODS)
@@ -1137,7 +1151,7 @@ def persona_for(row, spec: dict) -> dict:
     if row["persona"] == "decider" and spec:             # SARAH-QA: this call's client, variant and pace
         from .robot_script import decider
         return decider(str(spec.get("client") or "Urang"), str(spec.get("variant") or "plain"),
-                       spec.get("gap") or mood["gap"], str(spec.get("flow") or "19"))
+                       spec.get("gap") or mood["gap"], str(spec.get("flow") or "19"), spec.get("objection"))
     if row["persona"] == "bughunt" and spec.get("card"):  # BUG-HUNT: its hello, its card, the line's timing trap
         from . import robot_bugs as rbug
         card = spec["card"]
@@ -1937,6 +1951,7 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     traps: dict = defaultdict(lambda: {"used": 0, "caught": 0})
     nat: list = []                                       # NATURAL: each judged call's naturalness (1-100)
     talks: list = []                                     # SARAH-TEACH: her sentence numbers per call
+    objs: list = []                                      # SARAH-OBJECTIONS 6: her answers after pushback per call
     for r in done:
         try:
             sc = json.loads(r["scores"])
@@ -1947,6 +1962,8 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             nat.append({**n["natural"], "call": r["id"]})
         if isinstance(n.get("talk"), dict):
             talks.append(n["talk"])
+        if isinstance(n.get("objection"), dict):         # SARAH-OBJECTIONS 6
+            objs.append(n["objection"])
         spec = _spec_of(r)                               # ROBOT-PLUS: per accent / mood / background / card
         sale = n.get("sale")
         for d in dims:
@@ -2079,7 +2096,13 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             "bugs": [(k, v, len(bug_calls[k]), bug_ex[k]) for k, v in bug_n.most_common()], "bughunt": hunts,
             "traps": {k: dict(v) for k, v in sorted(traps.items(), key=lambda kv: -kv[1]["caught"])},
             "honesty_calls": honesty, "natural": _natural_agg(nat),
-            "talk": _talk_agg(talks, round(statistics.median(gaps), 2) if gaps else None)}
+            "talk": _talk_agg(talks, round(statistics.median(gaps), 2) if gaps else None),
+            "objection": _objection_agg(objs)}
+
+
+def _objection_agg(items: list) -> dict:
+    from .objection_score import aggregate
+    return aggregate(items)
 
 
 def _natural_agg(items: list) -> dict:
@@ -2134,6 +2157,8 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
     out.extend(summary_line(s.get("natural") or {}))
     from . import human_reference                    # SARAH-TEACH: her numbers next to real people's
     out.extend(human_reference.summary_line(s.get("talk") or {}))
+    from . import objection_score                    # SARAH-OBJECTIONS 6: after pushback, as a good honest seller
+    out.extend(objection_score.summary_line(s.get("objection") or {}))
     if s.get("bugs"):                                    # BUG-HUNT: the top bugs (the full table: --bugs)
         h = s["bughunt"]
         out.append(f"bugs caught ({h['calls']} bug-hunt calls; full table: --bugs): " +
