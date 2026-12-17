@@ -261,6 +261,7 @@ class Say:
     at: float | None = None
     after_turn: int | None = None
     into_text: str | None = None
+    after_clip: str | None = None                        # `delay` s after the caller's own line `after_clip` ended
     delay: float = 0.0
 
 
@@ -340,6 +341,13 @@ SCENARIOS: dict[str, Scenario] = {
                                                   delay=1.0)],
         line=Line(noise_dbfs=-60.0), run_s=40.0, replies=[PITCH, SHORT],
         checks=("answers_after_caller", "no_pitch_after_no", "ends_after_no", "no_phantom_them")),
+    "pause": Scenario(
+        "pause", "caller pauses 0.9 s mid-sentence: 'We do use a couple of firms, ... but only for the bigger blocks.'",
+        says=[Say("hello", "Hello?", at=0.8),
+              Say("pause_a", "We do use a couple of firms,", after_turn=1, delay=1.0),
+              Say("pause_b", "but only for the bigger blocks.", after_clip="pause_a", delay=0.9)],
+        line=Line(noise_dbfs=-60.0), run_s=20.0, replies=[SHORT, SHORT],
+        checks=("waits_through_pause", "pause_one_turn", "answers_after_caller", "no_phantom_them")),
     # extra line conditions (not in the default set)
     "echo_strong": Scenario(
         "echo_strong", "strong echo (150 ms, -10 dB), callee silent after 'Hello?'",
@@ -352,7 +360,7 @@ SCENARIOS: dict[str, Scenario] = {
         checks=("no_echo_as_caller", "no_phantom_them")),
 }
 DEFAULT_SET = ("silent", "hello", "echo", "echo_strong", "waits", "barge", "backchannel", "barge_echo15",
-               "barge_echo10", "bare_yes", "goodbye")
+               "barge_echo10", "bare_yes", "goodbye", "pause")
 
 
 # ---------------------------------------------------------------- the bench: ground truth of what was audible
@@ -592,6 +600,7 @@ class FakeAsterisk:
                     lab["caller"] = (s.clip, off // FRAME_BYTES, len(pcm) // FRAME_BYTES)
                 else:
                     p["ended"] = True
+                    p["ended_at"] = now
                     b.ev("caller_end", clip=s.clip, text=s.text)
         if line.noise_dbfs is not None:
             out += b.rng.standard_normal(len(out)) * (32768 * 10 ** (line.noise_dbfs / 20.0))
@@ -615,6 +624,10 @@ class FakeAsterisk:
             if self.turns == s.after_turn and self.cur is None and self.turn_end is not None and \
                     self.quiet_frames * FRAME_S >= min(self.TURN_GAP_S, s.delay):
                 p["due"] = self.turn_end + s.delay
+        elif s.after_clip is not None:
+            prev = next((q for q in self.b.pending if q["say"].clip == s.after_clip), None)
+            if prev is not None and prev.get("ended_at") is not None:
+                p["due"] = prev["ended_at"] + s.delay
         elif s.into_text is not None and self.cur is not None:
             u = self.b.utts.get(self.cur[0], {})
             if re.search(s.into_text, u.get("text", ""), re.I):
@@ -1327,7 +1340,7 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
                   f"answer {ans['start']:.2f}-{ans['end']:.2f} s; said before/at it: " +
                   ("; ".join(f"{p['start']:.2f}s '{p['text'][:40]}'" for p in between + over) or "nothing"))
         elif name == "answers_after_caller":
-            ans = next((c for c in caller if c["clip"] != "hello"), None)
+            ans = next((c for c in reversed(caller) if c["clip"] != "hello"), None)
             nxt = next((p for p in plays if ans and p["start"] >= ans["end"] - 0.05 and not _is(p, "ack")), None)
             gap = round(nxt["start"] - ans["end"], 2) if nxt and ans else None
             check("answers within 3 s of the caller finishing", gap is not None and gap <= 3.0,
@@ -1428,6 +1441,19 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
                    "no words after their no; ") + (f"hangup {gap} s after her audio ended "
                                                    f"({hung['unplayed_s']} s unplayed)" if hung and gap is not None
                                                    else "no hangup by her" if not hung else "hangup before she spoke"))
+        elif name == "waits_through_pause":
+            a = next((c for c in caller if c["clip"] == "pause_a"), None)
+            bb = next((c for c in caller if c["clip"] == "pause_b"), None)
+            inside = [p for p in plays if a and bb and a["end"] - 0.05 <= p["start"] <= bb["end"]]
+            check("waits through a mid-sentence pause (says nothing in it)", bool(a and bb) and not inside,
+                  (f"pause {a['end']:.2f}-{bb['start']:.2f} s; said in it / over the rest: " +
+                   ("; ".join(f"{p['start']:.2f}s '{p['text'][:40]}'" for p in inside) or "nothing"))
+                  if a and bb else "the lines never happened")
+        elif name == "pause_one_turn":
+            parts = [t for t in them if set(t.get("clips") or []) & {"pause_a", "pause_b"}]
+            both = [t for t in parts if {"pause_a", "pause_b"} <= set(t.get("clips") or [])]
+            check("both halves are one turn (one reply, to the whole sentence)", len(parts) == 1 and len(both) == 1,
+                  f"{len(parts)} turn(s): " + " | ".join(f"'{t['text']}'" for t in parts))
         elif name == "one_turn_per_line":
             per: dict = {}
             for t in them:

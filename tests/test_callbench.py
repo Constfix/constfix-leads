@@ -33,4 +33,4 @@ def test_scenarios_are_well_formed():
         assert sc.checks, name
         for s in sc.says:
             assert (cb.FIXTURES / f"{s.clip}.wav").is_file(), s.clip
-            assert sum(x is not None for x in (s.at, s.after_turn, s.into_text)) == 1, (name, s)
+            assert sum(x is not None for x in (s.at, s.after_turn, s.into_text, s.after_clip)) == 1, (name, s)
