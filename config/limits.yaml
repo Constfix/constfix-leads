@@ -424,6 +424,12 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   fresh_opening_if_unheard: robot  # SARAH-INTERRUPT 18 Dec (robot #275-#306: 'Hello, [pause] Oakfield.' - her opening
                                    # withdrawn before a word was heard, then 'Hi, sorry, it's Sarah...' first): an opening
                                    # nobody heard is said as it was, not the 'sorry' re-open. robot = robots + Ray's phone
+  carry_flush_on_voice: robot      # SARAH-INTERRUPT 18 Dec (SARAH-TIMING's bench: a wordless sound right after her
+                                   # answer was made dropped it and it was made again, +1.9 s): the carry-on flush waits
+                                   # for 0.35 s more of their voice or their words. robot = robots + Ray's phone | true | false
+  carry_waits_for_words: robot     # SARAH-INTERRUPT 18 Dec (robot #369 / #374: 'Sorry, what? Email where?' split; her
+                                   # close to 'Sorry.' went out before the rest's words, 2.6 s on whisper, came back):
+                                   # her held answer waits up to 3.5 s (was 2 s) for them. robot = robots + Ray's phone
   email_spell_after_deny: true     # Ray 17 Dec 23:16 'turn it on' for real calls. DOMAINSPELL 17 Dec: read-back said to be wrong -> 'Sorry, could you spell that for
                                    # me?' (the prompt's own second ask) once a call; a domain spelled on its own keeps
                                    # the part before the 'at'. robot = robot calls only (Ray decides real calls) | true

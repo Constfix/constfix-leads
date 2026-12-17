@@ -197,6 +197,7 @@ CARRY_PENDING_S = 4.0
 CARRY_ON_S = 1.0
 CARRY_BARGE_S = 0.2
 CARRY_RELEASE_S = 2.0
+CARRY_WORDS_S = 3.5                # SARAH-INTERRUPT lesson 11: ... with limits voice.carry_waits_for_words (slow words)
 # SARAH-INTERRUPT 18 Dec (robot calls #186-#316, the 'talked over' fail: 17 calls where she began while the caller
 # was talking - 8 of them her close, 3 a reply begun mid-sentence - and she never gave way: #260 3.5 s, #264 1.6 s and
 # the whole 8 s close after it): when her reply starts while the caller is already talking, the EchoGuard gives them
@@ -204,6 +205,10 @@ CARRY_RELEASE_S = 2.0
 # decided. Now her reply or close, audible this long over a caller whose voice began before it and is still on, stops
 # (limits voice.yield_over_caller: 'robot' | true | false); their words are answered as one turn with the first part.
 OVER_YIELD_S = 0.3
+# SARAH-INTERRUPT lesson 11 (SARAH-TIMING's bench): the 'pending' carry-on flush waits until their voice has gone on
+# this long past the VAD's start (which itself needs ~0.2 s of sound) - a cough / click / breath is over by then
+CARRY_FLUSH_S = 0.35
+CARRY_LOUD_S = 0.15                                      # ... and the line was loud this recently (a voice now)
 # TIMING5 17 Dec (Ray's calls 13 / 14: 'Hello?' over the opening stopped her; their words never became a turn, so she
 # waited for 'Hello? You still there?' 6.4 s later): an opening cut by the callee's voice is said again, short, as
 # soon as their voice ends - from their words when they come (VOICE-A), else REOPEN_AFTER_S after their voice (no
@@ -914,10 +919,70 @@ class TurnBridge:
                      "dropped" if dropped else "a backchannel", len(rest.split()))
         return rest or None
 
+    def _carry_release_s(self) -> float:
+        """TIMING4: how long after a carried-on part ends her held answer waits for its words - CARRY_RELEASE_S (2 s).
+        SARAH-INTERRUPT 18 Dec, lesson 11 (robot calls #369 / #374, 'closed while they were still asking': 'Right, okay.
+        Sorry, what was that about the checks?' and 'Sorry, what? Email where, though?' were split by the VAD; her
+        answer to the first piece - a wrap-up and the close - went out before the rest came back as words: speech-to-text
+        took 2.6 s (whisper on a busy CPU, #369 stt median 2637 ms), longer than the 2 s wait): with limits
+        voice.carry_waits_for_words on ('robot' = robot calls + Ray's test phone), CARRY_WORDS_S - long enough for slow
+        words, still bounded. On Scribe the words come in ~0.5 s, so nothing changes there."""
+        on = getattr(self, "_carry_words_on", None)
+        if on is None:
+            try:
+                on = bool(self.session._switch("carry_waits_for_words", "robot"))
+            except Exception:                            # noqa: BLE001 - as before
+                on = False
+            self._carry_words_on = on
+        return CARRY_WORDS_S if on else CARRY_RELEASE_S
+
+    def carry_flush_now(self) -> bool:
+        """TIMING4: the caller started again before her answer was out ('pending') - flush what of it is queued now?
+        SARAH-INTERRUPT 18 Dec, lesson 11 (SARAH-TIMING's bench: a wordless sound right after her answer was
+        synthesized fired this flush, so the ready answer was dropped and made again - ~1.9 s more silence): with limits
+        voice.carry_flush_on_voice on ('robot' = robot calls + Ray's test phone) the flush waits until their voice has
+        gone on CARRY_FLUSH_S (carry_flush_due), or their words turn out to carry the sentence on (take_unflushed). A
+        cough, a click or a breath never costs her answer. Off: at once, as before."""
+        if getattr(self, "_flush_on_voice", None) is None:
+            try:
+                self._flush_on_voice = bool(self.session._switch("carry_flush_on_voice", "robot"))
+            except Exception:                            # noqa: BLE001 - as before
+                self._flush_on_voice = False
+        if not self._flush_on_voice or self.carry is None:
+            return True
+        self.carry["flush"] = "wait"
+        self._unflushed = True
+        return False
+
+    def carry_flush_due(self, now: float | None = None) -> bool:
+        """SARAH-INTERRUPT lesson 11: a deferred carry-on flush is due - the caller's voice has gone on CARRY_FLUSH_S
+        since the start (VAD and the line's own level both say a voice now). True once."""
+        c = self.carry
+        if c is None or c.get("flush") != "wait":
+            return False
+        now = self.clock() if now is None else now
+        la = getattr(self, "loud_at", None)
+        if now - c["at"] < CARRY_FLUSH_S or not getattr(self, "caller_talking", False) or not self.voice_on() or \
+                la is None or now - la > CARRY_LOUD_S:
+            return False
+        c["flush"] = "done"
+        self._unflushed = False
+        self.carry_flushes = getattr(self, "carry_flushes", 0) + 1
+        return True
+
+    def take_unflushed(self) -> bool:
+        """SARAH-INTERRUPT lesson 11: a carry-on whose flush was deferred and never came is now confirmed by words
+        ('rejoin'): flush now (True, once)."""
+        if getattr(self, "_unflushed", False):
+            self._unflushed = False
+            self.carry_flushes = getattr(self, "carry_flushes", 0) + 1
+            return True
+        return False
+
     def _carry_live(self) -> dict | None:
         c = self.carry
         if c is not None and c["stopped_at"] is not None and \
-                self.clock() - c["stopped_at"] > CARRY_RELEASE_S + 1.0:
+                self.clock() - c["stopped_at"] > self._carry_release_s() + 1.0:
             self.carry = c = None                        # the rest never came back as words: forgotten
         return c
 
@@ -957,9 +1022,9 @@ class TurnBridge:
             c = self._carry_live()
             if c is None or c["skip"] or self.cut:
                 break
-            if c["stopped_at"] is not None and self.clock() - c["stopped_at"] >= CARRY_RELEASE_S:
+            if c["stopped_at"] is not None and self.clock() - c["stopped_at"] >= self._carry_release_s():
                 break
-            if self.clock() - t0 >= CARRY_PENDING_S + CARRY_RELEASE_S:
+            if self.clock() - t0 >= CARRY_PENDING_S + self._carry_release_s():
                 break
             await sleep(0.05)
         return self.clock() - t0
@@ -1792,6 +1857,7 @@ class TurnBridge:
                                         ("carry_ons", getattr(self, "carry_ons", 0) or None),          # TIMING4
                                         ("carry_yields", getattr(self, "carry_yields", 0) or None),
                                         ("over_yields", getattr(self, "over_yields", 0) or None),  # SARAH-INTERRUPT
+                                        ("carry_flushes", getattr(self, "carry_flushes", 0) or None),  # lesson 11
                                         ("resumes", getattr(self, "resumes", 0) or None),          # SARAH-INTERRUPT
                                         ("split_dropped", getattr(self, "split_dropped", 0) or None),   # TIMING3
                                         ("held_for_caller_ms", getattr(self, "held_for_caller_ms", None) or None))
@@ -2254,11 +2320,14 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 if bridge.vad_started(wait=speaking is not None):
                     await interrupt(self, bridge)                # HUMAN-A: a barge-in really stops her audio now
                 elif had is None and bridge.carry is not None:
-                    await interrupt(self, bridge)        # TIMING4: they carry on - nothing of hers queued plays
+                    if bridge.carry_flush_now():         # SARAH-INTERRUPT lesson 11: robot -> once their voice goes on
+                        await interrupt(self, bridge)    # TIMING4: they carry on - nothing of hers queued plays
             elif speaking is not None and isinstance(frame, speaking):
                 if bridge.vad_speaking():                # the caller kept talking over her: stop
                     await interrupt(self, bridge)
                 elif bridge.yield_over_caller():         # SARAH-INTERRUPT: she began over them; they go on: yield
+                    await interrupt(self, bridge)
+                elif bridge.carry_flush_due():           # SARAH-INTERRUPT lesson 11: their voice goes on - now flush
                     await interrupt(self, bridge)
             elif stopped and isinstance(frame, stopped):
                 bridge.vad_stopped()
@@ -2321,6 +2390,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                         await self.push_frame(TTSSpeakFrame(held[0]))
                     return
                 how, text = bridge.carry_text(frame.text)   # TIMING4: their sentence carrying on after a pause
+                if how == "rejoin" and bridge.take_unflushed():
+                    await interrupt(self, bridge)        # SARAH-INTERRUPT lesson 11: the deferred flush, now
                 if how == "turn":
                     bridge.turn_heard(text)
                 # the answer runs on its own (one at a time): the rest of a carried-on sentence is heard meanwhile
