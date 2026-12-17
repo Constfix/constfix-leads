@@ -1,0 +1,50 @@
+== diag tc7 at 2026-12-17T09:43:35Z (server time UTC) ==
+
+$ sql: SELECT id, state, outcome, started_at, duration_s, substr(metrics,1,700), substr(transcript,1,1500) FROM voice_calls ORDER BY id DESC LIMIT 2
+id	state	outcome	started_at	duration_s	substr(metrics,1,700)	substr(transcript,1,1500)
+5	done	no_conversation	2026-12-17 09:41:08	None	{"turns": 0, "reply_gap_s": null, "max_gap_s": null, "latency_turns": 0}	[{"who": "ai", "text": "Hi, it's Sarah, ConstFix's virtual assistant, calling on behalf of the management team. We're calling to tell you about our repairs and maintenance services, and to ask whether you'd like to add us to your contractors list. We work right through Christmas, including the 31st.
+4	done	no_conversation	2026-12-17 08:56:15	None	{"line_seen": ["Down", "Ringing", "Up"], "line_end": "no_audio", "line_cause": {"cause": 16, "cause_txt": "No route to destination", "sip": 404}}	None
+(2 row(s))
+
+$ logs voice-agent --since 15m --tail 120
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.pipeline.worker:PipelineWorker: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.workers.runner:WorkerRunner: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.pipeline.task:PipelineTask: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.pipeline.runner:PipelineRunner: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | fastapi:FastAPI: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | uvicorn:Server: ok
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 09:39:10,507 INFO leadbot.voice.agent: selftest | offload pipecat.services.piper.tts:PiperTTSService: ok (worker thread)
+voice-agent-1  | 2026-12-17 09:39:10,846 INFO leadbot.voice.agent: voice transport: using pipecat_asterisk:AsteriskWebsocketTransport
+voice-agent-1  | /app/leadbot/voice/agent.py:438: DeprecationWarning: `WhisperSTTService(model=...)` is deprecated since 0.0.105 and will be removed in 2.0.0. Use `settings=WhisperSTTService.Settings(model=...)` instead. If both are provided, `settings` takes precedence.
+voice-agent-1  |   return WhisperSTTService(model=ps["stt_model"], device="cpu", compute_type="int8", beam_size=ps["stt_beam_size"])
+voice-agent-1  | 2026-12-17 09:41:14,900 INFO httpx2: HTTP Request: GET https://huggingface.co/api/agent-harnesses "HTTP/1.1 200 OK"
+voice-agent-1  | 2026-12-17 09:41:15,011 INFO httpx2: HTTP Request: GET https://huggingface.co/api/models/Systran/faster-whisper-base.en/revision/main "HTTP/1.1 200 OK"
+voice-agent-1  | 2026-12-17 09:41:15,131 INFO httpx2: HTTP Request: GET https://huggingface.co/api/models/Systran/faster-whisper-base.en/tree/3d3d5dee26484f91867d81cb899cfcf72b96be6c?recursive=true&expand=false "HTTP/1.1 200 OK"
+voice-agent-1  | 2026-12-17 09:41:15,244 INFO httpx2: HTTP Request: HEAD https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/config.json "HTTP/1.1 307 Temporary Redirect"
+voice-agent-1  | 2026-12-17 09:41:15,253 INFO httpx2: HTTP Request: GET https://huggingface.co/api/resolve-cache/models/Systran/faster-whisper-base.en/3d3d5dee26484f91867d81cb899cfcf72b96be6c/config.json?%2FSystran%2Ffaster-whisper-base.en%2Fresolve%2F3d3d5dee26484f91867d81cb899cfcf72b96be6c%2Fconfig.json=&etag=%<phone>efe617005d199b03739ee0ead7e3ab7%22 "HTTP/1.1 200 OK"
+voice-agent-1  | 2026-12-17 09:41:15,288 INFO httpx2: HTTP Request: HEAD https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/vocabulary.txt "HTTP/1.1 307 Temporary Redirect"
+voice-agent-1  | Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+voice-agent-1  | 2026-12-17 09:41:15,288 WARNING huggingface_hub.utils._http: Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+voice-agent-1  | 2026-12-17 09:41:15,296 INFO httpx2: HTTP Request: GET https://huggingface.co/api/resolve-cache/models/Systran/faster-whisper-base.en/3d3d5dee26484f91867d81cb899cfcf72b96be6c/vocabulary.txt?%2FSystran%2Ffaster-whisper-base.en%2Fresolve%2F3d3d5dee26484f91867d81cb899cfcf72b96be6c%2Fvocabulary.txt=&etag=%22ee695b8d3e3c10d488304e04468efec4ca27554a%22 "HTTP/1.1 200 OK"
+voice-agent-1  | 2026-12-17 09:41:15,298 INFO httpx2: HTTP Request: HEAD https://huggingface.co/Systran/faster-whisper-base.en/resolve/3d3d5dee26484f91867d81cb899cfcf72b96be6c/tokenizer.json "HTTP/1.1 307 Temporary Redirect"
+voice-agent-1  | 2026-12-17 09:41:15,308 INFO httpx2: HTTP Request: GET https://huggingface.co/api/resolve-cache/models/Systran/faster-whisper-base.en/3d3d5dee26484f91867d81cb899cfcf72b96be6c/tokenizer.json?%2FSystran%2Ffaster-whisper-base.en%2Fresolve%2F3d3d5dee26484f91867d81cb899cfcf72b96be6c%2Ftokenizer.json=&etag=%2215d7bdf9ba25718ca2504eec6a8f02bc55af0a6a%22 "HTTP/1.1 200 OK"
+voice-agent-1  | 2026-12-17 09:41:15,344 INFO httpx2: HTTP Request: GET https://huggingface.co/api/models/Systran/faster-whisper-base.en/xet-read-token/3d3d5dee26484f91867d81cb899cfcf72b96be6c "HTTP/1.1 200 OK"
+voice-agent-1  | /app/leadbot/voice/agent.py:471: DeprecationWarning: `ElevenLabsTTSService(voice_id=...)` is deprecated since 0.0.105 and will be removed in 2.0.0. Use `settings=ElevenLabsTTSService.Settings(voice=...)` instead. If both are provided, `settings` takes precedence.
+voice-agent-1  |   return ElevenLabsTTSService(api_key=<redacted>, voice_id=ch["voice"], model=settings(cfg)["elevenlabs_model"])
+voice-agent-1  | /app/leadbot/voice/agent.py:471: DeprecationWarning: `ElevenLabsTTSService(model=...)` is deprecated since 0.0.105 and will be removed in 2.0.0. Use `settings=ElevenLabsTTSService.Settings(model=...)` instead. If both are provided, `settings` takes precedence.
+voice-agent-1  |   return ElevenLabsTTSService(api_key=<redacted>, voice_id=ch["voice"], model=settings(cfg)["elevenlabs_model"])
+voice-agent-1  | 2026-12-17 09:41:22.851 | WARNING  | pipecat.services.stt_service:service_metadata_frame:889 - WhisperSTTService#0: ttfs_p99_latency not set, using default 1.0s
+voice-agent-1  | 2026-12-17 09:41:22.851 | WARNING  | pipecat.processors.frameworks.rtvi.processor:_handle_transport_message:301 - Ignoring not RTVI message: {'event': 'MEDIA_START', 'connection_id': 'constfix-agent', 'channel': 'WebSocket/constfix-agent/0x7af27806db80', 'channel_id': '1797500474.1', 'format': 'slin16', 'optimal_frame_size': '640', 'ptime': '20', 'passthrough': 'false', 'unbuffered': 'false'}
