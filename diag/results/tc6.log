@@ -1,0 +1,153 @@
+== diag tc6 at 2026-12-17T08:58:56Z (server time UTC) ==
+
+$ asterisklog
+[2026-12-17 08:54:32] VERBOSE[361][C-00000001] app_dial.c: Everyone is busy/congested at this time (0:0/0/0)
+[2026-12-17 08:54:32] VERBOSE[361][C-00000001] pbx.c: Executing [s@constfix-ai:4] Hangup("PJSIP/switchboard-00000000", "") in new stack
+[2026-12-17 08:54:32] VERBOSE[361][C-00000001] pbx.c: Spawn extension (constfix-ai, s, 4) exited non-zero on 'PJSIP/switchboard-00000000'
+[2026-12-17 08:54:32] ERROR[113] cdr_csv.c: Unable to open file /var/log/asterisk//cdr-csv//Master.csv : No such file or directory
+[2026-12-17 08:54:32] WARNING[113] cdr_csv.c: Unable to write CSV record to master '/var/log/asterisk//cdr-csv//Master.csv' : No such file or directory
+[2026-12-17 08:54:43] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:54:43] VERBOSE[376] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:54:43] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:54:43] VERBOSE[379] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:54:43] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:54:43] VERBOSE[383] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:54:43] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:54:43] VERBOSE[387] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:54:43] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:54:43] VERBOSE[392] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:54:43] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:54:43] VERBOSE[397] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:54:43] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:54:44] VERBOSE[402] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:14] VERBOSE[414] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:14] VERBOSE[417] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:14] VERBOSE[421] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:14] VERBOSE[425] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:14] VERBOSE[430] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:14] VERBOSE[435] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:14] VERBOSE[440] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:44] VERBOSE[452] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:44] VERBOSE[455] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:44] VERBOSE[459] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:44] VERBOSE[463] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:44] VERBOSE[468] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:44] VERBOSE[473] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:55:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:55:44] VERBOSE[478] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:14] VERBOSE[490] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:14] VERBOSE[493] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:14] VERBOSE[497] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:14] VERBOSE[501] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:14] VERBOSE[506] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:14] VERBOSE[511] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:14] VERBOSE[516] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:16] VERBOSE[519] dial.c: Called <phone>@switchboard
+[2026-12-17 08:56:16] VERBOSE[519] dial.c: PJSIP/switchboard-00000001 is ringing
+[2026-12-17 08:56:27] VERBOSE[519] dial.c: PJSIP/switchboard-00000001 answered
+[2026-12-17 08:56:27] VERBOSE[519][C-00000002] pbx.c: Executing [s@constfix-ai:1] NoOp("PJSIP/switchboard-00000001", "ConstFix AI call") in new stack
+[2026-12-17 08:56:27] VERBOSE[519][C-00000002] pbx.c: Executing [s@constfix-ai:2] AMD("PJSIP/switchboard-00000001", "") in new stack
+[2026-12-17 08:56:27] VERBOSE[519][C-00000002] app_amd.c: AMD: PJSIP/switchboard-00000001 <phone> (N/A) (Fmt: ulaw)
+[2026-12-17 08:56:27] VERBOSE[519][C-00000002] app_amd.c: AMD: initialSilence [2500] greeting [1500] afterGreetingSilence [800] totalAnalysisTime [5000] minimumWordLength [100] betweenWordsSilence [50] maximumNumberOfWords [2] silenceThreshold [256] maximumWordLength [5000] 
+[2026-12-17 08:56:27] VERBOSE[519][C-00000002] app_amd.c: AMD: Channel [PJSIP/switchboard-00000001]. Changed state to STATE_IN_SILENCE
+[2026-12-17 08:56:29] VERBOSE[519][C-00000002] app_amd.c: AMD: Channel [PJSIP/switchboard-00000001]. ANSWERING MACHINE: silenceDuration:2500 initialSilence:2500
+[2026-12-17 08:56:29] VERBOSE[519][C-00000002] pbx.c: Executing [s@constfix-ai:3] Dial("PJSIP/switchboard-00000001", "WebSocket/constfix-agent/c(slin16)v(token=<redacted>,amd=MACHINE)") in new stack
+[2026-12-17 08:56:29] ERROR[519][C-00000002] res_http_websocket.c:  ws://127.0.0.1:18765/asterisk?token=<redacted> Unable to perform websocket handshake
+[2026-12-17 08:56:30] ERROR[519][C-00000002] res_http_websocket.c:  ws://127.0.0.1:18765/asterisk?token=<redacted> Unable to perform websocket handshake
+[2026-12-17 08:56:30] WARNING[519][C-00000002] res_websocket_client.c: WebSocket/constfix-agent/0x7a0ab801d8a0: Websocket connection to ws://127.0.0.1:18765/asterisk failed after 2 tries: Invalid response code (Resource temporarily unavailable).  Hanging up after exhausting retries.
+[2026-12-17 08:56:30] WARNING[519][C-00000002] chan_websocket.c: WebSocket/constfix-agent/0x7a0ab801d8a0: WebSocket connection failed to constfix-agent/c(slin16)v(token=<redacted>,amd=MACHINE): Invalid response code
+[2026-12-17 08:56:30] VERBOSE[519][C-00000002] app_dial.c: Couldn't call WebSocket/constfix-agent/c(slin16)v(token=<redacted>,amd=MACHINE)
+[2026-12-17 08:56:30] VERBOSE[519][C-00000002] app_dial.c: Everyone is busy/congested at this time (0:0/0/0)
+[2026-12-17 08:56:30] VERBOSE[519][C-00000002] pbx.c: Executing [s@constfix-ai:4] Hangup("PJSIP/switchboard-00000001", "") in new stack
+[2026-12-17 08:56:30] VERBOSE[519][C-00000002] pbx.c: Spawn extension (constfix-ai, s, 4) exited non-zero on 'PJSIP/switchboard-00000001'
+[2026-12-17 08:56:30] ERROR[113] cdr_csv.c: Unable to open file /var/log/asterisk//cdr-csv//Master.csv : No such file or directory
+[2026-12-17 08:56:30] WARNING[113] cdr_csv.c: Unable to write CSV record to master '/var/log/asterisk//cdr-csv//Master.csv' : No such file or directory
+[2026-12-17 08:56:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:44] VERBOSE[536] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:44] VERBOSE[539] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:44] VERBOSE[543] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:44] VERBOSE[547] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:44] VERBOSE[552] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:44] VERBOSE[557] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:56:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:56:44] VERBOSE[562] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:14] VERBOSE[574] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:14] VERBOSE[577] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:14] VERBOSE[581] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:14] VERBOSE[585] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:14] VERBOSE[590] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:14] VERBOSE[595] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:14] VERBOSE[600] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:44] VERBOSE[612] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:44] VERBOSE[615] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:44] VERBOSE[619] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:44] VERBOSE[623] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:44] VERBOSE[628] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:44] VERBOSE[633] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:57:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:57:44] VERBOSE[638] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:14] VERBOSE[650] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:14] VERBOSE[653] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:14] VERBOSE[657] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:14] VERBOSE[661] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:14] VERBOSE[666] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:14] VERBOSE[671] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:14] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:14] VERBOSE[676] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:44] VERBOSE[688] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:44] VERBOSE[691] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:44] VERBOSE[695] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:44] VERBOSE[699] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:44] VERBOSE[704] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:44] VERBOSE[709] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:58:44] VERBOSE[100] asterisk.c: Remote UNIX connection
+[2026-12-17 08:58:44] VERBOSE[714] asterisk.c: Remote UNIX connection disconnected
