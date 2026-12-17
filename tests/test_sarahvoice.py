@@ -583,3 +583,49 @@ def test_the_live_v4_voice_flushes_each_sentence_only_where_the_flow_switch_is_o
     src = inspect.getsource(agent.dialogue_tts)
     assert "lead.leadbot_flush_each = _flow_cfg(cfg)" in src
     assert agent._flow_cfg({"robot_or_test": True}) and not agent._flow_cfg({})
+
+
+# ---------------------------------------------------------------- lesson 8: fewer little pauses (Teacher #12)
+@pytest.mark.parametrize("text, spoken", [
+    ("So, um, who looks after your contractors?", "So um who looks after your contractors?"),
+    ("Brilliant, thanks. So, um, quick question: who handles it?",
+     "Brilliant, thanks. So um quick question: who handles it?"),
+    ("Yeah, so, basically, we do the day-to-day repairs, leaks, doors, that sort of thing.",
+     "Yeah so basically we do the day-to-day repairs, leaks, doors, that sort of thing."),
+    ("Fair enough, um, how do new firms get added?", "Fair enough um how do new firms get added?"),
+    ("Okay, so we, um... do repairs.", "Okay so we um do repairs."),
+    ("We do leaks... and doors.", "We do leaks, and doors."),
+    ("[warmly] Oh, lovely, thanks.", "[warmly] Oh lovely, thanks."),
+])
+def test_filler_and_opener_commas_go_so_she_doesnt_bumble(text, spoken):
+    assert N.light_pauses(text) == spoken
+
+
+@pytest.mark.parametrize("text", [
+    "No, that's fine.", "Yes, I am.", "We cover London, Essex and Kent.", "So it's you, then?",
+    "You can email us at sales at Const-fix, dot co dot uk, and if you'd rather we didn't call again, just say.",
+    "Hi, it's Sarah from ConstFix, have you got two minutes?",
+])
+def test_meaning_commas_lists_names_and_addresses_keep_their_pause(text):
+    assert N.light_pauses(text) == text
+
+
+def test_no_approved_line_loses_a_pause_and_the_cues_are_counted():
+    assert [t for t in S.APPROVED_TEXTS if N.light_pauses(t) != t] == []
+    assert N.pause_cues("So, um, who looks after it, then? We do leaks... and doors - all of it.") == (5, 15)
+    before = N.pause_cues("Yeah, so, basically, um, we do repairs, leaks, doors.")[0]
+    after = N.pause_cues(N.speak_text("Yeah, so, basically, um, we do repairs, leaks, doors.", light=True))[0]
+    assert (before, after) == (6, 2)
+
+
+def test_light_pauses_only_where_the_switch_is_on_and_the_cues_reach_the_metrics():
+    from pipecat.frames import frames as F  # noqa: F401 - Pipecat present (spoken_voice's text transforms)
+    said = lambda cfg: _said(cfg, "So, um, who looks after your contractors?")   # noqa: E731
+    assert said({}) == "So, um, who looks after your contractors?"                      # a firm's call: as before
+    assert said({"robot_or_test": True}) == "So um who looks after your contractors?"   # Ray's phone / robots
+    assert said({"light_pauses": True}) == "So um who looks after your contractors?"
+    assert said({"light_pauses": False, "robot_call": True}) == "So, um, who looks after your contractors?"
+    pol = agent.VoicePolicy("eleven_v4_turbo", {})
+    pol.spoke("So, um, who looks after it?")
+    assert pol.metrics()["voice_cues_per_100w"] == round(100 * 2 / 6, 1)
+    assert yaml.safe_load(open("config/limits.yaml"))["voice"]["light_pauses"] == "robot"

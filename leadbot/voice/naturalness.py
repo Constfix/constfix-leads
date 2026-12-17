@@ -331,6 +331,34 @@ def list_tune(text: str) -> str:
     return re.sub(r",\s*([,.?!])(?!\.)", r"\1", t)
 
 
+# SARAH-VOICE lesson 8 (Teacher #12, Ray: "mumbling, bumbling"): 9.5-10.6 little pauses per 100 words on Ray's calls
+# #21 / #22 vs real people's ~6. v4 pauses at nearly every comma and ellipsis; real people pause (>= 0.15 s) at fewer
+# than 1 comma in 5 (AIxBlock calls). The commas that make it bumble are around a filler ('So, um, who ...' = two
+# pauses for one 'um') and after a sentence-opening marker ('Yeah, so, basically, ...'); a hesitation '...' mid-
+# sentence is a long stop. Lists, names, numbers and addresses keep theirs.
+_FILLER = r"(?:um+|uh+|erm+|er)"
+_MARKER = r"(?:so|and|but|well|yeah|yep|okay|ok|right|oh|ah|now|then|basically|honestly|actually|look|anyway)"
+_COMMA_FILLER = re.compile(r"(?i),?\s*\b(" + _FILLER + r")\b(?:,|\.\.\.|\u2026)?(?=\s+[a-z])")
+_LEAD_MARKER = re.compile(r"(?i)(^|(?<=[.!?]\s)|(?<=\]\s))((?:" + _MARKER + r"\s*,\s*)+)(?=[A-Za-z])")
+_MID_ELLIPSIS = re.compile(r"\s*(?:\.\.\.|\u2026)\s+(?=[a-z])")
+
+
+def light_pauses(text: str) -> str:
+    """Fewer little pauses, the words unchanged: 'So, um, who looks after it?' -> 'So um who looks after it?',
+    'Yeah, so, basically, we do ...' -> 'Yeah so basically we do ...', 'we, um... do' -> 'we um do', a mid-sentence
+    '...' -> ','. 'No, ...', 'Yes, I am.' and every list / name / number comma are left alone."""
+    t = _COMMA_FILLER.sub(lambda m: " " + m.group(1), text)
+    t = _LEAD_MARKER.sub(lambda m: m.group(1) + re.sub(r"\s*,\s*", " ", m.group(2)), t)
+    t = _MID_ELLIPSIS.sub(", ", t)
+    return re.sub(r"^\s+|(?<=[.!?\]])\s{2,}", lambda m: "" if m.start() == 0 else " ", t)
+
+
+def pause_cues(text: str) -> tuple[int, int]:
+    """(pause cues the voice is given - commas, ellipses, dashes, semicolons, colons inside a sentence - , words)."""
+    t = _TAG.sub(" ", str(text or ""))
+    return (len(re.findall(r",|\.\.\.|\u2026|\s[-\u2013\u2014]\s|;|:", t)), len(re.findall(r"[A-Za-z0-9']+", t)))
+
+
 def speak_addresses(text: str) -> str:
     """Emails, web addresses and postcodes as a person reads them out (only the voice gets this)."""
     t = _EMAIL.sub(_email_spoken, text)
@@ -362,7 +390,7 @@ def brand_said(cfg: dict | None) -> str | None:
     return BRAND_TWO_WORDS if lesson_on(cfg, "brand_respell") else None
 
 
-def speak_text(text: str, skip: tuple = (), brand: str | None = None) -> str:
+def speak_text(text: str, skip: tuple = (), brand: str | None = None, light: bool = False) -> str:
     """The words as Sarah should SAY them (only the voice gets this; meaning never changes):
     '31st' -> 'thirty-first', '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '020 3290 8568' -> 'oh-two-oh,
     three-two-nine-oh, eight-five-six-eight', 'ConstFix' -> 'Const-fix', '24/7' -> 'twenty-four seven', '9:30' -> 'nine
@@ -400,6 +428,8 @@ def speak_text(text: str, skip: tuple = (), brand: str | None = None) -> str:
     t = re.sub(r"\s&\s", " and ", t)
     t = re.sub(r"\s+[-\u2013\u2014]\s+", ", ", t)
     t = list_tune(t)                                     # SARAH-VOICE: lists said, not read off a page
+    if light:                                            # SARAH-VOICE lesson 8: fewer little pauses (voice.light_pauses)
+        t = light_pauses(t)
     t = question_tune(t)                                 # SARAH-VOICE: a question ends with '?' so the tune rises
     return re.sub(r"[ \t]{2,}", " ", t)
 # lead 16 Dec (Ray's test calls): the built-in Piper voice may sound robotic. A natural British voice from a hosted
