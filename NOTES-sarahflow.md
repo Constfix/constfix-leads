@@ -73,6 +73,20 @@ Evidence: robot calls #14-#245, read through the diag channel (`--report --call 
 
 **12b.** A blocked sentence in her reply to a caller who can't talk (a call-back time, #256) is just dropped and the close follows. Before, it was replaced by "The team will confirm that for you."
 
+### 85876e23: Ray's test call #18 (live, 19:38 UTC)
+
+**12c. No third intro.** The opening was cut after "Hi, it's", then came "Hi, sorry, it's Sarah from ConstFix.", then the caller said "Hi. Hi, Sarah.", and the model answered "Got it. Hi there, yeah, it's Sarah, calling from ConstFix. Is now alright ...?".
+- Once a line with her name has reached them, or they greet her by name, a model intro clause is cut (`script.drop_intro`): "Hi there! Is now alright for a quick chat?"
+- No "Got it." in front of the reply to a greeting.
+- A line that says she is an AI/assistant is never touched.
+- If they ask who or her name, the intro stays.
+
+**12d. No confirm loop.** In #18, "Myself, me" got "did you say it's you who handles contractors?", then "Yeah, I did." got "so it's you who looks after contractors.", then "Yes, I do." got "so you're the one who ...".
+- "Myself, me" / "That's me" / "Yeah, I did." / "Hi, Sarah" are now known short answers, so they are no longer flagged as possible mishearings (`_KNOWN_SHORT`).
+- After a yes to her check or her saying-back, a saying-back sentence (`script.recap`) is dropped and she moves to her next question (a note tells the model; `_move_on` applies the same filter).
+
+The call's notes came from the live DB read-only: no turn was marked `unsure`; the check came from the soft misheard flag.
+
 ### ab830047: robot hearing (robot only)
 
 **13.** The robot no longer takes a lone "Bye." heard from Sarah before her close as her close. In #196 its whisper heard her 0.3 s "Mm." as "Bye.", and it hung up.
@@ -86,9 +100,9 @@ Evidence: robot calls #14-#245, read through the diag channel (`--report --call 
 - `leadbot/voice/robot_bugs.py`: the judge's close rule.
 
 ## Tests
-- `tests/test_sarahflow.py` (48) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
+- `tests/test_sarahflow.py` (53) and `tests/test_sarahflow_score.py` (11) are new. Every fix's tests fail on the code before it; the rest are regression guards.
 - `tests/test_loopback.py::test_a_game_caller_that_decides_to_go_says_it_then_hangs_up` was updated: the robot now waits for her close after "Not interested. Bye."
-- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 1894 passed, 1 skipped (after merging origin/main at c9dc09a6).
+- All voice test files (every tests/test_*.py importing leadbot.voice, with the 4 deselects in AGENT_RULES): 1940 passed, 1 skipped (after merging origin/main for 85876e23).
   - 2 tests fail the same way on main, both network-only (huggingface blocked here): test_smartturn.py::test_the_session_loader_records_why_and_never_raises and test_voiceb_loop_free.py::test_models_load_in_a_worker_thread_and_fall_back_to_the_loop.
 - `script.wording_approved()` is still True: no approved text changed, and no new fixed wording. Sarah only uses LET_GO, CLOSE_SHORT, BRIEFED_WHO, GAS_LINE, GOODBYE; the rest is the model's own words under notes.
 
