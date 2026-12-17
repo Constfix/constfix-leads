@@ -1,0 +1,39 @@
+== diag stt3-1127 at 2026-12-17T11:28:54Z (server time UTC) ==
+
+$ sql: SELECT json_extract(metrics,'$.reply_gaps_s') gaps, json_extract(metrics,'$.gap_first_audio_ms_max') fmax, json_extract(metrics,'$.gap_answer_audio_ms_median') amed, json_extract(metrics,'$.gap_answer_audio_ms_max') amax, json_extract(metrics,'$.acks') acks, json_extract(metrics,'$.holds') holds, json_extract(metrics,'$.barge_ins') bi, json_extract(metrics,'$.stt_empty') se, json_extract(metrics,'$.turn_gap_max_s') tg FROM voice_calls WHERE id=7
+gaps	fmax	amed	amax	acks	holds	bi	se	tg
+[1.64,4.51,3.84,1.44,1.39,1.38,2.02,2.54,1.63,6.66,1.25,4.26]	7356	2140	3283	9	1	0	0	2.46
+(1 row(s))
+
+$ sql: SELECT j.key, json_extract(j.value,'$.who') who, substr(json_extract(j.value,'$.text'),1,110) txt, substr(json_extract(j.value,'$.note'),1,60) note FROM voice_calls v, json_each(v.transcript) j WHERE v.id=7
+key	who	txt	note
+0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening
+1	them	Hello	None
+2	ai	Hi there, it's Sarah, ConstFix's automated calling assistant, calling on behalf of the management team. Is now	trimmed (stopped at the question / turn length)
+3	them	Hello	None
+4	ai	Hi again, thanks for bearing with me. Just to check, can you hear me okay?	trimmed (stopped at the question / turn length)
+5	them	Then I can bend.	None
+6	ai	Sorry, didn't quite catch that, say again?	trimmed (stopped at the question / turn length)
+7	them	Yes, I can hear you.	None
+8	ai	Mm, okay. Brilliant, thanks for confirming. So I'm calling to see whether ConstFix could go on your approved c	trimmed (stopped at the question / turn length)
+9	them	The work is constricts.	None
+10	ai	Sorry, I think the line's breaking up a bit there. Do you mean the work's been done by a contractor, or that y	trimmed (stopped at the question / turn length)
+11	them	No, I'm asking what is conflicts.	None
+12	ai	Sorry, I think I've got the line muddled, my mistake. ConstFix is a repairs and maintenance contractor here in	None
+13	them	What exactly are you guys doing?	None
+14	ai	Sure, so, um, we're a London repairs and maintenance contractor. We don't do gas or boiler work, but we cover 	replaced (gas)
+15	them	Thank you.	None
+16	ai	Brilliant, thanks. Do you usually have someone already for that kind of repair and maintenance work, or is it 	trimmed (stopped at the question / turn length)
+17	them	Yeah, I like.	None
+18	ai	Okay. The line's been a bit patchy, so let me check something simple: do you have someone you usually call for	trimmed (stopped at the question / turn length)
+19	them	Yeah, wait there.	None
+20	ai	Sorry, the line's been a bit rough, so let me try once more. Do you already have a contractor you call for rep	trimmed (stopped at the question / turn length)
+21	them	Yes.	None
+22	ai	Okay, so you've got someone you usually call. Which way do you tend to go, the same firm for everything, or di	trimmed (stopped at the question / turn length)
+23	them	Yeah	None
+24	ai	Right, okay. Got it. so you've got someone you usually go to. Is it one firm for most things, or do you split 	trimmed (stopped at the question / turn length)
+25	them	Bye.	None
+26	ai	Sorry, the line's been really patchy, so I'll leave it there. Thanks for your time, and have a good day. Thank	close: contact details + opt-out offer
+27	them	Here we have some on.	None
+28	ai	Goodbye.	None
+(29 row(s))
