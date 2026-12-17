@@ -2471,8 +2471,8 @@ class CallSession:
         feel = delivery.feeling(social.mood(said), md.mood, acks.heard_kind(said, unclear), pitching) if exp_on \
             else None
         um_free = sty.um_allowed                         # one 'um' a turn at most, and never two turns running
-        if md.mood in ("annoyed", "frustrated"):         # SARAH-MOOD (Ray #23: 'why are you mumbling, bumbling'):
-            sty.um_wanted, um_free = False, False        # no 'um' at all for a caller annoyed with her
+        if md.mood in ("annoyed", "frustrated", "busy"):   # SARAH-MOOD (Ray #23: 'why are you mumbling, bumbling';
+            sty.um_wanted, um_free = False, False        # lesson 8: a busy caller) - no 'um' at all
         her_lines = [str(t.get("text") or "") for t in self.transcript if t["who"] == "ai"]
         held_q = None                                    # SARAH-MOOD: her question, said after the substance
         blame_dropped = False                            # SARAH-MOOD: a sentence of apology / self-blame went
@@ -2565,7 +2565,12 @@ class CallSession:
                         one = moodread.one_option(words)         # caller's either/or keeps one option - a better time,
                         if one != words and self._time_ask(one) and self._said_yes_to_time():   # or the email when
                             one = moodread.one_option(words, second=True)   # BRAIN6 would drop a time ask (they
-                        words = one                                          # already said yes to the time)
+                        if moodread.words(one) > moodread.BUSY_Q_MAX:        # already said yes to the time); lesson 8
+                            one = moodread.BUSY_Q_EMAIL if self._time_ask(moodread.BUSY_Q) and \
+                                self._said_yes_to_time() else moodread.BUSY_Q   # (Teacher's #9): about 4 words
+                            self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                  {"call": self.call_id, "why": "busy: the short question"})
+                        words = one
                     if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
                         words = script.drop_unclear_name(words, callers, given)
                         words = script.drop_self_talk_lead(words) or words     # BRAIN6: 'Let me be clearer: ...'
@@ -2637,6 +2642,8 @@ class CallSession:
                             self.ctx.db.log_event("voice_reply_filtered", None, "voice",
                                                   {"call": self.call_id, "why": "busy / hold on: kept it short"})
                             continue
+                        if busy:
+                            words = moodread.core_reaction(words)   # lesson 8: 'Oh, no problem at all.' -> 'No problem.'
                         short_said = True
                     if why in ("invented", "human life", "client named") or \
                             (not why and unclear and script.takes_compliment(words)) or \

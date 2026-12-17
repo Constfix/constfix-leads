@@ -293,6 +293,32 @@ def holding(said: str | None) -> bool:
     return bool(_HOLD.match(t)) and not _ABOUT_HER.search(t)
 
 
+# lesson 8 (Teacher's #9, the archive sweep): the reply to 'hold on / I'm busy / call me back' is median 4 words, 66% in
+# 6 or fewer (n=2,335); hers were 13+ words 11 times (#280 T5 24, #298 T5 25, #299 T5 29, #306 T5 25, #313 T3, #320
+# T3) and after lesson 5 still 9-16 ('Oh, no problem at all. Um, is there a better time for me to try you?'). Her one
+# question past BUSY_Q_MAX words becomes a short one (NEW WORDING, voice.mood: robot calls + Ray's test phone; OPEN
+# DECISIONS), her reaction its core ('Oh, no problem at all.' -> 'No problem.'), no 'um'. SARAH-FLOW's kind exit
+# follows as before: their answer or a silence -> 'I'll let you go.' + Ray's close.
+BUSY_Q = "When's a better time?"
+BUSY_Q_EMAIL = "Shall I email instead?"                   # when a time ask would be dropped (they said yes to the time)
+BUSY_Q_MAX = 7
+
+
+def core_reaction(sentence: str) -> str:
+    """'Oh, no problem at all.' -> 'No problem.'; 'No worries at all.' -> 'No worries.'; a short one stays."""
+    t = " ".join(str(sentence or "").split())
+    if words(t) <= 3:
+        return t
+    rest = re.sub(r"(?i)^\W*(?:(?:oh|ah|mm+|right|okay|ok)\W+)?", "", t)
+    r = script.reaction_of(rest)
+    if not r:
+        return t
+    if words(re.sub(r"(?i)^" + r"\W+".join(map(re.escape, r.split())) + r"\W*(?:at all)?\W*", "", rest)) > 0:
+        return t                                          # more than a reaction: left as it is
+    core = re.sub(r"(?i)\s+at all$", "", r)
+    return core[:1].upper() + core[1:] + "."
+
+
 def one_option(question: str, second: bool = False) -> str:
     """'Is there a better time to try you, or would an email with our details be easier?' -> 'Is there a better time
     to try you?' (the first option: Ray's prompt asks to agree a better time), or with second=True -> 'Would an email
@@ -413,8 +439,8 @@ NOTE["trailing"] = ("They stopped mid-sentence: let them finish - just a short '
 NOTE["hesitant_ask"] = ("They sound unsure, but they asked for something: do exactly that first, plainly - then stop. "
                         "No pressure and no pitch.")
 NOTE["holding"] = ("They asked you to hold on: a word or two at most, then wait quietly. No question, nothing else.")
-NOTE["busy"] = ("Real people answer this in about five words: one tiny reaction and one short, simple question - "
-                "not an either/or, no apology speech.")
+NOTE["busy"] = ("Real people answer this in about four words: one tiny reaction and one very short question, like "
+                "'When's a better time?' - not an either/or, no apology, no 'um'.")
 FRUSTRATED = ("They're annoyed with how you're coming across. One calm, short acknowledgement first - like 'Fair "
               "enough, let me be clearer.' - no 'sorry', no 'Got it', no 'um', nothing about yourself or how you've been "
               "explaining, no arguing. Then exactly what they asked for, given properly: {what}. Never a line you've "

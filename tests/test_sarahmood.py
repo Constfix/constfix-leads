@@ -329,9 +329,9 @@ def test_a_busy_caller_gets_a_few_words_and_one_plain_question(ctx):
     seen = []
     s = _started(ctx, [BUSY_REPLY], seen=seen)
     said, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
-    assert "about five words" in seen[-1][1] and "not an either/or" in seen[-1][1]
-    # they said yes to the time earlier, so BRAIN6 would drop a time ask: the either/or keeps its email option
-    assert said.endswith(". Would an email with our details be easier?") and len(said.split()) <= 13 and not end
+    assert "about four words" in seen[-1][1] and "not an either/or" in seen[-1][1]
+    # they said yes to the time earlier, so BRAIN6 would drop a time ask: the email option, short (lesson 8)
+    assert said.endswith(". " + mood.BUSY_Q_EMAIL) and len(said.split()) <= 6 and not end
     assert "Sorry" not in said and "better time" not in said   # was 25 words: reactions, an apology, an either/or
     said, _ = s.hear("I can't really talk now.")                                            # SARAH-FLOW's close, as before
     assert "take you off our list" in said
@@ -341,7 +341,7 @@ def test_busy_straight_after_the_opening_keeps_the_better_time(ctx):
     s = _session(ctx, [BUSY_REPLY])                       # robot #280 / #299: busy is their first answer
     s.opening()
     said, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
-    assert said.endswith(". Is there a better time to give you a ring?") and len(said.split()) <= 13 and not end
+    assert said.endswith(". " + mood.BUSY_Q) and len(said.split()) <= 6 and not end                # lesson 8
 
 
 def test_hold_on_gets_a_word_and_she_waits(ctx):
@@ -529,3 +529,39 @@ def test_a_bare_got_it_to_a_caller_annoyed_with_her_becomes_the_clearer_line(ctx
     s = _started(ctx, ["Got it."])                       # Ray #23: 'Why did you say "Got it"?'
     said, _ = s.hear(RAY23[0])
     assert said == mood.CLEARER_ACK + " " + mood.CLEARER and said != script.FALLBACK
+
+
+# ---------------------------------------------------------------- lesson 8 (Teacher's #9): a busy caller, about 4 words
+BUSY_ROBOT = [   # her replies to 'I'm in the middle of something / can't talk' on robot calls (#280 #298 #299 #306)
+    "Okay. Sorry to catch you mid-task. Is there a better time I could try you, or would an email with our details be "
+    "easier?",
+    "Oh, no problem at all. Um, is there a better time for me to try you, or would an email with our details be easier?",
+    BUSY_REPLY,
+    "Mm, okay. Oh, no problem at all. Um, is there a better time to try you, or would an email with our details be "
+    "easier?",
+]
+
+
+@pytest.mark.parametrize("reply", BUSY_ROBOT)
+def test_a_busy_caller_gets_about_four_words_and_a_kind_exit(ctx, reply):
+    s = _session(ctx, [reply, "Lovely, thanks. [END]"])
+    s.opening()
+    said, end = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
+    assert len(said.split()) <= 6 and said.endswith(mood.BUSY_Q) and not end, said   # was 24-29 words (9-16 after 5/)
+    assert "um" not in said.lower().split() and "Sorry" not in said and " or " not in said
+    said, _ = s.hear("Tomorrow maybe.")                                                # SARAH-FLOW's kind exit
+    assert "take you off our list" in said
+
+
+def test_her_own_short_busy_question_is_kept(ctx):
+    s = _session(ctx, ["No problem. When's better?"])
+    s.opening()
+    said, _ = s.hear("Sorry, I'm in the middle of something. I can't really talk now.")
+    assert said == "No problem. When's better?"
+
+
+@pytest.mark.parametrize("t, want", [("Oh, no problem at all.", "No problem."), ("No worries at all.", "No worries."),
+                                     ("Mm, okay.", "Mm, okay."), ("Sorry to catch you mid-task.",
+                                                                  "Sorry to catch you mid-task.")])
+def test_a_long_reaction_keeps_its_core(t, want):
+    assert mood.core_reaction(t) == want

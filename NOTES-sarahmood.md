@@ -33,6 +33,8 @@ An annoyed, rushed or busy caller always gets a way out.
   - a half-sentence ('So what we'd want is... The thing is...', #334). New mood *trailing*: the note says let them finish, and in code she gets one short line of up to 5 words, or 'Go on.' (new wording, OPEN DECISIONS 9).
   - 'Look, I'm really rushed' (#320) read as curt or annoyed. It now reads as *rushed*, and that sticks for the rest of the call.
   A '...' counts as one hesitation, so 'Erm... yeah, go on.' reads as hesitant. |
+| a61edcff | Merge with release 0208. WORDS 6/'s self-blame move-on and OBJECTIONS' restate and clear ask are kept. My 'clearer line' fallback now fires only when nothing of substance was said; a question or OBJECTIONS' ask stands on its own. Six expectations follow the combined behaviour, and a new test keeps the fallback covered. 923 pass. |
+| (8/) | **8/ A busy caller gets about 4 words and a kind exit** (Teacher's #9). Real replies to 'hold on / busy / call me back' are median 4 words, 66% in 6 or fewer (n=2,335). Hers were 13+ words 11 times and still 9-16 after 5/. Now: her reaction is cut to its core ('Oh, no problem at all.' -> 'No problem.'), with no 'um'. Her one question, if it runs past 7 words, becomes "When's a better time?", or "Shall I email instead?" when a time ask would be dropped. That is new wording, OPEN DECISIONS 10. A short question of her own is kept. SARAH-FLOW's kind exit follows unchanged. The four robot replies: 24-29 words -> 4-6. |
 
 ## Numbers
 
@@ -146,5 +148,6 @@ None crossed:
 7. **Pitch turn precedence** (above): please confirm with SARAH-PITCH.
 8. **New wording, behind `voice.mood` (robot calls and Ray's test phone):** if a reply to a caller annoyed with her has nothing left, she says "Fair enough, let me be clearer. We're ConstFix, a London repairs and maintenance firm, and we'd like to be on your contractor list for repairs in your blocks." (`mood.CLEARER_ACK` + `CLEARER`, once a call; after that "Fair enough.", an existing reaction line). The acknowledgement is the lead's wording; the rest is mine, built only from approved facts. Ray to approve before real calls.
 9. **'Go on.' after a half-sentence** (`mood.TRAIL_REPLY`, behind `voice.mood`): said only when her own reply had nothing of 5 words or fewer. New wording.
-10. **Model notes:** the mood notes are new guidance text, not fixed lines. The model writes its own words from them.
+10. **The short busy question** (`mood.BUSY_Q` "When's a better time?" / `BUSY_Q_EMAIL` "Shall I email instead?", behind `voice.mood`): it replaces her question only when hers runs past 7 words. New wording.
+11. **Model notes:** the mood notes are new guidance text, not fixed lines. The model writes its own words from them.
    They are listed in `mood.NOTE` / `ANSWER_ALL` / `AGAIN`.
