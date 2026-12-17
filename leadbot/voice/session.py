@@ -1199,15 +1199,20 @@ class CallSession:
         if self._switch("persuade_tips", True) and self._time_ok() and not self._wrap_up(last) and not hay_wait:
             step = script.next_step_note(said, self._email_taken())   # SARAH-STYLE: the small step, never a push
             if coach:                                    # SARAH-PITCH: pitch, proof, backup, the ask (step inside)
-                more = self._coach_notes(said, bool(concerns), step)
+                straight = script.straight_note(said)    # 9/: 'where do you cover?' / 'what trades?' - the whole
+                more = ([straight] if straight else []) + self._coach_notes(said, bool(concerns), step)   # answer
                 if any(n.startswith("They've told you about their problem") for n in more):
                     notes = [n for n in notes if n not in concerns]   # ray22: the tie carries the proof for it
+                elif straight:                           # 9/: the straight answer replaces the same topic's note
+                    notes = [n for n in notes if not n.startswith(("They raised areas", "They raised the work we do"))]
                 notes += more
             else:
                 notes += self._pitch_notes(said)         # Ray's call #19: the pitch first, then one question
                 if step:
                     notes.append(step)
-        if script.confused(said):                        # BRAIN6 (call 15: 'I don't know what it is')
+        if coach and any(n.startswith(script.ROOMY_NOTES) for n in notes):   # SARAH-PITCH 9/: no scattered extra
+            notes = [n for n in notes if not n.startswith("If it fits here, you may say this once")]   # facts
+        if script.confused(said) and not (coach and any(n.startswith(script.ROOMY_NOTES) for n in notes)):   # BRAIN6
             notes.append("They're not sure what this is about: say simply what we do, like 'We fix things in blocks of "
                          "flats: leaks, damp, doors, electrics, that kind of thing, for managing agents.', then one "
                          "simple question. Never talk about yourself or how you're explaining.")
@@ -2229,6 +2234,7 @@ class CallSession:
         # SARAH-PITCH: a pitch / proof / backup turn ends on the ask - it gets the whole turn (the scorer's 30 words),
         # and its statements stop PITCH_ASK_ROOM short of that so the ask is always said, never cut
         pitching = not unclear and not wrap and self._pitching_turn()
+        trades_q = self._pitch_coach() and script.asks_trades(said)   # SARAH-PITCH 9/
         if pitching:
             mw = max(mw, script.turn_ceiling(self.ctx.limits, answering))
         # SARAH-MOOD: a curt caller gets a short turn back (real calls: <= 14 words after a one- or two-word answer,
@@ -2442,8 +2448,9 @@ class CallSession:
                                 continue
                             words = rest
                     if shape and not why and words:
-                        words = script.split_long(script.short_list(words))  # SARAH-STYLE: never a list read
-                                                                             # out; short sentences, like people
+                        words = script.split_long(script.short_list(       # SARAH-STYLE: never a list read
+                            words, script.TRADES_MAX_ITEMS if trades_q else script.LIST_MAX_ITEMS))   # out (9/:
+                                                                             # asked what trades - the whole answer)
                     if wtidy is not None and not why and words:  # SARAH-WORDS: no AI tells (limits
                         words = wtidy.sentence(words)            # voice.words_tidy; never a fixed / AI / opt-out line)
                         if not words:

@@ -667,3 +667,73 @@ def test_a_firm_call_never_hands_back_either(ctx):
                  history=[("them", "Yeah, go on."), ("ai", "We're a London repairs firm."), ("them", "Okay, and?")])
     said = _say(s, "Okay, and?")
     assert "would you like to know" not in said and "repairs across London" in said, said
+
+
+# ---------------------------------------------------------------- 13. 9/: concrete and easy to follow (0 won since #266:
+# 'vague on areas and trades', 'pitch is a bit scattered and vague on details', 'muddled answers, no straight reply')
+@pytest.mark.parametrize("q, topic", [
+    ("Where do you actually cover, is it all of London or just central?", "areas"),     # block manager robots
+    ("What's your coverage, inside the M25 or central only?", "areas"),                  # FM robots
+    ("Do you cover Kent?", "areas"),
+    ("What trades have you got in-house, and what do you sub out?", "trades"),
+    ("I said, \"What else do you do? Tell me everything.\"", "trades")])                 # Ray's #22 T25
+def test_asked_where_or_what_she_gets_the_whole_answer_in_one_clean_sentence(q, topic):
+    n = script.straight_note(q)
+    assert n and n.startswith("Answer straight")
+    assert (script.AREAS_ANSWER if topic == "areas" else script.TRADES_ANSWER) in n
+    assert "nothing vague and no other fact" in n
+
+
+def test_the_straight_answers_are_complete_and_backed():
+    assert all(c in script.AREAS_ANSWER for c in ("all London boroughs", "Hertfordshire", "Essex", "Kent", "Surrey",
+                                                   "Sussex", "Berkshire", "Buckinghamshire", "Bedfordshire"))
+    assert "except gas and boilers" in script.TRADES_ANSWER and script.TRADES_ANSWER.count(",") >= 4
+    for t in (script.AREAS_ANSWER, script.TRADES_ANSWER):
+        assert script.unbacked_claims(t) == [] and t in script.pitch_texts()
+    assert script.straight_note("Do you cover weekends?") is None and script.straight_note("Okay.") is None
+
+
+def test_the_straight_answer_replaces_the_vaguer_note_on_the_same_topic(ctx):
+    s = _session(ctx, history=PITCHED + [("them", "What trades have you got in-house, and what do you sub out?")])
+    notes = s._notes()
+    assert [n for n in notes if n.startswith("Answer straight")]
+    assert not [n for n in notes if n.startswith("They raised the work we do")]     # 'two or three examples' gone
+    assert [n for n in notes if n.startswith("They raised who does the work")]      # in-house vs subs still answered
+
+
+def test_asked_what_trades_the_whole_list_is_said_but_elsewhere_still_three(ctx):
+    reply = ("We do pretty much every repair and maintenance trade except gas and boilers: plumbing, electrics, "
+             "carpentry, roofing, damp and mould, decorating.")
+    s = _session(ctx, reply=reply, history=PITCHED + [("them", "What trades do you cover?")])
+    said = _say(s, "What trades do you cover?")
+    assert "decorating" in said and "roofing" in said, said
+    other = _session(ctx, reply="Sure. We do plumbing, electrics, carpentry, roofing, damp and mould, decorating.",
+                     history=PITCHED + [("them", "Right, okay then.")])
+    assert "decorating" not in _say(other, "Right, okay then.")                      # SARAH-STYLE's rule elsewhere
+
+
+def test_a_coach_turn_carries_no_scattered_extra_fact(ctx, limit):
+    s = _session(ctx, history=[("them", "Yeah, go on. What do you do?")])
+    s._month = lambda: 12                                # the winter line exists in December
+    notes = s._notes()
+    assert _coach(notes) and not [n for n in notes if n.startswith("If it fits here, you may say this once")]
+    limit("pitch_coach", False)
+    assert [n for n in s._notes() if n.startswith("If it fits here, you may say this once")]   # coach off: as before
+
+
+@pytest.mark.parametrize("ft", sorted(script.PAIN_HOOKS))
+def test_each_robot_buyers_private_worry_gets_an_honest_proof_she_can_give(ft):
+    # the game: a buyer says yes at 70+ openness, raised by clear, honest, relevant answers to what they care about;
+    # their private worry comes out when she asks how things are going (her hook) - the tie must answer it honestly
+    kb = __import__("leadbot.voice.robot_knowledge", fromlist=["load"]).load()
+    for c in kb["firm_types"][ft]["hidden_concerns"]:
+        proofs = script.pain_proofs(c["concern"], ft, set())
+        assert proofs, c["concern"]
+        for p in proofs:
+            assert script.unbacked_claims(p) == [], p
+            assert not re.search(r"(?i)\bwithin\b|\bsame[- ]day\b|\bguarantee|\bcertif|\bcompliant\b", p), p
+    worries = {c["concern"]: script.pain_proofs(c["concern"], ft, set()) for c in kb["firm_types"][ft]["hidden_concerns"]}
+    if ft == "block_manager":
+        assert any("Fixflo" in p for p in worries["I'm a person down and can't chase contractors for updates."])
+        assert any("itemised invoice" in p for p in
+                   worries["Leaseholders query every invoice; I need proof of what was actually done."])
