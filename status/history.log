@@ -77,3 +77,4 @@
 2026-12-17T11:06:12Z {"result": "voice voice up", "tag": "release-20261217-1500"}
 2026-12-17T12:04:04Z {"tag": "release-20261217-1601", "result": "deployed", "title": "Release: Sarah fixes after Ray's 11:14 test - voice found by test-speaking (Grace v4 first) with a speech-only key, test phone hears the signed opening, waits\u2026"}
 2026-12-17T12:06:42Z {"result": "voice voice up", "tag": "release-20261217-1601"}
+2026-12-17T12:20:31Z {"tag": "release-20261217-1618", "result": "deployed", "title": "Release: voice fix - every voice/model must speak on the call websocket before use (Grace v4 -> Grace Flash -> Alice v4 -> Alice Flash -> Lily Flash; Lily\u2026"}
