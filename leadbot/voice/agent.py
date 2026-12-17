@@ -428,7 +428,7 @@ class TurnBridge:
     def audio_in(self, level: float) -> None:
         """TIMING (Ear): an inbound audio frame's level (dBFS). A frame well over the line's own floor (and at least
         ONSET_DBFS) is a voice starting; the VAD says later whether it was speech."""
-        if not self.media_on:
+        if not getattr(self, "media_on", False) or not hasattr(self, "_in_levels"):
             return
         now = self.clock()
         if self.in_at is None:
