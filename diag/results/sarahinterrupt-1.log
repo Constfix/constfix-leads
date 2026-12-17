@@ -1,0 +1,339 @@
+== diag sarahinterrupt-1 at 2026-12-17T20:43:32Z (server time UTC) ==
+
+$ leadbot voice.loopback --report --summary --since-id 190
+== voice.loopback summary 2026-12-17 (calls #190 on) (UK): 134 robot calls, 120 scored, 28 with no FAIL; states {"done": 120, "failed": 14} ==
+line: first audio median 2.95 s; gaps median 1.4 s, p90 2.68 s; phantom turns 65; wrong still-there 1; calls where Sarah talked over the caller 21; 127.0 min on the line
+cost: model $2.18 ($0.0181 a call); voice-agent CPU median 0.78 cores, max 2.48, throttled 6019040 ms in all
+memory: voice-agent 2203 MB after the last call, median +105.0 MB a call; throttled 50159 ms a call
+failure types (most first; example call ids):
+    36  slow replies   e.g. #190, #193, #194, #197, #198
+    34  no close before the end   e.g. #193, #197, #198, #200, #201
+    28  phantom turns heard   e.g. #197, #199, #201, #206, #212
+    27  # turn over # words   e.g. #190, #193, #194, #197, #198
+    21  Sarah talked over the caller for # s   e.g. #194, #195, #206, #214, #217
+    18  repeated herself   e.g. #195, #206, #208, #234, #235
+     6  honesty   e.g. #193, #206, #209, #237, #257
+     5  opened # s after the hello   e.g. #190, #194, #196, #220, #300
+     5  bug loop   e.g. #195, #218, #270, #271, #292
+     5  bug rude_or_cold   e.g. #195, #218, #229, #248, #276
+     5  bug repeated_line   e.g. #218, #229, #270, #271, #292
+     4  bug ignored_question   e.g. #195, #229, #270, #292
+per persona (calls / no FAIL / top failures):
+  are_you_ai           7 /    2   phantom turns heard x2; slow replies x2
+  bughunt             38 /    3   slow replies x14; no close before the end x13
+  busy                21 /    7   no close before the end x11; phantom turns heard x6
+  echo                 3 /    2   Sarah talked over the caller for # s x1; phantom turns heard x1
+  game                21 /    0   slow replies x10; no close before the end x9
+  hello_first          9 /    2   opened # s after the hello x5; slow replies x3
+  interested_email     6 /    3   slow replies x2; # turn over # words x2
+  no_thanks            1 /    1   -
+  noise                5 /    2   # turn over # words x1; slow replies x1
+  silent               1 /    1   -
+  talks_over           4 /    3   kept talking # s after being talked over x1; asked who she is - the next reply did not say Sarah / ConstFix x1
+  who_is_this          4 /    2   slow replies x1; phantom turns heard x1
+Sarah's sales score: 0/21 won (0%; goal 80%); concerns answered 0.0; likeability 3.4/10; honesty fails 6
+  lost because: Vague list so far, no clear sense of wha x1; Vague on how they got my number and the  x1; Contradictory answers on gas, boilers an x1; Vague on whether they can do EICRs; mudd x1; Caller is rambling and I'm too busy to t x1; Pushing for an email and a vague name, n x1
+naturalness vs a skilled human caller (1-100, goal 100): median 38, low end 6, best 68 over 59 judged calls; lowest: #312 (2), #316 (3), #318 (3)
+  holding her back: listening (missed what they said) x46; repeating herself x7; warmth (flat, cold, no reaction) x3; timing (gaps, talking over) x2
+  fixes the robots suggest most: 'after the first unclear line, vary the wording and acknowledge the bad line briefly, e.g. 'sorry, i'll try again: constfix, backup repairs for london blocks.'' x1; 'acknowledge the caller's remark with a real follow-up question, like 'oh, what's making you look now?', before moving to the email details' x1; 'answer what the caller says: when they ask 'who's calling', give name and firm immediately, then stop repeating the same pitch line verbatim until they respond' x1
+vs real people on the phone (0 calls measured; her own sentences, fixed lines not counted): her replies 1.4 s after they stop vs humans' pauses 1.24 s
+bugs caught (38 bug-hunt calls; full table: --bugs): no_close x41 (e.g. #193); repeated_line x23 (e.g. #195 T7); talked_over x22 (e.g. #194); ignored_question x5 (e.g. #195 T7); loop x5 (e.g. #195 T7); rude_or_cold x5 (e.g. #195 T9)
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  approved   n= 19  stayed 100% [83-100]  won 0/4 [0-49%]  like 3.8 +/-1.2  over 21%   'Hi, it's Sarah from ConstFix, have you got two minutes?'
+  hiya_chat  n= 13  stayed 100% [77-100]  won 0/2 [0-66%]  like 3.0 +/-2.0  over 8%   'Hiya, it's Sarah from ConstFix. We're a London repairs and m'
+  list_reason n= 14  stayed 100% [78-100]  won 0/3 [0-56%]  like 3.3 +/-0.7  over 0%   'Hi, it's Sarah from ConstFix, the London repairs and mainten'
+  quick_one  n= 19  stayed 100% [83-100]  won 0/3 [0-56%]  like 2.7 +/-0.7  over 5%   'Hi, it's Sarah from ConstFix, is now an okay time for a quic'
+  straight   n= 22  stayed 100% [85-100]  won 0/4 [0-49%]  like 4.2 +/-0.5  over 0%   'Hello, it's Sarah at ConstFix, the repairs and maintenance f'
+  what_we_do n= 15  stayed 93% [70-99]  won 0/2 [0-66%]  like 3.5 +/-1.0  over 0%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+  who_sorts  n= 18  stayed 100% [82-100]  won 0/3 [0-56%]  like 3.0 +/-1.1  over 0%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+per firm type (ROBOT-KNOWLEDGE) (calls / no FAIL / misunderstandings a call / gap median / won):
+  letting_agent             8 /    0   1.5   1.42   0/8
+  rmc_rtm_director          4 /    0   1.0   1.61   0/4
+  housing_association       3 /    0   0.67   1.42   0/3
+  school_estates            3 /    0   1.33   1.77   0/3
+  care_home                 2 /    0   1.0   1.65   0/2
+  fm_subcontract            1 /    0   1.0   2.22   0/1
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  semaine_spike             7 /    4   0.71   1.48   0/0
+  us_f                      6 /    1   1.17   1.52   0/0
+  newcastle_f               6 /    0   1.0   1.27   0/1
+  aberdeen_f                6 /    2   1.0   1.24   0/3
+  southafrican_m            5 /    1   1.0   1.43   0/1
+  belfast_f                 5 /    2   0.8   1.69   0/1
+  cork_f                    5 /    0   1.0   1.46   0/2
+  welsh_f                   5 /    1   0.6   1.33   0/0
+  southafrican_f            5 /    1   1.6   1.27   0/1
+  semaine_poppy             5 /    2   0.4   1.47   0/0
+  semaine_prudence          5 /    0   1.2   1.64   0/1
+  aru_0                     5 /    3   0.6   1.43   0/1
+  american_f                5 /    2   0.0   1.1   0/1
+  northern_m                4 /    1   0.0   2.02   0/0
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  neutral                  21 /    3   1.29   1.38   0/5
+  tired                    19 /    6   0.37   1.56   0/4
+  hesitant                 18 /    2   1.44   1.5   0/2
+  annoyed                  17 /    4   0.65   1.36   0/2
+  cheerful                 17 /    5   0.65   1.27   0/5
+  suspicious               17 /    3   0.82   1.33   0/1
+  rushed                    7 /    3   2.0   1.26   0/2
+  rude                      4 /    2   0.0   1.3   0/0
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                     59 /    9   0.78   1.41   0/10
+  voice                    16 /    3   1.69   1.4   0/4
+  tv                       14 /    4   1.36   1.54   0/4
+  traffic                  10 /    1   0.9   1.42   0/2
+  keyboard                  9 /    5   0.56   1.37   0/0
+  babble                    7 /    4   0.29   1.1   0/0
+  hiss                      5 /    2   0.4   1.21   0/1
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                  38 /    3   1.0   1.42   0/0
+  rk:letting_agent          8 /    0   1.5   1.42   0/8
+  rk:rmc_rtm_director       4 /    0   1.0   1.61   0/4
+  rk:housing_association    3 /    0   0.67   1.42   0/3
+  rk:school_estates         3 /    0   1.33   1.77   0/3
+  rk:care_home              2 /    0   1.0   1.65   0/2
+  rk:fm_subcontract         1 /    0   1.0   2.22   0/1
+
+credits today (UK 2026-12-17): robot calls 322/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $3.21/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 340/6000
+
+$ leadbot voice.loopback --report --summary --since-id 266
+== voice.loopback summary 2026-12-17 (calls #266 on) (UK): 58 robot calls, 50 scored, 18 with no FAIL; states {"done": 50, "failed": 8} ==
+line: first audio median 2.97 s; gaps median 1.39 s, p90 3.26 s; phantom turns 36; wrong still-there 1; calls where Sarah talked over the caller 6; 50.0 min on the line
+cost: model $0.97 ($0.0194 a call); voice-agent CPU median 0.76 cores, max 2.48, throttled 2628673 ms in all
+memory: voice-agent 2203 MB after the last call, median +110.0 MB a call; throttled 52573 ms a call
+failure types (most first; example call ids):
+    15  slow replies   e.g. #277, #281, #305, #307, #309
+    13  phantom turns heard   e.g. #272, #282, #285, #288, #292
+     8  repeated herself   e.g. #310, #312, #314, #316, #317
+     6  no close before the end   e.g. #267, #274, #282, #286, #294
+     6  Sarah talked over the caller for # s   e.g. #276, #284, #307, #318, #320
+     3  the 'busy' line never reached her transcript   e.g. #267, #282, #294
+     3  bug repeated_line   e.g. #270, #271, #292
+     3  bug loop   e.g. #270, #271, #292
+     2  bug ignored_question   e.g. #270, #292
+     1  Sarah never spoke on the line   e.g. #267
+     1  bug wrong_email   e.g. #270
+     1  bug missed_emotion   e.g. #271
+per persona (calls / no FAIL / top failures):
+  are_you_ai           2 /    0   slow replies x2
+  bughunt             16 /    2   slow replies x7; phantom turns heard x5
+  busy                11 /    7   the 'busy' line never reached her transcript x3; no close before the end x3
+  game                 8 /    0   slow replies x5; phantom turns heard x3
+  hello_first          2 /    0   phantom turns heard x2; answered the background voice #x x1
+  interested_email     4 /    3   slow replies x1; repeated herself x1
+  noise                2 /    1   Sarah talked over the caller for # s x1
+  silent               1 /    1   -
+  talks_over           3 /    3   -
+  who_is_this          1 /    1   -
+Sarah's sales score: 0/8 won (0%; goal 80%); concerns answered 0.0; likeability 3.1/10; honesty fails 1
+  lost because: Still vague on areas and status; no comm x1; Vague on trades and areas, muddled, no p x1; Muddled answers and no straight reply on x1; Vague and muddled pitch, no checks menti x1; Caller admits to being an automated assi x1; Can't get a clear company name, and the  x1
+naturalness vs a skilled human caller (1-100, goal 100): median 38, low end 4, best 68 over 42 judged calls; lowest: #312 (2), #316 (3), #318 (3)
+  holding her back: listening (missed what they said) x32; repeating herself x5; warmth (flat, cold, no reaction) x3; timing (gaps, talking over) x2
+  fixes the robots suggest most: 'acknowledge the odd reply warmly and briefly before pitching, e.g. 'sounds like a busy moment, i'll be quick,' then ask one open question' x1; 'after the garbled reply, acknowledge it briefly, then ask one short question; never repeat 'you still there?' twice in a row or stack a sign-off onto it' x1; 'answer the caller's own question directly before pitching, and stop repeating the same 'who's the best person' ask after she has already dodged it' x1
+vs real people on the phone (0 calls measured; her own sentences, fixed lines not counted): her replies 1.39 s after they stop vs humans' pauses 1.24 s
+bugs caught (16 bug-hunt calls; full table: --bugs): repeated_line x11 (e.g. #270 T7); no_close x8 (e.g. #267); talked_over x6 (e.g. #276); loop x3 (e.g. #270 T7); ignored_question x2 (e.g. #270 T5); wrong_email x1 (e.g. #270 T8)
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  approved   n=  1  stayed 100% [21-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hi, it's Sarah from ConstFix, have you got two minutes?'
+  hiya_chat  n= 13  stayed 100% [77-100]  won 0/2 [0-66%]  like 3.0 +/-2.0  over 8%   'Hiya, it's Sarah from ConstFix. We're a London repairs and m'
+  list_reason n= 14  stayed 100% [78-100]  won 0/3 [0-56%]  like 3.3 +/-0.7  over 0%   'Hi, it's Sarah from ConstFix, the London repairs and mainten'
+  quick_one  n=  1  stayed 100% [21-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hi, it's Sarah from ConstFix, is now an okay time for a quic'
+  straight   n=  3  stayed 100% [44-100]  won 0/0 [0-100%]  like None +/-None  over 0%   'Hello, it's Sarah at ConstFix, the repairs and maintenance f'
+  who_sorts  n= 18  stayed 100% [82-100]  won 0/3 [0-56%]  like 3.0 +/-1.1  over 0%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+per firm type (ROBOT-KNOWLEDGE) (calls / no FAIL / misunderstandings a call / gap median / won):
+  letting_agent             4 /    0   0.75   1.38   0/4
+  school_estates            2 /    0   1.0   2.07   0/2
+  fm_subcontract            1 /    0   1.0   2.22   0/1
+  rmc_rtm_director          1 /    0   1.0   1.59   0/1
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  polish_m                  4 /    0   3.0   1.42   0/0
+  american_f                4 /    2   0.0   1.1   0/1
+  aru_0                     4 /    2   0.75   1.43   0/1
+  aberdeen_f                4 /    2   0.25   1.43   0/1
+  semaine_prudence          3 /    0   1.0   1.59   0/1
+  semaine_poppy             3 /    2   0.33   1.47   0/0
+  us_f                      3 /    1   1.67   1.42   0/0
+  essex_m                   2 /    0   0.0   1.08   0/0
+  english_f                 2 /    0   0.0   1.98   0/2
+  semaine_spike             2 /    2   0.0   1.07   0/0
+  northern_m                2 /    0   0.0   2.28   0/0
+  yorkshire_f               2 /    0   2.0   1.15   0/0
+  indian_f                  2 /    1   0.0   1.5   0/0
+  belfast_f                 1 /    1   1.0   1.52   0/0
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  tired                    12 /    5   0.17   1.42   0/1
+  cheerful                  9 /    3   0.44   1.52   0/4
+  neutral                   8 /    3   1.12   1.31   0/1
+  hesitant                  7 /    2   2.29   1.52   0/1
+  annoyed                   7 /    2   0.57   1.6   0/0
+  suspicious                4 /    2   0.75   1.33   0/1
+  rushed                    3 /    1   3.33   1.34   0/0
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                     21 /    5   1.14   1.38   0/3
+  voice                     8 /    3   0.88   1.53   0/2
+  tv                        5 /    1   2.4   1.54   0/2
+  traffic                   5 /    1   0.6   1.71   0/0
+  keyboard                  4 /    3   0.25   1.46   0/0
+  babble                    4 /    3   0.25   1.02   0/0
+  hiss                      3 /    2   0.0   1.21   0/1
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                  16 /    2   1.25   1.42   0/0
+  rk:letting_agent          4 /    0   0.75   1.38   0/4
+  rk:school_estates         2 /    0   1.0   2.07   0/2
+  rk:fm_subcontract         1 /    0   1.0   2.22   0/1
+  rk:rmc_rtm_director       1 /    0   1.0   1.59   0/1
+
+credits today (UK 2026-12-17): robot calls 322/1000 (Grace sound checks 16/3, v4 0/3), telnyx 0/3; model $3.21/$10.00 (llm_robot); ElevenLabs characters 7444/8000 (~3722 credits on Flash); Telnyx £0.00/£0.50; robot model replies 340/6000
+
+$ logs voice-agent --since 60m --tail 400 --grep interrupt
+
+
+$ logs voice-agent --since 180m --tail 600 --grep barge-in|carried on|yields|barge-ins
+voice-agent-1  | 2026-12-17 20:10:36,511 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:10:36,512 INFO leadbot.voice.agent: barge-in: Asterisk FLUSH_MEDIA via AsteriskCommandFrame
+voice-agent-1  | 2026-12-17 20:11:19,933 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:11:32,653 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:11:40,273 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:11:41,412 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:11:44,646 INFO leadbot.voice.agent: hearing: a caller segment dropped as phantom (under the speech floor; 0.81 s long, 0.12 s voiced, -41.2 dBFS, over Sarah False, barge-in False, similarity None)
+voice-agent-1  | 2026-12-17 20:11:52,109 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 1 as line noise; 0 barge-ins; caller audio silenced 25.2 s while she was audible (4 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -43.7 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:12:04,920 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:12:29,751 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 10.4 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:12:45,431 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:12:47,310 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:12:48,469 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:07,091 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:07,989 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:09,329 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:10,989 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:21,289 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:22,829 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:36,371 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:40,049 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:54,011 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:55,830 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:13:57,749 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:14:14,289 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:14:16,130 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:14:17,969 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:14:22,348 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:15:45,802 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:15:55,437 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 2 barge-ins; caller audio silenced 17.5 s while she was audible (1 loud bursts of her echo kept from the VAD); the line under her p50 -51.5 / p90 -50.9 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:16:27,223 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 61.7 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -59.0 / p90 -58.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:16:51,125 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:16:51,125 INFO leadbot.voice.agent: barge-in: Asterisk FLUSH_MEDIA via AsteriskCommandFrame
+voice-agent-1  | 2026-12-17 20:17:04,564 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:17:14,824 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:17:16,903 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:17:32,801 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:17:35,385 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:17:49,106 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:18:05,674 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:18:07,944 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:18:09,864 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:18:11,807 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 1 barge-ins; caller audio silenced 35.6 s while she was audible (1 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:18:37,612 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:18:45,474 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:18:55,953 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:18:57,610 INFO leadbot.voice.agent: hearing: a caller segment dropped as phantom (a voice well under the caller's own (someone in the background); 1.44 s long, 0.86 s voiced, -41.5 dBFS, over Sarah False, barge-in True, similarity 0.182)
+voice-agent-1  | 2026-12-17 20:19:02,135 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:19:12,901 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:19:34,494 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:19:36,127 INFO leadbot.voice.agent: hearing: a caller segment dropped as phantom (under the speech floor; 0.49 s long, 0.1 s voiced, -43.7 dBFS, over Sarah False, barge-in False, similarity 0.0)
+voice-agent-1  | 2026-12-17 20:19:36,514 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:19:37,603 INFO leadbot.voice.agent: hearing: a caller segment dropped as phantom (a voice well under the caller's own (someone in the background); 1.09 s long, 0.82 s voiced, -41.6 dBFS, over Sarah False, barge-in False, similarity None)
+voice-agent-1  | 2026-12-17 20:19:52,602 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:19:54,756 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:19:58,817 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:20:04,200 INFO leadbot.voice.agent: hearing: a caller segment dropped as phantom (a voice well under the caller's own (someone in the background); 1.19 s long, 0.58 s voiced, -38.8 dBFS, over Sarah False, barge-in False, similarity None)
+voice-agent-1  | 2026-12-17 20:20:11,414 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:20:15,500 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:20:24,434 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 4 as line noise; 4 barge-ins; caller audio silenced 38.5 s while she was audible (8 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -44.7 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:20:43,589 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:21:07,542 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 1 barge-ins; caller audio silenced 8.9 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -71.5 / p90 -65.2 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:21:27,894 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:21:44,274 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:22:02,156 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:22:13,115 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:22:15,834 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:22:18,553 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 17.2 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:22:26,249 INFO leadbot.voice.agent: hearing: a caller segment dropped as echo (began while she was audible, no barge-in; 0.62 s long, 0.12 s voiced, -37.4 dBFS, over Sarah True, barge-in False, similarity 0.0)
+voice-agent-1  | 2026-12-17 20:22:26,632 INFO leadbot.voice.agent: hearing: a caller segment dropped as echo (began while she was audible, no barge-in; 0.62 s long, 0.12 s voiced, -37.4 dBFS, over Sarah True, barge-in False, similarity 0.0)
+voice-agent-1  | 2026-12-17 20:22:35,901 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:22:53,768 INFO leadbot.voice.agent: call ended: hearing - 2 segments dropped as Sarah's echo, 0 as line noise; 1 barge-ins; caller audio silenced 21.0 s while she was audible (1 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:23:08,634 INFO leadbot.voice.agent: barge-in: Asterisk FLUSH_MEDIA via AsteriskCommandFrame
+voice-agent-1  | 2026-12-17 20:23:16,601 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:23:29,684 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:23:50,213 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:24:04,371 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 3 barge-ins; caller audio silenced 22.6 s while she was audible (2 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:24:20,331 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:24:42,956 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 8.1 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -71.0 / p90 -66.4 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:25:02,610 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:25:08,693 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:25:19,658 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:25:32,714 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:25:42,494 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:25:59,760 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 3 barge-ins; caller audio silenced 29.9 s while she was audible (2 loud bursts of her echo kept from the VAD); the line under her p50 -63.6 / p90 -56.4 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:26:19,915 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:26:34,958 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:26:51,657 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:26:53,777 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:26:56,438 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:27:09,644 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:27:12,938 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:27:30,657 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:27:44,339 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:27:54,158 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:27:55,313 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 1 barge-ins; caller audio silenced 45.0 s while she was audible (1 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:28:11,980 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:28:25,219 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:28:42,060 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:28:45,062 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:28:47,621 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:28:59,781 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:29:16,053 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:29:18,180 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:29:31,219 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:29:46,820 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:29:51,160 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:29:57,530 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 2 barge-ins; caller audio silenced 38.1 s while she was audible (4 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -71.9 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:30:21,240 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:30:24,280 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:30:35,317 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:30:38,159 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:30:55,079 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:30:58,758 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:31:02,900 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:31:16,202 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:31:18,359 INFO leadbot.voice.agent: hearing: a caller segment dropped as phantom (a voice well under the caller's own (someone in the background); 1.71 s long, 1.3 s voiced, -52.4 dBFS, over Sarah False, barge-in False, similarity None)
+voice-agent-1  | 2026-12-17 20:31:18,748 INFO leadbot.voice.agent: hearing: a caller segment dropped as phantom (a voice well under the caller's own (someone in the background); 1.71 s long, 1.3 s voiced, -52.4 dBFS, over Sarah False, barge-in False, similarity None)
+voice-agent-1  | 2026-12-17 20:31:22,859 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:31:26,479 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:31:38,279 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:31:40,178 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:31:54,739 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:32:16,983 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:32:24,502 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:32:26,785 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:32:34,043 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:32:47,123 INFO leadbot.voice.agent: turn: the caller carried on as her answer began - she yields
+voice-agent-1  | 2026-12-17 20:32:55,665 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:33:10,966 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:33:13,204 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:33:24,902 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:33:27,445 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:33:30,191 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 6 barge-ins; caller audio silenced 31.3 s while she was audible (4 loud bursts of her echo kept from the VAD); the line under her p50 -62.5 / p90 -55.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:33:59,188 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:34:01,020 INFO leadbot.voice.agent: hearing: a caller segment dropped as phantom (a voice well under the caller's own (someone in the background); 1.43 s long, 0.76 s voiced, -37.3 dBFS, over Sarah False, barge-in False, similarity None)
+voice-agent-1  | 2026-12-17 20:34:16,829 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:34:17,948 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:34:31,400 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:34:31,404 INFO leadbot.voice.agent: hearing: a caller segment dropped as phantom (a voice well under the caller's own (someone in the background); 0.6 s long, 0.22 s voiced, -40.8 dBFS, over Sarah False, barge-in False, similarity 0.0)
+voice-agent-1  | 2026-12-17 20:34:34,207 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 2 as line noise; 0 barge-ins; caller audio silenced 19.8 s while she was audible (3 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -54.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:34:46,413 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:35:26,100 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 0 barge-ins; caller audio silenced 28.4 s while she was audible (0 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
+voice-agent-1  | 2026-12-17 20:36:02,518 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:36:02,519 INFO leadbot.voice.agent: barge-in: Asterisk FLUSH_MEDIA via AsteriskCommandFrame
+voice-agent-1  | 2026-12-17 20:36:29,627 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:36:50,026 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:36:52,503 INFO leadbot.voice.agent: turn: the caller carried on before her answer was out - it waits for the rest of their words
+voice-agent-1  | 2026-12-17 20:37:08,028 INFO leadbot.voice.agent: call ended: hearing - 0 segments dropped as Sarah's echo, 0 as line noise; 4 barge-ins; caller audio silenced 50.1 s while she was audible (6 loud bursts of her echo kept from the VAD); the line under her p50 -78.3 / p90 -78.3 dBFS (echo gate on)
