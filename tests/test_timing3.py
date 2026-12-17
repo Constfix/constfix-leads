@@ -228,6 +228,6 @@ def test_a_reply_never_starts_while_the_caller_talks_again_and_waits_not_at_all_
 def test_the_pipeline_drops_split_repeats_and_holds_the_first_words():
     src = inspect.getsource(agent.build_pipeline)
     assert src.index("bridge.screen_words(frame.text)") < src.index("bridge.split_repeat(frame.text)") < \
-        src.index("bridge.turn_heard(frame.text)")
+        src.index("bridge.carry_text(frame.text)") < src.index("bridge.turn_heard(text)")
     say = src[src.index("async def say(text):"):src.index("await speak_turn(")]
     assert "await bridge.hold_for_caller()" in say and say.index("hold_for_caller") < say.index("answer_chunk")

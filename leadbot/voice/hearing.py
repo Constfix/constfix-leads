@@ -538,6 +538,11 @@ BARGE_GAP_S = 0.12               # a dip this short inside a barge-in (between s
 BARGE_WINDOW_S = 0.8             # barge_in_s of the caller's audio within this long ...
 BARGE_SURE_DB = 6.0              # ... at least half of it this much over the threshold (her echo almost never is)
 BARGE_CONF = 0.6                 # ... and, where a speech model scores the line, speech in it (not a bang or a cough)
+# TIMING4 17 Dec: in the first second of her answer (the caller carrying on after a pause) a lower bar
+CARRY_BARGE_S = 0.2              # this much of their voice ...
+CARRY_WINDOW_S = 0.4             # ... within this long ...
+CARRY_DB = 3.0                   # ... this much over the expected echo (or within this of the barge-in threshold) ...
+CARRY_FLOOR_DB = 6.0             # ... and never quieter than barge_floor_dbfs minus this
 BARGE_WARMUP_N = 25              # frames (~0.5 s) of her echo measured before the echo level is trusted
 PREROLL_MAX_S = 1.0              # the start of a barge-in kept and replayed (the first words), at most
 FLUSH_MAX_S = 0.3                # ... and of words begun just as her echo tail ended
@@ -615,13 +620,15 @@ class EchoGuard:
       - the old rule: barge_in_s of audio over the threshold with no dip longer than BARGE_GAP_S."""
 
     def __init__(self, s: dict | None = None, audible=None, caller_talking=None, clock=time.monotonic,
-                 confidence=None, model: EchoModel | None = None):
+                 confidence=None, model: EchoModel | None = None, relaxed=None):
         self.s = {**ECHO_DEFAULTS, **(s or {})}
         self.audible = audible or (lambda now: False)
         self.caller_talking = caller_talking or (lambda: False)
         self.clock = clock
         self.confidence = confidence                     # pcm -> speech confidence 0-1 or None (a Silero scorer)
         self.model = model                               # TIMING3: her own audio -> the echo expected now
+        self.relaxed = relaxed                           # TIMING4: now -> True in the first second of her answer
+        self.last_rule: str | None = None                # the rule of the last barge-in
         self.levels: deque = deque(maxlen=500)          # the line while she is audible (~10 s): her echo + noise
         self.win: deque = deque()                        # [pcm, level, s, at, over echo] - last PREROLL_MAX_S
         self.win_s = 0.0
@@ -673,8 +680,25 @@ class EchoGuard:
         """TIMING3: the expected-echo rule - barge_in_s of the line REF_MARGIN_DB over the echo her own audio should
         have made (EchoModel, measured on this call) within BARGE_WINDOW_S, pauses allowed, and speech in it."""
         need = float(self.s["barge_in_s"])
-        got = sum(d for _, _, d, at, over in self.win if over and now - at <= BARGE_WINDOW_S)
+        got = sum(w[2] for w in self.win if w[4] and now - w[3] <= BARGE_WINDOW_S)
         if got + 1e-9 < need:
+            return False
+        if self.confidence is not None and self.confs:
+            return max(c for _, c in self.confs) >= BARGE_CONF
+        return True
+
+    def _carry_on(self, now: float, thr: float) -> bool:
+        """TIMING4: in the first second of her answer the caller carrying on stops her even quietly: CARRY_BARGE_S of
+        their voice within CARRY_WINDOW_S - CARRY_DB over the expected echo (her own audio) or within CARRY_DB of the
+        barge-in threshold, never under CARRY_FLOOR_DBFS - and speech in it."""
+        floor = float(self.s["barge_floor_dbfs"]) - CARRY_FLOOR_DB
+        got = 0.0
+        for _, lv, d, at, _, exp in self.win:
+            if now - at > CARRY_WINDOW_S or lv < floor:
+                continue
+            if (exp is not None and lv >= exp + CARRY_DB) or (exp is None and lv >= thr - CARRY_DB):
+                got += d
+        if got + 1e-9 < CARRY_BARGE_S:
             return False
         if self.confidence is not None and self.confs:
             return max(c for _, c in self.confs) >= BARGE_CONF
@@ -685,7 +709,7 @@ class EchoGuard:
         need = float(self.s["barge_in_s"])
         sure = thr + BARGE_SURE_DB
         voiced = clear = 0.0
-        for _, lv, d, at, _ in self.win:
+        for _, lv, d, at, _, _ in self.win:
             if now - at > BARGE_WINDOW_S:
                 continue
             if lv >= thr:
@@ -710,7 +734,7 @@ class EchoGuard:
             # their first syllables (the last FLUSH_MAX_S of it: anything older could be her echo) go on with this frame
             if self.was_audible and self.run_s > 0 and self.gap_s == 0.0 and not self.barged:
                 keep, got = [], 0.0
-                for chunk, _, d, _, _ in reversed(self.win):
+                for chunk, _, d, _, _, _ in reversed(self.win):
                     if got >= FLUSH_MAX_S:
                         break
                     keep.insert(0, chunk)
@@ -751,7 +775,7 @@ class EchoGuard:
                 if self.gap_s > BARGE_GAP_S:
                     self.levels.extend(self.run_lv)
                     self.run_s, self.gap_s, self.run_lv = 0.0, 0.0, []
-        self.win.append([pcm, lv, dur, now, over])       # the last PREROLL_MAX_S: the windowed rules + the replay
+        self.win.append([pcm, lv, dur, now, over, exp])  # the last PREROLL_MAX_S: the windowed rules + the replay
         self.win_s += dur
         while self.win_s > PREROLL_MAX_S and len(self.win) > 1:
             self.win_s -= self.win.popleft()[2]
@@ -763,9 +787,17 @@ class EchoGuard:
                 "window" if self._clear_speech(now, thr) else None
         if rule is None and over and self._over_echo(now):
             rule = "expected_echo"                       # TIMING3: clearly over the echo her own audio makes now
+        if rule is None and self.relaxed is not None and self.echo_dbfs() is not None:
+            try:
+                soft = bool(self.relaxed(now))
+            except Exception:                            # noqa: BLE001
+                soft = False
+            if soft and self._carry_on(now, thr):
+                rule = "carry_on"                        # TIMING4: they carried on as her answer began
         if rule is not None:
-            start = next((i for i, (_, x, _, at, ov) in enumerate(self.win)
-                          if (x >= thr or ov) and now - at <= BARGE_WINDOW_S), len(self.win) - 1)
+            start = next((i for i, w in enumerate(self.win)
+                          if (w[1] >= thr or w[4] or rule == "carry_on" and w[1] >= float(self.s["barge_floor_dbfs"])
+                              - CARRY_FLOOR_DB) and now - w[3] <= BARGE_WINDOW_S), len(self.win) - 1)
             held = list(self.win)[start:]                # from their first loud frame (within the window)
             out = b"".join(w[0] for w in held)
             if len(self.barge_log) < 10:                 # what the barge-in looked like (numbers: tuning)
@@ -773,7 +805,7 @@ class EchoGuard:
                                        "threshold": round(thr, 1), "rule": rule,
                                        **({"expected_echo": round(exp, 1)} if exp is not None else {}),
                                        "after_s": round(now - held[0][3] + held[0][2], 2)})
-            self.barged, self.last_barge_at = True, now
+            self.barged, self.last_barge_at, self.last_rule = True, now, rule
             self.barge_ins += 1
             self._drop_window()
             return out, True

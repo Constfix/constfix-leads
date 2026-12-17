@@ -439,7 +439,7 @@ def test_a_failed_clip_is_skipped_never_the_call(tmp_path):
 
 def test_the_pipeline_plays_clips_and_times_the_answer():
     pipe = inspect.getsource(agent.build_pipeline)
-    for must in ("bridge.answer_chunk(chunk)", "fill_gap(self, bridge.turn)", "fill.cancel()", "Watch(),",
+    for must in ("bridge.answer_chunk(chunk)", "fill_gap(proc, bridge.turn)", "fill.cancel()", "Watch(),",
                  "bridge.answer_audio()", "type(\"AckAudio\", (tts_audio,), {})", "tts_stopped()", "bridge.backchannel_only(frame.text)"):
         assert must in pipe, must
     assert "_ACKS.update(ack_clips(cfg))" in inspect.getsource(agent.warm_models)

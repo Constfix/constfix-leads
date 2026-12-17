@@ -211,6 +211,20 @@ def make_llm(ctx, purpose: str = "voice_call"):
 _LEAD_FILLER = re.compile(r"(?i)^(?:\s*(?:so|and|um+|uh+|er+|erm|well|right|okay|ok|oh|anyway)\b[\s,.\u2026-]*)+")
 
 
+def join_words(first: str, rest: str) -> str:
+    """TIMING4: one sentence from two pieces of speech-to-text - the words both hold (the end of the first, the start
+    of the rest: '... to be honest. Send your' + 'Send your details ...') said once."""
+    a, b = str(first or "").split(), str(rest or "").split()
+    norm = [re.sub(r"[^a-z0-9']", "", w.lower()) for w in a]
+    normb = [re.sub(r"[^a-z0-9']", "", w.lower()) for w in b]
+    for k in range(min(len(a), len(b), 8), 0, -1):
+        if norm[-k:] == normb[:k]:
+            return " ".join(a + b[k:]).strip()
+    if normb and len(normb) <= len(norm) and norm[-len(normb):] == normb:
+        return " ".join(a).strip()
+    return " ".join(a + b).strip()
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -734,6 +748,21 @@ class CallSession:
         if self.turns > self.max_turns or self.clock() - self.t_start >= CLOSE_AT_S:
             return self._close()                         # turns / call-length cap: the close now
         return None
+
+    def rejoin(self, rest: str) -> str:
+        """TIMING4: the caller carried on after a pause (robot call #3: '... to be honest.' then 'Send your details
+        ...'): their last turn and her answer to it (dropped - cut off or never said) come out of the history; their
+        whole sentence is answered as one turn. The joined words (rest alone if there is nothing to join)."""
+        rest = " ".join(str(rest or "").split())
+        i = max((k for k, t in enumerate(self.transcript) if t["who"] == "them"), default=None)
+        if i is None or self.done:
+            return rest
+        first = str(self.transcript[i].get("text") or "")
+        del self.transcript[i:]
+        self.turns = max(0, self.turns - 1)
+        self.ctx.db.execute("UPDATE voice_calls SET transcript=? WHERE id=?", (json.dumps(self.transcript),
+                                                                              self.call_id))
+        return join_words(first, rest)
 
     def engaged(self, lines=None) -> bool:
         """TIMING2 17 Dec: the caller has said something beyond a bare greeting ('Hello?', 'Yes?', 'Speaking.') on
