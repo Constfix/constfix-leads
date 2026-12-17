@@ -235,6 +235,16 @@ def _message_set_switch(request, monkeypatch):
 # agent 6 (16 Dec): Companies House profiles are remembered for an hour in-process; tests reuse company numbers with
 # different profiles, so the memory starts empty for every test.
 @_pytest_replies.fixture(autouse=True)
+def _ch_rate_fresh():
+    """STARTUP1: the process-wide Companies House limiter starts empty in every test (a 429 in one test never makes the
+    next one wait)."""
+    from leadbot import ch_rate
+    ch_rate.LIMITER.reset()
+    yield
+    ch_rate.LIMITER.reset()
+
+
+@_pytest_replies.fixture(autouse=True)
 def _ch_profile_memory():
     from leadbot.checker import apis as _apis
     _apis._PROFILES.clear()
