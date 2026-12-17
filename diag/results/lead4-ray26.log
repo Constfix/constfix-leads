@@ -1,0 +1,101 @@
+== diag lead4-ray26 at 2026-12-17T23:51:56Z (server time UTC) ==
+
+$ sql: SELECT id, started_at, ended_at, state, outcome, answered_by FROM voice_calls WHERE id=26
+id	started_at	ended_at	state	outcome	answered_by
+26	2026-12-17 23:45:35	2026-12-17 23:47:22	done	talked	None
+(1 row(s))
+
+$ sql: SELECT j.key AS n, json_extract(j.value,'$.who') AS who, json_extract(j.value,'$.text') AS text, substr(json_extract(j.value,'$.note'),1,120) AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id=26
+n	who	text	note
+0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening
+1	them	Yeah, sure.	None
+2	ai	We're a London repairs and maintenance firm, with our own team plus trusted subcontractors. We're on call 24/7, Christmas Day included.	trimmed (stopped at the question / turn length); interrupted
+3	them	You cut out.	None
+4	ai	I got cut off there. I'd like us on your approved contractor list. How do you find your current contractors on turning up and reporting back?	trimmed (stopped at the question / turn length)
+5	them	When I say you cut out, you need to go back and repeat what you said.	None
+6	ai	What's the best email to send our details to?	trimmed (stopped at the question / turn length)
+7	them	Yeah, they ain't talking shit	None
+8	ai	Sorry?	check: their words may be misheard ('Sorry?')
+9	them	I'm talking about you, you are out of place.	None
+10	ai	Mm, okay. I'll get the whole thing out this time. We'd like to be on your approved contractor list.	None
+11	them	Okay, why?	None
+12	ai	Because we'd like to be on your approved list. So we're there when your usual lot can't get out. How do you cover repairs out of hours at the moment?	trimmed (stopped at the question / turn length)
+13	them	We have a emergency company. That goes out.	None
+14	ai	Right. That's a sensible setup for an out-of-hours job. Would you be happy to add us to your approved list?	trimmed (stopped at the question / turn length); interrupted
+15	them	Why are you stopping?	None
+16	ai	I'll let you finish. Our emergency cover is 24/7. So it's just one number.	trimmed (stopped at the question / turn length)
+(17 row(s))
+
+$ sql: SELECT metrics FROM voice_calls WHERE id=26
+metrics
+{"opening_ready": "Hi, it's Sarah from ConstFix, have you got two minutes?", "opening_natural": "ready", "line_seen": ["Ringing", "Up"], "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "tts_voice": "grace", "voice_cues": 4, "voice_words": 155, "tts_chars": 8
+(1 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,400) FROM events WHERE ts >= '2026-12-17 23:45' AND ts < '2026-12-17 23:52' AND type LIKE 'voice%' ORDER BY id LIMIT 80
+ts	type	substr(data,1,400)
+2026-12-17 23:45:35	voice_call_placed	{"call": 26, "consent": 3, "transport": "sip", "test": true}
+2026-12-17 23:45:35	voice_test_call	{"placed": true, "why": null}
+2026-12-17 23:45:45	voice_test_latency	{"call": 26, "amd": null, "amd_why": null, "voicemail_left": null}
+2026-12-17 23:45:45	voice_test_latency	{"call": 26, "tts": "elevenlabs", "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "tts_voice": "grace"}
+2026-12-17 23:45:54	voice_test_latency	{"call": 26, "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "voice_cues": 4, "voice_words": 34, "tts_chars": 204, "tts_credits_est": 102.0, "flow_replies": 1, "tts_voice": "grace", "voice_cues_per_100w": 11.8}
+2026-12-17 23:46:04	voice_reply_filtered	{"call": 26, "why": "what we are, again"}
+2026-12-17 23:46:04	voice_test_latency	{"call": 26, "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "voice_cues": 4, "voice_words": 60, "tts_chars": 343, "tts_credits_est": 171.5, "flow_replies": 2, "tts_voice": "grace", "voice_cues_per_100w": 6.7}
+2026-12-17 23:46:21	voice_reply_filtered	{"call": 26, "why": "smalltalk: no apology for calling"}
+2026-12-17 23:46:21	voice_reply_filtered	{"call": 26, "why": "what we are, again"}
+2026-12-17 23:46:21	voice_reply_filtered	{"call": 26, "why": "said already on this call"}
+2026-12-17 23:46:21	voice_test_latency	{"call": 26, "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "voice_cues": 4, "voice_words": 69, "tts_chars": 388, "tts_credits_est": 194.0, "flow_replies": 3, "tts_voice": "grace", "voice_cues_per_100w": 5.8}
+2026-12-17 23:46:28	voice_test_latency	{"call": 26, "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "voice_cues": 4, "voice_words": 69, "tts_chars": 388, "tts_credits_est": 194.0, "flow_replies": 4, "tts_voice": "grace", "voice_cues_per_100w": 5.8}
+2026-12-17 23:46:34	voice_reply_filtered	{"call": 26, "why": "sorry again"}
+2026-12-17 23:46:35	voice_reply_filtered	{"call": 26, "why": "what we are, again"}
+2026-12-17 23:46:35	voice_test_latency	{"call": 26, "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "voice_cues": 4, "voice_words": 87, "tts_chars": 482, "tts_credits_est": 241.0, "flow_replies": 5, "tts_voice": "grace", "voice_cues_per_100w": 4.6}
+2026-12-17 23:46:44	voice_test_latency	{"call": 26, "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "voice_cues": 4, "voice_words": 117, "tts_chars": 630, "tts_credits_est": 315.0, "flow_replies": 6, "tts_voice": "grace", "voice_cues_per_100w": 3.4}
+2026-12-17 23:47:00	voice_test_latency	{"call": 26, "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "voice_cues": 4, "voice_words": 118, "tts_chars": 635, "tts_credits_est": 317.5, "flow_replies": 7, "tts_voice": "grace", "voice_cues_per_100w": 3.4}
+2026-12-17 23:47:02	voice_test_latency	{"call": 26, "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "voice_cues": 4, "voice_words": 139, "tts_chars": 734, "tts_credits_est": 367.0, "flow_replies": 8, "tts_voice": "grace", "voice_cues_per_100w": 2.9}
+2026-12-17 23:47:11	voice_test_latency	{"call": 26, "tts_model": "eleven_v4_turbo", "tags_spoken": 0, "tags_dropped": 0, "voice_cues": 4, "voice_words": 155, "tts_chars": 820, "tts_credits_est": 410.0, "flow_replies": 9, "tts_voice": "grace", "voice_cues_per_100w": 2.6}
+2026-12-17 23:47:22	voice_test_latency	{"call": 26, "speech_segments": 10, "transcripts": 10, "stt_dropped_no_speech": 0, "first_word_ms": 2164, "sarah_spoke": true, "amd_result": "off", "caller_dbfs_p50": -71.2, "caller_dbfs_p95": -22.5, "machine_by": null, "gap_turns": 9, "acks": 2, "holds": 0, "gap_first_audio_ack_ms_median": 1353, "g
+2026-12-17 23:47:22	voice_test_latency	{"call": 26, "backchannels": null, "still_there_count": null, "pre_open_heard": 1, "turn_detector": "smart", "eot_ms_median": 338, "eot_ms_max": 1510, "smart_holds": 3, "smart_timeouts": 1, "smart_soft_holds": 1, "smart_probs": [0.08, 0.94, 0.61, 0.15, 0.89, 0.99, 0.93, 0.93, 0.91, 0.97], "greet_end
+2026-12-17 23:47:52	voice_error	{"call": 5, "mail": "ForbiddenContent"}
+2026-12-17 23:47:53	voice_error	{"call": 6, "mail": "ForbiddenContent"}
+2026-12-17 23:47:54	voice_error	{"call": 7, "mail": "ForbiddenContent"}
+2026-12-17 23:47:56	voice_error	{"call": 8, "mail": "ForbiddenContent"}
+2026-12-17 23:47:58	voice_error	{"call": 10, "mail": "ForbiddenContent"}
+2026-12-17 23:48:00	voice_error	{"call": 12, "mail": "ForbiddenContent"}
+2026-12-17 23:48:01	voice_error	{"call": 14, "mail": "ForbiddenContent"}
+2026-12-17 23:48:03	voice_error	{"call": 16, "mail": "ForbiddenContent"}
+2026-12-17 23:48:05	voice_call_done	{"call": 26, "outcome": "talked", "mailed": true}
+(30 row(s))
+
+$ leadbot voice.quality --report --n 1
+Conversion funnel (real calls, by UTC day, last 14 days; target 80% next step agreed among decision-makers reached; 'on their list' and 'first job' are Ray's taps)
+  no real calls yet
+Test calls (Ray's phone, not counted above): next step agreed with 0% of decision-makers reached (0 of 5; target 80%) · dialled 26 → reached 23 → decision-maker 5 → next step agreed 0 → on their list (Ray) 0 → first job (Ray) 0
+
+AI call quality (last 1 calls; numbers only)
+#26 test 2026-12-17 23:45:35 -> 2026-12-17 23:47:22 done/talked
+   result: not interested
+   vs Erica: reply gap median 1.06 s, fastest 0.41 s, max 2.67 s, over 3 s: 0 (Erica ~2 / 0.9 / <=3 s / 0) · pitch 8.3 st in a sentence over 20 sentences (Erica 5-8; flat under 4) · pace 3.4 words/s (Erica 3-4) · 175 words a minute, 9.1 pauses per 100 words (real people 183-206, ~5) · pitch +3.3 st after a pause x6 - one utterance a reply · by delivery: plain 8.3 st 176 wpm x10 · ums 0.0 per turn
+   line open -> audio start (ms): 267
+   audio start -> Sarah's first word (ms): 2164
+   reply gap median (ms): 912
+   reply gap worst (ms): 1525
+   reply gaps (s): [0.41, 0.86, 1.06, 0.84, 2.67, 1.2, 0.71, 1.72, 1.19]
+   caller speech segments: 10
+   turns: 8
+   barge-ins: 3
+   speech-to-text empty: 0
+   caller talked (s): 17.0
+   Sarah talked (s): 45.7
+   voice: elevenlabs
+   voice model: eleven_v4_turbo
+   segments dropped as Sarah's echo: 0
+   segments dropped as line noise: 0
+   caller line silenced under Sarah (s): 46.2
+   echo bursts kept from the VAD: 1
+   line under Sarah p90 (dBFS): -63.9
+   PROBLEM: 2.2 s of silence before Sarah's first word
+   PROBLEM: the caller talked over Sarah 3 times
+
+$ sql: SELECT notes FROM voice_brain_coach WHERE src='live' AND call_id=26
+notes
+{"carry": ["When they say you cut out or ask you to repeat, briefly restate what they missed before moving on.", "When they ask why, give a real benefit to them, not your own wish restated.", "Finish every turn with one clear question that leads to the next step."], "lessons": [{"lane": "interrupt",
+(1 row(s))
