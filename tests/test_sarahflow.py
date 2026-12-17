@@ -273,7 +273,7 @@ def test_the_move_on_reply_does_not_say_got_it_thanks_again_robot_235(ctx):
     s.opening()
     s.hear("Luck management.")
     reply, end = s.hear("Yeah.")
-    assert reply == "Got it, thanks. Is it you who looks after contractors there?" and not end
+    assert reply == "Okay, thanks. Is it you who looks after contractors there?" and not end   # ACKS 7/: no 'Got it' 
     assert ls_repeated(s) == []
 
 
@@ -409,7 +409,7 @@ def test_ray_19_a_blocked_client_name_drops_only_that_sentence_never_the_fallbac
     s.hear("Yeah, go on.")
     reply, end = s.hear("Urang.")
     assert script.FALLBACK not in reply and "Urang" not in reply and not end
-    assert reply == "Got it, thanks. Do you ever need a backup for when they can't get out?"
+    assert reply == "Okay, thanks. Do you ever need a backup for when they can't get out?"   # ACKS 7/: no 'Got it' 
 
 
 def test_ray_19_a_client_name_dropped_while_moving_on_never_ends_the_call(ctx):
@@ -420,7 +420,7 @@ def test_ray_19_a_client_name_dropped_while_moving_on_never_ends_the_call(ctx):
     s.opening()
     s.hear("Yeah, go on.")
     reply, end = s.hear("Urang.")
-    assert reply == "Got it, thanks." and not end and not s.done and script.FALLBACK not in reply
+    assert reply == "Okay, thanks." and not end and not s.done and script.FALLBACK not in reply   # ACKS 7/
 
 
 def test_ray_19_nothing_left_but_the_client_name_is_a_plain_got_it(ctx):
@@ -429,7 +429,7 @@ def test_ray_19_nothing_left_but_the_client_name_is_a_plain_got_it(ctx):
     s.opening()
     s.hear("Yeah, go on.")
     reply, end = s.hear("Urang.")
-    assert reply == "Got it." and not end and not s.done             # never 'The team will confirm that for you.'
+    assert reply == "Okay." and not end and not s.done               # never 'The team will confirm that for you.'
 
 
 # ---------------------------------------------------------------- 9. a dead line: 'still there?' once, then the close

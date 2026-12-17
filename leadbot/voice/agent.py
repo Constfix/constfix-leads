@@ -57,10 +57,16 @@ def is_machine(amd: str | None, why: str | None = None, test: bool = False) -> b
 
 
 # HUMAN-A 17 Dec (Ray's benchmark, a demo agent that answers ~0.9-1 s after the caller stops and covers longer
-# thinking with 'Got it. Um,'): if Sarah's real reply is not ready ACK_AT_S after the caller's last sound, a short
+# thinking with 'Got it. Um,' - SARAH-ACKS 7/: never 'Got it' now): if Sarah's real reply is not ready ACK_AT_S after the caller's last sound, a short
 # pre-recorded acknowledgement in her own voice plays at once; if still nothing by HOLD_AT_S, one holding line. Never
 # over the opening, the AI disclosure, an opt-out, a greeting, or while the caller talks (barge-in wins).
-ACK_PHRASES = ("Mm, okay.", "Right.", "Got it.", "Sure.")
+ACK_PHRASES = ("Mm, okay.", "Right.", "Okay.", "Sure.")
+# SARAH-ACKS 7/ (Ray's test call #23 T28: "Why did you say 'Got it'?"; real calls: under 0.3% of reactions): 'Got it.'
+# is no clip any more; 'Okay.' (the commonest real reaction) takes its place. A clip is made once in Grace's voice and
+# kept on disk; a NEW one costs ElevenLabs characters ('[warmly] Okay.': 14), so it is made only once limits
+# voice.ack_okay_clip is true (the lead: set it after UK midnight) - until then it is used only if already on disk,
+# and the agent plays the other three. Nothing else is remade.
+NEW_CLIPS = {"Okay.": "ack_okay_clip"}
 HOLD_PHRASE = "Bear with me one sec."
 ACK_AT_S = 1.2                                           # caller's last sound -> acknowledgement (if nothing ready);
                                                          # STT-LATENCY: limits voice.ack_at_s (was 0.85: too often)
@@ -3238,6 +3244,11 @@ def ack_clips(cfg: dict, fetch=None, cache_dir: str | None = None, env=None) -> 
         try:
             if f.is_file() and f.stat().st_size > 0:
                 clips[text] = f.read_bytes()
+                continue
+            if text in NEW_CLIPS and str((cfg or {}).get(NEW_CLIPS[text])).strip().lower() not in ("true", "1", "yes",
+                                                                                                    "on"):
+                log.info("acknowledgements: clip %d is new - made once limits voice.%s is true (TTS characters)", n,
+                         NEW_CLIPS[text])
                 continue
             try:
                 pcm = trim_silence(fetch(said))

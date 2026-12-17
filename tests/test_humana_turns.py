@@ -409,6 +409,11 @@ def test_the_reply_is_trimmed_of_only_its_opening_reaction():
     assert agent.strip_reaction("Right.") == ""
 
 
+# SARAH-ACKS 7/: 'Okay.' replaced 'Got it.' (Ray's #23 T28); a NEW clip is made only once limits voice.ack_okay_clip
+# is true (ElevenLabs characters - the lead sets it after UK midnight)
+OKAY_ON = {"ack_okay_clip": True}
+
+
 def test_clips_are_made_once_per_voice_and_kept_on_disk(tmp_path, caplog):
     made = []
 
@@ -417,12 +422,13 @@ def test_clips_are_made_once_per_voice_and_kept_on_disk(tmp_path, caplog):
         return b"\x00\x00" * 3200 + b"\x10\x27" * 4000 + b"\x00\x00" * 8000    # 0.2 s silence, voice, 0.5 s silence
     env = {"ELEVENLABS_API_KEY": "k-test", "LEADBOT_DATA_DIR": str(tmp_path)}
     with caplog.at_level(logging.INFO, logger="leadbot.voice.agent"):
-        clips = agent.ack_clips({}, fetch=fetch, cache_dir=str(tmp_path), env=env)
+        clips = agent.ack_clips(OKAY_ON, fetch=fetch, cache_dir=str(tmp_path), env=env)
     assert set(clips) == {*agent.ACK_PHRASES, agent.HOLD_PHRASE} and len(made) == 5
     assert all(len(c) < 2 * (3200 + 4000 + 8000) for c in clips.values())   # the silences are trimmed
-    again = agent.ack_clips({}, fetch=fetch, cache_dir=str(tmp_path), env=env)
+    again = agent.ack_clips(OKAY_ON, fetch=fetch, cache_dir=str(tmp_path), env=env)
     assert again == clips and len(made) == 5                                 # from disk: no new request
-    other = agent.ack_clips({"elevenlabs_voice": "OtherVoice123"}, fetch=fetch, cache_dir=str(tmp_path), env=env)
+    other = agent.ack_clips({**OKAY_ON, "elevenlabs_voice": "OtherVoice123"}, fetch=fetch, cache_dir=str(tmp_path),
+                            env=env)
     assert len(made) == 10 and set(other) == set(clips)                     # a new voice: its own clips
     assert "k-test" not in caplog.text
     assert agent.ack_clips({}, fetch=fetch, cache_dir=str(tmp_path), env={}) == {}    # Piper: no acknowledgements
@@ -433,8 +439,8 @@ def test_a_failed_clip_is_skipped_never_the_call(tmp_path):
         if text == "Right.":
             raise OSError("down")
         return b"\x10\x27" * 4000
-    clips = agent.ack_clips({}, fetch=fetch, cache_dir=str(tmp_path), env={"ELEVENLABS_API_KEY": "k"})
-    assert "Right." not in clips and "Got it." in clips
+    clips = agent.ack_clips(OKAY_ON, fetch=fetch, cache_dir=str(tmp_path), env={"ELEVENLABS_API_KEY": "k"})
+    assert "Right." not in clips and "Okay." in clips
 
 
 def test_the_pipeline_plays_clips_and_times_the_answer():
@@ -613,12 +619,12 @@ def test_the_callers_line_level_is_measured_and_logged():
 
 def test_ack_clips_use_the_verified_voice_and_model_and_warm_tags_on_v4(tmp_path, monkeypatch):
     """EMOTION 17 Dec: the clips are made in the voice + model the calls use (agent.eleven_resolved, wip/emotion) and
-    'Mm, okay.' / 'Got it.' carry [warmly] on v4 (naturalness.ack_tts_text); a new model or tag -> new clips."""
+    'Mm, okay.' / 'Okay.' (SARAH-ACKS 7/: was 'Got it.') carry [warmly] on v4 (naturalness.ack_tts_text); a new model or tag -> new clips."""
     from leadbot.voice import naturalness as nat
     asked, made = [], []
     monkeypatch.setattr(agent, "eleven_resolved", lambda cfg, key, voice: asked.append(voice) or
                         ("grace-copy", "eleven_v4_turbo"), raising=False)
-    monkeypatch.setattr(nat, "ack_tts_text", lambda t, m, c=None: f"[warmly] {t}" if t in ("Mm, okay.", "Got it.")
+    monkeypatch.setattr(nat, "ack_tts_text", lambda t, m, c=None: f"[warmly] {t}" if t in ("Mm, okay.", "Okay.")
                         and m.startswith("eleven_v4") else t, raising=False)
 
     def fake_fetch(voice, model, vs, key):
@@ -627,12 +633,12 @@ def test_ack_clips_use_the_verified_voice_and_model_and_warm_tags_on_v4(tmp_path
             return b"\x10\x27" * 4000
         return fetch
     monkeypatch.setattr(agent, "_eleven_fetch", fake_fetch)
-    clips = agent.ack_clips({}, cache_dir=str(tmp_path), env={"ELEVENLABS_API_KEY": "k"})
+    clips = agent.ack_clips(OKAY_ON, cache_dir=str(tmp_path), env={"ELEVENLABS_API_KEY": "k"})
     assert asked and {(v, m) for v, m, _t in made} == {("grace-copy", "eleven_v4_turbo")}
     texts = {t for _v, _m, t in made}
-    assert "[warmly] Got it." in texts and ("[warmly] Mm, okay." in texts or "Mm, okay." not in agent.ACK_PHRASES)
-    assert "Got it." in clips                                              # looked up by the phrase, as before
-    assert not any(t.startswith("[") for t in texts if t not in ("[warmly] Mm, okay.", "[warmly] Got it."))
+    assert "[warmly] Okay." in texts and ("[warmly] Mm, okay." in texts or "Mm, okay." not in agent.ACK_PHRASES)
+    assert "Okay." in clips                                                # looked up by the phrase, as before
+    assert not any(t.startswith("[") for t in texts if t not in ("[warmly] Mm, okay.", "[warmly] Okay."))
 
 
 

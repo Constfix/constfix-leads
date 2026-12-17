@@ -619,11 +619,11 @@ def voice_tags(text: str, can_tag: bool, budget: list | None = None, allow=EMOTI
     return " ".join(out), kept, max(0, found - kept)
 
 
-ACK_TAGGED = {"Mm, okay.": "[warmly]", "Got it.": "[warmly]"}
+ACK_TAGGED = {"Mm, okay.": "[warmly]", "Okay.": "[warmly]"}          # SARAH-ACKS 7/: 'Okay.' (was 'Got it.')
 
 
 def ack_tts_text(text: str, model: str | None, cfg: dict | None = None) -> str:
-    """What an acknowledgement clip is made from: 'Mm, okay.' / 'Got it.' warmly on a tag model, else as written."""
+    """What an acknowledgement clip is made from: 'Mm, okay.' / 'Okay.' warmly on a tag model, else as written."""
     tag = ACK_TAGGED.get(text)
     return f"{tag} {text}" if tag and model_takes_tags(model) and tag in emotion_tags(cfg) else text
 

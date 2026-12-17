@@ -2397,10 +2397,11 @@ def spoken(text: str | None) -> str:
     return re.sub(r"\s+([,.!?])", r"\1", " ".join(t.split()))
 
 
+# SARAH-ACKS 7/: 'Okay.' first, never 'Got it.' (Ray's #23 T28; under 0.3% of real reactions, 'Okay' 28%).
 # HUMAN-C 17 Dec - Ray's benchmark (a human-sounding sales agent): a short reaction, then often 'um,' before a new
 # point. Code keeps it honest: never the same reaction twice running, at most one 'um' a turn, none next to a fact or
 # the AI line; American / call-centre words get the British office word (topic 14), never a caricature.
-REACTIONS = ("Got it.", "Ah, right.", "That makes sense.", "Fair enough.", "No worries.", "Oh, lovely.",
+REACTIONS = ("Okay.", "Ah, right.", "That makes sense.", "Fair enough.", "No worries.", "Oh, lovely.",
              "Brilliant.", "Perfect.", "Oh right, okay.")
 _REACTION = re.compile(r"(?i)^\s*(got it|ah,? right|that makes sense|fair enough|oh,? fair enough|no worries(?: at all)?|"
                        r"oh,? lovely|lovely|brilliant|perfect|oh right,? okay|okay|ok|right|sure|of course|"

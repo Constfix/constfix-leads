@@ -2263,6 +2263,7 @@ class CallSession:
         fit_on = acks.on(self)
         sorry_on = acks.on(self, "react_sorry")
         heard = acks.heard_kind(said, unclear) if (fit_on or vary_on or okay_on) else None
+        heard_any = heard if (fit_on or vary_on or okay_on) else acks.heard_kind(said, unclear)
         # HUMAN2 17 Dec: their mood (tags, no 'um' when annoyed / rushed / sad), one small-talk line a turn, Ray's
         # persona only on a briefed call and only when asked / in small talk, no life of her own otherwise
         soc = self._social_on()
@@ -2473,6 +2474,9 @@ class CallSession:
                                 words = acks.fit(words, heard, sty.used, acks.opener(last_ai) if vary_on else None)
                                 if not words:
                                     continue
+                            words = acks.no_got_it(words, heard_any, last_ai)    # SARAH-ACKS 7/: every call
+                            if not words:
+                                continue
                             if okay_on and not filler:   # SARAH-ACKS 5/: plain information -> 'Okay.'
                                 words = acks.okay_first(words, heard, last_ai)
                             if vary_on and not filler:   # SARAH-ACKS 2/: not the word her last line opened with
@@ -2632,9 +2636,9 @@ class CallSession:
                 all(x == filler or len(x.split()) <= 3 for x in spoken):
             # BRAIN4/5: nothing of substance left ('I see. Right, thanks.' after a dropped check): move on, don't loop
             more = self._move_on(clarified, callers, company, soft_unclear, check_ok, asked, why_us, sty, said)
-            if okay_on and more:                         # SARAH-ACKS 6/ (Ray's #23 T28: 'Why did you say Got it?'):
-                prev = spoken[-1] if spoken else last_ai     # the move-on's 'Got it, thanks.' -> 'Okay, thanks.'
-                more = [x for x in [acks.no_got_it(more[0], heard, prev, sty.used)] + more[1:] if x]
+            if more:                                     # SARAH-ACKS 6/-7/ (Ray's #23 T28: 'Why did you say Got
+                prev = spoken[-1] if spoken else last_ai     # it?'): the move-on's 'Got it, thanks.' -> 'Okay, thanks.',
+                more = [x for x in [acks.no_got_it(more[0], heard_any, prev)] + more[1:] if x]   # every call
             if spoken and not any(len(x.split()) > 3 for x in more):
                 more = []                                # a reaction of its own after hers: never 'Right, thanks.
             # SARAH-FLOW (robot #235: 'Got it, thanks. Got it, thanks. Is it you who ...'): the move-on reply's own
@@ -2697,9 +2701,7 @@ class CallSession:
             tail.append(honest)
             why = None if personal_q else "claimed a life of her own"
         if client_dropped and not end and (not spoken or (filler and len(spoken) == 1)):
-            ack = script.vary_reaction("Got it.", script.reaction_of(filler) or script.reaction_of(last_ai))
-            if okay_on:                                  # SARAH-ACKS 6/: never 'Got it.' (Ray's #23 T28), and never
-                ack = acks.no_got_it(ack, None, filler or last_ai, sty.used) or "Fair enough."   # 'Mm, okay. Okay.'
+            ack = acks.plain_ack(filler or last_ai)      # SARAH-ACKS 7/: 'Okay.' (never 'Got it.' - Ray's #23 T28),
             spoken.append(ack)                           # SARAH-FLOW (#19): never 'The team will confirm that for
             tail.append(ack)                             # you.' for a name she may not say - 'Got it.' and go on
         if gas_lead and not spoken and not end:         # SARAH-FLOW: Ray's gas line was the turn - nothing to add
