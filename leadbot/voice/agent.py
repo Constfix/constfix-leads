@@ -63,6 +63,24 @@ class TurnBridge:
         self.cut = False                                 # barge-in during the current reply
         self.media_on = False                            # Asterisk's MEDIA_START seen (audio can flow both ways)
         self.on_media = None                             # callback (the call's asyncio.Event.set)
+        # VOICE-B 17 Dec: the session's database work (transcript, outcome, metrics) blocks; during a live call it
+        # runs on this call's own one-thread lane (in order, never two at once), never on the event loop that
+        # carries the audio. `defer` (set by the agent) queues a write there; unset (tests), it runs at once.
+        self.defer = None
+        self._lane = None
+
+    @property
+    def lane(self):
+        """This call's one worker thread: every session database step runs there, in the order queued."""
+        if self._lane is None:
+            from concurrent.futures import ThreadPoolExecutor
+            self._lane = ThreadPoolExecutor(max_workers=1, thread_name_prefix="call")
+        return self._lane
+
+    def close_lane(self) -> None:
+        if self._lane is not None:
+            self._lane.shutdown(wait=False)
+            self._lane = None
 
     def media_started(self) -> None:
         """VF3 17 Dec: Asterisk's MEDIA_START reached the pipeline. pipecat-asterisk's output starts its flow control
@@ -84,9 +102,9 @@ class TurnBridge:
         VAD start <= 0.2 s -> within ~300 ms) and the rest of the reply is dropped here."""
         self.backchannel.caller_started()
         if self.speaking:
-            self.cut = True
+            self.cut = True                              # at once: the reply being written stops at its next chunk
             self.speaking = False
-            self.session.interrupted()
+            (self.defer or (lambda fn: fn()))(self.session.interrupted)    # the transcript note: off the loop
 
     def caller_stopped(self) -> None:
         """The voice-activity detector says the caller finished speaking (the gap is measured from here)."""
@@ -338,7 +356,7 @@ def is_media_start(frame) -> bool:
     return isinstance(msg, dict) and str(msg.get("event") or "").upper() == "MEDIA_START"
 
 
-def build_pipeline(transport, bridge: TurnBridge, cfg: dict):
+def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | None = None):
     """Pipecat: transport audio -> faster-whisper (limits voice.stt_model, beam 1) -> Bridge -> Piper (limits
     voice.tts_voice) -> audio out. The Bridge speaks each checked sentence as soon as it exists (TTSSpeakFrame per
     sentence: Piper starts on the first while Claude writes the next). Barge-in: the task runs with interruptions on
@@ -351,7 +369,6 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict):
                                        TranscriptionFrame, TTSSpeakFrame)
     from pipecat.pipeline.pipeline import Pipeline
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
-    from pipecat.services.whisper.stt import WhisperSTTService
 
     from .naturalness import pipeline_settings
     ps = pipeline_settings(cfg)
@@ -383,7 +400,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict):
                             loop.call_soon_threadsafe(q.put_nowait, item)
                     finally:
                         loop.call_soon_threadsafe(q.put_nowait, None)
-                fut = loop.run_in_executor(None, produce)
+                fut = loop.run_in_executor(bridge.lane, produce)     # the call's lane: in order with its writes
                 while (item := await q.get()) is not None:
                     chunk, end = item
                     if chunk:
@@ -394,10 +411,34 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict):
                 return
             await self.push_frame(frame, direction)
 
-    stt = WhisperSTTService(model=ps["stt_model"], device="cpu", compute_type="int8", beam_size=ps["stt_beam_size"])
+    stt = (services or {}).get("stt") or make_stt(ps)
+    tts = (services or {}).get("tts") or tts_service(cfg)
     vad = vad_stage(cfg)
-    return Pipeline([transport.input(), *([vad] if vad is not None else []), stt, Bridge(), tts_service(cfg),
+    return Pipeline([transport.input(), *([vad] if vad is not None else []), stt, Bridge(), tts,
                      transport.output()])
+
+
+def make_stt(ps: dict):
+    from pipecat.services.whisper.stt import WhisperSTTService
+    return WhisperSTTService(model=ps["stt_model"], device="cpu", compute_type="int8", beam_size=ps["stt_beam_size"])
+
+
+async def build_services(cfg: dict) -> dict:
+    """VOICE-B 17 Dec: speech-to-text (faster-whisper) and the Piper voice load their models when built - seconds of
+    CPU per call. Built in a worker thread so the event loop (Asterisk's handshake, the audio) never waits; a
+    service that insists on being built on the loop thread is built there instead."""
+    import asyncio
+
+    from .naturalness import pipeline_settings
+    ps = pipeline_settings(cfg)
+    out = {}
+    for name, make in (("stt", lambda: make_stt(ps)), ("tts", lambda: tts_service(cfg))):
+        try:
+            out[name] = await asyncio.to_thread(make)
+        except RuntimeError as e:                        # e.g. 'no current event loop in thread'
+            log.warning("built %s on the loop (%s)", name, type(e).__name__)
+            out[name] = make()
+    return out
 
 
 def tts_service(cfg: dict):
@@ -654,11 +695,48 @@ def _import_checks() -> list[str]:
     return out
 
 
+# VOICE-B 17 Dec: speech-to-text and the voice run CPU-heavy inference on every turn; Pipecat should run it in a worker
+# thread. The startup check reads the installed methods and says whether they do (a 'BLOCKS' line = choppy audio).
+OFFLOAD_CHECKS = (("pipecat.services.whisper.stt:WhisperSTTService", ("run_stt", "_transcribe")),
+                  ("pipecat.services.piper.tts:PiperTTSService", ("run_tts", "_synthesize")))
+
+
+def offloads(src: str) -> bool:
+    """Does this method's source hand its work to another thread / process (or an async network client)?"""
+    return any(k in src for k in ("to_thread", "run_in_executor", "ThreadPoolExecutor", "asyncio.to_thread",
+                                  "aiohttp", "websocket", "await self._client"))
+
+
+def _offload_report() -> list[str]:
+    import inspect
+    out = []
+    for path, methods in OFFLOAD_CHECKS:
+        try:
+            cls = _transport_class(path)
+        except (ImportError, AttributeError, ValueError) as e:
+            out.append(f"offload {path}: not importable ({type(e).__name__})")
+            continue
+        srcs = []
+        for m in methods:
+            fn = getattr(cls, m, None)
+            if fn is None:
+                continue
+            try:
+                srcs.append(inspect.getsource(fn))
+            except (OSError, TypeError):
+                pass
+        if not srcs:
+            out.append(f"offload {path}: no {'/'.join(methods)} to read")
+        else:
+            out.append(f"offload {path}: {'ok (worker thread)' if any(offloads(x) for x in srcs) else 'BLOCKS the loop'}")
+    return out
+
+
 def selftest() -> list[str]:
     """Read-only: no network, no call, no secrets - the installed voice package versions and the importable transport
     / service class names. Logged on every startup (so a crash loop shows it via the diag logs) and printed by
     `python -m leadbot.voice.agent --selftest`."""
-    lines = ["versions: " + ", ".join(_pkg_versions())] + _transport_report() + _import_checks()
+    lines = ["versions: " + ", ".join(_pkg_versions())] + _transport_report() + _import_checks() + _offload_report()
     for ln in lines:
         log.info("selftest | %s", ln)
     return lines
@@ -710,14 +788,20 @@ def _run() -> int:
 
     async def on_call(transport, params: dict):
         from pipecat.frames.frames import EndFrame, TTSSpeakFrame
-        try:
-            bridge = TurnBridge(ctx, params.get("token"), params.get("amd"))
+        loop = asyncio.get_running_loop()
+        try:                                             # VOICE-B: database reads off the loop
+            bridge = await asyncio.to_thread(TurnBridge, ctx, params.get("token"), params.get("amd"))
         except LookupError:
             log.warning("audio arrived with no call being dialled: hung up")
             return
-        task = Worker(build_pipeline(transport, bridge, c), params=task_params(c, Params))
+
+        def on_lane(fn, *a):                             # the call's own thread, in order
+            return loop.run_in_executor(bridge.lane, fn, *a)
+        bridge.defer = lambda fn: on_lane(fn)            # a barge-in's transcript note, queued (not awaited)
+        services = await build_services(c)               # model loading off the loop
+        task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
         from .naturalness import tts_choice
-        bridge.session.add_metrics({"tts": tts_choice(c)["provider"]})     # which voice (never the key)
+        on_lane(bridge.session.add_metrics, {"tts": tts_choice(c)["provider"]})   # which voice (never the key)
         ready = asyncio.Event()
         bridge.on_media = ready.set
         on_event = getattr(transport, "event_handler", None)
@@ -733,7 +817,7 @@ def _run() -> int:
                 await asyncio.wait_for(ready.wait(), timeout=MEDIA_WAIT_S)
             except asyncio.TimeoutError:
                 log.warning("no MEDIA_START from Asterisk within %ss: speaking anyway", MEDIA_WAIT_S)
-            first, end = bridge.first_words()
+            first, end = await on_lane(bridge.first_words)           # writes the transcript: off the loop
             await task.queue_frames([TTSSpeakFrame(first)] + ([EndFrame()] if end else []))
         open_task = asyncio.create_task(opening())
 
@@ -747,7 +831,7 @@ def _run() -> int:
                 n += 1
                 if n % 2:
                     continue
-                got = bridge.tick()
+                got = await on_lane(bridge.tick)             # may write the goodbye / outcome: off the loop
                 if got:
                     text, stop = got
                     await task.queue_frames(([TTSSpeakFrame(text)] if text else []) + ([EndFrame()] if stop else []))
@@ -757,7 +841,12 @@ def _run() -> int:
         finally:
             tick_task.cancel()
             open_task.cancel()
-            bridge.closed()
+            try:                                         # outcome + metrics: off the loop, after every queued write
+                await on_lane(bridge.closed)
+            except Exception as e:                       # noqa: BLE001 - never stops the agent
+                log.warning("closing the call: %s", type(e).__name__)
+            finally:
+                bridge.close_lane()                      # queued work still finishes (no cancel)
 
     async def dialler():
         while True:
