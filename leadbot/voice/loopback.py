@@ -1573,15 +1573,15 @@ def _natural(ctx, c: dict, rid: int, transcript: list, n: dict) -> dict | None:
     SARAH-TEACH: the call id picks the 3 real exchanges the judge compares her with."""
     from . import robot_natural as rn
     llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
-    text = llm.complete("You judge how natural a phone caller sounds: strict, fair, specific.",
-                        rn.prompt(transcript, n, seed=rid), max_tokens=160, purpose=f"voice_robot_natural#{rid}",
-                        spend_provider=SPEND)
+    text = llm.complete(rn.SYSTEM, rn.prompt(transcript, n, seed=rid), max_tokens=160,
+                        purpose=f"voice_robot_natural#{rid}", spend_provider=SPEND)
     return rn.parse(text)
 
 
-def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None) -> None:
+def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None, line=None) -> None:
     """NATURAL (Ray 23:02): every robot call where both sides talked gets the naturalness judge - inside the day's
-    robot model budget (llm_usd_per_day / llm_calls_per_day), switch voice.loopback.natural_judge."""
+    robot model budget (llm_usd_per_day / llm_calls_per_day), switch voice.loopback.natural_judge.
+    SARAH-CALIBRATE: line = the robot's record; the judge also gets what the caller actually said (not stored)."""
     from . import robot_natural as rn
     tr = [t for t in (sarah or {}).get("transcript") or [] if isinstance(t, dict)]
     if natural is False or not c.get("natural_judge") or not rn.judged(tr):
@@ -1591,12 +1591,12 @@ def natural_score(ctx, c: dict, rid: int, sarah: dict, res: dict, natural=None) 
         res["n"]["natural_skipped"] = "the day's robot model budget is used"
         return
     try:
-        got = (natural or _natural)(ctx, c, rid, tr, res.get("n") or {})
+        got = (natural or _natural)(ctx, c, rid, tr, {**(res.get("n") or {}), "caller_said": rn.caller_said(line)})
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         res["n"]["natural_skipped"] = f"failed: {type(e).__name__}"
         return
     if got:
-        res["n"]["natural"] = got
+        res["n"]["natural"] = {**got, "v": rn.JUDGE_VERSION}   # SARAH-CALIBRATE: which prompt scored it (re-score drift)
 
 
 def talk_measure(sarah: dict, res: dict) -> None:
@@ -1694,7 +1694,7 @@ def score_row(ctx, rdb, row, judge=None, bug_judge=None, natural=None) -> dict:
         res["n"]["bugs"] = find_bugs(ctx, c, row, res, sarah, card if bughunt else None, line, bug_judge)
     except Exception as e:                               # noqa: BLE001 - the call is still scored
         log.warning("robot bugs: %s", type(e).__name__)
-    natural_score(ctx, c, int(row["id"]), sarah, res, natural)
+    natural_score(ctx, c, int(row["id"]), sarah, res, natural, line)
     talk_measure(sarah, res)
     if spec.get("opening"):
         res["n"]["opening"] = spec["opening"]
@@ -2205,16 +2205,10 @@ def coach(ctx, day: str | None = None, rdb=None) -> dict:
             lines.append(f"Top issue: {cached['top_fail'][0]} x{cached['top_fail'][1]}")
         nat = cached.get("natural") or {}
         if nat.get("n"):                                 # NATURAL (Ray 23:02): vs a skilled human caller, goal 100
-            from .robot_natural import AREA_WORDS
-            area = (nat.get("areas") or [[None, 0]])[0]
-            fix = (nat.get("fixes") or [[None, 0]])[0][0]
-            from .human_reference import gaps as human_gaps
-            from .robot_natural import LOW
-            gap = human_gaps(cached.get("talk") or {}) if nat["median"] < LOW else []   # SARAH-TEACH: where she's off
-            lines.append(f"Naturalness: median {nat['median']}/100 vs a skilled human caller (goal 100, {nat['n']} "
-                         f"calls judged)" + (f"; holding her back most: {AREA_WORDS.get(area[0], area[0])} x{area[1]}"
-                                             if area[0] else "") + (f"; robots' top fix: '{fix}'" if fix else "")
-                         + (f"; vs real people on the phone: {', '.join(gap)}" if gap else ""))
+            from .robot_natural import coach_line, last_calibration
+            # SARAH-CALIBRATE: her median against real people's on the same judge, and in plain words what separates
+            # her from them in the top 2 areas (SARAH-TEACH's measured gaps kept)
+            lines.append(coach_line(nat, cached.get("talk") or {}, last_calibration(rdb)))
     f_bits = []
     if cached.get("weakest"):
         w = cached["weakest"]
