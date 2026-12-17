@@ -199,7 +199,8 @@ SIP_WHY = {
     486: "the number is busy (486)",
     488: "the provider and the bot share no audio format (488)",
     503: "the provider could not place the call (503) - try again later or ask the provider",
-    603: "the call was declined (603)",
+    603: "the provider or the called network refused it (603) - on Telnyx usually the connection's allowed countries "
+         "(D13: add the country to its Outbound Voice Profile) or the caller ID",
 }
 
 

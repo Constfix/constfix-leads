@@ -114,3 +114,7 @@ def test_cause_without_sip_code_maps_from_q850():
     assert "does not exist" in agent.cause_why({"cause": 1})
     assert agent.cause_why({"sip": "401"}).startswith("the provider refused the login")
     assert agent.cause_why({}) is None and agent.cause_why({"cause": 99, "cause_txt": "Odd"}).startswith("Asterisk")
+
+
+def test_603_points_at_allowed_countries():
+    assert "allowed countries" in agent.cause_why({"sip": 603})
