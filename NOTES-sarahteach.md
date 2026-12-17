@@ -105,3 +105,46 @@ first day's median is the new baseline, not a regression.
 2. The coach threshold (`robot_natural.LOW = 70`) and the gap margins (+2 words, +10 points, +25% on the gap) are mine.
    Tune them if the coach line names too much or too little.
 3. The 'llm' one-line robot persona (`robot_script.LLM_SYSTEM`) was left as it was. Say if it should get the block too.
+
+## LESSONS from 11,400 real calls (18 Dec, for the lanes)
+
+**How these were found.**
+- **Sarah's side:** her robot calls #266-#308. Every transcript was read: 35 calls with a transcript, 177 of her
+  turns. They came from diag `sarahtiming-d5` and `sarahteach-l1`. `sarahteach-l2` (#309-#332) had not come back
+  when this was written.
+- **The lead's fresh numbers, #266-#314 (42 scored):**
+  - naturalness median 42; listening holds her back x27
+  - sales 0/5 won; likeability 3.2/10; 17/42 clean
+  - top fails: phantom turns 11, slow 8, no close 6
+- **Human side:** all 11,285 usable calls in `home_service_inbound`, counted with `python3 -I` scripts in
+  /home/claude/scripts (`teach_moments.py`, `teach_moments2.py`, `teach_hello.py`, `teach_um.py`).
+  - The set has no speaker labels. A new turn starts at a '?' or a pause of 600 ms or more, so the "next turn" counts
+    are approximate.
+  - The sentence and word-length counts don't depend on who is speaking.
+- **US inbound calls vs Sarah's UK outbound calls:** we take the shape of each moment from them, never their words.
+  Excerpts stay out of Sarah's prompt and fixed lines.
+
+Ranked by how often the moment comes up multiplied by what it costs her (naturalness, the robots hanging up, sales).
+
+| # | lane | what real people do (counts) | what Sarah does instead (call / turn) |
+|---|---|---|---|
+| 1 | **flow** | "Who's this?" gets a name in about 3 words (median 3, 87% in 6 or fewer; n=536), then the call carries on from where it was. | **Re-introduction plus a second time ask.** "It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?" (16 words) came 9 times: #272 T3, #273 T5, #275 T7, #279 T5, #283 T3, #285 T17, #288 T5, #292 T3, #296 T5. Five of those came after the caller had already said yes or "go on". In three (#273, #279, #296) the caller said bye on the very next turn. In all, she made 21 time or permission asks after her opening in 35 calls; #285 asked 4 times (T7, T13, T17, T19). |
+| 2 | **pitch** | **The reason comes straight away, in one sentence.** After "how can I help?", the first sentence is median 8 words (p75 15; n=5,644). Reason sentences ("I'm calling about / I need / I'm looking to...") are median 11 words (p75 16; n=1,829 in 4,000 calls). | **"What's it about?" got her name, the AI line or a vague line.** Her name and "two minutes?": #272 T3, #275 T7, #285 T17. The AI line: #283 T5. "Getting ConstFix on your approved contractors list, that's the main thing": #274 T5, T7; the robot answered "You haven't said what you do" (T8). The front desk asked what the call was for 3 times (#307 T8, T12, T14). This is also Ray's "why isn't she selling ConstFix?" One sentence of what we do, then why she's calling. |
+| 3 | **interrupt** | **The person who answers speaks first.** Their greeting opens 79% of calls (8,996 of 11,405). The caller then answers about 0.8 s after it (median 0.82 s; p25 0.58, p75 1.14; n=5,644). | **The robot's hello ("Oakfield.", "Block management.") landed over her opening in 9 of 35 calls.** Each time she re-opened with "Hi, sorry, it's Sarah from ConstFix.": #275, #280, #282, #287, #294, #297, #298, #299, #306 (T3 each). In #297 that re-open answered a stale hello, over "I'm in the middle of something, I can't really talk now". Her first audio is about 2.8 s after pick-up; the robots say hello at about 0.6 s. |
+| 4 | **hearing** | **When they don't follow, people ask "Sorry?"** That happened 1,241 times in 11,285 calls (about 1 call in 9), not a guess. | **She says "Got it, thanks" to words that made no sense:** #266 T5 ("Sorry. Fluff."), #282 T13, #285 T5 and T19, #300 T5 ("Fat short over the LODA"). The judge's weakest area is listening (x27 of 42 scored). Phantom turns are the top fail (11). Ask once, briefly; if it's still garbled, give the one-line reason and an easy way out. Never act as if she understood. |
+| 5 | **words** | **A request to repeat is 2 words:** "Sorry?", "I'm sorry?", "What?" (median 2, 90% in 3 or fewer; n=1,241). The repeat that follows is the same length or shorter in 66% (median 5 words vs 6 the first time). | **Her 13 requests to repeat were median 8 words, up to 16:** #285 T13 "Right, okay. Sorry, I didn't catch that last bit. Is now alright for a quick chat?", #294 T5 (15), #272 T11 (13), #285 T9 (12). |
+| 6 | **mood** | **To "hold on / I'm driving / call me back / I'm in the middle of something", the reply is median 4 words** (66% in 6 or fewer; n=2,335): "Sure." / "No problem." | **She gives 20-29 words and an either/or question:** #280 T5 (24), #298 T5 (25), #299 T5 (29), #306 T5 (25), #308 T7. The busy robot then goes quiet and she closes. Better: "No problem, I'll email our details. Bye." or one short option. |
+| 7 | **objections** | **Questions get answered first.** About half the turns after a question open with the answer itself: yes, no, "it's...", "I'm not sure" (58,403 of 117,270; approximate split). | **The direct question goes unanswered.** "Are you on Fixflo or Arthur?" was asked 4 times and never answered (#277 T4, T8, T10, T12), until the robot said "I'm getting a bit lost here". "Are you CIS registered?" was not answered (#272 T12). When she doesn't know, "Not sure, the team will confirm by email" (an approved fact or the fallback) beats skipping it. |
+| 8 | **flow, Ray's call** | **Calls wrap up fast.** From the first wrap-up signal ("anything else?", "have a good day") to the end is median 3 turns (p75 5; n=1,950). A "bye" gets a median 4-word reply (47% in 3 or fewer; n=710). Thanks come in the last 3 turns in 87% of these calls, a "have a good day" in 80%. | **After the caller's bye she gives the whole 30-word close** (10 of 35 calls: #266 T7, #273 T7, #276 T3, #277 T15, #279 T7, #281 T7, #293 T13, #296 T7, #305 T7, #308 T15). In #287 she said it twice (T9 and T11). There was no close at all in 6 of 42 scored calls (#286, #294, #300). When they signal they're going ("See you tomorrow", #293 T2; "Not today", #284 T4), close on the next turn. The opt-out close is a hard line, so a shorter approved close after their bye is Ray's decision. |
+| 9 | **timing** | **Pauses between turns: median 1.24 s, p75 1.86 s.** | **Her median is fine (1.33 s over 113 gaps), but the tail is long:** 21% of her gaps are over 1.86 s, and p90 is 2.25 s. Slow replies are fail #2 (x8: #305, #307, #309, #310). |
+| 10 | **gatekeeper** (+ **qa**) | **Front desks taking a message is common** (886 of 11,285 calls). The caller gives the message in a sentence. | **#307, a school reception offering to take a message:** she said "Okay. The team will confirm that for you." twice (T7, T11; the time/date filter swapped her sentence for the fallback in a place where it made no sense, which is a qa bug). She also said "Sure, um, I can pass it on." (T9), taking the receptionist's role. Better: who she is, what we do, the email, and thanks, in one or two sentences. |
+| 11 | qa | **People don't re-confirm what's settled.** After a read-back gets a yes, 89% move straight on (1,848 of 2,072, in 4,000 calls). | **She asks the same thing again:** offering to email details 2-3 times (#274 T17, T19; #282 T11, T13, T15; #293 T3, T5), and the same pitch 3 times (#307). Her email read-back (#275, #287) was right: once, then move on. |
+| 12 | acks | **"Okay" is 40% of reaction openers** (24,568 of 61,524). Two stacked reactions are 8% (5,007). The transcripts drop fillers (0.07 um/uh per 1,000 words), so there is no human number for "um". | **She opens with "Okay" in only 7 of 47 reaction-led turns.** The rest are "Yeah" 9, "Got it" 8, "Right" 5, "Sure" 4, "Mm" 4, "Brilliant" 3. In 18 of 47 an "Um" follows straight after the reaction. Her stacked reactions (about 10%) match people already. |
+| 13 | calibrate (teacher) | - | **The judge blames listening when the robot's own line was garbled on the way in** (TTS then the robot's speech-to-text): #285, #282, #300. Tell the judge that "Them" lines are speech-to-text and can be garbled. Asking once is right there; acting as if she understood is the fault. (robot_natural.py is calibrate's now, so I didn't edit it.) |
+| 14 | smalltalk | **One short line back, then business** (the greeting counts: "how are you?" gets a fine-and-return in 52% of 320). | **#288 weather (T10-T13):** a good first reply, then two asks stacked in one turn ("...open to adding us..., or who's the best email...?"). |
+
+What the teachers themselves need (my lane):
+- Lesson 13 goes to calibrate.
+- The robot callers already act out lessons 1-7: they ask "who's this?" and "what's it about?", say they're busy, and
+  greet over her opening.
+- No teacher code changed in this pass.
