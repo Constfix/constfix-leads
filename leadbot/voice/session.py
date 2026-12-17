@@ -345,6 +345,8 @@ class CallSession:
             yield filler, False
             spoken.append(filler)
         end, why, total, pieces = False, None, 0, None
+        n_words = n_said = 0                             # HUMAN-C: a turn stops at its question / ~2 sentences
+        trimmed = False
         try:
             if self.llm is None:
                 self.llm = make_llm(self.ctx)
@@ -379,7 +381,10 @@ class CallSession:
                         yield words, False
                         spoken.append(words)
                         pending = None
-                    if why or not words:
+                        n_words += len(words.split())
+                        n_said += len(words.split()) > 3          # 'Oh, lovely.' / 'Sure.' don't count
+                        trimmed = script.turn_done(words, n_words, n_said)
+                    if why or not words or trimmed:
                         break
                 else:
                     continue
@@ -398,6 +403,12 @@ class CallSession:
             yield bye, True
             return
         finally:
+            if trimmed and not end and pieces is not None:
+                try:                                     # said enough: the rest is not spoken, but a goodbye
+                    rest = " ".join(sentences) + " " + buf + "".join(p for p in pieces if p)   # ([END]) still ends
+                    end = script.ends(rest)
+                except Exception:                        # noqa: BLE001 - what was said stands
+                    pass
             if hasattr(pieces, "close"):
                 pieces.close()                           # an early stop: the model stops writing (spend recorded)
         tail = []
@@ -411,7 +422,8 @@ class CallSession:
                 self.transcript[-1]["text"] = " ".join(spoken + [script.close(self.ctx.limits)])[:600]
             tail.append(script.close(self.ctx.limits))
         else:
-            self._say("ai", " ".join(spoken), note=f"replaced ({why})" if why and why != "empty" else None)
+            self._say("ai", " ".join(spoken), note=f"replaced ({why})" if why and why != "empty" else
+                      "trimmed (stopped at the question / turn length)" if trimmed else None)
         for t in tail:                                   # the transcript is written first: a barge-in loses nothing
             yield t, False
 
