@@ -1195,3 +1195,54 @@ https://www.callcentrehelper.com/the-uk-phonetic-alphabet-208583.htm
 Sources (summarised): [11PG] https://elevenlabs.io/docs/eleven-agents/best-practices/prompting-guide · [RPG]
 https://docs.retellai.com/build/prompt-engineering-guide · [DG] https://developers.deepgram.com/docs/prompting-voice-agents ·
 [VAPI] https://docs.vapi.ai/prompting-guide · [LK] https://livekit.com/blog/prompting-voice-agents-to-sound-more-realistic
+
+## Research 2.25 - Measuring "sounds human" (for HUMAN-D) (17 Dec)
+
+**What the evidence says**
+- **MOS** (mean opinion score) is the average of 1-5 ratings (Excellent / Good / Fair / Poor / Bad). Its limits:
+  - Scores only mean something within one test, because listeners spread their ratings across the scale.
+  - Results from different tests shouldn't be compared [MOS-W].
+  - TTS papers often don't report the exact question, scale or instructions. Asking about "naturalness" rather than
+    "quality" changes the scores. So use one test, one fixed question, and report how it was run [KTH].
+- **Context matters most.** Sesame found listeners couldn't tell single clips from human ones, yet preferred the real
+  human once they heard the conversation around it (2.13) [SES].
+- **Automatic scores miss what matters on calls:**
+  - UTMOS predicts single-clip MOS well. Its rank correlation with human ratings is about 0.9 on challenge data
+    [UTMOS].
+  - On whole conversations, though, single-clip predictors (UTMOS, NISQA) correlated slightly *negatively* with how
+    natural people judged them. They score chatty speech low, miss turn-taking, and miss fillers [CONV].
+  - A new two-channel conversational predictor reached only about 0.5 correlation [CONV].
+  - So use UTMOS only as a sanity check on audio quality when voice settings change, not as the "human" score.
+
+**Protocol (cheap and repeatable)**
+1. **Blind paired listening, monthly or after big changes.**
+   - Use 30-60 second excerpts with both sides of the call, from recorded test calls (Ray or colleagues playing a
+     property manager).
+   - Compare version A and version B on the same scenario, in random order, with no labels.
+   - Use 8-12 listeners who aren't on the build team.
+   - Ask one fixed question: "Which caller sounds more like a natural person on the phone?" on a -3 to +3 scale.
+   - Ask one more fixed question: "Which one would you be happy to keep talking to?"
+   - Record the exact wording, the scale and the number of listeners each time.
+2. **How many judgements:** with simple preferences against a 50% coin-flip, 30 judgements need 20 or more (about
+   67%) for p<0.05. 60 need 37 or more (about 62%). 100 need 59 or more (about 59%). For example, 10 listeners × 6
+   pairs = 60.
+3. **An internal "person or AI?" guess test** on the same excerpts, where listeners know it's a test. Track the share
+   guessed as human. This is for internal measurement only. On real calls Sarah still admits she's an AI whenever
+   asked.
+4. **Automatic proxies from real calls, logged per call and reported weekly:**
+   - hang-ups in the first 20 seconds;
+   - reply gap, median and 90th percentile (target from 2.15);
+   - silences over 2 seconds;
+   - overlaps and barge-ins;
+   - Sarah's talk share (2.7);
+   - the caller's average turn length (longer usually means more engaged);
+   - how often the caller says "sorry?" or "what?" (misheard or unclear);
+   - how often "are you a robot?" comes up (a naturalness signal only, never something to hide);
+   - next steps agreed (2.6).
+5. **Decision rule:** ship a voice or prompt change only if the blind test doesn't get worse and the call proxies
+   don't regress over at least 30 reached calls. Use 2.11 for the opening A/B.
+
+Sources (summarised): [MOS-W] https://en.wikipedia.org/wiki/Mean_opinion_score · [KTH]
+https://www.speech.kth.se/connected/papers/2023_SSW_Stuck%20in%20the%20MOS%20pit%20A%20critical%20analysis%20of%20MOS%20test%20methodology%20in%20TTS%20evaluation.pdf ·
+[SES] https://sesame.com/research · [UTMOS] https://www.arxiv.org/pdf/2204.02152 · [CONV] https://arxiv.org/pdf/2603.01467 ·
+Binomial thresholds worked out by us.
