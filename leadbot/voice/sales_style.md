@@ -611,3 +611,52 @@ normal-approximation formula and Beta(1,1) priors.
 Sources (summarised): [GOP] https://www.gong.io/blog/the-best-and-worst-cold-call-openers-backed-by-data-from-300m-calls ·
 [GSCH] https://www.gong.io/resources/labs/worst-time-to-schedule-sales-calls/ · [FF]
 https://www.franfunnel.com/blog/in-thread-time-offers-vs-open-ended-scheduling-franchise-leads (vendor opinion)
+
+## Research 2.13 - What makes public AI voice-agent demos sound human (Hexcode, Sesame, Retell, Vapi, ElevenLabs, LiveKit) (17 Dec)
+
+Pages only, no videos. Ray's benchmark is Hexcode's "Erica" demo.
+- Hexcode's own site doesn't mention Erica. It claims a lifelike voice and says most leads "never realize" it's AI
+  [HEX]. We copy the sound, not that aim. Sarah always admits she's an AI when asked.
+
+**Common patterns**
+- **Context beats voice quality.** In Sesame's tests, listeners couldn't tell single generated clips from human ones.
+  Given 90 seconds of the conversation before them, they still preferred the human recording. The gap is how speech
+  fits the conversation: timing, emphasis, reacting to what was just said [SES]. Sarah's "human" comes mostly from
+  reacting to the last thing they said.
+- **What reviewers noticed in the most human demo:**
+  - a brief pause before answering;
+  - a small laugh at something light;
+  - the occasional "um";
+  - changing tack mid-sentence;
+  - apologising after talking over someone;
+  - picking a thread back up after being interrupted;
+  - asking a follow-up before giving advice [TR].
+  - The reviewer still found the hesitations a bit "measured".
+- **Short turns.** Agent guides say one or two sentences, one question at a time, and spoken connectors rather than
+  lists [VAPI][LK].
+- **Fillers:**
+  - Vendor guides suggest fillers, a short pause after "um", and restarting with "so" [LK]. Vapi suggests about 2-4
+    disfluencies per turn [VAPI].
+  - Research found synthetic "um" made speakers sound less confident and capable (see 2.5).
+  - Sarah's compromise: 0-1 per turn on its own, rarely 2. None in turns that state facts (price, insurance, areas).
+    Self-corrections ("we can, well, Ray can send that") are the most natural kind, used occasionally.
+- **Reaction words** to open turns: "Yeah", "Right", "Okay", "Oh, fair enough", "I see" [LK]. Vary them, and never
+  use the same one twice in a row.
+- **Reply latency.** The human gap is about 200ms [RET][11T]. Dead air makes people hang up. If the model is slow, a
+  short holding sound such as "Hmm... yeah" can fill once per turn after about 3 seconds [11CF].
+- **Interruptions:**
+  - Stop speaking as soon as the caller really cuts in [11T].
+  - A lone "yeah", "mm" or "right" doesn't stop her. Agents require 2-3 words, or use an ignore list [VAPI-SC][11CF].
+  - After stopping, say "Sorry, go on", deal with what they said, and pick up the thread only if it still matters.
+    Don't restart the sentence from the beginning.
+- **Use sparingly:** laughs, exclamation marks and big reactions [VAPI]. Match the caller's energy: brief with busy
+  people, a little warmer with chatty ones [VAPI].
+- **Write for the ear:** "a hundred and twenty pounds plus VAT", spoken connectors, and read back email addresses
+  [VAPI].
+
+Sources (summarised): [HEX] https://hexcode.ai/ · [SES] https://sesame.com/research · [TR]
+https://www.techradar.com/computing/artificial-intelligence/i-tried-the-most-realistic-ai-voice-companion-ever-created-if-chatgpt-or-gemini-ever-gets-this-good-reality-is-in-trouble ·
+[RET] https://www.retellai.com/learn/how-ai-voice-agents-handle-interruptions-and-natural-turn-taking · [VAPI]
+https://docs.vapi.ai/prompting-guide · [VAPI-SC] https://docs.vapi.ai/customization/speech-configuration · [LK]
+https://livekit.com/blog/prompting-voice-agents-to-sound-more-realistic · [11T] https://elevenlabs.io/blog/what-is-turn-taking ·
+[11CF] https://elevenlabs.io/docs/eleven-agents/customization/conversation-flow
