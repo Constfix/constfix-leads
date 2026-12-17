@@ -742,6 +742,22 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     telnyx_per_day: 3
     telnyx_gbp_per_day: 0.5        # estimate: both legs, each rounded up to the minute, at telnyx_gbp_per_leg_min
     telnyx_gbp_per_leg_min: 0.02
+  brain:                                 # BRAIN 18 Dec (Ray 02:23 Tbilisi: Haiku stays live; Opus only where nobody
+                                         # waits - approved spend, about $600-800 a month on the Claude API in total).
+                                         # leadbot/voice/brain.py; report: leadbot voice.brain --report [--since-id N]
+    prep: robot                          # Opus writes a short brief for each firm BEFORE she is connected (the firm's
+                                         # non-personal fields only), carried by the live prompt. robot = robot calls +
+                                         # Ray's own test phone | true = every call (Ray says when) | false
+    coach: robot                         # after each call Opus reviews it: up to 3 behaviour notes for her next calls
+                                         # (filtered: no prices, times, names, nothing about being an AI) + lessons
+                                         # for the agents. robot | true | false, as prep
+    model: claude-opus-5-5
+    daily_usd: 10                        # the UK day's Opus spend (provider opus_brain): at it, prep / coach skip
+    carry_notes: 5                       # coach notes the live prompt carries (newest, deduped, 24 h at most)
+    hold_s: 20                           # the dial waits at most this for the brief; a late brief is not used
+    ab: true                             # robot calls alternate brain on / off (odd robot call ids = off) for the A/B
+    pace: true                           # robot calls spend at most daily_usd x the share of the UK day gone, so the
+                                         # brain covers robots all day (~400 a day); Ray's test calls are never paced
   speak_normalise: true                  # '£120 + VAT' -> 'a hundred and twenty pounds plus VAT', '31st' ->
                                          # 'thirty-first', 020 numbers digit by digit (the voice only; the
                                          # transcript and approved wording stay as written)

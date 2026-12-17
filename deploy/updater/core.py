@@ -500,6 +500,9 @@ MODULES: dict[str, dict] = {
     # each call judged once per judge version)
     "voice.robot_natural": {"pos": set(), "flags": {"--report": None, "--calibrate": _int(1, 20),
                                                     "--score-test-calls": _int(1, 10)}},
+    # BRAIN 18 Dec: Opus prep + coach - read-only report (briefs, ready-before-answer, carry notes live, cost per call,
+    # spend per day, the robot A/B, lessons for the agents); never calls a model, never changes anything
+    "voice.brain": {"pos": set(), "flags": {"--report": None, "--since-id": _int(1, 9_999_999)}},
     # B4 16 Dec: rotation watch (rules W1-W3 over the 7-day rotation forms) - read-only numbers + which rule holds
     "rotation_watch": {"pos": set(), "flags": {"--report": None}},
     # BUG1: read-only - what the 'not a property business' / 'works abroad' rules would drop now (crawl cache, no AI)

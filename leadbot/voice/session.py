@@ -435,6 +435,8 @@ class CallSession:
             tags.stamp(self.ctx.db, self.call_id)
         except Exception as e:                           # noqa: BLE001 - a tag never breaks the end of a call
             self.ctx.db.log_event("voice_error", None, "voice", {"call": self.call_id, "tag": type(e).__name__})
+        from . import brain                              # BRAIN 18 Dec: Opus reviews the call afterwards (voice.brain
+        brain.call_ended(self)                           # .coach; background, never raises, nothing waits for it)
 
     # ---------------------------------------------------------------- the conversation
     def briefed(self) -> bool:
@@ -471,6 +473,12 @@ class CallSession:
                                     human_playbook=self._switch("human_playbook", "robot")) + (   # SARAH-TEACH
             "\n" + answer_bank.prompt_block() if self._switch("answer_bank", "robot") else "") + (   # SARAH-OBJECTIONS 9
             "\n" + answer_bank.sales_method_block() if self._switch("sales_method", "robot") else "")   # LEAD 0310
+
+    _system_base = _system
+
+    def _system(self) -> str:                            # BRAIN 18 Dec: + Opus's firm brief and coach notes, at the
+        from . import brain                              # end (the call's own cached tail); '' when voice.brain is off
+        return self._system_base() + brain.block(self)
 
     # ---------------------------------------------------------------- HUMAN2 17 Dec: social skills, kept honest
     def _voice_cfg(self) -> dict:
