@@ -280,6 +280,26 @@ def held_for_ray(ctx, firm) -> str | None:
     return None
 
 
+def out_of_area_hold(ctx, firm) -> str | None:
+    """EMAIL1 17 Dec (live: Collins Residential, RG21 Basingstoke, 16th in the 17 Dec 08:00 cold-email order): the checker's
+    out-of-area districts (rules.OUT_DISTRICTS - Hampshire GU / RG, RG9 Henley, CO10 Sudbury; switch
+    fixflags area_county_districts) reach firms verified before 17 Dec only through the one-time re-judge, 200 an hour,
+    oldest first - after the send lanes would reach some of them. So a firm whose stored postcode is in one of those
+    districts is held at send time (every cold kind, forms and email) until the re-judge of this version KEPT it (it
+    found an in-area postcode on the firm's own site). Fail closed; nothing is changed on the firm."""
+    d = rules.out_district(firm["postcode"] if "postcode" in firm.keys() else None)
+    if not d:
+        return None
+    try:
+        from .rejudge import KV
+        if ctx.db.kv_get(f"{KV}{firm['id']}") == "kept":
+            return None
+    except Exception:                                    # noqa: BLE001 - no re-judge record: held
+        pass
+    where = rules.OUT_DISTRICTS_WORDS.get(d, "outside our area")
+    return f"postcode district {d} ({where}) is outside our area - held until the re-check"
+
+
 def _suppression(ctx, firm, contacts) -> str | None:
     db = ctx.db
     hit = rules.suppressed_domain(db, firm["domain"], firm["website"])
@@ -342,6 +362,9 @@ def _gate(ctx, firm_id: int, channel: str, kind: str, assist: bool = False) -> t
             return False, why
     if firm["status"] not in ("verified", "contacted"):
         return False, f"firm status is {firm['status']}"
+    why = out_of_area_hold(ctx, firm)              # EMAIL1 17 Dec: never contacted before the re-check reaches it
+    if why:
+        return False, why
     from .records import verified_on_sic_only        # BLOCKB R8: never contacted on the SIC 68320 label alone
     if (firm["source"] or "") != "forms_used" and verified_on_sic_only(db, firm_id):
         return False, "verified only on its SIC code (its own site shows no target type): checked again first"
