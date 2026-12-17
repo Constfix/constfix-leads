@@ -1,0 +1,21 @@
+== diag vv4a-1209 at 2026-12-17T12:11:16Z (server time UTC) ==
+
+$ sql: SELECT key, substr(value,1,300) FROM kv WHERE key LIKE 'voice.eleven%'
+key	substr(value,1,300)
+voice.elevenlabs_add_tried	LZAcK8Cx5QjdQhfBsJQZ|1797506658
+(1 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,250) FROM events WHERE type IN ('voice_added') ORDER BY id DESC LIMIT 5
+ts	type	substr(data,1,250)
+2026-12-17 11:24:22	voice_added	{"voice": "grace", "ok": false, "status": 0}
+(1 row(s))
+
+$ logs voice-agent --since 10m --tail 60 --grep leven|clip|Grace|resolved|added|HTTP|probe|speak
+voice-agent-1  | 2026-12-17 12:06:41,773 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 12:06:42,874 WARNING leadbot.voice.agent: ElevenLabs model eleven_v4_turbo with voice LZAcK8Cx5QjdQhfBsJQZ: refused - using eleven_flash_v2_5: InvalidStatus HTTP 400
+voice-agent-1  | 2026-12-17 12:06:49,064 WARNING leadbot.voice.agent: acknowledgements: clip 1 failed (HTTPStatusError)
+voice-agent-1  | 2026-12-17 12:06:49,131 WARNING leadbot.voice.agent: acknowledgements: clip 2 failed (HTTPStatusError)
+voice-agent-1  | 2026-12-17 12:06:49,198 WARNING leadbot.voice.agent: acknowledgements: clip 3 failed (HTTPStatusError)
+voice-agent-1  | 2026-12-17 12:06:49,266 WARNING leadbot.voice.agent: acknowledgements: clip 4 failed (HTTPStatusError)
+voice-agent-1  | 2026-12-17 12:06:49,340 WARNING leadbot.voice.agent: acknowledgements: clip 0 failed (HTTPStatusError)
+voice-agent-1  | 2026-12-17 12:06:49,340 INFO leadbot.voice.agent: acknowledgements: 0 clips ready (0 made now, 0 from disk)
