@@ -289,7 +289,8 @@ def test_a_plain_whos_calling_still_gets_rays_line_and_the_screen_line_is_never_
     s = _robot_session(ctx, ["Sorry, I'm calling to see if you'd add ConstFix to your contractor list for repairs."],
                        seen)
     s.opening()
-    assert s.hear("Who's calling?")[0] == script.BRIEFED_WHO   # no screening words: Ray's line, as before
+    first = s.hear("Who's calling?")[0]          # no screening words: Ray's line, as before (SARAH-FLOW's
+    assert first != gatekeeper.SCREEN_WHO and first.startswith("It's Sarah from ConstFix")   # who_short may cut it)
     s2 = _robot_session(ctx, ["It's about getting ConstFix onto your contractor list for repairs."], seen,
                         number="+442079460999")
     s2.opening()

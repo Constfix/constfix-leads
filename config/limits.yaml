@@ -624,6 +624,9 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
     llm_usd_per_day: 10            # Sarah's + the robot's model spend on robot calls a day (spend provider llm_robot,
                                    # its own line: never counted in - nor blocked by - the checker / calls' AI cap)
     robot_model: claude-haiku-5-5  # the robots' own model (callers, judges) - BRAIN 18 Dec: kept cheap now Sarah is on Opus
+    sarah_model: claude-opus-5-5   # Ray 18 Dec 00:54-01:04 ('use the best ... brain like Opus 5.5', $600-800/month): robot calls
+                                   # try Opus first (SARAH-TIMING fix: no thinking field, effort low, 1024 tokens, Haiku backup).
+                                   # Real calls follow (voice.model) once robots show no cut replies and an OK reply speed.
     robot_voice: en_GB-northern_english_male-medium   # the robot's own local Piper voice (never ElevenLabs)
     max_call_s: 120                # the robot hangs up by then
     llm_calls_per_call: 6          # the 'llm' persona's model replies
