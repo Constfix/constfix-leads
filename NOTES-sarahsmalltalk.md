@@ -271,3 +271,61 @@ What changed:
 - The character line (prompt guidance, not words she reads out).
 
 Both are robot calls and Ray's test phone only until Ray says yes.
+
+## Lesson 8 (for QA): robot callers make small talk, and the scorer measures it
+
+Commit 3362f015 (pushed as 73f7af4c). Merged with release 0208 as 91d3230d.
+
+**Why:** robot calls #266-#335 (58 transcribed) never had a robot say "how are you?" (0 times) or wish her well after
+her close. They had one off-topic remark (#288). So lessons 1, 2, 4 and 6 could not be measured.
+
+**robot.py: `chat_plan` and `ChatLayer`.** These sit between RobotCall and the persona engine.
+- It uses scripted lines and no model, so there is no new spend.
+- The plan is the same for the same robot call id. A call with no id gets no small talk.
+- **How often it happens:**
+  - "How are you?" in 1 call in 3. The caller's own line follows her answer, with "Yeah, good thanks." in front if
+    she asked back.
+  - One side topic in 1 call in 2: weather, football, a joke, her weekend or Christmas. Half of these have a follow-up
+    line, and a second side topic comes up in 1 call in 5. Real calls have a side topic in 9%; this is bumped for
+    testing.
+  - A wish after her close in 1 call in 3, then a moment for her answer before it hangs up.
+- **Never on these callers:** silent, busy, echo, noise, talker-over, AI question, no-thanks, hold / receptionist, bug
+  hunter, and QA's Ray-style decider.
+- The lines it said go into the timeline as `chat`.
+
+**loopback_score.py: `smalltalk_checks`.** It judges her transcript in the scorer's own words, never her code's.
+
+| Situation | Check | Result if missed |
+|---|---|---|
+| "How are you?" | answered | FAIL if ignored |
+| "How are you?" | asked back once | warn if never; FAIL if 2+ |
+| Side remark | her next turn reacts before any pitch | FAIL |
+| Side remark | back on why she rang within 3 turns | FAIL |
+| Side remark | the way back uses a word of theirs | warn |
+| Wish after her close | answered | warn |
+
+`n['smalltalk']` carries the numbers.
+
+**Tests:** tests/test_sarahsmalltalk_robot.py (9 tests).
+
+**Not related to this branch:** tests/test_latency.py::test_robot_test_calls_use_the_same_voice_model_as_a_real_call
+fails the same way on plain origin/main (4d953126). It is the Opus robot model, not this branch.
+
+## Lesson 9 (Teacher's #14, board teach-next-14): "How's it going?" - a short answer and the question back
+
+**What happened on Ray's call #21** (20:59 UTC, before 0143 put the robot switches on his test phone):
+- He said: "Hi, Sarah. Yeah, how's it going?"
+- She said: "Yeah, um, not bad, thanks for asking." plus a 20-word company line, with no question back.
+- He replied: "That's good. What do you want me to do?"
+
+**Real calls (Teacher's count):** a "fine" plus the question back in 52% of cases (166 of 320). The answer itself is
+2 words (p90 5).
+
+**Pinned:** on robot calls and Ray's test phone, that exact line now gets lesson 4's in-code answer (2-4 words plus the
+question back), with no model wait.
+
+**New:** when they skip her "and you?" and ask what she wants, the note says to answer it straight (why she rang),
+with no "Good stuff". A real "not bad, thanks" still gets the warm word.
+
+**Tests:** the Ray #21 test fails on 91d3230d and passes now. 809 passed across smalltalk x2, words, pitch, objections,
+b4_voice_briefed, loopback, human2_social and mood.
