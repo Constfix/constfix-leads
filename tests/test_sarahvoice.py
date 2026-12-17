@@ -140,6 +140,7 @@ def test_questions_rise_and_lists_are_said(text, spoken):
     "What we do is repairs and maintenance.", "What that means is we move fast.", "Do you know what, I'll send it over.",
     "Can I just say, we're fully insured.", "I was wondering who handles that.", "That's fine.", "Okay.",
     "So, um... who looks after it...", "Is that okay?", "We cover leaks, doors and roofing.",
+    "Should you need anything, just email us.",
 ])
 def test_statements_keep_their_full_stop(text):
     assert N.speak_text(text) == text

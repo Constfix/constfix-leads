@@ -302,6 +302,7 @@ _TAGQ = re.compile(r"(?i),\s*(?:is that right|is that okay|is that alright|isn't
                    r"does that work|does that sound okay|does that make sense|don't you|aren't you|haven't you|do you)"
                    r"\s*\.$")
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[\[A-Z\"'])")
+_IF_SHOULD = re.compile(r"(?i)^\W*should\s+(?:you|they|anyone)\s+(?:need|want|require|wish|have|like)\b")   # 'if
 
 
 def question_tune(text: str) -> str:
@@ -309,7 +310,8 @@ def question_tune(text: str) -> str:
     out = []
     for s in _SENT_SPLIT.split(text):
         st = s.rstrip()
-        if st.endswith(".") and not st.endswith("..") and (_YESNO.match(st) or _WHQ.match(st) or _TAGQ.search(st)):
+        if st.endswith(".") and not st.endswith("..") and not _IF_SHOULD.match(st) and (
+                _YESNO.match(st) or _WHQ.match(st) or _TAGQ.search(st)):
             s = st[:-1] + "?" + s[len(st):]
         out.append(s)
     return " ".join(out)
