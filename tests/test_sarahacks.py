@@ -349,6 +349,9 @@ def test_real_calls_keep_the_sorry_until_ray_decides(ctx):
     ("Right. Could I send it over?", "info", None, "Right. Could I send it over?"),
     ("Yeah, so we do repairs.", "info", None, "Yeah, so we do repairs."),
     ("Mm, okay. Is there a better time?", "busy", None, "Mm, okay. Is there a better time?"),
+    ("Got it, thanks. So who looks after it?", None, None, "Okay, thanks. So who looks after it?"),   # SARAH-WORDS
+    ("Got it. Thanks.", "thanks", None, "Okay. Thanks."),
+    ("Got it. We do leaks.", "question", None, "Got it. We do leaks."),    # lesson 1 takes it off an answer
     ("Oh no. We do leaks.", "info", None, "Oh no. We do leaks.")])
 def test_plain_information_gets_okay(text, kind, last, want):
     assert acks.okay_first(text, kind, last) == want

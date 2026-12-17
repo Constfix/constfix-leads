@@ -336,13 +336,17 @@ _PLAIN_LEAD = re.compile(r"(?i)^\s*(?P<r>right,? okay|mm+,? okay|ah,? okay|oh,? 
 
 
 def okay_first(text: str, kind: str | None, last: str | None = None) -> str:
-    """'Got it. Could I send it over?' / 'Mm, okay. Could ...' after plain information -> 'Okay. Could ...'; never
-    when her last line opened with 'Okay'."""
-    if not text or kind != "info" or text in _FIXED or opener(last) == "okay":
+    """'Got it. Could I send it over?' / 'Mm, okay. Could ...' after plain information -> 'Okay. Could ...'; 'Got it.'
+    -> 'Okay.' after anything but a question (lesson 1 takes it off the answer); never when her last line opened
+    with 'Okay' (then lesson 2 picks another)."""
+    if not text or kind == "question" or text in _FIXED or opener(last) == "okay":
         return text
     m = _PLAIN_LEAD.match(text) or style._REACT.match(text)
     if not m or style._norm(m.group("r")) not in PLAIN_ACKS:
         return text
+    if kind != "info" and style._norm(m.group("r")) != "got it":
+        return text                                      # 'Got it' (SARAH-WORDS: 11 per 100 of her turns, real
+                                                         # calls 0.5) whatever was said; the rest to information only
     rest = text[m.end():].lstrip(" ,.!-\u2013\u2014")
     if not rest:
         return "Okay."
