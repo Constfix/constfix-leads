@@ -126,7 +126,7 @@ class LLM:
         return text
 
     def stream(self, system: str, user: str, max_tokens: int = 160, purpose: str = "",
-               spend_provider: str = "llm"):
+               spend_provider: str = "llm", cache_system: bool = False):
         """The model's answer as it is written: yields text pieces (B4 16 Dec, phone calls: the first sentence is
         spoken while the rest is still being written). Same cap check and spend record as complete() - the spend is
         written when the stream ends or is closed early (a caller who interrupts)."""
@@ -142,7 +142,11 @@ class LLM:
         chars = 0
         try:
             if self.provider == "anthropic":
-                body = {"model": self.model, "max_tokens": max_tokens, "system": system, "stream": True,
+                # STT-LATENCY 17 Dec: a phone call sends the same long system prompt every turn - cached by the API
+                # after the first (faster first token, cheaper); a prompt under the model's minimum is simply not cached
+                sys_block = ([{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+                             if cache_system else system)
+                body = {"model": self.model, "max_tokens": max_tokens, "system": sys_block, "stream": True,
                         "messages": [{"role": "user", "content": user}]}
                 if self.thinking_off_ok:
                     body["thinking"] = {"type": "disabled"}
@@ -168,7 +172,11 @@ class LLM:
                                 continue
                             kind = ev.get("type")
                             if kind == "message_start":
-                                tin = ((ev.get("message") or {}).get("usage") or {}).get("input_tokens", 0)
+                                u = (ev.get("message") or {}).get("usage") or {}
+                                # cache writes cost 1.25x, cache reads 0.1x of an input token (spend in input units)
+                                tin = int(u.get("input_tokens", 0) or 0) + round(
+                                    1.25 * (u.get("cache_creation_input_tokens") or 0)
+                                    + 0.1 * (u.get("cache_read_input_tokens") or 0))
                             elif kind == "content_block_delta" and (ev.get("delta") or {}).get("type") == "text_delta":
                                 piece = ev["delta"].get("text", "")
                                 chars += len(piece)

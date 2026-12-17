@@ -26,6 +26,9 @@ import time
 DEFAULTS = {"tts_voice": "en_GB-cori-high", "stt_model": "base.en", "vad_start_s": 0.2, "vad_stop_s": 0.7,
             "fillers": 0.25, "backchannels": True, "twilio_tts_provider": "Amazon", "twilio_voice": "Amy-Generative",
             "first_audio_target_ms": 800, "tts_provider": "auto",
+            # STT-LATENCY 17 Dec (Ray's call 7: 9 'Mm, okay.' clips in 14 turns sounded canned): the acknowledgement
+            # plays only if nothing is ready this long after the caller's last sound, and at most 1 turn in ack_every
+            "ack_at_s": 1.2, "ack_every": 3,
             "cartesia_voice": "79a125e8-cd45-4c13-8a67-188112f4dd22",     # Cartesia 'British Lady'
             "elevenlabs_voice": "LZAcK8Cx5QjdQhfBsJQZ",                    # ElevenLabs 'Grace' (British, conversational)
             "elevenlabs_model": "eleven_v4_turbo",                        # 17 Dec: expressive; else flash v2.5

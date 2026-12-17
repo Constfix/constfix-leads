@@ -62,7 +62,8 @@ def is_machine(amd: str | None, why: str | None = None, test: bool = False) -> b
 # over the opening, the AI disclosure, an opt-out, a greeting, or while the caller talks (barge-in wins).
 ACK_PHRASES = ("Mm, okay.", "Right.", "Got it.", "Sure.")
 HOLD_PHRASE = "Bear with me one sec."
-ACK_AT_S = 0.85                                          # caller's last sound -> acknowledgement (if nothing ready)
+ACK_AT_S = 1.2                                           # caller's last sound -> acknowledgement (if nothing ready);
+                                                         # STT-LATENCY: limits voice.ack_at_s (was 0.85: too often)
 HOLD_AT_S = 3.0                                          # ... -> the holding line, once per turn
 _ACKS: dict = {}                                         # phrase -> 16 kHz PCM (ack_clips, at agent start)
 _REACTION = re.compile(r"(?i)^\s*(?:(?:got it|okay|ok|right|sure|mm+|mm-?hm|alright|all right)\b(?:,\s*okay\b)?[.,!]\s*)+")
@@ -160,6 +161,9 @@ class TurnBridge:
         self.turn: dict | None = None                    # this turn's timings (caller's last sound -> audio)
         self.turn_log: list[dict] = []
         self.last_ack: str | None = None
+        self.ack_at = float(self.nat.get("ack_at_s") or ACK_AT_S)            # STT-LATENCY: rarer acknowledgements -
+        self.ack_every = max(1, int(self.nat.get("ack_every") or 3))         # at most one turn in ack_every, never
+        self.turns_since_ack = 99                                            # two turns running
         self.clips = _ACKS                               # the acknowledgement clips (empty: no acknowledgements)
         self.ack_rng = rng
         self.media_at: float | None = None               # HUMAN-A: MEDIA_START -> Sarah's first audio (target < 1 s)
@@ -266,7 +270,8 @@ class TurnBridge:
         if self.turn is not None and self.turn.get("heard"):
             self.turn_log.append(self.turn)
         pause = pipeline_settings(self.nat)["vad_stop_s"]            # the VAD reports the end of a turn this late
-        self.turn = {"end": self.clock() - pause, "over_sarah": self._over_sarah, "no_ack": self._over_sarah}
+        now = self.clock()
+        self.turn = {"end": now - pause, "vad_at": now, "over_sarah": self._over_sarah, "no_ack": self._over_sarah}
         self._over_sarah = False
 
     def turn_heard(self, text: str) -> None:
@@ -276,7 +281,10 @@ class TurnBridge:
         t = self.turn
         if t is None:
             return
+        if not t.get("heard"):
+            self.turns_since_ack += 1
         t["heard"] = True
+        t.setdefault("heard_at", self.clock())          # STT-LATENCY: end of turn -> words back = speech-to-text
         said = " ".join(str(text or "").split())
         if (script.asks_if_human(said) or script.wants_out(said) or script.just_greeting(said)
                 or getattr(self.session, "done", False)):
@@ -295,14 +303,17 @@ class TurnBridge:
         if self.speaking or self.caller_talking or getattr(self.session, "done", False) or self.on_hold is not None:
             return None
         if kind == "hold":
-            phrase = HOLD_PHRASE if t.get("ack") else None
+            phrase = HOLD_PHRASE                         # STT-LATENCY: a 3 s wait gets it even without an ack
         else:
+            if self.turns_since_ack < self.ack_every:    # STT-LATENCY: at most one turn in ack_every
+                return None
             options = [p for p in ACK_PHRASES if p != self.last_ack and p in self.clips]
             if not options:
                 return None
             import random
             phrase = (self.ack_rng or random).choice(options)
             self.last_ack = phrase
+            self.turns_since_ack = 0
         if phrase is None or phrase not in self.clips:
             return None
         t[kind] = True
@@ -316,6 +327,8 @@ class TurnBridge:
             return chunk
         first = not t.get("ready")
         t["ready"] = True
+        if first:
+            t["chunk_at"] = self.clock()                 # STT-LATENCY: words back -> first sentence = the model
         return strip_reaction(chunk) if first and t.get("ack") else chunk
 
     def answer_audio(self) -> None:
@@ -323,6 +336,11 @@ class TurnBridge:
         t = self.turn
         if t is not None and t.get("ready") and "answer_at" not in t:
             t["answer_at"] = self.clock()
+            st = turn_stages(t)                          # STT-LATENCY: one cheap line per turn, never words
+            if st:
+                log.info("turn: speech-to-text %s ms, model first sentence %s ms, voice first audio %s ms; caller "
+                         "stopped -> answer %s ms", st.get("stt_ms"), st.get("llm_first_ms"), st.get("tts_first_ms"),
+                         st.get("answer_ms"))
 
     def turn_summary(self) -> dict:
         """Per call: caller's last sound -> first audio (with / without an acknowledgement) and -> the real answer's
@@ -347,6 +365,11 @@ class TurnBridge:
                "gap_silence_over_3000": sum(1 for x in firsts if x > 3000),
                "gap_answer_audio_ms_median": med(answer), "gap_answer_audio_ms_max": max(answer) if answer else None,
                "gap_answer_audio_over_1500": sum(1 for x in answer if x > 1500)}
+        stages = [turn_stages(t) for t in turns]         # STT-LATENCY: where the gap goes
+        for k in ("stt_ms", "llm_first_ms", "tts_first_ms"):
+            out[f"{k}_median"] = med([x.get(k) for x in stages])
+        nat = getattr(self, "nat", None)
+        out["stt_model"] = resolve_stt(nat.get("stt_model") if isinstance(nat, dict) else None)
         return {k: v for k, v in out.items() if v is not None}
 
     def caller_started(self) -> None:
@@ -929,14 +952,12 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     async def fill_gap(proc, turn) -> None:
         """HUMAN-A: nothing to say yet ACK_AT_S after the caller stopped -> a short acknowledgement clip; still
         nothing by HOLD_AT_S -> the holding line, once. Clips skip the TTS: they play at once."""
-        for kind, at in (("ack", ACK_AT_S), ("hold", HOLD_AT_S)):
+        for kind, at in (("ack", getattr(bridge, "ack_at", ACK_AT_S)), ("hold", HOLD_AT_S)):
             await asyncio.sleep(max(0.0, bridge.due_in(at)))
             if bridge.turn is not turn:                  # the caller spoke again: a new turn
                 return
             phrase = bridge.gap_filler(kind)
-            if phrase is None:
-                if kind == "ack":
-                    return
+            if phrase is None:                           # STT-LATENCY: no ack this turn -> still the 3 s hold line
                 continue
             await proc.push_frame(clip_cls(audio=bridge.clips[phrase], sample_rate=AUDIO_RATE, num_channels=1))
             if tts_stopped is not None:
@@ -1040,7 +1061,59 @@ PHANTOMS = frozenset({"you", "thank you", "thanks for watching", "thank you for 
 def phantom(text: str, no_speech_prob: float) -> bool:
     import re
     t = re.sub(r"[^a-z. ]", "", str(text or "").lower()).strip(" .")
-    return no_speech_prob >= NO_SPEECH_SURE and t in PHANTOMS
+    if no_speech_prob < NO_SPEECH_SURE:
+        return False
+    if t in PHANTOMS:
+        return True
+    # STT-LATENCY: whisper can echo its own initial_prompt on a noisy, unsure segment - dropped like the others
+    p = re.sub(r"[^a-z. ]", "", STT_PROMPT.lower())
+    return len(t.split()) >= 2 and t in p
+
+
+# STT-LATENCY 17 Dec (Ray 11:17 'still robotic'; release 1500 measured: caller's last sound -> Sarah's first audio
+# ~2.0 s median = 0.7 s end-of-turn pause + speech-to-text + model's first sentence + voice). limits voice.stt_model:
+# a model name, or 'auto' - base.en at once, then a start-up benchmark on Sarah's own clips picks the most accurate
+# model that transcribes ~3 s of speech within STT_BUDGET_MS on this CPU (downloads into the HF_HOME volume in the
+# background, never during a call). voice.stt_threads: CPU threads for whisper (default: all, at most 8).
+STT_MODELS = ("tiny.en", "base.en", "distil-small.en", "small.en")
+STT_CANDIDATES = ("small.en", "distil-small.en", "base.en")          # most accurate first
+STT_BUDGET_MS = 350
+STT_PROMPT = ("A phone call between ConstFix, a London repairs and maintenance company, and a property managing "
+              "agent's office about contractors, block management and maintenance. Email addresses are said like "
+              "sales at constfix dot co dot uk.")
+_STT_ACTIVE: dict = {}                                   # 'name': what 'auto' resolves to; 'bench': {model: ms}
+
+
+def turn_stages(t: dict) -> dict:
+    """STT-LATENCY: one turn's gap in stages, ms - the VAD's end of turn -> words back (speech-to-text), words back ->
+    the model's first sentence, first sentence -> the voice's first audio; and the caller's last sound -> answer."""
+    def ms(a, b):
+        return round((t[b] - t[a]) * 1000) if a in t and b in t else None
+    out = {"stt_ms": ms("vad_at", "heard_at"), "llm_first_ms": ms("heard_at", "chunk_at"),
+           "tts_first_ms": ms("chunk_at", "answer_at"), "answer_ms": ms("end", "answer_at")}
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def resolve_stt(name: str | None) -> str:
+    """The faster-whisper model a call uses: limits voice.stt_model, or for 'auto' the benchmark's pick (base.en
+    until it has run). Anything unknown -> base.en."""
+    n = str(name or "base.en").strip()
+    if n.lower() == "auto":
+        return _STT_ACTIVE.get("name") or "base.en"
+    if n in STT_MODELS or "/" in n or n.startswith("."):
+        return n
+    log.warning("speech-to-text: unknown model %r - using base.en", n)
+    return "base.en"
+
+
+def stt_threads(cfg: dict | None = None) -> int:
+    """CPU threads for whisper (faster-whisper's own default is 4): limits voice.stt_threads, else all cores, <= 8."""
+    import os
+    try:
+        v = int(((cfg or {}).get("stt_threads")) or 0)
+    except (TypeError, ValueError):
+        v = 0
+    return max(1, min(v or (os.cpu_count() or 4), 8))
 
 
 class _Seg:
@@ -1055,13 +1128,15 @@ class _Seg:
 class _FastWhisper:
     """faster-whisper's model with one-utterance phone settings; counts what pipecat will keep or drop."""
 
-    def __init__(self, model, beam: int = 1):
-        self._m, self._beam = model, beam
+    def __init__(self, model, beam: int = 1, prompt: str | None = STT_PROMPT):
+        self._m, self._beam, self._prompt = model, beam, prompt
 
     def transcribe(self, audio, **kw):
         kw.setdefault("beam_size", self._beam)
         kw.setdefault("without_timestamps", True)
         kw.setdefault("condition_on_previous_text", False)
+        if self._prompt:                                 # STT-LATENCY: phone-call words (ConstFix, 'dot co dot uk')
+            kw.setdefault("initial_prompt", self._prompt)
         segs, info = self._m.transcribe(audio, **kw)
 
         def counted():
@@ -1083,36 +1158,55 @@ def whisper_cached(name: str) -> bool:
         return False                                     # a local path: faster-whisper reads it directly
     try:
         from huggingface_hub import try_to_load_from_cache
-        repo = name if "/" in name else f"Systran/faster-whisper-{name}"
-        return isinstance(try_to_load_from_cache(repo, "model.bin"), str)
+        return isinstance(try_to_load_from_cache(_whisper_repo(name), "model.bin"), str)
     except Exception:                                    # noqa: BLE001
         return False
 
 
-def shared_whisper(name: str, device: str = "cpu", compute_type: str = "int8", beam: int = 1):
-    """The one faster-whisper model for every call (loaded on first use, normally at agent start)."""
+def _whisper_repo(name: str) -> str:
+    """faster-whisper's Hugging Face repo for a model name ('distil-small.en' lives in Systran/faster-distil-...)."""
+    if "/" in name:
+        return name
+    try:
+        from faster_whisper.utils import _MODELS
+        if name in _MODELS:
+            return _MODELS[name]
+    except Exception:                                    # noqa: BLE001
+        pass
+    if name.startswith("distil-"):
+        return f"Systran/faster-distil-whisper-{name[len('distil-'):]}"
+    return f"Systran/faster-whisper-{name}"
+
+
+def shared_whisper(name: str, device: str = "cpu", compute_type: str = "int8", beam: int = 1,
+                   threads: int | None = None):
+    """The one faster-whisper model for every call (loaded on first use, normally at agent start). threads: CPU
+    threads (STT-LATENCY: all cores, <= 8 - faster-whisper's default of 4 left half the VPS idle)."""
     import threading
     lock = _WHISPER.setdefault("_lock", threading.Lock())
+    threads = int(threads or _STT_ACTIVE.get("threads") or 0)
     key = (str(name), device, compute_type)
     with lock:
         m = _WHISPER.get(key)
         if m is None:
             from faster_whisper import WhisperModel
             t, local = time.monotonic(), whisper_cached(str(name))
+            kw = {"cpu_threads": threads} if threads else {}
             try:                                         # cached in the HF_HOME volume: no Hugging Face round trip
-                m = WhisperModel(str(name), device=device, compute_type=compute_type, local_files_only=local)
+                m = WhisperModel(str(name), device=device, compute_type=compute_type, local_files_only=local, **kw)
             except Exception:                            # noqa: BLE001 - a partial cache: download it once
                 if not local:
                     raise
-                m = WhisperModel(str(name), device=device, compute_type=compute_type)
+                m = WhisperModel(str(name), device=device, compute_type=compute_type, **kw)
             _WHISPER[key] = m
-            log.info("speech-to-text: whisper %s loaded in %.1f s (%s, shared by every call)", name,
-                     time.monotonic() - t, "from the local cache" if local else "downloaded")
+            log.info("speech-to-text: whisper %s loaded in %.1f s (%s, %s CPU threads, shared by every call)", name,
+                     time.monotonic() - t, "from the local cache" if local else "downloaded", threads or "default")
     return _FastWhisper(m, beam)
 
 
 def make_stt(ps: dict):
     from pipecat.services.whisper.stt import WhisperSTTService
+    ps = {**ps, "stt_model": resolve_stt(ps.get("stt_model"))}          # STT-LATENCY: 'auto' -> the benchmark's pick
 
     class SharedWhisperSTT(WhisperSTTService):
         def _load(self):                                 # the agent's one model, not a fresh load per call
@@ -1142,8 +1236,9 @@ def warm_models(cfg: dict) -> None:
     from .naturalness import pipeline_settings
     ps = pipeline_settings(cfg)
     t = time.monotonic()
+    _STT_ACTIVE["threads"] = stt_threads(cfg)
     try:
-        m = shared_whisper(ps["stt_model"], "cpu", "int8", int(ps["stt_beam_size"]))
+        m = shared_whisper(resolve_stt(ps["stt_model"]), "cpu", "int8", int(ps["stt_beam_size"]))
         try:                                             # half a second of silence: the first real turn is warm
             import numpy as np
             silence = np.zeros(8000, dtype="float32")
@@ -1164,6 +1259,75 @@ def warm_models(cfg: dict) -> None:
     except Exception as e:                               # noqa: BLE001
         log.warning("warm-up: acknowledgements %s", type(e).__name__)
     log.info("warm-up: speech models ready in %.1f s", time.monotonic() - t)
+    if str(ps["stt_model"]).strip().lower() == "auto":   # STT-LATENCY: pick the model by measured speed, after
+        import threading                                 # the warm-up, in the background (base.en until then)
+        threading.Thread(target=stt_autoselect, args=(cfg,), name="stt-bench", daemon=True).start()
+
+
+def _bench_audio(clips: dict | None = None, seconds: float = 3.0):
+    """~3 s of real speech for the benchmark: Sarah's own acknowledgement clips (16 kHz PCM) joined with short gaps,
+    as float32 - or None when there are none (another voice provider / no key)."""
+    import array
+    clips = _ACKS if clips is None else clips
+    if not clips:
+        return None
+    out, gap = array.array("h"), array.array("h", [0] * 3200)            # 0.2 s between clips
+    while len(out) < seconds * 16000:
+        for pcm in clips.values():
+            a = array.array("h")
+            a.frombytes(pcm[: len(pcm) // 2 * 2])
+            out.extend(a)
+            out.extend(gap)
+            if len(out) >= seconds * 16000:
+                break
+    out = out[: int(seconds * 16000)]
+    try:
+        import numpy as np
+        return np.frombuffer(out.tobytes(), dtype="<i2").astype("float32") / 32768.0
+    except ImportError:                                  # (tests: no numpy)
+        return [x / 32768.0 for x in out]
+
+
+def stt_autoselect(cfg: dict, audio=None, candidates=STT_CANDIDATES, budget_ms: float | None = None,
+                   load=None, clock=time.monotonic) -> str:
+    """STT-LATENCY: time each candidate (most accurate first) on ~3 s of speech, median of 3 runs, and switch 'auto'
+    to the first within the budget (limits voice.stt_budget_ms, default STT_BUDGET_MS). Models not cached yet are
+    downloaded here (background thread, HF_HOME volume). Never raises; base.en stays on any failure."""
+    from .naturalness import pipeline_settings
+    budget = float(budget_ms or (cfg or {}).get("stt_budget_ms") or STT_BUDGET_MS)
+    audio = _bench_audio() if audio is None else audio
+    if audio is None:
+        log.info("speech-to-text benchmark: skipped (no speech sample) - keeping %s", resolve_stt("auto"))
+        return resolve_stt("auto")
+    load = load or (lambda n: shared_whisper(n, "cpu", "int8", int(pipeline_settings(cfg)["stt_beam_size"])))
+    bench, pick = {}, None
+    for name in candidates:
+        try:
+            m = load(name)
+            segs, _ = m.transcribe(audio)                # the first run also warms it
+            list(segs)
+            runs = []
+            for _ in range(3):
+                t0 = clock()
+                segs, _ = m.transcribe(audio)
+                list(segs)
+                runs.append((clock() - t0) * 1000)
+            bench[name] = round(sorted(runs)[1])
+        except Exception as e:                           # noqa: BLE001 - that model is skipped
+            log.warning("speech-to-text benchmark: %s failed (%s)", name, type(e).__name__)
+            continue
+        if pick is None and bench[name] <= budget:
+            pick = name
+            break                                        # the most accurate one that is fast enough
+    pick = pick or (min(bench, key=bench.get) if bench else "base.en")
+    _STT_ACTIVE.update({"name": pick, "bench": bench})
+    for key in [k for k in _WHISPER if isinstance(k, tuple) and k[0] not in (pick, "base.en")]:
+        _WHISPER.pop(key, None)                          # free the ones not used
+    _WHISPER_STATS.update({"segments": 0, "kept": 0, "dropped_no_speech": 0})
+    log.info("speech-to-text benchmark (~3 s of speech, %d CPU threads, budget %d ms): %s -> calls use %s",
+             _STT_ACTIVE.get("threads") or 0, budget, ", ".join(f"{k} {v} ms" for k, v in bench.items()) or "none",
+             pick)
+    return pick
 
 
 def trim_silence(pcm: bytes, rate: int = 16000, floor: int = 300) -> bytes:
@@ -2174,10 +2338,13 @@ def _run() -> int:
                      heard.get("caller_dbfs_p95"), heard["speech_segments"])
             log.info("call ended: heard %d speech segments, %d transcribed, %d dropped as no speech; first word %s ms "
                      "after MEDIA_START; caller stopped -> first audio median %s ms (%d acknowledgements, %d holding "
-                     "lines), -> answer audio median %s ms", heard["speech_segments"], heard["transcripts"],
+                     "lines), -> answer audio median %s ms (speech-to-text %s ms, model %s ms, voice %s ms; %s)",
+                     heard["speech_segments"], heard["transcripts"],
                      heard["stt_dropped_no_speech"], heard.get("first_word_ms", "n/a"),
                      heard.get("gap_first_audio_ms_median", "n/a"), heard.get("acks", 0), heard.get("holds", 0),
-                     heard.get("gap_answer_audio_ms_median", "n/a"))
+                     heard.get("gap_answer_audio_ms_median", "n/a"), heard.get("stt_ms_median", "n/a"),
+                     heard.get("llm_first_ms_median", "n/a"), heard.get("tts_first_ms_median", "n/a"),
+                     resolve_stt(c.get("stt_model") if isinstance(c, dict) else None))
             on_lane(bridge.session.add_metrics, heard)
             try:                                         # outcome + metrics: off the loop, after every queued write
                 await on_lane(bridge.closed)
