@@ -291,3 +291,66 @@ same as D shared, plus the playbook. Compare F with D after release.
   same way on main on this box.
 - Replays can't show the effect: the playbook changes what the model writes, so watch it on the robots instead
   (`--summary`: naturalness, "vs real people on the phone", the fails).
+
+## WHOLE-ARCHIVE PASS (18 Dec, release 0208 live): every robot call #1-#400 and Ray's test calls #5-#24
+
+**Source.** The run was `0sarahteach-a2`: `leadbot voice.loopback --report --archive`, pages `--since-id 1` and `--since-id 201`.
+- It covered 357 scored robot calls.
+- Each call is counted under the release whose voice agent was up at the time ("voice up" in status/history.log; for a
+  release without that line, its deploy time plus 3 minutes).
+- Ray's test calls #1-#4 and #17 have no transcript.
+
+**Release by release** (percentage of each window's scored calls; naturalness has only been judged since 2307):
+
+| fault (% of the window's scored calls) | 1814-1945 | 2003-2149 | 2204-2256 | 2307-2353 | 0002-0030 | 0043 | 0122 | 0143 | 0208 |
+|---|---|---|---|---|---|---|---|---|---|
+| scored calls | 56 | 104 | 54 | 51 | 24 | 23 | 18 | 8 | 19 |
+| naturalness median | - | - | - | 42 | 38 | 42 | 61 | 62 | 65 |
+| no close before the end | 36% | 34% | 37% | 33% | 4% | 13% | 11% | 12% | 5% |
+| slow replies | 7% | 19% | 37% | 10% | 58% | 26% | 72% | 88% | 47% |
+| phantom turns heard | 12% | 15% | 22% | 22% | 25% | 39% | 22% | 50% | 26% |
+| turn over 30 words | 34% | 21% | 33% | 16% | 4% | 13% | 6% | 0% | 5% |
+| talked over the caller | 7% | 6% | 17% | 18% | 21% | 13% | 17% | 0% | 5% |
+| repeated herself / repeated_line | 2% | 2% | 17% | 14% | 38% | 13% | 33% | 25% | 16% |
+| honesty | 0% | 1% | 9% | 4% | 0% | 0% | 28% | 25% | 5% |
+| closed while still asking | 0% | 0% | 0% | 0% | 0% | 0% | 6% | 12% | 5% |
+| introduced herself again unasked | 0% | 0% | 0% | 0% | 0% | 0% | 17% | 12% | 5% |
+
+**What the table says:**
+- **Fixed and staying fixed:**
+  - Naturalness rose from about 40 to 61-65 at 0122-0208.
+  - "No close before the end" fell from about 35% to about 5%.
+  - Turns over 30 words fell from about 30% to about 5%.
+- **Got worse:**
+  - Slow replies: 7-37% up to 2353, then 72% / 88% / 47% at 0122 / 0143 / 0208, from the switch to "Opus 5.5 that can
+    think" at 0122.
+  - Honesty fails jumped to 28% / 25% at 0122 / 0143 (5% at 0208).
+- **New since 0122:**
+  - "closed while they were still asking": #369 T15, #374, #391
+  - "introduced herself again unasked": #369, #375 T9, #387 T3
+- **Keeps coming back in every window:**
+  - phantom turns: 12-50%
+  - repeating herself: 13-38% since 2204
+  - talking over the caller: 5-21%
+
+**Ray's test calls #5-#24:**
+- **Opening said again:** #15 x2, #16 x5, #18, #20, #23 and #24, the same as lesson #4.
+- **The whole close said again:** first in #16 (x5, release 2125). A re-open fix shipped at 2131, but it came back in
+  #20-#22 (x4 each). The repeat was fixed at 0122, and #23 was clean. Since then the close starts while they're still
+  asking (above).
+- **"Sorry" overuse:** 4-8 per call from #7 on: #7 x5, #10 x6, #12 x5, #13 x5, #14 x4, #16 x4, #20 x8, #22 x4, #23 x8.
+- **The same line twice:** in #9, #10, #12, #14, #15 and #16.
+- **Turns over 30 words:** in nearly every call up to #16, and none after.
+
+**New lessons (board teach-next-16 to teach-next-20):**
+
+| # | lane | Ray? | lesson | evidence |
+|---|---|---|---|---|
+| 16 | qa (+ calibrate) | | **Check every honesty fail since 0122.** A real slip breaks a hard line; a false alarm belongs to calibrate. | Honesty fails ran 28% / 25% at 0122 / 0143 (#369, #370, #376, #379, #399, #400). In #400 "asked if she is an AI - the next reply did not say so" and the bug judge's claimed_human fired, though T25 is the approved AI line ("Yes, I am. I'm ConstFix's AI assistant ..."). |
+| 17 | timing | **Ray: model speed vs depth** | **Slow replies are the top fault since the thinking model.** Real replies come about 1.2 s after the other person stops. | 72% / 88% / 47% of calls at 0122 / 0143 / 0208, against 7-37% before. Examples: #350, #379, #400. |
+| 18 | flow | | **Never start the close while their question is still open.** | New since 0122: #369 T14 "What was that about the checks?" got the close; also #374 and #391 (T17 "Go on then. What do you need?"). |
+| 19 | hearing | | **Phantom turns are in every release window.** | 22-50% of calls since 2204 (#368, #379, #400). Ask "Sorry?" once rather than answer words nobody said. |
+| 20 | words | | **"What's this about?" gets the reason, not her name first.** | New since 0122: #375 T9 and #387 T3 ("It's Sarah from ConstFix, a London repairs firm. It's about ..."); the checks mark it as introducing herself again unasked. |
+
+There was also a fix in the report itself: in #400 it shortened "ConstFix's" to [name]. Possessives of known words now
+stay (in tests).
