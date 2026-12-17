@@ -606,3 +606,52 @@ def test_sarah_only_speaks_once_the_robot_itself_answered(ctx):
     from leadbot.voice import agent
     src = inspect.getsource(agent._run)
     assert "loopback.robot_on_line" in src and src.index("robot_on_line") < src.index("build_services(c, ctx)")
+
+
+@pytest.mark.parametrize("key", [k for k in rs.PERSONAS if k != "llm"])
+def test_every_scripted_persona_says_all_its_lines_and_the_call_ends(key):
+    """A generic Sarah (opening, a turn after each caller line, then the close): no persona gets stuck or runs on."""
+    p = rs.PERSONAS[key]
+    e = rs.PersonaEngine(p, max_call_s=120)
+    e.answer(0.0)
+    t, said, hung, sarah_at, turns = 0.0, [], None, 1.8, 0
+    sarah_end = None
+    while t < 130 and not hung:
+        if sarah_at is not None and t >= sarah_at and sarah_end is None:
+            e.sarah_started(t)
+            sarah_end = t + 2.5
+        if sarah_end is not None and t >= sarah_end:
+            turns += 1
+            closing = turns >= 5 or (said and said[-1] in ("No thanks, not interested.", "Okay, that's fine, thanks. Bye.",
+                                                            "Thanks, bye.", "Okay. Not today, thanks. Bye.",
+                                                            "Yes, that's right.",
+                                                            "Right, thanks. Bye.", "Okay, thanks. Bye.",
+                                                            "Oh right. Okay, thanks. Bye.",
+                                                            "Sorry, I'm in the middle of something, I can't really "
+                                                            "talk now."))
+            e.sarah_stopped(sarah_end)
+            e.sarah_text("Thanks for your time, sales at constfix. Goodbye." if closing else "We do repairs.", t)
+            sarah_at, sarah_end = (None if closing else None), None
+        act = e.next_action(t)
+        if act and act[0] == "say":
+            said.append(act[1])
+            e.robot_spoke(t, 1.0, act[1])
+            if not e.close_at:
+                sarah_at = t + 1.0 + 0.8                                       # Sarah answers 0.8 s after it
+        elif act and act[0] == "hangup":
+            hung = act[1]
+        t += 0.05
+    lines = [s["say"] for s in p["steps"] if s["on"] != "close"][:-1]       # the last may give way to her close
+    assert hung, (key, said)
+    assert all(x in said for x in lines), (key, said)
+    assert t < 121, key
+
+
+def test_rays_test_call_is_told_a_robot_call_is_on_the_line(ctx, monkeypatch):
+    from leadbot.voice import calls
+    calls.ensure(ctx.db)
+    monkeypatch.setattr(lb, "busy", lambda c: True)
+    assert calls.busy(ctx, None) is True
+    from leadbot.voice import calls as C
+    src = __import__("inspect").getsource(C.gate)
+    assert "a robot test call is on the line" in src
