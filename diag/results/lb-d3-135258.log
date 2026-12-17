@@ -1,0 +1,44 @@
+== diag lb-d3-135258 at 2026-12-17T14:04:56Z (server time UTC) ==
+
+$ logs voice-agent --since 3h --tail 60 --grep piper|pipecat-asterisk|faster-whisper|onnxruntime|selftest|installed
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.pipeline.worker:PipelineWorker: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.workers.runner:WorkerRunner: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.pipeline.task:PipelineTask: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.pipeline.runner:PipelineRunner: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | fastapi:FastAPI: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | uvicorn:Server: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | offload pipecat.services.piper.tts:PiperTTSService: ok (worker thread)
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | hearing: VAD silero (pipecat built-in model) ok; the 'silero-vad' pip package is not needed
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | hearing: VAD speech confidence >= 0.6, loudness >= 0.5 (= -60 LUFS; Pipecat's 0.6 could miss a quiet phone line)
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | hearing: echo guard on - while Sarah is audible the caller counts only 8 dB over her echo (>= -42 dBFS) for 0.4 s; a segment under 0.2 s at -55 dBFS is not a turn
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | hearing: caller noticed after 0.20 s of speech, turn ends after 0.70 s of silence; whisper base.en beam 1, shared by every call, segments kept below no-speech 0.8
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | hearing: whisper base.en cached on disk (loaded offline at start)
+
+$ logs asterisk --since 3h --tail 40 --grep Asterisk 2|version|chan_websocket|res_websocket
+
+
+$ logs voice-agent --since 1h --tail 40 --grep speech-to-text|STT|whisper
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | offload pipecat.services.whisper.stt:WhisperSTTService: ok (worker thread)
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | hearing: caller noticed after 0.20 s of speech, turn ends after 0.70 s of silence; whisper base.en beam 1, shared by every call, segments kept below no-speech 0.8
+voice-agent-1  | 2026-12-17 14:02:40,403 INFO leadbot.voice.agent: selftest | hearing: whisper base.en cached on disk (loaded offline at start)
+voice-agent-1  | 2026-12-17 14:02:41,391 INFO leadbot.voice.agent: speech-to-text: whisper base.en loaded in 0.7 s (from the local cache, 8 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 14:02:42,329 INFO leadbot.voice.agent: speech-to-text: scribe reachable (session_started) - calls hear the caller with it
+voice-agent-1  | 2026-12-17 14:02:43,463 INFO leadbot.voice.agent: speech-to-text: whisper small.en loaded in 1.5 s (from the local cache, 8 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 14:02:49,335 INFO leadbot.voice.agent: speech-to-text: whisper distil-small.en loaded in 0.7 s (from the local cache, 8 CPU threads, shared by every call)
+voice-agent-1  | 2026-12-17 14:02:56,215 INFO leadbot.voice.agent: speech-to-text benchmark (~3 s of speech, 8 CPU threads, budget 350 ms): small.en 1221 ms, distil-small.en 1127 ms, base.en 611 ms -> calls use base.en

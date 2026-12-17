@@ -1,0 +1,134 @@
+== diag rc-d7 at 2026-12-17T14:04:56Z (server time UTC) ==
+
+$ sql: SELECT CASE WHEN json_extract(form_notes,'$.captcha_signals') IS NOT NULL AND json_extract(form_notes,'$.captcha_signals')<>'[]' THEN 'live signals' WHEN json_extract(form_notes,'$.captcha_kind') LIKE '%browser%' OR json_extract(form_notes,'$.captcha_kind') LIKE '%human check%' OR json_extract(form_notes,'$.human_check') IS NOT NULL THEN 'live kind' WHEN json_extract(form_notes,'$.captcha_evidence') LIKE '%in the form%' OR json_extract(form_notes,'$.captcha_evidence') LIKE '%covers every%' OR json_extract(form_notes,'$.captcha_evidence') LIKE '%for this form%' OR json_extract(form_notes,'$.captcha_kind') LIKE '%question%' THEN 'static in-form evidence' ELSE 'NO in-form evidence' END src, status, channel, count(*) n FROM firms WHERE (status='verified' AND channel IN ('email','none') OR status='rejected' AND reject_reason LIKE 'no usable form%') AND json_extract(form_notes,'$.captcha') GROUP BY 1,2,3 ORDER BY 1,2,3
+src	status	channel	n
+NO in-form evidence	verified	email	19
+NO in-form evidence	verified	none	1
+live kind	verified	email	18
+live kind	verified	none	1
+live signals	rejected	None	77
+live signals	rejected	ray	1
+live signals	verified	email	591
+live signals	verified	none	83
+static in-form evidence	verified	email	17
+static in-form evidence	verified	none	1
+(10 row(s))
+
+$ sql: SELECT status, channel, substr(reject_reason,41,60) r, count(*) n FROM firms WHERE status='rejected' AND reject_reason LIKE 'no usable form without CAPTCHA, no email (form has%' AND (form_notes IS NULL OR NOT json_valid(form_notes) OR NOT coalesce(json_extract(form_notes,'$.captcha'),0)) GROUP BY 1,2,3 ORDER BY n DESC
+status	channel	r	n
+rejected	None	 (form has a CAPTCHA: human check)	5
+rejected	None	 (form has a CAPTCHA: recaptcha)	3
+rejected	None	 (form has a CAPTCHA: captcha, recaptcha)	2
+(3 row(s))
+
+$ sql: SELECT id, status, channel, domain, json_extract(form_notes,'$.captcha_kind') ck, substr(json_extract(form_notes,'$.captcha_evidence'),1,80) ev, substr(json_extract(form_notes,'$.captcha_elsewhere'),1,80) el, date(checked_at) d FROM firms WHERE (status='verified' AND channel IN ('email','none') OR status='rejected' AND reject_reason LIKE 'no usable form%') AND json_extract(form_notes,'$.captcha') AND (json_extract(form_notes,'$.captcha_signals') IS NULL OR json_extract(form_notes,'$.captcha_signals')='[]') AND NOT (json_extract(form_notes,'$.captcha_kind') LIKE '%browser%' OR json_extract(form_notes,'$.captcha_kind') LIKE '%human check%' OR json_extract(form_notes,'$.human_check') IS NOT NULL) AND NOT (coalesce(json_extract(form_notes,'$.captcha_evidence'),'') LIKE '%in the form%' OR coalesce(json_extract(form_notes,'$.captcha_evidence'),'') LIKE '%covers every%' OR coalesce(json_extract(form_notes,'$.captcha_evidence'),'') LIKE '%for this form%' OR json_extract(form_notes,'$.captcha_kind') LIKE '%question%') ORDER BY id DESC LIMIT 120
+id	status	channel	domain	ck	ev	el	d
+2035	verified	email	gepsafety.co.uk	["recaptcha"]	["reCAPTCHA box outside the forms on the page"]	None	2026-12-15
+1905	verified	email	evcpropertymanagement.co.uk	["captcha"]	None	None	2026-12-15
+1675	verified	email	firesafeline.com	["captcha"]	None	None	2026-12-15
+1635	verified	email	alexandergeorgeestates.co.uk	["captcha"]	None	None	2026-12-15
+1570	verified	email	vmlettings.uk	["captcha"]	None	None	2026-12-15
+1017	verified	email	languard.net	["captcha"]	None	None	2026-12-15
+963	verified	email	charlestaylor.com	["recaptcha"]	None	None	2026-12-15
+913	verified	email	theshiresestatemanagementltd.co.uk	["captcha","recaptcha"]	["CAPTCHA field outside the forms on the page"]	["cookie banner lists reCAPTCHA (not loaded)"]	2026-12-15
+815	verified	email	kentpropertymanagement.co.uk	["captcha","recaptcha"]	["CAPTCHA field outside the forms on the page"]	["cookie banner lists reCAPTCHA (not loaded)"]	2026-12-15
+813	verified	email	karin-ha.org.uk	["recaptcha"]	None	None	2026-12-15
+809	verified	email	jeremyclive.co.uk	["captcha"]	None	None	2026-12-15
+778	verified	email	harringtongreen.co.uk	["captcha","recaptcha"]	None	None	2026-12-15
+694	verified	none	appointmoor.co.uk	["recaptcha"]	None	None	2026-12-15
+653	verified	email	stainessafetyservices.co.uk	["captcha","recaptcha"]	None	None	2026-12-15
+474	verified	email	artec-fire.com	["captcha"]	None	None	2026-12-15
+436	verified	email	ukpropertyclaims.co.uk	["captcha"]	None	None	2026-12-15
+296	verified	email	kmpsolutions.co.uk	["recaptcha"]	None	None	2026-12-15
+282	verified	email	jh-pm.co.uk	["captcha","recaptcha"]	["CAPTCHA field outside the forms on the page"]	["cookie banner lists reCAPTCHA (not loaded)"]	2026-12-15
+265	verified	email	homelinkestates.com	["captcha"]	None	None	2026-12-15
+262	verified	email	hmolettingagent.co.uk	["captcha","recaptcha"]	None	None	2026-12-15
+(20 row(s))
+
+$ sql: SELECT coalesce(json_extract(s.value,'$.emb'),'') emb, CASE WHEN json_extract(s.value,'$.forms')>0 AND json_extract(s.value,'$.ta')=0 THEN 'forms but no visible message box' WHEN json_extract(s.value,'$.forms')=0 AND json_extract(s.value,'$.ifr')>0 THEN 'no form, iframe(s)' ELSE 'no form' END k, count(DISTINCT f.id) n FROM firms f JOIN events e ON e.firm_id=f.id AND e.source='checker' AND e.type IN ('verified','rejected'), json_each(CASE WHEN json_valid(e.data) AND json_type(e.data,'$.form.seen')='array' THEN json_extract(e.data,'$.form.seen') ELSE '[]' END) s WHERE (f.status='rejected' AND f.reject_reason='no usable form without CAPTCHA, no email') OR (f.status='verified' AND f.channel IN ('email','none') AND (f.form_notes IS NULL OR coalesce(json_extract(f.form_notes,'$.has_form'),1)=0)) GROUP BY 1,2 ORDER BY n DESC LIMIT 40
+emb	k	n
+	no form	99
+	forms but no visible message box	49
+	no form, iframe(s)	17
+elfsight	forms but no visible message box	5
+wix	no form	4
+elfsight	no form	3
+squarespace	no form	3
+squarespace	forms but no visible message box	2
+elfsight	no form, iframe(s)	1
+gravityforms	forms but no visible message box	1
+hubspot	no form	1
+webflow	no form	1
+wix	no form, iframe(s)	1
+(13 row(s))
+
+$ sql: SELECT CASE WHEN reject_reason LIKE 'no target segment%' THEN 'segment' ELSE 'firm type' END k, CASE WHEN firm_type LIKE '%managing agent%' OR firm_type LIKE '%letting agent%' OR firm_type LIKE '%block%manage%' OR firm_type LIKE '%managing agents%' OR firm_type LIKE '%leasehold management%' OR firm_type LIKE '%property management company%' OR firm_type LIKE '%TPO member%' OR firm_type LIKE '%SafeAgent%' OR firm_type LIKE '%management department%' THEN 'has management evidence' ELSE 'no' END ev, count(*) n FROM firms WHERE status='rejected' AND (reject_reason LIKE 'no target segment%' OR reject_reason LIKE 'not a firm type%' OR reject_reason LIKE 'segment %switched off%') GROUP BY 1,2
+k	ev	n
+firm type	has management evidence	97
+firm type	no	65
+segment	has management evidence	181
+segment	no	154
+(4 row(s))
+
+$ sql: SELECT substr(reject_reason,1,70) r, count(*) n FROM firms WHERE status='rejected' AND (reject_reason LIKE 'no target segment%' OR reject_reason LIKE 'not a firm type%' OR reject_reason LIKE 'segment %switched off%') AND (firm_type LIKE '%managing agent%' OR firm_type LIKE '%letting agent%' OR firm_type LIKE '%block%manage%' OR firm_type LIKE '%managing agents%' OR firm_type LIKE '%leasehold management%' OR firm_type LIKE '%property management company%' OR firm_type LIKE '%TPO member%' OR firm_type LIKE '%SafeAgent%' OR firm_type LIKE '%management department%') GROUP BY 1 ORDER BY n DESC
+r	n
+no target segment fit (site doesn't show a target type)	181
+not a firm type that hires contractors (property sourcing / investment	32
+not a firm type that hires contractors (inventory clerk / referencing 	20
+not a firm type that hires contractors (finance / investment / advisor	18
+not a firm type that hires contractors (sales-only estate agent)	9
+segment 'sellers' is switched off	6
+not a firm type that hires contractors (company secretary / registered	5
+not a firm type that hires contractors (mortgage broker / conveyancer)	4
+not a firm type that hires contractors (developer / housebuilder)	2
+not a firm type that hires contractors (park / garden / museum / visit	1
+(10 row(s))
+
+$ sql: SELECT name, domain, substr(firm_type,1,50) ft, source FROM firms WHERE status='rejected' AND reject_reason LIKE 'no target segment%' AND (firm_type LIKE '%managing agent%' OR firm_type LIKE '%letting agent%' OR firm_type LIKE '%block%manage%' OR firm_type LIKE '%leasehold management%' OR firm_type LIKE '%TPO member%' OR firm_type LIKE '%SafeAgent%' OR firm_type LIKE '%management department%') ORDER BY id DESC LIMIT 40
+name	domain	ft	source
+Shelter England	england.shelter.org.uk	leasehold management	brave
+STEPHEN JAMES RESIDENTIAL LTD	stephenjamesresidential.com	letting agent with management (SIC 68310)	ch_bulk
+LETS PLAY NETBALL LIMITED	letsplaynetball.co.uk	letting agent (ICO register)	ico
+Fiduci-Corp Property Management Ltd	fiducicorp.com	property / block management (SIC 68320)	directory:safeagent
+Oluu Ltd	oluu.co.uk	letting agent (SafeAgent member)	directory:safeagent
+UKMATE Ltd	ukmate.co.uk	letting agent (SafeAgent member)	directory:safeagent
+NAPI London	napilondon.com	agent (TPO member)	directory:tpo
+Carringtons Residential Limited	carringtonsproperty.com	letting agent (SafeAgent member)	directory:safeagent
+ACCENCIS PROPERTY LTD	accencis.co.uk	property / block management (SIC 68320)	companies_house
+SOLID BASIS LTD	solidbasis.uk	property / block management (SIC 68320)	companies_house
+AYRES REAL ESTATE LIMITED	ayresrealestate.co.uk	property / block management (SIC 68320)	companies_house
+VALUNXT UK LTD	valunxt.co.uk	property / block management (SIC 68320)	companies_house
+COOL DYNAMICS GROUP LIMITED	cooldynamics.co.uk	property / block management (SIC 68320)	companies_house
+PARAMOUNT PILLARS PROPERTIES LTD	paramountpillarsproperties.com	property / block management (SIC 68320)	companies_house
+SIMMA PROPERTIES LIMITED	simmaproperties.co.uk	property / block management (SIC 68320)	companies_house
+FLOW SUPPORT SERVICES LIMITED	flowsupport.co.uk	property / block management (SIC 68320)	companies_house
+QUAIL PROPERTIES LIMITED	quailproperties.co.uk	property / block management (SIC 68320)	ch_bulk
+ISLANDBRIDGE PROPERTIES LIMITED	islandbridgeproperties.com	property / block management (SIC 68320)	ch_bulk
+SM & SONS PROPERTIES LTD	smsonsproperties.com	property / block management (SIC 68320)	ch_bulk
+CHANNEL ASSET MANAGEMENT LTD	channelassetmanagement.co.uk	property / block management (SIC 68320)	ch_bulk
+FIDES PROPERTIES LIMITED	fidesproperties.com	property / block management (SIC 68320)	ch_bulk
+WRJ COMMERCIAL LIMITED	wrjcommercial.co.uk	property / block management (SIC 68320)	companies_house
+PARKING PARTNERS ( MANAGEMENT SERVICES) LTD	parking-partners.co.uk	property / block management (SIC 68320)	companies_house
+CORNERWAYS PROPERTIES LTD	cornerwaysproperties.co.uk	property / block management (SIC 68320)	companies_house
+NEW CITY ESTATES GROUP LTD	newcityestates.co.uk	property / block management (SIC 68320)	companies_house
+CORE ACCOUNTING SERVICES LTD	coreaccountingservices.co.uk	managing agent (c/o on an RMC's registered office)	companies_house
+TERTIUS SOLUTIONS LTD	tertiussolutions.co.uk	property / block management (SIC 68320)	companies_house
+ESPLANADE ESTATES LTD	esplanadeestates.com	property / block management (SIC 68320)	companies_house
+Marylebone Asset Management Limited	maryleboneproperties.com	block / property manager (RICS-regulated firm)	directory:rics
+pappers.co.uk	pappers.co.uk	RTM managing agent	brave
+New Job Today	new-job-today.co.uk	block management company	brave
+Talents by StudySmarter	talents.studysmarter.co.uk	block management company	brave
+GOV.UK	find-and-update.company-information.service.gov.uk:443	leasehold management company	brave
+Lease Plans London	leaseplans-london.co.uk	leasehold management company	brave
+Cloud Security Wiki	secwiki.cloud	block management company	brave
+GeeksforGeeks	geeksforgeeks.org	block management company	brave
+blocks.cloud	blocks.cloud	block management company	brave
+Companies in Great Britain	gbcomp.p-o.co.uk	block management company	brave
+GitHub	github.com	block management company	brave
+simplyblock	simplyblock.io	block management company	brave
+(40 row(s))
+
+$ sql: SELECT count(*) n, sum(EXISTS(SELECT 1 FROM kv WHERE key='check_retry:'||f.id AND CAST(value AS INT)>=3)) used3, sum(EXISTS(SELECT 1 FROM kv WHERE key='check_retry_late:'||f.id)) late FROM firms f WHERE status='rejected' AND reject_reason GLOB 'site unreachable or blocks bots (Connect*'
+n	used3	late
+163	158	110
+(1 row(s))

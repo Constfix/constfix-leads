@@ -1,0 +1,83 @@
+== diag 0tgtidy-q2 at 2026-12-17T14:04:56Z (server time UTC) ==
+
+$ sql: SELECT date(ts) d, kind, mode, COUNT(*) n, SUM(buttons IS NOT NULL) with_buttons, SUM(done_at IS NOT NULL) acted FROM app_inbox WHERE ts >= datetime('now','-3 days') GROUP BY d, kind, mode ORDER BY d, n DESC
+d	kind	mode	n	with_buttons	acted
+2026-12-16	info	silent	35	0	0
+2026-12-16	pulse	silent	10	0	0
+2026-12-16	reply	ping	4	4	0
+2026-12-16	byhand	silent	2	0	0
+2026-12-16	supply	silent	2	0	0
+2026-12-16	failures	silent	1	0	0
+2026-12-16	kit	silent	1	0	0
+2026-12-16	problem	silent	1	0	0
+2026-12-16	report	silent	1	0	0
+2026-12-16	spam_stop	ping	1	0	0
+2026-12-16	warm	silent	1	1	0
+2026-12-17	info	silent	25	0	0
+2026-12-17	pulse	silent	7	0	0
+2026-12-17	alert	ping	3	1	0
+2026-12-17	reply	ping	3	3	0
+2026-12-17	supply	silent	2	0	0
+2026-12-17	byhand	silent	1	0	0
+2026-12-17	failures	silent	1	0	0
+2026-12-17	kit	silent	1	0	0
+2026-12-17	morning	ping	1	1	0
+2026-12-17	problem	silent	1	0	0
+2026-12-17	warm	silent	1	1	0
+(22 row(s))
+
+$ sql: SELECT kind, substr(title,1,30) t, COUNT(*) n, SUM(buttons IS NOT NULL) b, MIN(ts) first, MAX(ts) last FROM app_inbox WHERE ts >= datetime('now','-3 days') GROUP BY kind, t ORDER BY n DESC LIMIT 70
+kind	t	n	b	first	last
+info	🤖 ConstFix Leads started.	59	0	2026-12-16 01:07:12	2026-12-17 13:57:57
+alert	⚠️ 📞 AI call (test): Ray (test	3	1	2026-12-17 08:55:08	2026-12-17 13:04:46
+byhand	📝 1 supplier form need you: Da	1	0	2026-12-17 08:00:37	2026-12-17 08:00:37
+byhand	📝 2 supplier forms need you: B	1	0	2026-12-16 10:03:05	2026-12-16 10:03:05
+byhand	📝 2 supplier forms need you: F	1	0	2026-12-16 08:02:24	2026-12-16 08:02:24
+failures	🧯 Form failures, last 24 h: 12	1	0	2026-12-17 06:45:22	2026-12-17 06:45:22
+failures	🧯 Form failures, last 24 h: 26	1	0	2026-12-16 06:45:19	2026-12-16 06:45:19
+info	Email health: sales@constfix.c	1	0	2026-12-17 07:30:13	2026-12-17 07:30:13
+kit	📎 Reply kit for Damp & Mould S	1	0	2026-12-16 01:31:16	2026-12-16 01:31:16
+kit	📎 Reply kit for Michael Usher 	1	0	2026-12-17 10:58:27	2026-12-17 10:58:27
+morning	☀️ Morning digest · Wed 16 Dec	1	1	2026-12-17 05:00:13	2026-12-17 05:00:13
+problem	⚠️ The page cache is 1873.8 MB	1	0	2026-12-16 03:15:21	2026-12-16 03:15:21
+problem	⚠️ The page cache is 2558.5 MB	1	0	2026-12-17 03:15:24	2026-12-17 03:15:24
+pulse	⏱ 08:00-09:00: 2 forms sent (✅	1	0	2026-12-17 09:00:07	2026-12-17 09:00:07
+pulse	⏱ 08:00-09:00: 3 forms sent (✅	1	0	2026-12-16 09:00:11	2026-12-16 09:00:11
+pulse	⏱ 09:00-10:00: 0 forms sent, 1	1	0	2026-12-16 10:00:06	2026-12-16 10:00:06
+pulse	⏱ 09:00-10:00: 0 forms sent, 5	1	0	2026-12-17 10:00:07	2026-12-17 10:00:07
+pulse	⏱ 10:00-11:00: 0 forms sent, 5	1	0	2026-12-17 11:00:09	2026-12-17 11:00:09
+pulse	⏱ 10:00-11:00: 2 forms sent (✅	1	0	2026-12-16 11:00:25	2026-12-16 11:00:25
+pulse	⏱ 11:00-12:00: 1 forms sent (✅	1	0	2026-12-17 12:00:01	2026-12-17 12:00:01
+pulse	⏱ 11:00-12:00: 10 forms sent (	1	0	2026-12-16 12:00:29	2026-12-16 12:00:29
+pulse	⏱ 12:00-13:00: 11 forms sent (	1	0	2026-12-16 13:00:04	2026-12-16 13:00:04
+pulse	⏱ 12:00-13:00: 4 forms sent (✅	1	0	2026-12-17 13:00:03	2026-12-17 13:00:03
+pulse	⏱ 13:00-14:00: 21 forms sent (	1	0	2026-12-16 14:00:03	2026-12-16 14:00:03
+pulse	⏱ 13:00-14:00: 3 forms sent (✅	1	0	2026-12-17 14:00:28	2026-12-17 14:00:28
+pulse	⏱ 14:00-15:00: 13 forms sent (	1	0	2026-12-16 15:00:08	2026-12-16 15:00:08
+pulse	⏱ 15:00-16:00: 59 forms sent (	1	0	2026-12-16 16:00:06	2026-12-16 16:00:06
+pulse	⏱ 161 forms by 13:00, on track	1	0	2026-12-16 13:00:05	2026-12-16 13:00:05
+pulse	⏱ 17:00-18:00: 10 forms sent (	1	0	2026-12-16 18:00:28	2026-12-16 18:00:28
+pulse	⏱ 66 forms by 13:00, on track 	1	0	2026-12-17 13:00:03	2026-12-17 13:00:03
+reply	⚠️ JOB REQUEST from Damp & Mou	1	1	2026-12-16 01:31:16	2026-12-16 01:31:16
+reply	⚠️ Keep on file from CHANEYS L	1	1	2026-12-17 10:48:22	2026-12-17 10:48:22
+reply	⚠️ Keep on file from Clearscan	1	1	2026-12-17 08:37:31	2026-12-17 08:37:31
+reply	⚠️ Price question from Damp & 	1	1	2026-12-16 10:46:14	2026-12-16 10:46:14
+reply	⚠️ Question from Michael Usher	1	1	2026-12-17 10:58:27	2026-12-17 10:58:27
+reply	⚠️ Reply from MAK GUD LIMITED:	1	1	2026-12-16 10:56:17	2026-12-16 10:56:17
+reply	⚠️ Reply from THE ROYAL PARKS 	1	1	2026-12-16 13:27:24	2026-12-16 13:27:24
+report	📊 Wed 16 Dec · end of day	1	0	2026-12-16 18:00:09	2026-12-16 18:00:09
+spam_stop	⚠️ Email health: stopped cold 	1	0	2026-12-16 10:36:12	2026-12-16 10:36:12
+supply	⚠️ Forms: about 191 of 500 by 	1	0	2026-12-16 07:09:12	2026-12-16 07:09:12
+supply	⚠️ Forms: about 197 of 1000 by	1	0	2026-12-16 13:48:55	2026-12-16 13:48:55
+supply	⚠️ Forms: about 65 of 1000 by 	1	0	2026-12-17 12:17:57	2026-12-17 12:17:57
+supply	⚠️ Forms: about 84 of 1000 by 	1	0	2026-12-17 06:13:27	2026-12-17 06:13:27
+warm	⏰ Damp & Mould Solutions UK ha	1	1	2026-12-16 10:03:17	2026-12-16 10:03:17
+warm	⏰ MAK GUD LIMITED has waited 1	1	1	2026-12-17 11:01:28	2026-12-17 11:01:28
+(45 row(s))
+
+$ sql: SELECT date(ts) d, COUNT(*) n, SUM(mode='ping') ping, SUM(mode='silent') silent, SUM(mode='app') app, SUM(mode='full') full FROM app_inbox WHERE ts >= datetime('now','-4 days') GROUP BY d ORDER BY d
+(error: OperationalError: near "full": syntax error)
+
+$ sql: SELECT key, value FROM app_settings WHERE key LIKE 'notify.%'
+key	value
+(0 row(s))
