@@ -271,3 +271,49 @@ def test_score_counts_what_makes_her_sound_salesy():
                       "Brilliant. Um, we would love to help, absolutely.", "Fair enough. Um, how does it work?"])
     assert sc["repeated_reactions"] == 1 and sc["salesy"] >= 4 and sc["exclaims"] == 1 and sc["uncontracted"] >= 1
     assert sc["um_turns_in_a_row_max"] == 2 and sc["ums_per_turn"] == round(2 / 3, 2)
+
+
+# ---------------------------------------------------------------- 7. why a call's voice spoke no tag (calls 6-8)
+def test_the_call_metrics_say_why_no_tag_was_spoken():
+    from leadbot.voice import agent
+
+    class NoTransforms:                                  # a TTS class that refuses text_transforms
+        def __init__(self, **kw):
+            if "text_transforms" in kw:
+                raise TypeError("text_transforms")
+    svc = agent.spoken_voice(NoTransforms, {}, tts_model="eleven_v4_turbo")
+    pol = svc.leadbot_voice
+    said = pol.turn("[warmly] Fair enough. Um, how does that work?", [2])
+    assert "[" not in said
+    m = pol.metrics()
+    assert m["tags_spoken"] == 0 and m["tags_dropped"] == 1 and m["tags_off"] == "NoTransforms takes no text_transforms"
+    assert "tags_off" not in agent.VoicePolicy("eleven_v4_turbo", {}).metrics()           # v4 that can: nothing to say
+    assert agent.VoicePolicy("eleven_flash_v2_5", {}).metrics()["tags_off"].endswith("reads tags out (Flash)")
+
+
+def test_the_twilio_relay_never_sends_a_tag_to_its_voice(ctx):
+    import socket
+    import threading
+
+    from leadbot.voice import relay
+    from tests.test_b4_voice_natural import Stream, _call, _frame, _read
+    cid = _call(ctx, test=1)
+    st = Stream(["[warmly] Oh, lovely. ", "Who handles contractors there? "])
+    a, b = socket.socketpair()
+    done = threading.Event()
+    threading.Thread(target=lambda: (relay.converse(ctx, "tok1twilio", a.makefile("rb"), a.makefile("wb"),
+                                                    llm=st, sock=a, tick_s=0.05), done.set()), daemon=True).start()
+    f = b.makefile("rb")
+    b.sendall(_frame({"type": "prompt", "voicePrompt": "Yes, that could be of interest.", "last": True}))
+    got = []
+    while True:
+        m = _read(f)
+        got.append(m.get("token", ""))
+        if m.get("last"):
+            break
+    b.shutdown(socket.SHUT_WR)
+    assert done.wait(5)
+    assert "Oh, lovely." in "".join(got) and "[" not in "".join(got), got
+    assert cid
+    a.close()
+    b.close()
