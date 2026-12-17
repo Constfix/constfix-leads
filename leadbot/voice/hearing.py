@@ -78,11 +78,12 @@ def month_spend_gbp(ctx, c: dict) -> float:
     return usd * float(c.get("usd_gbp") or 0.79)
 
 
-def record_spend(ctx, seconds: float, call_id=None, provider: str = "deepgram") -> float:
-    """The seconds of caller audio sent to the hosted speech-to-text on one call -> spend (USD). Returns the cost."""
+def record_spend(ctx, seconds: float, call_id=None, provider: str = "deepgram", premium: float = 1.0) -> float:
+    """The seconds of caller audio sent to the hosted speech-to-text on one call -> spend (USD). Returns the cost.
+    premium: HEARING-VOCAB - ElevenLabs adds 20% to audio transcribed with keyterms."""
     if ctx is None or getattr(ctx, "db", None) is None or seconds <= 0:
         return 0.0
-    cost = round(seconds / 60.0 * USD_PER_MIN[provider], 6)
+    cost = round(seconds / 60.0 * USD_PER_MIN[provider] * max(1.0, float(premium or 1.0)), 6)
     ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES (?, ?, ?, ?)",
                    (provider, max(1, int(round(seconds))), cost, f"voice call {call_id}" if call_id else "voice call"))
     return cost
@@ -130,16 +131,18 @@ def _why(e: Exception) -> str:
     return f"{type(e).__name__}{' HTTP ' + str(status) if status else ''}{': ' + reason[:60] if reason else ''}"
 
 
-def check_scribe(key_: str, c: dict, timeout: float = 6.0) -> tuple[bool, str]:
+def check_scribe(key_: str, c: dict, timeout: float = 6.0, terms: list[str] | None = None) -> tuple[bool, str]:
     """(ElevenLabs' realtime speech-to-text answered?, why not): opens the same endpoint a call uses (Scribe v2
-    Realtime, pcm_16000, commit manual), waits for session_started, sends a quarter second of silence. Never the key."""
+    Realtime, pcm_16000, commit manual, terms as keyterms), waits for session_started, sends a quarter second of
+    silence. Never the key."""
     import asyncio
     import base64
     import json
     from urllib.parse import urlencode
 
     q = urlencode({"model_id": str(c.get("scribe_model") or "scribe_v2_realtime"), "audio_format": "pcm_16000",
-                   "commit_strategy": "manual", "language_code": str(c.get("scribe_language") or "en")})
+                   "commit_strategy": "manual", "language_code": str(c.get("scribe_language") or "en"),
+                   **({"keyterms": list(terms)} if terms else {})}, doseq=True)
 
     async def go():
         async with _ws_connect(f"{SCRIBE_LISTEN}?{q}", {"xi-api-key": key_}, timeout) as ws:
@@ -187,7 +190,25 @@ def check_deepgram(key_: str, c: dict, timeout: float = 6.0) -> tuple[bool, str]
         return False, _why(e)
 
 
-CHECKS = {"scribe": check_scribe, "deepgram": check_deepgram}
+def check_scribe_vocab(key_: str, c: dict, timeout: float = 6.0, check=None) -> tuple[bool, str]:
+    """HEARING-VOCAB: the start-up check with our keyterms. Refused with them but fine without -> Scribe is used and
+    calls send no keyterms (_STATE['scribe']['keyterms_ok'] False), so a keyterm ElevenLabs dislikes never costs the
+    hosted hearing."""
+    check = check or check_scribe
+    terms = vocab_terms(c)
+    ok, why = check(key_, c, timeout, terms=terms)
+    if ok:
+        _st("scribe")["keyterms_ok"] = True
+        return ok, f"{why}, {len(terms)} keyterms"
+    ok2, why2 = check(key_, c, timeout, terms=None)
+    if ok2:
+        _st("scribe")["keyterms_ok"] = False
+        log.warning("speech-to-text: scribe refused our keyterms (%s) - calls send none", why)
+        return True, f"{why2} (keyterms refused: {why})"
+    return False, why2
+
+
+CHECKS = {"scribe": check_scribe_vocab, "deepgram": check_deepgram}
 
 
 def ensure_checked(cfg: dict | None, env=None, start=None, probe=None, now=time.time) -> None:
@@ -252,6 +273,8 @@ class TurnCollector:
         self.sent_s = 0.0                                # audio seconds sent to the service (spend)
         self.turns_hosted = 0
         self.turns_whisper = 0
+        self.keyterms = 0                                # HEARING-VOCAB: keyterms sent with this call's audio
+        self.premium = 1.0                               # ... and what they add to the audio's price
 
     # -- what the pipeline sees
     def audio(self, pcm: bytes, sample_rate: int | None = None) -> None:
@@ -345,6 +368,8 @@ class TurnCollector:
                         "stt_commit_ms": self.commit_ms[:20]})
         if self.dead_why:
             out["stt_fallback"] = self.dead_why
+        if self.keyterms:
+            out["stt_keyterms"] = self.keyterms
         return out
 
 
@@ -358,8 +383,10 @@ def _lang(code: str):
         return code
 
 
-def _base(provider: str, c: dict, key_: str):
-    """(Pipecat's service class, a function that calls its __init__ on an instance) for the provider."""
+def _base(provider: str, c: dict, key_: str, terms: list[str] | None = None):
+    """(Pipecat's service class, a function that calls its __init__ on an instance) for the provider. terms: the
+    call's vocabulary (HEARING-VOCAB, vocab_terms) - Scribe keyterms, Deepgram keyterm; None = KEYTERMS."""
+    terms = list(KEYTERMS) if terms is None else list(terms)
     if provider == "scribe":
         from pipecat.services.elevenlabs.stt import ElevenLabsRealtimeSTTService as Svc
         try:
@@ -368,7 +395,8 @@ def _base(provider: str, c: dict, key_: str):
         except ImportError:
             manual = None
         opts = {"model": str(c.get("scribe_model") or "scribe_v2_realtime"),
-                "language": _lang(str(c.get("scribe_language") or "en")), "keyterms": list(KEYTERMS)}
+                "language": _lang(str(c.get("scribe_language") or "en")),
+                **({"keyterms": terms[:SCRIBE_MAX_TERMS]} if terms else {})}
 
         def init(self):
             kw = {"api_key": key_, "sample_rate": 16000, **({"commit_strategy": manual} if manual else {})}
@@ -385,7 +413,7 @@ def _base(provider: str, c: dict, key_: str):
     opts = {"model": str(c.get("deepgram_model") or "nova-3"),
             "language": _lang(str(c.get("deepgram_language") or "en-GB")),
             "punctuate": True, "smart_format": True, "interim_results": True,
-            "endpointing": int(c.get("deepgram_endpointing_ms") or 300), "keyterm": list(KEYTERMS)}
+            "endpointing": int(c.get("deepgram_endpointing_ms") or 300), "keyterm": terms[:DEEPGRAM_MAX_TERMS]}
 
     def init(self):
         kw = {"api_key": key_, "sample_rate": 16000, "encoding": "linear16"}
@@ -402,10 +430,10 @@ def _base(provider: str, c: dict, key_: str):
     return Svc, init
 
 
-def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram"):
+def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram", terms: list[str] | None = None):
     """The provider's Pipecat service wrapped so a call gets ONE transcript per turn, falls back to whisper_text(pcm)
     for a turn the service didn't answer and for the rest of the call once it fails, and never passes an error on as
-    fatal. .leadbot_hearing is the call's TurnCollector (metrics, spend)."""
+    fatal. .leadbot_hearing is the call's TurnCollector (metrics, spend). terms: the call's vocabulary."""
     import asyncio
 
     from pipecat.frames import frames as F
@@ -418,13 +446,19 @@ def make_stt(c: dict, key_: str, whisper_text, provider: str = "deepgram"):
     audio_cls = getattr(F, "InputAudioRawFrame", None) or getattr(F, "AudioRawFrame")
     error_cls = getattr(F, "ErrorFrame", None)
     tf_cls = F.TranscriptionFrame
-    Svc, init = _base(provider, c, key_)
+    if provider == "scribe" and _st("scribe").get("keyterms_ok") is False:
+        terms = []                                       # HEARING-VOCAB: its start-up check refused our keyterms
+    Svc, init = _base(provider, c, key_, terms)
+    n_terms = len(list(KEYTERMS) if terms is None else terms)
 
     class HearingSTT(Svc):
         def __init__(self):
             init(self)
             self.leadbot_hearing = TurnCollector(settle_s=SETTLE_S[provider], provider=provider,
                                                  at_once=provider == "scribe" and _on(c.get("stt_flush_at_once", True)))
+            self.leadbot_hearing.keyterms = n_terms      # HEARING-VOCAB: the call's vocabulary (metrics, spend)
+            if provider == "scribe" and n_terms:
+                self.leadbot_hearing.premium = KEYTERM_PREMIUM
             self._leadbot_tick = None
             self._leadbot_last = None
 
@@ -1104,3 +1138,210 @@ def screen(text: str, seg: dict | None, s: dict | None = None, over_sarah: bool 
             out.update(verdict="phantom", why="stock phrase from a short, quiet segment")
             return out
     return out
+
+
+# ---------------------------------------------------------------- HEARING-VOCAB 17 Dec: the words calls are about
+# Ray's live call 13 (Scribe v2 Realtime): 'contractors' came back as 'containers', the firm Urang as 'You rang' (4
+# times), Reactik as 'ReactiQ'. Each speech-to-text is told the words and firm names these calls use:
+#   - Scribe v2 Realtime: `keyterms` on the websocket (ElevenLabs: at most 100 keyterms and 1,000 characters in all;
+#     the audio of a call with keyterms costs 20% more) - context-aware biasing, not a forced spelling;
+#   - Deepgram Nova-3 (dormant): `keyterm` (500 tokens a request at most; Deepgram: the most important 20-50 terms);
+#   - whisper (fallback): the words in its initial_prompt (whisper reads ~224 tokens of prompt at most).
+# Then fix_words() maps the few known mishearings back, only where the context says so (careful: a wrong 'fix' puts
+# words in the caller's mouth). limits voice.stt_vocab (default on; off = the four original keyterms, no fixes).
+TRADE_TERMS = ("ConstFix", "contractors", "approved contractors list", "repairs and maintenance", "maintenance",
+               "block management", "managing agent", "property management", "RMC", "RTM", "leasehold",
+               "leaseholders", "EICR", "asbestos", "damp and mould", "fire door", "fire risk assessment", "CHAS",
+               "RAMS", "SafeContractor", "Constructionline", "section 20", "service charge")
+# firms callers are likely to name: Ray's job-givers and clients, firms in talks, the biggest competitors. Firm names
+# only - never a person's name (contact names are under NDA).
+COMPANY_TERMS = ("Urang", "Reactik", "GPPM", "XL Property", "Mayfords", "Northwood", "Fuller Gilbert", "Rightio",
+                 "Serviceteam", "Crabtree", "IPM", "Rendall & Rittner", "HML Group", "Fexco", "Encore",
+                 "Xtra Maintenance", "Dayco", "FirstPort", "Foxtons")
+SCRIBE_MAX_TERMS, SCRIBE_MAX_CHARS = 100, 1000           # ElevenLabs realtime keyterm limits
+DEEPGRAM_MAX_TERMS = 50                                  # Deepgram: 20-50 terms work best (500 tokens at most)
+TERM_MAX_CHARS, TERM_MAX_WORDS = 50, 5                   # ElevenLabs' batch limits per keyterm: kept for realtime too
+VOCAB_FIRMS_DEFAULT = 10                                 # firm names from our own data (the firms table)
+KEYTERM_PREMIUM = 1.2                                    # ElevenLabs: +20% on audio transcribed with keyterms
+_ODD = re.compile(r"[^A-Za-z0-9&'.\- ]")
+_SUFFIX = re.compile(r"(?i)[\s,]+(?:ltd\.?|limited|llp|plc|l\.l\.p\.|co\.?|company|uk|\(uk\))$")
+
+
+def vocab_on(cfg: dict | None) -> bool:
+    v = (cfg or {}).get("stt_vocab")
+    return v in (None, "") or str(v).strip().lower() not in ("0", "false", "no", "off")
+
+
+def firm_term(name: str | None) -> str | None:
+    """A firm's name as a keyterm: no '(...)', no Ltd / Limited / LLP, at most TERM_MAX_WORDS words and TERM_MAX_CHARS
+    characters; None for anything that isn't a usable firm name (blank, a test phone)."""
+    raw = str(name or "")
+    if not raw.strip() or "test" in raw.lower() or "@" in raw:
+        return None
+    n = re.sub(r"\([^)]*\)", " ", raw)
+    n = " ".join(n.replace("’", "'").split()).strip(" ,.-")
+    for _ in range(3):
+        n = _SUFFIX.sub("", n).strip(" ,.-")
+    if not n or len(n) < 2:
+        return None
+    if len(n.split()) > TERM_MAX_WORDS or len(n) > TERM_MAX_CHARS:
+        return None
+    return n
+
+
+def _firms_from_db(ctx, n: int) -> list[str]:
+    """Up to n firm names from our own data: the block / property managers we found, best scored first."""
+    if ctx is None or getattr(ctx, "db", None) is None or n <= 0:
+        return []
+    try:
+        rows = ctx.db.all("SELECT name FROM firms WHERE status NOT IN ('rejected','dnc') AND name IS NOT NULL "
+                          "AND (firm_type LIKE '%block%' OR firm_type LIKE '%manag%' OR segment='core') "
+                          "ORDER BY COALESCE(score, 0) DESC, id LIMIT ?", (int(n) * 3,))
+    except Exception:                                    # noqa: BLE001 - no firms table (tests, a fresh database)
+        return []
+    out = []
+    for r in rows:
+        t = firm_term(r["name"] if hasattr(r, "keys") else r[0])
+        if t and t.lower() not in {x.lower() for x in out}:
+            out.append(t)
+        if len(out) >= n:
+            break
+    return out
+
+
+def vocab_terms(cfg: dict | None = None, ctx=None, company: str | None = None, max_terms: int = SCRIBE_MAX_TERMS,
+                max_chars: int = SCRIBE_MAX_CHARS) -> list[str]:
+    """The call's vocabulary, most important first, within the limits (count, total characters): our trade words, the
+    firm being called, the firms callers name (COMPANY_TERMS), limits voice.stt_vocab_extra, then firm names from our
+    data (voice.stt_vocab_firms, default 10). Off (voice.stt_vocab false): the four original keyterms."""
+    c = cfg or {}
+    if not vocab_on(c):
+        return list(KEYTERMS)
+    extra = c.get("stt_vocab_extra") or []
+    if isinstance(extra, str):
+        extra = [x for x in extra.split(",")]
+    try:
+        nf = int(c.get("stt_vocab_firms", VOCAB_FIRMS_DEFAULT))
+    except (TypeError, ValueError):
+        nf = VOCAB_FIRMS_DEFAULT
+    cands = [*TRADE_TERMS, firm_term(company), *COMPANY_TERMS, *(firm_term(x) for x in extra),
+             *_firms_from_db(ctx, max(0, min(nf, 40)))]
+    out, seen, used = [], set(), 0
+    for t in cands:
+        t = " ".join(_ODD.sub(" ", str(t or "")).split()).strip(" &'.-")    # letters, digits, & ' . - only
+        if not t or t.lower() in seen or len(t) > TERM_MAX_CHARS or len(t.split()) > TERM_MAX_WORDS:
+            continue
+        if len(out) >= max_terms or used + len(t) > max_chars:
+            continue
+        out.append(t)
+        seen.add(t.lower())
+        used += len(t)
+    return out
+
+
+def use_terms(svc, terms: list[str] | tuple | None, prompt: str | None = None) -> None:
+    """The call's own vocabulary (with the firm being called) on a speech-to-text that has not connected yet: Scribe's
+    keyterms / Deepgram's keyterm (sent when it connects), and whisper's prompt (the fallback, or whisper itself).
+    Never raises."""
+    if svc is None or not terms:
+        return
+    try:
+        terms = list(terms)
+        st = getattr(svc, "_settings", None)
+        col = getattr(svc, "leadbot_hearing", None)
+        prov = getattr(col, "provider", None)
+        if prov == "scribe" and st is not None and hasattr(st, "keyterms") and \
+                _st("scribe").get("keyterms_ok") is not False:
+            st.keyterms = terms[:SCRIBE_MAX_TERMS]
+            col.keyterms, col.premium = len(st.keyterms), KEYTERM_PREMIUM
+        elif prov == "deepgram" and st is not None and hasattr(st, "keyterm"):
+            st.keyterm = terms[:DEEPGRAM_MAX_TERMS]
+            col.keyterms = len(st.keyterm)
+        if prompt:
+            holder = getattr(svc, "leadbot_vocab", None)
+            if isinstance(holder, dict):
+                holder["prompt"] = prompt
+            model = getattr(svc, "_model", None)
+            if model is not None and hasattr(model, "_prompt"):
+                model._prompt = prompt
+    except Exception as e:                               # noqa: BLE001 - the vocabulary it was built with stays
+        log.warning("speech-to-text: call vocabulary not set (%s)", type(e).__name__)
+
+
+def whisper_prompt(base: str, terms: list[str] | tuple, max_chars: int = 700) -> str:
+    """whisper's initial_prompt: the call described, then the words and names it may hear (whisper reads ~224 tokens
+    of prompt at most, so it stays under ~700 characters)."""
+    words = [t for t in terms if t.lower() not in base.lower()]
+    tail = ""
+    for t in words:
+        nxt = (tail + ", " if tail else "") + t
+        if len(base) + len(" Words and names: ") + len(nxt) + 1 > max_chars:
+            break
+        tail = nxt
+    return f"{base} Words and names: {tail}." if tail else base
+
+
+# the mishearings seen live, mapped back only in their context. (pattern, replacement, guard) - guard(text, match,
+# expect_company) says whether this one is a mishearing.
+_NOT_CONTRACTORS = re.compile(r"(?i)\b(?:bins?|waste|rubbish|skips?|storage|shipping|recycling|refuse|food|plastic|"
+                              r"garden|paint|chemical|oil|water|sharps|clinical|wheelie)\b")
+_FIRM_BEFORE = re.compile(r"(?i)\b(?:use|uses|using|used|with|from|for|at|called|through|via|by|it'?s|its|it is|"
+                          r"was|were|work|works|worked|contract|contracts|and|or|like|named|go to|goes to)[ ,]*$")
+_FIRM_AFTER = re.compile(r"(?i)^[ ,]*(?:property|properties|management|managing|ltd|limited|group|services|lettings|"
+                         r"estates|homes|do|does|did|handle|handles|look|looks|manage|manages|have|has)\b")
+_ASKS_FIRM = re.compile(r"(?i)\bwho\b[^.?!]{0,40}\b(?:look|looks|handle|handles|do|does|use|uses|deal|deals|call|"
+                        r"calls|manage|manages|sort|sorts)\b|\bwhich (?:company|firm|contractor|contractors|agent)\b|"
+                        r"\bwho(?:'s| is| are) (?:your|you with)\b|\bwhat(?:'s| is) the (?:company|firm)\b")
+
+
+def asks_for_firm(said: str | None) -> bool:
+    """Sarah's last line asks who / which firm ('who looks after your contractors at the moment?'): a firm's name is
+    the likely answer."""
+    return bool(_ASKS_FIRM.search(str(said or "")))
+
+
+def _waste_near(text: str, m) -> bool:
+    words = text[max(0, m.start() - 40):m.end() + 40]
+    return bool(_NOT_CONTRACTORS.search(words))
+
+
+def _firm_context(text: str, m, expect: bool) -> bool:
+    before, after = text[:m.start()], text[m.end():]
+    if _FIRM_BEFORE.search(before) or _FIRM_AFTER.search(after):
+        return True
+    rest = re.sub(r"(?i)\b(?:um+|er+|uh+|oh|yeah|yes|well|so|it'?s|we|they|use|that'?s|mostly|usually)\b", "",
+                  before + " " + after)
+    return expect and not re.search(r"[A-Za-z]{2,}", rest)       # their whole answer, after 'who looks after...?'
+
+
+FIXES = (
+    (re.compile(r"(?i)\bcontainers\b"), "contractors", lambda t, m, e: not _waste_near(t, m)),
+    (re.compile(r"(?i)\bcontainer\b"), "contractor", lambda t, m, e: not _waste_near(t, m)),
+    (re.compile(r"(?i)\byou[ -]?rang\b"), "Urang", _firm_context),
+    (re.compile(r"(?i)\b(?:react[ -]?i[qk]|react[ -]?ick|react[ -]?tick|reaktik|reactiq|reactic)\b"), "Reactik",
+     lambda t, m, e: True),
+    (re.compile(r"(?i)\bcon(?:st?)?[ -]?fix\b"), "ConstFix", lambda t, m, e: True),
+)
+
+
+def fix_words(text: str | None, expect_firm: bool = False) -> tuple[str, list[str]]:
+    """(the caller's words with the known mishearings of our vocabulary mapped back, the terms fixed). Only the
+    FIXES above, each in its own context: 'containers' unless bins / waste / storage are near; 'you rang' only where
+    a firm's name fits (after 'we use', 'it's', 'from'...; before 'do', 'handle', 'management'...; or as their whole
+    answer when Sarah just asked who looks after it); 'ReactiQ' and its spellings always."""
+    t = str(text or "")
+    fixed: list[str] = []
+    for pat, rep, guard in FIXES:
+        out, pos = [], 0
+        for m in pat.finditer(t):
+            if m.group(0).lower() == rep.lower() or not guard(t, m, expect_firm):
+                continue
+            new = rep
+            if rep[0].islower() and m.group(0)[:1].isupper():
+                new = rep[0].upper() + rep[1:]            # sentence start stays capitalised
+            out.append(t[pos:m.start()] + new)
+            pos = m.end()
+            fixed.append(rep)
+        if out:
+            t = "".join(out) + t[pos:]
+    return t, fixed

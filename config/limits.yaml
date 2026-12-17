@@ -377,6 +377,12 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                    # Deepgram only if DEEPGRAM_API_KEY is saved -> the whisper above; mid-call failure ->
                                    # whisper for the rest of the call. scribe | deepgram | whisper pin one
   stt_monthly_cap_gbp: 10          # hosted hearing (Scribe / Deepgram, spend table): above this month's spend -> whisper
+  stt_vocab: true                  # HEARING-VOCAB 17 Dec (Ray's call 13: 'containers', 'You rang', 'ReactiQ'): the call's
+                                   # trade words + firm names go to the speech-to-text (Scribe keyterms: <= 100 terms /
+                                   # 1,000 characters, +20% on that call's hearing cost; Deepgram keyterm; whisper's
+                                   # prompt) and known mishearings are mapped back in context. false = as before
+  stt_vocab_firms: 10              # firm names from our own data (the firms table) added to each call's vocabulary
+  # stt_vocab_extra: "Name One, Name Two"   # more firm names / words (firm names only - never a person's name)
   ack_at_s: 1.2                    # STT-LATENCY: the 'Mm, okay.' clip only if nothing is ready 1.2 s after the
   ack_every: 3                     # caller's last sound, and at most one turn in 3 (9 in 14 turns sounded canned)
   vad_start_s: 0.2                 # the caller is noticed within 0.2 s; Sarah stops once they keep talking over her
