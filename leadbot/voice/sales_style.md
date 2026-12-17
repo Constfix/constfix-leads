@@ -1141,3 +1141,57 @@ https://raw.githubusercontent.com/SYSTRAN/faster-whisper/master/README.md · [DS
 Sources (summarised): [VAPI-EM] https://docs.vapi.ai/assistants/email-address-reading · [AAI]
 https://www.assemblyai.com/blog/why-voice-agents-mishear-names-numbers-codes (vendor) · [CCH]
 https://www.callcentrehelper.com/the-uk-phonetic-alphabet-208583.htm
+
+## Research 2.24 - What the published voice-agent prompting guides agree on (ElevenLabs, Retell, Vapi, Deepgram, LiveKit) (17 Dec)
+
+**Structure**
+- Use clear sections, each rule stated once:
+  - ElevenLabs uses Personality, Environment, Tone, Goal, Guardrails and Tools [11PG].
+  - Retell uses Role, Call flow, Steps, Closing and special handling [RPG].
+- Put all non-negotiable rules in one Guardrails section, and repeat the one or two most important near the end,
+  because models favour recent context [11PG].
+- Keep it short:
+  - ElevenLabs warns that prompts over about 2,000 tokens add latency and cost [11PG].
+  - Retell's worked example cut a prompt from about 970 words to about 300, with the comment that longer isn't better.
+  - Fix the underlying instruction rather than adding one "don't" per failure [RPG].
+- Show, don't describe: short before and after examples change behaviour more than adjectives like "be
+  conversational" [LK].
+
+**Writing for the ear**
+- One or two short sentences per turn. Lead with a short first sentence, which cuts the perceived delay [DG][VAPI].
+- No markdown, bullets, brackets or symbols in the output. Write numbers, dates, money and email addresses as words
+  [DG][11PG].
+- Tool inputs still need the written form ("sales@…"), so say so in each tool's parameter description [11PG].
+- One question at a time, and at most about three options at once [VAPI].
+
+**Latency-friendly answers**
+- Answer as if the information is to hand. Avoid "let me check" in normal replies [DG].
+- For slow tools, the server plays a short holding line. The model shouldn't narrate before a tool call [DG][VAPI].
+
+**Guardrails**
+- Pair every out-of-scope rule with a fallback phrase, and always have a route to a human [DG].
+- Enforce the critical rules in code, not only in the prompt, because emphatic prompt rules aren't reliable [DG].
+- For Sarah, the rules check_reply must enforce whatever the prompt says:
+  - says she's an AI when asked;
+  - no prices except £120 + VAT;
+  - no times;
+  - no client names;
+  - no "M25" or "Home Counties";
+  - no gas, boilers or fire-door certification.
+
+**What this means for Sarah's prompt (HUMAN-C)**
+- Sections: Who Sarah is / Why we're calling / Call flow / Speaking style / Facts she may use (from the profile and
+  capability statement) / Guardrails / Tools.
+- Speaking style lives in one place: the turn-length and filler limits from 2.7 and 2.13, plus the British English
+  list from 2.14 in short form.
+- Keep the prompt to about 2,000 tokens or less. Move long research here and keep only the rules in the prompt.
+- Give 3-5 short example exchanges, chosen for the hardest moments:
+  - "are you a robot?";
+  - "send it to info@";
+  - a busy caller;
+  - a gas question;
+  - a "no".
+
+Sources (summarised): [11PG] https://elevenlabs.io/docs/eleven-agents/best-practices/prompting-guide · [RPG]
+https://docs.retellai.com/build/prompt-engineering-guide · [DG] https://developers.deepgram.com/docs/prompting-voice-agents ·
+[VAPI] https://docs.vapi.ai/prompting-guide · [LK] https://livekit.com/blog/prompting-voice-agents-to-sound-more-realistic
