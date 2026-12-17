@@ -52,7 +52,9 @@ CREATE TABLE IF NOT EXISTS voice_calls (
   est_gbp REAL NOT NULL DEFAULT 0,
   handed_off INTEGER NOT NULL DEFAULT 0,
   email_given TEXT,                 -- the contractors' address the caller gave (company / role, or a named one held)
-  email_kind TEXT                   -- role | person (the email lane's director check decides at hand-off)
+  email_kind TEXT,                  -- role | person (the email lane's director check decides at hand-off)
+  ray_list_at TEXT,                 -- HUMAN-D2: Ray tapped 'on their list' (never inferred)
+  ray_job_at TEXT                   -- HUMAN-D2: Ray tapped 'first job' (never inferred)
 );
 """
 DEFAULTS = {"enabled": False, "transport": "sip", "monthly_cap_gbp": 0, "est_gbp_per_call": 0.05,
@@ -71,7 +73,8 @@ def ensure(db) -> None:
     consent.ensure(db)
     db.executescript(SCHEMA)
     have = {r[1] for r in db.all("PRAGMA table_info(voice_calls)")}
-    for col in ("email_given", "email_kind"):            # Ray 23:19: the contractors' address (added to old tables)
+    # Ray 23:19: the contractors' address; HUMAN-D2: Ray's taps 'on their list' / 'first job' (added to old tables)
+    for col in ("email_given", "email_kind", "ray_list_at", "ray_job_at"):
         if col not in have:
             db.execute(f"ALTER TABLE voice_calls ADD COLUMN {col} TEXT")
 
