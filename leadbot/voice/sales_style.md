@@ -1547,3 +1547,54 @@ Play a property manager at a London managing agent. Try each moment once and not
 
 Sources (summarised): [ICO-TEL] https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/electronic-and-telephone-marketing/telephone-marketing/ ·
 [SAV] https://pmcareers.savills.com/jobs/7636203-residential-head-concierge-the-music-box-london
+
+## Research 2.32 - UK GDPR for call transcripts: retention, privacy notice, deletion requests (note for Ray; not legal advice) (17 Dec)
+
+**What the ICO says**
+- **Retention:** UK GDPR sets no fixed periods. You decide how long to keep data, justify it, write it in a
+  retention policy, and review it. Don't keep data indefinitely "just in case". When it's no longer needed, delete it
+  or make it anonymous. Storing it offline isn't deleting it [ICO-SL].
+- **Objecting to direct marketing** is an absolute right. You must stop. You keep just enough to suppress them, and
+  never remove anyone from the suppression list. You must answer within one month. People must be told about this
+  right explicitly by your first contact with them [ICO-OBJ].
+- **Erasure requests:** answer within one month. They apply, for example, when the data is no longer needed or when
+  someone objects to direct marketing [ICO-ER].
+- **Example:** one council's call-recording notice keeps recordings for three months, for quality, complaints and
+  protecting staff [WAV].
+
+**Suggested policy (Ray decides; worth a quick check with an adviser)**
+
+| Data | Keep for | Why |
+|---|---|---|
+| Full transcripts (both sides) | **90 days**, then delete, or anonymise (remove names, emails, numbers) if kept for Sarah's quality testing | Quality checks, disputes, what was agreed |
+| Call outcome log (firm, role, next step, agreed email, callback date) | While there's an active relationship, plus **24 months** after last contact, then delete | Following up and onboarding |
+| Suppression list (number or firm, "objected", date) | **Indefinitely**, minimum details only | So we never call or email them again (ICO) |
+| Names spoken on calls | Don't store them. Redact them from transcripts | Ray's roles-only rule |
+
+**What the privacy notice (on constfix.co.uk) should say**
+- Who we are: ConstFix Ltd, registered office, and a contact email.
+- That our calls are made by an AI assistant.
+- That calls are converted to text, both sides, and which details we keep.
+- Why we keep it, and on what lawful basis (probably legitimate interests for B2B, with a short balancing note).
+- Who processes it for us: the phone carrier, the AI model provider, and the voice provider. Ray or HUMAN-A should
+  list the actual suppliers, and any transfers outside the UK.
+- How long each type of data is kept (the table above).
+- People's rights: access, erasure, and a clear, separate line on the right to object to marketing. Also how to
+  complain to the ICO.
+- Ray's emails (2.29) should link to the notice beside the opt-out line.
+
+**"Is this call recorded?"** Sarah's answer must match reality. If audio isn't kept but text is, the truthful answer
+is: "We don't keep a recording, but the call's written down so Ray has a note of it." HUMAN-A must confirm the real
+setting. **Flag.**
+
+**Handling a deletion request**
+1. Log the date. It's due within one month.
+2. Delete their transcripts and contact details.
+3. Keep a minimal suppression entry.
+4. Confirm by email (Ray sends).
+5. If any data is held by a supplier, ask them to delete it too.
+
+Sources (summarised): [ICO-SL] https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/data-protection-principles/a-guide-to-the-data-protection-principles/storage-limitation/ ·
+[ICO-OBJ] https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-object ·
+[ICO-ER] https://ico.org.uk/for-organisations/guide-to-dp/guide-to-the-uk-gdpr/individual-rights/right-to-erasure ·
+[WAV] https://www.waverley.gov.uk/Services/Council-information/Freedom-of-information-FOI-and-data-protection/Service-specific-privacy-notices/Privacy-notice-for-call-recordings
