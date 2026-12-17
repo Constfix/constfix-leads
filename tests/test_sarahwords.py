@@ -196,3 +196,46 @@ def test_a_robot_call_never_says_its_set_phrase_twice(ctx):
                  history=[("them", "Hello?"), ("ai", "Quick one, I'll keep it quick, is now okay?")])
     out = _say(s, "Yeah, go on then.")
     assert "quick" not in out.lower() and "Who looks after contractors there?" in out
+
+
+# ---------------------------------------------------------------- 4. fewer 'sorry's (39.5 a hundred turns vs 2.1)
+@pytest.mark.parametrize("text,want", [
+    ("Sorry about the line, it's Sarah from ConstFix.", "It's Sarah from ConstFix."),     # never blame the line
+    ("Sorry, I'll keep it quick.", "I'll keep it quick."),
+    ("Okay, sorry, we do repairs across London.", "We do repairs across London."),
+])
+def test_a_sorry_in_front_of_a_plain_point_goes(text, want):
+    assert words.tidy(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "Sorry, what was that?", "Sorry?", "Sorry, I didn't quite catch that. Could you say it again?",   # asking again
+    "Ah, sorry to hear that.", "Oh no, sorry about the leak.",                                        # sympathy
+    "Sorry, my mistake.", "Sorry, I got that wrong.",                                                 # owning it
+    "Sorry to catch you at a busy moment. Is there a better time?",                                   # once a call
+])
+def test_asking_again_sympathy_owning_a_mistake_and_one_busy_sorry_stay(text):
+    assert words.tidy(text) == text
+
+
+@pytest.mark.parametrize("text,want", [
+    ("Sorry to catch you mid-task. Is there a better time?", "Is there a better time?"),
+    ("Sure. Ah, I get that, sorry to add to the pile.", "Sure. Ah, I get that."),
+    ("Okay. Sorry, I've probably caught you at a busy moment.", "Okay."),
+])
+def test_sorry_for_calling_is_said_once_a_call(text, want):
+    assert words.Tidy([{"who": "ai", "text": "Sorry to bother you, is now okay?"}]).sentence(text) == want
+
+
+def test_one_sorry_a_turn():
+    t = words.Tidy([])
+    assert t.sentence("Sorry, what was that?") == "Sorry, what was that?"
+    assert t.sentence("Sorry, I'll be quick, who looks after contractors?") == \
+        "I'll be quick, who looks after contractors?"
+
+
+def test_a_robot_call_does_not_keep_apologising(ctx):
+    s = _session(ctx, "Sorry to catch you mid-task. Sorry, I'll keep it quick. Who looks after contractors there?",
+                 history=[("them", "Hello?"), ("ai", "Sorry to bother you, have you got two minutes?")])
+    out = _say(s, "I'm a bit busy to be honest.")
+    assert "sorry" not in out.lower()

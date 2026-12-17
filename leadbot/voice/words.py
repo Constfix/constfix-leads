@@ -16,6 +16,11 @@ the set is used anywhere): see NOTES-sarahwords.md. What this does, one lesson a
      got a form?', 'pass that on', 'at the weekend'); at most one British marker a turn (brilliant, lovely, cheers, no
      worries, to be honest ...) and each set phrase once a call ('a quick one', 'I'll keep it quick', 'that sort of
      thing', 'basically'): a repeat becomes the plain word or goes.
+  4. Fewer 'sorry's (the biggest gap: 39.5 a hundred of her turns on #266-#308 vs 2.1 in real calls). Asking them
+     to say it again ('Sorry, what was that?' - Ray's line), sympathy ('sorry to hear that') and owning a mistake
+     ('Sorry, my mistake.') stay. Sorry for the line goes (never blame the line). 'Sorry to catch you at a busy
+     moment' is said once a call at most. A 'Sorry,' in front of a plain point ('Sorry, I'll keep it quick.') goes,
+     and so does any second sorry in a turn.
 
 Never touched (the sentence is returned as it came): Ray's fixed lines (APPROVED_TEXTS, RAY_PROMPT - they never pass
 through here anyway), anything about being an AI / automated / an assistant / a real person, the opt-out and do-not-
@@ -217,6 +222,23 @@ def markers(text: str | None) -> set:
     return {k for k, rx, _rep in _MARKERS if rx.search(str(text or ""))}
 
 
+# ---------------------------------------------------------------- 4. fewer 'sorry's
+_SORRY = re.compile(r"(?i)\bsorry\b")
+_SORRY_LEAD = re.compile(r"(?i)^(?:(?:oh|ah|yeah|right|okay|ok|so|um|mm),?\s+)*(?:I'?m\s+)?(?:so\s+)?sorry[,.!]?\s+(?=\S)")
+_REPAIR = re.compile(r"(?i)\b(?:didn'?t|did not|not|couldn'?t|can'?t|never) (?:quite |really |properly )?(?:catch|hear|"
+                     r"get)\b|\b(?:caught|catch|heard|hear|missed) (?:that|it|all|what|the last|the end|your)\b|"
+                     r"\bsay (?:that|it) again\b|\bwhat was (?:that|it)\b|\bcome again\b|\brepeat\b|\bpardon\b|"
+                     r"\blost you\b|\bcut out\b|\bbroke up\b|\bmistake\b|\bgot (?:that|it) wrong\b|\bmy fault\b|"
+                     r"\bmisheard\b|\bspell\b|^\W*sorry\W*$|^\W*sorry,? (?:what|who|which|where|how)\b")
+_SYMPATHY = re.compile(r"(?i)\bsorry (?:to hear|about (?:that|your|the (?:leak|damp|trouble|hassle|wait|mess)))\b|"
+                       r"\bsorry (?:you'?ve|you'?re|it'?s been)\b")
+_LINE_SORRY = re.compile(r"(?i)(?:^|,\s*|(?<=[.!?])\s+)(?:(?:oh|ah|and),?\s+)?(?:I'?m\s+)?(?:so\s+)?sorry (?:about|for) "
+                         r"(?:the|this|my) (?:line|connection|signal|noise|delay|background)[^.,;!?]*[,.;!?]?\s*")
+_INTRUDE = re.compile(r"(?i)(?:^|,\s*|(?<=[.!?])\s+)(?:(?:oh|ah|okay|mm|and),?\s+)*(?:I'?m\s+)?(?:so\s+|really\s+)?"
+                      r"sorry,? (?:to|for|I'?ve|I) (?:have )?(?:probably |just )?(?:bother|troubl|catch|caught|disturb|interrupt|"
+                      r"call|ring|add|keep|hold|drag|grab|jump)\w*[^.,;!?]*[,.;!?]?\s*")
+
+
 # ---------------------------------------------------------------- the tidy step
 def _clean(t: str) -> str:
     t = " ".join(t.split())
@@ -238,6 +260,8 @@ class Tidy:
         self.mine = [str(t.get("text") or "") for t in (transcript or []) if t.get("who") == "ai"]
         self.call_markers = set().union(*(markers(x) for x in self.mine)) if self.mine else set()
         self.turn_markers: set = set()
+        self.intruded = any(_INTRUDE.search(x) for x in self.mine)     # 'sorry to catch you ...' said on this call
+        self.turn_sorry = False
         self.first = True
         self.changed = 0
 
@@ -262,21 +286,48 @@ class Tidy:
         out = head + body
         return out if _n(out) else ""
 
+    def _sorry(self, t: str) -> str:
+        """Lesson 4: "Sorry about the line, it's Sarah from ConstFix." -> "It's Sarah from ConstFix."; 'Sorry, I'll
+        keep it quick.' -> "I'll keep it quick."; a second 'sorry to catch you ...' in a call goes."""
+        if not _SORRY.search(t):
+            return t
+        if _SYMPATHY.search(t) or (_REPAIR.search(t) and not self.turn_sorry):
+            self.turn_sorry = True                       # asking again, sympathy, owning a mistake: kept
+            return t
+        t = _LINE_SORRY.sub(" ", t).strip()
+        m = _INTRUDE.search(t)
+        if m:
+            if self.intruded or self.turn_sorry:
+                t = (t[:m.start()] + " " + t[m.end():]).strip()
+            else:
+                self.intruded = self.turn_sorry = True
+                return t
+        lead = _SORRY_LEAD.match(t)
+        if lead and _n(t[lead.end():]) >= 2:
+            t = t[lead.end():]
+        if _SORRY.search(t):
+            self.turn_sorry = True
+        return t
+
     def sentence(self, words: str) -> str:
         """The sentence as she says it ('' = nothing of it is said)."""
         first, self.first = self.first, False
         if not words or protected(words):
             self.turn_markers |= markers(words)
+            self.turn_sorry = self.turn_sorry or bool(_SORRY.search(words or ""))
             return words
         t = ai_tells(words)
         if t != words:
             t = _clean(t)
         t = self._british(t, first) if t else t
+        t = _clean(self._sorry(t)) if t else t
         t = shorter(_clean(t)) if t else t
         self.call_markers |= markers(t)
         if t == words:
             return words
         out = _clean(t)
+        if out and words.rstrip()[-1:] in ".!?" and out[-1:] not in ".!?":
+            out += "."                                   # a dropped last clause ('..., sorry to add to the pile.')
         self.changed += 1
         return out
 
