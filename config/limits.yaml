@@ -458,8 +458,15 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   style_tag_rate: 0.34                   # a light tag on her reaction ('[warmly] Oh, lovely.') on about 1 turn in 3
                                          # when the model gave none (v4 only; Flash never hears a tag)
   style_exclaim: 1                       # '!' kept on at most this many short happy reactions a call
-  turn_max_words: 20                     # with style on: a turn stops at the sentence end after this many words (a
-                                         # turn with no question yet then says only its question - TIMING); 25 before
+  turn_max_words: 20                     # a turn stops at the sentence end after this many words (a turn with no
+                                         # question yet then says only its question - TIMING); 25 before. BRAIN2 17
+                                         # Dec (robot calls: 18-25 words a turn, up to 40): style on or off, and one
+                                         # sentence that alone runs past it is cut at a comma
+  close_with_address: false              # BRAIN2 17 Dec: false = Ray's short close (approved 15:10 UK): 'You can email
+                                         # us at sales@..., and if you'd rather we didn't call again, just say and
+                                         # we'll take you off our list. Thanks, bye.' - the address only when asked.
+                                         # Ray 15:18 UK: "Lawyer says the short version is fine: no address unless
+                                         # asked." true = the earlier approved close with the postal address
   emotion_tags: [warmly, cheerfully, laughs softly, chuckles, sympathetic, apologetically, curious, relieved,
                  thoughtful]             # take one out here if it sounds wrong on a test call (no code change)
   elevenlabs_stability: 0.4              # 0-1: lower = more expressive / varied (ElevenLabs default 0.5)

@@ -89,7 +89,7 @@ def test_silence_after_sarah_gets_still_there_once_then_the_close_if_they_never_
     _sarah_speaks(b, clk, 9.3, 10.3)
     clk.at(16.4)                                         # TIMING 17 Dec: they never said a word - once only, then
     text, end = b.tick()                                 # the close
-    assert end and text.endswith(script.GOODBYE) and "If you'd rather we didn't call again" in text
+    assert end and script.says_bye_already(text) and "if you'd rather we didn't call again" in text.lower()   # BRAIN2: one goodbye
     assert b.session.done and b.session.outcome == "no_conversation"
     b.closed()
     import json
@@ -112,7 +112,7 @@ def test_after_the_caller_has_spoken_still_there_twice_then_the_close(ctx):
     _sarah_speaks(b, clk, 20.6, 21.6)
     clk.at(27.7)
     text, end = b.tick()
-    assert end and text.endswith(script.GOODBYE) and b.session.outcome == "talked"
+    assert end and script.says_bye_already(text) and b.session.outcome == "talked"
 
 
 def test_the_caller_talking_resets_the_silence(ctx):

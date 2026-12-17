@@ -96,7 +96,7 @@ def test_still_there_once_before_they_have_spoken_then_the_close(ctx):
     _say(b, clk, 11.2, 1.4)
     clk.at(12.8 + 6.1)
     text, end = b.tick()
-    assert end and text.endswith(script.GOODBYE) and b.session.outcome == "no_conversation"
+    assert end and script.says_bye_already(text) and b.session.outcome == "no_conversation"
     assert b.still_there_count == 1
 
 
@@ -305,7 +305,9 @@ def test_statements_after_the_limit_are_skipped_up_to_the_question(ctx):
              "Who looks after contractors for you?")
     b = _bridge(ctx, clk, llm=lambda s, u: reply)
     said, _ = b.session.hear("What do you do?")
-    assert "fully insured" in said and "voids" not in said and said.endswith("Who looks after contractors for you?")
+    # BRAIN2 17 Dec (robot calls: up to 40 words a turn): limits voice.turn_max_words 20 - the 2nd statement is not
+    # said either (one idea a turn), only the question
+    assert "fully insured" not in said and "voids" not in said and said.endswith("Who looks after contractors for you?")
     t = b.session.transcript[-1]
     assert t["note"].startswith("trimmed")
 

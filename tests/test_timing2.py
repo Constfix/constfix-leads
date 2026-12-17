@@ -141,7 +141,7 @@ def test_bench_hello_then_silence_gets_still_there_once_then_the_close(ctx):
     _say(b, clk, 15.5, 1.4)
     clk.at(16.9 + b.line_delay_s + 6.1)
     text, end = b.tick()                                 # ... is not a conversation: the close, not a second one
-    assert end and text.endswith(script.GOODBYE) and b.still_there_count == 1
+    assert end and script.says_bye_already(text) and b.still_there_count == 1
 
 
 def test_a_greeting_before_the_opening_is_not_engagement_either(ctx):

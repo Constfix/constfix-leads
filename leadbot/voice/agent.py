@@ -712,7 +712,8 @@ class TurnBridge:
         numbers = t.get("numbers")
         res = hearing.screen(text, numbers, self.echo, over_sarah=bool(seg.get("over")) and not seg.get("barge"),
                              barge=bool(seg.get("barge")), since_sarah_s=seg.get("since"), said=self.sarah_said(),
-                             urgent=lambda x: script.wants_out(x) or script.asks_if_human(x))
+                             urgent=lambda x: script.wants_out(x) or script.asks_if_human(x) or
+                             script.says_goodbye(x))          # BRAIN2: a 'Bye.' over her is never dropped as echo
         v = res["verdict"]
         media = getattr(self, "media_at", None)
         row = {"t_s": round(float(seg.get("t", self.clock())) - media, 1) if media is not None else None,
@@ -1093,12 +1094,16 @@ class TurnBridge:
         # TIMING2 17 Dec (CALL-TEST bench: 'Hello?' then silence got 'still there?' twice): a bare greeting ('Hello?',
         # 'Yes?') is not engaging - only words beyond it allow the second one
         engaged = s.engaged() if hasattr(s, "engaged") else s.turns > 0
-        if self.still_there_count < (STILL_THERE_MAX if engaged else 1):
+        # BRAIN2 17 Dec (robot calls #12, #15: 'Okay, that's fine. Thanks.' - 'Bye.' lost - then 'still there?' twice
+        # and no close at all): silence after their wrap-up and her check means they've gone - the close now
+        wrapped = bool(getattr(s, "wrapped_up", None) and s.wrapped_up())
+        if not wrapped and self.still_there_count < (STILL_THERE_MAX if engaged else 1):
             self.still_there_count += 1
             s._say("ai", script.STILL_THERE, note="silence: still there?")
             return script.STILL_THERE, False
-        text = f"{script.close(s.ctx.limits)} {script.GOODBYE}"
-        s._say("ai", text, note="close: no answer after 'still there?'")
+        text = script.close_and_bye(s.ctx.limits)        # BRAIN2: Ray's close ends 'Thanks, bye.' - never twice
+        s._say("ai", text, note="close: no answer after 'still there?'" if not wrapped else
+               "close: silence after they wrapped up")
         s._end("talked" if s.turns else "no_conversation")
         return text, True
 
@@ -1585,6 +1590,7 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     from pipecat.pipeline.pipeline import Pipeline
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
+    from . import script
     from .naturalness import pipeline_settings
     ps = pipeline_settings(cfg)
     # 'the caller started / stopped speaking': the older names, and Pipecat 1.x's VADProcessor frames
@@ -1644,6 +1650,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     return
                 if bridge.split_repeat(frame.text):      # TIMING3: a split sentence's end, already heard: no turn
                     return
+                if script.says_goodbye(frame.text) and (bridge.speaking or bridge.sarah_audible()):
+                    bridge.barge_in()                    # BRAIN2 (robot calls: 'Okay, that's fine, thanks.' / 'Bye.'
+                    await interrupt(self, bridge)        # split - she pitched on over the goodbye): stop, then the
+                                                         # close (session._fixed)
                 if (bridge.turn or {}).get("over_sarah") and bridge.sarah_audible():
                     bridge.barge_in()                    # PHANTOM: an opt-out / 'are you a robot?' said over her
                     await interrupt(self, bridge)

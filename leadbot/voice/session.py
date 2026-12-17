@@ -43,7 +43,8 @@ MAX_TURNS = 14
 # TIMING 17 Dec: a turn over length without a question says only the question that follows (at most this many
 # words, looked for in the next TRIM_Q_LOOKAHEAD sentences), so every long turn still ends by handing over
 TRIM_Q_MAX_WORDS = 16
-TRIM_Q_LOOKAHEAD = 2
+TRIM_Q_LOOKAHEAD = 3                                     # BRAIN2: 3 (was 2) - with 20 words a turn the 'one idea'
+                                                         # rule starts looking one statement earlier
 # STYLE 17 Dec (one idea a turn): once this many words are said, a further statement that would take the turn past
 # limits voice.turn_max_words is not said - only the question after it (TIMING's rule above)
 STYLE_IDEA_WORDS = 10
@@ -521,12 +522,37 @@ class CallSession:
                          "what they said, briefly." + (" You already asked once: don't ask the same way again - say "
                                                        "plainly what you think they meant and check, or offer to try "
                                                        "them another time." if asked_again else ""))
+        if self._wrap_up(last):
+            notes.append(f"They may be wrapping up (\"{said[:60]}\"). Don't pitch and don't ask about contractors: "
+                         "at most check in a few words whether to leave it there, or add [END] if they're done.")
         if not self._time_ok():
             notes.append("They haven't clearly said now's a good time" +
                          (f" ('{said[:40]}' is not a yes)" if script.weak_answer(said) else "") +
                          ". No 'Brilliant' and no pitch yet: answer what they said; at most say in a few words what "
                          "it's about, and check now's alright.")
         return notes
+
+    def _wrap_up(self, entry: dict | None) -> bool:
+        """BRAIN2 (robot calls #12, #15, #16: 'Okay, that's fine. Thanks.' got more pitch): their line is only 'okay,
+        thanks' after she has talked (not straight after her opening / 'have you got two minutes?')."""
+        if not entry or entry.get("who") != "them" or not script.wrapping_up(entry.get("text")):
+            return False
+        i = next((i for i in range(len(self.transcript) - 1, -1, -1) if self.transcript[i] is entry), None)
+        before = next((t for t in reversed(self.transcript[:i or 0]) if t["who"] == "ai"), None)
+        if before is None:
+            return False
+        return not str(before.get("note") or "").startswith(("team briefed", "virtual assistant", "opening"))
+
+    def wrapped_up(self) -> bool:
+        """The caller's last words were a wrap-up and she has answered them (her check): silence now means they've
+        gone - the close, not 'still there?' (agent.still_there)."""
+        last = self._last_said()
+        if last is None or self.transcript[-1] is last or self.transcript[-1].get("who") != "ai":
+            return False
+        return self._wrap_up(last)
+
+    def _caller_lines(self) -> list[str]:
+        return [str(t.get("text") or "") for t in self.transcript if t["who"] == "them"]
 
     def _prompt(self) -> str:
         lines = [x for x in (self._line(t) for t in self.transcript[-20:]) if x]
@@ -547,10 +573,17 @@ class CallSession:
     def _close(self, before: str = "") -> tuple[str, bool]:
         """PECR reg 24: before hanging up - also on 'not interested' - who we are, how to reach us, the opt-out offer;
         then one more turn to hear 'don't call' (-> do-not-call) or anything else (-> goodbye)."""
-        text = " ".join(x for x in (before, script.close(self.ctx.limits)) if x)
+        close = script.close(self.ctx.limits, thanked=script.thanks_in(before))   # BRAIN2: never thanks twice
+        text = " ".join(x for x in (before, close) if x)
         self._say("ai", text, note="close: contact details + opt-out offer")
         self.closed_at = self.clock()
         return text, False
+
+    def _close_said_bye(self) -> bool:
+        last = next((t for t in reversed(self.transcript) if t["who"] == "ai"
+                     and str(t.get("note") or "").startswith(("close", "interrupted close"))
+                     and t.get("note") != "close: they asked for our address"), None)
+        return bool(last and script.says_bye_already(last.get("text")))
 
     def tick(self) -> tuple[str, bool] | None:
         """Called about once a second by the transport while the line is open: the call-length cap (the close by
@@ -562,13 +595,17 @@ class CallSession:
         if self._closing():
             if self.closed_at is None:
                 self.closed_at = now
+            bye_said = self._close_said_bye()            # BRAIN2: 'Thanks, bye.' said - the line goes down silently
             if now - self.closed_at >= CLOSE_SILENCE_S or now - self.t_start >= MAX_CALL_S + CLOSE_SILENCE_S:
+                if bye_said:
+                    self._end("talked" if self.turns else "no_conversation")
+                    return "", True
                 self._say("ai", script.GOODBYE, note="silence after the close: hung up")
                 self._end("talked" if self.turns else "no_conversation")
                 return script.GOODBYE, True
             return None
         if now - self.t_start >= MAX_CALL_S:             # never reached in practice (the close comes at CLOSE_AT_S)
-            text = f"{script.close(self.ctx.limits)} {script.GOODBYE}"
+            text = script.close_and_bye(self.ctx.limits)
             self._say("ai", text, note="call length cap: close + goodbye")
             self._end("talked" if self.turns else "no_conversation")
             return text, True
@@ -697,9 +734,25 @@ class CallSession:
         if last is not None and last.get("note") == "interrupted close":
             return self._close()                         # they talked over the close: say it again
         if self._closing():                              # after the close: goodbye
-            self._say("ai", script.GOODBYE)
+            if script.asks_address(said) and not script.says_goodbye(said):   # BRAIN2: the address when asked
+                text = script.contact_line(self.ctx.limits)
+                self._say("ai", text, note="close: they asked for our address")
+                self.closed_at = self.clock()
+                return text, False
+            if script.asks_repeat(said) and not script.says_goodbye(said):
+                return self._close()                     # 'Sorry, what was the email?': the close again
+            bye = "" if self._close_said_bye() else script.GOODBYE   # BRAIN2: 'Thanks, bye.' was said: no second
+            if bye:
+                self._say("ai", bye)
             self._end("talked")
-            return script.GOODBYE, True
+            return bye, True
+        if script.ends_call(said):                       # BRAIN2 (robot calls #1-#16): 'Okay, thanks. Bye.' / 'Not
+            text = script.close_and_bye(self.ctx.limits)             # today.' -> the close now (PECR: contact + opt-
+            if script.asks_if_human(said):                           # out), never more pitch; the call ends
+                text = f"{script.disclosure_for(said)} {text}"
+            self._say("ai", text, note="close: the caller said goodbye")
+            self._end("talked")
+            return text, True
         if last is not None and str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
                 script.didnt_hear_opening(said):         # VOICE-A: 'Hello?' over the opening -> the opening again
             # (lead 17 Dec: a bare 'Yes.' / 'Yeah.' answers 'have you got two minutes?' - never the opening again)
@@ -732,6 +785,10 @@ class CallSession:
                 self._say("ai", line, note="asked who is calling (briefed): name + ConstFix")
                 return line, False
             # a briefed firm asking 'is this a sales call?' / 'what arrangement?': the model answers, honestly
+        if script.asks_address(said):                    # BRAIN2 (Ray 15:10 UK: the address only when asked)
+            text = script.contact_line(self.ctx.limits)
+            self._say("ai", text, note="asked for our address")
+            return text, False
         if script.asks_about_gas(said):                  # Ray 17 Dec ~14:25: his gas line, word for word
             self._say("ai", script.GAS_LINE, note="gas / boilers: Ray's line")
             return script.GAS_LINE, False
@@ -827,7 +884,13 @@ class CallSession:
         # BRAIN 17 Dec: words that may be misheard get one sentence back (a check, not a pitch), never a 'thank you'
         # for a compliment nobody paid; a bare 'okay' never gets 'Brilliant'
         unclear = self._surely_misheard(self.transcript[-1])
-        max_sent = 1 if unclear else None
+        # BRAIN2 17 Dec (robot calls): 'Okay, thanks.' after she has talked -> a check in one sentence, never more pitch
+        wrap = self._wrap_up(self.transcript[-1])
+        max_sent = 1 if unclear or wrap else None
+        mw = script.turn_max_words(self.ctx.limits)      # BRAIN2: limits voice.turn_max_words, style on or off
+        callers = self._caller_lines()
+        given = script.names_given(callers)
+        held = None                                      # BRAIN2: her 'Thanks so much.' - said only if no close follows
         # STYLE 17 Dec: fresh reactions, an 'um' after the reaction on about half her turns (never two running),
         # contractions, plain words, a light tag on a reaction now and then - per sentence, as it streams
         sty = self._style(said, self._unclear(self.transcript[-1]))
@@ -848,17 +911,27 @@ class CallSession:
                     if script.ends(snt):
                         end = True
                     words, why = script.check_reply(snt, self.row["company"] if self.row else None)
+                    if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
+                        words = script.drop_unclear_name(words, callers, given)
                     if why == "invented" or (not why and unclear and script.takes_compliment(words)) or \
-                            (not why and sty.on and style.fake(words)):
+                            (not why and sty.on and style.fake(words)) or (not why and wrap and script.pitches(words)):
                         self.ctx.db.log_event("voice_reply_filtered", None, "voice", {
                             "call": self.call_id, "why": why or ("fake familiarity / urgency" if style.fake(words)
-                                                                 else "compliment on unclear words")})
+                                                                 else "pitch after a wrap-up" if wrap and
+                                                                 script.pitches(words) else
+                                                                 "compliment on unclear words")})
                         why = None                       # BRAIN: that sentence is not said; her next one may be
                         continue
+                    if not why and words and script.pleasantry(words):   # BRAIN2: 'Thanks for your time, bye for
+                        if end:                          # now.' + the close = thanks twice (robot #4/#5/#14): with
+                            continue                     # [END] it is dropped; else held until we know
+                        if held is None and not want_q:
+                            held = (tag, words)
+                            continue
                     if not why and words:
                         if first:
                             words = script.vary_reaction(words, last_reaction)
-                            words = script.calm_reaction(words, said, unclear)   # BRAIN: no 'Brilliant' on 'okay'
+                            words = script.calm_reaction(words, said, unclear or wrap)   # BRAIN: no 'Brilliant'
                             if not words:
                                 continue
                             words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice
@@ -869,8 +942,14 @@ class CallSession:
                     if why == "empty":
                         why = None
                         continue
-                    if sty.max_words and not want_q and not why and words and not end and n_words >= STYLE_IDEA_WORDS \
-                            and n_words + len(words.split()) > sty.max_words and not script.turn_done(words, 0, 0):
+                    if not want_q and not why and words:     # BRAIN2: one sentence that alone runs past the turn's
+                        n = len(words.split())               # words is cut at a comma (a question keeps its last
+                        if n > mw and not script.turn_done(words, 0, 0):            # clause)
+                            words = script.shorten(words, max(mw - n_words, 12))
+                        elif script.turn_done(words, 0, 0) and n_words + n > mw + 8:
+                            words = script.shorten(words, max(mw - n_words, TRIM_Q_MAX_WORDS))
+                    if mw and not want_q and not why and words and not end and n_words >= STYLE_IDEA_WORDS \
+                            and n_words + len(words.split()) > mw and not script.turn_done(words, 0, 0):
                         want_q = True                    # STYLE: one idea a turn - a 2nd statement that would run past
                     if want_q:                           # TIMING 17 Dec (call 9: her turn stopped after two long
                         is_q = not why and words and script.turn_done(words, 0, 0) and \
@@ -890,6 +969,17 @@ class CallSession:
                                                   {"call": self.call_id, "why": why})
                         else:
                             words = ""
+                    if words and held is not None:       # BRAIN2: more follows - the held thanks is said first
+                        h_tag, h_words = held
+                        held = None
+                        if not spoken or (filler and len(spoken) == 1):
+                            self.gaps.append(self.clock() - t0)
+                        total += len(h_words)
+                        pending = h_words
+                        yield naturalness.with_tag(h_tag, h_words), False
+                        spoken.append(h_words)
+                        pending = None
+                        n_words += len(h_words.split())
                     if words:
                         if len(spoken) == (1 if filler else 0) and not total:
                             self.gaps.append(self.clock() - t0)
@@ -900,7 +990,7 @@ class CallSession:
                         pending = None
                         n_words += len(words.split())
                         n_said += len(words.split()) > 3          # 'Oh, lovely.' / 'Sure.' don't count
-                        trimmed = script.turn_done(words, n_words, n_said, max_sent, sty.max_words)
+                        trimmed = script.turn_done(words, n_words, n_said, max_sent, mw)
                         if want_q:
                             trimmed = True               # the question: her turn ends here
                         elif trimmed and not end and not script.turn_done(words, 0, 0):
@@ -933,15 +1023,28 @@ class CallSession:
             if hasattr(pieces, "close"):
                 pieces.close()                           # an early stop: the model stops writing (spend recorded)
         tail = []
+        if held is not None and not end:                 # BRAIN2: no close follows - her thanks is said after all
+            spoken.append(held[1])
+            tail.append(naturalness.with_tag(held[0], held[1]))
+        if wrap and not end and all(x == filler or script.pleasantry(x) for x in spoken):
+            # BRAIN2: after 'okay, thanks' she had only pitch (dropped) or a thanks -> the close (it offers the opt-out
+            # and says goodbye), never FALLBACK and never more pitch
+            before = " ".join(spoken)
+            self._close(before)
+            for t in tail + [script.close(self.ctx.limits, thanked=script.thanks_in(before))]:
+                yield t, False
+            return
         if (not spoken or (filler and len(spoken) == 1)) and not end:     # the model said nothing usable
             spoken.append(script.FALLBACK)
             tail.append(script.FALLBACK)
             why = why or "empty"
         if end:                                          # done / not interested / bad time: the close first
-            self._close(" ".join(spoken) if why in (None, "empty") else "")
+            said_before = " ".join(spoken)
+            thanked = script.thanks_in(said_before)      # BRAIN2: her own thanks already said -> not again
+            self._close(said_before if why in (None, "empty") else "")
             if why not in (None, "empty"):               # the replaced reply was already said: keep it in the log
-                self.transcript[-1]["text"] = " ".join(spoken + [script.close(self.ctx.limits)])[:600]
-            tail.append(script.close(self.ctx.limits))
+                self.transcript[-1]["text"] = " ".join(spoken + [script.close(self.ctx.limits, thanked)])[:600]
+            tail.append(script.close(self.ctx.limits, thanked))
         else:
             self._say("ai", " ".join(spoken), note=f"replaced ({why})" if why and why != "empty" else
                       "trimmed (stopped at the question / turn length)" if trimmed or skipped else None)
