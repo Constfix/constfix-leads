@@ -1,0 +1,361 @@
+== diag fspd-r2 at 2026-12-17T13:13:21Z (server time UTC) ==
+
+$ sql: SELECT m.id, substr(m.mailbox,1,70) url, m.created_at, substr(m.blocked_reason,1,120) r, substr(m.proof_net,1,160) net FROM messages m WHERE m.channel='form' AND m.created_at >= datetime('now','-3 days') AND m.blocked_reason LIKE '%select an interest%' ORDER BY m.id
+id	url	created_at	r	net
+268	https://www.woodward.co.uk/contact/	2026-12-15 21:31:39	error or validation message: 'Please select an interest'	None
+284	https://www.expertestateagents.co.uk/contact	2026-12-15 21:38:41	error or validation message: 'Please select an interest'	None
+290	https://londonrealestateoffice.co.uk/contact/	2026-12-15 21:40:44	error or validation message: 'Please select an interest'	None
+474	https://www.expertestateagents.co.uk/contact	2026-12-15 23:58:32	error or validation message: 'Please select an interest'	None
+478	https://www.woodward.co.uk/contact/	2026-12-16 00:00:15	error or validation message: 'Please select an interest'	None
+526	https://www.regalestate.co.uk/contact/	2026-12-16 00:22:54	error or validation message: 'Please select an interest'	None
+555	https://londonrealestateoffice.co.uk/contact/	2026-12-16 00:41:17	error or validation message: 'Please select an interest'	None
+586	https://www.primelondonresidential.com/central-riverside-office	2026-12-16 01:01:24	error or validation message: 'Please select an interest'	None
+808	https://mu-property.com/contact/	2026-12-16 13:09:16	error or validation message: 'Please select an interest'	None
+812	https://www.khp.me/allington-branch	2026-12-16 13:19:45	error or validation message: 'Please select an interest'	None
+849	https://nextmove.com/stoke-newington-branch/	2026-12-16 14:20:17	error or validation message: 'Please select an interest'	None
+853	https://www.glenhall.co.uk/contact/	2026-12-16 14:22:32	error or validation message: 'Please select an interest'	None
+865	https://londonrealestateoffice.co.uk/contact/	2026-12-16 14:57:43	error or validation message: 'Please select an interest'	None
+(13 row(s))
+
+$ sql: SELECT m.id, substr(m.mailbox,1,70) url, substr(m.blocked_reason,1,200) r, substr(m.proof_text,1,140) pt, substr(m.proof_net,1,200) net FROM messages m WHERE m.channel='form' AND m.created_at >= datetime('now','-3 days') AND (m.blocked_reason LIKE '%map error%' OR m.blocked_reason LIKE '%Map data%' OR m.blocked_reason LIKE '%Terms Repo%' OR m.blocked_reason LIKE '%Registered No%' OR m.blocked_reason LIKE '%PHP Error%') ORDER BY m.id
+id	url	r	pt	net
+472	https://allisonlodge.co.uk/index.php/cms/contact	error or validation message: 'A PHP Error was encountered Severity: Warning Message: mail()'	None	the page took the form (HTTP 200)
+669	https://allisonlodge.co.uk/index.php/cms/contact	error or validation message: 'A PHP Error was encountered Severity: Warning Message: mail()'	None	the page took the form (HTTP 200)
+868	https://www.jtmhomes.co.uk/Contact-JTM-Homes-North-London-estate-agent	error or validation message: 'way Road, London, N19 5SE. Registered No. 4594439 Error The website is currently experiencing techni'	None	the page took the form (HTTP 200)
+886	https://www.southeastbml.co.uk/contact_us.asp	error or validation message: 'Kent TN1 2HN Office Location: Terms Report a map error Contact form Required fields are marked with '	None	the page took the form (HTTP 200)
+985	https://www.hatterspropertyservices.com/contact-us/	error or validation message: 'ossible. Map data ©2026 Google Terms Report a map error HATTERS PROPERTY SERVICES AW HOUSE 6-8 STUAR'	None	the page took the form (HTTP 302 → /contact-us/SS/)
+995	https://www.jtmhomes.co.uk/Contact-JTM-Homes-North-London-estate-agent	error or validation message: 'way Road, London, N19 5SE. Registered No. 4594439 Error The website is currently experiencing techni'	None	the page took the form (HTTP 200)
+1031	https://www.hatterspropertyservices.com/contact-us/	error or validation message: 'ossible. Map data ©2026 Google Terms Report a map error HATTERS PROPERTY SERVICES AW HOUSE 6-8 STUAR'	None	the page took the form (HTTP 302 → /contact-us/SS/)
+1037	https://www.southeastbml.co.uk/contact_us.asp	error or validation message: 'Kent TN1 2HN Office Location: Terms Report a map error Contact form Required fields are marked with '	None	the page took the form (HTTP 200)
+(8 row(s))
+
+$ sql: SELECT m.id, substr(m.mailbox,1,70) url, substr(m.blocked_reason,1,160) r, substr(m.proof_text,1,100) pt, substr(m.proof_net,1,220) net FROM messages m WHERE m.channel='form' AND m.created_at >= datetime('now','-3 days') AND m.blocked_reason LIKE 'nothing was sent:%' ORDER BY m.id
+id	url	r	pt	net
+529	https://mcrosesolutions.co.uk/	nothing was sent: their page went to another page, but no request left the browser	None	None
+624	https://krisleakdetection.co.uk/	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	None	None
+687	https://goldlandsurveyors.co.uk/contact	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	None	None
+703	https://www.ainsleywilmot.co.uk/	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	None	None
+727	https://www.snedition.co.uk/contact	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	None	None
+736	https://ejstewartproperties.co.uk/contact-us	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything	None	None
+788	https://step4property.co.uk/contact.html	nothing was sent: their page went to another page, but no request left the browser	None	None
+798	https://mdlettings.com/contact-us/	nothing was sent: their page went to another page, but no request left the browser	None	None
+938	https://dagenhamestates.com/contact/	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried agai	None	None
+988	https://moritaestates.com/contact-form.html	nothing was sent: their page went to another page, but no request left the browser	None	None
+1004	https://www.snedition.co.uk/contact	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried agai	None	None
+1006	https://step4property.co.uk/contact.html	nothing was sent: their page went to another page, but no request left the browser	None	None
+1016	https://moritaestates.com/contact-form.html	nothing was sent: their page went to another page, but no request left the browser	None	None
+1019	https://mdlettings.com/contact-us/	nothing was sent: their page went to another page, but no request left the browser	None	None
+1024	https://krisleakdetection.co.uk/	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried agai	None	None
+1027	https://goldlandsurveyors.co.uk/contact	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried agai	None	None
+1029	https://ejstewartproperties.co.uk/contact-us	nothing was sent: their page showed a thank-you (success message seen) but no request left the browser - their form isn't connected to anything – not tried agai	None	None
+(17 row(s))
+
+$ sql: SELECT m.id, substr(m.mailbox,1,70) url, substr(m.blocked_reason,1,110) r, substr(m.proof_net,1,240) net FROM messages m WHERE m.channel='form' AND m.created_at >= datetime('now','-3 days') AND m.blocked_reason LIKE 'no confirmation and the form is unchanged%' ORDER BY m.id
+id	url	r	net
+45	https://blakeneyleigh.co.uk/contact/	no confirmation and the form is unchanged	None
+80	https://parkmeadestates.co.uk/	no confirmation and the form is unchanged	None
+81	https://www.jsgblockmanagement.co.uk/contact/	no confirmation and the form is unchanged	None
+86	https://clarewarnham.co.uk/contact-us/	no confirmation and the form is unchanged	None
+114	https://www.rlpm.co.uk/contact	no confirmation and the form is unchanged	None
+115	https://ktresidential.co.uk/contact/	no confirmation and the form is unchanged	None
+116	https://breckergrossmith.co.uk/contact	no confirmation and the form is unchanged	None
+133	https://www.roselettingsproperty.com/contact	no confirmation and the form is unchanged	None
+161	http://mayfairatrium.com/contact.html	no confirmation and the form is unchanged	None
+196	https://propertygiftag.co.uk/contact/	no confirmation and the form is unchanged (the Send button went grey and stayed grey)	None
+256	https://www.crownlets4u.co.uk/contact-us	no confirmation and the form is unchanged	None
+271	https://lordscover.co.uk/contact-or-request-a-quote	no confirmation and the form is unchanged	None
+289	https://www.pulat.co.uk/landlords	no confirmation and the form is unchanged	None
+291	https://toplandlord.co.uk/	no confirmation and the form is unchanged (the Send button went grey and stayed grey)	None
+295	https://crestgrovelennox.co.uk/contact.html	no confirmation and the form is unchanged	None
+304	https://seekerestates.com/contact/	no confirmation and the form is unchanged	None
+307	https://www.nesteggrentals.com/	no confirmation and the form is unchanged	None
+309	https://norvexproperty.com/	no confirmation and the form is unchanged	None
+310	https://www.brenroseproperty.co.uk/	no confirmation and the form is unchanged	None
+312	https://www.bank-bridge.co.uk/contact	no confirmation and the form is unchanged	None
+313	https://mlpropertyconsulting.co.uk/contact	no confirmation and the form is unchanged	None
+334	https://www.apartments4all.co.uk/	no confirmation and the form is unchanged	None
+339	https://boxfreshliving.com/contact-us	no confirmation and the form is unchanged	None
+342	https://anpfire.co.uk/contact/	no confirmation and the form is unchanged	None
+363	https://noorfire.co.uk/quote	no confirmation and the form is unchanged; left empty: Leave this field empty	None
+367	https://www.protecfiresafety.co.uk/#contact	no confirmation and the form is unchanged	None
+368	https://safetyvaultsolutions.co.uk/#contact	no confirmation and the form is unchanged	None
+394	https://tuxestates.com/	no confirmation and the form is unchanged	None
+395	https://datumfire.co.uk/contact	no confirmation and the form is unchanged	None
+400	https://primezoneestates.co.uk/	no confirmation and the form is unchanged	None
+412	https://hanssonhousing.co.uk/	no confirmation and the form is unchanged	None
+419	https://www.jeffreynicholas.co.uk/contact	no confirmation and the form is unchanged	None
+436	https://perfectstaymanagement.com/	no confirmation and the form is unchanged	None
+448	https://mcrosesolutions.co.uk/	no confirmation and the form is unchanged	None
+449	https://housecure.co.uk/contact/us	no confirmation and the form is unchanged	None
+451	http://lysara.com/	no confirmation and the form is unchanged	None
+471	https://www.nomalivingconcierge.co.uk/	no confirmation and the form is unchanged	None
+483	https://housecure.co.uk/contact/us	no confirmation and the form is unchanged	None
+502	https://dreamsupportsolutions.com/contact/	no confirmation and the form is unchanged (nothing was sent to their site)	None
+533	https://www.bank-bridge.co.uk/contact	no confirmation and the form is unchanged (nothing was sent to their site)	None
+535	http://mayfairatrium.com/contact.html	no confirmation and the form is unchanged (nothing was sent to their site)	None
+541	https://boxfreshliving.com/contact-us	no confirmation and the form is unchanged	None
+553	https://www.jeffreynicholas.co.uk/contact	no confirmation and the form is unchanged (nothing was sent to their site)	None
+603	https://www.firedoorspro.co.uk/contact/	no confirmation and the form is unchanged	None
+626	https://mandmproperties.co.uk/online-enquiry-form/	no confirmation and the form is unchanged (nothing was sent to their site)	None
+637	https://frameboundsurveys.co.uk/	no confirmation and the form is unchanged	None
+665	https://www.nomalivingconcierge.co.uk/	no confirmation and the form is unchanged (nothing was sent to their site)	None
+668	https://perfectstaymanagement.com/	no confirmation and the form is unchanged	None
+715	https://resadore.com/contact	no confirmation and the form is unchanged	None
+730	https://coverahousing.co.uk/contact.html	no confirmation and the form is unchanged	None
+780	https://www.alixproperty.co.uk/contact	no confirmation and the form is unchanged	None
+785	https://bekindliving.org.uk/	no confirmation and the form is unchanged (nothing was sent to their site)	None
+864	https://vvproperties.co.uk/	no confirmation and the form is unchanged	None
+869	http://www.bearestateagents.co.uk/contactbearonline/	no confirmation and the form is unchanged (nothing was sent to their site)	None
+891	https://abelsresidential.com/contact-us	no confirmation and the form is unchanged	None
+1001	https://resadore.com/contact	no confirmation and the form is unchanged	None
+1014	https://vvproperties.co.uk/	no confirmation and the form is unchanged	None
+1032	https://bekindliving.org.uk/	no confirmation and the form is unchanged (nothing was sent to their site)	None
+1034	https://mandmproperties.co.uk/online-enquiry-form/	no confirmation and the form is unchanged (nothing was sent to their site)	None
+1038	https://abelsresidential.com/contact-us	no confirmation and the form is unchanged	None
+1064	https://llewellynandco.co.uk/ContactUs.aspx	no confirmation and the form is unchanged (nothing was sent to their site)	None
+(61 row(s))
+
+$ sql: SELECT m.id, substr(m.mailbox,1,70) url, substr(m.blocked_reason,1,150) r, substr(m.proof_text,1,80) pt, substr(m.proof_net,1,200) net FROM messages m WHERE m.channel='form' AND m.created_at >= datetime('now','-3 days') AND m.status='sent' AND m.proof_level='unconfirmed' ORDER BY m.id
+id	url	r	pt	net
+28	https://dandsproperty.com/contact_us	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+53	https://www.sugarsproperty.co.uk/	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+68	https://longstarestates.co.uk/contact/	sent_unconfirmed: form disappeared, no confirmation and no error	None	None
+73	http://quaycroft.co.uk/Contact/	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+98	https://pe-homes.co.uk/contact-us/	sent_unconfirmed: form disappeared, no confirmation and no error	None	None
+103	https://kaniesnest.co.uk/contact	sent_unconfirmed: form disappeared, no confirmation and no error	None	None
+118	https://www.corporateguardians.co.uk/	sent_unconfirmed: form cleared, no confirmation and no error	None	None
+119	https://estateminders.co.uk/contact	sent_unconfirmed: form disappeared, no confirmation and no error	None	None
+140	https://www.goforwardpm.co.uk/	sent_unconfirmed: form cleared, no confirmation and no error	None	None
+194	https://baowa.co.uk/	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+195	https://zubarrealestate.com/contact.html	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+209	https://www.richmondhmo.co.uk/contact	sent_unconfirmed: the site's server took it (the site took the form (HTTP 204)) but showed no thank-you	None	the site took the form (HTTP 204)
+228	https://www.oceanresidential.com/	sent_unconfirmed: form cleared, no confirmation and no error; the site's server took it (WordPress form: HTTP 200)	None	WordPress form: HTTP 200
+237	https://hayhillpropertyservices.com/contact/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+246	https://stadiumsupportservices.co.uk/contact/	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the site took the form (HTTP 200))	None	the site took the form (HTTP 200)
+293	https://quillo.co.uk/	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → index.html))	None	the page took the form (HTTP 302 → index.html)
+296	https://renuventures.co.uk/contact.html	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+305	https://doverresidences.co.uk/Home/Contact	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+341	https://www.key2handproperty.co.uk/Contact	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+343	https://redwoodresidences.com/	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+358	https://www.pcm.co.com/	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200); the site's server refused it (HTTP 404)
+360	https://eveningsestate.com/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+384	https://arderengineering.co.uk/contact.html	sent_unconfirmed: result unknown (TimeoutError: Locator.dispatch_event: Timeout 15000ms exceeded.
+Call log:
+  - waiting for locator("[data-lbsend]").f	None	None
+392	https://www.fullcircleclaims.co.uk/contact/	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → /))	None	the page took the form (HTTP 302 → /)
+396	https://azzurrahomes.uk/management.php	sent_unconfirmed: the site's server took it (the site took the form (HTTP 200)) but showed no thank-you	None	the site took the form (HTTP 200)
+409	https://www.phoenixpropertyinternational.co.uk/contact	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+433	https://turkiyeestates.co.uk/	sent_unconfirmed: the site's server took it (WordPress form: HTTP 200) but showed no thank-you	None	WordPress form: HTTP 200
+442	https://shipleybridge.co.uk/contact-us	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → index.php))	None	the page took the form (HTTP 302 → index.php)
+452	https://www.meterz.co.uk/contact	sent_unconfirmed: form disappeared, no confirmation and no error	None	None
+485	https://manage-my-property.co.uk/about-us/testimonials/	sent by hand by Ray	None	None
+486	https://samsonhousing.org.uk/contact	sent by hand by Ray	None	None
+489	https://nestlet.co.uk/contact/	sent by hand by Ray	None	None
+490	https://rightbridge.co.uk/contact/	sent by hand by Ray	None	None
+491	https://fasttolet.com/contact/	sent by hand by Ray	None	None
+492	https://oletti.co.uk/	sent by hand by Ray	None	None
+493	https://bartramlettings.co.uk/contact-us/	sent by hand by Ray	None	None
+494	http://www.yesouisi.co.uk/contact/	sent by hand by Ray	None	None
+495	https://wrenmoreestates.co.uk/contact	sent by hand by Ray	None	None
+497	https://ktresidential.co.uk/contact/	sent by hand by Ray	None	None
+499	https://faircroftestates.co.uk/contact/	sent by hand by Ray	None	None
+500	https://www.apmdltd.co.uk/contact-us/	sent by hand by Ray	None	None
+501	https://propertygiftag.co.uk/contact/	sent_unconfirmed: we pressed Send and our message left for their server, which hadn't answered after 50 s	None	None
+504	https://hamarproperty.co.uk/contact	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+527	https://ksrbltd.co.uk/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+530	https://norvexproperty.com/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+532	https://astragrid.uk/#contact	sent_unconfirmed: their form sent our message in the web address (a GET form) - no confirmation	None	None
+542	https://www.gorangates.co.uk/contact	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+561	https://fireguardservices.com/contact-us/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+571	https://www.mosslondonlettings.co.uk/contact.php	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+574	https://anpfire.co.uk/contact/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+600	https://citylinkproperty.co.uk/portal/page/index/id/1.html	sent_unconfirmed: success message seen, but their form only posts to a plain web page, which can't receive messages - result unknown	None	the site took the form (HTTP 200)
+615	https://primemoveltd.co.uk/contact/	sent_unconfirmed: form cleared, no confirmation and no error; the site's server took it (WordPress form: HTTP 200)	None	WordPress form: HTTP 200
+620	https://eliteletting.co.uk/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+663	https://www.stgeorgespark.co.uk/contact-with-map	sent_unconfirmed: the site's server took it (the site took the form (HTTP 200)) but showed no thank-you	None	the site took the form (HTTP 200)
+677	https://frapro.co.uk/	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+719	https://urbanpoint.co.uk/index.php/contact-us.html	sent_unconfirmed: success message seen, but their form only posts to a plain web page, which can't receive messages - result unknown	None	the page took the form (HTTP 200)
+729	https://www.myest.co.uk/	sent_unconfirmed: form cleared, no confirmation and no error; the site's server took it (the site took the form (HTTP 200))	None	the site took the form (HTTP 200)
+769	https://anthonylewisproperty.co.uk/contact/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+789	https://www.drakesfield.co.uk/contact.html	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+793	https://felament.co.uk/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+802	https://lksurveyors.co.uk/	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+824	https://www.fspm.co.uk/contact/	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → /))	None	the page took the form (HTTP 302 → /)
+871	https://lincolnrealty.co.uk/	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+896	https://helpyoungpeoplethrive.co.uk/	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+906	https://ashtonfire.com/contact/	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+914	https://lion-insurance.com/contact-us/	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+926	https://www.justmoveproperty.com/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+948	https://www.lynngreenfieldpropertyservices.com/contacts/	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+956	https://tmuk.org/contact-3/	sent_unconfirmed: left the form page, no confirmation and no error	None	None
+1069	https://www.urbanvillagehomes.com/contact	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → /contact))	None	the page took the form (HTTP 302 → /contact)
+1080	https://skywardpropertyservices.com/contact-us/	sent_unconfirmed: the site's server took it (WordPress form: HTTP 200) but showed no thank-you	None	WordPress form: HTTP 200
+1085	https://www.labukltd.co.uk/get-in-touch/	sent_unconfirmed: their page emptied the form after our request went out (WordPress form: HTTP 200), then flagged the empty boxes - probably sent, nev	None	WordPress form: HTTP 200
+1093	http://askestates.co.uk/	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+1097	https://divinewillestates.co.uk/contact	sent_unconfirmed: form disappeared, no confirmation and no error; the site's server took it (the page took the form (HTTP 200))	None	the page took the form (HTTP 200)
+1104	https://energyperformancecertificates.co.uk/eicr	sent_unconfirmed: left the form page, no confirmation and no error; the site's server took it (the page took the form (HTTP 302 → /eicr))	None	the page took the form (HTTP 302 → /eicr)
+1125	https://intelectricalsolutions.com/contact/	sent_unconfirmed: result unknown (time limit hit (site hung))	None	None
+(76 row(s))
+
+$ sql: SELECT e.firm_id, substr(json_extract(e.data,'$.reason'),1,300) r FROM events e WHERE e.type='form_skipped' AND e.ts >= datetime('now','-3 days') AND json_extract(e.data,'$.reason') LIKE 'required fields we can%'
+firm_id	r
+1124	required fields we can't fill honestly: Your Tele (required)
+1343	required fields we can't fill honestly: First First, Last Last
+1476	required fields we can't fill honestly: Last
+1223	required fields we can't fill honestly: Property postcode *
+1485	required fields we can't fill honestly: Message *
+1486	required fields we can't fill honestly: Tell us about your building *
+1588	required fields we can't fill honestly: About your building *
+1654	required fields we can't fill honestly: Property postcode
+1703	required fields we can't fill honestly: Message
+1723	required fields we can't fill honestly: How can we help? *
+1781	required fields we can't fill honestly: HOW CAN WE HELP?
+1836	required fields we can't fill honestly: Message*
+1863	required fields we can't fill honestly: Are you an existing client? * (no fitting option: Yes, No)
+1864	required fields we can't fill honestly: Please enter your title
+1895	required fields we can't fill honestly: Message *
+1915	required fields we can't fill honestly: Message *
+1949	required fields we can't fill honestly: Current use, Property location or postcode
+1982	required fields we can't fill honestly: County *, House name/no *, Postcode *, Street *
+2003	required fields we can't fill honestly: Postcode *
+2064	required fields we can't fill honestly: Post Code, Region
+2106	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2227	required fields we can't fill honestly: Area or site location, Start date
+2467	required fields we can't fill honestly: Tell us about your enquiry *
+2520	required fields we can't fill honestly: HOW CAN WE HELP?
+2375	required fields we can't fill honestly: Bedrooms *, Expected rent (pcm) *, Property location *
+2524	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2383	required fields we can't fill honestly: Construction & Developments Areas of interest - please select all that apply*, Location of property*, Property management, Sales & Lettings
+2555	required fields we can't fill honestly: Message *
+2396	required fields we can't fill honestly: MESSAGE
+2640	required fields we can't fill honestly: Preferred Area
+2654	required fields we can't fill honestly: YOUR ENQUIRY *
+2710	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2556	required fields we can't fill honestly: checkbox-354[]
+1622	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2702	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2729	required fields we can't fill honestly: YES, I AM OKAY WITH THIS
+1942	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+2965	required fields we can't fill honestly: Age of property *
+2040	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+1624	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+3018	required fields we can't fill honestly: General, I am a Landlord with a property to let, Interested in Joining Organisation, Praise, Suggestion
+33	required fields we can't fill honestly: Buy, Confirm, Let, Rent, Sell
+2244	required fields we can't fill honestly: I am happy for Mr Leak to contact me about this enquiry. We do not share your details and we do not send marketing. See our privacy policy.
+1513	required fields we can't fill honestly: Consent for storing submitted data *
+3069	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time. *
+2343	required fields we can't fill honestly: I hereby agree <app-password?> be stored and processed for the purpose of establishing contact. I am aware that I can revoke my consent at any time.*
+3094	required fields we can't fill honestly: I confirm this is a genuine enquiry or booking., Verification word
+1923	required fields we can't fill honestly: I agree to receive other communications from RNH Partners.
+2729	required fields we can't fill honestly: YES, I AM OKAY WITH THIS
+3616	required fields we can't fill honestly: Contact Number *
+3383	required fields we can't fill honestly: a required question asks our own buying / selling position (First Time Buyer, Cash Buyer, Company Bridge...), a required question asks our own buying / selling position (Property on market, Property not on mark, Property under offer...)
+(51 row(s))
+
+$ sql: SELECT m.id, substr(m.mailbox,1,70) url, substr(m.blocked_reason,1,260) r FROM messages m WHERE m.channel='form' AND m.created_at >= datetime('now','-3 days') AND (m.blocked_reason LIKE '%gravity%' OR m.blocked_reason LIKE '%Elementor%' OR m.blocked_reason LIKE '%greyed%' OR m.blocked_reason LIKE '%WPForms%' OR m.blocked_reason LIKE 'browser validation%' OR m.blocked_reason LIKE 'error or validation message%') ORDER BY m.id
+id	url	r
+85	https://smartletestates.co.uk/contact/	error or validation message
+97	http://deltadwellings.co.uk/contact-us.aspx	error or validation message
+105	https://primemoveltd.co.uk/contact/	error or validation message
+106	https://www.trustedcommunityhousing.co.uk/contact	error or validation message
+107	https://giriklettings.com/contact/	error or validation message
+154	https://www.cheshamproperty.com/	error or validation message: 'Verification Please confirm you're human.'
+182	https://berkleys.co.uk/contact/	error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer
+184	https://strongbridge.uk/	error or validation message: 'Please refresh the page and try again. SUBMIT'
+187	https://www.ajfire.co.uk/contact	browser validation stopped the form: Full Name* ('Please fill out this field.'), Email* ('Please fill out this field.'); left empty: Full Name, Email, Your message (we don't make those up)
+205	https://agrichards.co.uk/contact/	error or validation message: 'This field is required.'; left empty: Email
+207	https://countyestatepubs.co.uk/contact.html	error or validation message: 'Server Error 500 - Internal server error. There is a problem w'
+218	https://www.apexairspace.co.uk/contact	error or validation message: 'ERROR - TRY AGAIN'
+234	https://tuliprealestate.co.uk/contact-us/	the site said no (Elementor: 'Your submission failed because of a server error. Your submi
+268	https://www.woodward.co.uk/contact/	error or validation message: 'Please select an interest'
+278	https://www.gorangates.co.uk/contact	error or validation message: 'Rent Fees & Terms About Us Contact Us Contact Us Please enter all the required fields... Thank you. '
+283	https://www.lornik.co.uk/contact	error or validation message: 'Verification Please confirm you're human.'
+284	https://www.expertestateagents.co.uk/contact	error or validation message: 'Please select an interest'
+285	https://expandstays.com/contact	error or validation message: 'We could not submit your enquiry just now. Please try again in a moment.'; left empty: Website
+290	https://londonrealestateoffice.co.uk/contact/	error or validation message: 'Please select an interest'
+311	https://www.mcqueenapartments.com/contactus	error or validation message: 'Verification Please confirm you're human.'
+317	https://www.angellettings.co.uk/	error or validation message: 'Verification Please confirm you're human.'
+322	https://www.stjproperty.co.uk/contact-us	error or validation message: 'Verification Please confirm you're human.'
+326	https://www.michaelsevilla.co.uk/	error or validation message: 'Verification Please confirm you're human.'
+330	https://www.superaliving.co.uk/	error or validation message: 'This field is required'
+331	https://easyleteasysell.co.uk/contact.html	error or validation message: 'Message could not be sent. PHPMailer Error: SMTP Error: Could not authenticate.'
+333	https://www.yoireiltd.co.uk/	error or validation message: 'Verification Please confirm you're human.'
+336	https://www.ledralettings.co.uk/contact-us	error or validation message: 'Verification Please confirm you're human.'
+346	https://www.wallakers.com/	error or validation message: 'Server Error 404 Page Not Found This page either doesn't exist'
+349	https://www.propertydynamicsconsultancy.co.uk/contact	error or validation message: 'Verification Please confirm you're human.'
+355	https://www.skylinenexus.co.uk/	error or validation message: 'Verification Please confirm you're human.'
+370	https://www.nationalbuildingconsultants.co.uk/contact	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+377	https://www.fernbuildingsurveyors.com/contact-us	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:
+378	https://www.andersonsurveying.co.uk/	error or validation message: 'Verification Please confirm you're human.'
+379	https://www.fairviewsurveyors.co.uk/	error or validation message: 'Verification Please confirm you're human.'
+389	https://www.hcspropertymanagement.com/contact	error or validation message: 'We couldn’t send your message. Please try again or call us directly.'
+391	https://maintainsafety.co.uk/contact	error or validation message: 'Network error. Please try again or call us.'
+399	https://www.stgeorgespark.co.uk/contact-with-map	error or validation message: 'Contact Us Sorry, but you have not yet filled in all of the required fields: It appears you are not '; left empty: Address, Postcode, We just need to check that you
+415	https://vitolivingestates.co.uk/contact	error or validation message: 'This field is required.'
+430	https://www.wfs.uk.com/contact/	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')
+438	https://wixamsholidaylets.com/join	error or validation message: 'Please tick the box to confirm you will send your certificates and insurance.'
+444	https://midihideaways.com/enquiry_form.html	error or validation message: 'Internal Server Error The server encountered an internal error or misco'
+450	https://burstone.com/	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+454	https://www.lexadon.co.uk/contact	error or validation message: 'Contact NAME EMAIL ADDRESS MOBILE NUMBER SUBJECT Please Select Please Select Property Tenant Please '
+459	http://www.bsgpropertyservices.co.uk/contact/	error or validation message: 'be submitted due to the problems detailed below. Please correct these problems and try again. NAME: '
+472	https://allisonlodge.co.uk/index.php/cms/contact	error or validation message: 'A PHP Error was encountered Severity: Warning Message: mail()'
+474	https://www.expertestateagents.co.uk/contact	error or validation message: 'Please select an interest'
+478	https://www.woodward.co.uk/contact/	error or validation message: 'Please select an interest'
+513	https://www.crownlets4u.co.uk/contact-us	error or validation message: 'Sorry some network error occured. Please try again later.'
+515	https://calmkeep.co.uk/business	error or validation message: 'Sorry, that did not send. Please try again or email us.'
+526	https://www.regalestate.co.uk/contact/	error or validation message: 'Please select an interest'
+537	https://burstone.com/	the Send button stayed greyed out – their form didn't accept our entries (region ('Please fill out this field.'))
+552	https://breckergrossmith.co.uk/contact	error or validation message: 'Please select a topic'
+555	https://londonrealestateoffice.co.uk/contact/	error or validation message: 'Please select an interest'
+559	https://vitolivingestates.co.uk/contact	error or validation message: 'This field is required.'
+562	https://keystagecic.co.uk/contact-form/	browser validation stopped the form: General ('Please check this box if you want to proceed.'), Praise ('Please check this box if you want to proceed.'), Suggestion ('Please check this box if you want to proceed.'), Interested in Joining Organisation ('Please 
+585	https://www.remlimited.com/contact-us/	browser validation stopped the form: Your Name ('Please fill out this field.'), Email Address ('Please fill out this field.'), Message ('Please fill out this field.'); left empty: Your Name, Email Address, Contact Number, Message
+586	https://www.primelondonresidential.com/central-riverside-office	error or validation message: 'Please select an interest'
+596	https://keyriseproperty.co.uk/	the site said no (Elementor: 'Your submission failed because of a server error. Your submi
+604	https://www.wfs.uk.com/contact/	browser validation stopped the form: Which sector are you in? * ('Please select an item in the list.')
+610	https://www.nationalbuildingconsultants.co.uk/contact	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+618	https://themanagementoffice.co.uk/contact-us/	the site said no (Elementor: 'Server error. Form not sent.')
+622	http://www.bsgpropertyservices.co.uk/contact/	error or validation message: 'be submitted due to the problems detailed below. Please correct these problems and try again. NAME: '
+644	https://www.hcspropertymanagement.com/contact	error or validation message: 'We couldn’t send your message. Please try again or call us directly.'
+647	https://maintainsafety.co.uk/contact	error or validation message: 'Network error. Please try again or call us.'
+656	https://tuliprealestate.co.uk/contact-us/	the site said no (Elementor: 'Your submission failed because of a server error. Your submi
+669	https://allisonlodge.co.uk/index.php/cms/contact	error or validation message: 'A PHP Error was encountered Severity: Warning Message: mail()'
+670	https://www.fernbuildingsurveyors.com/contact-us	browser validation stopped the form: Survey Type: ('Please select an item in the list.'); left empty: Survey Type:
+671	https://www.ajfire.co.uk/contact	error or validation message
+673	https://midihideaways.com/enquiry_form.html	error or validation message: 'Internal Server Error The server encountered an internal error or misco'
+689	https://airleakagetesting.co.uk/quote-for-air-leakage-and-sound-testin	the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+770	https://www.farrisknight.com/contact/	browser validation stopped the form: email ('Please match the requested format.')
+776	https://burstone.com/	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+778	https://www.wfs.uk.com/contact/	browser validation stopped the form
+808	https://mu-property.com/contact/	error or validation message: 'Please select an interest'
+811	https://www.wayoflife.com/contact-us	error or validation message: 'Title is required'
+812	https://www.khp.me/allington-branch	error or validation message: 'Please select an interest'
+819	https://berkleys.co.uk/contact/	error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer
+821	https://tbs-demo-02.co.uk/contact/	error shown: gravity:There was a problem with your submission. Please review the fields below.
+849	https://nextmove.com/stoke-newington-branch/	error or validation message: 'Please select an interest'
+853	https://www.glenhall.co.uk/contact/	error or validation message: 'Please select an interest'
+865	https://londonrealestateoffice.co.uk/contact/	error or validation message: 'Please select an interest'
+868	https://www.jtmhomes.co.uk/Contact-JTM-Homes-North-London-estate-agent	error or validation message: 'way Road, London, N19 5SE. Registered No. 4594439 Error The website is currently experiencing techni'
+886	https://www.southeastbml.co.uk/contact_us.asp	error or validation message: 'Kent TN1 2HN Office Location: Terms Report a map error Contact form Required fields are marked with '
+911	https://fireandelectrical.co.uk/contact/	the site said no (WPForms)
+953	https://hyelm.com/contact/	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+955	https://www.knoxcropper.com/contact-us/enquiry-form/	error shown: gravity:There was a problem with your submission. Please review the fields below.
+985	https://www.hatterspropertyservices.com/contact-us/	error or validation message: 'ossible. Map data ©2026 Google Terms Report a map error HATTERS PROPERTY SERVICES AW HOUSE 6-8 STUAR'
+991	https://conceptpropertymanagement.co.uk/contact-us	the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+995	https://www.jtmhomes.co.uk/Contact-JTM-Homes-North-London-estate-agent	error or validation message: 'way Road, London, N19 5SE. Registered No. 4594439 Error The website is currently experiencing techni'
+1002	https://tbs-demo-02.co.uk/contact/	error shown: gravity:There was a problem with your submission. Please review the fields below.
+1007	https://www.wayoflife.com/contact-us	error or validation message: 'Title is required'
+1008	https://berkleys.co.uk/contact/	error shown: gravity:There was a problem with your submission. Please review the fields below. Prefer
+1018	https://www.wfs.uk.com/contact/	the site said no (WPForms)
+1021	https://www.farrisknight.com/contact/	browser validation stopped the form: email ('Please match the requested format.')
+1023	https://airleakagetesting.co.uk/quote-for-air-leakage-and-sound-testin	the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+1030	https://themanagementoffice.co.uk/contact-us/	the site said no (Elementor: 'Server error. Form not sent.')
+1031	https://www.hatterspropertyservices.com/contact-us/	error or validation message: 'ossible. Map data ©2026 Google Terms Report a map error HATTERS PROPERTY SERVICES AW HOUSE 6-8 STUAR'
+1037	https://www.southeastbml.co.uk/contact_us.asp	error or validation message: 'Kent TN1 2HN Office Location: Terms Report a map error Contact form Required fields are marked with '
+1039	https://conceptpropertymanagement.co.uk/contact-us	the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+1040	https://fireandelectrical.co.uk/contact/	the site said no (WPForms)
+1043	https://abcgone.com/contact/	the site said no (Elementor: 'We couldn’t submit your responses because they seem like spa
+1082	https://swakeleysestates.co.uk/contact	the Send button stayed greyed out – their form didn't accept our entries (no box flagged: probably a hidden check)
+1092	https://elmstoneestates.co.uk/?page_id=141	the site said no (Elementor: 'Your submission failed because of a server error. Your submi
+1096	https://paviourpropertyservices.co.uk/contact-us/	error shown: gravity:There was a problem with your submission. Please review the fields below.
+(104 row(s))

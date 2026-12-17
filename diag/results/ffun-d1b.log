@@ -1,0 +1,1265 @@
+== diag ffun-d1b at 2026-12-17T13:13:16Z (server time UTC) ==
+
+$ status
+{
+ "failed": [
+  "release-20261217-0151",
+  "release-20261217-0210"
+ ],
+ "history": [
+  {
+   "at": "2026-12-16T01:46:27Z",
+   "tag": "release-20261216-0542",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T02:28:04Z",
+   "tag": "release-20261216-0625",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T02:57:11Z",
+   "tag": "release-20261216-0654",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T03:22:15Z",
+   "tag": "release-20261216-0719",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T03:38:13Z",
+   "tag": "release-20261216-0732",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T03:52:41Z",
+   "tag": "release-20261216-0748",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T04:19:59Z",
+   "tag": "release-20261216-0815",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T06:13:06Z",
+   "tag": "release-20261216-1010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T07:15:44Z",
+   "tag": "release-20261216-1107",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T07:29:57Z",
+   "tag": "release-20261216-1126",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T08:02:33Z",
+   "tag": "release-20261216-1158",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T08:28:52Z",
+   "tag": "release-20261216-1225",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T09:38:24Z",
+   "tag": "release-20261216-1335",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T10:16:16Z",
+   "tag": "release-20261216-1410",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T11:24:41Z",
+   "tag": "release-20261216-1521",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T12:45:57Z",
+   "tag": "release-20261216-1642",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T13:52:55Z",
+   "tag": "release-20261216-1750",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T14:40:29Z",
+   "tag": "release-20261216-1836",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T15:23:27Z",
+   "tag": "release-20261216-1919",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T16:38:11Z",
+   "tag": "release-20261216-2035",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T17:21:51Z",
+   "tag": "release-20261216-2117",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T18:24:17Z",
+   "tag": "release-20261216-2220",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T18:54:48Z",
+   "tag": "release-20261216-2250",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:12:00Z",
+   "tag": "release-20261216-2301",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:16:28Z",
+   "tag": "release-20261216-2308",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T19:42:38Z",
+   "tag": "release-20261216-2339",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T20:08:28Z",
+   "tag": "release-20261217-0003",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T20:44:25Z",
+   "tag": "release-20261217-0040",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T21:28:58Z",
+   "tag": "release-20261217-0124",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-16T21:53:01Z",
+   "tag": "release-20261217-0151",
+   "result": "rolled back",
+   "why": "the bot container restarted 3x",
+   "rollback": "PROBLEM: the bot container restarted 3x"
+  },
+  {
+   "at": "2026-12-16T22:24:53Z",
+   "tag": "release-20261217-0210",
+   "result": "rolled back",
+   "why": "no 'started' event after 247 s",
+   "rollback": "PROBLEM: no 'started' event after 247 s"
+  },
+  {
+   "at": "2026-12-17T01:39:56Z",
+   "tag": "release-20261217-0535",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T01:53:25Z",
+   "tag": "release-20261217-0550",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T02:27:43Z",
+   "tag": "release-20261217-0623",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T03:06:25Z",
+   "tag": "release-20261217-0701",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T03:35:03Z",
+   "tag": "release-20261217-0726",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T03:49:06Z",
+   "tag": "release-20261217-0746",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T04:12:28Z",
+   "tag": "release-20261217-0807",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T04:34:47Z",
+   "tag": "release-20261217-0830",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T04:50:16Z",
+   "tag": "release-20261217-0846",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T08:15:25Z",
+   "tag": "release-20261217-1211",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T08:27:27Z",
+   "tag": "release-20261217-1223",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T08:49:40Z",
+   "tag": "release-20261217-1246",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T09:36:37Z",
+   "tag": "release-20261217-1334",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T11:03:32Z",
+   "tag": "release-20261217-1500",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:04:01Z",
+   "tag": "release-20261217-1601",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:20:28Z",
+   "tag": "release-20261217-1618",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:40:36Z",
+   "tag": "release-20261217-1637",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T12:54:36Z",
+   "tag": "release-20261217-1650",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:06:07Z",
+   "tag": "release-20261217-1702",
+   "result": "deployed",
+   "why": "healthy"
+  }
+ ],
+ "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
+ "last_tick": "2026-12-17T13:11:03Z",
+ "pending": null,
+ "waiting_since": "2026-12-17T13:03:59Z",
+ "alerted_wait": false,
+ "previous": "release-20261217-1650",
+ "deployed": "release-20261217-1702",
+ "waiting_for": null,
+ "voice": {
+  "built_for": "release-20261217-1702",
+  "heavy_key": "06d34d897ebbc0ea",
+  "failed_for": null,
+  "error": null,
+  "up": "voice",
+  "started_for": "release-20261217-1702",
+  "since": "2026-12-17T13:08:40Z",
+  "keys_at": 1797500460
+ },
+ "self_update": {
+  "ok": true,
+  "at": "2026-12-17T12:54:36Z",
+  "files": [
+   "core.py"
+  ]
+ }
+}
+
+$ stats
+constfix-leads-asterisk-1 cpu 0.90% mem 50.12MiB / 512MiB (9.79%) pids 78
+constfix-leads-voice-agent-1 cpu 0.21% mem 759.2MiB / 3GiB (24.71%) pids 28
+constfix-leads-webapp-1 cpu 0.01% mem 48.41MiB / 256MiB (18.91%) pids 2
+constfix-leads-settings-1 cpu 0.02% mem 9.844MiB / 256MiB (3.85%) pids 1
+constfix-leads-leadbot-1 cpu 0.01% mem 60.88MiB / 6GiB (0.99%) pids 14
+sw-b4bres-run-a1-run-1 cpu 0.37% mem 112.3MiB / 512MiB (21.93%) pids 2
+b4bfwd2b-forward cpu 0.25% mem 15.3MiB / 256MiB (5.98%) pids 2
+constfix-leads-caddy-1 cpu 0.00% mem 55.56MiB / 128MiB (43.41%) pids 13
+arb-scanner cpu 0.00% mem 139.8MiB / 600MiB (23.30%) pids 1
+paper-bot cpu 0.00% mem 62.62MiB / 1.465GiB (4.17%) pids 9
+shadow-sniper cpu 0.00% mem 132.9MiB / 31.34GiB (0.41%) pids 9
+loss-review-lr-1 cpu 0.00% mem 0B / 0B (0.00%) pids 0
+live-feed-feed-1 cpu 0.02% mem 10.46MiB / 256MiB (4.09%) pids 1
+agent-watch-watch-1 cpu 0.00% mem 17.81MiB / 31.34GiB (0.06%) pids 1
+status-web-web-1 cpu 0.02% mem 12.02MiB / 256MiB (4.70%) pids 1
+paper cpu 0.37% mem 13.93MiB / 31.34GiB (0.04%) pids 3
+sniper-analyzer cpu 0.00% mem 63.85MiB / 31.34GiB (0.20%) pids 1
+
+$ leadbot supply --report
+Supply report Thu 17 Dec 13:13 (UK)
+Today: 59/1000 forms · firms tried 190 · real sends per firm tried 0.31
+Ready now: 0 new + 0 rotation due · 0 rotation pushed to later days
+Lane: top pace 947.4/h (6 workers) · actual 1.7/h (last 3 h) · 10.78 h of window left
+Checker: 0 waiting (limit 6480) · 16.3 checked/h · +2.3 form-ready/h · form-ready rate 13.7%
+Finder last 3 h: brave 31, claude_ws 13
+Accepted by the sites today: 59 of 59 real sends · accept rate 100% (today)
+Forecast: 66/1000 (capacity 10213, from supply 8), ~66 accepted -> short of firms (level 2)
+Would do: bring forward up to 0 rotation firms; discovery boost level 2; bulk groups widened; re-check 0 old rejects (loosened rules); retryable rejects back after 2 h; look again at up to 20 of 0 set-aside CAPTCHA / no-form firms (60+ days)
+In force: discovery boost level 2 until 13:43 · bulk widened yes
+Last run 13:03: short of firms - did: finder sped up, more bulk-file groups, 1 timed-out firms re-checked
+
+$ leadbot supply --watch
+Supply watch Thu 17 Dec 13:13 (UK) - last 7 days, UTC days; forms 'tried' = our Send clicks, 'accepted' = the site took it; rotation split by days since the firm's last touch (now forms.rotation_days 7)
+Fri 11 Dec: new form-ready 0 · first 0/0 · rotation 7-13 d 0/0 · 14 d+ 0/0 · stop 0, complaint 0 / 0 touches = -
+Sat 12 Dec: new form-ready 0 · first 0/0 · rotation 7-13 d 0/0 · 14 d+ 0/0 · stop 0, complaint 0 / 0 touches = -
+Sun 13 Dec: new form-ready 0 · first 0/0 · rotation 7-13 d 0/0 · 14 d+ 0/0 · stop 0, complaint 0 / 0 touches = -
+Mon 14 Dec: new form-ready 0 · first 0/0 · rotation 7-13 d 0/0 · 14 d+ 0/0 · stop 0, complaint 0 / 0 touches = -
+Tue 15 Dec: new form-ready 672 (ch_bulk 360, forms_used 146, companies_house 133, tpo 9, +24 more) · first 227/256 (89%) · rotation 7-13 d 0/0 · 14 d+ 0/0 · stop 10, complaint 0 / 287 touches = 3.5/100
+Wed 16 Dec: new form-ready 296 (companies_house 73, safeagent 50, ico 44, brave 29, +100 more) +16 back to forms · first 204/242 (84%) · rotation 7-13 d 53/62 (85%) · 14 d+ 0/0 · stop 4, complaint 0 / 328 touches = 1.2/100 (1 after a 7-13 d rotation form)
+Thu 17 Dec (so far): new form-ready 46 (ico 19, brave 12, claude_ws 7, ch_bulk 6, +2 more) +7 back to forms · first 33/75 (44%) · rotation 7-13 d 26/33 (79%) · 14 d+ 0/0 · stop 1, complaint 0 / 128 touches = 0.8/100
+7 days: new form-ready 1014 (ch_bulk 391, companies_house 206, forms_used 157, ico 67, safeagent 50, brave 48) +23 back to forms · first 464/573 (81%) · rotation 7-13 d 79/95 (83%) · 14 d+ 0/0 · stops + complaints 15 / 743 touches = 2.0/100
+7-day rotation wave (forms due only because of the 7-day rotation) since Wed 16 Dec: 95 tried, 79 accepted (83%) vs first forms 81% · 1 stop / complaint after a wave form (1.1 per 100 wave forms)
+
+$ leadbot tools.forms_rate --hours 72
+FORMS RATE · last 72 h to Thu 17 Dec 13:13 UK · read-only
+
+Forms lane, hour by hour:
+  14:00-15:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  15:00-16:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  16:00-17:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  17:00-18:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  18:00-19:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  19:00-20:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  20:00-21:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  21:00-22:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  22:00-23:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  23:00-00:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  00:00-01:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  01:00-02:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  02:00-03:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  03:00-04:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  04:00-05:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  05:00-06:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  06:00-07:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  07:00-08:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  08:00-09:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  09:00-10:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  10:00-11:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  11:00-12:00  sent 0 · tried 0
+               runs 1 (1 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 1 of 1 runs ran out of firms)
+  12:00-13:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  13:00-14:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  14:00-15:00  sent 12 (+4 unconfirmed), 1 failed, 12 filled (dry run) · tried 50 (50 new, 0 rotation) · skipped 21 [gate refusal 6, fields we can't fill 5, other 4, CAPTCHA 3, stopped (pause / window closed / cap) 2, no usable form 1]
+               runs 13 (10 ran out of firms) · 6 workers · window time: pacing 5%, loading+filling 2%, idle 93% · 7 s per form · 29/h
+               worker 1: 13 runs, 28 forms (28/h), tried 47 · pacing 33%, loading+filling 9%, idle 58%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 93% of the window, 10 of 13 runs ran out of firms)
+  15:00-16:00  sent 15 (+2 unconfirmed), 10 failed · tried 48 (48 new, 0 rotation) · skipped 21 [fields we can't fill 7, CAPTCHA 6, transient 3, other 3, no usable form 1, stopped (pause / window closed / cap) 1]
+               runs 11 (10 ran out of firms) · 6 workers · window time: pacing 7%, loading+filling 3%, idle 90% · 13 s per form · 27/h
+               worker 1: 11 runs, 27 forms (27/h), tried 51 · pacing 40%, loading+filling 17%, idle 43%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 90% of the window, 10 of 11 runs ran out of firms)
+  16:00-17:00  sent 13 (+2 unconfirmed), 6 failed · tried 34 (34 new, 0 rotation) · skipped 13 [fields we can't fill 8, other 4, no usable form 1]
+               runs 18 (18 ran out of firms) · 6 workers · window time: pacing 3%, loading+filling 2%, idle 95% · 11 s per form · 21/h
+               worker 1: 18 runs, 19 forms (19/h), tried 37 · pacing 20%, loading+filling 11%, idle 69%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 95% of the window, 18 of 18 runs ran out of firms)
+  17:00-18:00  sent 7 (+1 unconfirmed), 3 failed · tried 20 (20 new, 0 rotation) · skipped 9 [fields we can't fill 4, other 3, CAPTCHA 1, stopped (pause / window closed / cap) 1]
+               runs 9 (9 ran out of firms) · 6 workers · window time: pacing 2%, loading+filling 1%, idle 98% · 7 s per form · 11/h
+               worker 1: 9 runs, 14 forms (14/h), tried 17 · pacing 10%, loading+filling 4%, idle 86%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 98% of the window, 9 of 9 runs ran out of firms)
+  18:00-19:00  sent 12, 6 failed · tried 34 (34 new, 0 rotation) · skipped 16 [other 10, CAPTCHA 3, fields we can't fill 3]
+               runs 1 · 6 workers · window time: pacing 3%, loading+filling 1%, idle 96% · 9 s per form · 18/h
+               worker 1: 1 runs, 10 forms (10/h), tried 34 · pacing 17%, loading+filling 8%, idle 75%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 96% of the window)
+  19:00-20:00  sent 16 (+2 unconfirmed), 8 failed · tried 39 (39 new, 0 rotation) · skipped 13 [fields we can't fill 6, transient 3, other 3, CAPTCHA 1]
+               runs 17 (15 ran out of firms) · 6 workers · window time: pacing 2%, loading+filling 2%, idle 96% · 13 s per form · 26/h
+               worker 1: 13 runs, 30 forms (30/h), tried 32, 2 already taken by the other worker · pacing 9%, loading+filling 13%, idle 78%
+               worker 2: 4 runs, 4 forms (4/h), tried 7, 1 already taken by the other worker · pacing 1%, loading+filling 2%, idle 97%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 96% of the window, 15 of 17 runs ran out of firms)
+  20:00-21:00  sent 11 (+1 unconfirmed), 1 failed · tried 20 (20 new, 0 rotation) · skipped 7 [CAPTCHA 2, transient 2, other 2, fields we can't fill 1]
+               runs 17 (17 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 2%, idle 98% · 17 s per form · 13/h
+               worker 1: 9 runs, 8 forms (8/h), tried 11, 4 already taken by the other worker · pacing 2%, loading+filling 4%, idle 94%
+               worker 2: 8 runs, 5 forms (5/h), tried 9, 4 already taken by the other worker · pacing 0%, loading+filling 5%, idle 95%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 98% of the window, 17 of 17 runs ran out of firms)
+  21:00-22:00  sent 62 (+7 unconfirmed), 28 failed · tried 126 (126 new, 0 rotation) · skipped 29 [CAPTCHA 9, fields we can't fill 9, other 8, transient 3]
+               runs 15 (10 ran out of firms) · 6 workers · window time: pacing 15%, loading+filling 9%, idle 76% · 16 s per form · 97/h
+               worker 1: 7 runs, 41 forms (41/h), tried 59, 36 already taken by the other worker · pacing 44%, loading+filling 29%, idle 27%
+               worker 2: 8 runs, 50 forms (50/h), tried 68, 21 already taken by the other worker · pacing 46%, loading+filling 26%, idle 28%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> running at full speed
+  22:00-23:00  sent 46 (+9 unconfirmed), 34 failed · tried 115 (115 new, 0 rotation) · skipped 26 [CAPTCHA 9, transient 6, other 6, fields we can't fill 4, stopped (pause / window closed / cap) 1]
+               runs 18 (9 ran out of firms) · 6 workers · window time: pacing 13%, loading+filling 8%, idle 78% · 16 s per form · 89/h
+               worker 1: 10 runs, 48 forms (48/h), tried 55, 44 already taken by the other worker · pacing 39%, loading+filling 27%, idle 34%
+               worker 2: 8 runs, 47 forms (47/h), tried 59, 37 already taken by the other worker · pacing 40%, loading+filling 24%, idle 36%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> running at full speed
+  23:00-00:00  sent 31 (+3 unconfirmed), 26 failed · tried 74 (74 new, 0 rotation) · skipped 14 [other 5, fields we can't fill 4, CAPTCHA 2, transient 2, gave up 1]
+               runs 25 (25 ran out of firms) · 6 workers · window time: pacing 7%, loading+filling 5%, idle 87% · 16 s per form · 60/h
+               worker 1: 13 runs, 29 forms (29/h), tried 40, 14 already taken by the other worker · pacing 23%, loading+filling 15%, idle 62%
+               worker 2: 12 runs, 27 forms (27/h), tried 32, 11 already taken by the other worker · pacing 22%, loading+filling 17%, idle 61%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> running at full speed
+  00:00-01:00  sent 36 (+9 unconfirmed), 40 failed · tried 123 (123 new, 0 rotation) · skipped 38 [gave up 15, transient 9, other 7, stopped (pause / window closed / cap) 4, CAPTCHA 1, gate refusal 1, fields we can't fill 1]
+               runs 9 · 6 workers · window time: pacing 20%, loading+filling 12%, idle 68% · 21 s per form · 85/h
+               worker 1: 5 runs, 40 forms (40/h), tried 60, 33 already taken by the other worker · pacing 64%, loading+filling 32%, idle 4%
+               worker 2: 4 runs, 32 forms (32/h), tried 51, 45 already taken by the other worker · pacing 57%, loading+filling 41%, idle 2%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> running at full speed
+  01:00-02:00  sent 39 (+5 unconfirmed), 51 failed · tried 137 (137 new, 0 rotation) · skipped 42 [gave up 14, CAPTCHA 8, transient 8, other 6, stopped (pause / window closed / cap) 4, gate refusal 1, fields we can't fill 1]
+               runs 13 (1 ran out of firms) · 6 workers · window time: pacing 22%, loading+filling 10%, idle 68% · 16 s per form · 95/h
+               worker 1: 7 runs, 55 forms (55/h), tried 64, 58 already taken by the other worker · pacing 67%, loading+filling 28%, idle 5%
+               worker 2: 6 runs, 53 forms (53/h), tried 56, 60 already taken by the other worker · pacing 62%, loading+filling 34%, idle 4%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> running at full speed
+  02:00-03:00  sent 2, 5 failed · tried 10 (10 new, 0 rotation) · skipped 3 [CAPTCHA 2, other 1]
+               runs 8 (8 ran out of firms) · 6 workers · window time: pacing 1%, loading+filling 1%, idle 98% · 18 s per form · 7/h
+               worker 1: 5 runs, 7 forms (7/h), tried 6, 5 already taken by the other worker · pacing 2%, loading+filling 4%, idle 94%
+               worker 2: 3 runs, 4 forms (4/h), tried 4, 6 already taken by the other worker · pacing 2%, loading+filling 1%, idle 97%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 98% of the window, 8 of 8 runs ran out of firms)
+  03:00-04:00  sent 3, 2 failed · tried 5 (5 new, 0 rotation)
+               runs 6 (6 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 9 s per form · 5/h
+               worker 1: 3 runs, 3 forms (3/h), tried 3, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 2: 3 runs, 2 forms (2/h), tried 2, 3 already taken by the other worker · pacing 1%, loading+filling 1%, idle 98%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 6 of 6 runs ran out of firms)
+  04:00-05:00  sent 6, 7 failed · tried 16 (16 new, 0 rotation) · skipped 3 [other 2, no usable form 1]
+               runs 13 (13 ran out of firms) · 6 workers · window time: pacing 1%, loading+filling 1%, idle 98% · 12 s per form · 13/h
+               worker 1: 7 runs, 7 forms (7/h), tried 8, 1 already taken by the other worker · pacing 3%, loading+filling 4%, idle 93%
+               worker 2: 6 runs, 6 forms (6/h), tried 8, 1 already taken by the other worker · pacing 4%, loading+filling 2%, idle 95%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 98% of the window, 13 of 13 runs ran out of firms)
+  05:00-06:00  sent 11 (+1 unconfirmed), 3 failed · tried 21 (21 new, 0 rotation) · skipped 6 [other 4, CAPTCHA 2]
+               runs 17 (17 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 10 s per form · 15/h
+               worker 1: 9 runs, 7 forms (7/h), tried 13, 1 already taken by the other worker · pacing 3%, loading+filling 4%, idle 93%
+               worker 2: 8 runs, 8 forms (8/h), tried 8, 1 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 99% of the window, 17 of 17 runs ran out of firms)
+  06:00-07:00  sent 3, 5 failed · tried 12 (12 new, 0 rotation) · skipped 4 [other 3, CAPTCHA 1]
+               runs 12 (12 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 11 s per form · 8/h
+               worker 1: 4 runs, 3 forms (3/h), tried 4 · pacing 1%, loading+filling 2%, idle 97%
+               worker 2: 8 runs, 5 forms (5/h), tried 8 · pacing 0%, loading+filling 2%, idle 98%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 99% of the window, 12 of 12 runs ran out of firms)
+  07:00-08:00  sent 7 (+1 unconfirmed), 2 failed · tried 16 (16 new, 0 rotation) · skipped 6 [CAPTCHA 2, transient 2, fields we can't fill 1, other 1]
+               runs 14 (14 ran out of firms) · 6 workers · window time: pacing 1%, loading+filling 2%, idle 97% · 21 s per form · 10/h
+               worker 1: 6 runs, 4 forms (4/h), tried 6, 4 already taken by the other worker · pacing 2%, loading+filling 8%, idle 90%
+               worker 2: 8 runs, 6 forms (6/h), tried 10, 2 already taken by the other worker · pacing 4%, loading+filling 2%, idle 94%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 97% of the window, 14 of 14 runs ran out of firms)
+  08:00-09:00  sent 3 · tried 4 (4 new, 0 rotation) · skipped 1 [other 1]
+               runs 5 (5 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 5 s per form · 3/h
+               worker 1: 2 runs, 2 forms (2/h), tried 2, 1 already taken by the other worker · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 3 runs, 1 forms (1/h), tried 2, 2 already taken by the other worker · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 5 of 5 runs ran out of firms)
+  09:00-10:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  10:00-11:00  sent 1 (+1 unconfirmed), 2 failed · tried 4 (4 new, 0 rotation)
+               runs 6 (6 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 32 s per form · 4/h
+               worker 1: 2 runs, 1 forms (1/h), tried 1, 1 already taken by the other worker · pacing 0%, loading+filling 3%, idle 97%
+               worker 2: 4 runs, 3 forms (3/h), tried 3, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 99% of the window, 6 of 6 runs ran out of firms)
+  11:00-12:00  sent 9 (+1 unconfirmed), 10 failed · tried 23 (23 new, 0 rotation) · skipped 3 [CAPTCHA 1, gave up 1, other 1]
+               runs 24 (24 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 3%, idle 97% · 27 s per form · 20/h
+               worker 1: 4 runs, 3 forms (3/h), tried 4 · pacing 0%, loading+filling 2%, idle 98%
+               worker 2: 6 runs, 5 forms (5/h), tried 6 · pacing 0%, loading+filling 3%, idle 97%
+               worker 3: 3 runs, 4 forms (4/h), tried 4, 1 already taken by the other worker · pacing 0%, loading+filling 3%, idle 97%
+               worker 4: 6 runs, 4 forms (4/h), tried 4 · pacing 0%, loading+filling 4%, idle 96%
+               worker 5: 2 runs, 2 forms (2/h), tried 2, 1 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+               worker 6: 3 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 4%, idle 96%
+               -> not enough form-ready firms (lane idle 97% of the window, 24 of 24 runs ran out of firms)
+  12:00-13:00  sent 9 (+2 unconfirmed), 4 failed · tried 18 (18 new, 0 rotation) · skipped 3 [other 2, fields we can't fill 1]
+               runs 19 (19 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 18 s per form · 15/h
+               worker 1: 5 runs, 4 forms (4/h), tried 5, 1 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+               worker 2: 2 runs, 1 forms (1/h), tried 2 · pacing 0%, loading+filling 1%, idle 99%
+               worker 3: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 1%, idle 99%
+               worker 4: 3 runs, 3 forms (3/h), tried 3, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 5: 6 runs, 4 forms (4/h), tried 5 · pacing 0%, loading+filling 3%, idle 97%
+               worker 6: 2 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 1%, idle 99%
+               -> not enough form-ready firms (lane idle 99% of the window, 19 of 19 runs ran out of firms)
+  13:00-14:00  sent 20 (+1 unconfirmed), 15 failed · tried 45 (45 new, 0 rotation) · skipped 9 [other 5, CAPTCHA 4]
+               runs 42 (42 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 2%, idle 98% · 10 s per form · 36/h
+               worker 1: 8 runs, 6 forms (6/h), tried 8, 2 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+               worker 2: 8 runs, 7 forms (7/h), tried 8, 6 already taken by the other worker · pacing 0%, loading+filling 3%, idle 97%
+               worker 3: 9 runs, 7 forms (7/h), tried 10, 2 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+               worker 4: 5 runs, 5 forms (5/h), tried 7, 2 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+               worker 5: 9 runs, 8 forms (8/h), tried 9, 2 already taken by the other worker · pacing 0%, loading+filling 2%, idle 98%
+               worker 6: 3 runs, 3 forms (3/h), tried 3 · pacing 0%, loading+filling 2%, idle 98%
+               -> running at full speed
+  14:00-15:00  sent 12 (+1 unconfirmed), 12 failed · tried 33 (33 new, 0 rotation) · skipped 8 [other 6, CAPTCHA 1, fields we can't fill 1]
+               runs 36 (36 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 2%, idle 98% · 16 s per form · 25/h
+               worker 1: 6 runs, 3 forms (3/h), tried 5 · pacing 0%, loading+filling 1%, idle 99%
+               worker 2: 4 runs, 2 forms (2/h), tried 4, 1 already taken by the other worker · pacing 0%, loading+filling 3%, idle 97%
+               worker 3: 6 runs, 5 forms (5/h), tried 5, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 4: 8 runs, 6 forms (6/h), tried 7, 2 already taken by the other worker · pacing 0%, loading+filling 4%, idle 96%
+               worker 5: 6 runs, 4 forms (4/h), tried 8 · pacing 0%, loading+filling 2%, idle 98%
+               worker 6: 6 runs, 5 forms (5/h), tried 5, 3 already taken by the other worker · pacing 0%, loading+filling 3%, idle 97%
+               -> not enough form-ready firms (lane idle 98% of the window, 36 of 36 runs ran out of firms)
+  15:00-16:00  sent 55 (+4 unconfirmed), 5 failed · tried 298 (298 new, 0 rotation) · skipped 234 [CAPTCHA 196, other 20, gate refusal 14, transient 4]
+               runs 20 (20 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 8%, idle 92% · 6 s per form · 64/h
+               worker 1: 3 runs, 8 forms (8/h), tried 53, 153 already taken by the other worker · pacing 0%, loading+filling 7%, idle 93%
+               worker 2: 5 runs, 13 forms (13/h), tried 51, 159 already taken by the other worker · pacing 0%, loading+filling 8%, idle 92%
+               worker 3: 3 runs, 8 forms (8/h), tried 29, 156 already taken by the other worker · pacing 0%, loading+filling 10%, idle 90%
+               worker 4: 3 runs, 10 forms (10/h), tried 54, 164 already taken by the other worker · pacing 0%, loading+filling 7%, idle 93%
+               worker 5: 4 runs, 12 forms (12/h), tried 61, 149 already taken by the other worker · pacing 0%, loading+filling 7%, idle 93%
+               worker 6: 2 runs, 13 forms (13/h), tried 49, 129 already taken by the other worker · pacing 0%, loading+filling 7%, idle 93%
+               -> running at full speed
+  16:00-17:00  sent 0 · tried 3 (3 new, 0 rotation) · skipped 3 [other 2, gate refusal 1]
+               runs 1 (1 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 3 s per form · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 1 runs, 0 forms (0/h), tried 3 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 1 of 1 runs ran out of firms)
+  17:00-18:00  sent 9 (+1 unconfirmed), 3 failed · tried 16 (16 new, 0 rotation) · skipped 3 [other 3]
+               runs 17 (17 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 16 s per form · 13/h
+               worker 1: 4 runs, 2 forms (2/h), tried 3 · pacing 0%, loading+filling 1%, idle 99%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 6 runs, 6 forms (6/h), tried 7, 1 already taken by the other worker · pacing 0%, loading+filling 4%, idle 96%
+               worker 4: 2 runs, 2 forms (2/h), tried 2, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 5 runs, 3 forms (3/h), tried 4 · pacing 0%, loading+filling 1%, idle 99%
+               -> not enough form-ready firms (lane idle 99% of the window, 17 of 17 runs ran out of firms)
+  18:00-19:00  sent 3, 2 failed · tried 7 (7 new, 0 rotation) · skipped 2 [other 2]
+               runs 8 (8 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 17 s per form · 5/h
+               worker 1: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 1 runs, 0 forms (0/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 1%, idle 99%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 4 runs, 3 forms (3/h), tried 4 · pacing 0%, loading+filling 2%, idle 98%
+               -> not enough form-ready firms (lane idle 99% of the window, 8 of 8 runs ran out of firms)
+  19:00-20:00  sent 10 (+1 unconfirmed), 3 failed · tried 18 (18 new, 0 rotation) · skipped 4 [other 2, CAPTCHA 1, transient 1]
+               runs 17 (17 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 16 s per form · 14/h
+               worker 1: 3 runs, 2 forms (2/h), tried 2, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 2: 2 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 2 runs, 1 forms (1/h), tried 2, 2 already taken by the other worker · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 2 runs, 1 forms (1/h), tried 3 · pacing 0%, loading+filling 3%, idle 97%
+               worker 5: 2 runs, 1 forms (1/h), tried 1, 3 already taken by the other worker · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 6 runs, 7 forms (7/h), tried 8 · pacing 0%, loading+filling 3%, idle 97%
+               -> not enough form-ready firms (lane idle 99% of the window, 17 of 17 runs ran out of firms)
+  20:00-21:00  sent 4, 1 failed · tried 5 (5 new, 0 rotation)
+               runs 4 (4 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 13 s per form · 5/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 1 runs, 1 forms (1/h), tried 1, 1 already taken by the other worker · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 3 runs, 4 forms (4/h), tried 4 · pacing 0%, loading+filling 1%, idle 99%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 4 of 4 runs ran out of firms)
+  21:00-22:00  sent 12, 3 failed · tried 17 (17 new, 0 rotation) · skipped 2 [CAPTCHA 1, stopped (pause / window closed / cap) 1]
+               runs 28 (27 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 11 s per form · 15/h
+               worker 1: 4 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 5 runs, 5 forms (5/h), tried 5 · pacing 0%, loading+filling 2%, idle 98%
+               worker 3: 3 runs, 1 forms (1/h), tried 1, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 4: 4 runs, 1 forms (1/h), tried 1, 1 already taken by the other worker · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 6 runs, 1 forms (1/h), tried 2 · pacing 0%, loading+filling 1%, idle 99%
+               worker 6: 6 runs, 5 forms (5/h), tried 6 · pacing 0%, loading+filling 1%, idle 99%
+               -> not enough form-ready firms (lane idle 99% of the window, 27 of 28 runs ran out of firms)
+  22:00-23:00  sent 1, 1 failed · tried 3 (3 new, 0 rotation) · skipped 1 [CAPTCHA 1]
+               runs 8 (8 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 12 s per form · 2/h
+               worker 1: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 2 runs, 0 forms (0/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 1%, idle 99%
+               worker 4: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 2 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 8 of 8 runs ran out of firms)
+  23:00-00:00  sent 2 · tried 2 (2 new, 0 rotation)
+               runs 4 (4 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 9 s per form · 2/h
+               worker 1: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 4 of 4 runs ran out of firms)
+  00:00-01:00  sent 35 (+1 unconfirmed), 42 failed · tried 177 (177 new, 0 rotation) · skipped 99 [CAPTCHA 41, gave up 30, other 13, transient 10, gate refusal 4, fields we can't fill 1]
+               runs 16 (12 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 12%, idle 88% · 14 s per form · 78/h
+               worker 1: 3 runs, 12 forms (12/h), tried 25, 71 already taken by the other worker · pacing 0%, loading+filling 11%, idle 89%
+               worker 2: 2 runs, 20 forms (20/h), tried 32, 40 already taken by the other worker · pacing 0%, loading+filling 12%, idle 88%
+               worker 3: 1 runs, 12 forms (12/h), tried 15, 68 already taken by the other worker · pacing 0%, loading+filling 11%, idle 89%
+               worker 4: 4 runs, 12 forms (12/h), tried 22, 71 already taken by the other worker · pacing 0%, loading+filling 12%, idle 88%
+               worker 5: 4 runs, 10 forms (10/h), tried 21, 76 already taken by the other worker · pacing 0%, loading+filling 12%, idle 88%
+               worker 6: 2 runs, 12 forms (12/h), tried 32, 58 already taken by the other worker · pacing 0%, loading+filling 11%, idle 89%
+               -> running at full speed
+  01:00-02:00  sent 6 (+1 unconfirmed), 3 failed · tried 12 (12 new, 0 rotation) · skipped 2 [CAPTCHA 2]
+               runs 12 (12 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 14 s per form · 10/h
+               worker 1: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 2%, idle 98%
+               worker 2: 1 runs, 0 forms (0/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 2 runs, 2 forms (2/h), tried 2, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 4: 1 runs, 1 forms (1/h), tried 1, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 5: 2 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 5 runs, 4 forms (4/h), tried 5 · pacing 0%, loading+filling 1%, idle 99%
+               -> not enough form-ready firms (lane idle 99% of the window, 12 of 12 runs ran out of firms)
+  02:00-03:00  sent 1 (+1 unconfirmed) · tried 2 (2 new, 0 rotation)
+               runs 1 (1 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 11 s per form · 2/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 1 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 1%, idle 99%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 1 of 1 runs ran out of firms)
+  03:00-04:00  sent 1 · tried 1 (1 new, 0 rotation)
+               runs 1 (1 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 6 s per form · 1/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 1 of 1 runs ran out of firms)
+  04:00-05:00  sent 3 · tried 3 (3 new, 0 rotation)
+               runs 6 (6 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 8 s per form · 3/h
+               worker 1: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 1 runs, 1 forms (1/h), tried 1, 1 already taken by the other worker · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 6 of 6 runs ran out of firms)
+  05:00-06:00  sent 7 (+2 unconfirmed), 2 failed · tried 15 (15 new, 0 rotation) · skipped 4 [other 3, CAPTCHA 1]
+               runs 19 (19 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 1%, idle 99% · 10 s per form · 11/h
+               worker 1: 3 runs, 1 forms (1/h), tried 2 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 4 runs, 2 forms (2/h), tried 3, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               worker 3: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 4 runs, 2 forms (2/h), tried 2, 1 already taken by the other worker · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 4 runs, 2 forms (2/h), tried 4 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 3 runs, 3 forms (3/h), tried 3, 1 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+               -> not enough form-ready firms (lane idle 99% of the window, 19 of 19 runs ran out of firms)
+  06:00-07:00  sent 1 · tried 2 (2 new, 0 rotation) · skipped 1 [gate refusal 1]
+               runs 2 (2 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 7 s per form · 1/h
+               worker 1: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 1 runs, 0 forms (0/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 2 of 2 runs ran out of firms)
+  07:00-08:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  08:00-09:00  sent 1 (+1 unconfirmed) · tried 4 (4 new, 0 rotation) · skipped 2 [CAPTCHA 1, other 1]
+               runs 4 (4 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 14 s per form · 2/h
+               worker 1: 2 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 1%, idle 99%
+               worker 2: 1 runs, 0 forms (0/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 1 runs, 0 forms (0/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 4 of 4 runs ran out of firms)
+  09:00-10:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  10:00-11:00  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+  11:00-12:00  sent 0 (+1 unconfirmed), 1 failed · tried 2 (2 new, 0 rotation)
+               runs 6 (6 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 50 s per form · 2/h
+               worker 1: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 1 runs, 1 forms (1/h), tried 1 · pacing 0%, loading+filling 3%, idle 97%
+               worker 5: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 6 of 6 runs ran out of firms)
+  12:00-13:00  sent 4, 1 failed · tried 7 (7 new, 0 rotation) · skipped 2 [gate refusal 1, other 1]
+               runs 14 (14 ran out of firms) · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 6 s per form · 5/h
+               worker 1: 3 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 4 runs, 2 forms (2/h), tried 2 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 1 runs, 0 forms (0/h), tried 1 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 1 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 4 runs, 1 forms (1/h), tried 2, 1 already taken by the other worker · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (lane idle 100% of the window, 14 of 14 runs ran out of firms)
+  13:00-13:13  sent 0 · tried 0
+               runs 0 · 6 workers · window time: pacing 0%, loading+filling 0%, idle 100% · 0/h
+               worker 1: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 2: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 3: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 4: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 5: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               worker 6: 0 runs, 0 forms (0/h), tried 0 · pacing 0%, loading+filling 0%, idle 100%
+               -> not enough form-ready firms (the lane had nothing to send all hour)
+
+Per worker (whole period, 6 configured):
+  worker 1: 210 runs, 435 forms (6/h), tried 667, 433 already taken by the other worker · pacing 5%, loading+filling 4%, idle 91%
+  worker 2: 144 runs, 315 forms (4/h), tried 449, 403 already taken by the other worker · pacing 3%, loading+filling 3%, idle 94%
+  worker 3: 44 runs, 52 forms (1/h), tried 83, 233 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+  worker 4: 48 runs, 48 forms (1/h), tried 110, 244 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+  worker 5: 54 runs, 53 forms (1/h), tried 122, 231 already taken by the other worker · pacing 0%, loading+filling 0%, idle 100%
+  worker 6: 57 runs, 64 forms (1/h), tried 127, 193 already taken by the other worker · pacing 0%, loading+filling 1%, idle 99%
+
+Skip reasons (whole period):
+    70  CAPTCHA: form has a CAPTCHA (browser, recaptcha)
+    68  CAPTCHA: captcha form (we only use forms without a CAPTCHA)
+    68  other: no general enquiry form found
+    38  CAPTCHA: form has a CAPTCHA (browser, captcha, recaptcha)
+    20  CAPTCHA: form has a CAPTCHA (recaptcha)
+    20  CAPTCHA: form has a CAPTCHA (browser, captcha)
+    19  transient: time limit hit (site hung) (will retry another day)
+    19  other: a booking form (it asks '…') - the bot never books or requests anything
+    19  CAPTCHA: no usable contact form without CAPTCHA
+    17  CAPTCHA: needs a human check (Ray'…'re human after Send (we never solve that; Wix forms accepted # 
+    15  gave up: gave up: form failed twice (error or validation message: '…')
+    14  stopped (pause / window closed / cap): stopped while pacing (paused or window closed)
+
+Send-gate refusals (whole period):
+     9  Fixflo user: moved to the email lane (no more forms)
+     3  <domain> found in sales@ Gmail (# sent, # received)
+     3  no fact quote (no quote, no send)
+     3  big block manager: moved to the email lane (no more forms)
+     3  Dwellant user: moved to the email lane (no more forms)
+     2  <domain> wrote to sales@ (# non-automatic emails): Ray's conversation
+     2  their form posts to a page that doesn'…'s firewall turned the form away (HTTP #) – we neve
+     1  channel form but the checker chose none
+
+Form candidates now: 0 new form-ready firms · 0 due for the 2-week rotation · 190 already tried today (of 75 verified form firms) · 0 firms waiting for the checker
+Today: 59 real forms of a 500 cap
+
+Checker, hour by hour:
+  14:00-15:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  15:00-16:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  16:00-17:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  17:00-18:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  18:00-19:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  19:00-20:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  20:00-21:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  21:00-22:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  22:00-23:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  23:00-00:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  00:00-01:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  01:00-02:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  02:00-03:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  03:00-04:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  04:00-05:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  05:00-06:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  06:00-07:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  07:00-08:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  08:00-09:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  09:00-10:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  10:00-11:00  0 checked (0.0/min) -> form-ready 0 (-), email 0, rejected 0
+  11:00-12:00  14 checked (0.2/min) -> form-ready 0 (0%), email 1, rejected 13 [site unreachable or blocks bots (blocked) 8; outside area (London and the towns within about an hour of it) 2; site unreachable or blocks bots (robots.txt disallows) 1]
+  12:00-13:00  63 checked (1.1/min) -> form-ready 2 (3%), email 30, rejected 29 [site unreachable or blocks bots (blocked) 21; group-owned ('…') 2; outside area (London and the towns within about an hour of it) 2]
+  13:00-14:00  339 checked (5.7/min) -> form-ready 69 (20%), email 138, rejected 126 [site unreachable or blocks bots (blocked) 68; suppressed name '…' (exclude/DNC/client list) 19; outside area (London and the towns within about an hour of it) 10]
+  14:00-15:00  340 checked (5.7/min) -> form-ready 61 (18%), email 135, rejected 131 [site unreachable or blocks bots (blocked) 51; outside area (London and the towns within about an hour of it) 30; group-owned ('…') 11]
+  15:00-16:00  75 checked (1.2/min) -> form-ready 23 (31%), email 26, rejected 21 [group-owned ('…') 5; repair contractor that competes with us 3; site unreachable or blocks bots (blocked) 3]
+  16:00-17:00  121 checked (2.0/min) -> form-ready 26 (21%), email 13, rejected 43 [site unreachable or blocks bots (blocked) 9; group-owned ('…') 5; big chain ('…') 5]
+  17:00-18:00  86 checked (1.4/min) -> form-ready 17 (20%), email 15, rejected 45 [segment '…' is switched off 11; outside area (London and the towns within about an hour of it) 9; repair contractor that competes with us 7]
+  18:00-19:00  77 checked (1.3/min) -> form-ready 22 (29%), email 13, rejected 29 [outside area (London and the towns within about an hour of it) 7; site unreachable or blocks bots (blocked) 6; repair contractor that competes with us 3]
+  19:00-20:00  50 checked (0.8/min) -> form-ready 14 (28%), email 16, rejected 15 [segment '…' is switched off 3; group-owned ('…') 2; no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha) 1]
+  20:00-21:00  122 checked (2.0/min) -> form-ready 23 (19%), email 24, rejected 69 [not confirmed corporate (PECR) 46; site unreachable or blocks bots (blocked) 4; group-owned ('…') 4]
+  21:00-22:00  567 checked (9.4/min) -> form-ready 134 (24%), email 178, rejected 187 [not confirmed corporate (PECR) 124; no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha) 8; looks inactive: files dormant accounts at Companies House (not trading) 8]
+  22:00-23:00  125 checked (2.1/min) -> form-ready 32 (26%), email 31, rejected 50 [no target segment fit (site doesn't show a target type) 18; not confirmed corporate (PECR) 7; no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha) 4]
+  23:00-00:00  382 checked (6.4/min) -> form-ready 38 (10%), email 32, rejected 292 [no target segment fit (site doesn't show a target type) 177; not confirmed corporate (PECR) 35; repair contractor that competes with us 9]
+  00:00-01:00  290 checked (4.8/min) -> form-ready 21 (7%), email 48, rejected 207 [site unreachable or blocks bots (blocked) 57; no target segment fit (site doesn't show a target type) 32; area unknown 28]
+  01:00-02:00  80 checked (1.3/min) -> form-ready 5 (6%), email 11, rejected 62 [outside area (London and the towns within about an hour of it) 15; not confirmed corporate (PECR) 15; no target segment fit (site doesn't show a target type) 8]
+  02:00-03:00  42 checked (0.7/min) -> form-ready 3 (7%), email 10, rejected 26 [not confirmed corporate (PECR) 18; not a firm that orders repairs (membership / umbrella body, directory or redress scheme) 1; outside area (London and the towns within about an hour of it) 1]
+  03:00-04:00  8 checked (0.1/min) -> form-ready 3 (38%), email 2, rejected 2 [looks inactive: the website is an unfinished template ('…' placeholder text) 1; no target segment fit (site doesn't show a target type) 1]
+  04:00-05:00  47 checked (0.8/min) -> form-ready 8 (17%), email 14, rejected 19 [not confirmed corporate (PECR) 7; not a firm type that hires contractors (finance / investment / advisory only) 2; looks inactive: the website is an unfinished template or switched off ('…') 1]
+  05:00-06:00  36 checked (0.6/min) -> form-ready 12 (33%), email 5, rejected 11 [segment check failed (AI error), retry later 5; no usable form without CAPTCHA, no email 2; not a firm type that hires contractors (sales-only estate agent) 1]
+  06:00-07:00  98 checked (1.6/min) -> form-ready 3 (3%), email 5, rejected 83 [segment check failed (AI error), retry later 25; not a firm type that hires contractors (property sourcing / investment deals) 25; not a firm type that hires contractors (inventory clerk / referencing / relocation) 21]
+  07:00-08:00  52 checked (0.9/min) -> form-ready 9 (17%), email 13, rejected 24 [not a firm type that hires contractors (finance / investment / advisory only) 8; looks inactive: files dormant accounts at Companies House (not trading) 4; looks inactive: confirmation statement overdue at Companies House 3]
+  08:00-09:00  59 checked (1.0/min) -> form-ready 4 (7%), email 5, rejected 49 [not confirmed corporate (PECR) 30; outside area (London and the towns within about an hour of it) 6; contractor network: registrations only (never a sales lead) 4]
+  09:00-10:00  1 checked (0.0/min) -> form-ready 0 (0%), email 0, rejected 1 [outside area (London and the towns within about an hour of it) 1]
+  10:00-11:00  11 checked (0.2/min) -> form-ready 2 (18%), email 4, rejected 4 [no target segment fit (site doesn't show a target type) 2; no usable form without CAPTCHA, no email (form has a CAPTCHA: browser) 1; looks inactive: Companies House shows a proposal to strike the company off 1]
+  11:00-12:00  73 checked (1.2/min) -> form-ready 8 (11%), email 10, rejected 50 [no usable form without CAPTCHA, no email 35; no target segment fit (site doesn't show a target type) 4; group-owned ('…') 2]
+  12:00-13:00  76 checked (1.3/min) -> form-ready 6 (8%), email 14, rejected 52 [no usable form without CAPTCHA, no email 30; no target segment fit (site doesn't show a target type) 5; site unreachable or blocks bots (blocked HTTP #) 4]
+  13:00-14:00  226 checked (3.8/min) -> form-ready 24 (11%), email 68, rejected 123 [not confirmed corporate (PECR) 49; site unreachable or blocks bots (blocked HTTP #) 26; no usable form without CAPTCHA, no email 10]
+  14:00-15:00  183 checked (3.0/min) -> form-ready 15 (8%), email 54, rejected 99 [not confirmed corporate (PECR) 36; site unreachable or blocks bots (blocked HTTP #) 17; site unreachable or blocks bots (HTTP #) 8]
+  15:00-16:00  9 checked (0.1/min) -> form-ready 3 (33%), email 1, rejected 4 [looks inactive: files dormant accounts at Companies House (not trading) 2; looks inactive: Companies House shows a proposal to strike the company off 1; outside area (London and the towns within about an hour of it) 1]
+  16:00-17:00  47 checked (0.8/min) -> form-ready 0 (0%), email 4, rejected 43 [not confirmed corporate (PECR) 42; no usable form without CAPTCHA, no email 1]
+  17:00-18:00  300 checked (5.0/min) -> form-ready 9 (3%), email 35, rejected 250 [not confirmed corporate (PECR) 170; no target segment fit (site doesn't show a target type) 61; site isn't in English (its pages are in another language) 2]
+  18:00-19:00  65 checked (1.1/min) -> form-ready 4 (6%), email 6, rejected 53 [not confirmed corporate (PECR) 29; site unreachable or blocks bots (blocked HTTP #) 6; area unknown 3]
+  19:00-20:00  118 checked (2.0/min) -> form-ready 12 (10%), email 16, rejected 88 [not confirmed corporate (PECR) 20; area unknown 13; site unreachable or blocks bots (ConnectError) 7]
+  20:00-21:00  72 checked (1.2/min) -> form-ready 5 (7%), email 6, rejected 61 [site unreachable or blocks bots (ConnectError) 14; area unknown 11; not confirmed corporate (PECR) 10]
+  21:00-22:00  95 checked (1.6/min) -> form-ready 13 (14%), email 15, rejected 64 [not confirmed corporate (PECR) 30; area unknown 7; outside area (London and the towns within about an hour of it) 5]
+  22:00-23:00  18 checked (0.3/min) -> form-ready 3 (17%), email 1, rejected 14 [area unknown 6; not confirmed corporate (PECR) 3; looks inactive: confirmation statement overdue at Companies House 1]
+  23:00-00:00  15 checked (0.2/min) -> form-ready 2 (13%), email 0, rejected 13 [site unreachable or blocks bots (ConnectTimeout) 3; site unreachable or blocks bots (ConnectError) 2; sole trader / ordinary partnership (PECR) 2]
+  00:00-01:00  155 checked (2.6/min) -> form-ready 2 (1%), email 11, rejected 141 [not confirmed corporate (PECR) 122; site unreachable or blocks bots (HTTP #) 3; fire-protection installer: does the same work as us (competitor) 2]
+  01:00-02:00  168 checked (2.8/min) -> form-ready 9 (5%), email 13, rejected 145 [site unreachable or blocks bots (ConnectError) 52; not confirmed corporate (PECR) 39; site unreachable or blocks bots (ConnectTimeout) 38]
+  02:00-03:00  14 checked (0.2/min) -> form-ready 2 (14%), email 0, rejected 12 [site unreachable or blocks bots (ConnectError) 3; not confirmed corporate (PECR) 3; site unreachable or blocks bots (ConnectTimeout) 1]
+  03:00-04:00  22 checked (0.4/min) -> form-ready 0 (0%), email 1, rejected 21 [not a firm type that hires contractors (sales-only estate agent) 3; segment '…' is switched off 3; site unreachable or blocks bots (ConnectError) 3]
+  04:00-05:00  27 checked (0.5/min) -> form-ready 3 (11%), email 2, rejected 22 [outside area (London and the towns within about an hour of it) 4; not confirmed corporate (PECR) 4; area unknown 4]
+  05:00-06:00  62 checked (1.0/min) -> form-ready 11 (18%), email 12, rejected 36 [not confirmed corporate (PECR) 19; looks inactive: files dormant accounts at Companies House (not trading) 4; no target segment fit (site doesn't show a target type) 3]
+  06:00-07:00  14 checked (0.2/min) -> form-ready 0 (0%), email 1, rejected 13 [not confirmed corporate (PECR) 5; site unreachable or blocks bots (ConnectError) 4; first-aid / safety training provider (doesn't hire repair contractors) 1]
+  07:00-08:00  17 checked (0.3/min) -> form-ready 0 (0%), email 0, rejected 17 [site unreachable or blocks bots (ConnectTimeout) 4; site unreachable or blocks bots (ConnectError) 4; no target segment fit (site doesn't show a target type) 2]
+  08:00-09:00  35 checked (0.6/min) -> form-ready 2 (6%), email 4, rejected 28 [not confirmed corporate (PECR) 6; site unreachable or blocks bots (blocked HTTP #) 4; outside area (London and the towns within about an hour of it) 4]
+  09:00-10:00  6 checked (0.1/min) -> form-ready 0 (0%), email 0, rejected 6 [site unreachable or blocks bots (ConnectError) 1; site unreachable or blocks bots (ConnectTimeout) 1; name looks like a page title, no registered or site name to use (needs re-check) 1]
+  10:00-11:00  3 checked (0.1/min) -> form-ready 0 (0%), email 0, rejected 3 [not confirmed corporate (PECR) 2; site unreachable or blocks bots (ConnectTimeout) 1]
+  11:00-12:00  8 checked (0.1/min) -> form-ready 1 (12%), email 0, rejected 6 [site unreachable or blocks bots (ConnectTimeout) 1; not confirmed corporate (PECR) 1; area unknown 1]
+  12:00-13:00  38 checked (0.6/min) -> form-ready 4 (11%), email 4, rejected 29 [not confirmed corporate (PECR) 13; site unreachable or blocks bots (blocked HTTP #) 4; site unreachable or blocks bots (ConnectTimeout) 4]
+  13:00-13:13  1 checked (0.1/min) -> form-ready 0 (0%), email 0, rejected 1 [site unreachable or blocks bots (ConnectError) 1]
+
+CHECKER (72 h): few firms come out form-ready (14%) - most rejected: not confirmed corporate (PECR) · 4952 checked = 1.2/min · form-ready 669 (14%) · email 1047 · rejected 2932 (top: not confirmed corporate (PECR) 894; no target segment fit (site doesn't show a target type) 335; site unreachable or blocks bots (blocked) 237)
+MAIN LIMIT (72 h): not enough form-ready firms (lane idle 97% of the window, 510 of 557 runs ran out of firms) · 967 forms in 71.2 window-hours = 14/h (design allows ~30+/h)
+  then: skips 40% of 1621 tried (most: CAPTCHA 302)
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('forms_paused','forms_cap_halved_on','paused','supply_last','supply_boost') OR key LIKE 'setting%' OR key LIKE 'app_setting%' OR key LIKE 'settings:%'
+key	value
+supply_boost	{"until": "2026-12-17T13:43:36.823579+00:00", "level": 2, "shortfall": 934}
+supply_last	{"m": {"at": "2026-12-17T13:03:36+00:00", "cap": 1000, "done": 59, "tried": 190, "new": 0, "rotation": 0, "pace": 955.8, "actual": 1.7, "inflow": 2.3, "checked_per_h": 16.7, "in_check": 0, "backlog_limit": 6480, "finder_3h": {"brave": 31, "claude_ws": 14}, "hours_left": 10.94, "send_yield": 0.31, "f
+(2 row(s))
+
+$ sql: SELECT substr(COALESCE(clicked_at,sent_at),1,10) d, status, COALESCE(proof_level,'-') pl, COUNT(*) n FROM messages WHERE channel='form' AND COALESCE(variant,'') NOT IN ('assist','by_hand') AND COALESCE(clicked_at,sent_at) >= '2026-12-14' GROUP BY 1,2,3 ORDER BY 1,4 DESC
+d	status	pl	n
+2026-12-15	sent	page	112
+2026-12-15	sent	server	95
+2026-12-15	sent	unconfirmed	29
+2026-12-15	sent	email	20
+2026-12-16	sent	page	122
+2026-12-16	sent	server	113
+2026-12-16	sent	unconfirmed	28
+2026-12-16	sent	email	22
+2026-12-16	failed	failed	19
+2026-12-17	failed	failed	42
+2026-12-17	sent	page	36
+2026-12-17	sent	server	21
+2026-12-17	sent	unconfirmed	7
+2026-12-17	sent	email	2
+(14 row(s))
+
+$ sql: SELECT substr(ts,1,13) h, COUNT(*) runs, ROUND(SUM(json_extract(data,'$.secs'))) secs, SUM(json_extract(data,'$.attempted')) att, SUM(json_extract(data,'$.sent')) sent, SUM(json_extract(data,'$.sent_unconfirmed')) unc, SUM(json_extract(data,'$.failed')) failed, ROUND(SUM(json_extract(data,'$.held_secs'))) held, SUM(json_extract(data,'$.claimed_elsewhere')) clm FROM events WHERE type='forms_run' AND ts >= datetime('now','-30 hours') GROUP BY 1 ORDER BY 1
+h	runs	secs	att	sent	unc	failed	held	clm
+2026-12-16 07	11	482.0	13	7	0	2	None	6
+2026-12-16 08	5	19.0	4	3	0	0	None	3
+2026-12-16 10	6	128.0	4	1	1	2	None	2
+2026-12-16 11	24	630.0	22	9	1	10	0.0	2
+2026-12-16 12	19	320.0	18	9	2	4	0.0	2
+2026-12-16 13	42	444.0	45	20	1	15	0.0	14
+2026-12-16 14	36	465.0	33	12	1	12	0.0	7
+2026-12-16 15	20	1749.0	298	55	4	5	20.0	910
+2026-12-16 16	1	10.0	3	0	0	0	0.0	0
+2026-12-16 17	17	247.0	16	9	1	3	0.0	2
+2026-12-16 18	8	122.0	7	3	0	2	0.0	0
+2026-12-16 19	17	294.0	18	10	1	3	0.0	6
+2026-12-16 20	4	63.0	5	4	0	1	0.0	1
+2026-12-16 21	28	195.0	17	12	0	3	0.0	2
+2026-12-16 22	8	35.0	3	1	0	1	0.0	0
+2026-12-16 23	4	19.0	2	2	0	0	0.0	0
+2026-12-17 00	16	2507.0	147	35	1	42	0.0	384
+2026-12-17 01	12	165.0	12	6	1	3	0.0	2
+2026-12-17 02	1	23.0	2	1	1	0	0.0	0
+2026-12-17 03	1	6.0	1	1	0	0	0.0	0
+2026-12-17 04	6	23.0	3	3	0	0	0.0	1
+2026-12-17 05	19	146.0	15	7	2	2	0.0	3
+2026-12-17 06	2	14.0	2	1	0	0	0.0	0
+2026-12-17 08	4	56.0	4	1	1	0	0.0	0
+2026-12-17 11	6	99.0	2	0	1	1	0.0	0
+2026-12-17 12	14	40.0	7	4	0	1	0.0	1
+(26 row(s))
+
+$ sql: SELECT type, COUNT(*) n FROM events WHERE ts >= '2026-12-17' AND (type LIKE 'form%' OR type LIKE '%forms%' OR type LIKE 'lane%' OR type LIKE '%crash%' OR type LIKE '%error%' OR type LIKE 'releas%' OR type LIKE 'startup%' OR type LIKE 'load%') GROUP BY type ORDER BY n DESC LIMIT 60
+type	n
+form_message_shortened	115
+form_skipped	110
+voice_error	107
+form_refind	83
+forms_run	81
+form_sent	59
+form_failed	49
+form_given_up	30
+form_field_blockers	27
+form_cookie_banner	21
+forms_tracking_refresh	21
+form_error	10
+form_rerouted	10
+form_refound	7
+form_sent_unconfirmed	7
+form_retry_scheduled	5
+form_confirmed_email	4
+form_filtered	3
+form_retry_later	3
+form_retry_parked	3
+form_captcha_on_send	2
+form_captcha_refused	2
+form_by_hand_off	1
+form_mailto_to_email	1
+form_minimal_retry_queued	1
+form_plain_retry_queued	1
+form_predict	1
+form_token_empty	1
+source_error	1
+(29 row(s))
+
+$ sql: SELECT status, COALESCE(channel,'-') ch, COUNT(*) n FROM firms GROUP BY 1,2 ORDER BY n DESC LIMIT 40
+status	ch	n
+rejected	-	2770
+verified	email	935
+contacted	form	574
+verified	none	279
+rejected	email	104
+contacted	email	82
+verified	form	75
+rejected	none	40
+rejected	form	17
+contacted	none	15
+dup	email	13
+excluded	email	12
+dnc	form	7
+dup	none	7
+dup	form	6
+replied	form	5
+replied	email	4
+excluded	form	2
+dnc	email	1
+dup	ray	1
+excluded	none	1
+rejected	ray	1
+replied	none	1
+(23 row(s))
+
+$ logs leadbot --since 8h --tail 300 --grep Traceback|forms lane|forms worker|forms_run|Exception|crash|holding back
+

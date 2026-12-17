@@ -1,0 +1,89 @@
+== diag call9b-131118 at 2026-12-17T13:13:16Z (server time UTC) ==
+
+$ sql: SELECT j.key, json_extract(j.value,'$.who'), substr(json_extract(j.value,'$.text'),1,220), substr(json_extract(j.value,'$.note'),1,60) FROM voice_calls, json_each(voice_calls.transcript) j WHERE voice_calls.id=9
+key	json_extract(j.value,'$.who')	substr(json_extract(j.value,'$.text'),1,220)	substr(json_extract(j.value,'$.note'),1,60)
+0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening
+1	ai	Hello? You still there?	silence: still there?
+2	them	Hello	None
+3	ai	Hi again, it's Sarah from ConstFix, calling on behalf of the management team. Have you got two minutes?	trimmed (stopped at the question / turn length)
+4	them	Okay.	None
+5	ai	Brilliant, thanks. I'm calling to see whether ConstFix could go on your approved contractors list, for repairs and maintenance. Is that something you handle?	trimmed (stopped at the question / turn length)
+6	them	So what am I talking about?	None
+7	ai	Yeah, sorry, I should've been clearer. So basically, we do the day-to-day repairs and maintenance, leaks, doors, that sort of thing, and we'd like to be on your approved list for when you need someone.	trimmed (stopped at the question / turn length)
+8	them	and up.	None
+9	ai	Sorry, I didn't quite catch that last bit, could you say again?	trimmed (stopped at the question / turn length)
+10	them	I feel you're perfect.	None
+11	ai	Oh, that's kind of you to say. So, um... who looks after your contractors at the moment?	trimmed (stopped at the question / turn length)
+12	ai	Hello? You still there?	silence: still there?
+13	ai	Thanks for your time. You can reach us at sales@constfix.co.uk or 71 to 75 Shelton Street, London WC2H 9JQ. If you'd rather we didn't call again, just say and we'll take you off our list. Goodbye.	close: no answer after 'still there?'
+(14 row(s))
+
+$ sql: SELECT j.key, substr(j.value,1,200) FROM voice_calls, json_each(voice_calls.metrics) j WHERE voice_calls.id=9
+key	substr(j.value,1,200)
+opening_ready	Hi, it's Sarah from ConstFix, have you got two minutes?
+opening_natural	ready
+line_seen	["Ringing"]
+tts	elevenlabs
+tts_model	eleven_v4_turbo
+tags_spoken	0
+tags_dropped	0
+tts_voice	grace
+turns	5
+reply_gap_s	0.74
+max_gap_s	0.88
+speech_segments	5
+transcripts	5
+stt_dropped_no_speech	0
+first_word_ms	1606
+sarah_spoke	1
+amd_result	off
+caller_dbfs_p50	-72.2
+caller_dbfs_p95	-35.7
+gap_turns	5
+acks	2
+holds	1
+gap_first_audio_ack_ms_median	1206
+gap_first_audio_noack_ms_median	1724
+gap_first_audio_ms_median	1724
+gap_first_audio_ms_max	11194
+gap_first_audio_over_700	4
+gap_silence_over_3000	1
+gap_answer_audio_ms_median	1722
+gap_answer_audio_ms_max	3126
+gap_answer_audio_over_1500	5
+stt_ms_median	1149
+llm_first_ms_median	761
+tts_first_ms_median	82
+stt_model	base.en
+still_there_count	2
+turn_detector	smart
+eot_ms_median	344
+eot_ms_max	351
+latency_turns	4
+reply_ms_median	761
+reply_ms_max	882
+first_audio_ms_median	10849
+first_audio_ms_max	15899
+first_audio_ms_over_target	4
+stt_ms_max	1986
+turn_gap_s	1.64
+turn_gap_max_s	2.7
+connect_to_media_ms	48
+media_to_first_audio_ms	1606
+caller_segments	5
+barge_ins	0
+stt_empty	0
+caller_talk_s	2.8
+sarah_talk_s	1.4
+reply_gaps_s	[1.38,4.22,1.84,10.85,15.9]
+tts_provider	elevenlabs
+reply_gap_median_s	4.22
+reply_gap_fastest_s	1.38
+reply_gap_max_s	15.9
+gaps_over_3s	3
+pitch_st_median	9.6
+pitch_sentences	27
+words_per_s	120.4
+ums_per_turn	0.11
+problems	["1.6 s of silence before Sarah's first word","3 replies after more than 3 s of silence (worst 15.9 s; Erica stays under ~3 s)","replies are slow: median 4.2 s (Erica ~2 s)"]
+(66 row(s))
