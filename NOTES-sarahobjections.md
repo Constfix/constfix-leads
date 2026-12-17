@@ -23,6 +23,20 @@ she writes still goes through `check_reply`.
 | 2 | 40b80a39 (+2963b92b) | **One try, then let it go.** Nothing in code remembered her one try. A repeated "we don't need anyone" brought back the backup-pitch note, and "unsure" brought back "our details on file?". Now `_second_no` spots a polite no that follows a pushback she has already answered with an ask. Its effect: the let-go note (`LET_GO_NOTE`), push notes filtered out (pitch, small step, backup, proof), any ask / question / pitch sentence dropped, then her thanks and Ray's close. The filter sits at the end of `_notes`, which makes it merge-friendly with SARAH-PITCH. |
 | 3 | 2341755b | **Their direct question first** (the teacher's #7). In #277 "are you on Fixflo or Arthur?" was asked 4 times, heard as "Fick's Low", "thick slow", "Fickslow" and "fixed flow"; she asked "Do you mean Fixflo?" and never answered. In #272 "CIS registered?" (heard as "our UCIS registered") was never answered. Now `question_notes` puts the answer first: Fixflo however it was heard gets "yes, we already work through Fixflo" (COMPANY_FACTS; it is "not sure" when the facts are off). Arthur, other portals, frameworks and anything unknown get "not sure, the team will confirm by email" and never a guessed yes. CIS gets "no, we're not CIS registered" (RAY_FACTS: only when asked). A question asked again gets "answer it now, first". There is no generic note when a worry note already names the facts. |
 | 4 | ac5b7131 | **The first polite no gets one honest try.** "No, we're fine, thanks." drew SARAH-PITCH's "pitch now, two or three sentences" note, and "We don't need anything right now" drew nothing. Now `first_no_note`: agree in two or three words, ONE true reason (a backup when their usual firm can't get out; with company facts, 24/7 including Christmas), one easy question (could the team email our details to keep on file?), under 20 words, no pitch. "No" to "have you got two minutes?" is still a bad time (`_time_ok`), not an objection. The next no is let go (lesson 2). |
+| 5 | 1abbde24 (pushed 9c78c9aa) | **Confident and plain after pushback or confusion, then one clear ask** (Ray's test calls #22 and #23). In #23 she apologised for herself in 5 of her 20 turns: T15 "I was rambling", T21 "that came out wrong, I didn't mean to take up your time", T25 "I've been muddling things up, and that's on me", T29 "I still haven't told you what this call is about", T35 "that's my fault". Her asks were weak or were exits: T19 "Would you be open to adding us to your list?", T25 "Shall I just send our details over so you can have a look when you're free?", T27 "Does that make sense?". In #22 T11 ("Did they even say you're going to get approved?") her answer was honest but she didn't follow through with any confidence. Now, on robot calls and Ray's test phone: (a) a sentence apologising for herself is dropped (`gives_up`). (b) An exit offer is dropped. (c) A weak ask becomes the clear address ask: `CLEAR_ASK` is SARAH-PITCH's own wording, and `CLEAR_ASK_SHORT` is used when the whole ask won't fit the 30 words. It is never cut into a fragment and never asked a third time. (d) If the apology was all she had, she says `RESTATE` once a call ("We're ConstFix, a London repairs and maintenance firm, and we'd like a place on your approved contractor list."), then the ask. She never closes or says FALLBACK for it. (e) Doubt or "what's this about?" gets `confident_note`: answer honestly first (doubt), then the plain why-us with one or two TRUE points, then one clear ask. Where SARAH-PITCH's own pitch / hook note fires, theirs leads and `steady_note` adds only the manner. A second address ask is allowed when the first got no answer ("Yeah, this Saturday, we'll see"), never a third. `_drop_why`'s "asked before" rule makes an exception for exactly that case. |
+
+**Lesson 5 replay (Ray's #23, turn by turn).** I took the real transcript up to each of Ray's lines and used her real model line as the fake model's reply. Robot token (lesson 5 on) vs a real token (before):
+
+| per-turn replay, 20 turns | before | after |
+|---|---|---|
+| apologies for herself | 6 | 0 |
+| weak asks ("open to adding us?", "does that make sense?") | 2 | 0 |
+| exit offers ("shall I just send our details over ...?") | 1 | 0 |
+| clear address asks | 0 | 6* |
+| the plain why-us (`RESTATE`) | 0 | 4* |
+| closes caused by a dropped apology | - | 0 |
+
+\* Each turn was replayed on its own history, so the once-a-call and twice-a-call limits don't build up the way they would on a live call. On a live call the why-us is said once and the address is asked at most twice.
 
 ## Evidence
 
@@ -67,11 +81,17 @@ calls with `leadbot voice.loopback --report --summary --since-id <first id after
 
 ## Tests
 
-- `tests/test_sarahobjections.py` (63). Each lesson's tests fail on the commit before it. I checked this against detached worktrees: old main (all 24 of lesson 1), 827f4188 for lesson 2 (20 fail), 88054276 for lesson 3 (12 fail), 2341755b for lesson 4 (6 fail), and ac5b7131 for the pitch-filter fix (1 fails). A few guards pass on both.
+- `tests/test_sarahobjections.py` (82 after lesson 5; 21 of them fail on 5cd7bc3d). Each lesson's tests fail on the commit before it. I checked this against detached worktrees: old main (all 24 of lesson 1), 827f4188 for lesson 2 (20 fail), 88054276 for lesson 3 (12 fail), 2341755b for lesson 4 (6 fail), and ac5b7131 for the pitch-filter fix (1 fails). A few guards pass on both.
 - Green with it: `tests/test_b4_voice_briefed.py` and `tests/test_loopback.py` (required), plus `tests/test_sarahstyle.py`, `tests/test_sarahflow.py` and `tests/test_sarahpitch.py`, because I touch their code paths. 487 passed together (d0ebd56c).
 - Trial merges of this branch into sarahpitch, sarahgatekeeper, sarahwords, sarahflow, sarahmood, sarahinterrupt, sarahsmalltalk, sarahhearing, sarahqa and sarahvoice were all clean. sarahacks, sarahtiming, sarahcalibrate and sarahteach couldn't be trial-merged here (the shallow clone has no merge base for them).
 
 ## OPEN DECISIONS (for Ray, via the lead)
+
+0. **Lesson 5's new spoken lines** (robot calls and Ray's test phone only):
+   - `RESTATE`: "We're ConstFix, a London repairs and maintenance firm, and we'd like a place on your approved contractor list."
+   - `CLEAR_ASK_SHORT`: "What's the best email to send our details to?"
+   - `CLEAR_ASK` reuses SARAH-PITCH's wording.
+   - Also: dropping her apologies for herself, and turning "Would you be open to adding us?" into the address ask.
 
 1. **Switch `voice.objection_tips` from `robot` to `true`** once the robots show the change, so real calls get it.
    It's all prompt notes, plus one new spoken line.
