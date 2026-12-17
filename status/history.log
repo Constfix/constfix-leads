@@ -68,3 +68,4 @@
 2026-12-17T08:17:54Z {"result": "voice voice up", "tag": "release-20261217-1211"}
 2026-12-17T08:27:30Z {"tag": "release-20261217-1223", "result": "deployed", "title": "Release: AI calls - caller ID sent as +E.164 and as the From user (Telnyx refused the SIP username there)"}
 2026-12-17T08:30:01Z {"result": "voice voice up", "tag": "release-20261217-1223"}
+2026-12-17T08:49:43Z {"tag": "release-20261217-1246", "result": "deployed", "title": "Release: AI calls - the phone provider's refusal code is recorded as the reason (Asterisk hang-up events)"}
