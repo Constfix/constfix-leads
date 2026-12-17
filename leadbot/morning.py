@@ -216,11 +216,16 @@ def render(ctx, n: dict | None = None) -> str:
             lines.append("🔊 " + el)
     except Exception:                                    # noqa: BLE001 - the digest never fails on this
         pass
-    try:                                                 # LOOPBACK-SCALE: yesterday's robot tests, one line
-        from .voice.loopback import digest_line
-        rl = digest_line(ctx)
-        if rl:
-            lines.append("🤖 " + rl)
+    try:                                                 # LOOPBACK6 SARAH COACH: yesterday's robot calls, 3-4 lines
+        from .voice.loopback import coach, digest_line
+        cl = [x for x in coach(ctx).get("lines") or [] if not x.startswith("Sarah coach: no robot calls")]
+        if cl:
+            lines.append("🤖 " + cl[0])
+            lines += ["   " + x for x in cl[1:4]]
+        else:                                            # LOOPBACK-SCALE: the one-line version
+            rl = digest_line(ctx)
+            if rl:
+                lines.append("🤖 " + rl)
     except Exception:                                    # noqa: BLE001 - the digest never fails on this
         pass
     from .decisions import open_decisions

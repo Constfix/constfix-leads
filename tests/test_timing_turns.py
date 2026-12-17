@@ -305,9 +305,9 @@ def test_statements_after_the_limit_are_skipped_up_to_the_question(ctx):
              "Who looks after contractors for you?")
     b = _bridge(ctx, clk, llm=lambda s, u: reply)
     said, _ = b.session.hear("What do you do?")
-    # BRAIN2 17 Dec (robot calls: up to 40 words a turn): limits voice.turn_max_words 20 - the 2nd statement is not
-    # said either (one idea a turn), only the question
-    assert "fully insured" not in said and "voids" not in said and said.endswith("Who looks after contractors for you?")
+    # BRAIN6 17 Dec (Ray's call 15: an answer cut to a fragment to keep the question): 'What do you do?' is their
+    # direct question - the whole answer, up to limits voice.answer_max_words (35), and her question is what goes
+    assert said.endswith("our team is fully insured.") and "voids" not in said and "Who looks after" not in said
     t = b.session.transcript[-1]
     assert t["note"].startswith("trimmed")
 

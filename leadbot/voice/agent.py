@@ -797,6 +797,9 @@ class TurnBridge:
         r = self.reopen
         if r is None:
             return None
+        if self.reopens >= 1:                            # BRAIN6 (call 15: the opening three times): once a call
+            self.reopen = None
+            return None
         s = self.session
         now = self.clock()
         t = self.turn or {}
@@ -1045,7 +1048,8 @@ class TurnBridge:
         expects = getattr(self.session, "expects_check", None)
         if (not said or script.asks_if_human(said) or script.wants_out(said) or script.just_greeting(said)
                 or script.ends_call(said) or getattr(self.session, "done", False)
-                or (expects is not None and expects(said))):  # BRAIN5 (call 14): never 'Mm, okay.' before a check
+                or (expects is not None and expects(said))  # BRAIN5 (call 14): never 'Mm, okay.' before a check
+                or script.asks_question(said)):          # BRAIN6 (Ray, call 15): never before an answer to a question
             t["no_ack"] = True                           # TIMING: nothing said -> nothing to acknowledge
 
     def due_in(self, at_s: float) -> float:

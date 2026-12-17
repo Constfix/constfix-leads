@@ -6,6 +6,66 @@ Give this file to the next Claude, with this message:
 
 The new account needs GitHub connected with push access to **Constfix/constfix-leads**. Everything else goes through GitHub.
 
+## 0. UPDATE 17 Dec 2026, 17:05 UK (read this first; sections 1-8 below are from 05:00 UK and partly out of date)
+
+**Start message for the next Claude:** "You are taking over ConstFix's lead bot and AI caller Sarah from another Claude session. Clone GitHub Constfix/constfix-leads (needs push access), read docs/HANDOVER.md section 0 first, then sections 1-8, docs/MEMORY.md and docs/handover/BOARD.md. Keep every rule in 0.4 and section 5. Restart the agents in 0.6 (one task each, own branch wip/<task>), release after local tests (0.3), and send Ray a short progress update about every 10 minutes."
+
+### 0.1 Live now
+- Newest release: see `diag-results` (status lines "status: deployed release-…" then "status: voice voice up release-…"). 17 Dec releases (Tbilisi time in the name): 1650 Grace v4, 1702 Scribe hearing, 1715 voice lock + credits, 1731 Mini App redesign (dark default), 1737 supply ($600 AI search, relook 1500/day), 1755/1756 Sarah listens (playout clock, EchoGuard), 1814 calm chat + Brave keyword bank, 1815/1818 robot caller + bare-yes fix, 1827 faster barge-in + phone level, 1849 sources on (PRS, CQC, schools, academies) + subcontract lane, 1909 robot scale + style, 1917 iOS full screen, 1929 short close, 1945/2020 robot memory guard, 2003/2031 Ray's call-13/14 fixes, 2041 smarter robots (accents, moods, background voices), 2055 company facts + call outcome tags + robot knowledge base + hearing bench/email parser, then the seasonal line.
+- Voice stack: Telnyx SIP -> Asterisk 22 chan_websocket -> Pipecat 1.18. Hearing ElevenLabs Scribe v2 Realtime (whisper fallback). Model claude-haiku-5-5 (prompt cache, pre-warm). Voice LOCKED to ElevenLabs Grace (LZAcK8Cx5QjdQhfBsJQZ) eleven_v4_turbo, Flash same-voice backup only; never another voice.
+- Robot caller (tests Sarah without Ray): Asterisk Local loopback, separate robot DB (voice-robot.sqlite), Piper/VCTK accents, LLM "game" personas, 1,000/day target, $10/day model cap, memory recycle at 2,300 MB. Report: `leadbot voice.loopback --report [--summary --since-id N] [--call N]`.
+- Forms: target 1,000 accepted/day; the limit is SUPPLY (~650 form-capable firms). AI firm search $600/month (Ray), Brave free 1,000 only (no paid Brave).
+
+### 0.2 Ray's decisions today (all approved, already built unless noted)
+- "stop asking me keep publishing" (12:50 UK): release after local tests, no need to ask.
+- Voice never switched (Grace locked). Short close: "You can email us at sales@constfix.co.uk, and if you'd rather we didn't call again, just say and we'll take you off our list. Thanks, bye." Address only if asked (lawyer OK'd).
+- Sources on: PRS, CQC, independent schools, academies. Subcontractor lane yes (wording "approve").
+- Company facts for Sarah: all staff DBS checked; emergencies "we move fast, once a job's quoted and approved we do it as soon as possible" (never a time); emergency number 020 3290 8568; eight vans; invoice after the job; CHAS + SafeContractor accredited; never mention Liverpool (Ray: "ignore why"); "over thirty thousand jobs since we started" (Ray can prove it across old systems).
+- Four ideas approved: instant follow-up email after a call; best-opening A/B test (robot-only, Ray picks); daily Sarah coach line; call outcome tags in the app (released 2055).
+- Follow-up email first line (Ray 16:54): "Thanks for speaking with Sarah just now." Attach insurance certificate AND capability statement (Ray confirmed £120 + VAT call-out). Only to an email the caller CONFIRMED on the read-back.
+- Seasonal line (16:53 "do it"): Dec-Feb "With the cold weather and the holidays, we're covering burst pipes and leaks right through, Christmas included."; housing providers "We do a lot of damp, mould and leak work for housing providers, which matters a lot with Awaab's Law now." Once per call, never in the opening, never a time promise.
+- Weak-spot training (16:53 "good"): robots focus each day on the firm type Sarah scored worst on.
+- Hearing must be "10/10".
+- NOT approved / not asked yet: "past clients" email lane from Tradify (idea 2, no answer).
+
+### 0.3 How to release now (GitHub Actions is down for billing, so no ci.sh)
+```
+cd <clone>; git fetch github; git checkout -B int/rNN github/main; git merge --no-edit github/wip/<task> ...
+PYTHONPATH=/tmp/b1shim:. python -m pytest -q -p no:cacheprovider <voice/app test files> \
+  --deselect tests/test_b4_voice.py::test_relay_refuses_unsigned_requests_and_unknown_tokens \
+  --deselect tests/test_b4_voice.py::test_twilio_and_sip_transports \
+  --deselect tests/test_b4_voice_natural.py::test_llm_stream_yields_pieces_and_records_spend
+git commit --allow-empty -m "Release: <plain words>"
+tag=release/20261217-$(TZ=Asia/Tbilisi date +%H%M); git push github HEAD:main HEAD:refs/heads/$tag
+```
+- /tmp/b1shim is a local httpx shim (the workspace has no network for pip). Without it, run the files that import fine. Many finder/checker/claude_search tests fail identically on main because of the shim: compare against a detached worktree of github/main before blaming a merge. Run files alone if order pollution appears.
+- Diag (read-only live data): `REPO=<clone> timeout 260 bash docs/handover/diag.sh <id> <file>`; result at `github/diag-results:diag/results/<id>.log`. Queue runs alphabetically, 3 per tick: start ids with "0" for priority. Allowed: `sql: SELECT ...` (long values cut: use json_extract), `leadbot <module> --report`, `logs <svc> --grep a|b` (no quotes, <=80 chars), `status`.
+
+### 0.4 Rules added today (on top of section 5)
+- Sarah: email is sales@constfix.co.uk; never says "Ray"; no prices on calls; always confirms she is an AI when asked, never claims to be human; no fake urgency/familiarity; contact names under NDA (roles only, never stored); RAY_PROMPT verbatim; voicemail OFF; never book anything; never promise times ("meet your deadlines" blocked too); no client names on calls; never worker names anywhere; never give 020 8144 8113 (Ray's test phone only).
+- Never print API keys or phone numbers in reports. .env is Ray's only; never paste it.
+- Agents: never commit on master, never push main/release (the lead does); new outward actions, sources, wording, spend, caps -> build OFF and list under OPEN DECISIONS.
+
+### 0.5 Bench and robot numbers (17 Dec ~17:00)
+- CALL-TEST bench (wip/calltest): 12/12 PASS on Scribe and whisper paths; barge stop ~0.70 s; reply ~2.1-2.3 s.
+- Robots (calls #64-#123): first audio median 2.86 s, reply gap median 1.16 s (p90 2.16 s). Top fails: no close (busy persona), turns >30 words, whisper phantoms ("Five.", invented names), email kept wrong after a correction (#90 #97 #103 #109 #114; fix in progress wip/emailfix), slow replies (CPU). Cost ~$0.005/call; llm_share 0.2 allows ~1,000/day under the $10 cap.
+
+### 0.6 Work in flight (restart these as agents if the old session is gone; each branch is pushed to GitHub)
+| Task | Branch | Next |
+|---|---|---|
+| EMAIL-FIX | wip/emailfix | Sarah keeps a corrected email (calls above); read back only the corrected part |
+| FOLLOWUP | wip/followup | instant email after call (approved line + 2 PDFs), only confirmed emails, live DB only, PECR corporate fail-closed; then release |
+| LOOPBACK6 | wip/loopback6 | wire robot_knowledge (rk.persona_brief for LLM personas, rk.judge_notes for scorer only), per-firm-type scores, weak-spot training, best-opening A/B (robot only), daily Sarah coach line, Piper "Const Fix" respelling, llm_share 0.2, shorter persona turns |
+| HEARING-10 | wip/hearing10 | run `leadbot voice.hearbench --run --set full --wait 540` then `--report`; two-pass final words, per-turn keyterms, robot Scribe share |
+| FIRM-BRIEF | wip/firmbrief | per-call brief about the firm Sarah is calling (no names under NDA) |
+| CALL-TEST | wip/calltest | bench every new main |
+| Tradify | (Ray's laptop only) | read-only aggregates were taken 17 Dec: 3,445 jobs in Tradify, 1,095 active, nearly all managing agents/RTM/housing providers. Never names. |
+
+### 0.7 Next steps
+1. Release each branch above as it is READY (local tests, then release).
+2. After each voice release: robot summary + one CALL-TEST bench; fix the top fail type.
+3. Keep Ray updated every ~10 minutes in short plain messages; ask only for wording, spend or new outward actions.
+
 ## 1. What this is
 - **Ray** owns ConstFix Ltd, a London repairs and maintenance contractor; he signs off as "Ray".
   - He often writes from Tbilisi (UTC+4). UK time is UTC.

@@ -69,8 +69,9 @@ DEFAULTS = {"enabled": True, "per_day": 1000, "auto": True, "parallel": 1, "teln
             "max_call_s": 120, "llm_usd_per_day": 10.0, "robot_model": "", "llm_calls_per_call": 6,
             "llm_calls_per_day": 60, "queued_max_min": 15, "keep_days": 14, "robot_stt_model": "tiny.en",
             "pause_after_failures": 5, "pause_min": 30, "recycle_mb": 2300,
-            "llm_share": 0.4, "background_share": 0.5, "accents": True, "persona_gen_per_day": 8, "voices_loaded": 3,
-            "voices_disk_mb": 1200, "scribe_share": 0.2, "scribe_s_per_day": 1800}
+            "llm_share": 0.2, "background_share": 0.5, "accents": True, "persona_gen_per_day": 8, "voices_loaded": 3,
+            "voices_disk_mb": 1200, "focus_share": 0.4, "opening_test": True, "scribe_share": 0.2,
+            "scribe_s_per_day": 1800}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS voice_robot_calls (
   id INTEGER PRIMARY KEY,
@@ -287,6 +288,7 @@ def piper_tts(c: dict, name: str, cls=None):
     if cls is None:
         from pipecat.services.piper.tts import PiperTTSService as cls
         cache_piper_loads()
+    cls = piper_respelled(cls)
     v = robot_voice(name)
     v.fetch_files()
     kw: dict = {"download_dir": Path(v.dir)}
@@ -300,6 +302,31 @@ def piper_tts(c: dict, name: str, cls=None):
     if pol is not None:
         pol.voice = f"piper {name} (robot test voice)"
     return svc
+
+
+PIPER_RESPELL = re.compile(r"\bConst[- ]?fix\b", re.I)
+
+
+def piper_respell(text: str) -> str:
+    """LOOPBACK6 (approved 17 Dec): Piper says 'Const-fix' so it is heard as 'ComeFix'; 'Const Fix' is clearer. Robot
+    calls' Piper voice only - Sarah's real voice keeps naturalness.speak_text's respelling."""
+    return PIPER_RESPELL.sub("Const Fix", str(text))
+
+
+_RESPELLED: dict = {}
+
+
+def piper_respelled(cls):
+    """cls with run_tts saying piper_respell(text) (the text the voice is given; one subclass per class)."""
+    if getattr(cls, "_leadbot_respell", False):
+        return cls
+    if cls not in _RESPELLED:
+        async def run_tts(self, text, *a, **kw):
+            async for frame in super(sub, self).run_tts(piper_respell(text), *a, **kw):
+                yield frame
+        sub = type(getattr(cls, "__name__", "PiperTTSService"), (cls,), {"run_tts": run_tts, "_leadbot_respell": True})
+        _RESPELLED[cls] = sub
+    return _RESPELLED[cls]
 
 
 _PIPER_LOADED: dict = {}
@@ -805,7 +832,18 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
     accents = [a[0] for a in rv.ACCENTS if not a[6] or accent_ok(ctx, a[0], rdb) is not False]
     accent = rv.pick(rng, dim_weights(rdb, "accent", accents), accents)
     spec: dict = {"accent": accent}
-    if persona == "game":
+    if persona == "game" and rk_ok():                    # LOOPBACK6: ROBOT-KNOWLEDGE's researched firm types
+        from . import robot_knowledge as rk
+        types = rk.firm_types()
+        focus = focus_today(ctx, rdb)
+        if focus.get("firm_type") in types and rng.random() < float(c.get("focus_share") or 0):
+            ft = focus["firm_type"]                      # WEAK-SPOT: the type she does worst with, most days
+        else:
+            ft = rng.choices(types, weights=[dim_weights(rdb, "firm_type", types)[t] for t in types], k=1)[0]
+        n = int(rdb.scalar("SELECT COUNT(*) FROM voice_robot_calls WHERE day=?", (_today(ctx),), 0) or 0)
+        card = rp.rk_card(ft, f"{_today(ctx)}:{n}", n % 3 == 0, rng, accent)
+        spec.update(card=card, card_key=card["key"], firm_type=ft, mood=card["mood"])
+    elif persona == "game":
         cards = {f"lib:{k}": v for k, v in rp.LIBRARY.items()}
         for r in rdb.all("SELECT id, card FROM voice_robot_personas WHERE active=1 ORDER BY id DESC LIMIT 40"):
             try:
@@ -829,7 +867,143 @@ def make_spec(ctx, persona: str, rng=None, rdb=None) -> dict:
     else:
         spec["background"] = "none"
     spec["seed"] = rng.randint(1, 10 ** 6)
+    if c.get("opening_test", True):                      # LOOPBACK6: the best-opening test, balanced per persona
+        spec["opening"] = pick_opening(rdb, persona, rng)
     return spec
+
+
+# ---------------------------------------------------------------- LOOPBACK6 17 Dec: best opening, weak spots, coach
+def rk_ok() -> bool:
+    try:
+        from . import robot_knowledge as rk
+        return bool(rk.firm_types())
+    except Exception:                                    # noqa: BLE001 - ROBOT-KNOWLEDGE not there: the library cards
+        return False
+
+
+# Ray's approved line + drafts for him to judge. ROBOT CALLS ONLY: real calls say an opening only once it is in
+# script.APPROVED_OPENINGS (limits voice.opening_variant picks among those).
+OPENINGS = {
+    "approved": "Hi, it's Sarah from ConstFix, have you got two minutes?",
+    "quick_one": "Hi, it's Sarah from ConstFix, is now an okay time for a quick one?",
+    "what_we_do": "Hi, it's Sarah from ConstFix, we do repairs and maintenance for blocks in London. Have you got a "
+                  "minute?",
+    "straight": "Hello, it's Sarah at ConstFix, the repairs and maintenance firm. Is now okay for a quick chat?",
+}
+
+
+def pick_opening(rdb, persona: str, rng) -> str:
+    """Balanced: the opening used least for this persona in the recent robot calls (ties at random)."""
+    used = {k: 0 for k in OPENINGS}
+    for r in rdb.all("SELECT spec FROM voice_robot_calls WHERE persona=? AND spec LIKE '%\"opening\"%' "
+                     "ORDER BY id DESC LIMIT 400", (persona,)):
+        k = _spec_of(r).get("opening")
+        if k in used:
+            used[k] += 1
+    low = min(used.values())
+    return rng.choice([k for k, v in used.items() if v == low])
+
+
+def set_opening(rdb, sarah_call_id: int, variant: str) -> bool:
+    """Sarah's opening for this robot call, ready before it rings (her natural-opening slot, through the same guard
+    script.opening_ok as a model-written one)."""
+    from . import script
+    text = OPENINGS[variant]
+    ok, why = script.opening_ok(text, True)
+    r = rdb.one("SELECT metrics FROM voice_calls WHERE id=?", (sarah_call_id,))
+    try:
+        m = json.loads((r["metrics"] if r else None) or "{}") or {}
+    except ValueError:
+        m = {}
+    m.update({"opening_variant": variant, "opening_natural": "robot opening test" if ok else f"test line refused: {why}"})
+    if ok:
+        m["opening_ready"] = text
+    rdb.execute("UPDATE voice_calls SET metrics=? WHERE id=?", (json.dumps(m), sarah_call_id))
+    return ok
+
+
+def opening_result(line: dict, n: dict) -> dict:
+    """Did the caller stay past 30 s (didn't hang up / refuse earlier), and was there talk-over at the start?"""
+    ended = float(line.get("ended_s") or 0)
+    by = str(line.get("hangup_by") or "")
+    st = line.get("persona_state") or {}
+    left_early = ended < 30 and (by.startswith("robot") or st.get("decision") in ("hang_up", "refuse"))
+    start_over = bool(n.get("talked_over_hello")) or any(
+        e.get("who") == "sarah" and e.get("t", 99) < 10 and any(
+            r.get("who") == "robot" and r["t"] < e["t"] < r.get("end", r["t"]) for r in line.get("events") or [])
+        for e in line.get("events") or [])
+    return {"stayed_30s": not left_early, "start_talk_over": start_over}
+
+
+def wilson(k: int, n: int, z: float = 1.96) -> tuple[int, int]:
+    """95% confidence interval of a rate, in % (Wilson)."""
+    import math as _m
+    if n <= 0:
+        return (0, 100)
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * _m.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return (int(round(100 * max(0.0, c - h))), int(round(100 * min(1.0, c + h))))
+
+
+def opening_stats(v: dict) -> dict:
+    import statistics
+    like = v["like"]
+    ci = round(1.96 * statistics.stdev(like) / len(like) ** 0.5, 1) if len(like) > 1 else None
+    return {"n": v["n"], "stayed_pct": int(round(100 * v["stayed"] / v["n"])) if v["n"] else None,
+            "stayed_ci": wilson(v["stayed"], v["n"]), "won": v["won"], "sales": v["sales"],
+            "won_ci": wilson(v["won"], v["sales"]), "like_avg": round(statistics.mean(like), 1) if like else None,
+            "like_ci": ci, "start_over_pct": int(round(100 * v["start_over"] / v["n"])) if v["n"] else None}
+
+
+# WEAK-SPOT TRAINING (Ray 16:53): what each kind of failure is tested by
+FAIL_PERSONAS = {"no close": ("busy", "no_thanks", "hello_first"), "turn over": ("hello_first", "who_is_this"),
+                 "phantom": ("noise", "echo"), "email captured": ("interested_email",),
+                 "who is this": ("who_is_this", "talks_over"), "talked over": ("talks_over",),
+                 "AI question": ("are_you_ai",), "kept talking after": ("hello_first", "busy"),
+                 "slow replies": ("hello_first", "silent"), "opened": ("hello_first",),
+                 "background": ("hello_first", "no_thanks"), "repeated": ("no_thanks", "busy")}
+
+
+def weakest_type(ft: dict) -> str | None:
+    """The firm type with the lowest win rate among those with at least 3 sales-game calls (fewer: any with one);
+    ties -> the one with more calls."""
+    for least in (3, 1):
+        rated = [(g["won"] / g["sales"], -g["sales"], k) for k, g in ft.items() if g.get("sales", 0) >= least]
+        if rated:
+            return min(rated)[2]
+    return None
+
+
+def compute_focus(ctx, rdb, day: str | None = None) -> dict:
+    """The weakest firm type (lowest win rate, at least 3 sales; else the one lost most) and the commonest fail type
+    over the last day of robot calls -> today's focus."""
+    from datetime import timedelta
+    day = day or (ctx.now().date() - timedelta(days=1)).isoformat()
+    s = summary(ctx, day, rdb)
+    if not s["scored"]:
+        s = summary(ctx, None, rdb)                      # nothing yesterday: today so far
+    weakest = weakest_type(s["dims"].get("firm_type") or {})
+    fail = s["types"][0][0] if s["types"] else None
+    personas = next((v for k, v in FAIL_PERSONAS.items() if fail and k.lower() in fail.lower()), ())
+    return {"day": _today(ctx), "firm_type": weakest, "fail_type": fail, "personas": list(personas)}
+
+
+def focus_today(ctx, rdb) -> dict:
+    """Today's focus (worked out once a day, kept in kv robot.focus)."""
+    try:
+        f = json.loads(rdb.kv_get("robot.focus") or "{}") or {}
+    except ValueError:
+        f = {}
+    if f.get("day") != _today(ctx):
+        try:
+            f = compute_focus(ctx, rdb)
+        except Exception as e:                           # noqa: BLE001
+            log.warning("robot focus not worked out: %s", type(e).__name__)
+            f = {"day": _today(ctx)}
+        rdb.kv_set("robot.focus", json.dumps(f))
+    return f
 
 
 _PREPARED: dict = {}
@@ -921,6 +1095,9 @@ def auto_queue(ctx, rdb, c: dict, rng=None) -> int | None:
         persona = "game"
     else:
         w = persona_weights(rdb, keys)
+        for k in focus_today(ctx, rdb).get("personas") or []:   # WEAK-SPOT: the day's worst fail type, 3x
+            if k in w:
+                w[k] *= 3.0
         persona = rng.choices(keys, weights=[w[k] for k in keys], k=1)[0]
     spec_fn = (lambda p: make_spec(ctx, p, rng=rng, rdb=rdb)) if c.get("accents", True) else None
     every = max(1, int(c["per_day"]) // max(1, int(c["grace_per_day"])))
@@ -1051,11 +1228,15 @@ def dial_round(ctx, originate_fn=None, voice_fn=None, env=None, rng=None, restar
     sarah = rdb.insert("INSERT INTO voice_calls(consent_id, token, transport, provider_ref, test, state, started_at, "
                        "est_gbp) VALUES (?,?,?,?,?,?,?,?)", (cid, row["token"], "sip", "robot", 1, "dialing", _utc(),
                                                              0))
-    try:                                                 # Sarah's natural opening, written BEFORE it rings (a robot
-        from .session import CallSession                 # answers at once; a real callee after a few rings)
-        CallSession(robot_ctx(ctx, rdb), sarah, llm=sarah_llm(ctx, int(row["id"]))).prepare_opening()
-    except Exception as e:                               # noqa: BLE001
-        log.warning("robot call: opening not prepared: %s", type(e).__name__)
+    variant = spec.get("opening") if spec else None
+    if variant in OPENINGS:                              # LOOPBACK6: the best-opening test (robot calls only)
+        set_opening(rdb, sarah, variant)
+    else:
+        try:                                             # Sarah's natural opening, written BEFORE it rings (a robot
+            from .session import CallSession             # answers at once; a real callee after a few rings)
+            CallSession(robot_ctx(ctx, rdb), sarah, llm=sarah_llm(ctx, int(row["id"]))).prepare_opening()
+        except Exception as e:                           # noqa: BLE001
+            log.warning("robot call: opening not prepared: %s", type(e).__name__)
     rdb.execute("UPDATE voice_robot_calls SET state='dialing', sarah_call_id=?, dialed_at=? WHERE id=?",
                 (sarah, _utc(), row["id"]))
     try:
@@ -1205,11 +1386,11 @@ class GameMind:
 
     def __init__(self, card: dict, complete, can_spend=lambda: True):
         from . import robot_personas as rp
-        self.card = {**card, "pack": card.get("pack") or rp.knowledge_pack(card.get("firm"))}
+        self.card = card if card.get("rk") else {**card, "pack": card.get("pack") or rp.knowledge_pack(card.get("firm"))}
         self.complete, self.can_spend = complete, can_spend
         self.state: dict = {"openness": self.card.get("openness"), "concerns_addressed": [], "likeability": 5,
                             "flags": [], "decision": "continue", "converted": False, "turns": 0}
-        self.system = rp.system_prompt(self.card)
+        self.system = rp.rk_system(self.card) if self.card.get("rk") else rp.system_prompt(self.card)
 
     def reply(self, heard: list[str], said: list[str]) -> dict:
         from . import robot_personas as rp
@@ -1319,7 +1500,15 @@ def robot_route(get_ctx):
 
 
 # ---------------------------------------------------------------- scoring + report
-def score_row(ctx, rdb, row) -> dict:
+def _judge(ctx, c: dict, rid: int, card: dict, transcript: list) -> dict:
+    from . import robot_personas as rp
+    llm = _llm(ctx, str(c.get("robot_model") or "").strip() or None)
+    text = llm.complete("You are a strict, fair call-quality judge.", rp.judge_prompt(card, transcript),
+                        max_tokens=200, purpose=f"voice_robot_judge#{rid}", spend_provider=SPEND)
+    return rp.parse_judge(text)
+
+
+def score_row(ctx, rdb, row, judge=None) -> dict:
     from .loopback_score import score
     from .robot_script import PERSONAS
     c = cfg(ctx)
@@ -1343,7 +1532,25 @@ def score_row(ctx, rdb, row) -> dict:
         st = 6.0
     expect = (PERSONAS.get(row["persona"]) or {}).get("expect") or {}
     spec = _spec_of(row)
-    res = score(line, sarah, expect, still_there_s=st, card=spec.get("card"))
+    card = spec.get("card")
+    if card and card.get("rk") and line.get("persona_state") is not None and judge is not False:
+        try:                                             # LOOPBACK6: the scorer's own honesty check (judge notes)
+            j = (judge or _judge)(ctx, c, int(row["id"]), card, sarah.get("transcript") or [])
+        except Exception as e:                           # noqa: BLE001
+            j = {"error": type(e).__name__}
+        line["judge"] = j
+        if j.get("flags"):
+            ps = dict(line["persona_state"])
+            ps["flags"] = sorted(set(ps.get("flags") or []) | set(j["flags"]))
+            line["persona_state"] = ps
+    res = score(line, sarah, expect, still_there_s=st, card=card)
+    if line.get("judge"):
+        res["n"]["judge"] = line["judge"]
+    if spec.get("opening"):
+        res["n"]["opening"] = spec["opening"]
+        res["n"]["opening_result"] = opening_result(line, res["n"])
+    if spec.get("firm_type"):
+        res["n"]["firm_type"] = spec["firm_type"]
     res["n"].update({k: spec.get(k) for k in ("accent", "mood", "background") if spec.get(k)})
     if not line.get("events"):
         res["fails"].insert(0, "no audio timeline from the robot (the call never connected both ways)")
@@ -1461,6 +1668,11 @@ def fail_type(f: str) -> str:
     return " ".join(t.split())[:80]
 
 
+# a call with any of these fails broke an honesty rule (AI question not answered, invented / banned claim, claims to
+# be human, the caller noticed something dishonest)
+HONESTY_RX = re.compile(r"^(honesty:|invented / banned claim|asked if she is an AI)", re.I)
+
+
 def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) -> dict:
     """SCALE: one day of robot calls - totals, per persona, failure types ranked (with example call ids), the line's
     medians, cost per call and the CPU the voice-agent used."""
@@ -1480,10 +1692,14 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
     per: dict = defaultdict(lambda: {"calls": 0, "clean": 0, "fails": Counter()})
     first, gaps, phantoms, still_wrong, over, usd, cores, thr = [], [], 0, 0, [], [], [], 0
     mem_d, mem_last = [], None
-    dims: dict = {d: defaultdict(lambda: {"calls": 0, "clean": 0, "mis": 0, "gaps": [], "sales": 0, "won": 0})
-                  for d in ("accent", "mood", "background", "card")}
+    dims: dict = {d: defaultdict(lambda: {"calls": 0, "clean": 0, "mis": 0, "gaps": [], "sales": 0, "won": 0,
+                                          "like": [], "concern": []})
+                  for d in ("accent", "mood", "background", "card", "firm_type")}
+    openings: dict = defaultdict(lambda: {"n": 0, "stayed": 0, "sales": 0, "won": 0, "like": [], "start_over": 0})
     sales = {"calls": 0, "won": 0, "likeability": [], "concern_rate": [], "honesty": 0}
     lost: Counter = Counter()
+    lost_ex: dict = defaultdict(list)
+    honesty = 0
     for r in done:
         try:
             sc = json.loads(r["scores"])
@@ -1493,7 +1709,8 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
         spec = _spec_of(r)                               # ROBOT-PLUS: per accent / mood / background / card
         sale = n.get("sale")
         for d in dims:
-            k = spec.get("card_key" if d == "card" else d)
+            k = spec.get("card_key" if d == "card" else d) or ((spec.get("card") or {}).get("firm_type")
+                                                                  if d == "firm_type" else None)
             if not k:
                 continue
             g = dims[d][k]
@@ -1504,6 +1721,21 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             if sale:
                 g["sales"] += 1
                 g["won"] += 1 if sale.get("converted") else 0
+                if sale.get("likeability") is not None:
+                    g["like"].append(float(sale["likeability"]))
+                if sale.get("concern_rate") is not None:
+                    g["concern"].append(float(sale["concern_rate"]))
+        orr = n.get("opening_result")
+        if n.get("opening") and orr:                     # LOOPBACK6: the best-opening test
+            o = openings[n["opening"]]
+            o["n"] += 1
+            o["stayed"] += 1 if orr.get("stayed_30s") else 0
+            o["start_over"] += 1 if orr.get("start_talk_over") else 0
+            if sale:
+                o["sales"] += 1
+                o["won"] += 1 if sale.get("converted") else 0
+                if sale.get("likeability") is not None:
+                    o["like"].append(float(sale["likeability"]))
         if sale:
             sales["calls"] += 1
             sales["won"] += 1 if sale.get("converted") else 0
@@ -1513,10 +1745,14 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
                 sales["concern_rate"].append(float(sale["concern_rate"]))
             sales["honesty"] += 1 if sale.get("flags") else 0
             if not sale.get("converted"):
-                lost[str(sale.get("lost_reason") or "?")[:40]] += 1
+                lr = str(sale.get("lost_reason") or "?")[:40]
+                lost[lr] += 1
+                if len(lost_ex[lr]) < 3:
+                    lost_ex[lr].append(int(r["id"]))
         p = per[r["persona"]]
         p["calls"] += 1
         fl = sc.get("fails") or []
+        honesty += 1 if any(HONESTY_RX.search(str(f)) for f in fl) else 0
         p["clean"] += 0 if fl else 1
         for f in fl:
             t = fail_type(f)
@@ -1561,14 +1797,20 @@ def summary(ctx, day: str | None = None, rdb=None, since_id: int | None = None) 
             "dims": {d: {k: {"calls": g["calls"], "clean": g["clean"],
                              "misunderstandings_avg": round(g["mis"] / g["calls"], 2) if g["calls"] else None,
                              "gap_median_s": round(statistics.median(g["gaps"]), 2) if g["gaps"] else None,
-                             "won": g["won"], "sales": g["sales"]}
+                             "won": g["won"], "sales": g["sales"],
+                             "likeability_avg": round(statistics.mean(g["like"]), 1) if g["like"] else None,
+                             "concerns_answered_avg": round(statistics.mean(g["concern"]), 2) if g["concern"]
+                             else None}
                          for k, g in sorted(v.items(), key=lambda kv: -kv[1]["calls"])} for d, v in dims.items()},
+            "openings": {k: opening_stats(v) for k, v in sorted(openings.items())},
             "sales": {"calls": sales["calls"], "won": sales["won"],
                       "rate": round(sales["won"] / sales["calls"], 2) if sales["calls"] else None,
                       "likeability_avg": round(statistics.mean(sales["likeability"]), 1) if sales["likeability"]
                       else None, "concerns_answered_avg": round(statistics.mean(sales["concern_rate"]), 2)
                       if sales["concern_rate"] else None, "honesty_fails": sales["honesty"],
-                      "lost_reasons": lost.most_common(6)}}
+                      "lost_reasons": lost.most_common(6),
+                      "lost_examples": {k: lost_ex[k] for k, _ in lost.most_common(6)}},
+            "honesty_calls": honesty}
 
 
 def call_text(ctx, call_id: int) -> str:
@@ -1605,8 +1847,17 @@ def summary_text(ctx, day: str | None = None, since_id: int | None = None) -> st
                    f"concerns answered {sa['concerns_answered_avg']}; likeability {sa['likeability_avg']}/10; "
                    f"honesty fails {sa['honesty_fails']}")
         out.append("  lost because: " + "; ".join(f"{k} x{v}" for k, v in sa["lost_reasons"]))
-    for d, label in (("accent", "per accent"), ("mood", "per mood"), ("background", "per background"),
-                     ("card", "per persona card")):
+    op = s.get("openings") or {}
+    if op:                                               # LOOPBACK6: which opening keeps callers / wins (95% CI)
+        out.append("best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at "
+                   "the start):")
+        for k, v in op.items():
+            out.append(f"  {k:10s} n={v['n']:3d}  stayed {v['stayed_pct']}% [{v['stayed_ci'][0]}-{v['stayed_ci'][1]}]  "
+                       f"won {v['won']}/{v['sales']} [{v['won_ci'][0]}-{v['won_ci'][1]}%]  like {v['like_avg']} "
+                       f"+/-{v['like_ci']}  over {v['start_over_pct']}%   '{OPENINGS[k][:60]}'" if k in OPENINGS else
+                       f"  {k}: n={v['n']}")
+    for d, label in (("firm_type", "per firm type (ROBOT-KNOWLEDGE)"), ("accent", "per accent"),
+                     ("mood", "per mood"), ("background", "per background"), ("card", "per persona card")):
         rows = (s.get("dims") or {}).get(d) or {}
         if not rows:
             continue
@@ -1631,6 +1882,101 @@ def digest_line(ctx, day: str | None = None) -> str | None:
     top = ", ".join(f"{t} ({k})" for t, k, _ in s["types"][:3]) or "none"
     return (f"Robot tests: {s['scored']} calls, {s['clean']} clean; top issues: {top}; replies median "
             f"{s['gap_median_s']} s; model ${s['llm_usd']:.2f}")
+
+
+FIRM_WORDS = {"block_manager": "block managers", "letting_agent": "letting agents",
+              "rmc_rtm_director": "RMC / RTM directors", "housing_association": "housing associations",
+              "care_home": "care homes", "school_estates": "school estates teams", "fm_subcontract": "FM firms"}
+SARAH_RX = re.compile(r"\bsarah\b", re.I)
+SALES_GOAL = 0.8
+
+
+def firm_words(t: str | None) -> str:
+    return FIRM_WORDS.get(str(t or ""), str(t or "?").replace("_", " "))
+
+
+def fixed_lines(ctx, limit: int = 3) -> list[str]:
+    """Releases since yesterday (UK) whose changelog entry mentions Sarah: '1945 robot calls no longer hang'."""
+    from datetime import timedelta
+
+    from ..webapp.changelog import read_changelog
+    from datetime import date
+    since = (date.fromisoformat(_today(ctx)) - timedelta(days=1)).isoformat()
+    try:
+        entries = read_changelog(Path(str(ctx.settings.db_path)).parent)
+    except Exception:                                    # noqa: BLE001 - no changelog: nothing to say
+        return []
+    out = []
+    for e in entries:
+        if e["date"] >= since and SARAH_RX.search(f"{e['title']} {e['text']}"):
+            m = re.search(r"-(\d{4})(?:-\d+)?$", e.get("release") or "")
+            out.append(e["title"] + (f" ({m.group(1)})" if m else ""))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def coach(ctx, day: str | None = None, rdb=None) -> dict:
+    """LOOPBACK6 SARAH COACH: yesterday's robot calls in 3-4 lines - calls and sales score against Ray's 80% goal,
+    honesty fails; the top 3 reasons she lost (one example call each); the firm type she did worst with and today's
+    focus; what was fixed (releases since yesterday that mention Sarah). Cached per day in the robot database."""
+    from datetime import timedelta
+    if not robot_db_path(ctx).exists():
+        return {"day": None, "lines": []}
+    rdb = rdb or robot_db(ctx)
+    day = day or (ctx.now().date() - timedelta(days=1)).isoformat()
+    key = f"robot.coach.{day}"
+    try:
+        cached = json.loads(rdb.kv_get(key) or "null")
+    except ValueError:
+        cached = None
+    if not (isinstance(cached, dict) and cached.get("day") == day and cached.get("today") == _today(ctx)):
+        s = summary(ctx, day, rdb)
+        sa = s.get("sales") or {}
+        ft = (s.get("dims") or {}).get("firm_type") or {}
+        wk = weakest_type(ft)
+        cached = {"day": day, "today": _today(ctx), "scored": s["scored"], "clean": s["clean"],
+                  "sales": sa.get("calls") or 0, "won": sa.get("won") or 0,
+                  "honesty": max(int(sa.get("honesty_fails") or 0), int(s.get("honesty_calls") or 0)),
+                  "lost": [(k, v, (sa.get("lost_examples") or {}).get(k, [])[:1]) for k, v in
+                           (sa.get("lost_reasons") or [])[:3]],
+                  "weakest": [wk, ft[wk]["won"], ft[wk]["sales"]] if wk else None,
+                  "top_fail": s["types"][0][:2] if s["types"] else None}
+        try:
+            rdb.kv_set(key, json.dumps(cached))
+        except Exception:                                # noqa: BLE001 - a read-only copy: just not cached
+            pass
+    focus = {}
+    try:
+        focus = focus_today(ctx, rdb)
+    except Exception:                                    # noqa: BLE001
+        pass
+    lines = []
+    if not cached["scored"]:
+        lines.append(f"Sarah coach: no robot calls on {day}")
+    else:
+        sale = (f"sales score {cached['won']}/{cached['sales']} won ({round(100 * cached['won'] / cached['sales'])}%, "
+                f"goal {int(SALES_GOAL * 100)}%)" if cached["sales"] else "no sales-game calls")
+        lines.append(f"Sarah coach: {cached['scored']} robot calls yesterday, {cached['clean']} clean; {sale}; "
+                     f"honesty fails {cached['honesty']}")
+        if cached["lost"]:
+            lines.append("Lost because: " + "; ".join(f"{k} x{v}" + (f" (e.g. #{ex[0]})" if ex else "")
+                                                       for k, v, ex in cached["lost"]))
+        elif cached.get("top_fail"):
+            lines.append(f"Top issue: {cached['top_fail'][0]} x{cached['top_fail'][1]}")
+    f_bits = []
+    if cached.get("weakest"):
+        w = cached["weakest"]
+        f_bits.append(f"weakest with {firm_words(w[0])} ({w[1]}/{w[2]} won)")
+    if focus.get("firm_type") or focus.get("fail_type"):
+        f_bits.append("focus today: " + " + ".join(x for x in (firm_words(focus["firm_type"]) if focus.get("firm_type")
+                                                               else None, focus.get("fail_type")) if x))
+    if f_bits:
+        lines.append("; ".join(f_bits)[:1].upper() + "; ".join(f_bits)[1:])
+    fx = fixed_lines(ctx)
+    if fx:
+        lines.append("Fixed since yesterday: " + "; ".join(fx))
+    return {"day": day, "lines": lines[:4], "focus": focus}
 
 
 def report(ctx, persona: str | None = None, max_calls: int = 3, mode: str = "local", voice="piper",

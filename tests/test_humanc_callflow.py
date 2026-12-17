@@ -122,11 +122,10 @@ def test_a_long_turn_stops_after_about_forty_words(ctx):
             "for lots of blocks right across London and the towns around it. We have a big team. We also do voids. "
             "And kitchens. And bathrooms too.")
     said, _ = session(ctx, long).hear("What do you do?")
-    # BRAIN2 17 Dec (robot calls: 30-40 word turns): one sentence that alone runs past limits voice.turn_max_words
-    # (20) is cut at a comma - never mid-clause
-    assert said.startswith("We look after leaks and escape of water, doors and locks, decorating and flooring.")
-    assert "towns around it" not in said and "voids" not in said and "kitchens" not in said
-    assert len(said.split()) <= 20
+    # BRAIN6 17 Dec (Ray's call 15): 'What do you do?' is their direct question - the whole answer sentence, up to
+    # limits voice.answer_max_words (35); never more, never a fragment
+    assert said.startswith("We look after leaks and escape of water, doors and locks, decorating and flooring, roofs")
+    assert "voids" not in said and "kitchens" not in said and len(said.split()) <= script.answer_max_words(None)
     assert script.turn_done("We do leaks and doors. We do roofs too.", 9, 2)            # two full sentences
 
 

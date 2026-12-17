@@ -235,4 +235,5 @@ def test_the_greeting_repeat_says_the_same_natural_opening(ctx, monkeypatch):
     s.opening()
     s.interrupted(heard_upto="Hiya")
     out = s.hear("Hello?")
-    assert GOOD_BRIEFED in out or out == GOOD_BRIEFED
+    # BRAIN6 (Ray's call 15: the full opening three times): the one re-open is the short line, then she waits
+    assert out == (script.REOPEN_SHORT, False)

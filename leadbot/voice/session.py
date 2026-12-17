@@ -527,7 +527,13 @@ class CallSession:
                 text, how = ready, "natural"
         if text and script.OPT_OUT_IN_OPENING:
             text = f"{text} {script.OPT_OUT_OFFER}"
-        text = text or script.opening(b)
+        if not text:                                     # LOOPBACK6: limits voice.opening_variant (approved only)
+            from .calls import cfg as _vcfg
+            try:
+                variant = _vcfg(self.ctx).get("opening_variant")
+            except Exception:                            # noqa: BLE001
+                variant = None
+            text = script.opening(b, variant)
         self.opening_text = text
         note = "team briefed (Ray): no assistant line" if b else "virtual assistant said"
         self._say("ai", text, note=note + ("; natural opening" if how == "natural" else ""))
@@ -687,6 +693,14 @@ class CallSession:
     _NOT_MODEL = ("email", "close", "silence", "asked if a person", "asked about", "asked who", "gas", "answerer",
                   "opening", "team briefed", "virtual assistant", "after 'still there?'", "they asked her")
 
+    def _said_yes_to_time(self) -> bool:
+        """BRAIN6 (call 15): after her last 'have you got two minutes?' they said a clear yes ('Hello, Sarah. Uh, yeah,
+        sure.') - she never asks for the time again."""
+        asked = max((i for i, t in enumerate(self.transcript) if t["who"] == "ai"
+                     and "a good time" in script.question_intents(t.get("text"))), default=None)
+        return asked is not None and any(t["who"] == "them" and script.clear_yes(t.get("text"))
+                                         for t in self.transcript[asked + 1:])
+
     def _checks_used(self) -> int:
         """BRAIN5 (Ray's call 14: five checks in five phrasings): her turns so far that checked what they said."""
         return sum(1 for t in self.transcript if t["who"] == "ai" and script.is_check(t.get("text"))
@@ -734,6 +748,10 @@ class CallSession:
         call's checks are used up, a question already asked, a question back to 'why should I add you?'."""
         if script.blames_line(words) and not self.line_poor:
             return "line excuse"
+        if script.self_talk(words):                      # BRAIN6 (call 15): 'I think I'm going round in circles'
+            return "talk about herself"
+        if "a good time" in script.question_intents(words) and self._said_yes_to_time():
+            return "asked for time again"                # BRAIN6 (call 15): they said 'yeah, sure' already
         detail = script.unasked_detail(words, said)      # COMPANY-FACTS: company no. / insurance amounts / review
         if detail:                                       # numbers only when they asked
             return detail
@@ -804,6 +822,35 @@ class CallSession:
                                script.surely_misheard(entry.get("text"), self._asked_to_repeat(),
                                                       self._her_last(entry))))
 
+    # ---------------------------------------------------------------- SEASONAL HOOK (Ray 17 Dec 16:53 UK)
+    def _month(self) -> int:
+        """The month in London (the seasonal line's month)."""
+        try:
+            from zoneinfo import ZoneInfo
+            return datetime.now(ZoneInfo("Europe/London")).month
+        except Exception:                                # noqa: BLE001
+            return datetime.now(timezone.utc).month
+
+    def _seasonal_line(self) -> str:
+        """This call's seasonal line: the housing providers' one for a housing association / council (its list row),
+        else the month's; '' when there is none (limits voice.seasonal)."""
+        r = self.row
+        housing = script.is_housing(r["what_they_do"] if r is not None and "what_they_do" in r.keys() else "",
+                                    r["company"] if r is not None else "")
+        return script.seasonal_line(self.ctx.limits, self._month(), housing)
+
+    def _seasonal_ok(self, said: str) -> bool:
+        """The seasonal line may be said this turn: there is one, it hasn't been said on this call, they're not
+        closing / busy / unclear, it's a good time, and their words open the door (what we do, a related job, why
+        us). Never the opening (that is code / the opening task, never this)."""
+        line = self._seasonal_line()
+        if not line or any(t["who"] == "ai" and script.is_seasonal(t.get("text"), line) for t in self.transcript):
+            return False
+        last = self._last_said()
+        if last is None or self._wrap_up(last) or self._unclear(last) or style.caller_busy(said):
+            return False
+        return self._time_ok() and script.seasonal_fits(said)
+
     def _notes(self) -> list[str]:
         """BRAIN 17 Dec (Ray: 'she decides everything herself'): what the code knows about the caller's last words,
         told to the model plainly - so she checks instead of guessing, and never takes a yes nobody gave."""
@@ -812,10 +859,19 @@ class CallSession:
             return []
         said = str(last.get("text") or "")
         notes = []
-        if script.asks_why_us(said):                     # BRAIN5 (call 14: 'Why should I add you?' got a question)
-            notes.append("They asked why they should add us: answer with one or two facts from the list that fit "
-                         "(Zurich insurance, CHAS, before-and-after photos and an itemised invoice, our own van), then "
-                         "ask if they'd add us to their list. Never answer with a question about them.")
+        if self._seasonal_ok(said):                      # SEASONAL (Ray 16:53 UK): once a call, where it fits
+            notes.append("If it fits here, you may say this once on the call, in your own words with the same meaning "
+                         f"(no times, no prices): \"{self._seasonal_line()}\"")
+        if script.asks_why_us(said):                     # BRAIN5/6 (calls 14, 15: 'why should I / what's the benefit')
+            notes.append("They asked why us / what's the benefit: answer with two concrete points in plain words (over "
+                         "thirty thousand jobs; 24/7 including Christmas with no extra charge; we move fast once a job's "
+                         "quoted and approved; a 12-month warranty; photos and a report on every job; one firm for most "
+                         "repairs), then ONE light question about their situation, like 'What's hardest to get covered "
+                         "for you at the moment?' Not the list ask again.")
+        if script.confused(said):                        # BRAIN6 (call 15: 'I don't know what it is')
+            notes.append("They're not sure what this is about: say simply what we do, like 'We fix things in blocks of "
+                         "flats: leaks, damp, doors, electrics, that kind of thing, for managing agents.', then one "
+                         "simple question. Never talk about yourself or how you're explaining.")
         if self._checks_used() >= script.CHECKS_PER_CALL:   # BRAIN5: at most two checks a call
             notes.append("You've checked what they meant twice already on this call: never again. Take their words at "
                          "face value, or ask for an email for our details, or add [END].")
@@ -1068,11 +1124,11 @@ class CallSession:
             self._end("talked")
             return text, True
         if last is not None and str(last.get("note") or "").startswith(("team briefed", "virtual assistant")) and \
-                script.didnt_hear_opening(said):         # VOICE-A: 'Hello?' over the opening -> the opening again
+                script.didnt_hear_opening(said) and not self._noted("opening said again"):   # BRAIN6: once a call
             # (lead 17 Dec: a bare 'Yes.' / 'Yeah.' answers 'have you got two minutes?' - never the opening again)
             # TALK-FIX + OPENING-FIX 17 Dec (Ray's test #7): a bare 'Hello?' right after the opening means they didn't
             # hear it - interrupted or not; said again once in code (the repeat's note stops a third time)
-            text = self.opening_text or script.opening(self.briefed())
+            text = self._reopen_text()                   # BRAIN6: short - never the full line twice
             self._say("ai", text, note="opening said again (the caller greeted over it)")
             self._first_turn_safe()                      # LATENCY3: for the answer to the repeated opening
             return text, False
@@ -1135,10 +1191,17 @@ class CallSession:
                                                                               self.call_id))
         return join_words(first, rest)
 
+    def _reopen_text(self) -> str:
+        """BRAIN6 (Ray's call 15: the full opening three times): the one re-open, short - 'Hi, sorry, it's Sarah from
+        ConstFix.' then she waits; a firm not briefed hears its assistant opening (it must say what she is)."""
+        return script.REOPEN_SHORT if self.briefed() else (self.opening_text or script.opening(False))
+
     def reopen_opening(self) -> str:
         """TIMING5: the opening was cut by the callee's voice (calls 13 / 14) and no turn came of it: who she is again,
-        short - Ray's OPENING_BRIEFED (a firm not briefed hears its assistant opening: it must say what she is)."""
-        text = script.OPENING_BRIEFED if self.briefed() else (self.opening_text or script.opening(False))
+        short. BRAIN6: once a call ('' after that - she waits for them)."""
+        if self._noted("opening said again"):
+            return ""
+        text = self._reopen_text()
         self._say("ai", text, note="opening said again (the caller greeted over it)")
         fn = getattr(self, "_first_turn_safe", None)
         if callable(fn):
@@ -1237,6 +1300,11 @@ class CallSession:
         wrap = self._wrap_up(self.transcript[-1])
         max_sent = 1 if unclear or wrap else None
         mw = script.turn_max_words(self.ctx.limits)      # BRAIN2: limits voice.turn_max_words, style on or off
+        # BRAIN6 (call 15: 'Fair question, and to be honest. Is that the kind ...?'): their direct question gets a whole
+        # answer - up to voice.answer_max_words - and if anything goes, it's her question, never the answer
+        answering = script.asks_question(said) and not unclear and not self._unclear(self.transcript[-1])
+        if answering:
+            mw = max(mw, script.answer_max_words(self.ctx.limits))
         callers = self._caller_lines()
         given = script.names_given(callers)
         held = None                                      # BRAIN2: her 'Thanks so much.' - said only if no close follows
@@ -1247,6 +1315,8 @@ class CallSession:
         check_ok = self._checks_used() < script.CHECKS_PER_CALL      # BRAIN5: at most two checks a call
         asked = self._asked_questions()                  # BRAIN5: never the same question twice in a call
         why_us = script.asks_why_us(said)                # BRAIN5: facts + the ask, never a question back
+        season_line = self._seasonal_line()              # SEASONAL: once a call, only where the note allowed it
+        season_ok = self._seasonal_ok(said)
         facts = script.facts_on(self.ctx.limits)         # COMPANY-FACTS 17 Dec
         # STYLE 17 Dec: fresh reactions, an 'um' after the reaction on about half her turns (never two running),
         # contractions, plain words, a light tag on a reaction now and then - per sentence, as it streams
@@ -1271,8 +1341,18 @@ class CallSession:
                                                     facts=facts)      # COMPANY-FACTS: the facts pass
                     if not why and words:                # BRAIN2: never a name they didn't clearly give ('Thanks, Roy.')
                         words = script.drop_unclear_name(words, callers, given)
+                        words = script.drop_self_talk_lead(words) or words     # BRAIN6: 'Let me be clearer: ...'
                         drop = self._drop_why(words, clarified, soft_unclear, callers, company, given, check_ok,
                                               asked, why_us, said)
+                        if not drop and season_line and script.is_seasonal(words, season_line):
+                            if season_ok:
+                                season_ok = False        # SEASONAL: said now - never again on this call
+                            else:
+                                drop = "seasonal line not here"
+                                self.ctx.db.log_event("voice_reply_filtered", None, "voice",
+                                                      {"call": self.call_id, "why": drop})
+                                moved_on = True
+                                continue
                         if not drop and script.winds_down(words):
                             end = True                   # BRAIN5 (call 14): 'this isn't a great moment ...' -> the close
                         if drop:                         # BRAIN4: asked again / a made-up bad line / a firm's name
@@ -1300,6 +1380,7 @@ class CallSession:
                             words = script.vary_reaction(words, last_reaction)
                             words = script.calm_reaction(words, said, unclear or wrap)   # BRAIN: no 'Brilliant'
                             words = script.unasked_sure(words, said)     # BRAIN4: no 'Sure.' when nothing was asked
+                            words = script.no_ack_before_answer(words, said) if words else words   # BRAIN6
                             if not words:
                                 continue
                             words = script.vary_opener(words, last_ai)   # PROMPT-35: not the same opener twice
@@ -1316,7 +1397,11 @@ class CallSession:
                             words = script.shorten(words, max(mw - n_words, 12))
                         elif script.turn_done(words, 0, 0) and n_words + n > mw + 8:
                             words = script.shorten(words, max(mw - n_words, TRIM_Q_MAX_WORDS))
-                    if mw and not want_q and not why and words and not end and n_words >= STYLE_IDEA_WORDS \
+                    if answering and not why and words and script.turn_done(words, 0, 0) and n_words and \
+                            n_words + len(words.split()) > mw:
+                        trimmed = True                   # BRAIN6: the answer is said - her question goes, not it
+                        break
+                    if not answering and mw and not want_q and not why and words and not end and n_words >= STYLE_IDEA_WORDS \
                             and n_words + len(words.split()) > mw and not script.turn_done(words, 0, 0):
                         want_q = True                    # STYLE: one idea a turn - a 2nd statement that would run past
                     if want_q:                           # TIMING 17 Dec (call 9: her turn stopped after two long
@@ -1361,7 +1446,7 @@ class CallSession:
                         trimmed = script.turn_done(words, n_words, n_said, max_sent, mw)
                         if want_q:
                             trimmed = True               # the question: her turn ends here
-                        elif trimmed and not end and not script.turn_done(words, 0, 0):
+                        elif trimmed and not end and not answering and not script.turn_done(words, 0, 0):
                             want_q, trimmed = True, False    # over length, no question: only its question now
                     if why or not words or trimmed:
                         break

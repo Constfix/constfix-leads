@@ -113,6 +113,12 @@ def voice_view(ctx) -> dict:
     except Exception as e:                               # noqa: BLE001 - the page works without these numbers
         log.warning("calls summary: %s", type(e).__name__)
         out["calls"] = {}
+    try:                                                 # LOOPBACK6: the Sarah coach card on Home (robot calls)
+        from .voice import loopback
+        out["coach"] = loopback.coach(ctx)["lines"]
+    except Exception as e:                               # noqa: BLE001 - Home works without it
+        log.warning("sarah coach: %s", type(e).__name__)
+        out["coach"] = []
     return out
 
 

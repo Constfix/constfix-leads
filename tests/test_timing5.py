@@ -59,7 +59,7 @@ def test_calls_13_14_no_turn_came_of_their_hello_she_reopens_right_after_it(ctx)
     b.quiet_from = 0.0                                   # (as if the silence timer had started at the cut)
     assert b.still_there() is None                       # never 'still there?' while the cut opening is pending
     clk.t = 3.3 + agent.REOPEN_AFTER_S + 0.01
-    assert b.reopen_due() == script.OPENING_BRIEFED and b.reopen is None and b.reopens == 1
+    assert b.reopen_due() == script.REOPEN_SHORT and b.reopen is None and b.reopens == 1    # BRAIN6: short
     last = b.session.transcript[-1]
     assert last["who"] == "ai" and last["note"] == "opening said again (the caller greeted over it)"
 
@@ -75,7 +75,7 @@ def test_a_segment_whose_words_never_came_waits_for_them_first(ctx):
     clk.t = 3.5 + agent.REOPEN_STT_WAIT_S - 0.1
     assert b.reopen_due() is None                        # their words may still come
     clk.t = 3.5 + agent.REOPEN_STT_WAIT_S + 0.01
-    assert b.reopen_due() == script.OPENING_BRIEFED
+    assert b.reopen_due() == script.REOPEN_SHORT                       # BRAIN6: the short re-open
 
 
 def test_their_words_answer_it_first_and_nothing_is_said_twice(ctx):
