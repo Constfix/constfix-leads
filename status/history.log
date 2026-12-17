@@ -115,3 +115,4 @@
 2026-12-17T16:18:54Z {"result": "voice voice up", "tag": "release-20261217-2010"}
 2026-12-17T16:24:23Z {"tag": "release-20261217-2020", "result": "deployed", "title": "Release: robot caller memory guard (recycles in place when the line is free), whisper 3 threads, robot personas wait for her real answer and correct a wrong\u2026"}
 2026-12-17T16:26:51Z {"result": "voice voice up", "tag": "release-20261217-2020"}
+2026-12-17T16:35:35Z {"tag": "release-20261217-2031", "result": "deployed", "title": "Release: call-14 fixes (2 checks a call max, wraps up after nonsense or 'I'm off', never asks the same question twice, no 'Sure.', no ack before a check, real\u2026"}
