@@ -427,7 +427,8 @@ Sources (summarised): [GCC] https://www.gong.io/blog/cold-call-stats · [GTL] ht
 - A ready-made generic RAMS template. RAMS are provided on request, per job.
 
 If a manager asks for any of these, Sarah says she'll check with Ray. For RAMS: "Yes, Ray can send RAMS for the
-job." For gas or boilers, she says plainly that it's not something we do (Ray, 17 Dec).
+job." For gas or boilers, Sarah uses Ray's exact approved line (17 Dec): "We don't do gas or boiler work, but
+we cover pretty much everything else in maintenance and repairs."
 
 Sources (summarised): [FLAT] https://www.flat-living.co.uk/preventative-maintenance-avoiding-long-term-costs-in-shared-spaces/ ·
 [SSIP] https://ssip.org.uk/deem-to-satisfy · [DB] https://www.designingbuildings.co.uk/wiki/Rams · ConstFix facts:
@@ -1037,3 +1038,58 @@ Sources (summarised): [IH] https://insidehousing.co.uk/sponsored/counting-the-co
 [P118] https://www.property118.com/poor-communication-becomes-expensive-at-scale/ · [NOTB3] see 2.3 · [FIX-24]
 https://www.fixflo.com/blog/how-stirling-ackroyd-boosted-their-level-of-service-by-improving-response-resolution-times-0 ·
 [WHICH] see 2.1 · ConstFix facts: config/company_profile.yaml and docs/company/capability_statement.pdf
+
+## Research 2.22 - Speech-to-text on phone audio, and why a call can hear "0 turns" (for HUMAN-A) (17 Dec)
+
+**How our pipeline is set up today** (read from the repo; no code changed)
+- The SIP side uses alaw/ulaw at 8 kHz. Asterisk runs `AMD()` first, then `Dial(WebSocket/...c(slin16))`. So Asterisk
+  upsamples to 16 kHz, signed-linear, for Pipecat.
+- Then Silero VAD (start 0.2 s, stop 0.35 s), then faster-whisper (`base.en`, int8, CPU), with pipecat-ai unpinned.
+
+**What the docs say**
+- **Asterisk WebSocket channel:** media arrives as raw binary frames in the `c()` codec, and control messages arrive as
+  text. `MEDIA_START` reports the format and the best frame size to send back [AST-WS].
+- **Pipecat's Asterisk serializer:** expects slin audio and takes the sample rate from `MEDIA_START` [PC-AST].
+- **Silero VAD in Pipecat:** works at 8 or 16 kHz only.
+  - Defaults are confidence 0.7, start 0.2 s, stop 0.2 s, and `min_volume` 0.6 [PC-VAD].
+  - Phone audio is often quiet, so a 0.6 volume gate can stop the VAD from ever firing. With no "user started or
+    stopped speaking", the segmented STT never runs.
+- **Pipecat's WhisperSTTService:**
+  - It converts int16 to float.
+  - It drops every segment whose `no_speech_prob` is at or above the threshold, which defaults to 0.4.
+  - It passes `initial_prompt` and `hotwords` to faster-whisper when they're set.
+  - The current constructor has no `beam_size` argument. Our `beam_size=` keyword may fail or be ignored on a new
+    Pipecat [PC-WH].
+- **faster-whisper:** int8 on CPU is much faster than fp32. In its own benchmark, the small model ran 13 minutes of
+  audio in 1m42s with int8 against 2m37s in fp32 [FW].
+- **distil-small.en:** 166M parameters, about 5.6x faster than large-v2, and within about 1% WER of Whisper on
+  short-form audio [DSE].
+
+**Likely causes of "0 turns heard", in the order to check**
+1. **VAD never fires.** Log the VAD's confidence and volume for each second of a test call. Try `min_volume` about
+   0.2-0.3 and confidence about 0.5-0.6.
+2. **Transcripts dropped by the `no_speech_prob` filter.** Log each segment's value. Try a threshold of about 0.6-0.8,
+   with the VAD doing the gating.
+3. **STT service fails to build** because of the `beam_size` keyword. Check the agent's start-up log.
+4. **Format mismatch.** Check that `MEDIA_START` says slin16, and that the bytes are 16-bit little-endian at 16 kHz.
+   The codec_ulaw, codec_alaw and codec_resample modules must be loaded. A wrong rate gives noise, and noise gives
+   high `no_speech_prob`.
+5. **Delay before Sarah is connected.** `AMD()` listens for seconds before `Dial` connects the bot, and the WebSocket
+   has a 4 s connection timeout. A person who says "Hello?" hears silence and may hang up. This is also the Ofcom
+   silent-call risk (2.17). Check `amd.conf` timings, or connect first and let the bot speak within about 2 s.
+
+**Best-practice settings to try**
+- Keep `base.en` int8 as the latency baseline. Then A/B `distil-small.en` and `small.en` on 20 recorded test calls,
+  measuring WER on names, postcodes and emails, and time from end of speech to transcript.
+- Pick the smallest model that gets an email address right.
+- `initial_prompt`: a short, plain sentence of our words, such as "ConstFix, block management, managing agent,
+  Southwark, Croydon, SE1, CR0, at, dot co dot uk."
+- `hotwords`: a few key terms only. Test it, because overuse can make the model hallucinate those words.
+- VAD stop should be about 0.6-0.8 s (2.15), not 0.35 s, so mid-sentence pauses don't split turns.
+
+Sources (summarised): [AST-WS] https://docs.asterisk.org/Configuration/Channel-Drivers/WebSocket · [PC-AST]
+https://docs.pipecat.ai/api-reference/server/services/serializers/asterisk.md · [PC-VAD]
+https://docs.pipecat.ai/api-reference/server/utilities/audio/silero-vad-analyzer.md · [PC-WH]
+https://reference-server.pipecat.ai/en/latest/_modules/pipecat/services/whisper/stt.html · [FW]
+https://raw.githubusercontent.com/SYSTRAN/faster-whisper/master/README.md · [DSE] https://huggingface.co/distil-whisper/distil-small.en ·
+[AMD] https://docs.asterisk.org/Asterisk_22_Documentation/API_Documentation/Dialplan_Applications/AMD/
