@@ -150,3 +150,62 @@ def test_fine_thanks_to_her_and_you_is_an_answer_not_a_goodbye(ctx):
     said, end = s.hear("Fine thanks.")                    # old: read as 'okay, thanks' - pitch dropped, the close
     assert not end and "contractor list" in said and not s._closing()
     assert "wrapping up" not in " ".join(_notes(seen))
+
+
+# ---------------------------------------------------------------- lesson 2: goodbyes
+def _talked(ctx, robot=True, replies=()):
+    s = _session(ctx, list(replies), robot=robot)
+    s.opening()
+    s._say("them", "Yes, go on.")
+    s._say("ai", "We're a London repairs firm, we'd love to be on your contractor list.")
+    return s
+
+
+@pytest.mark.parametrize("said, lead", [("Okay, thanks. Bye.", "Thank you."), ("Not today, thanks.", "Thank you."),
+                                        ("Sorry, I've got to go. Bye.", "No problem."),
+                                        ("Okay, have a good day. Bye.", "You too."),
+                                        ("Lovely, thanks, have a good Christmas!", "Thank you, you too.")])
+def test_their_goodbye_is_mirrored_before_rays_close(ctx, said, lead):
+    s = _talked(ctx)
+    text, end = s.hear(said)
+    close = script.close(None, thanked=script.thanks_in(lead))
+    assert end and text == f"{lead} {close}"                                   # old: the close alone
+    assert script.opt_out_offered(text) and "sales at constfix dot co dot uk" in text   # Ray's close, whole
+    assert text.lower().endswith("bye.") and text.count("Thank") <= 1          # never thanks twice
+    assert s.transcript[-1]["note"] == "close: the caller said goodbye"
+
+
+def test_a_wish_after_her_close_is_wished_back(ctx):
+    s = _talked(ctx, replies=["Okay, no problem. [END]"])
+    s._close()
+    assert s._close_said_bye()
+    text, end = s.hear("Thanks, have a lovely Christmas!")
+    assert end and text == "You too, bye!"                                      # old: '' - the line just went down
+    s2 = _talked(ctx)
+    s2._close()
+    assert s2.hear("Thanks, bye.") == ("", True)                                # a plain bye: hers was the last word
+
+
+def test_the_ai_answer_and_opt_out_still_come_first_at_a_goodbye(ctx):
+    s = _talked(ctx)
+    text, _ = s.hear("Are you a robot? Anyway, bye.")
+    assert text.startswith(script.disclosure_for("Are you a robot?")) and "No problem" not in text
+    s2 = _talked(ctx)
+    text2, end2 = s2.hear("Don't call us again. Bye.")
+    assert end2 and "No problem" not in text2 and "Thank you." not in text2.split(".")[0]
+
+
+def test_goodbyes_unchanged_on_real_calls_until_ray_oks_them(ctx):
+    s = _talked(ctx, robot=False)
+    text, _ = s.hear("Okay, thanks. Bye.")
+    assert text == script.close_and_bye(None)
+    s2 = _talked(ctx, robot=False)
+    s2._close()
+    assert s2.hear("Thanks, have a lovely Christmas!") == ("", True)
+
+
+def test_wishes_are_read_from_their_words():
+    for w in ("Have a good day.", "Take care!", "Merry Christmas!", "Enjoy your weekend.", "All the best."):
+        assert social.wishes(w), w
+    for n in ("Did you have a good weekend?", "Have a good look at our site.", "We take care of that ourselves?"):
+        assert not social.wishes(n), n

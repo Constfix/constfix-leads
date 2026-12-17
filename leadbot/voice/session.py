@@ -1427,6 +1427,8 @@ class CallSession:
                 return self._close()                     # 'Sorry, what was the email?': the close again
             said_bye = script.says_bye_already(last.get("heard_upto")) if heard_close else self._close_said_bye()
             bye = "" if said_bye else script.GOODBYE     # BRAIN2: 'Thanks, bye.' was said: no second
+            if self._smalltalk_on() and social.wishes(said):
+                bye = social.BYE_BACK                    # SARAH-SMALLTALK: 'Have a good Christmas!' -> 'You too, bye!'
             if bye:
                 self._say("ai", bye)
             self._end("talked")
@@ -1435,6 +1437,9 @@ class CallSession:
             text = script.close_and_bye(self.ctx.limits)             # today.' -> the close now (PECR: contact + opt-
             if script.asks_if_human(said):                           # out), never more pitch; the call ends
                 text = f"{script.disclosure_for(said)} {text}"
+            elif self._smalltalk_on():                   # SARAH-SMALLTALK: their thanks / wish mirrored first, in a
+                lead = social.bye_lead(said)             # few words; Ray's close follows whole (its own thanks moves
+                text = f"{lead} {script.close_and_bye(self.ctx.limits, thanked=script.thanks_in(lead))}"   # up front)
             self._say("ai", text, note="close: the caller said goodbye")
             self._end("talked")
             return text, True

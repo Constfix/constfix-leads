@@ -422,6 +422,35 @@ def after_greeting_note(said: str | None) -> str:
             "Don't ask how they are again. Then on to why you called.")
 
 
+# ---------------------------------------------------------------- SARAH-SMALLTALK 18 Dec: goodbyes
+# Real calls (same set, 2,499 read): 61% end with a bye in the last six sentences; those last sentences are tiny (median
+# 2 words, p90 6; the very last one 1 word), each side mirrors the other ('Thank you.' / 'Bye.'), and a wish ('have a
+# good day', 'take care') is wished back in the next sentence about a third of the time ('You too.'). Sarah's goodbye
+# turn opened straight on the close ('You can email us at ...') whatever they said - no thanks back, no wish back (the
+# robots' bug judge: 'rude_or_cold', #276) - and a wish said AFTER her close got silence and the line going down. The
+# close itself (Ray's words, the opt-out) is unchanged; only these few words are new (limits voice.smalltalk).
+_WISH = re.compile(
+    r"(?i)\b(?:have a (?:good|nice|lovely|great|wonderful|brilliant|good rest of the|merry|happy) (?:day|one|afternoon|"
+    r"evening|night|weekend|christmas|holiday|holidays|new year|rest of (?:the|your) (?:day|week))|enjoy (?:your|the) "
+    r"(?:day|weekend|christmas|holidays?|rest of (?:the|your) (?:day|week))|merry christmas|happy (?:christmas|new year|"
+    r"holidays)|(?:take care|all the best)(?=\W*(?:$|[.!,]|then\b|now\b|bye\b|love\b|mate\b)))\b(?!\W*\?)")
+_THANKS = re.compile(r"(?i)\b(?:thanks|thank you|cheers|ta)\b")
+YOU_TOO = "You too."
+BYE_BACK = "You too, bye!"
+
+
+def wishes(said: str | None) -> bool:
+    """'Have a good day.', 'Take care.', 'Merry Christmas!' - a wish to her (never a question: 'Have a good weekend?')."""
+    return bool(_WISH.search(" ".join(str(said or "").split())))
+
+
+def bye_lead(said: str | None) -> str:
+    """The few words before Ray's close when THEY say goodbye: their thanks / wish mirrored ('Thank you.', 'You too.',
+    'Thank you, you too.'), else 'No problem.' (a 'not today' or a plain 'bye')."""
+    th, wi = bool(_THANKS.search(str(said or ""))), wishes(said)
+    return ("Thank you, you too." if th and wi else YOU_TOO if wi else "Thank you." if th else "No problem.")
+
+
 def on(cfg) -> bool:
     """limits voice.social (default on)."""
     from collections.abc import Mapping
