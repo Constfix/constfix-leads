@@ -314,6 +314,26 @@ SCENARIOS: dict[str, Scenario] = {
               Say("yeah", "Yeah.", into_text=r"approved contractors", delay=1.5)],
         line=Line(noise_dbfs=-60.0), run_s=26.0, replies=[PITCH, SHORT],
         checks=("talks_through_backchannel", "no_phantom_them")),
+    "barge_echo15": Scenario(
+        "barge_echo15", "caller (-22 dBFS) barges in over her pitch while her echo comes back at -15 dB (250 ms)",
+        says=[Say("hello", "Hello?", at=0.8), Say("go_on", "Yes, go on.", after_turn=1, delay=1.0),
+              Say("stop", "Sorry, can I just stop you there?", into_text=r"approved contractors", delay=1.5)],
+        line=Line(echo_ms=250, echo_db=-15.0, noise_dbfs=-60.0), run_s=26.0, replies=[PITCH, SHORT],
+        checks=("stops_on_barge_in", "never_over_caller", "history_only_what_was_heard", "no_echo_as_caller",
+                "no_phantom_them")),
+    "barge_echo10": Scenario(
+        "barge_echo10", "caller (-22 dBFS) barges in over her pitch while her echo comes back at -10 dB (150 ms)",
+        says=[Say("hello", "Hello?", at=0.8), Say("go_on", "Yes, go on.", after_turn=1, delay=1.0),
+              Say("stop", "Sorry, can I just stop you there?", into_text=r"approved contractors", delay=1.5)],
+        line=Line(echo_ms=150, echo_db=-10.0, noise_dbfs=-55.0), run_s=26.0, replies=[PITCH, SHORT],
+        checks=("stops_on_barge_in", "never_over_caller", "history_only_what_was_heard", "no_echo_as_caller",
+                "no_phantom_them")),
+    "bare_yes": Scenario(
+        "bare_yes", "a bare 'Yes.' 0.8 s after her opening question",
+        says=[Say("hello", "Hello?", at=0.8), Say("yes", "Yes.", after_turn=1, delay=0.8)],
+        line=Line(noise_dbfs=-60.0), run_s=18.0, replies=[PITCH, SHORT],
+        checks=("opening_said_once", "answers_after_caller", "no_brilliant_after_bare_yes", "one_turn_per_line",
+                "no_phantom_them")),
     # extra line conditions (not in the default set)
     "echo_strong": Scenario(
         "echo_strong", "strong echo (150 ms, -10 dB), callee silent after 'Hello?'",
@@ -325,7 +345,8 @@ SCENARIOS: dict[str, Scenario] = {
         line=Line(echo_ms=400, echo_db=-30.0, noise_dbfs=-50.0), run_s=30.0, replies=[PITCH, SHORT],
         checks=("no_echo_as_caller", "no_phantom_them")),
 }
-DEFAULT_SET = ("silent", "hello", "echo", "echo_strong", "waits", "barge", "backchannel")
+DEFAULT_SET = ("silent", "hello", "echo", "echo_strong", "waits", "barge", "backchannel", "barge_echo15",
+               "barge_echo10", "bare_yes")
 
 
 # ---------------------------------------------------------------- the bench: ground truth of what was audible
@@ -1275,6 +1296,13 @@ def evaluate(out: dict, sc: Scenario) -> list[dict]:
                   f"{'cut by FLUSH_MEDIA at %.2f s' % flushed[0]['t'] if flushed else 'not cut'}"
                   f"{'; played to the end' if not p['cut'] else ''}; "
                   f"{'taken as a turn' if answered else 'not a turn'}")
+        elif name == "no_brilliant_after_bare_yes":
+            yes = next((c for c in caller if c["clip"] == "yes"), None)
+            nxt = next((p for p in plays if yes and p["start"] >= yes["start"] and not _is(p, "ack")), None)
+            bad = bool(nxt and re.match(r"(?i)\W*brilliant", nxt["text"]))
+            again = nxt is not None and _overlap(nxt["text"], OPENING) >= 0.7
+            check("after a bare 'Yes.': on with the call (no 'Brilliant', not the opening again)", nxt and not bad and
+                  not again, f"next: '{nxt['text'][:60]}'" if nxt else "she said nothing after the 'Yes.'")
         elif name == "one_turn_per_line":
             per: dict = {}
             for t in them:
@@ -1400,7 +1428,7 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
         print("CALLBENCH-JSON " + json.dumps(out, default=str))
         return 0
     names = list(DEFAULT_SET) if a.scenario == "default" else list(SCENARIOS) if a.scenario == "all" else \
-        [a.scenario]
+        [n for n in a.scenario.split(",") if n]
     ok, why = runtime()
     if not ok:
         print(f"callbench: skipped - {why}")
