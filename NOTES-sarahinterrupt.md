@@ -23,7 +23,15 @@ decide.
 
 | 573e585f | **8. She waits out "um" and half-finished sentences** (Teacher's #13). Ray #22: T20 "Well, I was..." got "Did you want to ask about something in particular?"; T24 "Okay Well, as-" got "Did you want to say something about it?" and he had to say it again ("I said, 'What else do you do?'"); T30 "Um..." fired the close. #20: "I said, um-", "Okay. What has...". Each turn ended on the 1.5 s turn cap during a thinking pause. Now words that leave the thought open (TIMING4's `leaves_open`) wait up to `OPEN_CAP_S` 2.5 s from their last sound; finished words keep 1.5 s, and the short-answer / goodbye fast paths are unchanged. Real calls: pauses between turns p75 1.3-1.9 s, p90 1.7-2.3 s (11,285 home-service + 4,004 outbound): 2.5 s is longer than ~90% of ordinary gaps. Cost: a caller who really stops on "so..." waits 1 s more. Metric `open_waits`. | `wait_out_open_words: robot` |
 
+| (lesson 9 commit) | **9. Let them say hello first: lesson 6's early opening is OFF** (Teacher's #4). Lesson 6 opened on 1.1 s of silence to get ahead of Ray's late "Hello?" (~1.8-2.0 s). The real outbound calls say that is wrong for real callees: in 4,004 calls (`insurance_outbound.zip`, script `aix_hello.py`, numbers only) the person called says a short hello first in 83%, starting median 1.04 s after pick-up (p25 0.72, p75 1.36, p90 2.48 s), and the caller starts 0.96 s after it (p75 1.36). A hello that begins after her decision and before her voice reaches them (+0.2 s to react) collides: **9.3% of hellos at a 1.1 s wait vs 3.1% at the 1.7 s wait**, and 1.1 s would pre-empt 15.5% of hellos (10.0% at 1.7 s). So `voice.open_early` is now `false` everywhere (robots and Ray's phone included); the code stays for a later A/B. After their hello she already starts ~1 s later (robot after-hello median ~1.0 s vs real 0.96 s); the opening's own wording ("a short hello back") is Ray's choice. | `open_early: false` |
+
 Merges of origin/main: 1009811c, e1aadbab, bad3c9d3, 6c7c9e11, f64ff9e8, 9692f042, 3c916d24.
+
+**Lesson 7, live check** (diag 0sarahinterrupt-6, Ray's #20-#23): his barge-ins fired on the "run" rule after
+0.39-0.50 s (one "window" 0.76 s; TIMING4 carry-ons 0.24-0.32 s), his voice -12 to -27 dBFS against a threshold of
+-42 - every one clears the quick rule's bar (threshold + 6 dB), so on his line each would have stopped her at 0.2 s.
+Where he cut in (heard_upto): #23 T11 just after her check "...so you're the one who decides." (the handover point);
+#21 T14 and #21 T30 before a word of the line had reached him.
 
 ## Ray's test calls #20-#23: where and why he talked over her (lesson 7's analysis)
 
@@ -110,7 +118,8 @@ Run green with them: `tests/test_b4_voice_briefed.py`, `tests/test_loopback.py`,
 7. `wait_out_open_words` (robot): for real calls once robot / Ray numbers hold (watch reply gaps: TIMING's).
 6. `quick_yield_clear_line` (robot): she stops after 0.2 s of clear speech on lines with no echo of her. For real
    calls: true once robot / Ray numbers hold. Risk: the shortest "mm"s stop her too (lesson 4 resumes after them).
-5. `open_early` / `open_early_s` 1.1 (robot): proof still to come - after a release, run
+5. `open_early`: now **false** (lesson 9) - do not turn it on for real calls; the outbound data says it triples
+   opening collisions. Its proof run is moot; the earlier plan was to run
    `leadbot voice.loopback --report --persona silent --max-calls 2` (and `hello_first`, which must not get worse:
    its "opened after the hello" / "spoke over the hello" checks) and compare "first Sarah audio ... after pick-up"
    with #295's 2.07 s (target ~1.45 s). Then Ray's next test call: no collision at the start.
