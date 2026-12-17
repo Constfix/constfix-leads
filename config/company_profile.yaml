@@ -42,6 +42,11 @@ fields:
   emergency: {value: "24/7 emergency call-out, including Christmas and bank holidays", source: "capability statement"}
   areas: {value: "London and the towns within about an hour of it: all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and Bedfordshire", source: "docs/MEMORY.md / capability statement"}
   clients: {value: "Urang, Crabtree, IPM, Rendall & Rittner", source: "docs/MEMORY.md (clients we may name)"}
+  rams: {value: "RAMS (risk assessments and method statements) available on request; Ray sends them", source: "Ray confirmed 17 Dec 2026"}
+  job_records: {value: "before-and-after photos and an itemised invoice after every job", source: "Ray confirmed 17 Dec 2026"}
+  capability_statement: {value: "CHAS accredited; Ray can send our capability statement", source: "Ray confirmed 17 Dec 2026"}
+  no_gas: {value: "We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs.", source: "Ray confirmed 17 Dec 2026 (his words, for calls)"}
+  clients_on_calls: {value: "never named on calls", source: "Ray via coordinator 17 Dec 2026"}
 # Documents the bot may attach (shipped in the image under docs/company/).
 documents:
   insurance: {file: "insurance_certificate_2026-27.pdf", label: "Insurance certificate 2026-27"}

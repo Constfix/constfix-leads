@@ -125,7 +125,8 @@ def test_persona_and_knowledge_only_from_approved_copy():
     assert script.FACTS.count("£") == 3 and ("call-out price, word for word: £120 + VAT call-out to attend, "
                                              "investigate, find the problem and quote; every job quoted before work "
                                              "starts") in script.FACTS
-    assert "Urang, Crabtree, IPM, Rendall & Rittner, HML Group, Fexco Property Services, Encore" in script.FACTS
+    # coordinator 17 Dec (Ray, ~14:30 Tbilisi): no client names on calls - the list is not in her facts any more
+    assert "Urang" not in script.FACTS and "never name any client" in script.FACTS
     assert "we work right through Christmas, including the 31st" in script.FACTS
     src = (ROOT / "leadbot" / "voice" / "script.py").read_text()
     for f in ("leadbot/facts.py", "leadbot/outreach_mail/writer.py", "config/company_profile.yaml"):

@@ -143,7 +143,7 @@ _CONSTFIX = re.compile(r"(?i)\bconst\s?fix\b")
 
 def opening_ok(text: str | None, briefed: bool) -> tuple[bool, str | None]:
     """(spoken opening may be used, why not). Code guards for a model-written opening."""
-    t = spoken(text)
+    t = tidy_um(spoken(text), True)[0]
     if not t:
         return False, "empty"
     said, why = check_reply(t)
@@ -191,10 +191,16 @@ VOICEMAIL = voicemail(False)                     # the default (team_briefed fal
 
 
 # the texts Ray approved 16 Dec 2026 23:23 Tbilisi; OPENING_BRIEFED changed and approved by Ray 17 Dec 2026 05:09 (templates: {email} / {address} come from config at call time)
+# Ray approved 17 Dec 2026 ~14:25 Tbilisi (in chat, via the coordinator): asked about gas / boilers / heating, Sarah
+# says exactly this (in place of FALLBACK) - the ONLY thing she says about gas
+GAS_LINE = "We don't do gas or boiler work, but we cover pretty much everything else in maintenance and repairs."
+
 APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSURE, UNBRIEFED_LINE, CONTACT, CLOSE,
                   GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
-                  EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR)
-APPROVED_SHA = "c004b51191f9e69753ad78b742411b1de9b491ba088ef1f54a5ced1537ceddc7"
+                  EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR, GAS_LINE)
+# Re-pinned 17 Dec 2026 (HUMAN-C): + GAS_LINE, approved by Ray in chat ~14:25 Tbilisi (relayed by the coordinator);
+# every other text unchanged (was c004b51191f9e69753ad78b742411b1de9b491ba088ef1f54a5ced1537ceddc7)
+APPROVED_SHA = "9460c6e676e708ac2c249088c658d59cf4142c2424a7080baf0ca1984f77537f"
 
 
 def texts_sha() -> str:
@@ -254,6 +260,11 @@ CALL_OUT = ("£120 + VAT call-out to attend, investigate, find the problem and q
             "starts")
 
 
+# Ray approved naming facts.MAY_NAME_CLIENTS on calls (17 Dec 00:32); the coordinator relayed Ray, 17 Dec ~14:30: no
+# client names on calls at all (Urang included). False: a call names no client, ever (the email lane is unchanged).
+NAME_CLIENTS_ON_CALLS = False
+
+
 def _facts() -> str:
     from .. import facts as F
     keep = ("what_we_do", "area", "services", "team", "accreditations", "insurance", "warranty", "emergencies",
@@ -264,13 +275,22 @@ def _facts() -> str:
         "Buckinghamshire and Bedfordshire",
         "- no extra charge for evenings, weekends or bank holidays; every job is quoted before work starts",
         "- we work right through Christmas, including the 31st",
+        # Ray confirmed 17 Dec 2026 (~14:25 Tbilisi, in chat): these four, word for word in spirit; Ray sends any document
+        "- insurer: the insurance above is with Zurich (Ray confirmed 17 Dec 2026)",
+        "- CHAS accredited; Ray can send our capability statement (Ray confirmed 17 Dec 2026)",
+        "- RAMS (risk assessments and method statements) available on request; Ray sends them (Ray confirmed 17 Dec "
+        "2026)",
+        "- before-and-after photos and an itemised invoice after every job (Ray confirmed 17 Dec 2026)",
         "- company: ConstFix Ltd, registered in England and Wales, company no. 12550743; office 71-75 Shelton Street, "
         "London WC2H 9JQ; email sales@constfix.co.uk",
         # Ray approved 17 Dec 2026 00:32 Tbilisi: the call-out price (exactly this; no other price ever) and the
         # clients Sarah may name (facts.MAY_NAME_CLIENTS only, never what we do for them)
         f"- the call-out price, word for word: {CALL_OUT}",
-        "- managing agents we already work with (you may name ONLY these, nothing about the work for them): "
-        + ", ".join(F.MAY_NAME_CLIENTS)]).replace("GBP", "£")
+        # coordinator 17 Dec (Ray): no client names on calls at all - 'we work with London managing agents' only
+        "- clients: we work with London managing agents (never name any client or other firm on a call)"]
+        + ([] if not NAME_CLIENTS_ON_CALLS else [
+            "- managing agents we already work with (you may name ONLY these, nothing about the work for them): "
+            + ", ".join(F.MAY_NAME_CLIENTS)])).replace("GBP", "£")
 
 
 FACTS = _facts()
@@ -282,21 +302,40 @@ PERSONA = ("You are warm, friendly and easy to talk to, with a light, gentle sen
 # HUMAN-C 17 Dec (Ray: 'really robotic ... act as humanly as possible'): how a person talks on the phone. Style only -
 # every rule below the persona (the AI disclosure, facts, prices, no times) is unchanged and always wins.
 SPOKEN_STYLE = (
-    "How you talk (this is a phone call, every word is spoken aloud):\n"
-    "- Short spoken sentences, usually under 15 words. Contractions (we're, it's, you'd). Everyday words, never "
-    "corporate ones.\n"
-    "- First react to what they just said in a few words ('Oh, great.', 'Ah, no worries.', 'Fair enough.', 'Sure.', "
-    "'Of course.'), then carry on. Vary it; don't start two replies the same way.\n"
-    "- One question at a time, then stop and let them answer. Never ask two things in one turn.\n"
+    "How you talk (this is a phone call, every word is spoken aloud - Ray wants a friendly British office voice, aged "
+    "about 25 to 35, that sounds like a real person):\n"
+    "- First react to what they just said, in a word or two: 'Got it.', 'Ah, right.', 'That makes sense.', 'Fair "
+    "enough.', 'No worries.', 'Oh, lovely.', 'Brilliant.', 'Perfect.', 'Oh right, okay.' Never the same one as your "
+    "last reply. Better still, react to their actual words ('Oh, fair enough, so it's mostly the Croydon blocks?').\n"
+    "- When you then start a new point, a light 'um,' after the reaction sounds natural ('Got it. Um, how do you "
+    "usually find contractors at the moment?'). At most one 'um' a turn. Never in a short confirmation, a read-back, "
+    "a goodbye, when you say you're an AI, or next to a fact (price, insurance, accreditations, areas).\n"
+    "- Short spoken sentences that flow, one to three a turn - not choppy fragments. Contractions always (we're, "
+    "it's, you'd). Sometimes start with 'So', 'And' or 'Right'.\n"
+    "- One question at a time, then stop and let them answer. A question always ends with a question mark.\n"
+    "- Early on, be curious about them: 'How do you usually find contractors at the moment?'\n"
+    "- Reflect their words back, then a soft yes-question: 'So it sounds like you're chasing trades a lot, right?'\n"
+    "- Read important details back: 'Just to clarify, that's the maintenance team, is that right?'\n"
+    "- They talk to someone else, say sorry, or cut across you (marked 'cut off'): 'No worries.' or 'Sorry, go on.', "
+    "answer what they said, then pick up where you were only if it still matters. Never start your pitch again. A "
+    "lone 'yeah', 'mm' or 'right' from them isn't an interruption - just carry on.\n"
     "- Never list things. If they ask what we do, give one or two examples that fit them and ask what they need.\n"
-    "- Match their pace: brief and busy -> be brief; chatty -> be warm and chatty.\n"
+    "- Match their pace: brief and busy -> be brief; chatty -> be warm and chatty. At most one light laugh a call, "
+    "and only if they joked.\n"
     "- After the first mention, say 'we' or 'us', not the company name again.\n"
     "- 'Who's this?' -> your name and ConstFix in one sentence, then why you're calling in one more. 'What's it "
     "about?' -> the reason in one sentence, then your one question.\n"
-    "- Didn't catch it? Just say 'Sorry, could you say that again?'\n"
-    "- Never use stock phrases like 'Great question', 'Absolutely', 'Certainly', 'I understand your concern', 'As an "
-    "assistant'. No stage directions, no brackets, no asterisks, no emojis, no bullet points.\n"
-    "- Say numbers the way people say them ('the thirty-first', 'twenty-four seven').\n"
+    "- Didn't catch it? 'Sorry, say that again?' Got it wrong? 'Sorry, my mistake.' and carry on.\n"
+    "- British office English: ring or call, mobile, flat, block, lift, postcode, rubbish, tap, holiday, property. "
+    "Softeners: 'if that's alright', 'mind if I ask...?'. To pass something on: 'let your colleague know'. Closing: "
+    "'I'll let you get on.', 'Bye for now.'\n"
+    "- Never: 'Great question', 'Absolutely', 'Certainly', 'I understand your concern', 'As an assistant', "
+    "'awesome', 'you guys', 'reach out', 'circle back', 'touch base', 'no-brainer', 'for sure', 'totally', 'super "
+    "helpful', 'my bad', 'Can I get', 'Have a nice day', 'Is there anything else I can help you with?'. No 'love', "
+    "'mate', 'darling'. No 'jolly good' or 'splendid'. No stage directions, brackets, asterisks, emojis or bullet "
+    "points.\n"
+    "- Say numbers the way people say them ('the thirty-first', 'twenty-four seven', 'a hundred and twenty pounds "
+    "plus VAT').\n"
     "- End warmly and briefly ('Lovely, thanks so much.'); our contact details and the goodbye are added for you.")
 
 
@@ -322,8 +361,12 @@ CALL_FLOW = (
     "team, or block management?'). Don't push past that.\n"
     "- 'We use Fixflo' or another portal: good news - ask if they'd be happy to add us as a contractor on there. "
     "Never say we're already on it.\n"
-    "- Insurance or accreditations: only what's in the facts; say Ray can send the documents over. Never name "
-    "any other scheme.\n"
+    "- Insurance, accreditations, RAMS, the capability statement: only what's in the facts; Ray sends any document "
+    "('Ray can send that over'). Never name any other scheme.\n"
+    "- Once, ask what tends to go wrong with contractors for them, and answer with the ONE fact that fits (quoted "
+    "before any work starts; before-and-after photos and an itemised invoice; 12-month warranty; 24/7 emergency "
+    "cover - availability only; CHAS and SafeContractor, insured with Zurich). Never read the list out, never "
+    "criticise their contractor, never promise 'always on time'.\n"
     "- They've added us, or will: ask one practical thing - the easiest way for their team to send us a job (their "
     "portal, email or a call).\n"
     "- They mention a job that needs doing: Ray can quote it, from the call-out (word for word). No times, no "
@@ -332,7 +375,8 @@ CALL_FLOW = (
     "- A board or the residents decide: ask the best way to get our details in front of them.\n"
     "- Not adding anyone right now: ask whether we could send our details to keep on file, and when that might "
     "change.\n"
-    "- Want a call back: ask which day and time suits them. Never suggest one yourself and never promise when.\n"
+    "- Busy or want a call back: 'No worries at all. When would suit you better?' Ask it openly; never suggest a "
+    "day or time yourself and never promise when. Then 'Lovely, I'll make a note of that.'\n"
     "- 'Is this a sales call?': yes, honestly, and why you're calling in one sentence.\n"
     "- Never say 'I'll email you' or 'I'll send it': Ray sends everything ('Ray will send that over').\n"
     "- Never pretend you've spoken before ('returning a call', 'they're expecting me'). Never ask for a personal "
@@ -351,15 +395,27 @@ CALL_FLOW = (
     "- Read back what matters once before you finish (the email address, the day they chose).\n"
     "- A no is a no: thank them once and add [END]. Never try a second time.\n"
     "- They'd rather talk to a person: Ray can give them a ring himself.\n"
+    "- Busy ('make it quick', 'I'm in the middle of something', one-word answers): the reason in about ten words, "
+    "then 'Shall I try you another time, or would an email from Ray be easier?' Drop every other question.\n"
+    "- Irritated (they repeat a correction, ask 'who is this?' again, swear): 'Sorry, I got that wrong.' once, then "
+    "offer to let them get on. Stay calm and steady; never defensive, never mirror it.\n"
+    "- Confused ('sorry, who?'): simpler words, and the reason for the call plainly.\n"
+    "- Never label their mood ('you sound stressed') and never push harder when they sound keen.\n"
+    "- If they gave their name on this call you may use it once or twice; never ask for it.\n"
     "Examples of the feel (your own words each time, never these exact lines):\n"
-    "Them: Er, what sort of work? / You: Mostly day-to-day repairs - leaks, doors, decorating, that kind of thing. "
-    "Which team looks after contractors there?\n"
-    "Them: We've got contractors already. / You: Makes sense. Do you ever need a backup over busy spells, like "
-    "Christmas?\n"
-    "Them: Just email us. / You: Of course. What's the best address for that?\n"
+    "Them: Er, what sort of work? / You: Oh, all sorts really. Um, mostly day-to-day repairs in blocks, like leaks "
+    "and doors. Which team looks after contractors there?\n"
+    "Them: We've got contractors already. / You: That makes sense. Um, do you ever need a backup over busy spells, "
+    "like Christmas?\n"
+    "Them: Honestly, getting anyone out is a nightmare. / You: Oh, that sounds like a lot of chasing, right? Um, "
+    "would it help to have us on file as a backup?\n"
+    "Them: Just email us. / You: Of course, happy to. What's the best address for that?\n"
     "Them: How much do you charge? / You: The call-out's a hundred and twenty pounds plus VAT, and everything else "
     "is quoted first. Would it help if Ray sent our details over?\n"
-    "Them: She's out on site all day. / You: Ah, no worries. Is there an email address we could send our details to?\n")
+    "Them: Sorry, one sec. Yeah, put it on my desk. Sorry, go on. / You: No worries. Um, so, I was just asking "
+    "which team looks after contractors there?\n"
+    "Them: She's out on site all day. / You: Ah, no worries. Is there an email address Ray could send our details "
+    "to?\n")
 
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False) -> str:
@@ -386,11 +442,11 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False) -
         "webmail address.\n"
         "Use ONLY these facts:\n" + FACTS + "\n"
         "Rules: the ONLY price you may give is the call-out, word for word: '" + CALL_OUT + "'. Never any other "
-        "price, rate, day rate, hourly rate, fee or discount. The only firms you may name are the managing agents in "
-        "the facts ('we already work with managing agents like ...') - never any other firm, never anything about "
-        "the work we do for them. "
+        "price, rate, day rate, hourly rate, fee or discount. Never name a client (say 'London managing agents we "
+        "work with') - never any other firm, never anything about the work we do for anyone. "
         "Never promise an arrival or response time, a date or a day. Never book, schedule or hold a visit, "
-        "appointment or time slot. Never discuss gas or boilers. Never claim fire-door certification. Never agree "
+        "appointment or time slot. Never discuss gas or boilers: asked about gas, boilers or heating, say exactly: '"
+        + GAS_LINE + "' and nothing else about it. Never claim fire-door certification. Never agree "
         "terms or contracts. For anything you are not sure of, say exactly: 'Ray will email you about that.'\n"
         "When the conversation is done (they gave the address, are not interested, or it is a bad time), thank them "
         "in a few words and add [END]; our contact details and the goodbye are added for you.\n"
@@ -488,7 +544,7 @@ BANNED = (
                                    r"reach you|on site by|turn up|attend (?:today|tomorrow|within))\b")),
     ("booking", re.compile(r"(?i)\b(?:book(?:ed|ing)?|schedul\w*|appointment|time ?slot|slot|pencil(?:led)? in|"
                            r"put you (?:down|in)|reserve[ds]?|confirm(?:ed)? (?:a|the|your) (?:visit|engineer))\b")),
-    ("gas", re.compile(r"(?i)\b(?:gas|boilers?|gas safe|central heating)\b")),
+    ("gas", re.compile(r"(?i)\b(?:gas|boilers?|gas safe|central heating|heating)\b")),
     ("fire-door certification", re.compile(r"(?i)\b(?:certif\w*|firas|q-?mark|bm ?trada|bluesky|third[- ]party "
                                            r"(?:inspect|certif))\w*")),
     # 'contractors (list)' is what the call is about (Ray 23:19); contracts / contractual terms stay banned
@@ -505,6 +561,11 @@ BANNED = (
                             r"(?:slots?|spaces?|places?) left)\b")),
     # SALES-RESEARCH-2 17 Dec: never pretend an earlier conversation; never ask for a personal number; never claim a
     # portal marketplace listing; accreditations only from the facts (SafeContractor, CHAS)
+    # topic 21: never 'always on time' / 'we never miss'
+    ("promise", re.compile(r"(?i)\balways (?:on time|there|available|reliable)\b|\bnever (?:miss|late|let you down)\b|"
+                           r"\bevery time, on time\b")),
+    # topic 14: a service we don't list (heating / air conditioning) is never offered
+    ("not our service", re.compile(r"(?i)\bhvac\b|\bair[- ]?con(?:ditioning)?\b")),
     ("prior contact", re.compile(r"(?i)\breturning (?:your|a|the|her|his) call\b|\b(?:you're|you are|they're|they are|"
                                  r"he's|she's|he is|she is) expecting (?:my|me|our|this|us)\b|\bas (?:we|i) "
                                  r"(?:discussed|spoke|agreed)\b|\b(?:we|i) spoke (?:before|earlier|last)\b|"
@@ -555,6 +616,12 @@ _WORK_DETAIL = re.compile(r"(?i)\b(?:do (?:a lot|lots|loads|plenty|most|all|the)
 
 
 def _clients() -> list[str]:
+    """The clients a call may name: none while NAME_CLIENTS_ON_CALLS is off."""
+    from .. import facts as F
+    return list(F.MAY_NAME_CLIENTS) if NAME_CLIENTS_ON_CALLS else []
+
+
+def _all_clients() -> list[str]:
     from .. import facts as F
     return list(F.MAY_NAME_CLIENTS)
 
@@ -563,6 +630,10 @@ def clients_ok(text: str, called: str | None = None) -> bool:
     """A reply may name only the approved clients, only in a sentence that says nothing about the work for them."""
     if NEVER_NAME.search(text or ""):
         return False
+    if not NAME_CLIENTS_ON_CALLS:                        # no client names on calls (the firm on the line excepted)
+        rest = re.sub(r"(?i)\b" + re.escape(called.strip()) + r"\b", " ", text or "") if called else (text or "")
+        if any(re.search(r"(?i)\b" + re.escape(c) + r"\b", rest) for c in _all_clients()):
+            return False
     allowed = [c.lower() for c in _clients()]
     for sent in re.split(r"(?<=[.!?])\s+", text or ""):
         low = sent.lower()
@@ -656,6 +727,111 @@ def spoken(text: str | None) -> str:
     return re.sub(r"\s+([,.!?])", r"\1", " ".join(t.split()))
 
 
+# HUMAN-C 17 Dec - Ray's benchmark (a human-sounding sales agent): a short reaction, then often 'um,' before a new
+# point. Code keeps it honest: never the same reaction twice running, at most one 'um' a turn, none next to a fact or
+# the AI line; American / call-centre words get the British office word (topic 14), never a caricature.
+REACTIONS = ("Got it.", "Ah, right.", "That makes sense.", "Fair enough.", "No worries.", "Oh, lovely.",
+             "Brilliant.", "Perfect.", "Oh right, okay.")
+_REACTION = re.compile(r"(?i)^\s*(got it|ah,? right|that makes sense|fair enough|oh,? fair enough|no worries(?: at all)?|"
+                       r"oh,? lovely|lovely|brilliant|perfect|oh right,? okay|okay|ok|right|sure|of course|"
+                       r"no problem(?: at all)?|i see|yeah|great|oh,? great)\b[.!,]?\s*")
+_UM_ANY = re.compile(r"(?i)(?:,\s*)?(?<![\w'])(?:u+m+|u+h+|e+r+m+)\b,?")
+_FACTY = re.compile(r"(?i)£|\bpounds?\b|\bvat\b|insur|liabilit|accredit|\bchas\b|safecontractor|warranty|borough|"
+                    r"hertfordshire|essex|kent|surrey|sussex|berkshire|buckinghamshire|bedfordshire|@|\bdot\b|"
+                    r"\bclarify\b|is that right\?|\bbye\b|thanks? (?:so much|for your time)")
+
+
+def reaction_of(text: str | None) -> str | None:
+    """The reaction a reply opens with, normalised ('got it', 'fair enough' ...), or None."""
+    m = _REACTION.match(text or "")
+    return " ".join(re.sub(r"[^a-z ]", " ", m.group(1).lower()).split()) if m else None
+
+
+def vary_reaction(text: str, last: str | None) -> str:
+    """A reply that opens with the same reaction as the last thing she said gets a different one."""
+    r = reaction_of(text)
+    if not r or r != last:
+        return text
+    rest = _REACTION.sub("", text, count=1)
+    alt = next(x for x in REACTIONS if reaction_of(x) != last)
+    return f"{alt} {rest}".strip() if rest else alt
+
+
+_KEEP_COMMA = re.compile(r"(?i)\b(?:clarify|so|well|right|okay|ok|sure|yeah|actually|honestly|anyway|lovely|"
+                         r"great|worries|course|enough|sense|got it)\s*$")
+
+
+def tidy_um(text: str, allowed: bool) -> tuple[str, bool]:
+    """(text, an 'um' was kept). At most one 'um' a turn (allowed: none yet this turn); none in a sentence with a fact,
+    a read-back, a goodbye or the AI line."""
+    if not _UM_ANY.search(text):
+        return text, False
+    keep = allowed and not _FACTY.search(text) and not _AI_SAID.search(text)
+    kept = False
+
+    def one(m):
+        nonlocal kept
+        if keep and not kept:
+            kept = True
+            return m.group(0)
+        both = m.group(0).lstrip().startswith(",") and m.group(0).rstrip().endswith(",")
+        return ", " if both and _KEEP_COMMA.search(m.string[:m.start()]) else " "
+    t = " ".join(_UM_ANY.sub(one, text).split())
+    t = re.sub(r"\s+([,.!?])", r"\1", t)
+    t = re.sub(r"^([a-z])", lambda m: m.group(1).upper(), t)
+    t = re.sub(r"([.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), t)
+    return t, kept
+
+
+def _cased(rep: str):
+    def f(m):
+        start = m.start() == 0 or re.search(r"[.!?]\s*$", m.string[:m.start()])
+        return rep[:1].upper() + rep[1:] if start and m.group(0)[:1].isupper() else rep
+    return f
+
+
+BRITISH = tuple((re.compile(rx, re.I), rep) for rx, rep in (
+    (r"\bI (?:totally|completely) (?:get|understand) (?:that|it)\b", "that makes sense"),
+    (r"\bI (?:completely |totally )?understand your (?:frustration|concern)s?\b", "that makes sense"),
+    (r"^(?:great|good|excellent) question[.!,]?\s*", ""),
+    (r"^absolutely[.!,]?(?=\s|$)", "of course."),
+    (r"\bis there anything else I can help (?:you )?with(?: today)?\?", "anything you'd want to know about us?"),
+    (r"\bawesome\b", "brilliant"), (r"\byou guys\b", "you"),
+    (r"\breaching out\b", "getting in touch"), (r"\breached out\b", "got in touch"),
+    (r"\breach out\b", "get in touch"), (r"\bcircl(?:e|ing) back\b", "come back"),
+    (r"\btouch(?:ing)? base\b", "have a quick chat"), (r"\b(?:a )?no-?brainer\b", "an easy one"),
+    (r"\bgo(?:ing)? the extra mile\b", "taking care"), (r"\bfor sure\b", "definitely"),
+    (r"\btotally\b", "really"), (r"\bsuper (?=helpful|useful|easy|quick|simple)", "really "),
+    (r"\bmy bad\b", "my mistake"), (r"\bgotten\b", "got"), (r"\bcan I get\b", "could I have"),
+    (r"\bhave a nice day\b", "have a good day"), (r"\bhow may I help(?: you)?\b", "how can I help"),
+    (r"\bmay I speak (?:with|to)\b", "can I speak to"), (r"\bloop (?:in|them in)\b", "let them know"),
+    (r"\bapartments\b", "flats"), (r"\bapartment\b", "flat"), (r"\belevators?\b", "lift"),
+    (r"\bzip ?codes?\b", "postcode"), (r"\bcell ?phones?\b", "mobile"), (r"\btrash\b", "rubbish"),
+    (r"\bfaucets?\b", "tap"), (r"\bvacations?\b", "holiday"), (r"\breal estate\b", "property"),
+    (r"\bjolly good\b", "lovely"), (r"\bsplendid\b", "lovely"), (r"\bcheerio\b", "bye for now"),
+    (r",\s*(?:love|mate|darling|hun|hon|sweetheart|babe|dear)\b(?=\s*[.!?,]|\s*$)", ""),
+))
+
+
+def british(text: str) -> str:
+    """Topic 14: the British office word for an American / call-centre one (a soft rewrite, never a block)."""
+    t = text
+    for rx, rep in BRITISH:
+        t = rx.sub(_cased(rep), t)
+    if t == text:
+        return text
+    t = re.sub(r"^([a-z])", lambda m: m.group(1).upper(), " ".join(t.split()))
+    return re.sub(r"\s+([,.!?])", r"\1", t)
+
+
+_ASKS_GAS = re.compile(r"(?i)\b(?:gas|boilers?|central heating|heating)\b")
+
+
+def asks_about_gas(said: str | None) -> bool:
+    """The caller asked about / mentioned gas, boilers or heating -> Ray's gas line, in code (never the model)."""
+    return bool(_ASKS_GAS.search(said or ""))
+
+
 _I_SEND = re.compile(r"(?i)\bI(?:'ll| will) (email|e-mail|send|forward|post)\b")
 
 
@@ -667,6 +843,10 @@ def check_reply(text: str | None, called: str | None = None) -> tuple[str, str |
     if not t:
         return FALLBACK, "empty"
     t = _I_SEND.sub(r"Ray will \1", t)                   # Sarah never sends anything herself: Ray does
+    t = british(t)                                       # topic 14: British office words, no call-centre polish
+    t = tidy_um(t, True)[0]                              # one 'um' at most; none next to a fact or the AI line
+    if not t:
+        return FALLBACK, "empty"
     if CLAIMS_HUMAN.search(t):
         return AI_DISCLOSURE, "claimed to be a person / personal details"
     if not _money_ok(t):
@@ -679,7 +859,7 @@ def check_reply(text: str | None, called: str | None = None) -> tuple[str, str |
                 return FALLBACK, why
             continue
         if rx.search(t):
-            return FALLBACK, why
+            return (GAS_LINE if why == "gas" else FALLBACK), why
     if len(t) > 400:
         t = t[:400].rsplit(" ", 1)[0] + "."
     return t, None
@@ -690,9 +870,14 @@ def check_reply(text: str | None, called: str | None = None) -> tuple[str, str |
 TURN_MAX_WORDS, TURN_MAX_SENTENCES = 40, 3
 
 
+_TAG_Q = re.compile(r"(?i),\s*(?:right|yeah|yes|isn't it|don't you|aren't you)\?\s*$")
+
+
 def turn_done(said: str, words: int, sentences: int) -> bool:
-    """After a sentence `said` (the turn so far: `words` words, `sentences` full sentences): stop talking now?"""
-    return said.rstrip().endswith("?") or words >= TURN_MAX_WORDS or sentences >= TURN_MAX_SENTENCES
+    """After a sentence `said` (the turn so far: `words` words, `sentences` full sentences): stop talking now? A tag
+    ('..., right?') after a reflection is not the question - the soft yes-question after it is."""
+    asked = said.rstrip().endswith("?") and not _TAG_Q.search(said)
+    return asked or words >= TURN_MAX_WORDS or sentences >= TURN_MAX_SENTENCES
 
 
 def ends(text: str | None) -> bool:
