@@ -62,6 +62,10 @@ AI_DISCLOSURE = ("Yes, I am. I'm ConstFix's AI assistant, calling about getting 
                  "carry on, or I can get one of the team to ring you if you'd rather?")
 AI_TRUTH = ("I'm ConstFix's automated calling assistant, not a person. If you'd prefer, I can get one of the team to "
             "ring you.")
+# SIM 17 Dec (coordinator, from Ray's prompt: step 1 + his first fact): on a BRIEFED call, 'who is this?' / 'what
+# company?' gets this short line, not UNBRIEFED_LINE (they agreed to the AI calls; 'are you a robot?' still gets
+# AI_DISCLOSURE / AI_TRUTH in code)
+BRIEFED_WHO = ("It's Sarah from ConstFix, we're a London repairs and maintenance company. Have you got two minutes?")
 UNBRIEFED_LINE = ("I'm ConstFix's automated calling assistant, not a person. ConstFix is a London repairs and "
                   "maintenance company, and I'm calling on behalf of the management team to ask whether you'd like to "
                   "add us to your contractors list. If you'd rather we didn't call, just say so.")
@@ -208,6 +212,10 @@ def unbriefed_line() -> str:
     return UNBRIEFED_LINE
 
 
+def briefed_who_line() -> str:
+    return BRIEFED_WHO
+
+
 VOICEMAIL = voicemail(False)                     # the default (team_briefed false), built-in office address
 
 
@@ -219,7 +227,7 @@ GAS_LINE = "We don't do gas or boiler work, but we cover pretty much everything 
 APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSURE, UNBRIEFED_LINE, CONTACT, CLOSE,
                   GOODBYE, FALLBACK, OPT_OUT_CLOSE, ERROR_CLOSE, VOICEMAIL_BRIEFED, VOICEMAIL_UNBRIEFED, EMAIL_THANKS,
                   EMAIL_ROLE_ASK, EMAIL_FREEMAIL, EMAIL_UNCLEAR, GAS_LINE, AI_TRUTH, READ_BACK, RECORDING_NO,
-                  NOTES_KEPT, STILL_THERE)
+                  NOTES_KEPT, STILL_THERE, BRIEFED_WHO)
 # Re-pinned 17 Dec 2026 (HUMAN-C): + GAS_LINE, approved by Ray in chat ~14:25 Tbilisi (relayed by the coordinator);
 # every other text unchanged (was c004b51191f9e69753ad78b742411b1de9b491ba088ef1f54a5ced1537ceddc7)
 # Re-pinned 17 Dec 2026 (HUMAN-C), Ray's decisions in chat relayed by the coordinator: AI_DISCLOSURE (SALES 2.26
@@ -229,7 +237,10 @@ APPROVED_TEXTS = (OPENING_BRIEFED, OPENING_UNBRIEFED, OPENING_BODY, AI_DISCLOSUR
 # ConstFix, have you got two minutes?" (his step 1), FALLBACK "The team will confirm that for you." (his 'say the team
 # will confirm'), + STILL_THERE "Hello? You still there?" (his line); every other text unchanged
 # (was 2fe69c8dc173b9a435c7d77542a09a8f1349c3b336636e5f7fdc50c0e8805c98)
-APPROVED_SHA = "39bb0f7c8870afdc4b8348c9ef1d484429bb2ea455c57291fe75874961fcf0b0"
+# Re-pinned 17 Dec 2026 (SIM, coordinator ~12:50 UK): + BRIEFED_WHO "It's Sarah from ConstFix, we're a London repairs
+# and maintenance company. Have you got two minutes?" - Ray's step 1 + his first fact, for 'who is this?' on a briefed
+# call (was 39bb0f7c8870afdc4b8348c9ef1d484429bb2ea455c57291fe75874961fcf0b0)
+APPROVED_SHA = "6e5dc7f7e6161a9a41606593bf70a57bff1a8bd31fb36e67f72cebb94277fa0a"
 
 
 def texts_sha() -> str:
@@ -773,22 +784,40 @@ def asks_if_human(text: str | None) -> bool:
 # ---------------------------------------------------------------- an answerer who wasn't briefed (Ray 16 Dec, rule 4)
 # 'who?', 'what company?', 'I don't know anything about this', 'is this a sales call?' -> her next sentence says she is
 # ConstFix's virtual assistant (UNBRIEFED_LINE, in code), whichever opening was used
-NOT_BRIEFED = re.compile(
+# SIM 17 Dec (coordinator): only real confusion about WHO is calling. 'I don't know who does contractors' / 'I don't
+# know, try the inbox' and 'Yeah go on, what's it about?' are normal answers (the stand-in simulation heard Sarah recite
+# UNBRIEFED_LINE to a receptionist on a briefed call) - 'what's this about?' counts only when it is all they said.
+WHO_CONFUSED = re.compile(
     r"(?i)^\W*(?:sorry\W*|pardon\W*|hello\W*|um+\W*|er+\W*)?(?:who|what)\W*$|"
-    r"\b(?:who'?s|who is|who are) (?:this|that|it|calling|you|speaking|sarah|constfix)\b|\bsarah who\b|"
-    r"\b(?:what|which) (?:company|firm|business|arrangement|agreement|constfix)\b|"
-    r"\bwhat(?:'s| is) (?:this|it|that) (?:about|regarding|in relation to)\b|\bwhat(?:'s| is) constfix\b|"
-    r"\bwho(?:'s| is| are) constfix\b|\bnever heard of (?:you|constfix|sarah|them|it|this|any)\b|"
-    r"\b(?:i|we) (?:don'?t|do not|didn'?t|did not) know (?:anything|about|who|what|you|constfix|sarah|of)\b|"
-    r"\bno idea (?:what|who|about)\b|\bnot sure (?:who|what) (?:you|this|that)\b|"
+    r"\b(?:who'?s|who is|who are) (?:this|that|it|calling|you|speaking|sarah|constfix)\b(?! (?:does|do|looks|handles|deals|is in charge))|"
+    r"\bsarah who\b|"
+    r"\b(?:what|which) (?:company|firm|business|constfix)\b(?! (?:do you|are you) (?:use|work))|"
+    r"^\W*(?:sorry\W*|um+\W*|er+\W*|hello\W*|yes\W*)?what(?:'s| is) (?:this|it|that) (?:about|regarding|in relation to)\W*$|"
+    r"\bwhat(?:'s| is) constfix\b|\bwho(?:'s| is| are) constfix\b|"
+    r"\bnever heard of (?:you|constfix|sarah|them|it|this|any)\b|"
+    r"\b(?:i|we) (?:don'?t|do not|didn'?t|did not) know (?:who (?:you are|you're|this is|that is|is calling|is speaking)|"
+    r"(?:you|constfix|sarah|of you|of constfix|of sarah|your company)\b)|"
+    r"\bno idea who (?:you|this|that|is)\b|\bnot sure who (?:you|this|that)\b")
+# the rest of Ray's 16 Dec rule 4 (an unbriefed answerer): not about who, so on a BRIEFED call the model answers it
+NOT_BRIEFED_OTHER = re.compile(
+    r"(?i)\b(?:what|which) (?:arrangement|agreement)\b|"
+    r"\b(?:i|we) (?:don'?t|do not|didn'?t|did not) know (?:anything about|what (?:this|it|that) is|what you(?:'re| are) "
+    r"(?:on|talking) about)\b|\bno idea what (?:this|it|that|you)\b|"
     r"\b(?:is|was) (?:this|it|that) (?:a |an )?(?:sales|cold|marketing|telesales|sales and marketing) call\b|"
     r"\bare you (?:selling|trying to sell)\b|\bwhat are you selling\b|\bwhere did you get (?:this|our|my)\b|"
     r"\b(?:i|we) (?:haven'?t|have not|never) (?:set up|arranged|agreed to) (?:any|a|an|anything)\b")
 
 
+def who_confused(text: str | None) -> bool:
+    """The answerer doesn't know who is calling ('who is this?', 'what company?', 'Sarah who?', 'never heard of you')."""
+    return bool(WHO_CONFUSED.search(" ".join(str(text or "").split())))
+
+
 def unbriefed_answerer(text: str | None) -> bool:
-    """The answerer plainly doesn't know ConstFix or Sarah: they were not briefed."""
-    return bool(NOT_BRIEFED.search(" ".join(str(text or "").split())))
+    """The answerer plainly doesn't know ConstFix or Sarah: they were not briefed (who / what company / a sales call /
+    no arrangement). Never a normal answer such as 'I don't know who does contractors, try the inbox'."""
+    t = " ".join(str(text or "").split())
+    return bool(WHO_CONFUSED.search(t) or NOT_BRIEFED_OTHER.search(t))
 
 
 # ---------------------------------------------------------------- the output filter (every reply, before speech)

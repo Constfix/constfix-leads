@@ -92,3 +92,9 @@ def test_every_persona_key_is_allowed_on_the_diag_channel():
     import core
     allowed = core.MODULES["voice.simulate"]["flags"]["--persona"][1]
     assert set(sim.PERSONAS) | set(sim.GROUPS) == set(allowed)
+
+
+def test_the_receptionist_no_longer_gets_the_full_assistant_line(ctx):
+    """SIM's first finding: 'I don't know who does contractors... try the general inbox' recited UNBRIEFED_LINE."""
+    out = sim.report(ctx, "receptionist", llm=_stand_in())
+    assert script.UNBRIEFED_LINE not in out and "automated assistant said" not in out
