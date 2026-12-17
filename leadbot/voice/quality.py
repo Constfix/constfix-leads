@@ -355,6 +355,10 @@ def erica_line(m: dict) -> str | None:
         lo, hi = HUMAN_PACE["wpm_mid"]
         bits.append(f"{m['pace_wpm']} words a minute, {m.get('pauses_per_100w')} pauses per 100 words (real people "
                     f"{lo}-{hi}, ~{HUMAN_PACE['pauses_per_100w']:g})")
+    if m.get("reset_st_median") is not None:             # SARAH-VOICE lesson 7: her tune across a reply's pauses
+        bits.append(f"pitch {m['reset_st_median']:+g} st after a pause x{m.get('resets')}"
+                    + (f" ({m['join_reset_st_median']:+g} at sentence joins)" if m.get("join_reset_st_median")
+                       is not None else "") + (" - one utterance a reply" if m.get("flow_replies") else ""))
     per = m.get("delivery") if isinstance(m.get("delivery"), dict) else {}
     if per:                                              # SARAH-VOICE: per delivery, pitch movement and pace
         bits.append("by delivery: " + ", ".join(f"{k} {v.get('pitch_st')} st {v.get('wpm')} wpm x{v.get('sentences')}"

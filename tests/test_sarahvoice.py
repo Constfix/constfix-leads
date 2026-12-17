@@ -392,3 +392,194 @@ def test_rays_test_phone_call_builds_its_voice_with_the_robot_lessons():
     import inspect
     src = inspect.getsource(agent)
     assert 'build_services({**c, "robot_or_test": True}, ctx)' in src
+
+
+# ---------------------------------------------------------------- lesson 7: a reply as ONE v4 utterance
+class _Pol:
+    def __init__(self, model="eleven_v4_turbo", flow=True):
+        self.model, self.flow, self.stats = model, flow, {}
+
+
+def _utt(pol, frames=True):
+    from pipecat.frames import frames as F
+    from pipecat.utils.text.base_text_aggregator import TextType
+    pushed = []
+
+    async def push(f):
+        pushed.append(f)
+    fr = (F.AggregatedTextFrame, F.LLMFullResponseStartFrame, F.LLMFullResponseEndFrame, TextType) if frames else None
+    return agent.Utterance(push, pol, F.TTSSpeakFrame, fr), pushed
+
+
+def _kinds(pushed):
+    return [(type(f).__name__, getattr(f, "text", None)) for f in pushed]
+
+
+def test_a_flowing_reply_is_one_utterance_and_its_first_sentence_goes_at_once():
+    pytest.importorskip("pipecat")
+    u, pushed = _utt(_Pol())
+
+    async def run():
+        await u.say("Brilliant, thanks.")
+        assert _kinds(pushed) == [("LLMFullResponseStartFrame", None), ("AggregatedTextFrame", "Brilliant, thanks.")]
+        await u.say("Who looks after your contractors?")
+        await u.end()
+        await u.end()                                    # once only (after a barge-in, and again at the reply's end)
+    asyncio.run(run())
+    assert _kinds(pushed) == [("LLMFullResponseStartFrame", None), ("AggregatedTextFrame", "Brilliant, thanks."),
+                              ("AggregatedTextFrame", "Who looks after your contractors?"),
+                              ("LLMFullResponseEndFrame", None)]
+    assert pushed[1].text_type == "sentence"
+
+
+@pytest.mark.parametrize("pol, frames", [(_Pol(flow=False), True), (_Pol(model="eleven_flash_v2_5"), True),
+                                         (None, True), (_Pol(), False)])
+def test_off_flash_or_an_older_pipecat_keep_a_sentence_an_utterance(pol, frames):
+    pytest.importorskip("pipecat")
+    u, pushed = _utt(pol, frames)
+
+    async def run():
+        await u.say("Brilliant, thanks.")
+        await u.say("Who looks after your contractors?")
+        await u.end()
+    asyncio.run(run())
+    assert _kinds(pushed) == [("TTSSpeakFrame", "Brilliant, thanks."),
+                              ("TTSSpeakFrame", "Who looks after your contractors?")]
+
+
+def test_v4_giving_up_mid_reply_closes_the_utterance_and_says_the_rest_a_sentence_at_a_time():
+    pytest.importorskip("pipecat")
+    pol = _Pol()
+    u, pushed = _utt(pol)
+
+    async def run():
+        await u.say("Brilliant, thanks.")
+        pol.model = "eleven_flash_v2_5"                  # failover_voice's on_fail
+        await u.say("Who looks after your contractors?")
+        await u.end()
+    asyncio.run(run())
+    assert [k for k, _ in _kinds(pushed)] == ["LLMFullResponseStartFrame", "AggregatedTextFrame",
+                                              "LLMFullResponseEndFrame", "TTSSpeakFrame"]
+    assert pol.stats["flow_replies"] == 1
+
+
+def test_the_flow_switch_is_robot_calls_and_rays_phone_on_v4_only():
+    assert agent.VoicePolicy("eleven_v4_turbo", {"robot_call": True}).flow is True
+    assert agent.VoicePolicy("eleven_v4_turbo", {"robot_or_test": True}).flow is True
+    assert agent.VoicePolicy("eleven_v4_turbo", {}).flow is False                       # a firm's call
+    assert agent.VoicePolicy("eleven_v4_turbo", {"voice_flow": True}).flow is True
+    assert agent.VoicePolicy("eleven_v4_turbo", {"voice_flow": False, "robot_call": True}).flow is False
+    assert agent.VoicePolicy("eleven_flash_v2_5", {"voice_flow": True}).flow is False
+    assert yaml.safe_load(open("config/limits.yaml"))["voice"]["voice_flow"] == "robot"
+    import inspect
+    src = inspect.getsource(agent.build_pipeline)
+    say = src[src.index("async def say(text):"):src.index("await speak_turn(")]
+    assert "await speak((lead.strip()" in say and "TTSSpeakFrame((lead" not in say
+    assert src.index("await end_flow()") < src.index("await proc.push_frame(EndFrame())")
+
+
+def _ttd_messages(frames, flush_each):
+    """The real Pipecat Text to Dialogue service (our LeadbotDialogueTTS on it) fed `frames`, on a stand-in socket:
+    every message it sends."""
+    pytest.importorskip("pipecat")
+    import json as _json
+
+    from pipecat.pipeline.pipeline import Pipeline
+    from pipecat.processors.frame_processor import FrameProcessor
+    from pipecat.services.elevenlabs.dialogue.tts import ElevenLabsDialogueTTSService as Dlg
+
+    class WS:
+        state = None
+
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, m):
+            self.sent.append(_json.loads(m))
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            await asyncio.sleep(3600)
+
+    cls = agent.dialogue_watchdog(Dlg, stall_s=60, flush_each=flush_each)
+    svc = cls(api_key="x", settings=Dlg.Settings(voice="v", model="eleven_v4_turbo"))
+    ws = WS()
+
+    async def connect():
+        svc._websocket = ws
+        await svc._on_websocket_connected()
+
+    async def disconnect():
+        svc._websocket = None
+    svc._connect, svc._disconnect = connect, disconnect
+
+    class Src(FrameProcessor):
+        async def process_frame(self, f, d):
+            await super().process_frame(f, d)
+            await self.push_frame(f, d)
+
+    worker_cls, runner_cls, params_cls = agent.pipeline_runtime()
+
+    async def main():
+        w = worker_cls(Pipeline([Src(), svc]), params=params_cls())
+        r = agent.make_runner(runner_cls)
+
+        async def drive():
+            await asyncio.sleep(0.4)
+            await w.queue_frames(frames)
+            await asyncio.sleep(0.8)
+            await w.cancel()
+        await asyncio.wait_for(asyncio.gather(agent.run_worker(r, w), drive()), 15)
+    asyncio.run(main())
+    return [m for m in ws.sent if m.get("context_id") != "pipecat-keepalive"]
+
+
+def test_on_v4_the_reply_is_one_context_flushed_sentence_by_sentence():
+    from pipecat.frames import frames as F
+    from pipecat.utils.text.base_text_aggregator import TextType
+    sent = _ttd_messages([F.LLMFullResponseStartFrame(),
+                          F.AggregatedTextFrame("Brilliant, thanks.", TextType.SENTENCE),
+                          F.AggregatedTextFrame("Who looks after your contractors?", TextType.SENTENCE),
+                          F.LLMFullResponseEndFrame()], flush_each=True)
+    ctxs = {m["context_id"] for m in sent}
+    inputs = [m["inputs"][0] for m in sent if "inputs" in m]
+    assert len(ctxs) == 1 and sum(1 for m in sent if "voices" in m) == 1          # one utterance
+    assert [i["new_turn"] for i in inputs] == [True, False]                       # the tune carries on
+    kinds = ["input" if "inputs" in m else "flush" if m.get("flush") else "close" if m.get("close_context") else
+             "voices" for m in sent]
+    assert kinds[:4] == ["voices", "input", "flush", "input"]                      # sentence 1 generated at once
+    assert kinds[-1] == "close"
+
+
+def test_before_each_sentence_was_its_own_context_starting_afresh():
+    from pipecat.frames import frames as F
+    sent = _ttd_messages([F.TTSSpeakFrame("Brilliant, thanks.")], flush_each=False)
+    inputs = [m["inputs"][0] for m in sent if "inputs" in m]
+    assert inputs and inputs[0]["new_turn"] is True and sent[-1].get("close_context")
+
+
+def test_pitch_resets_at_sentence_joins_and_inside_a_reply():
+    def tone(f0, s=0.6, rate=16000):
+        np = pytest.importorskip("numpy")
+        t = np.arange(int(rate * s)) / rate
+        x = sum((0.5 / k) * np.sin(2 * np.pi * k * f0 * t) for k in range(1, 6))
+        return (np.clip(x, -1, 1) * 12000).astype("<i2").tobytes()
+    quiet = bytes(int(16000 * 0.3) * 2)
+    # a sentence a run: the next one starts 3.2 st higher (the tune starts afresh)
+    r = liveliness.pitch_resets([(16000, tone(200) + quiet), (16000, quiet[:3200] + tone(240))], [2, 2])
+    assert r["joins"] == 1 and abs(r["join_reset_st_median"] - 3.2) < 0.4
+    # one run with a pause: it carries on a little lower
+    r = liveliness.pitch_resets([(16000, tone(200) + quiet + tone(190))], [2])
+    assert r["resets"] == 1 and "joins" not in r and abs(r["reset_st_median"] + 0.9) < 0.4
+    assert liveliness.pitch_resets([(16000, tone(200) + quiet), (16000, tone(240))], [2, 3]) == {}
+    line = quality.erica_line({"reset_st_median": -0.9, "resets": 3, "flow_replies": 2})
+    assert "pitch -0.9 st after a pause x3" in line and "one utterance a reply" in line
+
+
+def test_the_live_v4_voice_flushes_each_sentence_only_where_the_flow_switch_is_on():
+    import inspect
+    src = inspect.getsource(agent.dialogue_tts)
+    assert "lead.leadbot_flush_each = _flow_cfg(cfg)" in src
+    assert agent._flow_cfg({"robot_or_test": True}) and not agent._flow_cfg({})

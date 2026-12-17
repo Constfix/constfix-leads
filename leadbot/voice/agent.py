@@ -1813,6 +1813,8 @@ class TurnBridge:
             ai = [str(t.get("text") or "") for t in self.session.transcript if t.get("who") == "ai"]
             out.update(benchmarks(q["reply_gaps"], ai, q["sarah_talk"], getattr(self, "tts_segments", None),
                                   getattr(self, "tts_marks", None)))
+            from .liveliness import pitch_resets         # SARAH-VOICE lesson 7: does her tune start afresh
+            out.update(pitch_resets(getattr(self, "tts_segments", None), getattr(self, "tts_marks", None)))
             from .liveliness import by_delivery          # SARAH-VOICE: pitch movement and pace per delivery
             per = by_delivery(getattr(self, "tts_segments", None), getattr(self, "tts_labels", None),
                               getattr(self, "tts_words", None))
@@ -2129,6 +2131,14 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     from pipecat.frames import frames as F
     from pipecat.frames.frames import (BotStartedSpeakingFrame, BotStoppedSpeakingFrame, EndFrame,
                                        TranscriptionFrame, TTSSpeakFrame)
+    AggregatedTextFrame = getattr(F, "AggregatedTextFrame", None)            # SARAH-VOICE lesson 7: one utterance
+    LLMFullResponseStartFrame = getattr(F, "LLMFullResponseStartFrame", None)   # a reply (older Pipecat: none -
+    LLMFullResponseEndFrame = getattr(F, "LLMFullResponseEndFrame", None)       # a TTSSpeakFrame a sentence)
+    try:
+        from pipecat.utils.text.base_text_aggregator import TextType
+    except ImportError:                                  # pragma: no cover - older Pipecat
+        TextType = None
+    can_flow = None not in (AggregatedTextFrame, LLMFullResponseStartFrame, LLMFullResponseEndFrame, TextType)
     from pipecat.pipeline.pipeline import Pipeline
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
 
@@ -2287,6 +2297,10 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
             # HUMAN-A: answer_chunk drops a leading reaction after an acknowledgement clip (an emotion tag in
             # front stays in front)
             voice = getattr(tts, "leadbot_voice", None)
+            utt = Utterance(proc.push_frame, voice, TTSSpeakFrame, (AggregatedTextFrame, LLMFullResponseStartFrame,
+                                                                     LLMFullResponseEndFrame, TextType)
+                            if can_flow else None)  # SARAH-VOICE lesson 7: one v4 utterance a reply
+            speak, end_flow = utt.say, utt.end
 
             async def say(text):
                 lead = re.match(r"\s*(?:\[(?!END\])[^\[\]]{1,40}\]\s*)?", text).group(0)
@@ -2301,15 +2315,19 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 chunk = bridge.answer_chunk(chunk)   # no acknowledgement after this; no 'Got it. Got it.'
                 if chunk:
                     bridge.note_said(chunk)          # PHANTOM: her echo of it is not the caller
-                    await proc.push_frame(TTSSpeakFrame((lead.strip() + " " + chunk).strip()))
+                    await speak((lead.strip() + " " + chunk).strip())
             try:
                 async def finish():
+                    await end_flow()                     # SARAH-VOICE: the reply's utterance ends before the hang-up
                     if not bridge.cut:                   # TIMING5: a cut-off close is said again, never hung up on
                         await proc.push_frame(EndFrame())
                 js = reaction_join_s(getattr(bridge, "nat", None))
-                await speak_turn(q, say, finish, cut=lambda: bridge.cut, join_s=js,
-                                 voice=voice, on_join=bridge.reaction_joined,
-                                 wait_fn=lambda: bridge.reaction_wait_s(js))   # SARAH-TIMING: none when late
+                try:
+                    await speak_turn(q, say, finish, cut=lambda: bridge.cut, join_s=js,
+                                     voice=voice, on_join=bridge.reaction_joined,
+                                     wait_fn=lambda: bridge.reaction_wait_s(js))   # SARAH-TIMING: none when late
+                finally:
+                    await end_flow()                     # SARAH-VOICE: the utterance ends with the reply
                 if voice is not None:                # model + emotion tags spoken so far -> the call's metrics
                     m = voice.metrics()
                     (bridge.defer or (lambda fn: fn()))(lambda: bridge.session.add_metrics(m))
@@ -4496,7 +4514,57 @@ def ttd_probe(key: str, vid: str, model: str, vs: dict, timeout: float = 6.0) ->
         return False, f"{type(e).__name__}{' HTTP ' + str(status) if status else ''}{': ' + reason[:60] if reason else ''}"
 
 
-def dialogue_watchdog(base, stall_s: float | None = None, extra: dict | None = None):
+def _flow_cfg(cfg) -> bool:
+    from .naturalness import lesson_on
+    return lesson_on(cfg, "voice_flow")
+
+
+def flowing(voice) -> bool:
+    """SARAH-VOICE lesson 7: this reply goes to the voice as ONE utterance (LLMFullResponseStartFrame, each sentence
+    an AggregatedTextFrame in the same Text to Dialogue context, LLMFullResponseEndFrame) - the call's voice is v4
+    and limits voice.voice_flow is on for it (true, or 'robot': robot calls + Ray's own test phone). After a failover
+    to Flash (policy.model) every reply goes back to one TTSSpeakFrame a sentence."""
+    return bool(voice is not None and getattr(voice, "flow", False) and is_dialogue_model(getattr(voice, "model", None)))
+
+
+class Utterance:
+    """SARAH-VOICE lesson 7: one reply's sentences to the voice. Before, each sentence was a TTSSpeakFrame - on v4 a
+    Text to Dialogue context of its own with new_turn true, so her tune started afresh at every sentence (people's
+    flows across a turn). Flowing (agent.flowing: v4 and limits voice.voice_flow on): LLMFullResponseStartFrame before
+    the first sentence, each sentence an AggregatedTextFrame in the turn's ONE context (new_turn only on the first;
+    LeadbotDialogueTTS flushes each at once, so the first is heard as soon as it's ready, as before), and
+    LLMFullResponseEndFrame when the reply ends (end()) - after a barge-in too (Pipecat's interruption has already
+    dropped the turn's context; the end frame then does nothing). v4 giving up mid-reply -> the rest a TTSSpeakFrame
+    a sentence. frames: (AggregatedTextFrame, LLMFullResponseStartFrame, LLMFullResponseEndFrame, TextType), or None
+    (this Pipecat lacks them: a TTSSpeakFrame a sentence)."""
+
+    def __init__(self, push, voice, speak_cls, frames=None):
+        self.push, self.voice, self.speak_cls, self.frames = push, voice, speak_cls, frames
+        self.on = frames is not None and flowing(voice)
+        self.open = False
+
+    async def say(self, words: str) -> None:
+        if self.on and not flowing(self.voice):          # v4 gave up mid-reply: the rest a sentence at a time
+            self.on = False
+            await self.end()
+        if not self.on:
+            await self.push(self.speak_cls(words))
+            return
+        agg, start, _end, tt = self.frames
+        if not self.open:                                # the reply's one utterance opens with its first sentence
+            self.open = True
+            await self.push(start())
+            if self.voice is not None:
+                self.voice.stats["flow_replies"] = self.voice.stats.get("flow_replies", 0) + 1
+        await self.push(agg(words, tt.SENTENCE))
+
+    async def end(self) -> None:
+        if self.open:
+            self.open = False
+            await self.push(self.frames[2]())
+
+
+def dialogue_watchdog(base, stall_s: float | None = None, extra: dict | None = None, flush_each: bool = False):
     """A subclass of Pipecat's ElevenLabsDialogueTTSService (base) that gives up on v4 for the rest of the call - and
     says the stuck sentence again on Flash - when Text to Dialogue errors or sends no audio within stall_s of a
     sentence. It marks itself unusable (Pipecat's ServiceSwitcher failover moves to the Flash service) and keeps the
@@ -4516,13 +4584,19 @@ def dialogue_watchdog(base, stall_s: float | None = None, extra: dict | None = N
             self.leadbot_pending: list = []              # sentences to say again on Flash
             self.leadbot_on_fail = None                  # callback(why) - the call's VoicePolicy goes to Flash
             self._lb_wait: dict = {}                     # context id -> (monotonic t, text) until its first audio
+            self.leadbot_flush_each = bool(flush_each)   # SARAH-VOICE lesson 7: one context a reply - each sentence
 
-        async def run_tts(self, text, context_id):
+        async def run_tts(self, text, context_id):        # is flushed at once (TTD otherwise waits for ~40 chars)
             if self.leadbot_failed is None:
                 self._lb_wait.setdefault(context_id, (time.monotonic(), text))
                 self._lb_watch_spawn(context_id)
             async for frame in super().run_tts(text, context_id):
                 yield frame
+            if self.leadbot_flush_each:
+                try:
+                    await self.flush_audio(context_id)
+                except Exception as e:                   # noqa: BLE001 - the close at the reply's end still flushes
+                    log.debug("flush: %s", type(e).__name__)
 
         def _lb_watch_spawn(self, context_id):
             mk = getattr(self, "create_task", None)
@@ -4715,6 +4789,8 @@ class VoicePolicy:
         self.tags_off = None if self.allow else ("limits voice.emotion off" if self.can_tag else
                                                  f"{model or 'this voice'} reads tags out (Flash)")
         self.voice, self.fallback = None, None           # VOICE-KEY: the voice actually used, why not the wanted one
+        from .naturalness import lesson_on               # SARAH-VOICE lesson 7: a reply's sentences as ONE v4
+        self.flow = is_dialogue_model(model) and lesson_on(cfg, "voice_flow")   # utterance (limits voice.voice_flow)
         self.cfg, self.sink = cfg, None                  # CREDITS: a backup voice counts into the call's policy
 
     def spoke(self, text: str) -> None:
@@ -4831,6 +4907,8 @@ def dialogue_tts(cfg: dict, key: str, vid: str, model: str, vs: dict, flash_cls,
         if S is not None:
             dkw["settings"] = S(**_only_known(S, {"voice": vid, "model": model, **ttd_voice_settings(vs)}))
         lead = spoken_voice(D, cfg, tts_model=model, **dkw)
+        if hasattr(lead, "leadbot_flush_each"):          # SARAH-VOICE lesson 7: one context a reply, each sentence
+            lead.leadbot_flush_each = _flow_cfg(cfg)     # flushed at once (limits voice.voice_flow)
     except Exception as e:                               # noqa: BLE001 - no dialogue service here: Flash, same voice
         log.warning("ElevenLabs v4: dialogue voice unavailable (%s) - Flash for this call", type(e).__name__)
         pol = getattr(backup, "leadbot_voice", None)

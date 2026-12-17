@@ -681,6 +681,11 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
                                          # theirs, one '[cheerfully]' pitch line a call, an even tune when rushed /
                                          # unsure (delivery.py). robot = robot calls + Ray's own test phone | true =
                                          # every call (OPEN DECISION for Ray) | false
+  voice_flow: robot                      # SARAH-VOICE 18 Dec: a reply's sentences go to v4 as ONE utterance (one
+                                         # Text to Dialogue context, each sentence flushed the moment it's ready),
+                                         # so her tone flows across the turn instead of starting afresh at every
+                                         # sentence. robot = robot calls + Ray's own test phone | true (OPEN
+                                         # DECISION for Ray) | false = a separate utterance a sentence (as before)
   brand_respell: robot                   # SARAH-VOICE 18 Dec: how the voice is told to say ConstFix. Robot ears heard
                                          # Grace's 'Const-fix' right 5 of 13 times ('Constevix', 'Constafix': a vowel
                                          # at the hyphen; 7 of 7 openings) vs Piper's 'Const Fix' 258 of 316. robot =

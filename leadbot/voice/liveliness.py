@@ -255,6 +255,60 @@ def by_delivery(segments, labels: dict | None, words: dict | None) -> dict:
     return out
 
 
+EDGE_S = 0.3                                             # the stretch of voice either side of a pause
+
+
+def _edge_f0(x, a: float, b: float):
+    """Median F0 (Hz) of x[a s : b s], or None when too little of it is voiced."""
+    np = _np()
+    seg = x[max(0, int(a * RATE)):max(0, int(b * RATE))]
+    v = f0_track(seg)
+    return float(np.median(v)) if len(v) >= 5 else None
+
+
+def pitch_resets(segments, marks) -> dict:
+    """SARAH-VOICE lesson 7: how far her pitch jumps at each pause of a reply - the median F0 of the 0.3 s after the
+    pause over the 0.3 s before it, in semitones. When every sentence is its own utterance, the tune starts afresh
+    after each one (an upward jump, the 'reading' sound); a voice that flows across a turn carries on lower.
+      reset_st_median / resets: every pause of 0.15-2 s inside a reply (inside a TTS run, or between two runs of the
+        same reply); join_reset_st_median / joins: only between two runs of one reply (a sentence a run: the joins).
+    {} when nothing is measurable."""
+    if _np() is None or not segments:
+        return {}
+    xs, stretches = [], []
+    for seg in segments:
+        rate, pcm = seg[0], seg[1]
+        x = to_8k(pcm, rate) if pcm else None
+        xs.append(x)
+        stretches.append(_loud_runs(x) if x is not None and len(x) else [])
+    inside, joins = [], []
+    for i, (x, runs) in enumerate(zip(xs, stretches)):
+        for (a0, a1), (b0, b1) in zip(runs, runs[1:]):
+            if PAUSE_MIN_S <= b0 - a1 < 2.0:
+                f, g = _edge_f0(x, max(a0, a1 - EDGE_S), a1), _edge_f0(x, b0, min(b1, b0 + EDGE_S))
+                if f and g:
+                    inside.append(12 * float(_np().log2(g / f)))
+        if i + 1 < len(xs) and marks and i + 1 < len(marks) and marks[i] is not None and marks[i] == marks[i + 1] \
+                and runs and stretches[i + 1]:
+            (a0, a1), (b0, b1) = runs[-1], stretches[i + 1][0]
+            f = _edge_f0(x, max(a0, a1 - EDGE_S), a1)
+            g = _edge_f0(xs[i + 1], b0, min(b1, b0 + EDGE_S))
+            if f and g:
+                joins.append(12 * float(_np().log2(g / f)))
+    allr = inside + joins
+    if not allr:
+        return {}
+
+    def med(v):
+        v = sorted(v)
+        m = len(v) // 2
+        return round(float(v[m] if len(v) % 2 else (v[m - 1] + v[m]) / 2), 1)
+    out = {"reset_st_median": med(allr), "resets": len(allr)}
+    if joins:
+        out.update({"join_reset_st_median": med(joins), "joins": len(joins)})
+    return out
+
+
 def pace_gaps(m: dict) -> list[str]:
     """Where her pace is off real people's, in a few words ('speaks 231 words a minute vs people 183-206')."""
     out = []
