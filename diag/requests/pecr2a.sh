@@ -1,0 +1,4 @@
+sql: SELECT substr(COALESCE(json_extract(data,'$.reason'),''),1,120) r, COUNT(DISTINCT firm_id) firms FROM events WHERE type='rejected' AND ts >= datetime('now','-2 days') AND json_extract(data,'$.reason') LIKE 'not confirmed corporate%' GROUP BY 1 ORDER BY 2 DESC LIMIT 30
+sql: SELECT substr(COALESCE(json_extract(data,'$.ndp'),'-'),1,90) ndp, substr(COALESCE(json_extract(data,'$.ndp_more'),'-'),1,60) more, COUNT(DISTINCT firm_id) firms FROM events WHERE type='rejected' AND ts >= datetime('now','-2 days') AND json_extract(data,'$.reason') LIKE 'not confirmed corporate%' GROUP BY 1,2 ORDER BY 3 DESC LIMIT 30
+sql: SELECT group_concat(k, ',') FROM (SELECT DISTINCT j.key k FROM events e, json_each(e.data) j WHERE e.type='rejected' AND e.ts >= datetime('now','-2 days') AND json_extract(e.data,'$.reason') LIKE 'not confirmed corporate%')
+leadbot tools.reject_sample --reason pecr --summary --n 600 --hours 48
