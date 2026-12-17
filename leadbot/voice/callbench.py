@@ -774,54 +774,7 @@ class OracleWhisper:
         b = BENCH
         pcm = np.clip(np.round(np.asarray(audio, dtype=np.float32) * 32768.0), -32768, 32767).astype(np.int16).tobytes()
         dur = len(pcm) / 2 / RATE
-        # every 20 ms of the caller's line that reached whisper unchanged, wherever it sits in the segment (a branch
-        # may silence parts - her echo - or replay a barge-in's start: frame boundaries can move)
-        found: set = set()
-        for off in range(0, FRAME_BYTES, 2):
-            for pos in range(off, len(pcm) - FRAME_BYTES + 1, FRAME_BYTES):
-                k = b.in_frames.get(_hash(pcm[pos:pos + FRAME_BYTES]))
-                if k is not None:
-                    found.add(k)
-        segs, src, text = [], "none", ""
-        if found:
-            labels = [b.in_labels[k] for k in sorted(found) if k < len(b.in_labels)]
-            callers: dict = {}
-            echo: dict = {}
-            for lab in labels:
-                if "caller" in lab:
-                    c, i, tot = lab["caller"]
-                    callers.setdefault(c, set()).add(i)
-                    callers[c].add(-tot - 1)
-                if lab.get("echo"):
-                    key, idx = lab["echo"]
-                    echo.setdefault(key, set()).add(idx)
-            parts = []
-            for c, idxs in callers.items():
-                tot = -min(idxs) - 1
-                got = sorted(i for i in idxs if i >= 0)
-                say = next(s for s in b.sc.says if s.clip == c)
-                words = say.text.split()
-                frac = len(got) / max(1, tot)
-                if frac >= 0.6:
-                    parts.append(say.text)
-                else:
-                    lo = int(got[0] / max(1, tot) * len(words))
-                    hi = max(lo + 1, int(math.ceil((got[-1] + 1) / max(1, tot) * len(words))))
-                    parts.append(" ".join(words[lo:hi]))
-            if parts:
-                src = "caller:" + ",".join(callers)
-            elif echo:
-                for key, idxs in echo.items():
-                    u = b.utts.get(key)
-                    if not u:
-                        continue
-                    lo, hi = min(idxs), max(idxs)
-                    ws = [w for a, z, w in u["words"] if z > lo and a <= hi]
-                    if ws:
-                        parts.append(" ".join(ws))
-                if parts:
-                    src = "echo"
-            text = " ".join(parts).strip()
+        text, src = oracle_text(b, find_frames(b, pcm))
         if text:
             nsp = 0.1 if src.startswith("caller") or (b.sc.line.echo_db >= -25) else 0.5
             segs = [_OSeg(" " + text, nsp)]
@@ -831,6 +784,148 @@ class OracleWhisper:
         time.sleep(min(2.0, 0.6 + 0.2 * dur))
         b.ev("stt", text=text or "(you: noise)", src=src, audio_s=round(dur, 2))
         return iter(segs), {"language": "en"}
+
+
+def find_frames(b: Bench, pcm: bytes) -> list[int]:
+    """Every 20 ms of the caller's line that reached speech-to-text unchanged, wherever it sits in the audio (a
+    branch may silence parts - her echo - or replay a barge-in's start: frame boundaries can move). Indices, sorted."""
+    if len(pcm) == FRAME_BYTES:
+        k = b.in_frames.get(_hash(pcm))
+        if k is not None:
+            return [k]
+    found: set = set()
+    for off in range(0, FRAME_BYTES, 2):
+        for pos in range(off, len(pcm) - FRAME_BYTES + 1, FRAME_BYTES):
+            k = b.in_frames.get(_hash(pcm[pos:pos + FRAME_BYTES]))
+            if k is not None:
+                found.add(k)
+    return sorted(found)
+
+
+def oracle_text(b: Bench, frames) -> tuple[str, str]:
+    """What a speech-to-text would make of these caller-line frames: the caller's words (cut short if only part of
+    a line is there), else the words of Sarah's that echoed, else nothing. (text, source)."""
+    labels = [b.in_labels[k] for k in sorted(set(frames)) if k < len(b.in_labels)]
+    callers: dict = {}
+    echo: dict = {}
+    for lab in labels:
+        if "caller" in lab:
+            c, i, tot = lab["caller"]
+            callers.setdefault(c, set()).add(i)
+            callers[c].add(-tot - 1)
+        if lab.get("echo"):
+            key, idx = lab["echo"]
+            echo.setdefault(key, set()).add(idx)
+    parts = []
+    for c, idxs in callers.items():
+        tot = -min(idxs) - 1
+        got = sorted(i for i in idxs if i >= 0)
+        say = next(s for s in b.sc.says if s.clip == c)
+        words = say.text.split()
+        if len(got) / max(1, tot) >= 0.6:
+            parts.append(say.text)
+        else:
+            lo = int(got[0] / max(1, tot) * len(words))
+            hi = max(lo + 1, int(math.ceil((got[-1] + 1) / max(1, tot) * len(words))))
+            parts.append(" ".join(words[lo:hi]))
+    if parts:
+        return " ".join(parts).strip(), "caller:" + ",".join(callers)
+    for key, idxs in echo.items():
+        u = b.utts.get(key)
+        if not u:
+            continue
+        lo, hi = min(idxs), max(idxs)
+        ws = [w for a, z, w in u["words"] if z > lo and a <= hi]
+        if ws:
+            parts.append(" ".join(ws))
+    if parts:
+        return " ".join(parts).strip(), "echo"
+    return "", "none"
+
+
+class FakeScribe:
+    """ElevenLabs Scribe v2 Realtime as Pipecat's ElevenLabsRealtimeSTTService uses it (manual commit): every audio
+    chunk is heard; while there is speech since the last commit a partial_transcript comes every PARTIAL_EVERY_S (the
+    words so far); a commit (the VAD's 'stopped') -> committed_transcript COMMIT_S later. Words from the oracle."""
+    PARTIAL_EVERY_S = 0.25
+    COMMIT_S = 0.3
+
+    def __init__(self, bench: Bench, uri: str = ""):
+        from websockets.protocol import State
+        self.b, self._State, self.state = bench, State, State.OPEN
+        self.ts = "include_timestamps=true" in uri or "include_language_detection=true" in uri
+        self.q: asyncio.Queue = asyncio.Queue()
+        self.q.put_nowait(json.dumps({"message_type": "session_started", "session_id": "callbench"}))
+        self.frames: list[int] = []
+        self.last_partial = ""
+        self.task = asyncio.ensure_future(self._partials())
+
+    async def send(self, data):
+        msg = json.loads(data)
+        if msg.get("message_type") != "input_audio_chunk":
+            return
+        if msg.get("audio_base_64"):
+            self.frames += find_frames(self.b, base64.b64decode(msg["audio_base_64"]))
+        if msg.get("commit"):
+            frames, self.frames, self.last_partial = self.frames, [], ""
+            asyncio.ensure_future(self._commit(frames))
+
+    async def _commit(self, frames):
+        await asyncio.sleep(self.COMMIT_S)
+        text, src = oracle_text(self.b, frames)
+        self.b.ev("stt", text=text or "(nothing)", src=src if text else "noise", audio_s=round(len(frames) * FRAME_S, 2),
+                  via="scribe commit")
+        kind = "committed_transcript_with_timestamps" if self.ts else "committed_transcript"
+        await self.q.put(json.dumps({"message_type": kind, "text": text, "language_code": "en",
+                                     **({"words": []} if self.ts else {})}))
+
+    async def _partials(self):
+        while self.state is not self._State.CLOSED:
+            await asyncio.sleep(self.PARTIAL_EVERY_S)
+            if not self.frames:
+                continue
+            text, src = oracle_text(self.b, self.frames)
+            if text and text != self.last_partial:
+                self.last_partial = text
+                self.b.ev("stt_partial", text=text, src=src)
+                await self.q.put(json.dumps({"message_type": "partial_transcript", "text": text}))
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        m = await self.q.get()
+        if m is None:
+            raise StopAsyncIteration
+        return m
+
+    async def recv(self):
+        return await self.__anext__()
+
+    async def ping(self):
+        return None
+
+    async def close(self, *a, **k):
+        if self.state is not self._State.CLOSED:
+            self.state = self._State.CLOSED
+            self.task.cancel()
+            self.q.put_nowait(None)
+
+    async def wait_closed(self):
+        return None
+
+
+def install_scribe(hearing) -> None:
+    """Calls hear through Scribe (as live since release 1702): hearing.choice picks it, its socket is FakeScribe."""
+    from pipecat.services.elevenlabs.stt import ElevenLabsRealtimeSTTService
+
+    async def connect(self, uri, **kw):
+        return FakeScribe(BENCH, uri)
+    ElevenLabsRealtimeSTTService._websocket_connect = connect
+    hearing.choice = lambda *a, **k: {"provider": "scribe", "why": "call bench (fake Scribe socket)"}
+    real_key = hearing.key
+    hearing.key = lambda env=None, provider="deepgram": "callbench-no-key" if provider == "scribe" else \
+        real_key(env, provider)
 
 
 def install_oracle() -> None:
@@ -897,9 +992,9 @@ def run_scenario(name: str, stt: str = "oracle", voice: Voice | None = None, ove
     ok, why = runtime()
     if not ok:
         return {"scenario": name, "skipped": why}
-    if stt == "oracle" or not _real_whisper():
-        install_oracle()
-        stt = "oracle"
+    if stt in ("oracle", "scribe") or not _real_whisper():
+        install_oracle()                                 # whisper's model (also Scribe's fallback) -> the oracle
+        stt = stt if stt == "scribe" else "oracle"
     b = Bench(sc, voice, stt)
     BENCH = b
     logging.basicConfig(level=logging.WARNING)
@@ -917,6 +1012,9 @@ def run_scenario(name: str, stt: str = "oracle", voice: Voice | None = None, ove
         except Exception as e:                           # noqa: BLE001
             b.ev("note", text=f"prepare_opening: {type(e).__name__}")
         _prewarm(b, ctx, sc)
+        if stt == "scribe":
+            from . import hearing
+            install_scribe(hearing)
         _hook(b, agent, S)
         import leadbot.context as C
         C.build_context = lambda *a, **k: ctx
@@ -1418,7 +1516,9 @@ def main(argv: list[str] | None = None) -> int:          # pragma: no cover - CL
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--report", action="store_true", help="run the scenarios and print a timeline per scenario")
     ap.add_argument("--scenario", default="default", help="a name, 'default' or 'all'")
-    ap.add_argument("--stt", default="oracle", choices=("oracle", "whisper"))
+    ap.add_argument("--stt", default="oracle", choices=("oracle", "whisper", "scribe"),
+                    help="oracle: the whisper path (call 9) with an oracle model; scribe: Scribe v2 Realtime (live "
+                         "since release 1702) on a fake socket; whisper: real faster-whisper base.en if on disk")
     ap.add_argument("--brief", action="store_true", help="checks only, no timeline")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--one", help=argparse.SUPPRESS)
