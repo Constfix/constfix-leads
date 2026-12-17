@@ -269,24 +269,30 @@
    "tag": "release-20261217-0623",
    "result": "deployed",
    "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T03:06:25Z",
+   "tag": "release-20261217-0701",
+   "result": "deployed",
+   "why": "healthy"
   }
  ],
  "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
- "last_tick": "2026-12-17T02:27:48Z",
+ "last_tick": "2026-12-17T03:01:56Z",
  "pending": null,
- "waiting_since": "2026-12-17T02:25:36Z",
+ "waiting_since": "2026-12-17T03:04:19Z",
  "alerted_wait": false,
- "previous": "release-20261217-0550",
- "deployed": "release-20261217-0623",
+ "previous": "release-20261217-0623",
+ "deployed": "release-20261217-0701",
  "waiting_for": null,
  "voice": {
-  "built_for": "release-20261217-0550",
+  "built_for": "release-20261217-0623",
   "heavy_key": "06d34d897ebbc0ea",
   "failed_for": null,
   "error": null,
   "up": "voice",
-  "started_for": "release-20261217-0550",
-  "since": "2026-12-17T01:56:26Z",
+  "started_for": "release-20261217-0623",
+  "since": "2026-12-17T02:30:21Z",
   "keys_at": 1797457345
  },
  "self_update": {
@@ -296,5 +302,5 @@
    "updater.py"
   ]
  },
- "updated": "2026-12-17T02:30:24Z"
+ "updated": "2026-12-17T03:06:29Z"
 }
