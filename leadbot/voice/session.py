@@ -1864,7 +1864,7 @@ class CallSession:
                         continue
                     if room and not want_q and not why and words and not script.turn_done(words, 0, 0) and \
                             n_words + len(words.split()) > room:    # SARAH-MOOD: short back to a curt caller
-                        words = script.shorten(words, max(room - n_words, moodread.STATEMENT_MIN))
+                        words = moodread.cut(words, max(room - n_words, moodread.STATEMENT_MIN))
                     if not want_q and not why and words:     # BRAIN2: one sentence that alone runs past the turn's
                         n = len(words.split())               # words is cut at a comma (a question keeps its last
                         if n > mw and not script.turn_done(words, 0, 0):            # clause)
@@ -1890,6 +1890,8 @@ class CallSession:
                                 trimmed = True
                                 break
                             continue
+                    if md_on and moodread.simpler(md.mood) and not why and words:   # SARAH-MOOD: confused /
+                        words = moodread.plainer(words)          # unsure: short sentences, a list of two
                     if ceiling and not why and words:   # SARAH-STYLE: the whole turn within the ceiling
                         room = ceiling - sum(script.spoken_count(x) for x in spoken) - \
                             (script.spoken_count(held[1]) if held is not None else 0)

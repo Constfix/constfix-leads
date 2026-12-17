@@ -183,3 +183,61 @@ def test_an_annoyed_ai_question_still_gets_the_ai_answer(ctx):
     s.hear("I get 10 of these calls a day.")
     said, _ = s.hear("Honestly, is this a robot? That's a bit odd.")
     assert "AI" in said
+
+
+# ---------------------------------------------------------------- lesson 3: confused / unsure - slower, simpler
+@pytest.mark.parametrize("said, want", [
+    ("Right, okay, so you're on Fixflo then? Right, I'm getting a bit lost here.", "confused"),      # robot #277
+    ("Sorry, are you the plumbers?", "confused"), ("You've lost me.", "confused"), ("What do you mean?", "confused"),
+    ("I don't know what this is.", "confused"),                                      # BRAIN6's own list still counts
+    ("Um, I'm not sure, maybe, er, I'd have to check.", "hesitant"),
+    ("Um, yeah, go on.", None), ("We're a bit lost without a decent roofer, to be honest with you.", None),
+    ("Which areas?", None),
+])
+def test_confused_and_unsure_callers_are_read(said, want):
+    got = mood.read([said])
+    assert got.mood == want
+    assert (got.budget == 14) == (want in ("confused", "hesitant"))
+
+
+@pytest.mark.parametrize("sentence, want", [
+    ("We do leaks, damp, doors, roofs and gutters across London.", "We do leaks and damp."),
+    ("We're a London repairs firm, and we'd like to get on your contractor list.",
+     "We're a London repairs firm. We'd like to get on your contractor list."),
+    ("Who looks after your repairs?", "Who looks after your repairs?"),
+    ("Yes, I'm ConstFix's AI assistant, not a person, and we do leaks, damp, doors and roofs.",
+     "Yes, I'm ConstFix's AI assistant, not a person, and we do leaks, damp, doors and roofs."),   # never touched
+])
+def test_one_thing_at_a_time(sentence, want):
+    assert mood.plainer(sentence) == want
+
+
+def test_never_cut_inside_a_list():
+    t = ("No, we're not plumbers as such, we're a London repairs and maintenance firm, so we do leaks, damp and doors "
+         "for blocks of flats.")
+    assert script.shorten(t, 20).endswith("so we do leaks.")             # the old cut: a list's first item alone
+    assert mood.cut(t, 20) == "No, we're not plumbers as such, we're a London repairs and maintenance firm."
+
+
+def test_a_lost_caller_gets_one_short_thing_and_an_easy_question(ctx):
+    seen = []
+    s = _started(ctx, ["Okay, thanks. Um, we're a backup option, so if your usual lot can't get out, you've got someone "
+                       "on the list. Would you be open to that?"], seen=seen)              # robot #277: 27 words
+    said, _ = s.hear("Right, okay. Right, I'm getting a bit lost here.")
+    assert "They're confused: slow down" in seen[-1][1] and "one thing at a time" in seen[-1][1]
+    assert said == "Okay, thanks. Um, we're a backup option. Would you be open to that?"
+
+
+def test_a_confused_question_gets_a_plain_answer_with_no_list(ctx):
+    s = _started(ctx, ["No, we're not plumbers as such, we're a London repairs and maintenance firm, so we do leaks, "
+                       "damp, doors, roofs and gutters for blocks of flats. Who looks after your repairs?"])
+    said, _ = s.hear("Sorry, are you the plumbers?")
+    assert "doors" not in said and "roofs" not in said
+    assert max(len(x.split()) for x in said.split(". ")) <= 14, said
+
+
+def test_an_unsure_caller_hears_no_pressure(ctx):
+    seen = []
+    s = _started(ctx, ["No worries. Who looks after your repairs?"], seen=seen)
+    s.hear("Um, I'm not sure, maybe, er, I'd have to check.")
+    assert "be patient and simple" in seen[-1][1] and "No pressure" in seen[-1][1]

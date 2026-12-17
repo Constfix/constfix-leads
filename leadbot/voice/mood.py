@@ -3,11 +3,13 @@ fits them the way a person's does. Pure code: no extra model call, no new spend.
 
   read(callers, her) -> Reading(mood, budget, note)
     callers: the caller's lines so far (oldest first); her: her own lines so far.
-    mood:   'annoyed' | 'curt' | 'chatty' | None (more are added lesson by lesson, see NOTES-sarahmood.md)
+    mood:   'annoyed' | 'confused' | 'hesitant' | 'curt' | 'chatty' | None (see NOTES-sarahmood.md)
     budget: the most words her turn should run this time (session lowers limits voice.turn_max_words to it), or None
     note:   one short line for the model (session._notes), or None
     again:  annoyed for the second time (or more) on this call: no pitch, offer to leave it (session treats the turn
             like a wrap-up: one sentence, no pitch, the close if nothing else is left)
+  simpler(mood): for 'confused' / 'hesitant' her sentences are split shorter and a list keeps two items
+    (session: script.split_long / short_list with these numbers) - one thing at a time.
   apology(sentence) / drop_apology(sentence): sorry once a call - a second apology of hers is cut out of the sentence
     (or the sentence goes); 'sorry, what was that?', 'sorry to hear that', the re-open line and any AI line are never
     touched or counted.
@@ -26,7 +28,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from . import social
+from . import script, social
 
 CURT_MAX_WORDS = 3            # 'Yeah.' 'Okay.' 'Go on.' 'Block management.'
 CHATTY_MIN_WORDS = 15         # a long, friendly turn
@@ -109,12 +111,80 @@ def drop_apology(sentence: str | None) -> str:
     return ""
 
 
+# ---------------------------------------------------------------- lesson 3: confused / hesitant - slower, simpler
+# robot calls: 'Right, I'm getting a bit lost here. Are you actually on Fixflo or Arthur? Or not?' (#277) got 27 words
+# of pitch; the robots' confused card says 'Sorry, are you the plumbers?', mishears and asks again, lots of 'um'
+_CONFUSED = re.compile(
+    r"(?i)\b(?:i'?m|i am) (?:getting |a bit |a little |totally |so |completely )*(?:lost|confused|muddled)\b|"
+    r"\byou'?ve lost me\b|\bi'?m not (?:following|with you)\b|\bi don'?t (?:follow|get it|get what|understand)\b|"
+    r"\bwhat (?:do|did) you mean\b|\bwhat does that mean\b|\bi'?m not sure what (?:you|this|that|it)\b|"
+    r"\b(?:are|is) (?:you|this|it) (?:the|a|from the) (?:plumbers?|council|electricians?|gas|insurance|bank|"
+    r"surveyors?|builders?|cleaners?|agents?|landlord)\b|\bwhat (?:is it|are you) (?:exactly|actually)\b|"
+    r"\bso what (?:is it|are you) (?:you do|after|selling)\b|\bwhich (?:one|company|firm) (?:are|is) (?:you|this)\b")
+_HESITANT = re.compile(r"(?i)\b(?:um+|erm+|er+|uh+|hmm+|i'?m not (?:really )?sure|i don'?t (?:really )?know|"
+                       r"maybe|i suppose|i guess|i'?d have to (?:check|ask)|not sure)\b")
+SPLIT_OVER = 8                # her statements split at ', and / so / but' past this many words (12 otherwise)
+LIST_ITEMS = 2                # a list of three or more keeps two items (five-plus keeps three otherwise)
+
+
+def confused(said: str | None) -> bool:
+    """Their words say they're lost: script.confused (BRAIN6) or the ones robot callers used that it missed."""
+    t = " ".join(str(said or "").split())
+    return bool(t) and (script.confused(t) or bool(_CONFUSED.search(t)))
+
+
+def hesitant(said: str | None) -> bool:
+    """Unsure, feeling their way: two or more hesitations ('um', 'I'm not sure', 'maybe') in one turn."""
+    return len(_HESITANT.findall(str(said or ""))) >= 2
+
+
+def simpler(m: str | None) -> bool:
+    return m in ("confused", "hesitant")
+
+
+def plainer(sentence: str) -> str:
+    """One thing at a time: a list of three or more keeps two items, and a statement over SPLIT_OVER words is split at
+    ', and / so / but + subject' (both halves 4+ words). Questions and fixed wording come out as they went in."""
+    if _AI_WORDS.search(str(sentence or "")):
+        return sentence                                   # a line about what she is: never touched
+    parts = re.split(r"(?<=[.!?])\s+(?=[A-Z])", " ".join(str(sentence or "").split()))
+    return " ".join(script.split_long(script.short_list(x, LIST_ITEMS, 3), SPLIT_OVER) for x in parts if x)
+
+
+_AI_WORDS = re.compile(r"(?i)\b(?:ai|a\.i\.|assistant|automated|robot|artificial|not a (?:real )?person|human)\b")
+_LIST_NEXT = re.compile(r"^\s*,\s*(?:and |or )?[\w'-]+(?:\s+[\w'-]+){0,2}\s*(?:,|\band\b|\bor\b)")
+
+
+def cut(sentence: str, max_words: int) -> str:
+    """script.shorten (cut at a comma, never a fragment), but never inside a list: '..., so we do leaks.' (with
+    ', damp and doors' after it) goes back to the comma before the list."""
+    t = " ".join(str(sentence or "").split())
+    out = script.shorten(t, max_words)
+    while out != t:
+        head = out[:-1]
+        last = re.split(r"\s*[,;]\s*", head)[-1]          # the head ends on a list's first item(s) only when its
+        if not t.startswith(head) or len(last.split()) > 4 or not _LIST_NEXT.match(t[len(head):]):   # last part is
+            return out                                    # short and more items follow
+        shorter = script.shorten(t, len(head.split()) - 1)
+        if shorter == out:
+            return out
+        out = shorter
+    return out
+
+
 NOTE = {
     "curt": "They're answering in a word or two: keep yours short too - one short line and one question, about a "
             "dozen words in all.",
     "chatty": "They're chatty and friendly: be a touch warmer - react to one thing they said, in a few words - then "
               "steer back with one question. No extra length.",
 }
+NOTE["confused"] = ("They're confused: slow down and keep it simple - one thing at a time, short plain sentences "
+                    "(under ten words each), no lists. Say plainly what we do or why you called, then one easy "
+                    "question.")
+NOTE["confused_brain"] = ("Slow down: one thing at a time, short plain sentences (under ten words each), no lists. "
+                          "If they asked something, answer just that first.")     # BRAIN6's note says the rest
+NOTE["hesitant"] = ("They sound unsure: be patient and simple - one short point, then one easy question they can "
+                    "answer without checking anything. No pressure.")
 NOTE["annoyed"] = ("They sound annoyed: stay calm and brief, about a dozen words - no cheer, no 'um', no hard sell "
                    "- and offer to leave it (our details by email, or leave it there).")
 NOTE["annoyed_social"] = "Keep it to about a dozen words, calm."       # social.py's annoyed note says the rest
@@ -122,7 +192,7 @@ SORRY_DONE = " You've already said sorry once on this call: not again."
 SORRY_ONCE = " Say sorry at most once on the whole call."
 AGAIN = ("They're still annoyed: don't pitch. One short, calm sentence offering to leave it there or send our details "
          "by email - or add [END]. Never argue.")
-BUDGET = {"curt": CURT_BUDGET, "annoyed": CURT_BUDGET}
+BUDGET = {"curt": CURT_BUDGET, "annoyed": CURT_BUDGET, "confused": CURT_BUDGET, "hesitant": CURT_BUDGET}
 
 
 def _curt(last: str, before: str | None) -> bool:
@@ -149,6 +219,10 @@ def read(callers: list[str] | None, her: list[str] | None = None) -> Reading:
             return Reading("annoyed", CURT_BUDGET, AGAIN + (SORRY_DONE if sorry else ""), again=True)
         base = NOTE["annoyed_social"] if social.mood(last) == "annoyed" else NOTE["annoyed"]
         return Reading("annoyed", CURT_BUDGET, base + (SORRY_DONE if sorry else SORRY_ONCE))
+    if confused(last):
+        return Reading("confused", CURT_BUDGET, NOTE["confused_brain"] if script.confused(last) else NOTE["confused"])
+    if hesitant(last):
+        return Reading("hesitant", CURT_BUDGET, NOTE["hesitant"])
     m = "curt" if _curt(last, before) else "chatty" if _chatty(last) else None
     if m is None:
         return Reading()
