@@ -287,7 +287,9 @@ def test_rays_test_phone_hears_the_new_pitch_and_a_firm_never_does(ctx, monkeypa
     firm = call("+442079460123", "landline", 0)          # a firm on the list, a real call: the released note
     assert not firm.ray_test_phone() and not _coach(firm._notes()) and script.PITCH_NOTE in firm._notes()
     assert script.PITCH_EXAMPLES not in firm._system()
-    limit("pitch_coach", "robot")                        # 'robot': robot calls only, Ray's phone too is off
+    limit("pitch_coach", "robot")                        # 'robot' = robot calls + Ray's own test phone (TESTPHONE-
+    assert _coach(ray._notes()) and not _coach(firm._notes())   # SWITCHES 18 Dec), never a firm
+    limit("pitch_coach", False)
     assert not _coach(ray._notes())
 
 
