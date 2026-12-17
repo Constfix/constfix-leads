@@ -327,6 +327,7 @@ class TurnBridge:
         self._gap_from: float | None = None              # when the caller stopped, for the reply now being spoken
         # HUMAN-D3 17 Dec: a copy of Sarah's own TTS audio ([rate, bytes] per TTS run), measured after the call
         self.tts_segments: list = []
+        self.tts_marks: list = []                        # SARAH-VOICE: per TTS run, which reply it belongs to
         self._tts_bytes = 0
         # PHANTOM 17 Dec (Ray's call 9): what was heard while Sarah's audio was playing at the phone (hearing.py)
         from collections import deque
@@ -1408,6 +1409,18 @@ class TurnBridge:
         segs = getattr(self, "tts_segments", None)
         if segs is not None and (not segs or segs[-1][1]):
             segs.append([0, bytearray()])
+        self._tts_mark()
+
+    def _tts_mark(self) -> None:
+        """SARAH-VOICE: the TTS run's reply = how many caller segments came before it (runs with the same mark are
+        sentences of one reply: the silence between them is her pause between sentences)."""
+        segs, marks = getattr(self, "tts_segments", None), getattr(self, "tts_marks", None)
+        if not segs or marks is None:
+            return
+        q = getattr(self, "q", None) or {}
+        del marks[len(segs):]
+        marks.extend([None] * (len(segs) - len(marks)))
+        marks[len(segs) - 1] = q.get("segments", 0)
 
     def tts_audio_in(self, audio: bytes, rate: int) -> None:
         """Sarah's TTS audio as it goes out: copied only (no work on the live loop), up to MAX_AUDIO_S."""
@@ -1420,6 +1433,7 @@ class TurnBridge:
             return
         if not segs or (segs[-1][0] and segs[-1][0] != rate):
             segs.append([rate, bytearray()])
+            self._tts_mark()
         segs[-1][0] = rate
         segs[-1][1] += audio
         self._tts_bytes += len(audio)
@@ -1745,10 +1759,11 @@ class TurnBridge:
         try:                                             # HUMAN-D3: next to Erica's numbers (after the call, here)
             from .liveliness import benchmarks
             ai = [str(t.get("text") or "") for t in self.session.transcript if t.get("who") == "ai"]
-            out.update(benchmarks(q["reply_gaps"], ai, q["sarah_talk"], getattr(self, "tts_segments", None)))
+            out.update(benchmarks(q["reply_gaps"], ai, q["sarah_talk"], getattr(self, "tts_segments", None),
+                                  getattr(self, "tts_marks", None)))
         except Exception:                                # noqa: BLE001 - a measurement never breaks a call
             pass
-        self.tts_segments = []                           # the audio copy is dropped: never stored
+        self.tts_segments, self.tts_marks = [], []       # the audio copy is dropped: never stored
         out["problems"] = quality_problems(out, machine=self.machine) or None
         return out
 
