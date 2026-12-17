@@ -1382,6 +1382,12 @@ class CallSession:
             text = script.disclosure_for(said)           # 'a person?' -> 'not a person' first; 'an AI?' -> 'Yes, I am'
             self._say("ai", text, note="asked if a person: AI disclosed")
             return text, False
+        if script.asks_number_source(said):              # Ray 17 Dec 23:42 Tbilisi: his approved answer, in code
+            line = script.NUMBER_SOURCE                  # (an opt-out and an AI question are answered above)
+            if not self.briefed() and script.unbriefed_answerer(said):
+                line = f"{script.unbriefed_line()} {line}"   # an unbriefed answerer still hears what she is first
+            self._say("ai", line, note="asked where we got their number: Ray's line")
+            return line, False
         if script.unbriefed_answerer(said):              # Ray 16 Dec: they weren't briefed - say what she is first
             if not self.briefed():
                 line = script.unbriefed_line()
