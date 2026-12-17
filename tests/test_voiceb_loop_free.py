@@ -73,7 +73,7 @@ def test_a_slow_database_step_on_the_lane_never_stalls_the_loop(ctx):
 def test_models_load_in_a_worker_thread_and_fall_back_to_the_loop(monkeypatch):
     loaded = {}
 
-    def slow_stt(ps):
+    def slow_stt(ps, *a, **kw):                          # DEEPGRAM-STT: make_stt also gets the config + ctx
         loaded["stt_thread"] = threading.current_thread().name
         time.sleep(0.3)
         return "stt"

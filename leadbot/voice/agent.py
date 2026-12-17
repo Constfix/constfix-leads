@@ -651,7 +651,25 @@ class TurnBridge:
             extra.update({"turn_gap_s": round(sum(self.gaps) / len(self.gaps), 2),
                           "turn_gap_max_s": round(max(self.gaps), 2)})
         extra.update(self.quality())
+        extra.update(self.hearing_metrics())
         self.session.add_metrics(extra)
+
+    def hearing_metrics(self) -> dict:
+        """DEEPGRAM-STT: which speech-to-text heard this call (scribe / deepgram / whisper, and why not a hosted one);
+        the hosted service's audio seconds -> spend (provider 'scribe' / 'deepgram')."""
+        h = getattr(self, "hearing", None)
+        if h is None:
+            ch = getattr(self, "stt_choice", None) or {}
+            return {"stt_provider": "whisper", **({"stt_why": ch["why"]} if ch.get("why") else {})}
+        out = h.metrics()
+        try:
+            from . import hearing
+            cost = hearing.record_spend(self.session.ctx, h.sent_s, call_id=self.session.call_id, provider=h.provider)
+            if cost:
+                out["stt_usd"] = cost
+        except Exception as e:                           # noqa: BLE001 - spend never breaks the call's close
+            log.warning("speech-to-text: %s spend not recorded (%s)", h.provider, type(e).__name__)
+        return out
 
     def quality(self) -> dict:
         """HUMAN-D 17 Dec: how the call sounded, in numbers (voice.quality --report): connection -> MEDIA_START,
@@ -1300,7 +1318,36 @@ def shared_whisper(name: str, device: str = "cpu", compute_type: str = "int8", b
     return _FastWhisper(m, beam)
 
 
-def make_stt(ps: dict):
+def whisper_text(pcm: bytes) -> str:
+    """DEEPGRAM-STT: one turn's 16 kHz 16-bit audio through the shared faster-whisper (the fallback when the hosted
+    speech-to-text gave no words or failed mid-call). Phantoms and unsure segments are dropped as on a whisper call."""
+    if not pcm:
+        return ""
+    import numpy as np
+    m = shared_whisper(resolve_stt(_STT_ACTIVE.get("name") or "base.en"))
+    audio = np.frombuffer(pcm[: len(pcm) - len(pcm) % 2], dtype=np.int16).astype(np.float32) / 32768.0
+    segs, _ = m.transcribe(audio, language="en", initial_prompt=STT_PROMPT)
+    return " ".join(s.text.strip() for s in segs if s.no_speech_prob < NO_SPEECH_MAX and s.text.strip()).strip()
+
+
+def make_stt(ps: dict, cfg: dict | None = None, ctx=None):
+    """The call's speech-to-text. DEEPGRAM-STT 17 Dec: when the config is given, hearing.choice picks ElevenLabs
+    Scribe v2 Realtime (the ElevenLabs key Sarah's voice uses), then Deepgram (only with its key), each only once its
+    start-up check passed and under the monthly cap; otherwise - and on any problem building it - the shared
+    faster-whisper."""
+    if cfg is not None:
+        from . import hearing
+        ch = hearing.choice(cfg, ctx)
+        _STT_ACTIVE["choice"] = ch
+        prov = ch["provider"]
+        if prov in hearing.ORDER:
+            try:
+                svc = hearing.make_stt(hearing.settings(cfg), hearing.key(provider=prov), whisper_text, provider=prov)
+                svc.leadbot_stt = ch
+                return svc
+            except Exception as e:                       # noqa: BLE001 - never a call without hearing
+                _STT_ACTIVE["choice"] = {"provider": "whisper", "why": f"{prov} not built: {type(e).__name__}"}
+                log.warning("speech-to-text: %s not built (%s) - whisper", prov, type(e).__name__)
     from pipecat.services.whisper.stt import WhisperSTTService
     ps = {**ps, "stt_model": resolve_stt(ps.get("stt_model"))}          # STT-LATENCY: 'auto' -> the benchmark's pick
 
@@ -1613,7 +1660,7 @@ async def build_services(cfg: dict, ctx=None) -> dict:
     ps = pipeline_settings(cfg)
     out = {}
     # HUMAN-B: the voice check notes an added ElevenLabs voice in the database (ctx), when the call has one
-    for name, make in (("stt", lambda: make_stt(ps)),
+    for name, make in (("stt", lambda: make_stt(ps, cfg, ctx)),
                        ("tts", lambda: tts_service(cfg, ctx) if ctx is not None else tts_service(cfg))):
         try:
             out[name] = await asyncio.to_thread(make)
@@ -2706,6 +2753,8 @@ def _run() -> int:
 
     Worker, Runner, Params = pipeline_runtime()
     warm_models(c)                                       # HUMAN-A: once, before the first call (not per call)
+    from . import hearing
+    hearing.ensure_checked(c)                            # DEEPGRAM-STT: Scribe / Deepgram checks; never delays start-up
 
     async def on_call(transport, params: dict):
         from pipecat.frames.frames import EndFrame, TTSSpeakFrame
@@ -2723,7 +2772,11 @@ def _run() -> int:
         on_lane(bridge.session.add_metrics, {"amd": params.get("amd"), "amd_why": params.get("amd_why"),   # VOICE-A
                                              "voicemail_left": bridge.voicemail_left or None})
         _WHISPER_STATS.update({"segments": 0, "kept": 0, "dropped_no_speech": 0})   # one call at a time
+        from . import hearing
+        hearing.ensure_checked(c)                        # DEEPGRAM-STT: a failed check is retried (10 min), never waited on
         services = await build_services(c, ctx)          # model loading off the loop
+        bridge.hearing = getattr(services.get("stt"), "leadbot_hearing", None)
+        bridge.stt_choice = _STT_ACTIVE.get("choice")
         task = Worker(build_pipeline(transport, bridge, c, services), params=task_params(c, Params))
         from .naturalness import tts_choice
         bridge.voice_used = voice_metrics(services)     # VOICE-KEY: the voice + model that really speak, and why
