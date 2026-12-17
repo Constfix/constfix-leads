@@ -1,0 +1,200 @@
+== diag tc4 at 2026-12-17T08:34:26Z (server time UTC) ==
+
+$ sql: SELECT id, state, outcome, started_at, ended_at, duration_s, substr(metrics,1,300) FROM voice_calls ORDER BY id DESC LIMIT 3
+id	state	outcome	started_at	ended_at	duration_s	substr(metrics,1,300)
+2	failed	failed	2026-12-17 08:32:04	2026-12-17 08:32:08	None	{"line_seen": ["Down"], "line_end": "refused"}
+1	failed	failed	2026-12-17 07:57:54	2026-12-17 08:17:55	None	{"line_end": "refused"}
+(2 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,300) FROM events WHERE type LIKE 'voice%' ORDER BY id DESC LIMIT 6
+ts	type	substr(data,1,300)
+2026-12-17 08:32:08	voice_call_failed	{"call": 2, "why": "the phone line ended the call before it rang - the provider refused it (check the SIP line on the Settings page: login, credit, caller ID, number format)", "line_seen": ["Down"]}
+2026-12-17 08:32:04	voice_test_call	{"placed": true, "why": null}
+2026-12-17 08:32:04	voice_call_placed	{"call": 2, "consent": 1, "transport": "sip", "test": true}
+2026-12-17 08:19:54	voice_call_done	{"call": 1, "outcome": "failed", "mailed": false}
+2026-12-17 08:17:55	voice_call_failed	{"call": 1, "why": "the phone line ended the call before it rang - the provider refused it (check the SIP line on the Settings page: login, credit, caller ID, number format)", "line_seen": []}
+2026-12-17 07:58:43	voice_test_call	{"placed": false, "why": "another call is in progress"}
+(6 row(s))
+
+$ sipreg
+
+ <Registration/ServerURI..............................>  <Auth....................>  <Status.......>
+==========================================================================================
+
+ switchboard/sip:sip.telnyx.com                          switchboard-auth            Registered        (exp. 3321s)
+
+Objects found: 1
+
+
+$ asterisklog
+[2026-12-17 08:29:58] NOTICE[1] cdrel_custom/config.c: cdr_custom.conf: Loaded 0 configs
+[2026-12-17 08:29:58] VERBOSE[1] pbx_dundi.c: DUNDi Ready and Listening on 0.0.0.0:4520
+[2026-12-17 08:29:58] VERBOSE[1] res_security_log.c: Security Logging Enabled
+[2026-12-17 08:29:58] VERBOSE[1] pbx_variables.c: Setting global variable 'CONSOLE-AEL' to '"Console/dsp"'
+[2026-12-17 08:29:58] VERBOSE[1] pbx_variables.c: Setting global variable 'OUTBOUND-TRUNK' to '"Zap/g2"'
+[2026-12-17 08:29:58] VERBOSE[1] pbx_variables.c: Setting global variable 'OUTBOUND-TRUNKMSD' to '1'
+[2026-12-17 08:29:58] VERBOSE[1] pbx.c: Including switch 'DUNDi/e164' in context 'ael-dundi-e164-switch'
+[2026-12-17 08:29:58] VERBOSE[1] res_fax.c: Registered handler for 'Spandsp' (Spandsp FAX Driver)
+[2026-12-17 08:29:58] VERBOSE[1] chan_unistim.c: UNISTIM Listening on 0.0.0.0:5000
+[2026-12-17 08:29:58] WARNING[1] loader.c: Some non-required modules failed to load.
+[2026-12-17 08:29:58] WARNING[1] loader.c: Module 'res_adsi' has been loaded but may be removed in a future release.
+[2026-12-17 08:29:58] WARNING[1] loader.c: Module 'app_getcpeid' has been loaded but may be removed in a future release.
+[2026-12-17 08:29:58] WARNING[1] loader.c: Module 'app_adsiprog' has been loaded but may be removed in a future release.
+[2026-12-17 08:29:58] ERROR[1] loader.c: Error loading module 'format_ogg_vorbis.so': libvorbisenc.so.2: cannot open shared object file: No such file or directory
+[2026-12-17 08:29:58] ERROR[1] loader.c: cdr_pgsql declined to load.
+[2026-12-17 08:29:58] ERROR[1] loader.c: cel_sqlite3_custom declined to load.
+[2026-12-17 08:29:58] ERROR[1] loader.c: cel_custom declined to load.
+[2026-12-17 08:29:58] ERROR[1] loader.c: cdr_sqlite3_custom declined to load.
+[2026-12-17 08:29:58] ERROR[1] loader.c: cdr_custom declined to load.
+[2026-12-17 08:29:58] WARNING[97] pbx_config.c: users.conf is deprecated and will be removed in a future version of Asterisk
+[2026-12-17 08:29:58] VERBOSE[1] asterisk.c: Asterisk Ready.
+[2026-12-17 08:30:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:03] VERBOSE[177] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:03] VERBOSE[180] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:03] VERBOSE[184] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:03] VERBOSE[188] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:03] VERBOSE[193] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:03] VERBOSE[198] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:03] VERBOSE[203] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:33] VERBOSE[215] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:33] VERBOSE[218] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:33] VERBOSE[222] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:33] VERBOSE[226] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:33] VERBOSE[231] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:33] VERBOSE[236] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:30:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:30:33] VERBOSE[241] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:03] VERBOSE[253] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:03] VERBOSE[256] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:03] VERBOSE[260] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:03] VERBOSE[264] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:03] VERBOSE[269] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:03] VERBOSE[274] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:03] VERBOSE[279] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:33] VERBOSE[291] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:33] VERBOSE[294] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:33] VERBOSE[298] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:33] VERBOSE[302] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:33] VERBOSE[307] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:33] VERBOSE[312] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:31:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:31:33] VERBOSE[317] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:03] VERBOSE[329] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:03] VERBOSE[332] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:03] VERBOSE[336] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:03] VERBOSE[340] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:03] VERBOSE[345] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:03] VERBOSE[350] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:03] VERBOSE[355] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:05] VERBOSE[358] dial.c: Called <phone>@switchboard
+[2026-12-17 08:32:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:33] VERBOSE[371] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:33] VERBOSE[374] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:33] VERBOSE[378] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:33] VERBOSE[382] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:33] VERBOSE[387] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:33] VERBOSE[392] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:32:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:32:33] VERBOSE[397] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:03] VERBOSE[409] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:03] VERBOSE[412] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:03] VERBOSE[416] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:03] VERBOSE[420] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:03] VERBOSE[425] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:03] VERBOSE[430] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:03] VERBOSE[435] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:33] VERBOSE[447] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:33] VERBOSE[450] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:33] VERBOSE[454] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:33] VERBOSE[458] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:33] VERBOSE[463] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:33] VERBOSE[468] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:33:33] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:33:33] VERBOSE[473] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:34:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:34:03] VERBOSE[486] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:34:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:34:03] VERBOSE[489] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:34:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:34:03] VERBOSE[493] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:34:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:34:03] VERBOSE[497] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:34:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:34:03] VERBOSE[502] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:34:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:34:03] VERBOSE[507] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:34:03] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:34:03] VERBOSE[512] asterisk.c: Remote UNIX connection disconnected
+[2026-12-17 08:34:26] VERBOSE[101] asterisk.c: Remote UNIX connection
+[2026-12-17 08:34:26] VERBOSE[520] asterisk.c: Remote UNIX connection disconnected
+
+$ logs voice-agent --since 10m --tail 80
+voice-agent-1  | 2026-12-17 08:29:59,412 INFO leadbot.voice.agent: selftest | versions: pipecat-ai==1.18.0, pipecat-asterisk==0.1.4, faster-whisper==1.2.1, piper-tts==1.9.2, silero-vad=MISSING, onnxruntime==1.32.0
+voice-agent-1  | 2026-12-17 08:29:59,412 INFO leadbot.voice.agent: selftest | pipecat_asterisk: classes=['AsteriskFrameSerializer', 'AsteriskWebsocketTransport'] submodules=['frames', 'serializer', 'transport', 'utils']
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.transports.network: import-error ModuleNotFoundError: No module named 'pipecat.transports.network'
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.services.whisper.stt:WhisperSTTService: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.services.piper.tts:PiperTTSService: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.services.cartesia.tts:CartesiaTTSService: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.services.elevenlabs.tts:ElevenLabsTTSService: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.services.deepgram.tts:DeepgramTTSService: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.pipeline.pipeline:Pipeline: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.audio.vad.silero:SileroVADAnalyzer: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat_asterisk:AsteriskWebsocketTransport: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.pipeline.worker:PipelineWorker: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.workers.runner:WorkerRunner: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.pipeline.task:PipelineTask: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.pipeline.runner:PipelineRunner: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | pipecat.processors.audio.vad_processor:VADProcessor: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | fastapi:FastAPI: ok
+voice-agent-1  | 2026-12-17 08:29:59,413 INFO leadbot.voice.agent: selftest | uvicorn:Server: ok
+voice-agent-1  | 2026-12-17 08:29:59,633 INFO leadbot.voice.agent: voice transport: using pipecat_asterisk:AsteriskWebsocketTransport
