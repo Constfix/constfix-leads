@@ -153,6 +153,13 @@ BARGE_IN_S = 0.35
 # BRAIN 17 Dec: her words that went out before a barge-in = audio seconds x this (Grace speaks ~2.6-3 words a second;
 # the slow end, so the model never thinks they heard more than they did)
 HEARD_WORDS_PER_S = 2.4
+# TIMING3 17 Dec (CALL-TEST bench 'waits': 'Yes, I look after the contractors here. Go on.' was split by the VAD into
+# two segments 0.17 s apart; speech-to-text heard the whole sentence in the first and 'on.' in the second, and 'on.'
+# got a reply of its own): a segment that starts within JOIN_S of the last one's end is the same sentence going on -
+# its words, if all already heard at the end of the caller's last turn, are no new turn. And a reply never starts
+# while the caller is talking again (held up to HOLD_FOR_CALLER_S; no wait at all when they're quiet).
+JOIN_S = 0.8
+HOLD_FOR_CALLER_S = 2.5
 
 
 class TurnBridge:
@@ -256,6 +263,11 @@ class TurnBridge:
         self._floor = -90.0
         self._opening_live = False
         self._bot_stop_seen = False                      # TIMING2: Pipecat's 'stopped' came; the phone's is pending
+        self.seg_times: list = []                        # TIMING3: the caller's last VAD segments (start, end)
+        self._seg_from: float | None = None
+        self.last_heard_text: str | None = None
+        self.split_dropped = 0                           # second pieces of a split sentence, already heard
+        self.held_for_caller_ms: list = []               # replies held because the caller was talking again
         self.tl = {"still_there_after_silence_ms": [], "still_there_after_play_end_ms": [],
                    "fillers_after_play_end_ms": [], "fillers_after_caller_ms": [], "bot_stop_early_ms": [],
                    "timer_start_vs_play_end_ms": [], "stopped_vs_play_end_ms": []}
@@ -351,7 +363,8 @@ class TurnBridge:
         now = self._now() if now is None else now
         return max(0.0, pe - now - getattr(self, "play_lead_s", PLAY_LEAD_S))
 
-    def audio_out(self, nbytes: int, rate: int, channels: int = 1, clip: bool = False) -> None:
+    def audio_out(self, nbytes: int, rate: int, channels: int = 1, clip: bool = False,
+                  pcm: bytes | None = None) -> None:
         """The Playout stage: an audio frame on its way to Asterisk (just before transport.output()). It plays once
         everything before it has played: play_end moves on by its length, from now if Asterisk's queue had run dry.
         Nothing before MEDIA_START counts (pipecat-asterisk drops that audio)."""
@@ -364,6 +377,12 @@ class TurnBridge:
             pe = now
             self.play_runs = getattr(self, "play_runs", 0) + 1
         self.play_end = pe + secs
+        model = getattr(self, "echo_model", None)
+        if model is not None and pcm:                    # TIMING3: her own audio, as it will play (expected echo)
+            try:
+                model.add_ref(pe, pcm, int(rate or AUDIO_RATE))
+            except Exception as e:                       # noqa: BLE001 - the level rules alone, as before
+                log.debug("echo model: %s", type(e).__name__)
         self.play_s = getattr(self, "play_s", 0.0) + secs
         heard_from = pe + getattr(self, "line_delay_s", LINE_DELAY_S)     # TIMING: the callee hears it from here
         if not clip and getattr(self, "reply_heard_from", "x") is None:
@@ -388,6 +407,9 @@ class TurnBridge:
             now = self._now()
             if getattr(self, "play_end", None) is not None and self.play_end > now:
                 self.play_end = now
+            model = getattr(self, "echo_model", None)
+            if model is not None:                        # TIMING3: what was queued after now never played
+                model.flushed(now)
         else:
             self.flush_unsent = getattr(self, "flush_unsent", 0) + 1
 
@@ -526,6 +548,7 @@ class TurnBridge:
             self.talked_over_opening += 1                # TIMING: they began while the opening was being heard
         self._over_sarah = speaking
         self._seg = self._segment_start(speaking)
+        self._seg_from = self._seg.get("t", self.clock()) if isinstance(self._seg, dict) else self.clock()
         self.backchannel.caller_started()
         if speaking and wait:
             self.barge_at = self.clock()
@@ -635,6 +658,45 @@ class TurnBridge:
         out += [t for at, t in list(self._said) if now - at <= window_s]
         return [t for t in out if t]
 
+    def split_repeat(self, text: str) -> bool:
+        """TIMING3: the words of a segment that began within JOIN_S of the caller's previous segment's end (one
+        sentence the VAD split at a pause) and that were all heard already - the end of the caller's last turn
+        ('... here. Go on.' then 'on.'). True = not a turn (dropped, counted)."""
+        from .hearing import norm_text
+        segs = getattr(self, "seg_times", None) or []
+        last = getattr(self, "last_heard_text", None)
+        if len(segs) < 2 or not last:
+            return False
+        (_, e1), (s2, _) = segs[-2], segs[-1]
+        if s2 - e1 > JOIN_S:
+            return False
+        new, old = norm_text(text).split(), norm_text(last).split()
+        if not new or len(new) > len(old) or old[-len(new):] != new:
+            return False
+        self.split_dropped += 1
+        t = self.turn or {}
+        t["dropped"] = "split"
+        log.info("hearing: the second piece of a split sentence (%d words, %.2f s after the first) was heard "
+                 "already: no new turn", len(new), max(0.0, s2 - e1))
+        if self.quiet_from is None and not self.caller_talking and not self.sarah_audible():
+            self.quiet_from = self.clock()               # nothing new was said: the silence goes on
+        return True
+
+    async def hold_for_caller(self, sleep=None) -> float:
+        """TIMING3: before a reply's first words - if the caller has started talking again, wait (up to
+        HOLD_FOR_CALLER_S) until they stop; no wait at all when they are quiet. Seconds waited."""
+        if not getattr(self, "caller_talking", False):
+            return 0.0
+        import asyncio
+        sleep = sleep or asyncio.sleep
+        t0 = self.clock()
+        while getattr(self, "caller_talking", False) and self.clock() - t0 < HOLD_FOR_CALLER_S:
+            await sleep(0.05)
+        waited = self.clock() - t0
+        if len(self.held_for_caller_ms) < 20:
+            self.held_for_caller_ms.append(round(waited * 1000))
+        return waited
+
     def screen_words(self, text: str) -> str | None:
         """PHANTOM: the caller's words for the segment just heard -> None (a turn), 'echo' (Sarah's own voice coming
         back, or said over her with no barge-in) or 'phantom' (line noise / the speech-to-text's inventions). Every
@@ -715,6 +777,13 @@ class TurnBridge:
             end = hint
         self.eot_ms.append(round((now - end) * 1000))
         self.turn = {"end": end, "vad_at": now, "over_sarah": self._over_sarah, "no_ack": self._over_sarah}
+        segs = getattr(self, "seg_times", None)          # TIMING3: (start, end) of the caller's last segments
+        if segs is not None:
+            from .naturalness import pipeline_settings as _ps
+            start = getattr(self, "_seg_from", None)
+            start = (start - float(_ps(self.nat)["vad_start_s"])) if start is not None else end
+            segs.append((min(start, end), end))
+            del segs[:-6]
         self._over_sarah = False
         self.turn["seg"], self._seg = getattr(self, "_seg", None), None              # PHANTOM: began over her?
         self.turn["numbers"], self._seg_numbers = getattr(self, "_seg_numbers", None), None   # length, level
@@ -730,6 +799,7 @@ class TurnBridge:
             self.turns_since_ack += 1
             self.turns_since_filler = getattr(self, "turns_since_filler", 99) + 1
         t["heard"] = True
+        self.last_heard_text = " ".join(str(text or "").split())     # TIMING3: for a split sentence's 2nd piece
         self._opening_live = False                       # TIMING: a turn of theirs - the opening is over
         t.setdefault("heard_at", self.clock())          # STT-LATENCY: end of turn -> words back = speech-to-text
         said = " ".join(str(text or "").split())
@@ -1106,6 +1176,9 @@ class TurnBridge:
         extra.update(self.quality())
         extra.update(self.playout_metrics())             # PLAYOUT: her real talk time, flushes, the hang-up's wait
         extra.update(self.timeline_metrics())            # TIMING: the opening and every silence timer, as heard
+        extra.update({k: v for k, v in (("split_dropped", getattr(self, "split_dropped", 0) or None),   # TIMING3
+                                        ("held_for_caller_ms", getattr(self, "held_for_caller_ms", None) or None))
+                      if v is not None})
         extra.update(self.hearing_metrics())
         self.session.add_metrics(extra)
 
@@ -1499,6 +1572,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 loop = asyncio.get_running_loop()
                 if bridge.screen_words(frame.text):      # PHANTOM: her own voice coming back / line noise: no turn
                     return
+                if bridge.split_repeat(frame.text):      # TIMING3: a split sentence's end, already heard: no turn
+                    return
                 if (bridge.turn or {}).get("over_sarah") and bridge.sarah_audible():
                     bridge.barge_in()                    # PHANTOM: an opt-out / 'are you a robot?' said over her
                     await interrupt(self, bridge)
@@ -1542,6 +1617,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                 async def say(text):
                     lead = re.match(r"\s*(?:\[(?!END\])[^\[\]]{1,40}\]\s*)?", text).group(0)
                     chunk = text[len(lead):]
+                    if not (bridge.turn or {}).get("ready"):
+                        await bridge.hold_for_caller()   # TIMING3: never start over them talking again
                     chunk = bridge.answer_chunk(chunk)   # no acknowledgement after this; no 'Got it. Got it.'
                     if chunk:
                         bridge.note_said(chunk)          # PHANTOM: her echo of it is not the caller
@@ -1615,10 +1692,13 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
     # back (echo); the VAD, Smart Turn and speech-to-text get silence instead - unless the caller clearly talks over her
     # (louder than her echo, kept up): then she stops and their words go on (hearing.EchoGuard / SegmentMeter)
     from . import hearing as _hearing
+    # TIMING3: her own outgoing audio (Playout) -> the echo the line should carry now (EchoModel)
+    bridge.echo_model = _hearing.EchoModel(clock=getattr(bridge, "clock", time.monotonic))
     guard = _hearing.EchoGuard(getattr(bridge, "echo", None), audible=lambda now: bridge.sarah_audible(now),
                                caller_talking=lambda: bool(getattr(bridge, "caller_talking", False)),
                                clock=getattr(bridge, "clock", time.monotonic),
-                               confidence=_hearing.speech_scorer(AUDIO_RATE))   # TIMING2: speech, not a bang
+                               confidence=_hearing.speech_scorer(AUDIO_RATE),   # TIMING2: speech, not a bang
+                               model=bridge.echo_model)
     bridge.guard = guard
     meter = _hearing.SegmentMeter(getattr(bridge, "echo", None), clock=getattr(bridge, "clock", time.monotonic))
 
@@ -1679,7 +1759,8 @@ def build_pipeline(transport, bridge: TurnBridge, cfg: dict, services: dict | No
                     if wait > 0:                         # an interruption cancels this wait and drops the frame
                         await asyncio.sleep(wait)
                     bridge.audio_out(len(getattr(frame, "audio", b"") or b""), getattr(frame, "sample_rate", 0),
-                                     getattr(frame, "num_channels", 1), clip=isinstance(frame, clip_cls))
+                                     getattr(frame, "num_channels", 1), clip=isinstance(frame, clip_cls),
+                                     pcm=getattr(frame, "audio", None))
                 elif isinstance(frame, EndFrame):
                     await wait_played(bridge)
             await self.push_frame(frame, direction)
