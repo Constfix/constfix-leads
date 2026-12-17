@@ -1,0 +1,2 @@
+sql: SELECT id, test, state, json_extract(metrics,'$.stt_provider') AS prov, json_extract(metrics,'$.stt_why') AS why, json_extract(metrics,'$.stt_fallback') AS fb, json_extract(metrics,'$.stt_model') AS model, json_extract(metrics,'$.scribe_s') AS scribe_s, json_extract(metrics,'$.stt_turns_hosted') AS hosted, json_extract(metrics,'$.stt_turns_whisper') AS wh, json_extract(metrics,'$.stt_usd') AS usd, started_at FROM voice_calls WHERE id BETWEEN 14 AND 19
+logs voice-agent --since 90m --tail 5000 --grep scribe|speech-to-text|fallback|quota|refused|401|429

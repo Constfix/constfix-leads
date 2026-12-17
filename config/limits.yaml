@@ -511,6 +511,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   answer_tips: true                      # prompt guidance: script.ANSWER_TIPS (answer first, one reaction, three
                                          # examples at most, no talk about the call) + a note on the turn naming the
                                          # approved facts that answer their worry (script.concern_notes, facts only)
+  persuade_tips: true                    # honest persuasion from real callers (NOTES-sarahstyle.md sources):
+                                         # script.PERSUADE_TIPS (reason first, one good question, one true fact tied
+                                         # to it, agree-ask-answer on an objection, a small step: details by email /
+                                         # on file as a backup; a no is final) + a note when they sound open or unsure
   # COMPANY-FACTS 17 Dec (Ray 16:34 / 16:45 UK: 'all of it' to Sarah): script.COMPANY_FACTS in her prompt after
   # Ray's own prompt and facts. company_facts_items: the keys on, in order (take one out here, no code change);
   # company_facts_extra: more lines as Ray answers open questions (each a short fact, said the same way)

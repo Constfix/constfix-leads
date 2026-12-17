@@ -124,6 +124,27 @@ EMAIL_SPELL = "Sorry, could you spell that for me?"
 READ_BACK = "So that's {address}. Is that right?"
 # Ray 17 Dec ~10:40 UK: asked whether the call is recorded (no audio is kept anywhere - true); asked whether what
 # they say is written down / kept, the truth, never denied. 'we', not 'Ray' (his 10:35 rule).
+# Ray 17 Dec 2026 23:42 Tbilisi (relayed by the lead): 'How did you get my number?' / 'Where did you get my details?' /
+# 'Why are you ringing me?' get exactly this, in code - "this is good". Not in APPROVED_TEXTS / APPROVED_SHA (the
+# lead's instruction); the call carries on after it. An opt-out and an AI question still come first (session._fixed).
+NUMBER_SOURCE = "You're on the list of firms ConstFix calls, the team can tell you more."
+_NUMBER_SOURCE_Q = re.compile(
+    r"(?i)\b(?:how|where)(?: did| have| has|'d|'ve)? (?:you|ya|u|constfix|your company|your firm) (?:get|got|find|found|"
+    r"obtain(?:ed)?|come by|come across|dig up)\b[^.?!]{0,30}\b(?:number|numbers|details|contact|info|information|email|"
+    r"name|us|me|this line|my mobile|our office)\b|"
+    r"\bwhere(?:'s| is| does| did)? (?:this|that|my|our) (?:number|details?|info)\b[^.?!]{0,20}\b(?:come|came|from)\b|"
+    r"\bwho (?:gave|passed|sold|handed) (?:you|ya|u) (?:my|our|this|the) (?:number|details|info|contact)|"
+    r"\bhow (?:come|do|does) (?:you|ya|u|constfix) (?:have|got) (?:my|our|this) (?:number|details|info|mobile)\b|"
+    r"\bwhy (?:are|r) (?:you|ya|u) (?:ringing|calling|phoning) (?:me|us|this number|my mobile)\b|"
+    r"\bwhere(?:'d| did) (?:you|ya|u) get (?:this|my|our|the) (?:number|details|info)\b")
+
+
+def asks_number_source(said: str | None) -> bool:
+    """'How did you get my number?', 'Where did you get our details from?', 'Who gave you this number?', 'Why are you
+    ringing me?' -> NUMBER_SOURCE (Ray 23:42)."""
+    return bool(_NUMBER_SOURCE_Q.search(" ".join(str(said or "").split())))
+
+
 RECORDING_NO = "No, the call isn't being recorded."
 NOTES_KEPT = "Our system keeps a written note of what we say, so we can follow up properly."
 
@@ -842,7 +863,24 @@ ANSWER_TIPS = (
     "- Three examples at most ('leaks, damp and doors'), never a list.\n"
     "- Asked again, or 'be specific'? One concrete fact in new words. Never talk about the call ('as I said').\n"
     "- Hard news ('awful day'): one kind line about it first, then keep it short.\n"
-    "- Two short sentences beat one long one.\n")
+    "- Short sentences, most under ten words. A plain 'Okay.' or 'Right.' is a fine reaction.\n")
+
+
+# SARAH-STYLE 17 Dec (Ray 23:29: learn from real callers; the lead: honest persuasion). What good human B2B callers do,
+# from public breakdowns and data (sources in NOTES-sarahstyle.md), in our words and kept honest: say why you're calling
+# early, earn one good question, tie one TRUE fact to their answer, agree-ask-answer on an objection, end on a small easy
+# step. Dropped on purpose: fake familiarity ('how have you been?'), name-dropping clients, offering two meeting times,
+# urgency, pressure after a no. limits voice.persuade_tips.
+PERSUADE_TIPS = (
+    "Winning them over honestly:\n"
+    "- Say why you're calling early and plainly; never open with 'what are your priorities?'.\n"
+    "- Earn one good question about them: who they use now, and what's hardest to get covered (out of hours, slow "
+    "call-outs, proving costs to leaseholders, paperwork).\n"
+    "- Tie one true fact to their answer, in their words, then let them react.\n"
+    "- An objection: agree it's fair, ask one short question about it, answer with one fact, then the small step.\n"
+    "- The small step: our details by email to whoever handles contractors, or us on file as a backup. Never a meeting "
+    "or a time.\n"
+    "- A clear no is final: thank them and add [END]. No urgency, guilt or flattery.\n")
 
 
 # SARAH-STYLE 17 Dec (robot report: concerns answered 0.0 a call; 'vague answers, no approved list'): their worry, in
@@ -852,6 +890,13 @@ _CONCERNS = (
     ("insurance", re.compile(r"(?i)\binsur(?:ed|ance|er)\b|\bliabilit|\bindemnity\b"),
      "insured with Zurich, and the team can email the insurance certificate",
      "insured with Zurich, and the team can email the insurance certificate"),
+    ("proving costs", re.compile(r"(?i)\bleaseholders?\b|\bdirectors?\b[^.?!]{0,30}\b(?:costs?|money|spend|bills?|"
+                                 r"invoices?|complain|moan|ask)|\bwhere the money\b|\bjustify\b|\bsection 20\b|"
+                                 r"\bovercharg|\bhidden (?:costs|extras)\b|\bcosts? (?:creep|spiral)"),
+     "before-and-after photos, a short report and an itemised invoice on every job, so they can show leaseholders and "
+     "directors where the money went; any extra work is priced and approved first",
+     "before-and-after photos and an itemised invoice after every job, handy for showing leaseholders and directors "
+     "where the money went"),
     ("price", re.compile(r"(?i)\bhow much\b|\bwhat do you charge\b|\bcharge (?:for|per|by)\b|\byour (?:charges|rates?)\b|"
                          r"\bday rates?\b|\bhourly\b|\bcosts?\b|\bprices?\b|\bpricing\b|\bexpensive\b|\bcheap\b"),
      "it depends on the job; the team quotes properly once they know what's needed, every job is quoted before work "
@@ -876,7 +921,7 @@ _CONCERNS = (
      "rated Excellent on Trustpilot",
      "before-and-after photos and an itemised invoice after every job"),
     ("getting set up", re.compile(r"(?i)\bhassle\b|\bpaperwork\b|\bfaff\b|\bprocess\b|\bonboard|\bset (?:you|it|that) "
-                                  r"up\b|\bsupplier form\b|\bcompliance\b|\bvetting\b|\bwhat (?:do|would) you need\b|"
+                                  r"up\b|\bsupplier form\b|\bwhat (?:do|would) you need\b|"
                                   r"\bwhat do (?:we|i) (?:need|have) to do\b|\bhow does (?:it|that|this) work\b"),
      "it's simple: their supplier form to sales@constfix.co.uk, and the team sends our insurance certificate, CHAS "
      "certificate, capability statement and RAMS",
@@ -902,6 +947,16 @@ _CONCERNS = (
      "all London boroughs plus Hertfordshire, Essex, Kent, Surrey, Sussex, Berkshire, Buckinghamshire and "
      "Bedfordshire: just say yes or no for the place they named",
      "London; for anywhere else, the team will confirm"),
+    ("damp and mould", re.compile(r"(?i)\bdamp\b|\bmou?ld\b|\bcondensation\b|\bawaab"),
+     "damp and mould: we find the cause, fix it, treat it and redecorate", ""),
+    ("leaks", re.compile(r"(?i)\bleak(?:s|ing|ed)?\b|\bescape of water\b|\bwater (?:coming|pouring|dripping)\b|"
+                         r"\bburst\b|\bflood"),
+     "leaks and leak detection (thermal and acoustic), escape of water make-safe and repairs; 24/7, Christmas included",
+     ""),
+    ("compliance", re.compile(r"(?i)\bcompliance\b|\bcompliant\b|\bhealth and safety\b|\bh ?& ?s\b|\baccredit|"
+                              r"\bchas\b|\bsafecontractor\b|\bssip\b|\bvetted\b"),
+     "CHAS and SafeContractor accredited, all operatives DBS checked, insured with Zurich; RAMS on request",
+     "CHAS accredited, insured with Zurich; RAMS available on request"),
     ("who does the work", re.compile(r"(?i)\bsub-?contract|\bsubbed\b|\byour own (?:people|staff|lads|team|guys|trades)\b|"
                             r"\bin-?house\b|\bown staff\b|\bagency (?:staff|workers)\b|\bhow many (?:people|staff|"
                             r"lads|guys|engineers|tradespeople|operatives)\b"),
@@ -927,6 +982,33 @@ _CONCERNS = (
      "including Christmas",
      "most places do; it's handy having a backup on the list for when their usual lot can't get out"),
 )
+
+
+# SARAH-STYLE 17 Dec (honest persuasion): their words show interest -> offer the small step now; they're unsure -> make
+# it easy (on file as a backup, Ray's own pushback line), never push. A clear no is handled elsewhere ([END], the close).
+_OPEN = re.compile(r"(?i)\bsounds? (?:good|interesting|useful|alright|fine)\b|\bcould be (?:useful|handy|good|"
+                   r"interesting)\b|\bmight be (?:useful|handy|worth|interested)\b|\bwe (?:could|might) (?:use|need)\b|"
+                   r"\btell me more\b|\bwe'?re (?:always )?(?:after|looking for|short of)\b|\balways after (?:decent|good|"
+                   r"reliable)\b|\bopen to (?:it|that|new|more)\b|\bworth (?:a look|having|knowing)\b|\bhappy to (?:look|"
+                   r"have a look|take)\b|\bwe do need\b|\bthat would help\b")
+_UNSURE = re.compile(r"(?i)\bnot sure\b|\bmaybe\b|\bwe'?ll see\b|\bdon'?t know (?:if|whether)\b|\bmight not\b|"
+                     r"\bprobably (?:not|don'?t)\b|\bnot (?:at the moment|right now|just now)\b|\bhaven'?t decided\b|"
+                     r"\bhave to (?:think|check|ask)\b|\bnot my (?:call|decision)\b")
+
+
+def next_step_note(said: str | None, email_done: bool = False) -> str | None:
+    """SARAH-STYLE: the turn's note on the small next step - None after a clear no or once we have their address."""
+    t = " ".join(str(said or "").split())
+    if not t or email_done or wants_out(t) or re.search(r"(?i)\bnot interested\b|\bno thanks?\b|\bno thank you\b", t):
+        return None
+    if _OPEN.search(t) and not _UNSURE.search(t):
+        return ("They sound open: offer the small step now, in a few words - the team emails our details (insurance, "
+                "CHAS certificate, capability statement) to whoever looks after contractors - and ask where to send it.")
+    if _UNSURE.search(t):
+        return ("They're unsure: don't push and don't repeat the pitch. Make it easy - just our details on file as a "
+                "backup for when their usual lot can't get out - and ask if that's alright. If it's a no, thank them "
+                "and add [END].")
+    return None
 
 
 def concern_notes(said: str | None, facts: bool = True, most: int = 2) -> list[str]:
@@ -1028,12 +1110,12 @@ def company_facts(limits=None) -> str:
             "neither list, the team will confirm)\n" + "".join(f"- {x}\n" for x in lines))
 
 def system_prompt(company: str | None, who: str | None, briefed: bool = False, facts: str = "", social_on: bool = True,
-                  persona=None, answer_tips: bool = False) -> str:
+                  persona=None, answer_tips: bool = False, persuade_tips: bool = False) -> str:
     """The assistant's instructions. Never holds a phone number or the consent record. facts: company_facts(limits),
     after Ray's own prompt and facts (COMPANY-FACTS 17 Dec). HUMAN2: social_on - the everyday-chat rules and example
     bank (social.yaml) in the shared part; persona - Ray's character for THIS call (a briefed call only, session.persona)
     in the call's own tail, else 'no life of your own'. SARAH-STYLE: answer_tips - ANSWER_TIPS after SPOKEN_TIPS (limits
-    voice.answer_tips)."""
+    voice.answer_tips); persuade_tips - PERSUADE_TIPS after it (voice.persuade_tips)."""
     from . import social as _social
     return (
         # BRAIN 17 Dec (Ray's call 9: 'Hi again, it's Sarah from ConstFix, calling on behalf of the management team'):
@@ -1056,7 +1138,8 @@ def system_prompt(company: str | None, who: str | None, briefed: bool = False, f
         "you beyond 'About you' at the end - no weekend, holidays, commute, lunch, an office or desk ('I'm at my "
         "desk'), or anything you did or felt.\n"
         + _ray_prompt() + (facts or "") + "Most replies are under 20 words. No stage directions or asterisks; the only brackets are "
-        "the emotion tags below.\n" + SPOKEN_TIPS + (ANSWER_TIPS if answer_tips else "") + TALK_EXAMPLES + "\n"
+        "the emotion tags below.\n" + SPOKEN_TIPS + (ANSWER_TIPS if answer_tips else "")
+        + (PERSUADE_TIPS if persuade_tips else "") + TALK_EXAMPLES + "\n"
         + EMOTION + HOUSE_RULES + (_social.prompt_block() if social_on else "") +
         "Why you called: to tell them about ConstFix's repairs and maintenance services and to ask whether they'd like "
         "to add ConstFix to their contractors list. The firm" + (f", {company[:80]}," if company else "")
@@ -1916,6 +1999,72 @@ def naturalness_strip(text: str | None) -> str:
     return re.sub(r"^\s*\[[^\]]{1,30}\]\s*", "", str(text or ""))
 
 
+# Ray's test call #18: the opening cut, 'Hi, sorry, it's Sarah from ConstFix.', the caller 'Hi. Hi, Sarah.' - then
+# the model's 'Got it. Hi there, yeah, it's Sarah, calling from ConstFix. Is now alright ...?': three intros running
+_INTRO = re.compile(r"(?i)(?:,\s*|\s+|^)(?:(?:yeah|yes|so|um|oh|again|sorry),?\s+)*(?:it'?s|this is|i'?m|my name'?s|"
+                    r"sarah here)\s+(?:sarah\b(?:\s+(?:here|again))?)?(?:,?\s*(?:calling\s+|ringing\s+)?(?:from|at|with)\s+"
+                    r"const\s?fix(?:'s)?\b)?(?:,?\s*(?:we'?re|a|the)\s+(?:a\s+)?london[^.?!]*?(?:company|firm|contractor)\b)?")
+_SAYS_AI = re.compile(r"(?i)\b(?:ai|a\.i\.|assistant|automated|virtual|robot|artificial|not a (?:real )?person)\b")
+_INTRO_HAS = re.compile(r"(?i)\b(?:it'?s|this is|i'?m|my name'?s)\s+sarah\b|\bsarah here\b")
+_GREET_WORDS = {"hi", "hello", "hiya", "hey", "there", "yeah", "yes", "so", "um", "oh", "sorry", "again", "and", "well",
+                "morning", "afternoon", "good"}
+
+
+def drop_intro(text: str | None) -> str:
+    """SARAH-FLOW (#18): 'Hi there, yeah, it's Sarah, calling from ConstFix.' -> 'Hi there.' (who she is was heard
+    already); a sentence that was only her intro -> ''. Anything else is left as it is."""
+    t = str(text or "")
+    if not _INTRO_HAS.search(t) or _SAYS_AI.search(t):  # never touches a line that says what she is
+        return t
+    end = t.rstrip()[-1:] if t.rstrip()[-1:] in ".?!" else "."
+    m = _INTRO.search(t)
+    rest = (t[:m.start()] + t[m.end():]) if m else t
+    rest = re.sub(r"\s+([,.?!])", r"\1", re.sub(r"(?:,\s*)+([.?!]|$)", r"\1", rest)).strip(" ,")
+    words = re.findall(r"[a-z']+", rest.lower())
+    if not words:
+        return ""
+    if set(words) <= _GREET_WORDS:                       # only 'Hi there, yeah' left: the greeting stays
+        keep = [w for w in re.findall(r"[A-Za-z']+", rest) if w.lower() in ("hi", "hello", "hiya", "hey", "there",
+                                                                            "morning", "afternoon", "good")]
+        return (" ".join(keep) + "!") if keep else ""
+    rest = rest.rstrip(" ,")
+    rest = rest[:1].upper() + rest[1:]
+    return rest if rest[-1:] in ".?!" else rest + end
+
+
+_GREETED_HER = re.compile(r"(?i)^\W*(?:(?:hi|hello|hiya|hey|oh|yes|yeah|good (?:morning|afternoon))\W+)*(?:sarah)\W*"
+                          r"(?:(?:hi|hello|hiya|how are you|you alright)\W*)*$|^\W*(?:(?:hi|hello|hiya|hey|oh)\W+)+"
+                          r"(?:(?:hi|hello|hiya|hey)\W+)*sarah\W*$")
+_GREET_ACK = re.compile(r"(?i)^\s*(?:got it|okay|ok|right|sure|mm+|great|brilliant|perfect|lovely|no worries|of course)"
+                       r"(?:,?\s*(?:thanks|thank you))?\s*[.,!]\s*")
+
+
+def greeted_her(said: str | None) -> bool:
+    """'Hi. Hi, Sarah.', 'Hello Sarah!', 'Oh, hi Sarah.' - a greeting by her name: they know who she is."""
+    return bool(_GREETED_HER.search(" ".join(str(said or "").split())))
+
+
+def no_ack_on_greeting(text: str, said: str | None) -> str:
+    """SARAH-FLOW (#18: 'Hi. Hi, Sarah.' -> 'Got it. Hi there ...'): a greeting is not news - no 'Got it.' /
+    'Okay.' in front of her reply to one."""
+    if not text or not (greeted_her(said) or just_greeting(said)):
+        return text
+    rest = _GREET_ACK.sub("", text, count=1)
+    return rest[:1].upper() + rest[1:] if rest else ""
+
+
+# Ray's test call #18: 'did you say it's you who handles contractors?' -> 'Yeah, I did.' -> 'Okay, thanks, so it's you
+# who looks after contractors.' -> 'Yes, I do.' -> 'Okay. Thanks, so you're the one who looks after contractors.'
+_RECAP = re.compile(r"(?i)^\W*(?:(?:okay|ok|right|great|lovely|got it|thanks|thank you|brilliant|perfect|ah|oh|mm+|"
+                    r"cool|fab|sure|yeah)\W+)*so,?\s+(?:it'?s|you'?re|you|that'?s|they'?re|it|that|your)\b[^?]*$")
+
+
+def recap(text: str | None) -> bool:
+    """'Okay, thanks, so it's you who looks after contractors.' - her own words saying back what they said, no
+    question. Fine once; never straight after they confirmed it."""
+    return bool(_RECAP.match(" ".join(str(text or "").split())))
+
+
 def didnt_get_her(said: str | None) -> bool:
     """They didn't get what she said: who is calling, 'Sorry, what?', or they can't hear her."""
     return who_confused(said) or says_say_again(said) or cant_hear(said)
@@ -2513,6 +2662,32 @@ def _cut_list(segs, seps, run, max_items, end) -> str:
     return out + (end or ".")
 
 
+# SARAH-STYLE 17 Dec (the lead: 1,998 real home-service calls - people speak in short sentences, median 5 words, 75%
+# <= 10, 90% <= 16): a long statement joined by ', and we ...' / ', so it's ...' / ', but they ...' is said as two
+# sentences. Nothing is added; only the joining comma becomes a full stop ('and' goes, 'so' / 'but' start the next).
+SPLIT_OVER_WORDS = 12                                    # 75% of human sentences are <= 10 words
+_JOIN = re.compile(r",\s+(?:(and)\s+|(so|but)\s+)(?=(?:we|we're|we've|we'll|we'd|i|i'm|i'll|i've|it|it's|that|that's|"
+                   r"they|they're|you|you're|there's|our|the team)\b)", re.I)
+
+
+def split_long(sentence: str, over: int = SPLIT_OVER_WORDS) -> str:
+    """'We're a London repairs and maintenance firm, and we'd like to get on your contractor list.' -> 'We're a London
+    repairs and maintenance firm. We'd like to get on your contractor list.' Only a statement over `over` words, only at
+    a comma before 'and' / 'so' / 'but' + a subject, and only where both halves keep four words or more."""
+    t = " ".join(str(sentence or "").split())
+    if spoken_count(t) <= over or t.endswith("?"):
+        return t
+    for m in _JOIN.finditer(t):
+        head, tail = t[:m.start()], t[m.end():]
+        if len(head.split()) >= 4 and len(tail.split()) >= 4:
+            if m.group(1):                                  # ', and we ...' -> '. We ...'
+                tail = tail[:1].upper() + tail[1:]
+            else:                                           # ', so it's ...' -> '. So it's ...'
+                tail = m.group(2)[:1].upper() + m.group(2)[1:] + " " + tail
+            return head.rstrip(" ,;") + ". " + split_long(tail, over)
+    return t
+
+
 # robot call #178 T9: 'would an email with our details be easier?' ... 'Honestly, just send me an email.' -> her
 # 'What's the best email for that?' was dropped as 'asked before' and she said only 'Sounds like a proper scramble, no
 # worries.' Offering an email and asking for the address are two questions: after their go-ahead, the address is asked.
@@ -2619,7 +2794,11 @@ _KNOWN_SHORT = re.compile(
     r"you there|i'?m here|still here|can you hear me|i can hear you|"
     # BRAIN5: everyday acknowledgements are answers, not mishearings (two 'odd' turns running now end the call)
     r"then|fair enough|i suppose|i guess|not sure|exactly|true|indeed|interesting|wow|cool|nice|good|ok then|"
-    r"say (?:that|it) again|come again|you what)\W*)+$")
+    r"say (?:that|it) again|come again|you what|"
+    # SARAH-FLOW (Ray's test call #18: 'Myself, me' to 'who looks after contractors?' got 'did you say it's you?', and
+    # 'Yeah, I did.' / 'Hi. Hi, Sarah.' were flagged too): answers about themselves, a yes to her check, her name
+    r"myself|i did|i am|i was|i have|i will|that'?s me|it'?d be me|that'?d be me|that would be me|that'?s us|us|"
+    r"sarah)\W*)+$")
 # words a short real answer on this call uses ('We've already got contractors.', 'Mostly blocks in Croydon.',
 # 'Okay, Thursday then.') - a short line with none of them, and nothing from her last line, may be a mishearing
 _ON_TOPIC = re.compile(
