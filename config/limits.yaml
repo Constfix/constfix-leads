@@ -434,6 +434,8 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   # stt_vocab_extra: "Name One, Name Two"   # more firm names / words (firm names only - never a person's name)
   ack_at_s: 1.2                    # STT-LATENCY: the 'Mm, okay.' clip only if nothing is ready 1.2 s after the
   ack_every: 3                     # caller's last sound, and at most one turn in 3 (9 in 14 turns sounded canned)
+  ack_okay_clip: true              # SARAH-ACKS 7/: the '[warmly] Okay.' clip is made once (14 ElevenLabs characters)
+                                   # - set by the lead after UK midnight 18 Dec, as planned
   vad_start_s: 0.2                 # the caller is noticed within 0.2 s; Sarah stops once they keep talking over her
                                    # ~0.55 s in all (HUMAN-A: a 'mm' / 'yeah' no longer cuts her off)
   vad_stop_s: 0.7                  # the pause that ends the caller's turn: 0.35 cut callers off mid-sentence (HUMAN-A
