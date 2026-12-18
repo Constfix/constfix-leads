@@ -280,14 +280,14 @@ def test_switch_true_covers_every_call(ctx, monkeypatch):
 def test_the_days_cap_skips_silently(ctx, monkeypatch):
     llm = opus([BRIEF_JSON, COACH_JSON])
     monkeypatch.setattr(brain, "model", lambda ctx, c, timeout_s=60.0: llm)
-    ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES ('opus_brain', 1, 9.99, 'x')")
+    ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES ('opus_brain', 1, 999.99, 'x')")
     call_id = _queued(ctx, _test_phone_row(ctx, monkeypatch))
     assert brain.hold(ctx, _qrow(ctx, call_id), spawn=sync) is False            # no hold, no Opus
     assert ctx.db.scalar("SELECT state FROM voice_brain_briefs WHERE call_id=?", (call_id,)) == "skipped"
     ctx.db.execute("UPDATE voice_calls SET transcript=?, state='done' WHERE id=?",
                    (json.dumps([{"who": "ai", "text": "Hi"}, {"who": "them", "text": "Hello"}]), call_id))
     assert brain.coach_after(ctx, call_id, llm=llm)["state"] == "skipped"
-    assert not llm.client.bodies and brain.spent_today(ctx) == pytest.approx(9.99)
+    assert not llm.client.bodies and brain.spent_today(ctx) == pytest.approx(999.99)
 
 
 # ---------------------------------------------------------------- COACH: review stored, notes carried
