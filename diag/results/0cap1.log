@@ -1,0 +1,62 @@
+== diag 0cap1 at 2026-12-18T23:11:47Z (server time UTC) ==
+
+$ sql: SELECT key, value FROM kv WHERE key IN ('assist_on','assist_daily_max','assist_where')
+key	value
+assist_on	0
+assist_where	auto
+(2 row(s))
+
+$ sql: SELECT key, substr(value,1,200) FROM app_settings WHERE key LIKE '%captcha%' OR key LIKE '%assist%'
+key	substr(value,1,200)
+(0 row(s))
+
+$ sql: SELECT status, channel, COUNT(*) FROM firms WHERE json_extract(form_notes,'$.captcha')=1 GROUP BY status, channel
+(error: OperationalError: malformed JSON)
+
+$ sql: SELECT COUNT(*) FROM firms WHERE status='rejected' AND reject_reason LIKE 'no usable form without CAPTCHA, no email (form has a CAPTCHA%'
+COUNT(*)
+320
+(1 row(s))
+
+$ sql: SELECT ts, substr(data,1,200) FROM events WHERE type IN ('captcha_queue_closed','assist_setting','assist_requeued') ORDER BY id DESC LIMIT 15
+ts	substr(data,1,200)
+2026-12-18 21:01:23	{"firms": 0, "items": 4, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-18 20:31:15	{"firms": 0, "items": 2, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-18 20:01:12	{"firms": 0, "items": 1, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-18 18:30:14	{"firms": 0, "items": 1, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 15:30:11	{"firms": 6, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 14:59:51	{"firms": 2, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 14:29:26	{"firms": 2, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 13:59:09	{"firms": 4, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 13:28:56	{"firms": 3, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 11:58:07	{"firms": 3, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 11:27:57	{"firms": 2, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 07:25:36	{"firms": 1, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 06:55:22	{"firms": 2, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 05:55:01	{"firms": 1, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+2026-12-16 05:24:55	{"firms": 1, "items": 0, "why": "Ray 16 Dec 04:57: skip"}
+(15 row(s))
+
+$ sql: SELECT status, COUNT(*) FROM ray_queue WHERE kind='captcha_form' GROUP BY status
+status	COUNT(*)
+dismissed	9
+(1 row(s))
+
+$ sql: SELECT substr(reject_reason,1,90) r, COUNT(*) FROM firms WHERE status='rejected' AND (reject_reason LIKE '%CAPTCHA%' OR reject_reason LIKE '%captcha%' OR reject_reason LIKE '%human%') GROUP BY r ORDER BY 2 DESC LIMIT 15
+r	COUNT(*)
+no usable form without CAPTCHA, no email	246
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, recaptcha)	123
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha, recaptcha)	48
+no usable form without CAPTCHA, no email (form has a CAPTCHA: human check)	37
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, captcha)	25
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser)	18
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, human check, turnst	13
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, human check, recapt	12
+no usable form without CAPTCHA, no email (form has a CAPTCHA: browser, turnstile)	8
+no usable form without CAPTCHA, no email (only a careers form)	7
+no usable form without CAPTCHA, no email (form has a CAPTCHA: recaptcha)	7
+no usable form without CAPTCHA, no email (site says no sales approaches)	6
+no usable form without CAPTCHA, no email (only a booking form)	6
+no usable form without CAPTCHA, no email (only a valuation form)	5
+no usable form without CAPTCHA, no email (only a repair form)	5
+(15 row(s))
