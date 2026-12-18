@@ -211,6 +211,9 @@ OVER_YIELD_S = 0.3
 # turn came of it), or REOPEN_STT_WAIT_S after a segment whose words never came. No 'still there?' in between.
 REOPEN_AFTER_S = 0.8
 REOPEN_STT_WAIT_S = 1.5            # her held answer goes on if the rest never comes back as words
+# LEAD 18 Dec (Ray's test call #26): a barge-in that never became words - she picks her cut line up this long after
+STALL_RESUME_S = 0.9               # the sound that stopped her (no segment formed: a click, a cough, a breath) ...
+STALL_STT_WAIT_S = 1.2             # ... or after its segment ended when its words never came (Scribe: ~0.2-0.6 s)
 
 
 DEAF_SEGMENTS = 3                # SARAH-HEARING: caller speech segments with no words at all -> the hearing is deaf
@@ -334,6 +337,8 @@ class TurnBridge:
         self.carry: dict | None = None                   # TIMING4: their sentence carrying on after a pause
         self.reopen: dict | None = None                  # TIMING5: the opening was cut by their voice
         self.reopens = 0
+        self.stall: dict | None = None                   # LEAD #26: cut by a sound no words have come of (yet)
+        self.stall_resumes = 0
         self.carry_ons = 0                               # ... times (her answer dropped, one turn answered)
         self.carry_yields = 0                            # ... of them while her answer was already playing
         self.held_for_caller_ms: list = []               # replies held because the caller was talking again
@@ -781,6 +786,8 @@ class TurnBridge:
         self._barged_at = self.clock()
         if getattr(self, "_opening_live", False) and self.reopen is None and not self.machine:
             self.reopen = {"at": self._barged_at, "segs": self.vad_segments}   # TIMING5: the opening, cut
+        elif not self.machine and self.reopen is None:  # LEAD #26: watched by stall_resume_due (the ticker)
+            self.stall = {"at": self._barged_at, "segs": self.vad_segments, "tx": self.transcripts}
         self._over_sarah = False
         if self._seg is not None:
             self._seg["barge"] = True
@@ -885,6 +892,56 @@ class TurnBridge:
         self.barge_in()
         log.info("turn: she began over the caller and they kept talking - she gives way (%.2f s in)", now - heard)
         return True
+
+    def _resume_enabled(self) -> bool:
+        if getattr(self, "_resume_on", None) is None:
+            try:
+                self._resume_on = bool(self.session._switch("resume_after_false_stop", "robot"))
+            except Exception:                            # noqa: BLE001 - as before
+                self._resume_on = False
+        return bool(self._resume_on)
+
+    def stall_resume_due(self) -> str | None:
+        """LEAD 18 Dec (Ray's test call #26, 23:45 UTC: 'You cut out.' / 'Why are you stopping?'): twice a barge-in
+        stopped her and no words ever came of it - a sound too short to become a segment, or a segment the
+        speech-to-text gave nothing for - so she stayed silent 5-6 s until he spoke ('still there?' would have come at
+        6 s). resume_after_false_stop only runs when words come back. Now (the same switch, limits
+        voice.resume_after_false_stop): no words STALL_RESUME_S after the sound that stopped her (STALL_STT_WAIT_S
+        after its segment's end, if one formed) -> she picks up her cut line from the start of the sentence it was cut
+        in (session.resume_cut: once a line, never the opening - TIMING5 re-opens that). Their words, if they come
+        first, are a turn as before. The ticker calls this every 0.5 s. The words to say, or None."""
+        r = self.stall
+        if r is None:
+            return None
+        s = self.session
+        if (s.done or self.machine or self.on_hold is not None or self.reopen is not None or self.speaking
+                or self.transcripts > r["tx"]):
+            self.stall = None                            # words came (a turn, or the word-based resume), or she spoke
+            return None
+        now = self.clock()
+        if self.caller_talking or self.voice_starting(now):
+            return None
+        if self.vad_segments > r["segs"]:                # a segment of theirs: its words may still come
+            end = (self.turn or {}).get("vad_at")
+            if end is not None and now - end < STALL_STT_WAIT_S:
+                return None
+        elif now - max(r["at"], getattr(self, "loud_at", None) or 0.0) < STALL_RESUME_S:
+            return None
+        self.stall = None
+        if not self._resume_enabled():
+            return None
+        try:
+            rest = s.resume_cut(None)
+        except Exception as e:                           # noqa: BLE001 - as before: silence, then 'still there?'
+            log.warning("stall resume: %s", type(e).__name__)
+            return None
+        if rest:
+            self.carry = None                            # nothing of theirs is carrying on: no words came
+            self.stall_resumes += 1
+            self.resumes = getattr(self, "resumes", 0) + 1
+            self.note_said(rest)                         # PHANTOM: her echo of it is not the caller
+            log.info("turn: no words came of what stopped her - she picks up her line (%d words)", len(rest.split()))
+        return rest or None
 
     def resume_after_false_stop(self, text: str | None, dropped: bool) -> str | None:
         """SARAH-INTERRUPT (lesson 4): a barge-in stopped her, and what stopped her was no turn - its words were dropped
@@ -1839,6 +1896,7 @@ class TurnBridge:
                                         ("carry_yields", getattr(self, "carry_yields", 0) or None),
                                         ("over_yields", getattr(self, "over_yields", 0) or None),  # SARAH-INTERRUPT
                                         ("resumes", getattr(self, "resumes", 0) or None),          # SARAH-INTERRUPT
+                                        ("stall_resumes", getattr(self, "stall_resumes", 0) or None),   # LEAD #26
                                         ("split_dropped", getattr(self, "split_dropped", 0) or None),   # TIMING3
                                         ("held_for_caller_ms", getattr(self, "held_for_caller_ms", None) or None))
                       if v is not None})
@@ -6051,6 +6109,11 @@ def _run() -> int:
                     break
                 if bridge.reopen is not None:            # TIMING5: the cut opening, again, once their voice ended
                     text = await on_lane(bridge.reopen_due)
+                    if text:
+                        await task.queue_frames([TTSSpeakFrame(text)])
+                        continue
+                if bridge.stall is not None:             # LEAD #26: cut by a sound no words came of - her line goes on
+                    text = await on_lane(bridge.stall_resume_due)
                     if text:
                         await task.queue_frames([TTSSpeakFrame(text)])
                         continue
