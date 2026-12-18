@@ -359,7 +359,10 @@ voice:                             # B4 16 Dec: AI phone calls to firms that agr
   max_attempts: 2
   per_day: 30
   consent_max_days: 183            # house rule (research round 11): older consent needs refreshing
-  model: claude-haiku-5-5          # BRAIN-ROLLBACK 18 Dec 00:40: back on Haiku. Robot calls #309-#315 on Opus got empty
+  model: claude-sonnet-5-5         # LEAD 18 Dec 12:55 Tbilisi (Ray: 'give her Claude's brain'): Sonnet live - far
+                                   # smarter than Haiku, no forced thinking (Opus's ~1.75 s first word was the problem).
+                                   # Test calls only (test_only). Back to claude-haiku-5-5 if replies are slow or empty.
+                                   # Was: claude-haiku-5-5. BRAIN-ROLLBACK 18 Dec 00:40: back on Haiku. Robot calls #309-#315 on Opus got empty
                                    # model replies (FALLBACK 'The team will confirm that for you.' x15). Opus returns once
                                    # the cause is found and a robot-only test passes (Ray 00:04 'change to the best model').
   record: false                    # Twilio recordings: only once the opening line tells callers they are recorded

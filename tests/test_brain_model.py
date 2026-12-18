@@ -17,7 +17,7 @@ def test_each_model_is_priced_as_it_is():
 
 def test_live_settings_opus_for_sarah_haiku_for_the_robots():
     v = yaml.safe_load(open("config/limits.yaml"))["voice"]
-    assert v["model"] == "claude-haiku-5-5" and v["loopback"]["robot_model"] == "claude-haiku-5-5"  # BRAIN-ROLLBACK
+    assert v["model"] == "claude-sonnet-5-5" and v["loopback"]["robot_model"] == "claude-haiku-5-5"  # LEAD 18 Dec: Sonnet live (Ray)
 
 
 def test_robot_callers_and_judges_use_the_robot_model(ctx):
