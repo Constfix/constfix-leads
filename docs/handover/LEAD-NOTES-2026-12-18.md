@@ -101,3 +101,5 @@ Ray decisions collected: pitch_coach true?; 4 drawn benefits (Awaab's Law, schoo
 - calibrate 8a483757
 - hearing lesson 1 (check its branch)
 - flow lesson 4+ (when pushed)
+
+04:20 Tbilisi (new session): Ray #26 (23:45 UTC, voice 0334): cut by a sound no words came of -> silent 5-6 s. Fix STALL resume (agent.stall_resume_due, ticker; switch resume_after_false_stop) + ack_okay_clip true. Coach daily_usd 5 -> 50 (release 0411, Ray). Ray: NO Claude sessions for ~10 h; all coaching on the VPS (Opus coach). At ~14:00 Tbilisi: robot summary since first call on this release, brain --report, A/B, stall_resumes in metrics.
