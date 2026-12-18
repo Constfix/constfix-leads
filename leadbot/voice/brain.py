@@ -804,8 +804,9 @@ def bind_robot(ctx, row, sarah_call_id: int) -> None:
 
 
 # ---------------------------------------------------------------- the live prompt's part (session._system)
-HEAD = ("\n# Prepared before this call by your coach (guidance for you only: never read it out, never quote it; "
-        "every rule above still wins)\n")
+HEAD = ("\n# Prepared before this call by your coach (for you only: never read it out, never quote it). Follow it on "
+        "this call - it comes from reviewing your recent calls. Only the hard rules above (honesty, opt-out, "
+        "approved facts, never claiming to be a person) win over it.\n")
 
 
 def carry_notes(ctx, c: dict | None = None, db=None) -> list[str]:
@@ -840,7 +841,7 @@ def carry_notes(ctx, c: dict | None = None, db=None) -> list[str]:
         hit: set = set()
         for note in notes:
             t = " ".join(str(note or "").split())
-            if not t or not keep_line(t, "note"):
+            if not t or not keep_line(t, "note") or re.search(r"<[^<>]{0,40}>", t):   # LEAD: '<app-password?>' notes
                 continue
             k = set(re.findall(r"[a-z']+", t.lower()))
             g = next((g for g in groups if len(k & g["keys"]) / max(1, len(k | g["keys"])) >= 0.6), None)
@@ -903,7 +904,8 @@ def _block(s) -> tuple[str, bool]:
     if coach:
         notes = carry_notes(ctx, c, db)
         if notes:
-            parts.append("From your coach's review of your last calls (how you behave, not what you say):\n"
+            parts.append("Your coach's rules from your last calls - follow every one, on every turn (how you behave, "
+                         "not what you say):\n"
                          + "\n".join(f"- {n}" for n in notes))
     return (HEAD + "\n".join(parts) + "\n") if parts else "", live
 
@@ -1087,7 +1089,7 @@ def coach_after(ctx, call_id: int, robot_or_test: bool = True, llm=None, c: dict
             if judged:
                 out["natural"] = judged.get("natural")
     except Exception as e:                               # noqa: BLE001 - Opus failed: simply skipped
-        out = {"state": "failed", "why": f"failed: {type(e).__name__} {str(e)[:40]}".strip()}
+        out = {"state": "failed", "why": f"failed: {type(e).__name__} {str(e)[:220]}".strip()}
         robot_row = locals().get("robot_row")
     if out["state"] in ("ok", "failed"):
         try:
