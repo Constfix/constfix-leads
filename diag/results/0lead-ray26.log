@@ -1,0 +1,87 @@
+== diag 0lead-ray26 at 2026-12-18T00:16:51Z (server time UTC) ==
+
+$ sql: SELECT j.key AS n, json_extract(j.value,'$.who') AS who, json_extract(j.value,'$.text') AS text, substr(json_extract(j.value,'$.note'),1,70) AS note FROM voice_calls v, json_each(v.transcript) j WHERE v.id=26
+n	who	text	note
+0	ai	Hi, it's Sarah from ConstFix, have you got two minutes?	team briefed (Ray): no assistant line; natural opening
+1	them	Yeah, sure.	None
+2	ai	We're a London repairs and maintenance firm, with our own team plus trusted subcontractors. We're on call 24/7, Christmas Day included.	trimmed (stopped at the question / turn length); interrupted
+3	them	You cut out.	None
+4	ai	I got cut off there. I'd like us on your approved contractor list. How do you find your current contractors on turning up and reporting back?	trimmed (stopped at the question / turn length)
+5	them	When I say you cut out, you need to go back and repeat what you said.	None
+6	ai	What's the best email to send our details to?	trimmed (stopped at the question / turn length)
+7	them	Yeah, they ain't talking shit	None
+8	ai	Sorry?	check: their words may be misheard ('Sorry?')
+9	them	I'm talking about you, you are out of place.	None
+10	ai	Mm, okay. I'll get the whole thing out this time. We'd like to be on your approved contractor list.	None
+11	them	Okay, why?	None
+12	ai	Because we'd like to be on your approved list. So we're there when your usual lot can't get out. How do you cover repairs out of hours at the moment?	trimmed (stopped at the question / turn length)
+13	them	We have a emergency company. That goes out.	None
+14	ai	Right. That's a sensible setup for an out-of-hours job. Would you be happy to add us to your approved list?	trimmed (stopped at the question / turn length); interrupted
+15	them	Why are you stopping?	None
+16	ai	I'll let you finish. Our emergency cover is 24/7. So it's just one number.	trimmed (stopped at the question / turn length)
+(17 row(s))
+
+$ leadbot voice.quality --report --n 1
+Conversion funnel (real calls, by UTC day, last 14 days; target 80% next step agreed among decision-makers reached; 'on their list' and 'first job' are Ray's taps)
+  no real calls yet
+Test calls (Ray's phone, not counted above): next step agreed with 0% of decision-makers reached (0 of 5; target 80%) · dialled 26 → reached 23 → decision-maker 5 → next step agreed 0 → on their list (Ray) 0 → first job (Ray) 0
+
+AI call quality (last 1 calls; numbers only)
+#26 test 2026-12-17 23:45:35 -> 2026-12-17 23:47:22 done/talked
+   result: not interested
+   vs Erica: reply gap median 1.06 s, fastest 0.41 s, max 2.67 s, over 3 s: 0 (Erica ~2 / 0.9 / <=3 s / 0) · pitch 8.3 st in a sentence over 20 sentences (Erica 5-8; flat under 4) · pace 3.4 words/s (Erica 3-4) · 175 words a minute, 9.1 pauses per 100 words (real people 183-206, ~5) · pitch +3.3 st after a pause x6 - one utterance a reply · by delivery: plain 8.3 st 176 wpm x10 · ums 0.0 per turn
+   line open -> audio start (ms): 267
+   audio start -> Sarah's first word (ms): 2164
+   reply gap median (ms): 912
+   reply gap worst (ms): 1525
+   reply gaps (s): [0.41, 0.86, 1.06, 0.84, 2.67, 1.2, 0.71, 1.72, 1.19]
+   caller speech segments: 10
+   turns: 8
+   barge-ins: 3
+   speech-to-text empty: 0
+   caller talked (s): 17.0
+   Sarah talked (s): 45.7
+   voice: elevenlabs
+   voice model: eleven_v4_turbo
+   segments dropped as Sarah's echo: 0
+   segments dropped as line noise: 0
+   caller line silenced under Sarah (s): 46.2
+   echo bursts kept from the VAD: 1
+   line under Sarah p90 (dBFS): -63.9
+   PROBLEM: 2.2 s of silence before Sarah's first word
+   PROBLEM: the caller talked over Sarah 3 times
+
+$ leadbot voice.robot_natural --report
+== naturalness judge calibration 2026-12-17T21:26:57+00:00 (judge claude-haiku-5-5, prompt cal-6; 20 real exchanges + 10 robot re-scores) ==
+real people (short real exchanges from human_reference.json, speaker A in Sarah's place; target 90-100): median 90, p10 85, p25 88, p75 92, p90 92, range 72-95 (20 scored)
+  by kind: acknowledging 88/92/90; busy 92; detail 88/88/92; confused 88/92/72; ending 95; correcting 88/90/90; warmth 90/85/92/75; greeting 90/90
+  low: con-6 72 (weakest listening): Reply to 'Excuse me?' with a short plain clarification, such as 'Sorry, I'm Sarah from ConstFix, an AI assistant', before the longer request.
+  low: war-2 75 (weakest listening): Ask what has got worse before reacting, rather than moving straight to a sympathy line.
+  low: war-4 85 (weakest listening): Ask what the call was about or what went wrong before assuming, rather than closing with a bare 'I understand'.
+  low: ack-6 88 (weakest warmth): Acknowledge their answer with a short human reaction, like 'Okay, thanks', before moving on instead of 'Great, thank you.'
+  low: det-6 88 (weakest listening): After 'The left side', acknowledge it briefly ('Left, got it.') before moving on, rather than apologising and re-asking the question.
+  low: con-4 88 (weakest wording): Shorten her opener to plain words, e.g. 'Sorry, could you give me your email address?'
+robot calls re-scored by the same judge (stored -> now): stored median 30, p10 6, p25 12, p75 38, p90 38, range 3-52 (9 scored); now median 58, p10 18, p25 22, p75 62, p90 62, range 12-72 (9 scored)
+  drift (the same call and prompt scored twice): |difference| median 4, p90 4, max 6; 0 of 9 moved 10+ points; signed mean -0.4 (steady = median 5 or less)
+  9 of 10 were first scored by an older prompt (each scored twice now): this prompt scores them +20.1 on average against the stored score
+  per call (stored -> now[/again]): #327 38->52/52, #326 55->-/62, #325 22->62/58, #324 52->72/78, #323 38->58/62, #322 30->62/62, #321 38->62/60, #320 12->22/22, #319 6->18/22, #318 3->12/8
+verdict: humans land at the top: the scale's 100 is real; re-scores are steady
+cost: $0.0913 for 40 judge calls (provider llm_robot, inside the robot day budget)
+== Ray's test calls, naturalness on the robots' judge (prompt cal-6; real phone, real person) ==
+  #26 2026-12-17 23:45: 45/100; top fault: listening (missed what they said) - When they say 'you cut out' or 'you're talking shit', stop and answer that directly before resuming her pitch, not just restart it.; said twice word for word: 0
+  #23 2026-12-17 21:34: 40/100; top fault: listening (missed what they said) - Answer what the caller actually asks, e.g. say why the call was made in one plain line instead of repeating 'Got it' and restarting her pitch.; said twice word for word: 1
+  #22 2026-12-17 21:25: 12/100; top fault: repeating herself - Stop repeating the email line verbatim; answer their 'why should I email you?' and address what they said instead.; said twice word for word: 3
+  #21 2026-12-17 20:59: 12/100; top fault: repeating herself - Stop repeating the email line verbatim; answer what the caller asked, then close briefly once they've been heard.; said twice word for word: 3
+  #20 2026-12-17 20:42: 8/100; top fault: repeating herself; said twice word for word: 3
+  #19 2026-12-17 19:59: 62/100; top fault: listening (missed what they said) - After '[name]' was repeated, ask once more or confirm it back, then respond to what they said, rather than dropping it with 'the team will confirm'.; said twice word for word: 0
+  #18 2026-12-17 19:38: 62/100; top fault: repeating herself; said twice word for word: 0
+  #16 2026-12-17 17:32: 33/100; top fault: repeating herself - Stop looping the same opener and email line; answer what they said and let the call end once they've replied to her.; said twice word for word: 7
+  #15 2026-12-17 17:02: 62/100; top fault: listening (missed what they said) - Answer their 'what's the benefit' question directly in one short line before asking anything else, and repeat her opener less.; said twice word for word: 2
+  #14 2026-12-17 16:14: 62/100; top fault: listening (missed what they said) - Stop asking the same clarifying question about the list; when the caller stops making sense, offer a short plain choice or acknowledge and let them go.; said twice word for word: 1
+  #13 2026-12-17 15:42: 84/100; top fault: repeating herself - Vary the clarifying question instead of rephrasing the same 'did you say [name]' ask, and offer a clear next step sooner.; said twice word for word: 0
+real-phone naturalness: median 45, p10 12, p25 12, p75 62, p90 62, range 8-84 (11 scored)
+board: ray_natural=42.5 ray_calls=10 (median of the newest 10 scored test calls: #26, #23, #22, #21, #20, #19, #18, #16, #15, #14)
+Ray's calls with a sentence said twice word for word: 7 of 11 (20 repeats)
+robot calls (newest 200 scored), said twice word for word (a sentence of 5+ words, same call): 19 of 57 calls, 27 repeats; worst: #441 x3 'Hi, it's Sarah from ConstFix, the London repairs and mainten', #450 x2 'Hiya, it's Sarah from ConstFix.', #448 x2 'I'm [name] automated calling assistant, not a person.'
+robot calls on the same judge: median 62, p10 52, p25 60, p75 72, p90 80, range 22-92 (99 scored)
+real people (short exchanges) on the same judge: median 90
