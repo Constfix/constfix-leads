@@ -1,0 +1,11 @@
+== diag lead5b at 2026-12-18T08:06:36Z (server time UTC) ==
+
+$ sql: SELECT substr(why,1,220) AS why, COUNT(*) AS n, MIN(created), MAX(created) FROM voice_brain_coach WHERE state='failed' GROUP BY substr(why,1,60) ORDER BY n DESC LIMIT 6
+why	n	MIN(created)	MAX(created)
+failed: LLMError anthropic 400	540	2026-12-18 03:32:42	2026-12-18 08:06:20
+(1 row(s))
+
+$ sql: SELECT state, COUNT(*) FROM voice_brain_coach WHERE created >= datetime('now','-2 hours') GROUP BY state
+state	COUNT(*)
+failed	227
+(1 row(s))
