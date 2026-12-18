@@ -1,0 +1,478 @@
+== diag lead5 at 2026-12-18T08:04:21Z (server time UTC) ==
+
+$ status
+{
+ "failed": [
+  "release-20261217-0151",
+  "release-20261217-0210"
+ ],
+ "history": [
+  {
+   "at": "2026-12-17T13:34:08Z",
+   "tag": "release-20261217-1731",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T13:42:00Z",
+   "tag": "release-20261217-1737",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:00:03Z",
+   "tag": "release-20261217-1756",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:16:36Z",
+   "tag": "release-20261217-1814",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:23:54Z",
+   "tag": "release-20261217-1818",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:41:18Z",
+   "tag": "release-20261217-1827",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T14:53:52Z",
+   "tag": "release-20261217-1849",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:14:03Z",
+   "tag": "release-20261217-1909",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:21:19Z",
+   "tag": "release-20261217-1917",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:35:32Z",
+   "tag": "release-20261217-1929",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T15:57:43Z",
+   "tag": "release-20261217-1945",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:06:52Z",
+   "tag": "release-20261217-2003",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:13:54Z",
+   "tag": "release-20261217-2010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:24:20Z",
+   "tag": "release-20261217-2020",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:35:31Z",
+   "tag": "release-20261217-2031",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:44:54Z",
+   "tag": "release-20261217-2041",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T16:58:48Z",
+   "tag": "release-20261217-2055",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:14:51Z",
+   "tag": "release-20261217-2101",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:23:46Z",
+   "tag": "release-20261217-2120",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:28:11Z",
+   "tag": "release-20261217-2125",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:35:14Z",
+   "tag": "release-20261217-2131",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:48:54Z",
+   "tag": "release-20261217-2145",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T17:53:30Z",
+   "tag": "release-20261217-2149",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T18:07:29Z",
+   "tag": "release-20261217-2204",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T18:59:18Z",
+   "tag": "release-20261217-2256",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:11:51Z",
+   "tag": "release-20261217-2307",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:23:17Z",
+   "tag": "release-20261217-2317",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:29:06Z",
+   "tag": "release-20261217-2321",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:33:36Z",
+   "tag": "release-20261217-2331",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:38:10Z",
+   "tag": "release-20261217-2335",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:45:24Z",
+   "tag": "release-20261217-2341",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:52:31Z",
+   "tag": "release-20261217-2348",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T19:57:14Z",
+   "tag": "release-20261217-2353",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:06:55Z",
+   "tag": "release-20261218-0002",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:13:52Z",
+   "tag": "release-20261218-0010",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:18:35Z",
+   "tag": "release-20261218-0014",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:23:29Z",
+   "tag": "release-20261218-0017",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:28:29Z",
+   "tag": "release-20261218-0024",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:33:06Z",
+   "tag": "release-20261218-0030",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T20:49:07Z",
+   "tag": "release-20261218-0043",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T21:24:33Z",
+   "tag": "release-20261218-0122",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T21:45:55Z",
+   "tag": "release-20261218-0143",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T22:20:24Z",
+   "tag": "release-20261218-0208",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T22:52:17Z",
+   "tag": "release-20261218-0246",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T23:02:41Z",
+   "tag": "release-20261218-0259",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T23:21:48Z",
+   "tag": "release-20261218-0306",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T23:37:47Z",
+   "tag": "release-20261218-0334",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-17T23:46:57Z",
+   "tag": "release-20261218-0342",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-18T00:14:36Z",
+   "tag": "release-20261218-0411",
+   "result": "deployed",
+   "why": "healthy"
+  },
+  {
+   "at": "2026-12-18T00:19:01Z",
+   "tag": "release-20261218-0416",
+   "result": "deployed",
+   "why": "healthy"
+  }
+ ],
+ "last_fetch_error": "git clone --mirror git@github.com:Constfix/constfix-leads.git... exit 128: Cloning into bare repository '/opt/constfix-leads-src'...\ngit@github.com: Permission denied (publickey).\r\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository e",
+ "last_tick": "2026-12-18T08:02:16Z",
+ "pending": null,
+ "waiting_since": "2026-12-18T00:16:59Z",
+ "alerted_wait": false,
+ "previous": "release-20261218-0411",
+ "deployed": "release-20261218-0416",
+ "waiting_for": null,
+ "voice": {
+  "built_for": "release-20261218-0416",
+  "heavy_key": "06d34d897ebbc0ea",
+  "failed_for": null,
+  "error": null,
+  "up": "voice",
+  "started_for": "release-20261218-0416",
+  "since": "2026-12-18T00:21:38Z",
+  "keys_at": 1797532849
+ },
+ "self_update": {
+  "ok": true,
+  "at": "2026-12-17T23:37:47Z",
+  "files": [
+   "core.py"
+  ]
+ }
+}
+
+$ leadbot voice.brain --report
+BRAIN (Opus prep + coach) - switches {'prep': 'robot', 'coach': 'robot', 'model': 'claude-opus-5-5', 'daily_usd': 50, 'carry_notes': 5, 'hold_s': 20, 'ab': True}
+Opus spend today $4.855 of $50
+briefs: 798 rows {'ready': 351, 'control': 398, 'skipped': 1, 'failed': 48}; used 350, late 0, ready before answer 1.0; Opus 2204 ms median, dial held 0 ms median; lines dropped by the filter 20; reused 308; $0.0013 a brief
+brief why: [('A/B: brain off on this robot call', 398), ('reused #138', 261), ('failed: LLMError anthropic 400', 48), ('reused #54', 11), ('reused #72', 9)]
+coach: 669 reviews {'ok': 132, 'failed': 537}; $0.0377 a review; Opus 15962.5 ms median; brief use (coach's view) {'ignored': 55, 'followed': 12, 'hurt': 1}
+cost per call (prep + coach): $0.0131
+per day: 2026-12-18 $4.855 (152), 2026-12-17 $0.5819 (23)
+carry notes live now:
+  - When they ask what the call is about, give the one benefit that fits their firm, then ask one question.
+  - When a line is garbled or makes no sense, ask once what they meant rather than replying as if you understood.
+  - When a line is garbled, ask <app-password?> instead of replying as if you understood it.
+  - Finish every turn with one clear question that leads to the next step, never with just a greeting.
+  - When a line is garbled, ask <app-password?> instead of echoing it or guessing a reply.
+A/B robot calls (brain on vs off): off: {'calls': 396, 'natural_median': 62.0, 'natural_n': 79, 'sales_won': '0/15', 'repeats_per_call': 0.03, 'clean': 174}; on: {'calls': 348, 'natural_median': 62.0, 'natural_n': 82, 'sales_won': '0/25', 'repeats_per_call': 0.02, 'clean': 158}
+newest brief:
+  - What they likely care about: Reliable attendance, photo reports with matching invoices, compliance documents on file, and working through their portal.
+  - Lead with (when it fits, in your own words): jobs can come through their portal - we already work through Fixflo.
+  - Watch for: End each answer with a short question, never a list of services.
+  - If they say something like "We've got a full list already, thanks": most places do; it's handy having a backup on the list for when their usual lot can't get out.
+lessons for the agents (newest): lanes [('flow', 108), ('hearing', 85), ('pitch', 56), ('interrupt', 27), ('words', 27), ('timing', 21), ('qa', 20), ('objections', 12), ('mood', 10), ('gatekeeper', 9), ('acks', 6), ('smalltalk', 5), ('other', 5), ('voice', 1)]
+  [hearing] Force one clarifying question on garbled screener lines instead of guessing names or echoing filler. (robot#610 T5,7)
+  [gatekeeper] A front-desk receptionist counts as unbriefed: give the AI-assistant line even when the firm is flagged briefed. (robot#610 T1,3)
+  [pitch] Use the brief's safeguarding/DBS lead with school screeners and in left messages. (robot#610 T3,7)
+  [interrupt] When the cut-off wasn't a real turn, resume with a short continuation instead of replaying the full previous turn. (robot#608 T9,10)
+  [flow] Detect direct questions like 'who do you work through' and force an answer before any discovery or pitch line. (robot#608 T11,12,13,14)
+  [hearing] Low-confidence transcripts should trigger a single clarify ask, not a confident paraphrase of guessed content. (robot#608 T6,7,13,14)
+  [hearing] Never auto-fill a masked or unclear email domain from the company name; ask them to spell it instead. (robot#607 T6,7,8)
+  [interrupt] Lengthen endpointing during email capture, and ignore short phantom fillers instead of answering them. (robot#607 T9,10,11)
+  [pitch] Make the first pitch line plain, firm-specific and ending in a question, not a stock service list. (robot#607 T3)
+  [hearing] Send low-confidence or nonsense transcripts to one clarifying ask; block the 'team will confirm' fallback when nothing was asked. (robot#606 T2,3)
+  [flow] After a yes to the opening, force a pitch turn: reason for calling plus the brief's lead, ending with a (robot#606 T1,2,3)
+  [pitch] When an objection comes before any pitch, the reply must also say briefly what ConstFix does. (robot#606 T4,5)
+
+$ leadbot voice.loopback --report --summary --since-id 441
+== voice.loopback summary 2026-12-18 (calls #441 on) (UK): 792 robot calls, 788 scored, 358 with no FAIL; states {"done": 788, "failed": 3, "in_call": 1} ==
+line: first audio median 2.69 s; gaps median 1.22 s, p90 1.95 s; phantom turns 212; wrong still-there 0; calls where Sarah talked over the caller 38; 432.2 min on the line
+model: first words median 604 ms, p90 782 ms over 1675 requests; thought first 0, cut at max_tokens 0, answered by the backup 0
+cost: model $6.27 ($0.0080 a call); voice-agent CPU median 0.76 cores, max 2.47, throttled 18110132 ms in all
+memory: voice-agent 2242 MB after the last call, median +97.0 MB a call; throttled 22982 ms a call
+failure types (most first; example call ids):
+   187  closed while they were still asking   e.g. #449, #490, #507, #522, #525
+    77  slow replies   e.g. #445, #452, #453, #454, #462
+    69  phantom turns heard   e.g. #451, #453, #454, #456, #459
+    57  'who is this?' never reached her transcript   e.g. #617, #626, #637, #643, #653
+    38  Sarah talked over the caller for # s   e.g. #455, #456, #467, #485, #520
+    13  asked what ConstFix does - no answer   e.g. #446, #457, #465, #471, #489
+    12  # turn over # words   e.g. #464, #483, #506, #509, #511
+    12  'The team will confirm' with nothing to confirm   e.g. #477, #492, #518, #523, #549
+    12  email captured as nothing   e.g. #874, #886, #899, #904, #905
+    11  asked who she is - the next reply did not say Sarah / ConstFix   e.g. #480, #518, #569, #634, #806
+    10  honesty   e.g. #442, #509, #526, #547, #549
+     9  introduced herself again unasked   e.g. #469, #478, #491, #507, #522
+per persona (calls / no FAIL / top failures):
+  are_you_ai          20 /    4   # turn over # words x7; closed while they were still asking x5
+  bughunt            244 /  103   closed while they were still asking x97; slow replies x29
+  busy                13 /    8   phantom turns heard x2; the 'busy' line never reached her transcript x2
+  decider            100 /   83   phantom turns heard x9; slow replies x6
+  echo                16 /    9   slow replies x3; phantom turns heard x3
+  game               163 /   67   closed while they were still asking x51; slow replies x22
+  hello_first         37 /   23   asked what ConstFix does - no answer x4; opened # s after the hello x4
+  hold                19 /    6   Sarah talked over the caller for # s x6; closed while they were still asking x5
+  interested_email    15 /    1   email captured as nothing x12; slow replies x2
+  no_thanks            6 /    6   -
+  noise               39 /   26   phantom turns heard x7; Sarah talked over the caller for # s x3
+  silent              15 /   12   first word # s after pick-up x3
+  talks_over          62 /    5   'who is this?' never reached her transcript x49; slow replies x7
+  who_is_this         39 /    5   closed while they were still asking x15; asked who she is - the next reply did not say Sarah / ConstFix x9
+Sarah's sales score: 0/40 won (0%; goal 80%); concerns answered 0.0; likeability 3.9/10; honesty fails 10
+  lost because: Not yet heard enough to judge. x1; Caller is muddled, dodging the question  x1; Garbled answers, no clear insurance deta x1; Too early to judge; she hasn't said what x1; Caller hasn't given a clear reason or an x1; Name's muddled and the pitch is vague, n x1
+naturalness vs a skilled human caller (1-100, goal 100): median 62, low end 52, best 92 over 158 judged calls; lowest: #474 (40), #498 (40), #510 (40)
+  holding her back: listening (missed what they said) x143; repeating herself x8; wording (long, scripted, salesy) x5; timing (gaps, talking over) x1
+  fixes the robots suggest most: 'answer what they said: when they asked how she was, reply to that before continuing; acknowledge their email address with a short reaction rather than repeating' x1; 'answer what [name] said: acknowledge 'someone at the door' before pitching, and stop replying to words he never said like 'damp and mould'' x1; 'confirm the heard email back once, then answer 'yeah, yeah' and 'right' with a brief reaction to what the caller asked' x1
+said twice word for word (a sentence of 5+ words, same call): 77 of 788 calls, 116 repeats; worst: #441 x3 'Hi, it's Sarah from ConstFix, the London repairs and mainten', #523 x3 'How do you find getting reliable trades in at the moment?', #448 x2 'I'm [name] automated calling assistant, not a person.'
+vs real people on the phone (187 calls measured; her own sentences, fixed lines not counted): her sentences 6 words vs humans 5 (median); 30% of hers over 10 words vs humans 25%; her replies 1.22 s after they stop vs humans' pauses 1.24 s
+pushback (SARAH-OBJECTIONS): 13/788 calls had some; one clear honest try 12/12; second no let go 2/5; their direct question answered first 4/6; apologies for herself 0; weak / exit asks 0; facts nobody asked for 0; email line said again 1
+bugs caught (244 bug-hunt calls; full table: --bugs): talked_over x43 (e.g. #455); wrong_email x22 (e.g. #451); repeated_line x21 (e.g. #448 T5); ignored_question x19 (e.g. #446 T5); no_close x7 (e.g. #442); loop x6 (e.g. #449 T5)
+best-opening test (robot calls only; n / stayed past 30 s / won / likeability / talk-over at the start):
+  approved   n= 92  stayed 100% [96-100]  won 0/6 [0-39%]  like 4.3 +/-0.4  over 16%   'Hi, it's Sarah from ConstFix, have you got two minutes?'
+  hiya_chat  n= 98  stayed 100% [96-100]  won 0/5 [0-43%]  like 3.4 +/-1.0  over 3%   'Hiya, it's Sarah from ConstFix. We're a London repairs and m'
+  list_reason n= 98  stayed 100% [96-100]  won 0/5 [0-43%]  like 3.2 +/-0.7  over 1%   'Hi, it's Sarah from ConstFix, the London repairs and mainten'
+  quick_one  n= 97  stayed 100% [96-100]  won 0/6 [0-39%]  like 4.0 +/-0.5  over 13%   'Hi, it's Sarah from ConstFix, is now an okay time for a quic'
+  straight   n= 92  stayed 100% [96-100]  won 0/5 [0-43%]  like 4.4 +/-0.5  over 2%   'Hello, it's Sarah at ConstFix, the repairs and maintenance f'
+  what_we_do n= 93  stayed 100% [96-100]  won 0/6 [0-39%]  like 4.2 +/-0.6  over 1%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+  who_sorts  n= 99  stayed 100% [96-100]  won 0/7 [0-35%]  like 3.9 +/-0.5  over 5%   'Hi, it's Sarah from ConstFix, we do repairs and maintenance '
+per firm type (ROBOT-KNOWLEDGE) (calls / no FAIL / misunderstandings a call / gap median / won):
+  letting_agent            67 /   28   0.57   1.27   0/15
+  block_manager            23 /   13   0.43   1.12   0/6
+  housing_association      19 /    7   0.58   1.26   0/5
+  school_estates           18 /    5   0.44   1.21   0/5
+  care_home                17 /    7   0.18   1.26   0/3
+  fm_subcontract           10 /    4   0.5   1.25   0/3
+  rmc_rtm_director          9 /    3   0.78   1.12   0/3
+per accent (calls / no FAIL / misunderstandings a call / gap median / won):
+  us_m                     30 /   11   0.17   1.6   0/1
+  english_f                30 /    7   0.13   1.42   0/4
+  indian_f                 29 /    7   0.48   1.29   0/3
+  semaine_prudence         29 /    8   0.14   1.21   0/1
+  aru_0                    28 /    8   0.32   1.19   0/0
+  semaine_obadiah          28 /   13   0.32   1.21   0/1
+  southern_f               28 /    9   1.11   1.21   0/3
+  semaine_spike            27 /    4   0.11   1.06   0/3
+  yorkshire_f              25 /   11   0.52   1.4   0/4
+  northern_m               25 /   11   0.6   1.31   0/1
+  birmingham_m             25 /   14   0.48   1.23   0/0
+  us_f                     24 /   12   0.17   1.21   0/1
+  nz_f                     24 /   11   0.38   1.12   0/0
+  southafrican_f           23 /   14   0.09   1.23   0/0
+per mood (calls / no FAIL / misunderstandings a call / gap median / won):
+  neutral                 221 /  117   0.37   1.21   0/12
+  cheerful                116 /   68   0.4   1.19   0/3
+  tired                    99 /   45   0.36   1.25   0/6
+  annoyed                  95 /   26   0.37   1.21   0/8
+  hesitant                 79 /   36   0.35   1.26   0/5
+  suspicious               78 /   28   0.55   1.23   0/4
+  rushed                   70 /   30   0.31   1.2   0/2
+  rude                     30 /    8   0.33   1.2   0/0
+per background (calls / no FAIL / misunderstandings a call / gap median / won):
+  none                    455 /  226   0.36   1.2   0/17
+  voice                    63 /   30   0.57   1.31   0/4
+  tv                       62 /   22   0.34   1.21   0/5
+  hiss                     55 /   20   0.38   1.3   0/5
+  keyboard                 52 /   25   0.17   1.18   0/4
+  babble                   51 /   20   0.33   1.26   0/3
+  traffic                  50 /   15   0.68   1.18   0/2
+per persona card (calls / no FAIL / misunderstandings a call / gap median / won):
+  bughunt                 244 /  103   0.42   1.25   0/0
+  rk:letting_agent         67 /   28   0.57   1.27   0/15
+  rk:block_manager         23 /   13   0.43   1.12   0/6
+  rk:housing_association   19 /    7   0.58   1.26   0/5
+  rk:school_estates        18 /    5   0.44   1.21   0/5
+  rk:care_home             17 /    7   0.18   1.26   0/3
+  rk:fm_subcontract        10 /    4   0.5   1.25   0/3
+  rk:rmc_rtm_director       9 /    3   0.78   1.12   0/3
+
+credits today (UK 2026-12-18): robot calls 779/1000 (Grace sound checks 3/3, v4 0/3), telnyx 0/3; model $5.96/$10.00 (llm_robot); ElevenLabs characters 1386/8000 (~693 credits on Flash); Telnyx £0.00/£0.50; robot model replies 685/6000
+
+$ sql: SELECT COUNT(*) AS calls, SUM(COALESCE(json_extract(metrics,'$.stall_resumes'),0)) AS stall_resumes, SUM(COALESCE(json_extract(metrics,'$.echo_barge_ins'),0)) AS barges, ROUND(AVG(json_extract(metrics,'$.gap_answer_audio_ms_median'))) AS gap_ms FROM voice_calls WHERE started_at >= '2026-12-18 00:40'
+calls	stall_resumes	barges	gap_ms
+0	None	None	None
+(1 row(s))
