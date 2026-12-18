@@ -460,7 +460,7 @@ def test_the_ab_control_arm_stops_with_the_brain_arm_at_the_cap(ctx, monkeypatch
     off = _robot_row(rdb, 1)
     assert brain.hold_robot(ctx, rdb, off, spawn=sync) is False
     assert ctx.db.scalar("SELECT state FROM voice_brain_briefs WHERE robot_row=?", (off["id"],)) == "control"
-    ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES ('opus_brain', 1, 9.99, 'x')")
+    ctx.db.execute("INSERT INTO spend(provider, units, cost_usd, note) VALUES ('opus_brain', 1, 999.99, 'x')")
     off2, on = _robot_row(rdb, 1), _robot_row(rdb, 0)
     assert brain.hold_robot(ctx, rdb, off2, spawn=sync) is False and brain.hold_robot(ctx, rdb, on, spawn=sync) is False
     assert [r["state"] for r in ctx.db.all("SELECT state FROM voice_brain_briefs WHERE robot_row IN (?, ?) ORDER BY "

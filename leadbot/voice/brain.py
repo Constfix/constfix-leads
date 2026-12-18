@@ -247,8 +247,8 @@ def ask(llm, system: str, user: str, *, max_tokens: int, effort: str | None, pur
     t0 = time.monotonic()
     r = llm.client.post(URL, headers=headers, json=body)
     ms = round((time.monotonic() - t0) * 1000)
-    if r.status_code != 200:
-        raise LLMError(f"anthropic {r.status_code}")
+    if r.status_code != 200:                     # LEAD 18 Dec: 540 coach reviews failed '400' with no reason kept
+        raise LLMError(f"anthropic {r.status_code}: {' '.join((r.text or '').split())[:160]}")
     d = r.json() or {}
     text = "".join(b.get("text", "") for b in d.get("content") or [] if b.get("type") == "text")
     u = d.get("usage") or {}
