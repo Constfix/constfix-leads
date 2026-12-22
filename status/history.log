@@ -185,3 +185,4 @@
 2026-12-22T11:19:41Z {"result": "voice voice restarted (new keys on the Settings page)", "tag": "release-20261218-1254"}
 2026-12-22T11:44:02Z {"tag": "release-20261222-1540", "result": "deployed", "title": "AI key: a one-time page where Ray pastes it, and a box in his private app (saved on the server, never shown again)"}
 2026-12-22T11:47:54Z {"result": "voice voice up", "tag": "release-20261222-1540"}
+2026-12-22T12:16:32Z {"result": "voice voice restarted (new keys on the Settings page)", "tag": "release-20261222-1540"}
