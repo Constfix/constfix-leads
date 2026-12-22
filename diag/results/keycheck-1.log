@@ -1,0 +1,38 @@
+== diag keycheck-1 at 2026-12-22T11:50:01Z (server time UTC) ==
+
+$ sql: SELECT ts, substr(data,1,200) FROM events WHERE type='voice_keys_saved' ORDER BY id DESC LIMIT 4
+ts	substr(data,1,200)
+2026-12-22 11:44:59	{"keys": ["LLM_KEY"], "by": "one-time link"}
+2026-12-17 18:40:49	{"keys": ["VOICE_TEST_NUMBER"], "by": "Richard Milly (6908597865)"}
+2026-12-17 09:41:00	{"keys": ["VOICE_TEST_NUMBER"], "by": "Richard Milly (6908597865)"}
+2026-12-16 21:42:25	{"keys": ["SIP_PASSWORD"], "by": "Richard Milly (6908597865)"}
+(4 row(s))
+
+$ sql: SELECT datetime('now') AS now_utc, (SELECT MAX(ts) FROM spend WHERE provider='llm') AS last_paid_ai_answer, (SELECT COUNT(*) FROM spend WHERE provider='llm' AND ts > datetime('now','-60 minutes')) AS ai_answers_last_hour, (SELECT COUNT(*) FROM spend WHERE provider='llm' AND ts > '2026-12-22 11:44:00') AS since_new_key
+now_utc	last_paid_ai_answer	ai_answers_last_hour	since_new_key
+2026-12-22 11:50:01	2026-12-22 11:32:24	3	0
+(1 row(s))
+
+$ sql: SELECT ts, type, substr(data,1,260) FROM events WHERE (data LIKE '%anthropic 4%' OR data LIKE '%credit balance%' OR data LIKE '%billing%' OR type LIKE '%llm_error%') ORDER BY id DESC LIMIT 12
+ts	type	substr(data,1,260)
+2026-12-22 11:16:56	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 400, text.pollinations.ai 400)"}
+2026-12-22 11:02:25	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+2026-12-22 11:01:24	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+2026-12-22 11:01:15	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+2026-12-22 11:01:14	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+2026-12-22 11:01:12	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+2026-12-22 11:01:12	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+2026-12-22 11:01:11	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+2026-12-22 11:01:11	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+2026-12-22 11:01:05	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+2026-12-22 11:01:04	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+2026-12-22 11:01:03	segment_llm_error	{"error": "anthropic 400 (free: free llm api.llm7.io 429, api.llm7.io 429, text.pollinations.ai 402)"}
+(12 row(s))
+
+$ sql: SELECT date(ts) d, COUNT(*) n, ROUND(SUM(cost_usd),2) usd FROM spend WHERE provider='llm' AND ts > date('now','-6 days') GROUP BY d ORDER BY d
+d	n	usd
+2026-12-16	322	0.69
+2026-12-17	1552	2.78
+2026-12-18	296	0.55
+2026-12-22	4	0.0
+(4 row(s))
