@@ -1,0 +1,11 @@
+== diag keycheck-3 at 2026-12-22T11:54:26Z (server time UTC) ==
+
+$ leadbot voice.latency --report --n 1
+== voice.latency: 1 round(s), model claude-sonnet-5-5, made-up firm and call ==
+  A cold     TTFT [906] median 906 | first sentence median 1139 | cache read [0] write [0]
+  B warm     TTFT [741] median 741 | first sentence median 950 | cache read [0] write [0]
+  C cached   TTFT [680] median 680 | first sentence median 917 | cache read [0] write [5387]
+  D shared   TTFT [879] median 879 | first sentence median 1108 | cache read [0] write [5392]
+  E prewarm  TTFT [973] median 973 | first sentence median 1314 | cache read [5393] write [0] | prewarm ms [729]
+  F playbook TTFT [1179] median 1179 | first sentence median 1468 | cache read [0] write [6556]
+voice: not measured (no websockets package in this container)
