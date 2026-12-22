@@ -508,6 +508,15 @@ def handle(h, ctx, method: str, path: str, query: str) -> None:
             return None
         code, out = hello(ctx, body)
         return h._json(code, out)
+    if method == "POST" and op == "keylink":             # AI KEY LINK 22 Dec: the one-time page (leadbot/keylink.py)
+        if not h._internal_only():
+            return None
+        body = h._body(KEYS_BODY)
+        if body is None:
+            return None
+        from . import keylink
+        code, out = keylink.save(ctx, body)
+        return h._json(code, out)
     if (method == "GET" and op not in GET_OPS) or (method == "POST" and op not in POST_OPS):
         return h._send(404, b"not found", "text/plain")
     if not h._authed():

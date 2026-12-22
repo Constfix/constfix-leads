@@ -21,7 +21,7 @@ from pathlib import Path
 
 import yaml
 
-from leadbot import appsettings
+from leadbot import appsettings, keylink
 
 from . import app_view, assist_view, auth, cards, data, live
 from .page import HTML, JS
@@ -175,7 +175,8 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             return xff[:64] or self.client_address[0]
 
         def log_message(self, fmt, *args):          # path only: never headers or initData
-            log.info("%s %s", self.command, self.path.split("?")[0][:60])
+            p = self.path.split("?")[0]
+            log.info("%s %s", self.command, "/key/..." if p.startswith("/key/") else p[:60])   # (the link's code is secret)
 
         def _send(self, code: int, body: bytes, ctype: str, cache: str = "no-store") -> None:
             self.send_response(code)
@@ -197,7 +198,7 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             self.do_GET()
 
         def do_GET(self):
-            if assist_view.handle(self, cfg) or app_view.handle(self, cfg):
+            if assist_view.handle(self, cfg) or app_view.handle(self, cfg) or keylink.handle(self, cfg):
                 return None
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
@@ -221,7 +222,7 @@ def make_handler(cfg: Config, now=lambda: datetime.now(data.UK), limiter: FailLi
             return self._send(404, b"not found", "text/plain")
 
         def do_POST(self):
-            if assist_view.handle(self, cfg) or app_view.handle(self, cfg):
+            if assist_view.handle(self, cfg) or app_view.handle(self, cfg) or keylink.handle(self, cfg):
                 return None
             return self._send(405, b"not allowed", "text/plain")
 
