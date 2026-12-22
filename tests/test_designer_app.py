@@ -196,7 +196,7 @@ def test_tabs_and_every_old_page_reachable_by_taps_and_links(live, ctx):
         assert _screen(page) == "settings"
         page.click('#main [data-go="calls"]')
         page.wait_for_selector('#main [data-app="vtest"]', timeout=15000)
-        assert "AI calls: phone line and voice keys" in page.inner_text("#main")
+        assert "AI key, phone line and voice keys" in page.inner_text("#main")
         # every old ?p=<key> link (the chat's Open buttons) still lands on its page
         for k in OLD_SCREENS + ["decisions", "calls"]:
             page.goto(base + f"/?p={k}", wait_until="domcontentloaded")

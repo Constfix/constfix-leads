@@ -170,14 +170,16 @@ def calls_summary(ctx, recent: int = 30) -> dict:
 # Same file and same writer as settings_page.py (secrets.env, chmod 600, atomic); the bot restarts by itself when the
 # file changes and the updater restarts the voice containers (never during a call). A saved value is NEVER sent back:
 # only set / not set (the udp/tcp-style choices, and the last 3 digits of Ray's own two numbers). Only these keys can
-# be written from the app - never the bot token, the AI key or any mailbox. Values never go into a log or an event.
-VOICE_KEYS = ("SIP_SERVER", "SIP_USER", "SIP_PASSWORD", "SIP_CALLER_ID", "SIP_TRANSPORT", "SIP_REGISTER",
+# be written from the app - never the bot token or any mailbox. Values never go into a log or an event.
+# AI KEY 22 Dec (Ray 11:20 UK: 'send me a link on server to paste it'): the AI key too, write-only like the others.
+VOICE_KEYS = ("LLM_KEY", "SIP_SERVER", "SIP_USER", "SIP_PASSWORD", "SIP_CALLER_ID", "SIP_TRANSPORT", "SIP_REGISTER",
               "SIP_ROBOT_INBOUND", "VOICE_TEST_NUMBER", "ELEVENLABS_API_KEY", "CARTESIA_API_KEY", "DEEPGRAM_API_KEY",
               "ASTERISK_ARI_PASSWORD")
 SHOW_END = ("SIP_CALLER_ID", "VOICE_TEST_NUMBER")     # Ray's own numbers: the last 3 digits, so he can check them
 TYPED_HIDDEN = ("SIP_USER",)                         # half of the line's login: typed like a password too
 GENERATE = ("ASTERISK_ARI_PASSWORD",)                # 'make one for me' (only the bot and its phone box use it)
 _CTRL = re.compile(r"[\x00-\x1f\x7f]")
+_AI_KEY = {"anthropic": re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}"), "openai": re.compile(r"sk-(?!ant-)[A-Za-z0-9_-]{20,}")}
 _HOST = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?(?::\d{1,5})?")
 _CALLER = re.compile(r"\+?\d[\d ()-]{5,22}")
 
@@ -239,6 +241,11 @@ def voice_keys_save(ctx, body: dict, by: str) -> tuple[int, dict]:
             v = v.lower()
             if v not in _choices(kind):
                 return 400, {"error": f"{label}: choose {' or '.join(_choices(kind))}."}
+        if key == "LLM_KEY":                             # a half-copied or wrong key would stop the bot's AI work
+            who = read_secrets(_secrets_file(ctx)).get("LLM_PROVIDER") or "anthropic"
+            if who in _AI_KEY and not _AI_KEY[who].fullmatch(v):
+                return 400, {"error": f"{label}: that doesn't look like a whole key. It starts with "
+                                      f"{'sk-ant-' if who == 'anthropic' else 'sk-'}. Copy it again."}
         if key == "SIP_SERVER" and not _HOST.fullmatch(v):
             return 400, {"error": f"{label}: the server name only, like sip.telnyx.com."}
         if key == "SIP_CALLER_ID":

@@ -147,7 +147,7 @@ def test_values_are_checked_on_the_server(web, ctx, values, err):
     assert (ctx.settings.data_dir / "secrets.env").read_text() == before
 
 
-@pytest.mark.parametrize("values", [{"TELEGRAM_TOKEN": "x"}, {"LLM_KEY": "x"}, {"OUTREACH_1_PASSWORD": "x"},
+@pytest.mark.parametrize("values", [{"TELEGRAM_TOKEN": "x"}, {"LLM_PROVIDER": "openai"}, {"OUTREACH_1_PASSWORD": "x"},
                                     {"DRY_RUN": "0"}, {"SIP_PASSWORD": 123}])
 def test_only_the_ai_calls_keys_can_be_written_from_the_app(web, ctx, values):
     before = (ctx.settings.data_dir / "secrets.env").read_text()
@@ -187,3 +187,35 @@ def test_the_app_page_never_shows_a_saved_key():
     assert 'autocomplete="off"' in card and 'type="${k.input === "password" ? "password" : "text"}"' in card
     assert "KDRAFT[k.key]" in card and "k.value" in card                  # only typed text / a udp-tcp choice
     assert "set ✓" in card and "not set" in card
+
+
+# ------------------------------------------------------------------ AI KEY 22 Dec: the AI key from the app (write-only)
+AI = "sk-ant-api03-" + "FAKE_0123456789-abcdef" * 4
+
+
+def test_the_ai_key_is_saved_and_never_comes_back(web, ctx, caplog):
+    caplog.set_level(logging.DEBUG)
+    path = ctx.settings.data_dir / "secrets.env"
+    code, txt = raw_call(web + "/api/app/voice/keys", ray(), {"values": {"LLM_KEY": f"  {AI} "}, "generate": []})
+    got = settings_page.read_secrets(path)
+    assert code == 200 and got["LLM_KEY"] == AI and got["TELEGRAM_TOKEN"] == TOKEN
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    code2, view = raw_call(web + "/api/app/voice", ray())
+    item = next(k for k in json.loads(view)["keys"] if k["key"] == "LLM_KEY")
+    assert code2 == 200 and item["set"] is True and item["input"] == "password" and "value" not in item
+    events = " ".join(str(dict(r)) for r in ctx.db.all("SELECT * FROM events"))
+    assert not any(AI in x for x in (txt, view, caplog.text, events))
+
+
+@pytest.mark.parametrize("bad", ["sk-ant-", "hello", "sk-proj-0123456789012345678901234567", AI + " " + AI, "x" * 90])
+def test_a_half_copied_ai_key_is_refused_and_the_saved_one_stays(web, ctx, bad):
+    code, txt = raw_call(web + "/api/app/voice/keys", ray(), {"values": {"LLM_KEY": bad}, "generate": []})
+    assert code == 400 and "Copy it again" in txt and bad not in txt.replace("sk-ant-. Copy", "") or bad == "sk-ant-"
+    assert settings_page.read_secrets(ctx.settings.data_dir / "secrets.env")["LLM_KEY"] == "keep-me"
+
+
+def test_only_the_owner_can_save_the_ai_key(web, ctx):
+    code, _ = raw_call(web + "/api/app/voice/keys", {"X-Telegram-Init-Data": init_data(user_id=5)},
+                       {"values": {"LLM_KEY": AI}, "generate": []})
+    assert code in (401, 403)
+    assert settings_page.read_secrets(ctx.settings.data_dir / "secrets.env")["LLM_KEY"] == "keep-me"

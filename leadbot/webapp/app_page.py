@@ -310,7 +310,7 @@ function vKeys() {                // B4 17 Dec (Ray 01:06): the AI-calls line an
     }
     return `<div class="set"><div class="top"><b>${esc(k.label)}</b>${st}</div>${k.help ? `<div class="sub">${esc(k.help)}</div>` : ""}${ctl}</div>`;
   }).join("");
-  return card("AI calls: phone line and voice keys", `<div class="sub">Type a key and tap Save keys. Saved keys are never shown again (only 'set ✓'); an empty box keeps what's saved. The bot restarts by itself about a minute after a save; the call line picks the keys up within a few minutes, never during a call.</div>${rows}
+  return card("AI key, phone line and voice keys", `<div class="sub">Type a key and tap Save keys. Saved keys are never shown again (only 'set ✓'); an empty box keeps what's saved. The bot restarts by itself about a minute after a save; the call line picks the keys up within a few minutes, never during a call.</div>${rows}
     ${pending ? `<div class="draft">Not saved yet: tap Save keys.</div>` : ""}<div class="edit"><button class="pbtn" data-app="vkeys">Save keys</button></div>`);
 }
 
